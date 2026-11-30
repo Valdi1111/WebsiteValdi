@@ -13,6 +13,7 @@ use App\GryphlineBundle\Service\Pull\GryphlinePullStatsCalculator;
 use App\HoyoverseBundle\Entity\HoyoversePull;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullStatsCalculator;
+use App\KurogamesBundle\Entity\KurogamesPull;
 use App\PerfectworldBundle\Entity\PerfectworldPull;
 use Doctrine\DBAL\Platforms\MySQL80Platform;
 use Doctrine\DBAL\Types\DateTimeImmutableType;
@@ -50,7 +51,7 @@ class PullWallClockTest extends KernelTestCase
         /** @var EntityManagerInterface $entityManager */
         $entityManager = static::getContainer()->get('doctrine.orm.entity_manager');
 
-        foreach ([HoyoversePull::class, GryphlinePull::class, PerfectworldPull::class, ElementagamesPull::class] as $class) {
+        foreach ([HoyoversePull::class, GryphlinePull::class, PerfectworldPull::class, ElementagamesPull::class, KurogamesPull::class] as $class) {
             $mapping = $entityManager->getClassMetadata($class)->getFieldMapping('pulledAt');
             $this->assertSame(WallClockDateTimeImmutableType::NAME, $mapping->type, $class);
         }

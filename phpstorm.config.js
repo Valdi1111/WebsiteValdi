@@ -10,6 +10,7 @@ System.config({
         "@GryphlineBundle/*": "./src/GryphlineBundle/assets/*",
         "@PerfectworldBundle/*": "./src/PerfectworldBundle/assets/*",
         "@ElementagamesBundle/*": "./src/ElementagamesBundle/assets/*",
+        "@KurogamesBundle/*": "./src/KurogamesBundle/assets/*",
         "@VideosBundle/*": "./src/VideosBundle/assets/*",
     }
 });

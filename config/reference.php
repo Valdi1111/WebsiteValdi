@@ -426,6 +426,59 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         },
  *     },
  * }
+ * @psalm-type KurogamesConfig = array{
+ *     timezones?: array{
+ *         America?: string|Param, // Default: "Etc/GMT+5"
+ *         Europe?: string|Param, // Default: "Etc/GMT-1"
+ *         Asia?: string|Param, // Default: "Etc/GMT-8"
+ *         HMT?: string|Param, // Default: "Etc/GMT-8"
+ *         SEA?: string|Param, // Default: "Etc/GMT-8"
+ *     },
+ *     tasks?: array{
+ *         stamina?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\StaminaCheckBatchMessage"
+ *             cron?: string|Param, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param, // Default: null
+ *         },
+ *         code_redeem?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\CodeRedeemBatchMessage"
+ *             cron?: string|Param, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param, // Default: null
+ *         },
+ *         token_refresh?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\TokenRefreshBatchMessage"
+ *             cron?: string|Param, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param, // Default: null
+ *         },
+ *         catalog_update?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\WwCatalogUpdateMessage"
+ *             cron?: string|Param, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param, // Default: null
+ *         },
+ *         dailies_reminder?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\DailiesReminderBatchMessage"
+ *             cron?: string|Param, // Default: null
+ *             regional?: bool|Param, // Default: true
+ *             jitter?: int|Param, // Default: null
+ *         },
+ *         weeklies_reminder?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\WeekliesReminderBatchMessage"
+ *             cron?: string|Param, // Default: null
+ *             regional?: bool|Param, // Default: true
+ *             jitter?: int|Param, // Default: null
+ *         },
+ *     },
+ * }
  * @psalm-type VideosConfig = array{
  *     domain_name?: scalar|Param|null, // Default: null
  *     base_folder?: scalar|Param|null, // Default: null
@@ -2043,6 +2096,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     gryphline?: GryphlineConfig,
  *     perfectworld?: PerfectworldConfig,
  *     elementagames?: ElementagamesConfig,
+ *     kurogames?: KurogamesConfig,
  *     videos?: VideosConfig,
  *     doctrine?: DoctrineConfig,
  *     doctrine_migrations?: DoctrineMigrationsConfig,
@@ -2068,6 +2122,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
  *         elementagames?: ElementagamesConfig,
+ *         kurogames?: KurogamesConfig,
  *         videos?: VideosConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
@@ -2097,6 +2152,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
  *         elementagames?: ElementagamesConfig,
+ *         kurogames?: KurogamesConfig,
  *         videos?: VideosConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
@@ -2123,6 +2179,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
  *         elementagames?: ElementagamesConfig,
+ *         kurogames?: KurogamesConfig,
  *         videos?: VideosConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,

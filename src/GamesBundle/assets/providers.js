@@ -3,6 +3,7 @@
 import elementagames from "@ElementagamesBundle/provider";
 import gryphline from "@GryphlineBundle/provider";
 import hoyoverse from "@HoyoverseBundle/provider";
+import kurogames from "@KurogamesBundle/provider";
 import perfectworld from "@PerfectworldBundle/provider";
 
-export default [hoyoverse, gryphline, perfectworld, elementagames];
+export default [hoyoverse, gryphline, perfectworld, elementagames, kurogames];

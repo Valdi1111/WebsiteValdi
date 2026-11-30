@@ -17,7 +17,7 @@ class ProfileStatusWiringTest extends KernelTestCase
 
         $registry = static::getContainer()->get(GameProfileRegistry::class);
 
-        $this->assertSame(['hoyoverse', 'gryphline', 'perfectworld', 'elementagames'], array_keys($registry->getProviders()));
+        $this->assertSame(['hoyoverse', 'gryphline', 'perfectworld', 'elementagames', 'kurogames'], array_keys($registry->getProviders()));
     }
 
     /**
@@ -42,6 +42,7 @@ class ProfileStatusWiringTest extends KernelTestCase
             'gryphline' => ['endfield' => 'ake'],
             'perfectworld' => ['nte' => 'nte'],
             'elementagames' => ['sp' => 'sp'],
+            'kurogames' => ['wuwa' => 'ww'],
         ], $slugs);
         $this->assertSame(array_unique($names), $names, 'slugs and aliases are unique across providers');
     }

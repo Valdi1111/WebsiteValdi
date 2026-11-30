@@ -8,6 +8,7 @@ use App\CoreBundle\Service\Encryption\EncryptedColumnLocator;
 use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
+use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -24,6 +25,7 @@ class EncryptedCredentialMappingTest extends KernelTestCase
         GryphlineAccount::class => ['accountToken', 'sessionCred', 'sessionSalt'],
         PerfectworldAccount::class => ['token'],
         ElementagamesAccount::class => ['channelToken', 'heiToken'],
+        KurogamesAccount::class => ['autoToken', 'accessToken'],
     ];
 
     private function getEntityManager(): EntityManagerInterface
@@ -49,6 +51,8 @@ class EncryptedCredentialMappingTest extends KernelTestCase
         $this->assertSame('string', $entityManager->getClassMetadata(HoyoverseAccount::class)->getTypeOfField('accountUid'));
         $this->assertSame('string', $entityManager->getClassMetadata(PerfectworldAccount::class)->getTypeOfField('ndid'));
         $this->assertSame('string', $entityManager->getClassMetadata(ElementagamesAccount::class)->getTypeOfField('udid'));
+        $this->assertSame('string', $entityManager->getClassMetadata(KurogamesAccount::class)->getTypeOfField('accountUid'));
+        $this->assertSame('string', $entityManager->getClassMetadata(KurogamesAccount::class)->getTypeOfField('deviceNum'));
     }
 
     public function testConversionCommandFindsExactlyTheCredentialColumns(): void
@@ -72,6 +76,8 @@ class EncryptedCredentialMappingTest extends KernelTestCase
             'gryphline_account.session_cred.id',
             'gryphline_account.session_salt.id',
             'hoyoverse_account.cookie.id',
+            'kurogames_account.access_token.id',
+            'kurogames_account.auto_token.id',
             'perfectworld_account.token.id',
         ], array_values(array_map(static fn (EncryptedColumn $column): string => $column->table . '.' . $column->column . '.' . $column->idColumn, $columns)));
     }

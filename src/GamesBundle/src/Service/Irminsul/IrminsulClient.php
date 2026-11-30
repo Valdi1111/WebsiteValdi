@@ -14,7 +14,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 class IrminsulClient
 {
     /** Game slugs of the data API */
-    public const array GAMES = ['genshin', 'hsr', 'zzz', 'endfield', 'nte'];
+    public const array GAMES = ['genshin', 'hsr', 'zzz', 'endfield', 'nte', 'wuwa'];
 
     /** Data files read per game */
     public const string FILE_BANNER_CHARACTERS = 'banner-characters';

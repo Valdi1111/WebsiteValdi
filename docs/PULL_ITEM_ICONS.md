@@ -1,12 +1,12 @@
 # Pull Item Icons & Image Caching Architecture
 
-This guide documents the shared **Pull Item Icon** resolution and caching pipeline implemented in `GamesBundle` and consumed by `HoyoverseBundle`, `GryphlineBundle` and `PerfectworldBundle`: the round thumbnails of the pulls tracker (`icon_url`) and their click-to-zoom preview with the item's full artwork (`preview_url`).
+This guide documents the shared **Pull Item Icon** resolution and caching pipeline implemented in `GamesBundle` and consumed by `HoyoverseBundle`, `GryphlineBundle`, `PerfectworldBundle` and `KurogamesBundle`: the round thumbnails of the pulls tracker (`icon_url`) and their click-to-zoom preview with the item's full artwork (`preview_url`).
 
 ---
 
 ## 1. Architecture Overview
 
-Pull records stored in the database (`HoyoversePull`, `GryphlinePull`) do not persist remote CDN image URLs. Instead, the backend generates deterministic local **LiipImagine** URLs at read time and resolves/caches the external images lazily on first request:
+Pull records stored in the database (`HoyoversePull`, `GryphlinePull`, `PerfectworldPull`, `KurogamesPull`) do not persist remote CDN image URLs. Instead, the backend generates deterministic local **LiipImagine** URLs at read time and resolves/caches the external images lazily on first request:
 
 ```text
 API Request (/pulls/overview or /pulls)
@@ -95,10 +95,11 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 | **`NanokaIconResolver`** | `HoyoverseBundle` | `ZenlessZoneZeroService::class => 100`<br>`HonkaiStarRailService::class => 100`<br>`GenshinImpactService::class => 100` | **ZZZ**: `manifest.json` (`zzz.live`) + `zzz/{ver}/{character\|weapon\|bangboo}.json` (`IconRole*` → `IconRoleCircle*` for agents) → `https://static.nanoka.cc/assets/zzz/{icon}.webp`<br>**HSR**: `https://static.nanoka.cc/assets/hsr/avatarroundicon/{itemId}.webp` (characters) & `lightconemediumicon/{itemId}.webp` (light cones)<br>**Genshin**: `manifest.json` (`gi.live`) + `gi/{ver}/{character\|weapon}.json` normalized English name lookup → `https://static.nanoka.cc/assets/gi/{icon}.webp` |
 | **`AkeDataIconResolver`** | `GryphlineBundle` | `ArknightsEndfieldService::class => 100` | **Endfield**: `manifest.json` (`latest.tableCfgPath`) + `asset-sync-index.json` + `ItemTable.json` → `charremoteicon/icon_{charId}` (operators) and `itemicon/{iconId}` with `gachaweapon/` fallback (weapons) → `https://data.akedata.wiki/public/images/{matchedPath}` |
 | **`NteAssetsIconResolver`** | `PerfectworldBundle` | `NevernessToEvernessService::class => 100` | **Neverness to Everness**: compact catalog built by `perfectworld:nte-catalog:update` from the Waifus-Grace/NTE_Assets tables (`ItemIcon.AssetPathName` → PNG path) → `https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/{sha}/{iconPath}` |
+| **`WwNanokaIconResolver`** | `KurogamesBundle` | `WutheringWavesService::class => 100` | **Wuthering Waves**: catalog built by `kurogames:ww-catalog:update` from the nanoka `ww/{version}/{character\|weapon}.json` lists (`WwCatalog`, items matched by game id = `resourceId` of the convene records). A game asset `/Game/Aki/UI/{path}.{object}` is served as `https://static.nanoka.cc/assets/ww/{path}.webp`. Resonators: the round head icon (`IconRoleHead256/T_IconRoleHead256_*` → `IconRoleHeadCircle256/T_IconRoleHeadCircle256_*`, 256 px); weapons: their `icon` (256 px). The resolver never calls the network: no catalog or an unknown item gives no image |
 
 ### Full artwork (`preview_url`)
 
-All three providers implement `PullItemPreviewResolverInterface`. Previews show the source below, trimmed and at most 1024 px; the items marked "icon" have no artwork and preview their icon source.
+All four providers implement `PullItemPreviewResolverInterface`. Previews show the source below, trimmed and at most 1024 px; the items marked "icon" have no artwork and preview their icon source.
 
 | Game | Artwork | Without artwork (icon) |
 | :--- | :--- | :--- |
@@ -107,9 +108,10 @@ All three providers implement `PullItemPreviewResolverInterface`. Previews show 
 | **Zenless Zone Zero** | agents `IconRoleCircle{n}` → `zzz/IconRole{n}` (portrait) | W-Engines (400×400 icon is the largest), Bangboos |
 | **Arknights: Endfield** | operators `characterportrait/{charId}` (2048×2048), weapons `gachaweapon/{iconId}` (1024×2048), only for files listed in `asset-sync-index.json` (catalog key `akedata_endfield_catalog_v2`) | 2 operators, 4 weapons |
 | **Neverness to Everness** | catalog `preview_path`: the `DataTable/Gacha/GachaIllustrate.json` image when it differs from the icon (character gacha splash or outfit art, 1024×1024; some cosmetics), else for an Arc `UI_Icon/Fork/1024/{name}` | items without illustration; 3 Arcs without a 1024 file (404). Needs a catalog rebuilt by `perfectworld:nte-catalog:update` |
+| **Wuthering Waves** | resonators: catalog `preview` path, the `portrait` of the original skin (lowest `sort_index`) from the nanoka detail file `ww/{version}/en/character/{id}.json` (splash art, 2048×2032 on a transparent background) → `https://static.nanoka.cc/assets/ww/{path}.webp` | weapons (the 256 px icon is the largest); a resonator whose detail file could not be read has no preview until the next `kurogames:ww-catalog:update` (the page then previews its icon) |
 
 ### Catalog Caching & Resilience
-Both providers use dedicated Symfony filesystem cache pools (`hoyoverse.item_icons.cache` and `gryphline.item_icons.cache`, 24-hour TTL):
+`NanokaIconResolver` and `AkeDataIconResolver` use dedicated Symfony filesystem cache pools (`hoyoverse.item_icons.cache` and `gryphline.item_icons.cache`, 24-hour TTL); `NteAssetsIconResolver` and `WwNanokaIconResolver` read the catalog their bundle builds (no expiry, never built on demand) and need none of the following:
 - **Stampede protection**: `CacheInterface::get()` locks concurrent catalog builds when the browser opens many parallel image requests on first visit.
 - **Compact indices**: Only normalized lookup maps (e.g. `[id => iconPath]` / `[normalizedName => icon]`) are cached rather than full upstream JSON payloads.
 - **Short negative backoff**: Failed upstream catalog requests are cached for `300s` (`5m`) so an external outage does not stall every thumbnail request on the page.
@@ -119,7 +121,7 @@ Both providers use dedicated Symfony filesystem cache pools (`hoyoverse.item_ico
 ## 4. Backend & Frontend Integration
 
 ### Backend (Repositories & Controllers)
-- The pity calculators ([`HoyoversePullStatsCalculator`](../src/HoyoverseBundle/src/Service/Pull/HoyoversePullStatsCalculator.php), [`GryphlinePullStatsCalculator`](../src/GryphlineBundle/src/Service/Pull/GryphlinePullStatsCalculator.php), [`PerfectworldPullStatsCalculator`](../src/PerfectworldBundle/src/Service/Pull/PerfectworldPullStatsCalculator.php)) include `'item_id'` in each `recent_s_pulls` entry.
+- The pity calculators ([`HoyoversePullStatsCalculator`](../src/HoyoverseBundle/src/Service/Pull/HoyoversePullStatsCalculator.php), [`GryphlinePullStatsCalculator`](../src/GryphlineBundle/src/Service/Pull/GryphlinePullStatsCalculator.php), [`PerfectworldPullStatsCalculator`](../src/PerfectworldBundle/src/Service/Pull/PerfectworldPullStatsCalculator.php), [`KurogamesPullStatsCalculator`](../src/KurogamesBundle/src/Service/Pull/KurogamesPullStatsCalculator.php)) include `'item_id'` in each `recent_s_pulls` entry.
 - The `ApiGameProfilesController` classes enrich `recent_s_pulls` (in `/pulls/overview`) and paginated `items` (in `/pulls`) via `PullItemIconUrlBuilder::enrichPullRows($gameService, ...)`, appending `'icon_url'` and `'preview_url'` (also to `oldest_s`, `pools[].featured` and the manual pull suggestions). Filler rows (`origin = filler`, the "?" placeholders of missing pulls) and bonus entries without an item (Endfield Headhunting Dossier) get both URLs `null` without a resolver lookup.
 
 ### Frontend (React / Ant Design)
@@ -163,6 +165,7 @@ The game profile avatar (square, `profile.icon_url`, no preview) is the separate
   php bin/console app:pulls:icon-resolvers -g nap_global --id=1011 -t Agents --check-http
   php bin/console app:pulls:icon-resolvers -g hk4e_global --name="Keqing" -t Character --check-http
   php bin/console app:pulls:icon-resolvers -g endfield --id=chr_0004_pelica -t char --check-http
+  php bin/console app:pulls:icon-resolvers -g wuwa --id=<resourceId> -t resonator --check-http
   ```
 - **Clear cached pull item thumbnails / previews** (will regenerate on next request):
   ```bash

@@ -27,8 +27,8 @@ use Symfony\Component\Security\Http\EventListener\IsGrantedAttributeListener;
  */
 class GameAccountOwnerRoutesTest extends KernelTestCase
 {
-    private const array PROVIDER_NAMESPACES = ['App\\HoyoverseBundle\\', 'App\\GryphlineBundle\\', 'App\\PerfectworldBundle\\'];
-    private const array PROVIDER_ROLES = ['ROLE_USER_HOYOVERSE', 'ROLE_USER_GRYPHLINE', 'ROLE_USER_PERFECTWORLD'];
+    private const array PROVIDER_NAMESPACES = ['App\\HoyoverseBundle\\', 'App\\GryphlineBundle\\', 'App\\PerfectworldBundle\\', 'App\\KurogamesBundle\\'];
+    private const array PROVIDER_ROLES = ['ROLE_USER_HOYOVERSE', 'ROLE_USER_GRYPHLINE', 'ROLE_USER_PERFECTWORLD', 'ROLE_USER_KUROGAMES'];
 
     /**
      * @return array<string, array{class-string, string}> route name => [controller class, action]

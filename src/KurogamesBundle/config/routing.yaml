@@ -1,0 +1,8 @@
+controllers:
+    resource:
+        path: ../src/Controller/
+        namespace: App\KurogamesBundle\Controller
+    type: attribute
+    name_prefix: kurogames_
+    prefix: /api/kurogames
+    host: '%games.domain_name%'

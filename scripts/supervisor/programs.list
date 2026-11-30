@@ -19,6 +19,8 @@ messenger|gryphline|gryphline|--limit=100 --time-limit=3600|
 messenger|gryphline-pulls|gryphline_pulls|--limit=100 --time-limit=3600|
 messenger|perfectworld|perfectworld|--limit=100 --time-limit=3600|
 messenger|perfectworld-pulls|perfectworld_pulls|--limit=100 --time-limit=3600|
+messenger|kurogames|kurogames|--limit=100 --time-limit=3600|
+messenger|kurogames-pulls|kurogames_pulls|--limit=100 --time-limit=3600|
 messenger-multi|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|12
 
 # Schedulers
@@ -26,3 +28,4 @@ scheduler|default|scheduler_default|--time-limit=86400|
 scheduler|hoyoverse|scheduler_hoyoverse|--time-limit=86400|
 scheduler|gryphline|scheduler_gryphline|--time-limit=86400|
 scheduler|perfectworld|scheduler_perfectworld|--time-limit=86400|
+scheduler|kurogames|scheduler_kurogames|--time-limit=86400|

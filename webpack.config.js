@@ -18,6 +18,7 @@ Encore
         '@HoyoverseBundle': path.resolve(import.meta.dirname, 'src/HoyoverseBundle/assets/'),
         '@GryphlineBundle': path.resolve(import.meta.dirname, 'src/GryphlineBundle/assets/'),
         '@PerfectworldBundle': path.resolve(import.meta.dirname, 'src/PerfectworldBundle/assets/'),
+        '@KurogamesBundle': path.resolve(import.meta.dirname, 'src/KurogamesBundle/assets/'),
         '@VideosBundle': path.resolve(import.meta.dirname, 'src/VideosBundle/assets/'),
     })
     // directory where compiled assets will be stored

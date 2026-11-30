@@ -1,0 +1,24 @@
+kurogames:
+    # Fixed server offsets (no DST): daily reset at 04:00 server time, weekly reset on Monday
+    timezones:
+        America: 'Etc/GMT+5'
+        Europe: 'Etc/GMT-1'
+        Asia: 'Etc/GMT-8'
+        HMT: 'Etc/GMT-8'
+        SEA: 'Etc/GMT-8'
+    tasks:
+        stamina:
+            cron: '*/30 * * * *'
+        dailies_reminder:
+            cron: '0 21 * * *'
+        weeklies_reminder:
+            cron: '0 21 * * 0'
+        # Notification only: Wuthering Waves codes are redeemed in game
+        code_redeem:
+            cron: '*/15 * * * *'
+        # Renews the accounts whose access token expires within 24 hours (the auto token rotates at each renewal)
+        token_refresh:
+            cron: '0 3 * * *'
+        # Weekly rebuild of the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners)
+        catalog_update:
+            cron: '0 6 * * 1'

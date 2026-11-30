@@ -68,7 +68,7 @@ class IrminsulClientTest extends TestCase
      */
     public static function unknownFileProvider(): iterable
     {
-        yield 'unknown game' => ['wuwa', 'characters'];
+        yield 'unknown game' => ['pgr', 'characters'];
         yield 'unknown file' => ['genshin', 'banner-chronicled'];
         yield 'path traversal' => ['genshin', '../hsr/characters'];
     }

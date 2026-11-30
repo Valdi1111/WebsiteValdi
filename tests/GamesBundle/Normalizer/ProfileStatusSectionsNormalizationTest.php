@@ -11,6 +11,9 @@ use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Service\GenshinImpactService;
+use App\KurogamesBundle\Entity\KurogamesAccount;
+use App\KurogamesBundle\Entity\KurogamesGameProfile;
+use App\KurogamesBundle\Service\WutheringWavesService;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Service\NevernessToEvernessService;
@@ -98,5 +101,18 @@ class ProfileStatusSectionsNormalizationTest extends KernelTestCase
             ->setGameBiz(NevernessToEvernessService::GAME_BIZ), 30);
 
         $this->assertSame([], self::statusSections($profile));
+    }
+
+    public function testKurogamesProfileListsTheSectionsOfItsGame(): void
+    {
+        // No check-in nor endgame data for the global accounts of Kuro; listing the sections reads no API
+        $account = self::withId((new KurogamesAccount())->setUser(new User()), 4);
+        $profile = self::withId((new KurogamesGameProfile())
+            ->setAccount($account)
+            ->setGameId(WutheringWavesService::GAME_ID)
+            ->setGameBiz(WutheringWavesService::GAME_BIZ)
+            ->setRegion('Europe'), 40);
+
+        $this->assertSame(['stamina', 'dailies', 'weeklies'], self::statusSections($profile));
     }
 }

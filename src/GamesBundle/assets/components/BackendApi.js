@@ -82,6 +82,9 @@ export default function (apiUrl, { message }) {
         axiosInstance.post(`/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/sync`);
     api._gameProfiles.importPowershellPulls = async (accountId, gameProfileId, data) =>
         axiosInstance.post(`/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/import-powershell`, data);
+    // Import from a pasted history link (Kuro Games convene history URL)
+    api._gameProfiles.importPullsFromUrl = async (accountId, gameProfileId, data) =>
+        axiosInstance.post(`/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/import-url`, data);
     api._gameProfiles.getPowershellScriptUrl = (gameId) => {
         const url = new URL(`${apiUrl}/pulls/script/powershell`, window.location.origin);
         if (gameId !== undefined && gameId !== null) {

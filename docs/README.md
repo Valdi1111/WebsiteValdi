@@ -36,6 +36,8 @@
   Complete reference for `GryphlineBundle` (Arknights: Endfield): direct email/password login with GeeTest v4, `ACCOUNT_TOKEN` OAuth 3-step exchange & `HMAC-SHA256` request signing, SKPort daily check-in, Stamina/Dailies/Weeklies reminders, and automatic Headhunting Pulls sync via `u8_token`.
 - 🧭 **[Perfect World Bundle Guide](../src/PerfectworldBundle/README.md)**  
   Reference for `PerfectworldBundle` (Neverness to Everness): Perfect World Games email + code or token login, profile sync from the role list, multi-file nte-exporter imports (old-export repair, identity and upsert rules, board/Arc pity), and the NTE_Assets item catalog with icons.
+- 🌊 **[Kuro Games Bundle Guide](../src/KurogamesBundle/README.md)**  
+  Reference for `KurogamesBundle` (Wuthering Waves): email + password login through the launcher SDK with rotating-token session renewal, profile sync from the role list, Waveplates/Dailies/Weeklies reminders and redeem code notifications, Convene tracker fed by the history URL (PowerShell script, PC only) and wuwatracker.com exports, and the nanoka + irminsul.gg catalog with icons, splash arts and rate-ups.
 
 - 🖼️ **[Pull Item Icons & Image Caching](PULL_ITEM_ICONS.md)**  
-  Shared `GamesBundle` pipeline (`PullItemIconResolverInterface`, `PullItemIconResolverManager`, `PullItemIconBinaryLoader`, `LiipImagineBundle` `games_pull_item_icon` WebP cache) and external CDN providers (`NanokaIconResolver`, `AkeDataIconResolver`).
+  Shared `GamesBundle` pipeline (`PullItemIconResolverInterface`, `PullItemIconResolverManager`, `PullItemIconBinaryLoader`, `LiipImagineBundle` `games_pull_item_icon` WebP cache) and external CDN providers (`NanokaIconResolver`, `AkeDataIconResolver`, `NteAssetsIconResolver`, `WwNanokaIconResolver`).

@@ -1,0 +1,9 @@
+doctrine:
+    orm:
+        mappings:
+            App\KurogamesBundle:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/KurogamesBundle/src/Entity'
+                prefix: 'App\KurogamesBundle\Entity'
+                alias: KurogamesBundle

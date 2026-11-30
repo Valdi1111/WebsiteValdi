@@ -20,6 +20,9 @@ use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiImpact3rdService;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullCardBuilder;
+use App\KurogamesBundle\Entity\KurogamesGameProfile;
+use App\KurogamesBundle\Service\Pull\KurogamesPullCardBuilder;
+use App\KurogamesBundle\Service\WutheringWavesService;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Service\NevernessToEvernessService;
 use App\PerfectworldBundle\Service\Pull\PerfectworldPullCardBuilder;
@@ -104,6 +107,7 @@ class GamesChatWiringTest extends KernelTestCase
         $this->assertInstanceOf(HoyoversePullCardBuilder::class, $builders->find(new HoyoverseGameProfile()->setGameId(GenshinImpactService::GAME_ID)));
         $this->assertInstanceOf(GryphlinePullCardBuilder::class, $builders->find(new GryphlineGameProfile()->setGameBiz(ArknightsEndfieldService::GAME_BIZ)));
         $this->assertInstanceOf(PerfectworldPullCardBuilder::class, $builders->find(new PerfectworldGameProfile()->setGameId(NevernessToEvernessService::GAME_ID)));
+        $this->assertInstanceOf(KurogamesPullCardBuilder::class, $builders->find(new KurogamesGameProfile()->setGameBiz(WutheringWavesService::GAME_BIZ)));
         // A game without pull tracker
         $this->assertNull($builders->find(new HoyoverseGameProfile()->setGameId(HonkaiImpact3rdService::GAME_ID)));
     }

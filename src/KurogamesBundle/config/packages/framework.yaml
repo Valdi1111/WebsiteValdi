@@ -1,0 +1,19 @@
+framework:
+    http_client:
+        scoped_clients:
+            # The Kuro SDK, launcher and convene record clients are declared inline in KurogamesSdkClient,
+            # without logger nor retry (tokens and record ids travel in the request bodies).
+            # Catalog, icons and splash arts of Wuthering Waves
+            kurogames.nanoka.client:
+                base_uri: 'https://static.nanoka.cc'
+                timeout: 8
+                retry_failed:
+                    max_retries: 1
+                    delay: 500
+                    http_codes: [ 429, 500, 502, 503, 504 ]
+                headers:
+                    'Accept': 'application/json'
+                    'User-Agent': 'WebsiteValdi/1.0'
+            # Redeem codes (notification only: Wuthering Waves has no web redemption)
+            kurogames.redeemable_codes.client:
+                base_uri: 'https://api.ennead.cc'

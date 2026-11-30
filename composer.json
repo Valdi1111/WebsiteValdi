@@ -92,6 +92,7 @@
             "App\\HoyoverseBundle\\": "src/HoyoverseBundle/src/",
             "App\\GryphlineBundle\\": "src/GryphlineBundle/src/",
             "App\\PerfectworldBundle\\": "src/PerfectworldBundle/src/",
+            "App\\KurogamesBundle\\": "src/KurogamesBundle/src/",
             "App\\VideosBundle\\": "src/VideosBundle/src/"
         }
     },
@@ -105,6 +106,7 @@
             "App\\HoyoverseBundle\\Tests\\": "src/HoyoverseBundle/tests/",
             "App\\GryphlineBundle\\Tests\\": "src/GryphlineBundle/tests/",
             "App\\PerfectworldBundle\\Tests\\": "src/PerfectworldBundle/tests/",
+            "App\\KurogamesBundle\\Tests\\": "src/KurogamesBundle/tests/",
             "App\\VideosBundle\\Tests\\": "src/VideosBundle/tests/"
         }
     },

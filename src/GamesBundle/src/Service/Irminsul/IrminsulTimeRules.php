@@ -16,6 +16,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  *  - Endfield: a time without zone is UTC-5, and every banner ends at 12:00 UTC-5, so an end without zone becomes
  *    11:59:59 (irminsul sometimes writes 16:59:59).
  *  - NTE: every time carries UTC+8, nothing is rewritten.
+ *  - Wuthering Waves: like HoYoverse, a time without zone is the local time of the player's server and the non-first
+ *    phases of a version ("3.7.2", "3.4.3") start at 10:00:00 server time, the first one ending at 09:59:59 on that
+ *    date. Version-long entries ("3.5.0") carry zoned starts and are left alone.
  *
  * A "first phase" is a version whose last dot-separated component is 1 ("6.1.1", "Luna II.1"; not "1.6.11").
  */
@@ -60,5 +63,13 @@ final readonly class IrminsulTimeRules
     public static function nte(): self
     {
         return new self(null, null, null);
+    }
+
+    /**
+     * Wuthering Waves.
+     */
+    public static function wuthering(): self
+    {
+        return new self(null, '10:00:00', null);
     }
 }

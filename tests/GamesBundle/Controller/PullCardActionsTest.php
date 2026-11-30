@@ -22,6 +22,11 @@ use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullCardBuilder;
+use App\KurogamesBundle\Controller\ApiGameProfilesController as KurogamesGameProfilesController;
+use App\KurogamesBundle\Entity\KurogamesAccount;
+use App\KurogamesBundle\Entity\KurogamesGameProfile;
+use App\KurogamesBundle\Service\Pull\KurogamesPullCardBuilder;
+use App\KurogamesBundle\Service\WutheringWavesService;
 use App\PerfectworldBundle\Controller\ApiGameProfilesController as PerfectworldGameProfilesController;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
@@ -44,7 +49,7 @@ use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
 /**
- * The shareable pulls card action of the three game providers: ownership, rate limit, banner errors and the
+ * The shareable pulls card action of the game providers: ownership, rate limit, banner errors and the
  * node-services rendering, with the real renderer (Twig template included) and the real limiter.
  */
 class PullCardActionsTest extends TestCase
@@ -59,6 +64,7 @@ class PullCardActionsTest extends TestCase
         yield 'HoYoverse' => ['hoyoverse'];
         yield 'Gryphline' => ['gryphline'];
         yield 'Perfect World' => ['perfectworld'];
+        yield 'Kuro Games' => ['kurogames'];
     }
 
     private static function createUser(int $id = 1): User
@@ -120,6 +126,22 @@ class PullCardActionsTest extends TestCase
                     'foreignProfile' => $foreignProfile,
                     'builderClass' => PerfectworldPullCardBuilder::class,
                     'filename' => 'neverness-to-everness-all-banners.png',
+                ];
+            case 'kurogames':
+                $account = (new KurogamesAccount())->setUser($user);
+                $foreignAccount = (new KurogamesAccount())->setUser($user);
+                $profile = (new KurogamesGameProfile())->setGameBiz(WutheringWavesService::GAME_BIZ);
+                $account->addGameProfile($profile);
+                $foreignProfile = (new KurogamesGameProfile())->setGameBiz(WutheringWavesService::GAME_BIZ);
+                $foreignAccount->addGameProfile($foreignProfile);
+
+                return [
+                    'controller' => new KurogamesGameProfilesController($entityManager, new ServiceLocator([]), $projectDir),
+                    'account' => $account,
+                    'profile' => $profile,
+                    'foreignProfile' => $foreignProfile,
+                    'builderClass' => KurogamesPullCardBuilder::class,
+                    'filename' => 'wuthering-waves-all-banners.png',
                 ];
             default:
                 throw new \LogicException(sprintf('Unknown provider "%s".', $provider));
@@ -221,7 +243,7 @@ class PullCardActionsTest extends TestCase
         PullCardLimiter $limiter,
         PullCardQuery $query = new PullCardQuery(),
     ): Response {
-        // Same signature in the three controllers
+        // Same signature in every controller
         return $fixture['controller']->apiGameProfilePullsCard($user, $fixture['account'], $profile, $builder, $renderer, $limiter, $query);
     }
 
@@ -233,6 +255,7 @@ class PullCardActionsTest extends TestCase
         $card = self::createCard(match ($provider) {
             'hoyoverse' => 'Genshin Impact',
             'gryphline' => 'Arknights: Endfield',
+            'kurogames' => 'Wuthering Waves',
             default => 'Neverness to Everness',
         });
 

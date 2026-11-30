@@ -22,7 +22,7 @@ The project is a modular **Symfony 8.1** application with a **React 19 + Ant Des
 With `DOMAIN_NAME=valdi.ovh` (or a local development domain), Caddy routes traffic to the Symfony application across the subdomains listed in `SUBDOMAINS`:
 - `anime.<domain>` — Anime & Manga tracker + episode downloader
 - `books.<domain>` — E-Book library & EPUB reader
-- `games.<domain>` — Game automation and tracking (one tab per provider: HoYoverse / HoYoLAB, Gryphline / SKPort, Perfect World / NTE), see [`GamesBundle`](../src/GamesBundle/README.md)
+- `games.<domain>` — Game automation and tracking (one tab per provider: HoYoverse / HoYoLAB, Gryphline / SKPort, Perfect World / NTE, Kuro Games / Wuthering Waves), see [`GamesBundle`](../src/GamesBundle/README.md)
 - `videos.<domain>` — Video file manager & streaming
 - `mercure.<domain>` — Mercure SSE hub (with a status landing page at `/`)
 
@@ -132,7 +132,7 @@ It can be run again at any time: unchanged settings produce the same file. `--ou
 
 Templates use the placeholders `{{NAME}}`, `{{QUEUE}}`, `{{OPTIONS}}`, `{{NUMPROCS}}`, `{{APP_DIR}}`, `{{WORKER_USER}}` (`www-data`), `{{DEPLOY_USER}}` and `{{DEPLOY_HOME}}`. Logs go to `var/log/<program>.log` (`var/log/<program>_<NN>.log` for `messenger-multi`).
 
-The list currently covers `node-services`; 2 `core_chat` workers (the chat bot: slash commands and buttons, on workers of their own so that an answer never waits behind the notifications); the `core_async`, `hoyoverse`, `hoyoverse_diary`, `hoyoverse_redeem`, `hoyoverse_pulls`, `gryphline`, `gryphline_pulls`, `perfectworld` and `perfectworld_pulls` workers; 12 `anime_episode_download` workers; and the `default`, `hoyoverse`, `gryphline` and `perfectworld` schedulers.
+The list currently covers `node-services`; 2 `core_chat` workers (the chat bot: slash commands and buttons, on workers of their own so that an answer never waits behind the notifications); the `core_async`, `hoyoverse`, `hoyoverse_diary`, `hoyoverse_redeem`, `hoyoverse_pulls`, `gryphline`, `gryphline_pulls`, `perfectworld`, `perfectworld_pulls`, `kurogames` and `kurogames_pulls` workers; 12 `anime_episode_download` workers; and the `default`, `hoyoverse`, `gryphline`, `perfectworld` and `kurogames` schedulers.
 
 **Adding a worker**: add a line to `programs.list` (e.g. `messenger|my-bundle|my_bundle|--limit=100 --time-limit=3600|`) and run `sudo scripts/setup-supervisor.sh` again.
 
@@ -148,6 +148,8 @@ sudo supervisorctl tail -f website-valdi:website-messenger-core
 ```
 
 After the first deploy also run `php bin/console perfectworld:nte-catalog:update` once to build the NTE item catalog (then refreshed weekly by the `perfectworld` schedule).
+
+The Kuro Games provider (Wuthering Waves, see the [KurogamesBundle guide](../src/KurogamesBundle/README.md#deployment)) needs the same steps after the deploy of the release that adds it: `sudo scripts/setup-supervisor.sh` for its `kurogames` and `kurogames_pulls` workers and its `kurogames` scheduler (without the `kurogames_pulls` worker a pasted convene link expires in the queue), then `php bin/console kurogames:ww-catalog:update` once to build the Wuthering Waves catalog (items and images from nanoka, banners from irminsul.gg; refreshed weekly by the `kurogames` schedule). Its tables and roles come with the migrations; grant `ROLE_USER_KUROGAMES` to the users who need the tab (the deploy script already clears `core.security_hierarchy.cache`).
 
 The HoYoverse banner catalogs (rate-up flags and banner phases, from irminsul.gg) are built the same way, once, then refreshed weekly by the `hoyoverse` schedule:
 
@@ -240,7 +242,7 @@ nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT
   - `Strict-Transport-Security` has no `includeSubDomains`, because the apex domain shares the site block and other sub-domains of the domain (such as the mail provider's `mail.<domain>`) may only answer over HTTP.
 
 ### 3.4 Database Encryption (optional)
-Columns mapped with the `CoreBundle` type `encrypted_text` are stored in plain text unless `DATABASE_ENCRYPTION_KEY` is set. Today these are the game account credentials (HoYoverse cookies, Gryphline account token and SKPort session, Perfect World token, listed in the [GamesBundle guide](../src/GamesBundle/README.md#credentials-encryption-at-rest)) and the values of the API tokens of the profile page (`token.access_token`, migration `Version20261123180127`); format, behaviour and what is not encrypted are in the [Encrypted Columns guide](../src/CoreBundle/src/Service/Encryption/README.md). Existing values are converted by a command, not by a migration.
+Columns mapped with the `CoreBundle` type `encrypted_text` are stored in plain text unless `DATABASE_ENCRYPTION_KEY` is set. Today these are the game account credentials (HoYoverse cookies, Gryphline account token and SKPort session, Perfect World token, Kuro Games auto and access tokens, listed in the [GamesBundle guide](../src/GamesBundle/README.md#credentials-encryption-at-rest)) and the values of the API tokens of the profile page (`token.access_token`, migration `Version20261123180127`); format, behaviour and what is not encrypted are in the [Encrypted Columns guide](../src/CoreBundle/src/Service/Encryption/README.md). Existing values are converted by a command, not by a migration.
 
 **Deploying the release** that introduces encryption changes no stored data while the key is not set. One transient effect, shared by any mapping change with this deploy script: until `messenger:stop-workers` restarts them, workers still running the previous code may load the new Doctrine metadata (rebuilt by the cache warmup) and fail on messages touching the encrypted columns (the game accounts), because they do not know the `encrypted_text` type. Those messages are retried with the transport's retry strategy, and dropped if the worker is restarted only after the last attempt (no failure transport is configured); no data is changed.
 

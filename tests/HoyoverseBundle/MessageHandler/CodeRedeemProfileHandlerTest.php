@@ -1,0 +1,190 @@
+<?php
+
+namespace App\Tests\HoyoverseBundle\MessageHandler;
+
+use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Presenter\GameProfileEmbedFactory;
+use App\HoyoverseBundle\Entity\HoyoverseAccount;
+use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\HoyoverseBundle\Exception\CodeRedeemFailedException;
+use App\HoyoverseBundle\Message\Profile\CodeRedeemProfileMessage;
+use App\HoyoverseBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
+use App\HoyoverseBundle\Model\RedeemableCode;
+use App\HoyoverseBundle\Model\RuntimeAccountData;
+use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
+use App\HoyoverseBundle\Service\GenshinImpactService;
+use App\Tests\HoyoverseBundle\CookieUtilsStubTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\DependencyInjection\ServiceLocator;
+
+/**
+ * Outcome of a single code redemption: success and uncertain terminal errors notify the user, expected outcomes
+ * (already claimed, expired, invalid, region-locked...) are only marked as processed, the cooldown goes back to
+ * Messenger silently, other errors notify and go back to Messenger.
+ */
+class CodeRedeemProfileHandlerTest extends TestCase
+{
+    use CookieUtilsStubTrait;
+
+    private const int PROFILE_ID = 7;
+    private const string CODE = 'GENSHINGIFT';
+    private const string REDEEMED_KEY = 'redeemed_7_GENSHINGIFT';
+    private const string PENDING_KEY = 'pending_7_GENSHINGIFT';
+
+    /** @var list<UniversalEmbed> */
+    private array $notifications = [];
+    private ArrayAdapter $cache;
+
+    protected function setUp(): void
+    {
+        $this->cache = new ArrayAdapter();
+        // Queued by the batch handler before dispatching the message
+        $pending = $this->cache->getItem(self::PENDING_KEY)->set(true);
+        $this->cache->save($pending);
+    }
+
+    private static function profile(): HoyoverseGameProfile
+    {
+        $user = new User();
+        $account = (new HoyoverseAccount())->setUser($user)->setCookie('cookie_token_v2=test;');
+        $profile = (new HoyoverseGameProfile())
+            ->setAccount($account)
+            ->setGameId(GenshinImpactService::GAME_ID)
+            ->setGameBiz('hk4e_global')
+            ->setGameName('Genshin Impact')
+            ->setGameUid('700000001')
+            ->setNickname('Traveler')
+            ->setLevel(60)
+            ->setNotificationPlatforms(['telegram']);
+        (new \ReflectionProperty(HoyoverseGameProfile::class, 'id'))->setValue($profile, self::PROFILE_ID);
+
+        return $profile;
+    }
+
+    /**
+     * @param int|null $retcode null redeems the code, otherwise the API answers with this retcode
+     */
+    private function redeem(?int $retcode): void
+    {
+        // Real game service (static getGameId() cannot be stubbed), with the API call replaced
+        $genshin = new class(new NullLogger()) extends GenshinImpactService {
+            public ?int $retcode = null;
+
+            public function redeemCode(RuntimeAccountData $account, RedeemableCode $redeemableCode): void
+            {
+                if ($this->retcode !== null) {
+                    throw new CodeRedeemFailedException("API returned error retcode [{$this->retcode}]")
+                        ->setHoyolabRetcode($this->retcode)
+                        ->setHoyolabMessage('API message');
+                }
+            }
+        };
+        $genshin->retcode = $retcode;
+
+        $repository = $this->createStub(HoyoverseGameProfileRepository::class);
+        $repository->method('find')->willReturn(self::profile());
+
+        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
+            $this->notifications[] = $embed;
+        });
+
+        $handler = new CodeRedeemProfileHandler(
+            $repository,
+            $this->parsingCookieUtils(),
+            new ServiceLocator([GenshinImpactService::GAME_ID => static fn () => $genshin]),
+            new NullLogger(),
+            $notificationService,
+        );
+        $handler->setCache($this->cache);
+        $handler->setEmbedFactory(new GameProfileEmbedFactory(new MockClock()));
+
+        $code = (new RedeemableCode())->setCode(self::CODE)->setRewards(['Primogem x60']);
+        $handler(new CodeRedeemProfileMessage(self::PROFILE_ID, $code));
+    }
+
+    public function testSuccessNotifiesTheRewards(): void
+    {
+        $this->redeem(null);
+
+        $this->assertCount(1, $this->notifications);
+        $this->assertSame('Code Successfully Redeemed!', $this->notifications[0]->getDescription());
+        $this->assertTrue($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+
+    public static function silentRetcodes(): iterable
+    {
+        yield 'expired' => [-2001];
+        yield 'invalid' => [-2003];
+        yield 'invalid (genshin.py)' => [-2004];
+        yield 'usage limit reached' => [-2006];
+        yield 'region not eligible' => [-2008];
+        yield 'game level too low' => [-2011];
+        yield 'already in use' => [-2017];
+        yield 'already used' => [-2018];
+        yield 'game level too low (other code)' => [-2021];
+    }
+
+    #[DataProvider('silentRetcodes')]
+    public function testExpectedOutcomesAreMarkedAsProcessedWithoutNotifying(int $retcode): void
+    {
+        $this->redeem($retcode);
+
+        $this->assertSame([], $this->notifications);
+        $this->assertTrue($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+
+    public static function terminalRetcodes(): iterable
+    {
+        yield 'not activated' => [-2014];
+        yield 'invalid server/region' => [-2015];
+    }
+
+    #[DataProvider('terminalRetcodes')]
+    public function testTerminalErrorIsMarkedAsProcessedAndNotified(int $retcode): void
+    {
+        $this->redeem($retcode);
+
+        $this->assertCount(1, $this->notifications);
+        $this->assertStringContainsString("Code Redeem Failed! (API message {$retcode})", $this->notifications[0]->getDescription());
+        $this->assertTrue($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+
+    public function testCooldownIsRetriedWithoutNotifying(): void
+    {
+        try {
+            $this->redeem(-2016);
+            $this->fail('The cooldown must reach Messenger, which retries the message.');
+        } catch (CodeRedeemFailedException $e) {
+            $this->assertSame(-2016, $e->getHoyolabRetcode());
+        }
+
+        $this->assertSame([], $this->notifications);
+        // Not processed: the next batch run queues the code again
+        $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+
+    public function testOtherErrorsAreNotifiedAndRetried(): void
+    {
+        try {
+            $this->redeem(-1);
+            $this->fail('The error must reach Messenger, which retries the message.');
+        } catch (CodeRedeemFailedException $e) {
+            $this->assertSame(-1, $e->getHoyolabRetcode());
+        }
+
+        $this->assertCount(1, $this->notifications);
+        $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+}

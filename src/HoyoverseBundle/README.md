@@ -121,7 +121,7 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
 - **Code Source**: queries the public API `https://api.ennead.cc/mihoyo/{game}/codes` to fetch active promo codes and their rewards.
 - **Eligible profiles**: active profiles with the `code_redeem` setting enabled (on by default). The setting can be changed even when the account cannot redeem automatically: it then controls the manual-redemption notifications.
 - **Anti-Duplicate Cache** (`hoyoverse.redemption_history.cache`, no expiry):
-  - `redeemed_{profile}_{code}`: code processed for a profile (redeemed, or failed with a terminal error);
+  - `redeemed_{profile}_{code}`: code processed for a profile (redeemed, an expected outcome, or a terminal error);
   - `pending_{profile}_{code}`: redemption queued (30-minute lock, released on errors);
   - `manual_notified_{profile}_{code}`: manual redemption already notified to a profile without redemption tokens;
   - `manual_redeemed_{game}_{code}`: code already notified for a manual-only game.
@@ -130,7 +130,9 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
      - One `CodeRedeemProfileMessage` per profile and code on the `hoyoverse_redeem` transport, calling the game's `webExchangeCdkeyRisk` endpoint with the cookie stored in the database. The cookie is not refreshed right before redeeming: with `stoken_v2`, `cookie_token_v2` is kept fresh by the 4-hour `update_cookie` task (§2.3).
      - At least 6 seconds between two calls for the same game, to stay below HoYoverse rate limits.
      - **Success**: notification with the reward list.
-     - **Terminal errors** (already claimed, expired, invalid, max uses, in-game only, wrong region): the code is marked as processed and a failure notification links the redemption page.
+     - **Expected outcomes** (`-2017`/`-2018` already claimed, `-2003` invalid, `-2008` not available in the account's region; from genshin.py, not seen in the API answers yet: `-2001` expired, `-2004` invalid, `-2006` usage limit reached, `-2011`/`-2021` game level too low): the code is marked as processed silently, with an info log line and no notification.
+     - **Cooldown** (`-2016`, according to genshin.py and hoyolab-auto): no notification; Messenger retries the message and, if every attempt fails, the next batch run queues the code again.
+     - **Uncertain terminal errors** (not seen in the API answers yet: `-2014` not activated according to genshin.py, maybe "not active yet"; `-2015` wrong server/region, no source): the code is marked as processed and a failure notification links the redemption page, to redeem it by hand.
      - **Other errors**: failure notification with the redemption link, then Messenger retries the message (2 retries, 20 s and 40 s apart). Each failed attempt sends its notification.
   2. **Manual Redemption Notification**, once per code:
      - *Honkai Impact 3rd, Tears of Themis*: no web redemption endpoint, so the user is told to redeem the new code in game (rewards and instructions).

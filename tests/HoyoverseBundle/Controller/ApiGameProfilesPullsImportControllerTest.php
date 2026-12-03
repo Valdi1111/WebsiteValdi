@@ -6,6 +6,7 @@ use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Pull\Manual\CreateManualPullRequest;
 use App\GamesBundle\Model\Pull\Manual\DeclarePityRequest;
 use App\GamesBundle\Model\Pull\PullOrigin;
+use App\GamesBundle\Service\Pull\LzStringDecoder;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
 use App\GamesBundle\Service\PullItemIconUrlBuilder;
 use App\HoyoverseBundle\Controller\ApiGameProfilesController;
@@ -24,6 +25,8 @@ use App\HoyoverseBundle\Service\HonkaiStarRailService;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullStatsCalculator;
 use App\HoyoverseBundle\Service\Pull\HoyoverseRateUpLookupFactory;
 use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
+use App\HoyoverseBundle\Service\Pull\Importer\StarRailStationBackupPullImporter;
+use App\HoyoverseBundle\Service\Pull\Importer\StarRailStationPullRecordFactory;
 use App\HoyoverseBundle\Service\Pull\ManualPullService;
 use App\HoyoverseBundle\Service\Pull\ManualPullSuggestionProvider;
 use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
@@ -36,6 +39,8 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -217,6 +222,156 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertSame('paimon_moe', $msg->getImporterKey());
         $this->assertTrue($msg->shouldDeleteFileAfter());
         $this->assertFileExists($msg->getFilePath());
+    }
+
+    private function createSrsBackupImporter(): StarRailStationBackupPullImporter
+    {
+        $catalog = new NanokaCatalogService(new MockHttpClient(static fn (): MockResponse => new MockResponse('{}', ['http_code' => 404])), new ArrayAdapter());
+
+        return new StarRailStationBackupPullImporter(
+            new LzStringDecoder(),
+            new StarRailStationPullRecordFactory($catalog, new HoyoverseServerTimezoneResolver()),
+        );
+    }
+
+    private function createSrsBackupUpload(): UploadedFile
+    {
+        $content = (string) file_get_contents(__DIR__ . '/../Fixtures/StarRailStation/backup-two-profiles.dat');
+
+        return $this->createUploadedFile($content, 'starrailstation-backup_2026-12-3.dat', 'application/octet-stream');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function leftoverImportFiles(): array
+    {
+        $tempDir = $this->tempProjectDir . '/var/tmp/hoyoverse_pull_imports';
+
+        return is_dir($tempDir) ? array_values(array_diff(scandir($tempDir) ?: [], ['.', '..'])) : [];
+    }
+
+    public function testImportBackupSourcesListsTheProfilesOfABackupWithoutKeepingIt(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10, HonkaiStarRailService::GAME_ID);
+        $controller = $this->createController();
+        $importerManager = new PullBackupImporterManager([$this->createSrsBackupImporter()]);
+
+        $request = Request::create(
+            '/api/accounts/1/gameProfiles/10/pulls/import-backup/sources',
+            'POST',
+            ['importer' => 'star_rail_station_backup'],
+            [],
+            ['file' => $this->createSrsBackupUpload()]
+        );
+
+        $response = $controller->apiGameProfilePullsImportBackupSources($request, $account, $profile, $importerManager);
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $payload = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('star_rail_station_backup', $payload['importer']);
+        $this->assertSame(6, $payload['estimated_count']);
+        $this->assertSame(['1', '2'], array_column($payload['sources'], 'key'));
+        $this->assertSame(['Default', 'Main ✨🐱'], array_column($payload['sources'], 'name'));
+        $this->assertSame([2, 6], array_column($payload['sources'], 'pull_count'));
+        $this->assertSame([false, true], array_column($payload['sources'], 'active'));
+        $this->assertSame([], $this->leftoverImportFiles());
+    }
+
+    public function testImportBackupSourcesRejectsImportersWithoutSourcesAndInvalidFiles(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10, HonkaiStarRailService::GAME_ID);
+        $controller = $this->createController();
+        $csvImporter = $this->createFakeImporter('star_rail_station_csv', HonkaiStarRailService::class, ['.csv'], PullBackupValidationResult::ok(5));
+        $importerManager = new PullBackupImporterManager([$csvImporter, $this->createSrsBackupImporter()]);
+
+        $cases = [
+            ['star_rail_station_csv', $this->createUploadedFile("uid,id\n", 'srs.csv', 'text/csv'), 'has no sources to choose from'],
+            ['star_rail_station_backup', $this->createUploadedFile('srs-not-a-backup', 'broken.dat', 'application/octet-stream'), 'could not be decompressed'],
+            // The backup under another extension
+            ['star_rail_station_backup', $this->createUploadedFile((string) file_get_contents(__DIR__ . '/../Fixtures/StarRailStation/backup-two-profiles.dat'), 'backup.json'), 'Unsupported file extension'],
+        ];
+
+        foreach ($cases as [$importerKey, $file, $expected]) {
+            $request = Request::create('/api/accounts/1/gameProfiles/10/pulls/import-backup/sources', 'POST', ['importer' => $importerKey], [], ['file' => $file]);
+            try {
+                $controller->apiGameProfilePullsImportBackupSources($request, $account, $profile, $importerManager);
+                $this->fail('Expected BadRequestHttpException for ' . $importerKey);
+            } catch (BadRequestHttpException $e) {
+                $this->assertStringContainsString($expected, $e->getMessage());
+            }
+        }
+    }
+
+    public function testImportBackupWithSourcesDispatchesTheChosenOnes(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10, HonkaiStarRailService::GAME_ID);
+        $controller = $this->createController();
+        $importerManager = new PullBackupImporterManager([$this->createSrsBackupImporter()]);
+        $tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test');
+
+        $dispatched = [];
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects($this->once())
+            ->method('dispatch')
+            ->willReturnCallback(static function (object $message) use (&$dispatched): Envelope {
+                $dispatched[] = $message;
+
+                return new Envelope($message);
+            });
+
+        $request = Request::create(
+            '/api/accounts/1/gameProfiles/10/pulls/import-backup',
+            'POST',
+            ['importer' => 'star_rail_station_backup', 'sources' => ['1', '2', '2']],
+            [],
+            ['file' => $this->createSrsBackupUpload()]
+        );
+
+        $response = $controller->apiGameProfilePullsImportBackup($request, $user, $account, $profile, $importerManager, $tracker, $bus);
+
+        $this->assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
+        $payload = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(8, $payload['operation']['total'], 'Pulls of the chosen profiles, before deduplication');
+
+        $this->assertCount(1, $dispatched);
+        $this->assertInstanceOf(ImportPullsBackupMessage::class, $dispatched[0]);
+        $this->assertSame('star_rail_station_backup', $dispatched[0]->getImporterKey());
+        $this->assertSame(['1', '2'], $dispatched[0]->getSourceKeys());
+        $this->assertFileExists($dispatched[0]->getFilePath());
+    }
+
+    public function testImportBackupRejectsMissingOrUnknownSourcesAndCleansUp(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10, HonkaiStarRailService::GAME_ID);
+        $controller = $this->createController();
+        $importerManager = new PullBackupImporterManager([$this->createSrsBackupImporter()]);
+        $tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test');
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects($this->never())->method('dispatch');
+
+        foreach ([[[], 'Choose at least one source of the backup to import.'], [['2', '9'], 'Unknown source(s) of the backup: 9.']] as [$sources, $expected]) {
+            $request = Request::create(
+                '/api/accounts/1/gameProfiles/10/pulls/import-backup',
+                'POST',
+                ['importer' => 'star_rail_station_backup', 'sources' => $sources],
+                [],
+                ['file' => $this->createSrsBackupUpload()]
+            );
+
+            try {
+                $controller->apiGameProfilePullsImportBackup($request, $user, $account, $profile, $importerManager, $tracker, $bus);
+                $this->fail('Expected BadRequestHttpException');
+            } catch (BadRequestHttpException $e) {
+                $this->assertSame($expected, $e->getMessage());
+            }
+
+            $this->assertSame([], $this->leftoverImportFiles());
+        }
     }
 
     public function testImportBackupRejectsInvalidFormatAndCleansUpTempFile(): void

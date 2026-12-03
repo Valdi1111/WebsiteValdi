@@ -4,7 +4,9 @@ namespace App\HoyoverseBundle\Command;
 
 use App\HoyoverseBundle\Message\Profile\ImportPullsBackupMessage;
 use App\HoyoverseBundle\Model\Game\GameInterface;
+use App\GamesBundle\Model\Pull\PullBackupSource;
 use App\GamesBundle\Model\Pull\PullImportProgress;
+use App\HoyoverseBundle\Model\Pull\SelectablePullBackupImporterInterface;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Service\Pull\PullBackupImporterManager;
 use App\HoyoverseBundle\Service\Pull\PullBackupImportService;
@@ -46,8 +48,9 @@ class HoyoverseImportPullsCommand extends Command
     {
         $this
             ->addArgument('profileId', InputArgument::REQUIRED, 'ID of the target HoyoverseGameProfile')
-            ->addArgument('importer', InputArgument::REQUIRED, 'Importer key (e.g. paimon_moe, star_rail_station_csv, zzz_rng_moe)')
+            ->addArgument('importer', InputArgument::REQUIRED, 'Importer key (e.g. paimon_moe, star_rail_station_csv, star_rail_station_backup, zzz_rng_moe)')
             ->addArgument('file', InputArgument::REQUIRED, 'Path to the backup file')
+            ->addOption('source', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Source of the file to import, for importers whose files hold several (e.g. a Star Rail Station backup profile key); repeatable. Required when the file holds more than one')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Validate, parse, and simulate deduplication without writing to DB')
             ->addOption('async', null, InputOption::VALUE_NONE, 'Queue the import on the hoyoverse_pulls Messenger transport instead of running synchronously');
     }
@@ -106,6 +109,46 @@ class HoyoverseImportPullsCommand extends Command
             return Command::FAILURE;
         }
 
+        $estimatedCount = $validation->estimatedCount;
+        /** @var list<string> $requestedSources */
+        $requestedSources = array_values(array_unique(array_map('strval', (array) $input->getOption('source'))));
+        $sourceKeys = null;
+
+        if ($importer instanceof SelectablePullBackupImporterInterface) {
+            $sources = $importer->listSources($filePath);
+            $io->table(
+                ['Source', 'Name', 'Pulls', 'Active'],
+                array_map(static fn (PullBackupSource $s): array => [$s->key, $s->name, (string) $s->pullCount, $s->active ? 'yes' : ''], $sources)
+            );
+
+            $sourcesByKey = [];
+            foreach ($sources as $source) {
+                $sourcesByKey[$source->key] = $source;
+            }
+
+            if ($requestedSources === [] && count($sources) > 1) {
+                $io->error('This file holds several sources: choose them with --source=KEY (repeatable).');
+
+                return Command::FAILURE;
+            }
+
+            $unknown = array_diff($requestedSources, array_keys($sourcesByKey));
+            if ($unknown !== []) {
+                $io->error(sprintf('Unknown source(s): %s.', implode(', ', $unknown)));
+
+                return Command::FAILURE;
+            }
+
+            if ($requestedSources !== []) {
+                $sourceKeys = $requestedSources;
+                $estimatedCount = array_sum(array_map(static fn (string $key): int => $sourcesByKey[$key]->pullCount, $sourceKeys));
+            }
+        } elseif ($requestedSources !== []) {
+            $io->error(sprintf('Importer "%s" has no sources to choose from: drop --source.', $importerKey));
+
+            return Command::FAILURE;
+        }
+
         $io->title(sprintf(
             'HoYoverse Pull Backup Import%s',
             $dryRun ? ' [DRY RUN]' : ($async ? ' [ASYNC]' : '')
@@ -114,7 +157,8 @@ class HoyoverseImportPullsCommand extends Command
             ['Profile' => sprintf('#%d — %s (%s, UID %s)', $profile->getId(), $profile->getNickname(), $profile->getGameName(), $profile->getGameUid())],
             ['Importer' => sprintf('%s (%s)', $importer->getLabel(), $importerKey)],
             ['File' => $filePath],
-            ['Estimated records' => (string) $validation->estimatedCount],
+            ['Sources' => $sourceKeys !== null ? implode(', ', $sourceKeys) : 'all'],
+            ['Estimated records' => (string) $estimatedCount],
         );
 
         if ($async) {
@@ -129,7 +173,7 @@ class HoyoverseImportPullsCommand extends Command
                 $profile->getAccount()?->getUser()?->getId(),
                 $importerKey,
                 $importer->getLabel(),
-                $validation->estimatedCount
+                $estimatedCount
             );
 
             $this->bus->dispatch(new ImportPullsBackupMessage(
@@ -138,6 +182,7 @@ class HoyoverseImportPullsCommand extends Command
                 importerKey: $importerKey,
                 filePath: realpath($filePath) ?: $filePath,
                 deleteFileAfter: false,
+                sourceKeys: $sourceKeys,
             ));
 
             $io->success(sprintf('Import queued on hoyoverse_pulls (operation ID: %s).', $operation['id']));
@@ -166,6 +211,7 @@ class HoyoverseImportPullsCommand extends Command
                 },
                 dryRun: $dryRun,
                 blockingLock: true,
+                sourceKeys: $sourceKeys,
             );
 
             if ($progressBar !== null) {

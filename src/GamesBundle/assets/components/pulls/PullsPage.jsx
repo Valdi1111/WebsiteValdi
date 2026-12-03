@@ -516,10 +516,21 @@ export default function PullsPage() {
                 importer={selectedBackupImporter}
                 profile={profile}
                 activeOperation={activeOperation}
-                onUpload={(importerKey, file) =>
+                onUpload={(importerKey, file, sources) =>
                     api
                         .gameProfiles()
                         .importBackupPulls(
+                            accountId,
+                            profile?.id ?? gameProfileId,
+                            importerKey,
+                            file,
+                            sources
+                        )
+                }
+                onListSources={(importerKey, file) =>
+                    api
+                        .gameProfiles()
+                        .getBackupPullSources(
                             accountId,
                             profile?.id ?? gameProfileId,
                             importerKey,

@@ -7,6 +7,9 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
 #[AsMessage('hoyoverse_pulls')]
 class ImportPullsBackupMessage
 {
+    /**
+     * @param list<string>|null $sourceKeys sources of the file chosen by the user (null: the importer's default)
+     */
     public function __construct(
         private readonly string $operationId,
         private readonly int $gameProfileId,
@@ -14,7 +17,17 @@ class ImportPullsBackupMessage
         private readonly string $filePath,
         private readonly bool $deleteFileAfter = true,
         private readonly int $lockAttempt = 0,
+        private readonly ?array $sourceKeys = null,
     ) {
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function getSourceKeys(): ?array
+    {
+        // A message serialized before this property existed leaves it uninitialized: "??" reads that as null
+        return $this->sourceKeys ?? null;
     }
 
     public function getOperationId(): string

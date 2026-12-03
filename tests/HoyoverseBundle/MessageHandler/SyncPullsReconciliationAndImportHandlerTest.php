@@ -240,14 +240,18 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
         $importService = $this->createMock(PullBackupImportService::class);
         $importService->expects($this->once())
             ->method('import')
-            ->willReturn(new PullImportSummary('paimon_moe', 'Paimon.moe (JSON)', 10, 8, 2));
+            ->willReturnCallback(function (...$args): PullImportSummary {
+                $this->assertSame(['1', '2'], $args[6] ?? null, 'sourceKeys reach the import service');
+
+                return new PullImportSummary('paimon_moe', 'Paimon.moe (JSON)', 10, 8, 2);
+            });
 
         $tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test');
         $op = $tracker->startBackupImport(5, 1, 'paimon_moe', 'Paimon.moe (JSON)', 10);
 
         $bus = $this->createStub(MessageBusInterface::class);
         $handler = new ImportPullsBackupHandler($profileRepo, $importService, $tracker, $bus, new NullLogger());
-        $handler(new ImportPullsBackupMessage($op['id'], 5, 'paimon_moe', $tempFile, deleteFileAfter: true));
+        $handler(new ImportPullsBackupMessage($op['id'], 5, 'paimon_moe', $tempFile, deleteFileAfter: true, sourceKeys: ['1', '2']));
 
         $this->assertFileDoesNotExist($tempFile);
         $finalOp = $tracker->getOperation($op['id']);
@@ -285,16 +289,25 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
                 });
 
             $handler = new ImportPullsBackupHandler($profileRepo, $importService, $tracker, $bus, new NullLogger());
-            $handler(new ImportPullsBackupMessage($op['id'], 5, 'paimon_moe', $tempFile, deleteFileAfter: true, lockAttempt: 0));
+            $handler(new ImportPullsBackupMessage($op['id'], 5, 'paimon_moe', $tempFile, deleteFileAfter: true, lockAttempt: 0, sourceKeys: ['2']));
 
             // Temp file must still exist for the retried job
             $this->assertFileExists($tempFile);
             $this->assertCount(1, $dispatched);
             $this->assertInstanceOf(ImportPullsBackupMessage::class, $dispatched[0][0]);
             $this->assertSame(1, $dispatched[0][0]->getLockAttempt());
+            $this->assertSame(['2'], $dispatched[0][0]->getSourceKeys(), 'The retry keeps the chosen sources');
             $this->assertInstanceOf(DelayStamp::class, $dispatched[0][1][0]);
         } finally {
             @unlink($tempFile);
         }
+    }
+
+    public function testImportPullsBackupMessageSerializedBeforeSourceKeysReadsThemAsNull(): void
+    {
+        // Messages queued by the previous release have no sourceKeys property at all
+        $message = (new \ReflectionClass(ImportPullsBackupMessage::class))->newInstanceWithoutConstructor();
+
+        $this->assertNull($message->getSourceKeys());
     }
 }

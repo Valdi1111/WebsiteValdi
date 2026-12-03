@@ -3,20 +3,16 @@
 namespace App\HoyoverseBundle\Service\Pull\Importer;
 
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
-use App\HoyoverseBundle\Model\Pull\ImportedPullRecord;
 use App\HoyoverseBundle\Model\Pull\PullBackupImporterInterface;
 use App\GamesBundle\Model\Pull\PullBackupValidationResult;
 use App\HoyoverseBundle\Service\HonkaiStarRailService;
-use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
-use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
 
 class StarRailStationCsvPullImporter implements PullBackupImporterInterface
 {
     private const array REQUIRED_COLUMNS = ['uid', 'id', 'rarity', 'time', 'type'];
 
     public function __construct(
-        private readonly NanokaCatalogService $nanokaCatalog,
-        private readonly HoyoverseServerTimezoneResolver $timezoneResolver,
+        private readonly StarRailStationPullRecordFactory $recordFactory,
     ) {
     }
 
@@ -32,7 +28,9 @@ class StarRailStationCsvPullImporter implements PullBackupImporterInterface
 
     public function getDescription(): string
     {
-        return 'Export your warp history from starrailstation.com (Warp Tracker -> Export -> CSV) and upload the resulting .csv file.';
+        return 'Export your warp history from starrailstation.com (Warp Tracker -> settings (gear icon) -> Developer Tools -> Export as CSV) '
+            . 'and upload the resulting .csv file. '
+            . 'The CSV export does not include the Collaboration Warps: import the Star Rail Station backup (Backups -> Export Backup) to get them too.';
     }
 
     public function getAcceptedExtensions(): array
@@ -147,42 +145,15 @@ class StarRailStationCsvPullImporter implements PullBackupImporterInterface
                     continue;
                 }
 
-                $pulledAt = $this->timezoneResolver->utcToServerWallClock($utcDt, $profile);
-                $rarity = is_numeric($rarityRaw) ? (int) $rarityRaw : 3;
-
-                $catalogItem = $this->nanokaCatalog->findHsrItemById($itemId);
-                $warning = null;
-
-                if ($catalogItem !== null && $catalogItem['name'] !== '') {
-                    $name = $catalogItem['name'];
-                    $itemType = $catalogItem['item_type'];
-                } else {
-                    $itemType = (strlen($itemId) >= 5 && str_starts_with($itemId, '2')) ? 'Light Cone' : 'Character';
-                    $name = sprintf('Unknown %s #%s', $itemType, $itemId);
-                    $warning = sprintf('Unresolved HSR item_id "%s" (saved as "%s").', $itemId, $name);
-                }
-
-                $records[] = new ImportedPullRecord(
+                $records[] = $this->recordFactory->create(
+                    profile: $profile,
+                    importSource: self::getKey(),
                     pullId: $pullId,
-                    gachaType: $gachaType,
-                    itemType: $itemType,
                     itemId: $itemId,
-                    name: $name,
-                    rarity: $rarity,
-                    pulledAt: $pulledAt,
-                    rawPayload: [
-                        'id' => $pullId,
-                        'item_id' => $itemId,
-                        'rank_type' => (string) $rarity,
-                        'gacha_type' => $gachaType,
-                        'gacha_id' => $bannerId,
-                        'time' => $pulledAt->format('Y-m-d H:i:s'),
-                        'item_type' => $itemType,
-                        'name' => $name,
-                        '_import_source' => self::getKey(),
-                    ],
-                    isSyntheticId: false,
-                    warning: $warning,
+                    rarity: is_numeric($rarityRaw) ? (int) $rarityRaw : 3,
+                    utcDateTime: $utcDt,
+                    gachaType: $gachaType,
+                    bannerId: $bannerId,
                 );
             }
 

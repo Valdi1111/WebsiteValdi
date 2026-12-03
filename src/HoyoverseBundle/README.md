@@ -22,7 +22,7 @@ It supports direct credentials or cookie-based authentication, automatic session
 | **Diary Sync (Monthly Currencies)** | ✅ (Primogems, Mora) | ✅ (Stellar Jades, Passes) | ✅ (Polychromes, Tapes) | ❌ | ❌ |
 | **Automatic Pulls Sync (`stoken_v2`)** | ✅ | ❌ *(Unsupported by HoYoverse)* | ✅ | ❌ | ❌ |
 | **PowerShell Pulls Sync** | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **Backup File Pulls Import** | ✅ (`paimon.moe` JSON) | ✅ (`starrailstation.com` CSV) | ✅ (`zzz.rng.moe` JSON) | ❌ | ❌ |
+| **Backup File Pulls Import** | ✅ (`paimon.moe` JSON) | ✅ (`starrailstation.com` CSV and backup) | ✅ (`zzz.rng.moe` JSON) | ❌ | ❌ |
 | **Official S-Rank History Import** | ❌ | ❌ | ✅ (HoYoLAB Signal Search) | ❌ | ❌ |
 
 ### 1.1 Game Service Architecture: Capability Interfaces, Traits & Dynamic Normalization
@@ -292,11 +292,13 @@ To preserve pull history older than HoYoverse's 6–12 month API window, the bun
 | Key (`importer`) | Service | Game | Format | `pull_id` & Timezone Handling |
 | :--- | :--- | :--- | :---: | :--- |
 | `paimon_moe` | `PaimonMoePullImporter` | Genshin Impact | `.json` | Timestamps are already in server wall-clock time. Paimon.moe backups omit real `pull_id` values: generates deterministic synthetic IDs (`paimon_{gachaType}_{YYYYMMDDHHMMSS}_{seq}`) with automatic live-sync reconciliation. |
-| `star_rail_station_csv` | `StarRailStationCsvPullImporter` | Honkai: Star Rail | `.csv` | Preserves HoYoverse's real `pull_id` (`uid`). Converts UTC ISO timestamps to the profile's fixed server offset. |
+| `star_rail_station_csv` | `StarRailStationCsvPullImporter` | Honkai: Star Rail | `.csv` | Preserves HoYoverse's real `pull_id` (`uid`). Converts UTC ISO timestamps to the profile's fixed server offset. The CSV export of the site has no Collaboration Warps (`21`/`22`). |
+| `star_rail_station_backup` | `StarRailStationBackupPullImporter` | Honkai: Star Rail | `.dat` | The site backup: `srs` + an LZ-String `compressToUTF16` payload (decoded by `GamesBundle\Service\Pull\LzStringDecoder`) of a JSON document (`version` 2) whose `data.stores["<profile>_warp-v2"].items_<gachaType>` hold every warp type, Collaboration Warps included. The file can hold several Star Rail Station profiles: the user picks them (see below), and a pull found in more than one is imported once. Preserves the real `pull_id` (`uid`), converts UTC millisecond timestamps to the profile's fixed server offset, and skips warps added by hand on the site (`manual`, no real `pull_id`) with a warning. |
 | `zzz_rng_moe` | `ZzzRngMoePullImporter` | Zenless Zone Zero | `.json` | Preserves HoYoverse's real `pull_id` (`uid`) and maps channels `1001/2001/3001/5001/12001/13001` to HoYoverse `gachaType` values (`1/2/3/5/12/13`). Converts UTC millisecond timestamps to the profile's fixed server offset. |
 
 #### Architecture, Deduplication & Timezone Conversion
 - **Interface & Auto-Registration**: each source implements `App\HoyoverseBundle\Model\Pull\PullBackupImporterInterface` and declares supported games via `getSupportedGameServices()`. An `_instanceof` rule in `src/HoyoverseBundle/config/services.yaml` automatically tags all implementations with `hoyoverse.pull_backup_importer`, exposing them immediately in `PullBackupImporterManager`, CLI commands, and the frontend dropdown.
+- **Selectable Sources (`SelectablePullBackupImporterInterface`)**: importers whose files hold several sources (the profiles of a Star Rail Station backup) also implement `listSources()` (key, name, pull count, active flag, first/last pull date, as `GamesBundle\Model\Pull\PullBackupSource`) and `parseSources()`. Their metadata carries `selectable_sources: true`, and the chosen keys travel as `sourceKeys` through `ImportPullsBackupMessage` (kept on lock retries) to `PullBackupImportService::import()`. Without a choice, `parse()` imports a file with a single source and refuses one with several.
 - **Timezone Conversion (`HoyoverseServerTimezoneResolver`)**: HoYoverse game servers use fixed UTC offsets **without DST**: `EU` `+01:00`, `NA` `-05:00`, `Asia/TW/HK/MO/CN` `+08:00`. The resolver converts UTC-based backups (HSR, ZZZ) into the exact same server wall-clock time returned by HoYoverse's live API.
 - **Core Service (`PullBackupImportService`)**: explicitly accepts a target `HoyoverseGameProfile` (never infers the account from the file), acquires the per-profile lock, validates the file, persists records in batches of 250, and applies two layers of deduplication:
   1. **Exact `pull_id` match** (`HoyoversePullRepository::findExistingPullIdSet()`): makes repeated re-imports and overlaps with existing pulls completely idempotent.
@@ -309,16 +311,20 @@ To preserve pull history older than HoYoverse's 6–12 month API window, the bun
 - **UI (`PullsPage` → `Import ▾` → `BackupPullImportModal`)**:
   - The unified **`Import ▾`** button lists *Import via PowerShell* followed by a divider and all backup importers compatible with the current profile's game.
   - On upload (`POST .../pulls/import-backup`, max 25 MB), the controller validates extension and schema **synchronously** (`$importer->validate()`): invalid files immediately return `400` without queuing anything; valid files are saved to `var/tmp/hoyoverse_pull_imports/`, registered in `PullOperationTracker`, and queued via `ImportPullsBackupMessage` on `hoyoverse_pulls` (`202 Accepted`). `ImportPullsBackupHandler` always deletes the temporary file in `finally`.
+  - For importers with `selectable_sources`, choosing the file first calls `POST .../pulls/import-backup/sources`, which validates it in place (nothing is stored) and returns its `sources`; the modal lists them as checkboxes (the active one, or the only one, preselected), and the import request uploads the file again with the chosen `sources[]`. A missing or unknown source returns `400`.
 - **CLI (`HoyoverseImportPullsCommand`)**:
   ```bash
   # Dry-run preview without writing to the database
-  php bin/console hoyoverse:import-pulls <profileId> <paimon_moe|star_rail_station_csv|zzz_rng_moe> /path/to/file --dry-run
+  php bin/console hoyoverse:import-pulls <profileId> <paimon_moe|star_rail_station_csv|star_rail_station_backup|zzz_rng_moe> /path/to/file --dry-run
 
   # Synchronous import with progress bar
   php bin/console hoyoverse:import-pulls <profileId> paimon_moe /path/to/paimon-moe.json
 
   # Asynchronous dispatch onto Messenger (hoyoverse_pulls)
   php bin/console hoyoverse:import-pulls <profileId> star_rail_station_csv /path/to/srs.csv --async
+
+  # Star Rail Station backup: the command lists the profiles of the file; with more than one, pick them (repeatable)
+  php bin/console hoyoverse:import-pulls <profileId> star_rail_station_backup /path/to/starrailstation-backup.dat --source=2 --dry-run
   ```
 
 ### 7.6 Real-Time Progress Tracking (Mercure + Polling Fallback)
@@ -409,7 +415,8 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/sync` | Queues automatic pull sync via `stoken_v2` (returns `operation`) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-powershell` | Validates a PowerShell-extracted Gacha URL and queues import on `hoyoverse_pulls` (returns `operation`) |
-| `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-backup` | Validates a backup file (`paimon_moe`, `star_rail_station_csv`, `zzz_rng_moe`) and queues import on `hoyoverse_pulls` (`202` / `400` / `409`) |
+| `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-backup/sources` | Validates a backup file of an importer with `selectable_sources` (`star_rail_station_backup`) and lists its `sources`, without storing it (`200` / `400`) |
+| `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-backup` | Validates a backup file (`paimon_moe`, `star_rail_station_csv`, `star_rail_station_backup` with `sources[]`, `zzz_rng_moe`) and queues import on `hoyoverse_pulls` (`202` / `400` / `409`) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-s-rank-history` | Queues the official S-rank history import (Zenless Signal Search) on `hoyoverse_pulls` (`202` / `400` / `409`) |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/operations/{operationId}` | Returns the latest snapshot of a pull operation (fallback polling when Mercure is unavailable) |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual/suggestions?banner=` | S items for the manual S form (`items`, `allow_free_text`, `item_types`) |

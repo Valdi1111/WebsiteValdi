@@ -7,6 +7,7 @@ use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\GamesBundle\Model\Pull\Card\PullCardQuery;
 use App\GamesBundle\Model\Pull\Manual\CreateManualPullRequest;
 use App\GamesBundle\Model\Pull\Manual\DeclarePityRequest;
+use App\GamesBundle\Model\Pull\PullBackupSource;
 use App\GamesBundle\Model\Pull\PullOperationKind;
 use App\GamesBundle\Security\GameAccountOwnerVoter;
 use App\GamesBundle\Service\Pull\Card\PullCardLimiter;
@@ -23,6 +24,8 @@ use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
 use App\HoyoverseBundle\Model\Game\HasPowershellPullImportInterface;
 use App\HoyoverseBundle\Model\Game\HasPullTrackerInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
+use App\HoyoverseBundle\Model\Pull\PullBackupImporterInterface;
+use App\HoyoverseBundle\Model\Pull\SelectablePullBackupImporterInterface;
 use App\HoyoverseBundle\Repository\HoyoverseDiaryEntryRepository;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullCardBuilder;
@@ -398,6 +401,46 @@ class ApiGameProfilesController extends AbstractController
         ]);
     }
 
+    /**
+     * First step of the importers whose files hold several sources (e.g. the profiles of a Star Rail Station backup):
+     * validates the uploaded file and lists its sources, so that the user can pick them. Nothing is stored: the import
+     * request uploads the file again with the chosen "sources[]".
+     */
+    #[Route('/gameProfiles/{gameProfile}/pulls/import-backup/sources', name: 'pulls_import_backup_sources', requirements: ['gameProfile' => '\d+'], methods: ['POST'])]
+    public function apiGameProfilePullsImportBackupSources(
+        Request $req,
+        #[MapEntity(message: "Hoyoverse Account not found.")] HoyoverseAccount $account,
+        #[MapEntity(message: "Game profile not found.")] HoyoverseGameProfile $gameProfile,
+        PullBackupImporterManager $importerManager,
+    ): Response {
+        $this->assertProfileOfAccount($account, $gameProfile);
+
+        [$importer, $file] = $this->resolveBackupUpload($req, $gameProfile, $importerManager);
+        if (!$importer instanceof SelectablePullBackupImporterInterface) {
+            throw new BadRequestHttpException(sprintf('Importer "%s" has no sources to choose from.', $importer->getLabel()));
+        }
+
+        // Read in place: PHP deletes the uploaded file at the end of the request
+        $filePath = $file->getPathname();
+        $validation = $importer->validate($filePath);
+        if (!$validation->valid) {
+            throw new BadRequestHttpException($validation->error ?? 'Invalid backup file format.');
+        }
+
+        try {
+            $sources = $importer->listSources($filePath);
+        } catch (\InvalidArgumentException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
+        }
+
+        return $this->json([
+            'success' => true,
+            'importer' => $importer::getKey(),
+            'estimated_count' => $validation->estimatedCount,
+            'sources' => array_map(static fn (PullBackupSource $source): array => $source->toArray(), $sources),
+        ]);
+    }
+
     #[Route('/gameProfiles/{gameProfile}/pulls/import-backup', name: 'pulls_import_backup', requirements: ['gameProfile' => '\d+'], methods: ['POST'])]
     public function apiGameProfilePullsImportBackup(
         Request $req,
@@ -410,46 +453,23 @@ class ApiGameProfilesController extends AbstractController
     ): Response {
         $this->assertProfileOfAccount($account, $gameProfile);
 
-        if (!$this->locatorByGameId->has($gameProfile->getGameId())) {
-            throw new BadRequestHttpException("Unsupported game service.");
-        }
+        [$importer, $file] = $this->resolveBackupUpload($req, $gameProfile, $importerManager);
+        $importerKey = $importer::getKey();
 
-        $gameService = $this->locatorByGameId->get($gameProfile->getGameId());
-        if (!$gameService instanceof HasPullTrackerInterface) {
-            throw new BadRequestHttpException("This game profile does not support pull tracking.");
-        }
+        // Importers with sources need the user's choice ("sources[]", from the sources step)
+        $sourceKeys = null;
+        if ($importer instanceof SelectablePullBackupImporterInterface) {
+            $sourceKeys = [];
+            foreach ($req->request->all('sources') as $value) {
+                $value = is_scalar($value) ? trim((string) $value) : '';
+                if ($value !== '' && !in_array($value, $sourceKeys, true)) {
+                    $sourceKeys[] = $value;
+                }
+            }
 
-        $importerKey = trim($req->request->getString('importer'));
-        if ($importerKey === '') {
-            throw new BadRequestHttpException("Missing 'importer' parameter.");
-        }
-
-        $importer = $importerManager->getByKey($importerKey);
-        if ($importer === null || !$importerManager->supportsGameService($importer, $gameService)) {
-            throw new BadRequestHttpException(sprintf(
-                'Importer "%s" is not supported for %s.',
-                $importerKey,
-                $gameService->getGameName()
-            ));
-        }
-
-        /** @var UploadedFile|null $file */
-        $file = $req->files->get('file');
-        if (!$file instanceof UploadedFile || !$file->isValid()) {
-            throw new BadRequestHttpException("Please upload a valid backup file.");
-        }
-
-        if ($file->getSize() !== false && $file->getSize() > self::MAX_BACKUP_UPLOAD_BYTES) {
-            throw new BadRequestHttpException("Backup file exceeds the maximum allowed size of 25 MB.");
-        }
-
-        $originalExt = '.' . strtolower($file->getClientOriginalExtension());
-        if ($originalExt !== '.' && !in_array($originalExt, $importer->getAcceptedExtensions(), true)) {
-            throw new BadRequestHttpException(sprintf(
-                'Unsupported file extension "%s". Expected: %s.',
-                $originalExt,
-                implode(', ', $importer->getAcceptedExtensions())
-            ));
+            if ($sourceKeys === []) {
+                throw new BadRequestHttpException("Choose at least one source of the backup to import.");
+            }
         }
 
         if ($operationTracker->hasActiveBackupImport((int) $gameProfile->getId())) {
@@ -472,12 +492,34 @@ class ApiGameProfilesController extends AbstractController
             throw new BadRequestHttpException($validation->error ?? 'Invalid backup file format.');
         }
 
+        $estimatedCount = $validation->estimatedCount;
+        if ($importer instanceof SelectablePullBackupImporterInterface && $sourceKeys !== null) {
+            try {
+                $sourcesByKey = [];
+                foreach ($importer->listSources($tempFilePath) as $source) {
+                    $sourcesByKey[$source->key] = $source;
+                }
+            } catch (\InvalidArgumentException $e) {
+                @unlink($tempFilePath);
+                throw new BadRequestHttpException($e->getMessage(), $e);
+            }
+
+            $unknown = array_diff($sourceKeys, array_keys($sourcesByKey));
+            if ($unknown !== []) {
+                @unlink($tempFilePath);
+                throw new BadRequestHttpException(sprintf('Unknown source(s) of the backup: %s.', implode(', ', $unknown)));
+            }
+
+            // Before deduplication: pulls found in more than one source are counted once by the import
+            $estimatedCount = array_sum(array_map(static fn (string $key): int => $sourcesByKey[$key]->pullCount, $sourceKeys));
+        }
+
         $operation = $operationTracker->startBackupImport(
             (int) $gameProfile->getId(),
             $user->getId(),
             $importerKey,
             $importer->getLabel(),
-            $validation->estimatedCount
+            $estimatedCount
         );
 
         $bus->dispatch(new ImportPullsBackupMessage(
@@ -486,6 +528,7 @@ class ApiGameProfilesController extends AbstractController
             importerKey: $importerKey,
             filePath: $tempFilePath,
             deleteFileAfter: true,
+            sourceKeys: $sourceKeys,
         ));
 
         return $this->json([
@@ -851,5 +894,57 @@ class ApiGameProfilesController extends AbstractController
         if ($gameProfile->getAccount() !== $account) {
             throw new BadRequestHttpException("Game profile does not belong to this account.");
         }
+    }
+
+    /**
+     * Checks a backup upload ("importer" and "file" fields) against the game of the profile.
+     *
+     * @return array{0: PullBackupImporterInterface, 1: UploadedFile}
+     */
+    private function resolveBackupUpload(Request $req, HoyoverseGameProfile $gameProfile, PullBackupImporterManager $importerManager): array
+    {
+        if (!$this->locatorByGameId->has($gameProfile->getGameId())) {
+            throw new BadRequestHttpException("Unsupported game service.");
+        }
+
+        $gameService = $this->locatorByGameId->get($gameProfile->getGameId());
+        if (!$gameService instanceof HasPullTrackerInterface) {
+            throw new BadRequestHttpException("This game profile does not support pull tracking.");
+        }
+
+        $importerKey = trim($req->request->getString('importer'));
+        if ($importerKey === '') {
+            throw new BadRequestHttpException("Missing 'importer' parameter.");
+        }
+
+        $importer = $importerManager->getByKey($importerKey);
+        if ($importer === null || !$importerManager->supportsGameService($importer, $gameService)) {
+            throw new BadRequestHttpException(sprintf(
+                'Importer "%s" is not supported for %s.',
+                $importerKey,
+                $gameService->getGameName()
+            ));
+        }
+
+        /** @var UploadedFile|null $file */
+        $file = $req->files->get('file');
+        if (!$file instanceof UploadedFile || !$file->isValid()) {
+            throw new BadRequestHttpException("Please upload a valid backup file.");
+        }
+
+        if ($file->getSize() !== false && $file->getSize() > self::MAX_BACKUP_UPLOAD_BYTES) {
+            throw new BadRequestHttpException("Backup file exceeds the maximum allowed size of 25 MB.");
+        }
+
+        $originalExt = '.' . strtolower($file->getClientOriginalExtension());
+        if ($originalExt !== '.' && !in_array($originalExt, $importer->getAcceptedExtensions(), true)) {
+            throw new BadRequestHttpException(sprintf(
+                'Unsupported file extension "%s". Expected: %s.',
+                $originalExt,
+                implode(', ', $importer->getAcceptedExtensions())
+            ));
+        }
+
+        return [$importer, $file];
     }
 }

@@ -54,6 +54,7 @@ class ImportPullsBackupHandler
                 },
                 dryRun: false,
                 blockingLock: false,
+                sourceKeys: $message->getSourceKeys(),
             );
 
             $this->operationTracker->completeBackupImport($operationId, $summary);
@@ -76,6 +77,7 @@ class ImportPullsBackupHandler
                         filePath: $filePath,
                         deleteFileAfter: $shouldCleanup,
                         lockAttempt: $message->getLockAttempt() + 1,
+                        sourceKeys: $message->getSourceKeys(),
                     ),
                     [new DelayStamp(self::LOCK_RETRY_DELAY_MS)]
                 );

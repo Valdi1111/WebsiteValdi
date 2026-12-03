@@ -7,6 +7,7 @@ use App\HoyoverseBundle\Entity\HoyoversePull;
 use App\GamesBundle\Exception\PullProfileLockedException;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasPullTrackerInterface;
+use App\HoyoverseBundle\Model\Pull\SelectablePullBackupImporterInterface;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
@@ -48,6 +49,8 @@ class PullBackupImportService
 
     /**
      * @param (callable(PullImportProgress): void)|null $onProgress
+     * @param list<string>|null $sourceKeys sources of the file to import, for importers that let the user pick them
+     *                                      (null: the importer's default)
      */
     public function import(
         HoyoverseGameProfile $profile,
@@ -56,6 +59,7 @@ class PullBackupImportService
         ?callable $onProgress = null,
         bool $dryRun = false,
         bool $blockingLock = true,
+        ?array $sourceKeys = null,
     ): PullImportSummary {
         $gameId = (int) $profile->getGameId();
         if (!$this->locatorByGameId->has($gameId)) {
@@ -78,6 +82,10 @@ class PullBackupImportService
                 $importer->getLabel(),
                 $gameService->getGameName()
             ));
+        }
+
+        if ($sourceKeys !== null && !$importer instanceof SelectablePullBackupImporterInterface) {
+            throw new \InvalidArgumentException(sprintf('Importer "%s" does not let you choose what to import.', $importer->getLabel()));
         }
 
         $validation = $importer->validate($filePath);
@@ -103,7 +111,9 @@ class PullBackupImportService
 
             $report('parsing', $validation->estimatedCount, 0, 0, 0, []);
 
-            $records = $importer->parse($profile, $filePath);
+            $records = $sourceKeys !== null && $importer instanceof SelectablePullBackupImporterInterface
+                ? $importer->parseSources($profile, $filePath, $sourceKeys)
+                : $importer->parse($profile, $filePath);
             $total = count($records);
 
             if ($total === 0) {

@@ -89,8 +89,9 @@ export default function (apiUrl, { message }) {
         }
         return url.toString();
     };
-    // Multi-file importers receive an array, sent as files[]; single-file ones keep the "file" field
-    api._gameProfiles.importBackupPulls = async (accountId, gameProfileId, importerKey, fileOrFiles) => {
+    // Multi-file importers receive an array, sent as files[]; single-file ones keep the "file" field.
+    // Importers with selectable sources (e.g. backup profiles) also send the chosen ones as sources[]
+    api._gameProfiles.importBackupPulls = async (accountId, gameProfileId, importerKey, fileOrFiles, sources = null) => {
         const formData = new FormData();
         formData.append("importer", importerKey);
         if (Array.isArray(fileOrFiles)) {
@@ -98,8 +99,20 @@ export default function (apiUrl, { message }) {
         } else {
             formData.append("file", fileOrFiles);
         }
+        (sources || []).forEach((source) => formData.append("sources[]", source));
         return axiosInstance.post(
             `/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/import-backup`,
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } }
+        );
+    };
+    // Lists the sources of a backup file (e.g. the profiles of a Star Rail Station backup) before the import
+    api._gameProfiles.getBackupPullSources = async (accountId, gameProfileId, importerKey, file) => {
+        const formData = new FormData();
+        formData.append("importer", importerKey);
+        formData.append("file", file);
+        return axiosInstance.post(
+            `/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/import-backup/sources`,
             formData,
             { headers: { "Content-Type": "multipart/form-data" } }
         );

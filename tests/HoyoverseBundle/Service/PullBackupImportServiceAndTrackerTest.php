@@ -10,8 +10,14 @@ use App\HoyoverseBundle\Model\Pull\PullBackupImporterInterface;
 use App\GamesBundle\Model\Pull\PullBackupValidationResult;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullOperationKind;
+use App\GamesBundle\Service\Pull\LzStringDecoder;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
 use App\HoyoverseBundle\Service\GenshinImpactService;
+use App\HoyoverseBundle\Service\HonkaiStarRailService;
+use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
+use App\HoyoverseBundle\Service\Pull\Importer\StarRailStationBackupPullImporter;
+use App\HoyoverseBundle\Service\Pull\Importer\StarRailStationPullRecordFactory;
+use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
 use App\HoyoverseBundle\Service\Pull\ManualPullService;
 use App\HoyoverseBundle\Service\Pull\PullBackupImporterManager;
 use App\HoyoverseBundle\Service\Pull\PullBackupImportService;
@@ -21,6 +27,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Mercure\HubInterface;
@@ -193,6 +201,129 @@ class PullBackupImportServiceAndTrackerTest extends TestCase
         } finally {
             $heldLock->release();
         }
+    }
+
+    public function testImportServiceImportsOnlyTheChosenSourcesOfABackup(): void
+    {
+        // No catalog: names fall back to "Unknown ...", which is enough here
+        $catalog = new NanokaCatalogService(new MockHttpClient(static fn (): MockResponse => new MockResponse('{}', ['http_code' => 404])), new ArrayAdapter());
+        $importer = new StarRailStationBackupPullImporter(
+            new LzStringDecoder(),
+            new StarRailStationPullRecordFactory($catalog, new HoyoverseServerTimezoneResolver()),
+        );
+        $fixture = __DIR__ . '/../Fixtures/StarRailStation/backup-two-profiles.dat';
+
+        $profile = $this->createProfileWithId(3, HonkaiStarRailService::GAME_ID);
+        $hsrService = new HonkaiStarRailService(new NullLogger());
+        $pullRepo = $this->createStub(HoyoversePullRepository::class);
+        // The collaboration pull is already stored (e.g. by the live sync)
+        $pullRepo->method('findExistingPullIdSet')->willReturn(['1700000000000000501' => true]);
+
+        $service = new PullBackupImportService(
+            $this->createStub(EntityManagerInterface::class),
+            $pullRepo,
+            new PullBackupImporterManager([$importer]),
+            new LockFactory(new InMemoryStore()),
+            new ServiceLocator([HonkaiStarRailService::GAME_ID => static fn () => $hsrService]),
+            $this->createStub(ManualPullService::class),
+        );
+
+        $both = $service->import($profile, 'star_rail_station_backup', $fixture, dryRun: true, sourceKeys: ['1', '2']);
+        $this->assertSame([6, 5, 1], [$both->total, $both->imported, $both->skipped]);
+        // Every record has an "Unresolved" warning: the one on the hand-added warp is joined to the first of them
+        $this->assertStringStartsWith(
+            'Skipped 1 warp(s) added by hand on Star Rail Station: they have no HoYoverse pull id. Unresolved HSR item_id "20019"',
+            $both->warnings[0]
+        );
+
+        $old = $service->import($profile, 'star_rail_station_backup', $fixture, dryRun: true, sourceKeys: ['1']);
+        $this->assertSame([2, 2, 0], [$old->total, $old->imported, $old->skipped]);
+
+        // Without a choice, a backup with two profiles is refused
+        try {
+            $service->import($profile, 'star_rail_station_backup', $fixture, dryRun: true);
+            $this->fail('Expected the import to ask for a choice of profiles');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('choose which ones to import', $e->getMessage());
+        }
+    }
+
+    public function testImportServiceStoresTheCollaborationWarpsOfABackup(): void
+    {
+        $catalog = new NanokaCatalogService(new MockHttpClient(static fn (): MockResponse => new MockResponse('{}', ['http_code' => 404])), new ArrayAdapter());
+        $importer = new StarRailStationBackupPullImporter(
+            new LzStringDecoder(),
+            new StarRailStationPullRecordFactory($catalog, new HoyoverseServerTimezoneResolver()),
+        );
+
+        $profile = $this->createProfileWithId(3, HonkaiStarRailService::GAME_ID);
+        $hsrService = new HonkaiStarRailService(new NullLogger());
+        $pullRepo = $this->createStub(HoyoversePullRepository::class);
+        $pullRepo->method('findExistingPullIdSet')->willReturn([]);
+
+        /** @var list<HoyoversePull> $persisted */
+        $persisted = [];
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getReference')->willReturn($profile);
+        $em->method('persist')->willReturnCallback(static function (object $entity) use (&$persisted): void {
+            $persisted[] = $entity;
+        });
+
+        $manualPullService = $this->createMock(ManualPullService::class);
+        $manualPullService->expects($this->once())->method('realignAll');
+
+        $service = new PullBackupImportService(
+            $em,
+            $pullRepo,
+            new PullBackupImporterManager([$importer]),
+            new LockFactory(new InMemoryStore()),
+            new ServiceLocator([HonkaiStarRailService::GAME_ID => static fn () => $hsrService]),
+            $manualPullService,
+        );
+
+        $summary = $service->import($profile, 'star_rail_station_backup', __DIR__ . '/../Fixtures/StarRailStation/backup-two-profiles.dat', sourceKeys: ['1', '2']);
+        $this->assertSame([6, 6, 0], [$summary->total, $summary->imported, $summary->skipped]);
+        $this->assertCount(6, $persisted);
+
+        $byType = [];
+        foreach ($persisted as $pull) {
+            $byType[$pull->getGachaType()][] = $pull;
+        }
+
+        $this->assertSame(['1', '11', '12', '21', '22'], array_map('strval', array_keys($byType)));
+        $this->assertSame('Collaboration Character Warp', $byType['21'][0]->getGachaName());
+        $this->assertSame('1700000000000000501', $byType['21'][0]->getPullId());
+        $this->assertSame('2025-08-01 13:00:00', $byType['21'][0]->getPulledAt()?->format('Y-m-d H:i:s'));
+        $this->assertSame('Collaboration Light Cone Warp', $byType['22'][0]->getGachaName());
+        $this->assertSame('1700000000000000601', $byType['22'][0]->getPullId());
+        $this->assertSame('star_rail_station_backup', $byType['22'][0]->getRawPayload()['_import_source'] ?? null);
+    }
+
+    public function testImportServiceRejectsSourcesForImportersWithoutThem(): void
+    {
+        $importer = new class() implements PullBackupImporterInterface {
+            public static function getKey(): string { return 'fake_gi'; }
+            public function getLabel(): string { return 'Fake GI'; }
+            public function getDescription(): string { return 'desc'; }
+            public function getAcceptedExtensions(): array { return ['.json']; }
+            public static function getSupportedGameServices(): array { return [GenshinImpactService::class]; }
+            public function validate(string $filePath): PullBackupValidationResult { return PullBackupValidationResult::ok(1); }
+            public function parse(HoyoverseGameProfile $profile, string $filePath): array { return []; }
+        };
+
+        $giService = new GenshinImpactService(new NullLogger());
+        $service = new PullBackupImportService(
+            $this->createStub(EntityManagerInterface::class),
+            $this->createStub(HoyoversePullRepository::class),
+            new PullBackupImporterManager([$importer]),
+            new LockFactory(new InMemoryStore()),
+            new ServiceLocator([GenshinImpactService::GAME_ID => static fn () => $giService]),
+            $this->createStub(ManualPullService::class),
+        );
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('does not let you choose what to import');
+        $service->import($this->createProfileWithId(1, GenshinImpactService::GAME_ID), 'fake_gi', '/dummy.json', sourceKeys: ['1']);
     }
 
     public function testOperationTrackerPublishesMercureUpdatesForBackupAndSync(): void

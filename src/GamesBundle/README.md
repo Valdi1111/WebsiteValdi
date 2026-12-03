@@ -121,6 +121,7 @@ Optional fields understood by the shared pulls pages:
 | Field | Where | Effect |
 | :--- | :--- | :--- |
 | `multiple`, `max_files` | `available_backup_importers[]` (overview) | `BackupPullImportModal` accepts several files, sent as `files[]` in one request (otherwise a single `file`) |
+| `selectable_sources` | `available_backup_importers[]` (overview) | the file holds several sources (e.g. the profiles of a Star Rail Station backup): `BackupPullImportModal` posts it to `.../pulls/import-backup/sources`, lists the returned `sources` (`key`, `name`, `pull_count`, `active`, `first_pulled_at`, `last_pulled_at`) as checkboxes, and sends the chosen keys as `sources[]` with the import. Only HoYoverse implements it so far |
 | `banners` | backup import operation, S-rank history import | per-banner tags in `PullOperationProgressBanner` and in the import modal (`processed/total`, `imported`, `updated`); status `skipped` (banner left unchanged, reason in `error`) is a warning tag |
 | `updated` | backup import operation | records rewritten by the import (e.g. a newer exporter fixing older data) |
 | `pull_label`, `pull_singular_label` | banner summary | unit counted by that banner (e.g. NTE "Rolls" vs "Arcs"), falls back to `rarity_config.pull_label` |

@@ -2,6 +2,7 @@
 
 namespace App\Tests\HoyoverseBundle\Service;
 
+use App\GamesBundle\Service\Pull\LzStringDecoder;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Entity\HoyoversePull;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
@@ -9,7 +10,9 @@ use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiStarRailService;
 use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
 use App\HoyoverseBundle\Service\Pull\Importer\PaimonMoePullImporter;
+use App\HoyoverseBundle\Service\Pull\Importer\StarRailStationBackupPullImporter;
 use App\HoyoverseBundle\Service\Pull\Importer\StarRailStationCsvPullImporter;
+use App\HoyoverseBundle\Service\Pull\Importer\StarRailStationPullRecordFactory;
 use App\HoyoverseBundle\Service\Pull\Importer\ZzzRngMoePullImporter;
 use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
 use App\HoyoverseBundle\Service\Pull\PullBackupImporterManager;
@@ -22,6 +25,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 class PullBackupImportersTest extends TestCase
 {
+    private const string SRS_FIXTURES = __DIR__ . '/../Fixtures/StarRailStation/';
+
     /** @var list<string> */
     private array $tempFiles = [];
 
@@ -198,7 +203,7 @@ class PullBackupImportersTest extends TestCase
     {
         $catalog = $this->createCatalogService();
         $tz = new HoyoverseServerTimezoneResolver();
-        $importer = new StarRailStationCsvPullImporter($catalog, $tz);
+        $importer = new StarRailStationCsvPullImporter(new StarRailStationPullRecordFactory($catalog, $tz));
 
         $badCsv = $this->writeTempFile("foo,bar\n1,2\n", '.csv');
         $this->assertFalse($importer->validate($badCsv)->valid);
@@ -304,7 +309,8 @@ class PullBackupImportersTest extends TestCase
 
         $manager = new PullBackupImporterManager([
             new PaimonMoePullImporter($catalog, $tz, $pullRepo),
-            new StarRailStationCsvPullImporter($catalog, $tz),
+            new StarRailStationCsvPullImporter(new StarRailStationPullRecordFactory($catalog, $tz)),
+            $this->createSrsBackupImporter(),
             new ZzzRngMoePullImporter($catalog, $tz),
         ]);
 
@@ -312,14 +318,116 @@ class PullBackupImportersTest extends TestCase
         $this->assertCount(1, $giMeta);
         $this->assertSame('paimon_moe', $giMeta[0]['key']);
         $this->assertSame('.json', $giMeta[0]['accept']);
+        $this->assertFalse($giMeta[0]['selectable_sources']);
 
         $hsrMeta = $manager->getMetadataForGameService(HonkaiStarRailService::class);
-        $this->assertCount(1, $hsrMeta);
-        $this->assertSame('star_rail_station_csv', $hsrMeta[0]['key']);
-        $this->assertSame('.csv', $hsrMeta[0]['accept']);
+        $this->assertSame(['star_rail_station_csv', 'star_rail_station_backup'], array_column($hsrMeta, 'key'));
+        $this->assertSame(['.csv', '.dat'], array_column($hsrMeta, 'accept'));
+        $this->assertSame([false, true], array_column($hsrMeta, 'selectable_sources'));
 
         $zzzMeta = $manager->getMetadataForGameService(ZenlessZoneZeroService::class);
         $this->assertCount(1, $zzzMeta);
         $this->assertSame('zzz_rng_moe', $zzzMeta[0]['key']);
+    }
+    private function createSrsBackupImporter(): StarRailStationBackupPullImporter
+    {
+        return new StarRailStationBackupPullImporter(
+            new LzStringDecoder(),
+            new StarRailStationPullRecordFactory($this->createCatalogService(), new HoyoverseServerTimezoneResolver()),
+        );
+    }
+
+    public function testStarRailStationBackupListsProfilesAndParsesTheChosenOnesOnce(): void
+    {
+        $importer = $this->createSrsBackupImporter();
+        $path = self::SRS_FIXTURES . 'backup-two-profiles.dat';
+
+        $validation = $importer->validate($path);
+        $this->assertTrue($validation->valid, (string) $validation->error);
+        $this->assertSame(6, $validation->estimatedCount, 'Distinct pulls, without the warp added by hand');
+
+        $sources = $importer->listSources($path);
+        $this->assertSame(['1', '2'], array_map(static fn ($s) => $s->key, $sources));
+        $this->assertSame(['Default', 'Main ✨🐱'], array_map(static fn ($s) => $s->name, $sources));
+        $this->assertSame([2, 6], array_map(static fn ($s) => $s->pullCount, $sources));
+        $this->assertSame([false, true], array_map(static fn ($s) => $s->active, $sources));
+        $this->assertSame('2023-04-30T10:00:00+00:00', $sources[1]->toArray()['first_pulled_at']);
+        $this->assertSame('2026-07-15T10:00:05+00:00', $sources[1]->toArray()['last_pulled_at']);
+
+        $euProfile = (new HoyoverseGameProfile())->setRegion('prod_official_eur');
+        $records = $importer->parseSources($euProfile, $path, ['1', '2']);
+
+        // The two pulls of the old profile are also in the active one: imported once
+        $this->assertSame(
+            ['1700000000000000101', '1700000000000000201', '1700000000000000202', '1700000000000000301', '1700000000000000501', '1700000000000000601'],
+            array_map(static fn ($r) => $r->pullId, $records)
+        );
+        $this->assertSame(['1', '11', '11', '12', '21', '22'], array_map(static fn ($r) => $r->gachaType, $records));
+        $this->assertSame(['Mediation', 'Welt', 'Silver Wolf LV.999', 'Mediation'], array_map(static fn ($r) => $r->name, array_slice($records, 0, 4)));
+
+        $collab = $records[4];
+        $this->assertSame('Character', $collab->itemType);
+        $this->assertSame(5, $collab->rarity);
+        $this->assertFalse($collab->isSyntheticId);
+        // UTC to the fixed EU server offset (+01:00)
+        $this->assertSame('2025-08-01 13:00:00', $collab->pulledAt->format('Y-m-d H:i:s'));
+        $this->assertSame('5001', $collab->rawPayload['gacha_id']);
+        $this->assertSame('star_rail_station_backup', $collab->rawPayload['_import_source']);
+        $this->assertSame('Light Cone', $records[5]->itemType);
+
+        $this->assertSame(
+            'Skipped 1 warp(s) added by hand on Star Rail Station: they have no HoYoverse pull id.',
+            $records[0]->warning,
+            'The warning goes on the first record without one'
+        );
+        $this->assertStringContainsString('Unresolved HSR item_id "1014"', (string) $collab->warning);
+
+        $this->assertCount(2, $importer->parseSources($euProfile, $path, ['1']));
+        $this->assertCount(6, $importer->parseSources($euProfile, $path, ['2']));
+    }
+
+    public function testStarRailStationBackupNeedsAChoiceOnlyWithSeveralProfiles(): void
+    {
+        $importer = $this->createSrsBackupImporter();
+        $profile = (new HoyoverseGameProfile())->setRegion('prod_official_eur');
+
+        $single = $importer->parse($profile, self::SRS_FIXTURES . 'backup-single-profile.dat');
+        $this->assertSame(['1', '11'], array_map(static fn ($r) => $r->gachaType, $single));
+
+        try {
+            $importer->parse($profile, self::SRS_FIXTURES . 'backup-two-profiles.dat');
+            $this->fail('A backup with two profiles needs a choice');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('holds 2 profiles with warps (1 "Default", 2 "Main ✨🐱")', $e->getMessage());
+        }
+
+        foreach ([[], ['3']] as $keys) {
+            try {
+                $importer->parseSources($profile, self::SRS_FIXTURES . 'backup-two-profiles.dat', $keys);
+                $this->fail('Expected a rejected choice of profiles');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertNotSame('', $e->getMessage());
+            }
+        }
+    }
+
+    public function testStarRailStationBackupValidationRejectsFilesOutsideTheSchema(): void
+    {
+        $importer = $this->createSrsBackupImporter();
+
+        $cases = [
+            [$this->writeTempFile("uid,id,rarity,time,banner,type,manual\n", '.dat'), 'does not start with "srs"'],
+            [$this->writeTempFile('srs' . 'not lz-string at all', '.dat'), 'could not be decompressed'],
+            [self::SRS_FIXTURES . 'backup-version-3.dat', 'Unsupported Star Rail Station backup version "3"'],
+            [self::SRS_FIXTURES . 'backup-invalid-warp.dat', 'Warp #1 of "items_11" in profile "Default" has a "gachaType" that does not match its list.'],
+            [self::SRS_FIXTURES . 'backup-no-warps.dat', 'No warp records found'],
+            [$this->writeTempFile('srs' . str_repeat('a', 4194304), '.dat'), 'too large for a Star Rail Station backup (max 4 MB)'],
+        ];
+
+        foreach ($cases as [$path, $expected]) {
+            $result = $importer->validate($path);
+            $this->assertFalse($result->valid, $path);
+            $this->assertStringContainsString($expected, (string) $result->error);
+        }
     }
 }

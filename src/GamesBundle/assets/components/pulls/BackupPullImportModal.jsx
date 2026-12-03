@@ -5,8 +5,8 @@ import {
     UploadOutlined,
     WarningOutlined,
 } from "@ant-design/icons";
-import { Alert, Button, Col, Modal, Progress, Row, Space, Statistic, Tag, Typography, Upload } from "antd";
-import React, { useEffect, useState } from "react";
+import { Alert, Button, Checkbox, Col, Modal, Progress, Row, Space, Spin, Statistic, Tag, Typography, Upload } from "antd";
+import React, { useEffect, useRef, useState } from "react";
 
 const { Dragger } = Upload;
 const { Text } = Typography;
@@ -26,22 +26,49 @@ const PHASE_LABELS = {
     failed: "Import failed",
 };
 
+const errorDetail = (err, fallback) =>
+    err?.response?.data?.detail || err?.response?.data?.message || err?.message || fallback;
+
+const formatSourceDates = (source) => {
+    if (!source.first_pulled_at || !source.last_pulled_at) {
+        return null;
+    }
+    const first = new Date(source.first_pulled_at).toLocaleDateString();
+    const last = new Date(source.last_pulled_at).toLocaleDateString();
+    return first === last ? first : `${first} – ${last}`;
+};
+
 export default function BackupPullImportModal({
     open,
     importer,
     profile,
     activeOperation,
     onUpload,
+    onListSources,
     onClose,
     onOperationStarted,
 }) {
     // Importers with "multiple" metadata accept several files in one upload (e.g. one file per banner)
     const isMultiple = Boolean(importer?.multiple);
     const maxFiles = isMultiple ? importer?.max_files || 10 : 1;
+    // Importers with "selectable_sources" list the sources of the file first (e.g. the profiles of a backup)
+    const hasSources = Boolean(importer?.selectable_sources) && !isMultiple;
     const [selectedFiles, setSelectedFiles] = useState([]);
     const [uploading, setUploading] = useState(false);
     const [uploadError, setUploadError] = useState(null);
     const [trackedOperationId, setTrackedOperationId] = useState(null);
+    const [sources, setSources] = useState(null);
+    const [sourcesLoading, setSourcesLoading] = useState(false);
+    const [selectedSources, setSelectedSources] = useState([]);
+    // Only the answer for the last chosen file is applied
+    const sourcesRequestRef = useRef(0);
+
+    const resetSources = () => {
+        sourcesRequestRef.current += 1;
+        setSources(null);
+        setSourcesLoading(false);
+        setSelectedSources([]);
+    };
 
     useEffect(() => {
         if (!open) {
@@ -49,8 +76,41 @@ export default function BackupPullImportModal({
             setUploading(false);
             setUploadError(null);
             setTrackedOperationId(null);
+            resetSources();
         }
     }, [open, importer?.key]);
+
+    const loadSources = (file) => {
+        resetSources();
+        if (!hasSources || !onListSources || !importer) {
+            return;
+        }
+
+        const requestId = sourcesRequestRef.current;
+        setSourcesLoading(true);
+        Promise.resolve(onListSources(importer.key, file))
+            .then((res) => {
+                if (requestId !== sourcesRequestRef.current) {
+                    return;
+                }
+                const list = Array.isArray(res?.data?.sources) ? res.data.sources : [];
+                setSources(list);
+                // Preselect the active source, or the only one
+                const preselected = list.length === 1 ? list : list.filter((source) => source.active);
+                setSelectedSources(preselected.map((source) => source.key));
+            })
+            .catch((err) => {
+                if (requestId !== sourcesRequestRef.current) {
+                    return;
+                }
+                setUploadError(errorDetail(err, "Failed to read the backup file."));
+            })
+            .finally(() => {
+                if (requestId === sourcesRequestRef.current) {
+                    setSourcesLoading(false);
+                }
+            });
+    };
 
     const trackedOperation =
         trackedOperationId && activeOperation?.id === trackedOperationId
@@ -67,15 +127,21 @@ export default function BackupPullImportModal({
         ? Object.values(trackedOperation.banners)
         : [];
 
+    const sourcesReady = !hasSources || (!sourcesLoading && sources !== null && selectedSources.length > 0);
+
     const handleSubmit = () => {
-        if (selectedFiles.length === 0 || !importer || !onUpload) {
+        if (selectedFiles.length === 0 || !importer || !onUpload || !sourcesReady) {
             return;
         }
 
         setUploading(true);
         setUploadError(null);
 
-        Promise.resolve(onUpload(importer.key, isMultiple ? selectedFiles : selectedFiles[0]))
+        Promise.resolve(onUpload(
+            importer.key,
+            isMultiple ? selectedFiles : selectedFiles[0],
+            hasSources ? selectedSources : null
+        ))
             .then((res) => {
                 const op = res?.data?.operation || null;
                 if (op?.id) {
@@ -84,12 +150,7 @@ export default function BackupPullImportModal({
                 }
             })
             .catch((err) => {
-                const detail =
-                    err?.response?.data?.detail ||
-                    err?.response?.data?.message ||
-                    err?.message ||
-                    "Failed to upload backup file.";
-                setUploadError(detail);
+                setUploadError(errorDetail(err, "Failed to upload backup file."));
             })
             .finally(() => {
                 setUploading(false);
@@ -122,7 +183,7 @@ export default function BackupPullImportModal({
                 type="primary"
                 icon={<UploadOutlined />}
                 loading={uploading}
-                disabled={selectedFiles.length === 0}
+                disabled={selectedFiles.length === 0 || !sourcesReady}
                 onClick={handleSubmit}
             >
                 Validate & Import
@@ -191,11 +252,15 @@ export default function BackupPullImportModal({
                             // Single-file importers replace the selection, multi-file ones append (up to maxFiles)
                             setSelectedFiles((prev) => (isMultiple ? [...prev, file].slice(-maxFiles) : [file]));
                             setUploadError(null);
+                            if (hasSources) {
+                                loadSources(file);
+                            }
                             return false;
                         }}
                         onRemove={(removed) => {
                             setSelectedFiles((prev) => prev.filter((file) => (file.uid || file.name) !== removed.uid));
                             setUploadError(null);
+                            resetSources();
                         }}
                         disabled={uploading}
                     >
@@ -211,6 +276,46 @@ export default function BackupPullImportModal({
                             Accepted format: {importer?.accept || "any"} (max 25 MB{isMultiple ? " each" : ""})
                         </p>
                     </Dragger>
+
+                    {hasSources && sourcesLoading && (
+                        <div style={{ marginTop: 16, textAlign: "center" }}>
+                            <Spin size="small" /> <Text type="secondary">Reading the backup...</Text>
+                        </div>
+                    )}
+
+                    {hasSources && !sourcesLoading && sources !== null && (
+                        <div style={{ marginTop: 16 }}>
+                            <Text strong>Profiles to import</Text>
+                            <div>
+                                <Text type="secondary">
+                                    Pulls found in more than one profile are imported once.
+                                </Text>
+                            </div>
+                            <Checkbox.Group
+                                value={selectedSources}
+                                onChange={(values) => setSelectedSources(values)}
+                                disabled={uploading}
+                                style={{ width: "100%", marginTop: 8 }}
+                            >
+                                <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+                                    {sources.map((source) => {
+                                        const dates = formatSourceDates(source);
+                                        return (
+                                            <Checkbox key={source.key} value={source.key}>
+                                                <Space size={6} wrap>
+                                                    <Text>{source.name}</Text>
+                                                    {source.active && <Tag color="blue" style={{ margin: 0 }}>Active</Tag>}
+                                                    <Text type="secondary">
+                                                        {source.pull_count.toLocaleString()} pulls{dates ? ` · ${dates}` : ""}
+                                                    </Text>
+                                                </Space>
+                                            </Checkbox>
+                                        );
+                                    })}
+                                </Space>
+                            </Checkbox.Group>
+                        </div>
+                    )}
                 </>
             ) : (
                 <Space orientation="vertical" size="middle" style={{ width: "100%" }}>

@@ -4,6 +4,7 @@ namespace App\HoyoverseBundle\Service\Pull;
 
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Pull\PullBackupImporterInterface;
+use App\HoyoverseBundle\Model\Pull\SelectablePullBackupImporterInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 class PullBackupImporterManager
@@ -70,7 +71,7 @@ class PullBackupImporterManager
 
     /**
      * @param GameInterface|class-string<GameInterface> $gameService
-     * @return list<array{key: string, label: string, description: string, accept: string, extensions: list<string>}>
+     * @return list<array{key: string, label: string, description: string, accept: string, extensions: list<string>, selectable_sources: bool}>
      */
     public function getMetadataForGameService(GameInterface|string $gameService): array
     {
@@ -83,6 +84,8 @@ class PullBackupImporterManager
                 'description' => $importer->getDescription(),
                 'accept' => implode(',', $extensions),
                 'extensions' => $extensions,
+                // The upload lists the sources of the file first (e.g. backup profiles), and the user picks them
+                'selectable_sources' => $importer instanceof SelectablePullBackupImporterInterface,
             ];
         }
 

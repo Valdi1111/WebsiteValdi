@@ -64,7 +64,10 @@ class ShiyuDefenseData
     #[SerializedPath('[hadal_info_v2?][brief?][max_score]')]
     private ?int $maxScore = null;
 
-    /** Overall rating, e.g. "S+" */
+    /**
+     * Overall rating of the fifth floor, from the total score: "S+" above 100,000 points in game (a reward tier above S,
+     * without Polychromes). Shown in the reminder, not part of the maximum (see isFullyCleared()).
+     */
     #[SerializedPath('[hadal_info_v2?][brief?][rating]')]
     private ?string $rating = null;
 

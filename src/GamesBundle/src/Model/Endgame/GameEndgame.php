@@ -6,7 +6,7 @@ namespace App\GamesBundle\Model\Endgame;
  * Player's progress in one endgame mode, or one variant of it (e.g. Deadly Assault Hard), for the current period.
  *
  * The game decides what "played" and "maximum" mean, tells the highest difficulty completed when the variant has
- * levels, and writes the short progress lines shown in the notification (e.g. "Floor 5: 2/3 S", "7/9 ★"): this class
+ * levels, and writes the short progress lines shown in the notification (e.g. "Floor 5: A (82,000), stages 2/3 S", "7/9 ★"): this class
  * only applies the profile setting and checks the end of the period.
  */
 class GameEndgame
@@ -122,7 +122,7 @@ class GameEndgame
 
     /**
      * Short lines describing the progress of a played mode, each with its icon in front when it has one, e.g.
-     * ["⚔️  Floor 4: S", "⚔️  Floor 5: 2/3 S", "↳ Stage 2: A (21,000)"].
+     * ["⚔️  Floor 4: S", "⚔️  Floor 5: A (82,000), stages 2/3 S", "↳ Stage 2: A (21,000)"].
      *
      * @return list<string>
      */

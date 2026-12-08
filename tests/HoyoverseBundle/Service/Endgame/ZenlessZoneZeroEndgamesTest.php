@@ -284,7 +284,7 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
     public function testReminderHandlerWithHoyolabResponses(): void
     {
         $service = $this->createService(
-            ZenlessEndgameFixture::shiyuDefense([[24999, 'A'], [25000, 'S'], [49870, 'S']], 'A'),
+            ZenlessEndgameFixture::shiyuDefense([[24999, 'A'], [25000, 'S'], [49870, 'S']], 'A', 'A'),
             ZenlessEndgameFixture::deadlyAssault([[19990, 2, 'Example Boss A'], [20000, 3, 'Example Boss B'], [52000, 3, 'Example Boss C']], [], hasHard: false),
         );
 
@@ -299,7 +299,7 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         $this->assertSame('Zenless Zone Zero - Endgames Reminder', $sent[0]->getTitle());
         $this->assertSame([
             // One line per floor with its own icon
-            ['Shiyu Defense', "⚔️\u{00A0}\u{00A0}Floor 4: A\n⚔️\u{00A0}\u{00A0}Floor 5: 2/3 S\n↳ Stage 1: A (24,999)", null],
+            ['Shiyu Defense', "⚔️\u{00A0}\u{00A0}Floor 4: A\n⚔️\u{00A0}\u{00A0}Floor 5: A (99,869), stages 2/3 S\n↳ Stage 1: A (24,999)", null],
             [EndgamesPresenter::FILLER, EndgamesPresenter::FILLER, null],
             ['Ends in', '12 hr, 59 min', '🕒'],
             ['Deadly Assault', '8/9 ★', '⚔️'],
@@ -394,7 +394,7 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         $this->assertTrue($data->getPassFifthFloor());
         $this->assertSame(31250 + 42010 + 27480, $data->getScore());
         $this->assertSame(150000, $data->getMaxScore());
-        $this->assertSame('S', $data->getRating());
+        $this->assertSame('S+', $data->getRating());
 
         $stages = $data->getStages();
         $this->assertCount(3, $stages);
@@ -457,7 +457,7 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         $shiyuEnd = $endgames['Shiyu Defense']->getEndTime();
         $this->assertSame((int) ZenlessEndgameFixture::SHIYU_END_TIMESTAMP, $shiyuEnd->getTimestamp());
         $this->assertSame('2026-03-20 03:59:59 +01:00', $shiyuEnd->format('Y-m-d H:i:s P'));
-        $this->assertSame(["⚔️\u{00A0}\u{00A0}Floor 4: S", "⚔️\u{00A0}\u{00A0}Floor 5: 3/3 S"], $endgames['Shiyu Defense']->getProgressLines());
+        $this->assertSame(["⚔️\u{00A0}\u{00A0}Floor 4: S", "⚔️\u{00A0}\u{00A0}Floor 5: S+ (100,740), stages 3/3 S"], $endgames['Shiyu Defense']->getProgressLines());
 
         // Deadly Assault: server wall-clock read in the server offset (EU = UTC+01:00)
         $assaultEnd = $endgames['Deadly Assault']->getEndTime();
@@ -479,8 +479,8 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         $shiyu = $endgames['Shiyu Defense'];
         $this->assertTrue($shiyu->isPlayed());
         $this->assertFalse($shiyu->isMaxed());
-        // Only the stages below S rank, whatever their score
-        $this->assertSame(["⚔️\u{00A0}\u{00A0}Floor 4: S", "⚔️\u{00A0}\u{00A0}Floor 5: 1/3 S", '↳ Stage 1: A (24,999)', '↳ Stage 2: B (45,000)'], $shiyu->getProgressLines());
+        // Only the stages below S rank, whatever their score; an S+ overall rating is not the maximum
+        $this->assertSame(["⚔️\u{00A0}\u{00A0}Floor 4: S", "⚔️\u{00A0}\u{00A0}Floor 5: S+ (119,869), stages 1/3 S", '↳ Stage 1: A (24,999)', '↳ Stage 2: B (45,000)'], $shiyu->getProgressLines());
 
         $assault = $endgames['Deadly Assault'];
         $this->assertTrue($assault->isPlayed());
@@ -501,6 +501,36 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         $this->assertTrue($shiyu->isPlayed());
         $this->assertFalse($shiyu->isMaxed());
         $this->assertSame(["⚔️\u{00A0}\u{00A0}Floor 4: A", "⚔️\u{00A0}\u{00A0}Floor 5: not played"], $shiyu->getProgressLines());
+    }
+
+    public static function fifthFloorOverallRatings(): iterable
+    {
+        // Scores and ratings of a real response (2026-12-08)
+        yield 'S+ above 100,000 points' => [[[44552, 'S'], [30590, 'S'], [38639, 'S']], 'S+', 'S+ (113,781), stages 3/3 S'];
+        yield 'S below 100,000 points' => [[[30000, 'S'], [32000, 'S'], [31000, 'S']], 'S', 'S (93,000), stages 3/3 S'];
+        yield 'no overall rating' => [[[30000, 'S'], [32000, 'S'], [31000, 'S']], '', '3/3 S'];
+    }
+
+    /**
+     * The overall rating of the fifth floor is shown, but every stage at S is the maximum: S without S+ sends no
+     * Full Clear reminder.
+     *
+     * @param list<array{0: int, 1: string}> $stages
+     */
+    #[DataProvider('fifthFloorOverallRatings')]
+    public function testFifthFloorShowsTheOverallRatingWithoutRequiringIt(array $stages, string $overallRating, string $expectedLine): void
+    {
+        $body = ZenlessEndgameFixture::shiyuDefense($stages, 'S', $overallRating);
+
+        $shiyu = $this->endgamesByName($this->createService($body, ZenlessEndgameFixture::deadlyAssault()))['Shiyu Defense'];
+
+        $this->assertSame(["⚔️\u{00A0}\u{00A0}Floor 4: S", "⚔️\u{00A0}\u{00A0}Floor 5: {$expectedLine}"], $shiyu->getProgressLines());
+        $this->assertTrue($shiyu->isMaxed());
+        $this->assertFalse($shiyu->needsReminder(new EndgameTarget(EndgameReminder::FullClear)));
+
+        $sent = [];
+        $this->createHandler($this->createService($body, ZenlessEndgameFixture::deadlyAssault()), ['shiyu_defense' => ['reminder' => 'full_clear']], $sent)(new EndgamesReminderProfileMessage(1));
+        $this->assertSame([], $sent);
     }
 
     /**

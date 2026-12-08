@@ -190,7 +190,7 @@ trait ZenlessZoneZeroEndgamesTrait
             return [$endgame->addProgressLine('Floor 5: not played', '⚔️')];
         }
 
-        $endgame->addProgressLine(sprintf('Floor 5: %d/%d S', $shiyuDefense->getSRankStageCount(), ShiyuDefenseData::STAGE_COUNT), '⚔️');
+        $endgame->addProgressLine('Floor 5: ' . $this->formatShiyuDefenseFifthFloor($shiyuDefense), '⚔️');
         foreach (array_values($shiyuDefense->getStages() ?? []) as $index => $stage) {
             if ($stage->isSRank()) {
                 continue;
@@ -204,6 +204,25 @@ trait ZenlessZoneZeroEndgamesTrait
         }
 
         return [$endgame];
+    }
+
+    /**
+     * The overall rating of the fifth floor with its total score, then the stages at S rank: "S+ (113,781), stages 3/3 S".
+     * The overall rating is only shown (S+ is a reward tier above S, without Polychromes): the maximum stays every stage
+     * at S. Without an overall rating, only the stages: "3/3 S".
+     */
+    private function formatShiyuDefenseFifthFloor(ShiyuDefenseData $shiyuDefense): string
+    {
+        $stages = sprintf('%d/%d S', $shiyuDefense->getSRankStageCount(), ShiyuDefenseData::STAGE_COUNT);
+
+        $rating = trim($shiyuDefense->getRating() ?? '');
+        if ($rating === '') {
+            return $stages;
+        }
+
+        $score = $shiyuDefense->getScore() ?? 0;
+
+        return sprintf('%s%s, stages %s', $rating, $score > 0 ? sprintf(' (%s)', number_format($score)) : '', $stages);
     }
 
     /**

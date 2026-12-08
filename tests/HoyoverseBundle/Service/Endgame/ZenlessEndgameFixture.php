@@ -21,8 +21,9 @@ final class ZenlessEndgameFixture
      *
      * @param list<array{0: int, 1: string}> $stages            score and rating of each fifth-floor stage
      * @param string|null                    $fourthFloorRating rating of the fourth floor, null = not attempted
+     * @param string                         $overallRating     overall rating of the fifth floor (brief), "S+" above 100,000 points
      */
-    public static function shiyuDefense(array $stages = [[31250, 'S'], [42010, 'S'], [27480, 'S']], ?string $fourthFloorRating = 'S'): array
+    public static function shiyuDefense(array $stages = [[31250, 'S'], [42010, 'S'], [27480, 'S']], ?string $fourthFloorRating = 'S', string $overallRating = 'S+'): array
     {
         $layers = [];
         foreach ($stages as $index => [$score, $rating]) {
@@ -59,7 +60,7 @@ final class ZenlessEndgameFixture
                         'cur_period_zone_layer_count' => 5,
                         'score' => $total,
                         'rank_percent' => 1234,
-                        'rating' => 'S',
+                        'rating' => $overallRating,
                         'max_score' => 150000,
                     ],
                     'fitfh_layer_detail' => ['layer_challenge_info_list' => $layers],

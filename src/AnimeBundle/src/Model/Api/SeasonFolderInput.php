@@ -28,6 +28,20 @@ readonly class SeasonFolderInput
 
         /** Fingerprint of the preview being applied (required to execute) */
         public ?string $fingerprint = null,
+
+        /** Write the ".plexmatch" of the series folder */
+        #[SerializedName('plexmatch_write')]
+        public bool    $plexmatchWrite = true,
+
+        /** Its title; null: the title of season 1 found on the tracker */
+        #[SerializedName('plexmatch_title')]
+        #[Assert\Length(max: 200)]
+        #[Assert\Regex(pattern: '/[\r\n]/', match: false, message: 'The title must be on one line.')]
+        public ?string $plexmatchTitle = null,
+
+        /** Replace an existing ".plexmatch" with other content */
+        #[SerializedName('plexmatch_replace')]
+        public bool    $plexmatchReplace = false,
     ) {
     }
 }

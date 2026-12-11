@@ -66,8 +66,8 @@ import axios from "axios";
 
 /**
  * @typedef {Object} ReorganizationPlan preview (or executed plan) of a season folder operation
- * @property {{kind: 'create'|'edit'|'delete_keep'|'delete_temp', tracker: string, tracker_id: number, folder: ?string, offset: ?number}} request
- *           folder and offset are null for deletes
+ * @property {{kind: 'create'|'edit'|'delete_keep'|'delete_temp', tracker: string, tracker_id: number, folder: ?string, offset: ?number, plexmatch_title: ?string, plexmatch_replace: boolean}} request
+ *           folder and offset are null for deletes; plexmatch_title is the title written (null: nothing written)
  * @property {?{folder: ?string, offset: ?number}} current the association as it is now (null when it does not exist)
  * @property {string} fingerprint sent back to execute exactly this preview
  * @property {boolean} can_apply false while there is any blocking error
@@ -75,10 +75,15 @@ import axios from "axios";
  * @property {ReorganizationIssue[]} errors errors not tied to one download
  * @property {ReorganizationIssue[]} warnings warnings not tied to one download
  * @property {ReorganizationRow[]} rows one per download of the anime
+ * @property {?{folder: string, path: string, action: 'create'|'keep'|'replace'|'skip'|'unavailable', existing: ?string, proposed: ?string, reason: ?string}} plexmatch
+ *           the ".plexmatch" of the series folder (null for deletes)
+ * @property {?{tracker: string, chain: {id: number, title: string, format: ?string, start_date: ?string, url: string}[], chosen_id: ?number, title: ?string, source: 'association'|'chain'|'none', error: ?string}} [season_one]
+ *           season 1 suggested for the ".plexmatch" (previews only, while writing is on)
  */
 
 /**
- * Create/edit bodies: {id (create only), folder, episode_offset}, plus "fingerprint" of the preview to execute.
+ * Create/edit bodies: {id (create only), folder, episode_offset, plexmatch_write, plexmatch_title, plexmatch_replace},
+ * plus "fingerprint" of the preview to execute.
  * Delete bodies: {mode: 'keep'|'temp'}, plus "fingerprint" to execute.
  * Previews and executions answer a ReorganizationPlan. An execution answers 409 {detail, preview} when the library
  * changed since the preview or the plan has errors, 409 {detail} when the library is busy or an operation waits for

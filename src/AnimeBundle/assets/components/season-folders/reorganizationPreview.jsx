@@ -291,10 +291,11 @@ export function useReorganizationApply(preview, execute, {
                     .then(res => {
                         if (messageKey) {
                             const files = res.data?.summary?.files ?? 0;
+                            const plexmatch = PLEXMATCH_DONE_TEXT[res.data?.plexmatch?.action] ?? "";
                             message.open({
                                 key: messageKey,
                                 type: "success",
-                                content: `${successText}: ${files === 0 ? "no file was moved" : `${files} file(s) moved or renamed`}.`,
+                                content: `${successText}: ${files === 0 ? "no file was moved" : `${files} file(s) moved or renamed`}.${plexmatch}`,
                                 duration: 5,
                             });
                         }
@@ -368,11 +369,22 @@ function planCounters(plan) {
 }
 
 /**
+ * Suffix of the success message when the series ".plexmatch" was written (plan.plexmatch.action)
+ */
+const PLEXMATCH_DONE_TEXT = {
+    create: " The .plexmatch of the series was created.",
+    replace: " The .plexmatch of the series was replaced.",
+};
+
+/**
  * Summary shown in the confirmation before executing
  */
 function PlanConfirmSummary({ plan }) {
     const s = plan.summary;
     const counters = planCounters(plan).filter(c => c.count > 0);
+    // Null for deletions: they never touch the ".plexmatch"
+    const plexmatch = plan.plexmatch ?? null;
+    const replacesPlexmatch = plexmatch?.action === "replace";
     return (
         <Space orientation="vertical" size={4} style={{ width: "100%" }}>
             <Text>{describeOperation(plan)}</Text>
@@ -384,13 +396,26 @@ function PlanConfirmSummary({ plan }) {
             <Text strong>
                 {s.files === 0 ? "No file is moved or renamed on disk." : `${s.files} file(s) are moved or renamed on disk.`}
             </Text>
+            {plexmatch?.action === "create" && (
+                <Text>
+                    The .plexmatch of the series is created: <Text code>{plexmatch.path}</Text> with{" "}
+                    <Text code>{(plexmatch.proposed ?? "").trim()}</Text>.
+                </Text>
+            )}
+            {replacesPlexmatch && (
+                <Text strong type="danger">
+                    The existing <Text code>{plexmatch.path}</Text> is overwritten with{" "}
+                    <Text code>{(plexmatch.proposed ?? "").trim()}</Text>.
+                </Text>
+            )}
             {s.warnings > 0 && (
                 <Text type="warning">{s.warnings} warning(s): check them in the preview.</Text>
             )}
             {s.files > 0 && (
                 <Text type="secondary">
-                    Nothing is overwritten. If a file cannot be moved, the operation is undone, or left for the
-                    recovery, which completes or undoes it.
+                    {replacesPlexmatch ? "Apart from the .plexmatch, nothing is overwritten." : "Nothing is overwritten."}
+                    {" "}If a file cannot be moved, the operation is undone, or left for the recovery, which completes
+                    or undoes it.
                 </Text>
             )}
         </Space>

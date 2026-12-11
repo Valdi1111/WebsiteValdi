@@ -5,6 +5,9 @@ namespace App\AnimeBundle\Service\Tracker;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Exception\CacheRefreshException;
+use App\AnimeBundle\Exception\TrackerApiException;
+use App\AnimeBundle\Model\Tracker\TrackerAnimeEntry;
+use App\AnimeBundle\Model\Tracker\TrackerAnimeNode;
 use App\AnimeBundle\Model\MalListAnime;
 use App\AnimeBundle\Model\MalListManga;
 use App\AnimeBundle\Repository\ListAnimeRepository;
@@ -26,6 +29,8 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
     public const string TRACKER_NAME = 'myanimelist';
     public const string FETCH_URL = '/v2/users/%1$s/%2$slist?nsfw=true&limit=%3$d&fields=%4$s';
     public const int LIMIT = 1000;
+    /** Fields of one anime: nested fields give the related anime their media type and start date in the same call */
+    public const string ANIME_FIELDS = 'id,title,media_type,start_date,related_anime{media_type,start_date}';
 
     public function __construct(
         #[Target('anime.cache')]
@@ -131,6 +136,48 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
             ['id', 'title', 'alternative_titles', 'nsfw', 'media_type', 'num_volumes', 'num_chapters', 'list_status'],
             MalListManga::class,
             ListManga::class
+        );
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * One API v2 call: the related anime come with their media type and start date (nested fields).
+     */
+    public function fetchAnimeEntry(int $id): TrackerAnimeEntry
+    {
+        try {
+            $response = $this->httpClient->request(Request::METHOD_GET, '/v2/anime/' . $id, ['query' => ['fields' => self::ANIME_FIELDS]]);
+            if ($response->getStatusCode() !== Response::HTTP_OK) {
+                throw new \RuntimeException("HTTP {$response->getStatusCode()}");
+            }
+            $data = $response->toArray();
+        } catch (\Throwable $e) {
+            throw new TrackerApiException(sprintf('MyAnimeList anime %d could not be read: %s', $id, $e->getMessage()), 0, $e);
+        }
+
+        $relations = [];
+        foreach ($data['related_anime'] ?? [] as $related) {
+            $relations[] = [
+                'type' => $related['relation_type'] === 'parent_story' ? TrackerAnimeEntry::RELATION_PARENT : (string) $related['relation_type'],
+                'node' => $this->node($related['node']),
+            ];
+        }
+
+        return new TrackerAnimeEntry($this->node($data), $relations);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function node(array $data): TrackerAnimeNode
+    {
+        return new TrackerAnimeNode(
+            id: (int) $data['id'],
+            title: (string) ($data['title'] ?? ''),
+            format: isset($data['media_type']) ? strtolower((string) $data['media_type']) : null,
+            startDate: $data['start_date'] ?? null,
+            url: $this->getAnimeUrl((int) $data['id']),
         );
     }
 

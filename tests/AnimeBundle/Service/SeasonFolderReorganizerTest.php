@@ -10,6 +10,7 @@ use App\AnimeBundle\Exception\ReorganizationConflictException;
 use App\AnimeBundle\Exception\ReorganizationFailedException;
 use App\AnimeBundle\Exception\ReorganizationFileException;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
 use App\AnimeBundle\Model\Reorganization\ReorganizationAction;
 use App\AnimeBundle\Model\Reorganization\ReorganizationIssue;
 use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
@@ -551,9 +552,82 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         self::assertSame('Show_Ep_04_SUB_ITA.mp4', $executed['rows'][0]['target_file']);
     }
 
-    private function preview(ReorganizationKind $kind, ?string $folder = null, ?int $offset = null): ReorganizationPlan
+    public function testPlexmatchIsCreatedInTheSeriesFolder(): void
     {
-        return $this->reorganizer()->preview(new ReorganizationRequest($kind, 'myanimelist', self::MAL_ID, $folder, $offset));
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0, 'Kusuriya no Hitorigoto');
+
+        self::assertSame(PlexmatchPlan::ACTION_CREATE, $plan->getPlexmatch()->getAction());
+        self::assertSame('/Kusuriya/.plexmatch', $plan->getPlexmatch()->toArray()['path']);
+        $this->execute($plan);
+        self::assertSame("Title: Kusuriya no Hitorigoto\n", $this->readFile('/Kusuriya', '.plexmatch'));
+    }
+
+    public function testExistingPlexmatchIsNeverReplacedWithoutAsking(): void
+    {
+        $this->writeFile('/Kusuriya', '.plexmatch', "Title: Something else\n");
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0, 'Kusuriya no Hitorigoto');
+
+        self::assertSame(PlexmatchPlan::ACTION_KEEP, $plan->getPlexmatch()->getAction());
+        self::assertSame("Title: Something else\n", $plan->getPlexmatch()->getExisting());
+        self::assertSame([ReorganizationIssue::PLEXMATCH_DIFFERENT], array_map(fn($i) => $i->getCode(), $plan->getWarnings()));
+        $this->execute($plan);
+        self::assertSame("Title: Something else\n", $this->readFile('/Kusuriya', '.plexmatch'));
+    }
+
+    public function testPlexmatchIsReplacedWhenAsked(): void
+    {
+        $this->writeFile('/Kusuriya', '.plexmatch', "Title: Something else\n");
+
+        $this->execute($this->preview(ReorganizationKind::create, self::SEASON, 0, 'Kusuriya no Hitorigoto', replace: true));
+
+        self::assertSame("Title: Kusuriya no Hitorigoto\n", $this->readFile('/Kusuriya', '.plexmatch'));
+        self::assertSame([], array_values(array_filter(scandir($this->libraryDir . '/Kusuriya'), fn($n) => str_starts_with($n, '.reorg-'))));
+    }
+
+    public function testSamePlexmatchIsKeptSilently(): void
+    {
+        $this->writeFile('/Kusuriya', '.plexmatch', "Title: Kusuriya no Hitorigoto\n");
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0, 'Kusuriya no Hitorigoto');
+
+        self::assertSame(PlexmatchPlan::ACTION_KEEP, $plan->getPlexmatch()->getAction());
+        self::assertSame([], $plan->getWarnings());
+    }
+
+    public function testNoPlexmatchWithoutASeriesFolderOrATitle(): void
+    {
+        new Filesystem()->mkdir($this->libraryDir . '/Flat');
+        self::assertSame(PlexmatchPlan::ACTION_UNAVAILABLE, $this->preview(ReorganizationKind::create, '/Flat', 0, 'Title')->getPlexmatch()->getAction());
+        self::assertSame(PlexmatchPlan::ACTION_SKIP, $this->preview(ReorganizationKind::create, self::SEASON, 0)->getPlexmatch()->getAction());
+    }
+
+    public function testDeletionNeverTouchesThePlexmatch(): void
+    {
+        $this->association = $this->association(0);
+        $this->writeFile('/Kusuriya', '.plexmatch', "Title: Kusuriya no Hitorigoto\n");
+
+        $plan = $this->preview(ReorganizationKind::delete_keep);
+        $this->execute($plan);
+
+        self::assertNull($plan->getPlexmatch());
+        self::assertSame("Title: Kusuriya no Hitorigoto\n", $this->readFile('/Kusuriya', '.plexmatch'));
+    }
+
+    public function testAPlexmatchWrittenAfterThePreviewChangesTheFingerprint(): void
+    {
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0, 'Kusuriya no Hitorigoto');
+        $this->writeFile('/Kusuriya', '.plexmatch', "Title: Other\n");
+
+        $this->expectException(ReorganizationConflictException::class);
+        $this->execute($plan);
+    }
+
+    private function preview(ReorganizationKind $kind, ?string $folder = null, ?int $offset = null, ?string $plexmatchTitle = null, bool $replace = false): ReorganizationPlan
+    {
+        return $this->reorganizer()->preview(new ReorganizationRequest($kind, 'myanimelist', self::MAL_ID, $folder, $offset, $plexmatchTitle, $replace));
     }
 
     private function execute(ReorganizationPlan $plan): ReorganizationPlan

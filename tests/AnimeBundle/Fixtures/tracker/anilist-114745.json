@@ -1,0 +1,106 @@
+{
+ "data": {
+  "Media": {
+   "id": 114745,
+   "title": {
+    "romaji": "Made in Abyss: Retsujitsu no Ougonkyou",
+    "english": "Made in Abyss: The Golden City of the Scorching Sun"
+   },
+   "format": "TV",
+   "startDate": {
+    "year": 2022,
+    "month": 7,
+    "day": 6
+   },
+   "relations": {
+    "edges": [
+     {
+      "relationType": "PREQUEL",
+      "node": {
+       "id": 100643,
+       "type": "ANIME",
+       "format": "MOVIE",
+       "title": {
+        "romaji": "Made in Abyss: Fukaki Tamashii no Reimei",
+        "english": "Made in Abyss: Dawn of the Deep Soul"
+       },
+       "startDate": {
+        "year": 2020,
+        "month": 1,
+        "day": 17
+       }
+      }
+     },
+     {
+      "relationType": "ADAPTATION",
+      "node": {
+       "id": 86551,
+       "type": "MANGA",
+       "format": "MANGA",
+       "title": {
+        "romaji": "Made in Abyss",
+        "english": "Made in Abyss"
+       },
+       "startDate": {
+        "year": 2012,
+        "month": 10,
+        "day": 20
+       }
+      }
+     },
+     {
+      "relationType": "SIDE_STORY",
+      "node": {
+       "id": 153791,
+       "type": "ANIME",
+       "format": "SPECIAL",
+       "title": {
+        "romaji": "Made in Abyss: Retsujitsu no Ougonkyou - Papa to Issho",
+        "english": null
+       },
+       "startDate": {
+        "year": 2022,
+        "month": 10,
+        "day": 26
+       }
+      }
+     },
+     {
+      "relationType": "CHARACTER",
+      "node": {
+       "id": 143086,
+       "type": "ANIME",
+       "format": "TV",
+       "title": {
+        "romaji": "Poputepipikku 2",
+        "english": "Pop Team Epic Season 2"
+       },
+       "startDate": {
+        "year": 2022,
+        "month": 10,
+        "day": 2
+       }
+      }
+     },
+     {
+      "relationType": "SEQUEL",
+      "node": {
+       "id": 160275,
+       "type": "ANIME",
+       "format": "MOVIE",
+       "title": {
+        "romaji": "Made in Abyss: Mezameru Shinpi",
+        "english": null
+       },
+       "startDate": {
+        "year": 2026,
+        "month": 10,
+        "day": 23
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

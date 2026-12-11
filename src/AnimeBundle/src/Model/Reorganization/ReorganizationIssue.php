@@ -25,6 +25,7 @@ readonly class ReorganizationIssue
     public const string SOURCE_MISSING = 'source_missing';
     public const string SHARED_FOLDER = 'shared_folder';
     public const string MISALIGNED = 'misaligned';
+    public const string PLEXMATCH_DIFFERENT = 'plexmatch_different';
     public const string MISSING_MARKER = 'missing_marker';
     public const string FILE_NUMBER_MISMATCH = 'file_number_mismatch';
     public const string UNPARSED_EPISODE = 'unparsed_episode';

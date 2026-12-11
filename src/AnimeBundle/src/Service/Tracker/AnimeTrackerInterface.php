@@ -5,6 +5,8 @@ namespace App\AnimeBundle\Service\Tracker;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Exception\CacheRefreshException;
+use App\AnimeBundle\Exception\TrackerApiException;
+use App\AnimeBundle\Model\Tracker\TrackerAnimeEntry;
 use App\AnimeBundle\Model\TrackerMediaTitle;
 
 interface AnimeTrackerInterface
@@ -45,6 +47,13 @@ interface AnimeTrackerInterface
     public function getMangaUrl(int $id): string;
 
     public function fetchAnimeTitle(int $id): TrackerMediaTitle;
+
+    /**
+     * An anime with its related anime (prequels, parents, sequels, …) from the tracker API.
+     *
+     * @throws TrackerApiException
+     */
+    public function fetchAnimeEntry(int $id): TrackerAnimeEntry;
 
     public function fetchMangaTitle(int $id): TrackerMediaTitle;
 }

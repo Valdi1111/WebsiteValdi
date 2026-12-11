@@ -10,6 +10,8 @@ readonly class ReorganizationRequest
     /**
      * @param string|null $folder target folder (create and edit; ignored by deletes)
      * @param int|null $offset target episode offset (create and edit; ignored by deletes)
+     * @param string|null $plexmatchTitle title to write in the series ".plexmatch" (null: write nothing)
+     * @param bool $plexmatchReplace replace an existing ".plexmatch" with another title
      */
     public function __construct(
         private ReorganizationKind $kind,
@@ -17,7 +19,19 @@ readonly class ReorganizationRequest
         private int                $trackerId,
         private ?string            $folder = null,
         private ?int               $offset = null,
+        private ?string            $plexmatchTitle = null,
+        private bool               $plexmatchReplace = false,
     ) {
+    }
+
+    public function getPlexmatchTitle(): ?string
+    {
+        return $this->plexmatchTitle;
+    }
+
+    public function isPlexmatchReplace(): bool
+    {
+        return $this->plexmatchReplace;
     }
 
     public function getKind(): ReorganizationKind
@@ -46,7 +60,7 @@ readonly class ReorganizationRequest
     }
 
     /**
-     * @return array{kind: string, tracker: string, tracker_id: int, folder: ?string, offset: ?int}
+     * @return array{kind: string, tracker: string, tracker_id: int, folder: ?string, offset: ?int, plexmatch_title: ?string, plexmatch_replace: bool}
      */
     public function toArray(): array
     {
@@ -56,6 +70,8 @@ readonly class ReorganizationRequest
             'tracker_id' => $this->trackerId,
             'folder' => $this->folder,
             'offset' => $this->offset,
+            'plexmatch_title' => $this->plexmatchTitle,
+            'plexmatch_replace' => $this->plexmatchReplace,
         ];
     }
 }

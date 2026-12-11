@@ -1,0 +1,38 @@
+{
+ "id": 41084,
+ "title": "Made in Abyss: Retsujitsu no Ougonkyou",
+ "media_type": "tv",
+ "start_date": "2022-07-06",
+ "related_anime": [
+  {
+   "node": {
+    "id": 36862,
+    "title": "Made in Abyss Movie 3: Fukaki Tamashii no Reimei",
+    "media_type": "movie",
+    "start_date": "2020-01-17"
+   },
+   "relation_type": "prequel",
+   "relation_type_formatted": "Prequel"
+  },
+  {
+   "node": {
+    "id": 52149,
+    "title": "Made in Abyss: Retsujitsu no Ougonkyou - Papa to Issho",
+    "media_type": "special",
+    "start_date": "2022-10-26"
+   },
+   "relation_type": "other",
+   "relation_type_formatted": "Other"
+  },
+  {
+   "node": {
+    "id": 54250,
+    "title": "Made in Abyss: Mezameru Shinpi",
+    "media_type": "movie",
+    "start_date": "2026-10-23"
+   },
+   "relation_type": "sequel",
+   "relation_type_formatted": "Sequel"
+  }
+ ]
+}

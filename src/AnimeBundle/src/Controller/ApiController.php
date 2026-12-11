@@ -47,6 +47,7 @@ use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Messenger\Message\RedispatchMessage;
@@ -279,6 +280,22 @@ class ApiController extends AbstractController
             'count' => $listRepo->getTableCount($params, $config),
             'total_count' => $listRepo->getTableUnfilteredCount($config),
         ]);
+    }
+
+    /**
+     * Search the tracker's cached anime list by title, English title or id (at most 20 results), with the season
+     * folder of each result if it has one: {results: [{id, title, title_en, media_type, num_episodes, folder,
+     * episode_offset}]}.
+     */
+    #[Route('/{tracker}/list-anime/search', name: 'tracker_list_anime_search', methods: ['GET'])]
+    public function apiListAnimeSearch(
+        string              $tracker,
+        ListAnimeRepository $listRepo,
+        #[MapQueryParameter]
+        string              $q = '',
+    ): Response
+    {
+        return $this->json(['results' => $listRepo->search($tracker, $q)]);
     }
 
     #[Route('/{tracker}/list-anime/{id}', name: 'tracker_list_anime_id', requirements: ['id' => '\d+'], methods: ['GET'])]

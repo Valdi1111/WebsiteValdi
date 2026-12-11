@@ -49,6 +49,7 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 - `anime:cache-refresh <anime|manga> [--tracker myanimelist|anilist|all]` replaces the cached list of a tracker in one transaction, so a failed fetch never leaves an empty cache. It runs every night for MyAnimeList (`#[AsCronTask('@midnight')]` on `core_async`) and from the site (`POST /api/{tracker}/list-anime/refresh`, run asynchronously).
 - `list_anime` stores id, tracker, title (MyAnimeList main title, AniList romaji), English title, media type, episode count, status and NSFW flag.
 - `existsInAnimeCache(id)` tells whether an anime is in the user's list: it is the filter of the automatic downloads.
+- `GET /api/{tracker}/list-anime/search?q=` searches the cached list of a tracker by title or English title (case-insensitive, `%` and `_` taken literally) or by exact id, at most 20 results, each with the folder and offset of its season folder when it has one (`ListAnimeRepository::search()`). The season folder drawer uses it to pick the anime.
 - `GET /api/{tracker}/anime-title/{id}` reads a title from the tracker page (`og:title`), for anime that are not in the list.
 - `fetchAnimeEntry(id)` reads an anime with its related anime (format, start date, relation type) from the tracker API, for the `.plexmatch` (§7.1). Failures raise `TrackerApiException`.
 
@@ -149,7 +150,7 @@ Messenger's own retry is disabled (`retry_strategy.max_retries: 0`; without it S
 
 ### 4.7 Switching provider (`POST /api/downloads/{id}/switch-provider`)
 
-Only for `rejected_provider` downloads ("Switch provider and download"). Refused (409) when the same episode is already queued, running or downloaded with another provider, or when its computed file belongs to another download (400 for a negative episode). A failed, waiting or interrupted download of the episode with the old provider is retired (§4.4 step 4). Otherwise the download gets its folder and file name from the season folder (read fresh), `accepted_at` = now, a new attempt, and is queued: from then on the series follows this provider, and new episodes from the old one are refused. Files already downloaded stay where they are.
+Only for `rejected_provider` downloads ("Switch provider and download"; the detail shows the button on every one of them and the server gives the reason when it refuses). Refused (409) when the same episode is already queued, running or downloaded with another provider, or when its computed file belongs to another download (400 for a negative episode). A failed, waiting or interrupted download of the episode with the old provider is retired (§4.4 step 4). Otherwise the download gets its folder and file name from the season folder (read fresh), `accepted_at` = now, a new attempt, and is queued: from then on the series follows this provider, and new episodes from the old one are refused. Files already downloaded stay where they are.
 
 ### 4.8 States
 
@@ -295,7 +296,8 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 ### 6.7 In the site (Season folders tab)
 
 - **Table:** an Offset column; a red banner while an operation waits for its recovery, with what it was doing, whether the recovery will undo or complete it, and a "Run recovery" button (confirmation first, then the result: done, undone, or the problems left).
-- **Create / Edit** (one large drawer opening from the right, resizable from its edge, `season-folders/SeasonFolderModal.jsx`): anime (create only), folder and offset ("provider episode N becomes episode N + offset"). The preview reloads 400 ms after the inputs stop changing, and a late answer never replaces a newer one. "Apply" is enabled only when the shown preview is the one of the current inputs, nothing is loading and the plan has no error; it asks for confirmation with the summary. A 409 with a new preview replaces the shown one.
+- **Create / Edit** (one large drawer opening from the right, resizable from its edge, `season-folders/SeasonFolderModal.jsx`): anime (create only: searched by title in the cached list of the selected tracker, anime that already have a season folder are marked; a tracker URL or id can still be pasted for anime that are not in the list), folder and offset ("provider episode N becomes episode N + offset"). The preview reloads 400 ms after the inputs stop changing, and a late answer never replaces a newer one. "Apply" is enabled only when the shown preview is the one of the current inputs, nothing is loading and the plan has no error; it asks for confirmation with the summary. A 409 with a new preview replaces the shown one.
+- **From a download** (Downloads tab): the detail shows "Associate folder" when the anime of its trigger tracker has no season folder, "Edit association" when it has one; each table row has a "Season folder…" button that looks the folder up on click and opens the right one. The drawer opens on that tracker and anime, whatever tracker the page shows. Downloads without trigger tracker have no button.
 - **Delete** (from the detail dialog, in the same kind of drawer): "Leave the files where they are" (default) or "Move the files back to the temp folder", with the preview of the chosen mode.
 - **Preview panel** (`season-folders/reorganizationPreview.jsx`): what the operation does, counters, global errors and warnings, then one row per download (episode before → after, current file with its status, target with the changed parts highlighted, action, problems). Rows with errors are red, rows that move are blue; expanding a row lists every file that moves with it. Unchanged downloads are hidden unless "Show unchanged downloads" is on.
 
@@ -371,6 +373,7 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | Route | Purpose |
 | :--- | :--- |
 | `GET /{tracker}/list-anime/table`, `GET /{tracker}/list-anime/{id}` | Cached anime list (StandardTable) and one entry |
+| `GET /{tracker}/list-anime/search?q=` | Search the cached list by title or id, with each result's season folder (§3) |
 | `POST /{tracker}/list-anime/refresh` (admin) | Refresh the anime list cache asynchronously |
 | `GET /{tracker}/list-manga/table`, `GET /{tracker}/list-manga/{id}`, `POST /{tracker}/list-manga/refresh` (admin) | Same for manga |
 | `GET /{tracker}/anime-title/{id}`, `GET /{tracker}/manga-title/{id}` | Title read from the tracker page |

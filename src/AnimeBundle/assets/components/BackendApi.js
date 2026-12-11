@@ -17,10 +17,24 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} ListAnimeSearchResult an anime of a tracker's cached list, with its season folder if it has one
+ * @property {number} id
+ * @property {string} title
+ * @property {string} title_en English title ("" when the tracker has none)
+ * @property {string} media_type tv, movie, ova, ona, special, tv_special...
+ * @property {number} num_episodes
+ * @property {?string} folder folder of its season folder, null when it has none
+ * @property {?number} episode_offset offset of its season folder, null when it has none
+ */
+
+/**
  * @typedef {Object} ListAnimeAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
  * @property {(tracker: string) => Promise<axios.AxiosResponse<any>>} refresh
+ * @property {(tracker: string, q: string) => Promise<axios.AxiosResponse<{results: ListAnimeSearchResult[]}>>} search
+ *           anime of the tracker's cached list whose title or English title contains q (case-insensitive), or whose
+ *           id is q when q is all digits; at most 20, ordered by title. An empty q answers no result.
  */
 
 /**
@@ -92,6 +106,7 @@ import axios from "axios";
  * @typedef {Object} SeasonFoldersAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
+ *           the season folder of an anime ({id, tracker, folder, episode_offset, created}); 404 when it has none
  * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} preview
  * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} add
  * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} editPreview
@@ -163,6 +178,7 @@ export default function (apiUrl, { message }) {
     api._listAnime.table = async (tracker, params) => axiosInstance.get(`/${tracker}/list-anime/table`, { params });
     api._listAnime.getId = async (tracker, id) => axiosInstance.get(`/${tracker}/list-anime/${id}`);
     api._listAnime.refresh = async (tracker) => axiosInstance.post(`/${tracker}/list-anime/refresh`);
+    api._listAnime.search = async (tracker, q) => axiosInstance.get(`/${tracker}/list-anime/search`, { params: { q } });
 
     api._listManga = {};
     api._listManga.table = async (tracker, params) => axiosInstance.get(`/${tracker}/list-manga/table`, { params });

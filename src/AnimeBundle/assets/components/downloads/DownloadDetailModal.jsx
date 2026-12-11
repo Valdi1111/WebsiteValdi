@@ -1,11 +1,20 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
+import { formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import {
+    triggerTrackerOf,
+    useSeasonFolderDialog,
+    useSeasonFolderLookup,
+} from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { App, Button, Descriptions, Modal, Space, Tag, Tooltip } from "antd";
 import {
     DownloadOutlined,
+    EditOutlined,
     ExclamationCircleFilled,
+    FolderAddOutlined,
+    FolderOpenOutlined,
     PauseCircleOutlined,
     SwapOutlined
 } from "@ant-design/icons";
@@ -30,10 +39,60 @@ function lastAttemptError(attempts) {
     return null;
 }
 
-export default function DownloadDetailModal({ open, setOpen, selectedId }) {
+/**
+ * Button of the season folder of the download's anime (its trigger tracker), from the lookup done when the details
+ * open: "Associate folder" when the anime has none, "Edit association" when it has one. When the lookup failed, the
+ * button looks the season folder up again on click and opens the dialog in the right mode.
+ */
+function SeasonFolderButton({ trigger, lookup, checking, onOpen, onCheckAndOpen }) {
+    const trackerLabel = TRACKER_CATALOG[trigger.tracker]?.label ?? trigger.tracker;
+    switch (lookup.status) {
+        case "none":
+            return (
+                <Tooltip title={`The ${trackerLabel} anime ${trigger.tracker_id} has no season folder: choose its folder and offset`}>
+                    <Button size="small" icon={<FolderAddOutlined />} onClick={() => onOpen(null)}>
+                        Associate folder
+                    </Button>
+                </Tooltip>
+            );
+        case "found":
+            return (
+                <Tooltip title={`Season folder: ${lookup.season.folder}, offset ${formatOffset(lookup.season.episode_offset ?? 0)}`}>
+                    <Button size="small" icon={<EditOutlined />} onClick={() => onOpen(lookup.season)}>
+                        Edit association
+                    </Button>
+                </Tooltip>
+            );
+        case "error":
+            return (
+                <Tooltip title={`${lookup.error} Click to check again.`}>
+                    <Button size="small" icon={<FolderOpenOutlined />} loading={checking} onClick={onCheckAndOpen}>
+                        Season folder...
+                    </Button>
+                </Tooltip>
+            );
+        default:
+            return (
+                <Button size="small" icon={<FolderOpenOutlined />} loading disabled>
+                    Season folder
+                </Button>
+            );
+    }
+}
+
+/**
+ * Details of a download, with its retry and provider switch actions, and the season folder of its anime: a download
+ * with a trigger tracker offers "Associate folder" or "Edit association" (looked up when the details open), which
+ * opens SeasonFolderModal for that tracker and anime. A download without a trigger tracker shows no such button.
+ *
+ * @param {() => void} [onChanged] after a season folder was created or edited from here (the downloads moved)
+ */
+export default function DownloadDetailModal({ open, setOpen, selectedId, onChanged }) {
     const [loading, setLoading] = React.useState(true);
     const { message, modal } = App.useApp();
     const [data, setData] = React.useState(null);
+    // Bumped after a season folder change: the lookup runs again, so the button label follows
+    const [lookupToken, setLookupToken] = React.useState(0);
     const api = useBackendApi();
 
     const fetchData = React.useCallback(() => api
@@ -41,6 +100,21 @@ export default function DownloadDetailModal({ open, setOpen, selectedId }) {
         .downloads()
         .getId(selectedId)
         .then(res => setData(res.data)), [selectedId, api]);
+
+    // Primitives, not the download: a reload of the details (after a retry) must not look the season folder up again
+    const trigger = triggerTrackerOf(data?.download);
+    const triggerTracker = trigger?.tracker ?? null;
+    const triggerId = trigger?.tracker_id ?? null;
+    const seasonLookup = useSeasonFolderLookup(open ? triggerTracker : null, open ? triggerId : null, lookupToken);
+
+    const onSeasonFolderApplied = React.useCallback(() => {
+        setLookupToken(token => token + 1);
+        // The folder, the file and the episode of the download may have changed
+        fetchData().catch(() => {});
+        onChanged?.();
+    }, [fetchData, onChanged]);
+
+    const seasonFolderDialog = useSeasonFolderDialog({ onApplied: onSeasonFolderApplied });
 
     // Runs a retry or a provider switch: withLoadingMessage shows progress and any error (a 409 explains why it was
     // refused), then the outcome replaces its generic success message (same key). The details are reloaded after a
@@ -229,38 +303,51 @@ export default function DownloadDetailModal({ open, setOpen, selectedId }) {
     }, [data, api]);
 
     return (
-        <Modal
-            title={
-                <Space wrap>
-                    <span>Download details</span>
-                    <Tooltip title={retryTooltip}>
-                        <Button
-                            type="primary"
-                            onClick={onRetryOpen}
-                            icon={<DownloadOutlined />}
-                            size="small"
-                            disabled={!canRetry}
-                        />
-                    </Tooltip>
-                    {state === "rejected_provider" && (
-                        <Button
-                            onClick={onSwitchProviderOpen}
-                            icon={<SwapOutlined />}
-                            size="small"
-                        >
-                            Switch provider and download
-                        </Button>
-                    )}
-                </Space>
-            }
-            footer={null}
-            loading={loading}
-            open={open}
-            afterOpenChange={afterOpenChange}
-            onCancel={() => setOpen(false)}
-            destroyOnHidden
-        >
-            <Descriptions column={10} layout="vertical" items={items} />
-        </Modal>
+        <>
+            <Modal
+                title={
+                    <Space wrap>
+                        <span>Download details</span>
+                        <Tooltip title={retryTooltip}>
+                            <Button
+                                type="primary"
+                                onClick={onRetryOpen}
+                                icon={<DownloadOutlined />}
+                                size="small"
+                                disabled={!canRetry}
+                            />
+                        </Tooltip>
+                        {state === "rejected_provider" && (
+                            <Button
+                                onClick={onSwitchProviderOpen}
+                                icon={<SwapOutlined />}
+                                size="small"
+                            >
+                                Switch provider and download
+                            </Button>
+                        )}
+                        {trigger && (
+                            <SeasonFolderButton
+                                trigger={trigger}
+                                lookup={seasonLookup}
+                                checking={seasonFolderDialog.checking !== null}
+                                onOpen={season => seasonFolderDialog.openDialog(trigger.tracker, trigger.tracker_id, season)}
+                                onCheckAndOpen={() => seasonFolderDialog.checkAndOpen(trigger.tracker, trigger.tracker_id)}
+                            />
+                        )}
+                    </Space>
+                }
+                footer={null}
+                loading={loading}
+                open={open}
+                afterOpenChange={afterOpenChange}
+                onCancel={() => setOpen(false)}
+                destroyOnHidden
+            >
+                <Descriptions column={10} layout="vertical" items={items} />
+            </Modal>
+            {/* A sibling of the details, not part of their content (destroyed when they close) */}
+            {seasonFolderDialog.dialog}
+        </>
     );
 }

@@ -44,7 +44,7 @@ Provides the cross-cutting infrastructure shared across all application bundles:
 ---
 
 ### 2. [`AnimeBundle`](src/AnimeBundle) — Anime/Manga Tracker & Episode Downloader
-Manages personal watch/read lists and automated episode downloading:
+Manages personal watch/read lists and automated episode downloading ([guide](src/AnimeBundle/README.md)):
 - **Tracker Synchronization (`MyAnimeList` & `AniList`):** syncs and caches user anime/manga lists locally (`ListAnime`, `ListManga`) with `StandardTable`-powered browsing and filtering, abstracted through `AnimeTrackerLocator`.
 - **Asynchronous Download Manager:** queues and executes episode downloads on a dedicated Messenger transport (`anime_episode_download`) using `yt-dlp` and `FFmpeg`, tracking attempts and states (`EpisodeDownload`, `EpisodeDownloadAttempt`, `EpisodeDownloadTracker`).
 - **Providers & Release Monitoring:** supports **AnimeWorld** (including socket listener and `node-services` Playwright integration) and **AnimeUnity** for scraping episodes and notifying about new releases (`AnimeCheckNewEpisodesCommand`).

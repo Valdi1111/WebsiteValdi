@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Tests\AnimeBundle\Service;
+
+use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\ScrapedEpisode;
+use App\AnimeBundle\Model\TrackerIdentifier;
+use App\AnimeBundle\Repository\EpisodeReleaseRepository;
+use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\AnimeFolderResolver;
+use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeStorage;
+use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\EpisodeDownloadManager;
+use App\AnimeBundle\Service\EpisodeNumberCalculator;
+use App\AnimeBundle\Service\Provider\AnimeProviderInterface;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * Downloads created from a provider page get the season folder and the offset numbering.
+ */
+class EpisodeDownloadManagerNumberingTest extends TestCase
+{
+    public function testCreatedDownloadUsesTheSeasonOffset(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [
+                $this->scraped('3', 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4'),
+                $this->scraped('7-8', 'KusuriyaNoHitorigoto3_Ep_07-08_SUB_ITA.mp4'),
+            ],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setFolder('/Kusuriya/Stagione 3')->setEpisodeOffset(12),
+        );
+
+        $downloads = $manager->processDownloadRequest($this->request(), $provider);
+
+        self::assertCount(2, $downloads);
+
+        self::assertSame('/Kusuriya/Stagione 3', $downloads[0]->getFolder());
+        self::assertSame('3', $downloads[0]->getOriginalEpisode());
+        self::assertSame('15', $downloads[0]->getEpisode());
+        self::assertSame([15], $downloads[0]->getEpisodes());
+        self::assertSame('KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4', $downloads[0]->getOriginalFile());
+        self::assertSame('KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4', $downloads[0]->getFile());
+
+        self::assertSame('19-20', $downloads[1]->getEpisode());
+        self::assertSame([19, 20], $downloads[1]->getEpisodes());
+        self::assertSame('KusuriyaNoHitorigoto3_Ep_19-20_SUB_ITA.mp4', $downloads[1]->getFile());
+    }
+
+    public function testWithoutSeasonFolderTheProviderNameIsKept(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [$this->scraped('07', 'Show_Ep_07_SUB_ITA.mp4')],
+            seasonFolder: null,
+        );
+
+        $downloads = $manager->processDownloadRequest($this->request(), $provider);
+
+        self::assertSame('/0000-temp', $downloads[0]->getFolder());
+        self::assertSame('7', $downloads[0]->getEpisode());
+        self::assertSame('Show_Ep_07_SUB_ITA.mp4', $downloads[0]->getFile());
+    }
+
+    /**
+     * @param list<ScrapedEpisode> $scraped
+     * @return array{0: EpisodeDownloadManager, 1: AnimeProviderInterface}
+     */
+    private function createManager(array $scraped, ?SeasonFolder $seasonFolder): array
+    {
+        $provider = $this->createStub(AnimeProviderInterface::class);
+        $provider->method('scrapeEpisodes')->willReturn($scraped);
+
+        $seasonRepository = $this->createStub(SeasonFolderRepository::class);
+        $seasonRepository->method('findOneBy')->willReturn($seasonFolder);
+
+        $manager = new EpisodeDownloadManager(
+            entityManager: $this->createStub(EntityManagerInterface::class),
+            bus: $this->createStub(MessageBusInterface::class),
+            providerLocator: new AnimeProviderLocator(new ServiceLocator([])),
+            folderResolver: new AnimeFolderResolver($seasonRepository, '/0000-temp'),
+            trackerLocator: new AnimeTrackerLocator(new ServiceLocator([])),
+            episodeCalculator: new EpisodeNumberCalculator(),
+            releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
+            animeStorage: new AnimeStorage(sys_get_temp_dir()),
+            logger: new NullLogger(),
+        );
+
+        return [$manager, $provider];
+    }
+
+    private function scraped(string $number, string $file): ScrapedEpisode
+    {
+        return new ScrapedEpisode()
+            ->setProvider('animeworld')
+            ->setEpisodeUrl('/play/kusuriya-no-hitorigoto-3.abc/' . $number)
+            ->setEpisodeNumber($number)
+            ->setDownloadUrl('https://cdn.example/' . $file)
+            ->setFilename($file)
+            ->addTracker(TrackerIdentifier::fromMyAnimeList(61987));
+    }
+
+    private function request(): EpisodeDownloadRequest
+    {
+        // filter=false uses the first scraped tracker as trigger; save=false keeps Doctrine and Messenger out
+        return new EpisodeDownloadRequest()
+            ->setUrl('https://www.animeworld.ac/play/kusuriya-no-hitorigoto-3.abc/xyz')
+            ->setFilter(false)
+            ->setSave(false);
+    }
+}

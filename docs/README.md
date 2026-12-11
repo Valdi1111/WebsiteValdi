@@ -24,6 +24,11 @@
 - 🔐 **[Encrypted Columns Guide](../src/CoreBundle/src/Service/Encryption/README.md)**\
   `encrypted_text` Doctrine type (AES-256-GCM, `enc:v1:` format, `DATABASE_ENCRYPTION_KEY`), behaviour with and without a key, encrypting a column in a bundle, the `core:database:encrypt` conversion command (`--dry-run`, `--decrypt`), and what is not encrypted.
 
+## Anime Bundle
+
+- 📺 **[Anime Bundle Guide](../src/AnimeBundle/README.md)**  
+  `AnimeBundle`: MyAnimeList/AniList list cache, the episode download pipeline (AnimeWorld/AnimeUnity scraping, trigger tracker, season folders and offsets, Messenger worker, `yt-dlp`, states and retries) and the episode numbering rules.
+
 ## Game Integration Bundles
 
 - 🎮 **[Games Bundle Guide](../src/GamesBundle/README.md)**  

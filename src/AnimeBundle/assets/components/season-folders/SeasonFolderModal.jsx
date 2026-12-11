@@ -1,7 +1,9 @@
 import FileManagerTreeSelect from "@CoreBundle/components/file-manager/FileManagerTreeSelect";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { useTracker } from "@AnimeBundle/components/TrackerContext";
+import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
+import AnimeSearchSelect from "@AnimeBundle/components/season-folders/AnimeSearchSelect";
 import PlexmatchSection, { seriesFolderOf } from "@AnimeBundle/components/season-folders/PlexmatchSection";
 import {
     ReorganizationDrawer,
@@ -9,8 +11,8 @@ import {
     useReorganizationApply,
     useReorganizationPreview,
 } from "@AnimeBundle/components/season-folders/reorganizationPreview";
-import { FolderOpenOutlined, GlobalOutlined } from "@ant-design/icons";
-import { Col, Divider, Form, Input, InputNumber, Row } from "antd";
+import { FolderOpenOutlined } from "@ant-design/icons";
+import { Col, Divider, Form, InputNumber, Row } from "antd";
 import React from "react";
 
 const MAX_OFFSET = 10000;
@@ -18,38 +20,56 @@ const MAX_OFFSET = 10000;
 // The ".plexmatch" inputs when the dialog opens: written, with the suggested title, never replacing an existing file
 const PLEXMATCH_DEFAULTS = { write: true, title: "" };
 
-function parseAnimeId(url, trackerConfig) {
-    const match = typeof url === "string" ? url.match(trackerConfig.animeUrlPattern) : null;
-    return match ? Number.parseInt(match[1]) : null;
-}
-
 /**
  * Create or edit a season folder: the anime (create only), the folder and the episode offset, with the server
  * preview of what happens to every download of the anime, reloaded whenever the inputs change. "Apply" executes
  * exactly the preview shown (its fingerprint), and only when it matches the inputs and has no blocking error.
+ *
+ * When creating, the anime is searched by title in the cached list of the tracker, or given by pasting its tracker
+ * url or typing its id (see AnimeSearchSelect). There is only one season folder per anime: list anime that already
+ * have one are shown with it and cannot be picked; for an id the list does not have, the preview reports the
+ * existing one ("association_exists") and Apply stays disabled.
+ *
+ * The tracker is the one selected in the page (TrackerContext), unless `tracker` is given: a download opens the
+ * dialog for its trigger tracker, which may differ from the selected one.
  *
  * The same request also covers the ".plexmatch" of the series folder (see PlexmatchSection): whether it is written,
  * its title (empty: the suggested title of season 1) and whether an existing file with other content is replaced.
  * The replace tick belongs to one anime and one series folder: changing either, or turning writing off, clears it.
  * A title typed or picked for one anime is cleared when another anime is entered (create only).
  *
+ * The props are read when the dialog opens (the form is built then): set them before `open` becomes true.
+ *
  * @param {Object|null} season the season folder to edit ({id, folder, episode_offset}), null to create one
+ * @param {?string} tracker the tracker of the anime; null (default) for the one selected in the page
+ * @param {?number} initialAnimeId create only: the anime the dialog opens with (it can still be changed)
  * @param {() => void} onApplied after a successful execution (the modal closes itself)
  * @param {() => void} onFailed after a failed execution (an operation may be left waiting for its recovery)
  */
-export default function SeasonFolderModal({ open, setOpen, season = null, onApplied, onFailed }) {
+export default function SeasonFolderModal({
+    open,
+    setOpen,
+    season = null,
+    tracker: trackerProp = null,
+    initialAnimeId = null,
+    onApplied,
+    onFailed,
+}) {
     const isEdit = season !== null;
-    const { tracker, trackerConfig } = useTracker();
+    const context = useTracker();
+    // Every request and label of the dialog uses this tracker
+    const tracker = trackerProp ?? context.tracker;
+    const trackerConfig = TRACKER_CATALOG[tracker] ?? context.trackerConfig;
     const api = useBackendApi();
     const [form] = Form.useForm();
 
-    const url = Form.useWatch("url", form);
+    const anime = Form.useWatch("anime", form);
     const folder = Form.useWatch("folder", form);
     const offset = Form.useWatch("episode_offset", form);
-    const animeId = isEdit ? season.id : parseAnimeId(url, trackerConfig);
+    const animeId = isEdit ? season.id : (Number.isInteger(anime) && anime > 0 ? anime : null);
 
     const [plexmatch, setPlexmatch] = React.useState(PLEXMATCH_DEFAULTS);
-    // The last anime the title was kept for: a title typed before the url is entered is kept, one typed for
+    // The last anime the title was kept for: a title typed before the anime is chosen is kept, one typed for
     // another anime is not
     const [titleAnimeId, setTitleAnimeId] = React.useState(null);
     if (animeId && animeId !== titleAnimeId) {
@@ -116,7 +136,7 @@ export default function SeasonFolderModal({ open, setOpen, season = null, onAppl
 
     const initialValues = React.useMemo(() => isEdit
         ? { folder: season.folder, episode_offset: season.episode_offset ?? 0 }
-        : { episode_offset: 0 }, [isEdit, season]);
+        : { anime: initialAnimeId ?? undefined, episode_offset: 0 }, [isEdit, season, initialAnimeId]);
 
     return (
         <ReorganizationDrawer
@@ -155,24 +175,22 @@ export default function SeasonFolderModal({ open, setOpen, season = null, onAppl
                     </Form.Item>
                 ) : (
                     <Form.Item
-                        label={`Url ${trackerConfig.label}`}
-                        name="url"
-                        rules={[
-                            { required: true, message: "Please input season url." },
-                            { pattern: trackerConfig.animeUrlPattern, message: `Invalid ${trackerConfig.label} url.` }
-                        ]}
+                        label={`Anime (${trackerConfig.label})`}
+                        name="anime"
+                        rules={[{ required: true, message: "Please choose the anime." }]}
                         extra={animeId ? (
                             <ExternalTitleLink
-                                key={animeId}
+                                key={`${tracker}:${animeId}`}
                                 id={animeId}
                                 url={trackerConfig.buildAnimeUrl(animeId)}
                                 fetchTitle={() => api.tracker().animeTitle(tracker, animeId)}
                             />
                         ) : null}
                     >
-                        <Input
-                            prefix={<GlobalOutlined />}
-                            placeholder={trackerConfig.animePlaceholder}
+                        <AnimeSearchSelect
+                            key={tracker}
+                            tracker={tracker}
+                            trackerConfig={trackerConfig}
                             autoFocus
                         />
                     </Form.Item>
@@ -229,7 +247,7 @@ export default function SeasonFolderModal({ open, setOpen, season = null, onAppl
                 onDismissApplyError={clearApplyError}
                 incompleteText={isEdit
                     ? "Choose the folder and the offset to see what happens to the downloads of the anime."
-                    : "Enter the anime url, the folder and the offset to see what happens to the downloads of the anime."}
+                    : "Choose the anime, the folder and the offset to see what happens to the downloads of the anime."}
             />
         </ReorganizationDrawer>
     );

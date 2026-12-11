@@ -9,8 +9,8 @@ use RuntimeException;
  */
 class AnimeLibraryBusyException extends RuntimeException
 {
-    public function __construct()
+    public function __construct(?string $message = null)
     {
-        parent::__construct('Another operation on the anime library is running, retry in a few seconds.');
+        parent::__construct($message ?? 'Another operation on the anime library is running, retry in a few seconds.');
     }
 }

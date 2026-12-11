@@ -3,6 +3,8 @@
 namespace App\AnimeBundle\Service;
 
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
+use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
+use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
 
@@ -19,6 +21,10 @@ use Symfony\Component\Lock\SharedLockInterface;
  *
  * With the flock store, locks are released by the kernel when every process holding the file descriptor ends.
  *
+ * A season folder operation left half done (see SeasonFolderOperation) blocks the library: taking the guard then
+ * throws AnimeLibraryRecoveryNeededException, except for the callers that pass $checkPending = false (the recovery
+ * itself, a worker recording the result of a run already started, read-only lock probes).
+ *
  * Not a readonly class: it keeps the guard state of the current process.
  */
 class AnimeLibraryGuard
@@ -32,7 +38,8 @@ class AnimeLibraryGuard
     private int $depth = 0;
 
     public function __construct(
-        private readonly LockFactory $lockFactory,
+        private readonly LockFactory                      $lockFactory,
+        private readonly ?SeasonFolderOperationRepository $operations = null,
     ) {
     }
 
@@ -42,10 +49,11 @@ class AnimeLibraryGuard
      * @template T
      * @param callable(): T $operation
      * @return T
+     * @throws AnimeLibraryRecoveryNeededException when a season folder operation waits for its recovery
      */
-    public function run(callable $operation): mixed
+    public function run(callable $operation, bool $checkPending = true): mixed
     {
-        return $this->execute($operation, null);
+        return $this->execute($operation, null, $checkPending);
     }
 
     /**
@@ -54,11 +62,12 @@ class AnimeLibraryGuard
      * @template T
      * @param callable(): T $operation
      * @return T
-     * @throws AnimeLibraryBusyException when the guard stays busy
+     * @throws AnimeLibraryBusyException when the guard stays busy, or a season folder operation waits for its
+     *         recovery (AnimeLibraryRecoveryNeededException)
      */
-    public function runOrFail(callable $operation, float $seconds = self::WEB_WAIT_SECONDS): mixed
+    public function runOrFail(callable $operation, float $seconds = self::WEB_WAIT_SECONDS, bool $checkPending = true): mixed
     {
-        return $this->execute($operation, $seconds);
+        return $this->execute($operation, $seconds, $checkPending);
     }
 
     public function isHeld(): bool
@@ -104,7 +113,7 @@ class AnimeLibraryGuard
      * @param callable(): T $operation
      * @return T
      */
-    private function execute(callable $operation, ?float $seconds): mixed
+    private function execute(callable $operation, ?float $seconds, bool $checkPending): mixed
     {
         if ($this->depth > 0) {
             $this->depth++;
@@ -131,6 +140,10 @@ class AnimeLibraryGuard
 
         $this->depth = 1;
         try {
+            if ($checkPending && ($pending = $this->operations?->findPending()) !== null) {
+                throw new AnimeLibraryRecoveryNeededException($pending->getId());
+            }
+
             return $operation();
         } finally {
             $this->depth = 0;

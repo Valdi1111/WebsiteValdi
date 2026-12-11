@@ -14,7 +14,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | **Download worker** | Messenger transport `anime_episode_download`, one `yt-dlp` run per download, with attempts, states and automatic retries |
 | **Library guard** | One lock serializes every operation that decides where a file is; a lock per download tells running from interrupted |
 | **No duplicates** | One record per episode and file, one provider per series, republished episodes downloaded again |
-| **Season folders** | One tracker entry → one folder of the library, with an episode offset applied to new downloads |
+| **Season folders** | One tracker entry → one folder of the library with an episode offset; creating, editing or deleting one moves and renumbers the files, with a preview, a journal and a recovery |
 | **File manager** | Browse the library (`/api/files`, shared `FileManagerTrait`) |
 
 ---
@@ -82,6 +82,8 @@ Two kinds of Symfony locks (`LOCK_DSN`, flock files in `/tmp`, shared by php-fpm
 - **A download lock** (`anime.download.<id>`) is taken by the worker, holding the guard, and kept for the whole `yt-dlp` run. `yt-dlp` inherits it: if the worker dies, the lock stays held until `yt-dlp` ends too, so nobody touches a file still being written. Download locks are taken or probed only while holding the guard (with flock, a probe takes the lock for an instant; outside the guard it could make a worker believe someone else is downloading).
 
 **Running or interrupted.** A `downloading` download is *running* while some process holds its lock, and *interrupted* otherwise (its worker died). `EpisodeDownloadManager::isRunning()` adds one exception for the deploy that introduced the lock: an attempt without `worker` was started by an older worker that took no lock, and counts as running for 30 minutes after its start.
+
+**Pending operations.** While a season folder operation is left half done, taking the guard fails with `AnimeLibraryRecoveryNeededException` (a 409 for web requests) until its recovery runs (§6.4). Only the recovery itself, a worker recording the result of a run already started and the read-only lock probe of the download detail skip this check.
 
 The file manager (`/api/files`) is outside the guard: moving or renaming files of a series by hand is at the user's risk.
 
@@ -176,7 +178,6 @@ The catalogs of states and outcomes are in `assets/components/downloads/download
 ### 4.11 Known limitations
 
 - AnimeUnity has no home reader: its episodes are only added by hand.
-- Changing the offset of a season folder does not renumber or move the existing downloads (§6).
 - The file manager is outside the guard (§4.3).
 
 ---
@@ -212,12 +213,105 @@ The catalogs of states and outcomes are in `assets/components/downloads/download
 
 ## 6. Season Folders
 
-A `season_folder` row maps a tracker entry (`id` + `tracker`) to a `folder` of the library and an `episode_offset` (default 0).
+A `season_folder` row (an *association*) maps a tracker entry (`id` + `tracker`) to a `folder` of the library and an `episode_offset` (default 0). New downloads whose **trigger tracker** matches use that folder and that offset (§4.4). Creating, editing or deleting an association moves and renumbers the files of the series: this is done by `SeasonFolderReorganizer`, always with a preview first.
 
-- New downloads whose **trigger tracker** matches use that folder and that offset (§4.4). Existing downloads are not renumbered when the offset changes.
-- `POST /api/{tracker}/season-folders` creates one (the folder must exist), holding the library guard. It also moves the files of the downloads linked to that anime on **any** tracker into the folder, without renumbering them. Before moving anything it refuses (409) when one of those downloads is running or when a destination file already exists, so nothing is overwritten.
-- `DELETE /api/{tracker}/season-folders/{id}` removes the row (holding the guard) and leaves the files where they are.
-- `GET /api/{tracker}/season-folders/table`, `GET /api/{tracker}/season-folders/{id}` and `GET /api/{tracker}/season-folders/{id}/downloads` (each download with `file_exists`) feed the frontend.
+### 6.1 What an operation does
+
+| Operation | Downloads of the series (trigger tracker only, refused ones excluded) |
+| :--- | :--- |
+| **Create** (`kind: create`) | Moved into the folder and named with the offset |
+| **Edit** (`edit`) | Moved to the new folder and renamed with the new offset; downloads that did not match the old values yet are aligned too (warning `misaligned`) |
+| **Delete, keep files** (`delete_keep`, the default) | Nothing moves; future downloads go to the temp folder |
+| **Delete, back to temp** (`delete_temp`) | Moved to `ANIME_TEMP_FOLDER` with the provider names (offset 0) |
+
+Names are always computed from the provider originals (§5), so any sequence of edits ends on the same names as a single one. Two associations may share a folder (an anime split in two parts on the tracker, with different offsets): the preview warns about it (`shared_folder`).
+
+### 6.2 Preview (`plan()`)
+
+One row per download:
+
+- **Target:** folder, file name, episode.
+- **Source status:** `present`, `partial` (only a `.part`), `missing`, `no_file` (queued, failed or without link) or `running`.
+- **Action:** `none`, `move`, `rename`, `move_rename`, or `db_only` (no file on disk: only the record changes; the file will be downloaded directly to its new place).
+- **Files moved:** the episode, plus its `.part`/`.ytdl` and a redownload's temporary file (with its own `.part`/`.ytdl`), which travel with it. A record without folder has no file: a file with its name at the library root is never touched.
+
+**Blocking errors** (the operation cannot be applied while one exists):
+
+| Code | Meaning |
+| :--- | :--- |
+| `association_exists`, `association_missing` | Create on an anime that already has a season folder, or edit/delete on one that has none |
+| `folder_missing`, `folder_not_allowed` | The folder does not exist, or is the library root, the temp folder or inside it, or is longer than 255 characters (folders are never created) |
+| `running` | A download of the series is running |
+| `negative_episode` | The offset makes an episode negative |
+| `target_exists` | A file already exists at a target name and the plan does not move it away |
+| `foreign_partial` | A `.part`/`.ytdl` of another download is at a target name |
+| `target_owned` | Another download (outside the series) already uses the target name |
+| `duplicate_target`, `duplicate_source` | Two downloads would get one name, or two records point to one file (also a record of another anime) |
+| `fragments` | A half-downloaded fragmented file (`.part-Frag*`, also of a redownload) is next to a download: retry it first; fragments at a target name are `foreign_partial` |
+
+**Warnings:** `missing_marker`, `file_number_mismatch`, `unparsed_episode` (§5), `source_missing` (completed but not on disk), `shared_folder`, `misaligned`.
+
+A file moving onto a name another file of the plan is leaving (a chain, e.g. offset +1: `Ep_15` → `Ep_16` while `Ep_16` → `Ep_17`) is not a conflict.
+
+The preview has a **fingerprint**: a hash of the request, the association, every row (records, numbering, errors, warnings) and of each file's device, inode, size and modification time. Names are compared byte for byte (ext4 is case-sensitive, the database collation is not).
+
+### 6.3 Execution (`execute()`)
+
+Holding the library guard, the plan is computed again. It runs only if the fingerprint equals the previewed one and there is no error; otherwise the API answers 409 with the new preview. Then:
+
+1. **Journal.** A `season_folder_operation` row is written (state `prepared`) with every file to move: source, unique temporary name (`.reorg-<token>-<n>` in the target folder), target, device and inode.
+2. Every file goes to its temporary name, then every temporary name becomes its target name. Each move is `link()` + `unlink()` (`LibraryFiles`): `link()` fails when the destination exists, so **nothing is ever overwritten**. Flysystem's `move()` (a silent `rename()`) is not used. Then one moved file is `fsync()`ed: on ext4 this commits the journal transaction holding the renames, so a power loss right after the operation cannot leave the records pointing at names the disk never stored.
+3. In one transaction: the records (folder, file, episode, numbers), the association (created, updated or removed) and the journal state `db_saved`.
+4. The journal is closed (`done`).
+
+If a file cannot be moved in step 2, the moves done so far are undone at once (journal `rolled_back`) and the API answers 500 with the reason. If the transaction fails, or the process dies, the operation stays pending. Folders are never deleted, not even when they end up empty.
+
+### 6.4 Journal and recovery (`SeasonFolderRecovery`)
+
+An operation in state `prepared` or `db_saved` **blocks the library**: every guarded action (new downloads, worker starts, retries, other operations) answers or waits with "operation #N was interrupted: run its recovery". Workers postpone their messages by 5 minutes; a worker recording the result of a run already started is not blocked; the 5-minute check skips its run before scraping anything.
+
+The recovery runs from the Season folders page (`POST /api/season-folder-operations/pending/recover`) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
+
+- `db_saved`: the records point to the targets, so every file is brought to its target name (`done`);
+- `prepared`: the records still point to the sources, so every file is brought back (`rolled_back`), in two passes so that chains unwind.
+
+Both directions go through the temporary names in two passes, so chains unwind whatever their state. Each file is found by its inode (and size) under its source, temporary or target name, also when it has two of them (a crash between `link()` and `unlink()`); the device number is not compared, because a disk can get another one after a reboot and the library is one filesystem. A second name is removed only when the link count says it is not the last one. A name taken by another file is never overwritten: it is a **problem**, and the operation stays pending until the user fixes it and runs the recovery again. A file found under none of its names (deleted by hand meanwhile) is only a **warning**: its record points to a missing file either way. Running the recovery twice is harmless.
+
+When the recovery reports problems it cannot solve, check the files by hand and give the operation up with `bin/console anime:season-folders:recover --abandon="<reason>"` (state `abandoned`): the library is unblocked and the files stay where the last recovery left them.
+
+### 6.5 Audit log
+
+Every operation (prepared, with its moves), failure, recovery and completion is logged on the `anime.library` channel, in `var/log/anime-library.log`, in production and in development.
+
+### 6.6 Limits
+
+- The file manager (`/api/files`) is outside the guard: moving or renaming files of a series by hand while an operation runs is at the user's risk.
+- A republished episode keeps its old file name (§4.4); the next edit of the association aligns it.
+- With `fs.protected_hardlinks=1` (the Linux default), `link()` needs write access to the file: a file the web server cannot write makes the operation fail and undo itself, which the preview cannot predict. The shared folder setup gives the group write access, so this should not happen.
+- The journal table is created by a migration: during the deploy, code that runs before it simply sees no pending operation.
+
+### 6.7 In the site (Season folders tab)
+
+- **Table:** an Offset column; a red banner while an operation waits for its recovery, with what it was doing, whether the recovery will undo or complete it, and a "Run recovery" button (confirmation first, then the result: done, undone, or the problems left).
+- **Create / Edit** (one large drawer opening from the right, resizable from its edge, `season-folders/SeasonFolderModal.jsx`): anime (create only), folder and offset ("provider episode N becomes episode N + offset"). The preview reloads 400 ms after the inputs stop changing, and a late answer never replaces a newer one. "Apply" is enabled only when the shown preview is the one of the current inputs, nothing is loading and the plan has no error; it asks for confirmation with the summary. A 409 with a new preview replaces the shown one.
+- **Delete** (from the detail dialog, in the same kind of drawer): "Leave the files where they are" (default) or "Move the files back to the temp folder", with the preview of the chosen mode.
+- **Preview panel** (`season-folders/reorganizationPreview.jsx`): what the operation does, counters, global errors and warnings, then one row per download (episode before → after, current file with its status, target with the changed parts highlighted, action, problems). Rows with errors are red, rows that move are blue; expanding a row lists every file that moves with it. Unchanged downloads are hidden unless "Show unchanged downloads" is on.
+
+### 6.8 API
+
+| Route | Purpose |
+| :--- | :--- |
+| `POST /{tracker}/season-folders/preview` | Preview a creation: body `{id, folder, episode_offset}` |
+| `POST /{tracker}/season-folders` | Create: same body plus `fingerprint` |
+| `POST /{tracker}/season-folders/{id}/preview` | Preview an edit: `{folder, episode_offset}` |
+| `PUT /{tracker}/season-folders/{id}` | Edit: same body plus `fingerprint` |
+| `POST /{tracker}/season-folders/{id}/delete-preview` | Preview a deletion: `{mode: keep\|temp}` |
+| `POST /{tracker}/season-folders/{id}/delete` | Delete: same body plus `fingerprint` (a `POST`: some proxies drop the body of a `DELETE`) |
+| `GET /season-folder-operations/pending` | The operation left half done, if any (its error text, which holds library paths, only for admins) |
+| `POST /season-folder-operations/pending/recover` | Run its recovery: `{operation, problems}` |
+| `GET /{tracker}/season-folders/table`, `GET /{tracker}/season-folders/{id}` | Table (with `episode_offset`) and one association |
+
+All need `ROLE_ADMIN_ANIME` except the two `GET` of the table and of the pending operation. Execution answers: the executed plan; 409 `{detail, preview}` when the preview changed or has errors; 409 when the library is busy or blocked; 500 when moving failed; 400 without fingerprint; 422 for invalid input.
 
 ---
 
@@ -236,5 +330,5 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | `GET /downloads/{id}` | One download with its attempts, `running` and `interrupted` |
 | `POST /downloads/{id}/retry` (admin) | Manual retry (§4.6): `{outcome, message, download}`; 409 while running or rejected |
 | `POST /downloads/{id}/switch-provider` (admin) | Switch provider and download (§4.7) |
-| Season folder routes | See §6 |
+| Season folder routes | See §6.8 |
 | `/files/*` | File manager of the library |

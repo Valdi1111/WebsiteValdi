@@ -4,6 +4,7 @@ namespace App\AnimeBundle\MessageHandler;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
+use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Exception\ProviderFetchException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
@@ -89,7 +90,14 @@ class EpisodeDownloadMessageHandler
         }
 
         // 2. Claim the download
-        $claim = $this->guard->run(fn(): ?array => $this->claim($attemptId, $link, $linkError));
+        try {
+            $claim = $this->guard->run(fn(): ?array => $this->claim($attemptId, $link, $linkError));
+        } catch (AnimeLibraryRecoveryNeededException $e) {
+            // A season folder operation waits for its recovery: try again later
+            $this->logger->warning("Attempt #$attemptId postponed: " . $e->getMessage());
+            $this->manager->dispatch($attempt, self::FINISH_RETRY_DELAY);
+            return;
+        }
         if ($claim === null) {
             return;
         }
@@ -113,7 +121,7 @@ class EpisodeDownloadMessageHandler
                 } finally {
                     $lock->release();
                 }
-            });
+            }, checkPending: false);
         } catch (\Throwable $e) {
             // The download stays "downloading" with a free lock (interrupted): check it again later, when the resume
             // path records a finished file or downloads the rest

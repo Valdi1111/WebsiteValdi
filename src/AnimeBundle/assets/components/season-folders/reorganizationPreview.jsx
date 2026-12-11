@@ -1,0 +1,726 @@
+import { DOWNLOAD_STATE_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import { formatBytes } from "@CoreBundle/format-utils";
+import {
+    CheckCircleOutlined,
+    CheckOutlined,
+    CloseCircleOutlined,
+    DatabaseOutlined,
+    EditOutlined,
+    ExclamationCircleFilled,
+    ExclamationCircleOutlined,
+    ExportOutlined,
+    FolderOutlined,
+    HourglassOutlined,
+    MinusCircleOutlined,
+    ReloadOutlined,
+    SwapOutlined,
+    SyncOutlined,
+} from "@ant-design/icons";
+import { Alert, App, Button, Drawer, Empty, Space, Spin, Switch, Table, Tag, Tooltip, Typography, theme } from "antd";
+import React from "react";
+
+const { Text } = Typography;
+
+/**
+ * Shared pieces of the season folder dialogs (create/edit and delete): catalogs, the preview hook, the apply flow
+ * and the preview panel. A season folder operation moves and renames real files, so the dialogs show the server
+ * plan as it is and execute exactly that plan (its fingerprint), never something computed on the page.
+ */
+
+/**
+ * What happens to one download (the "action" of a plan row)
+ */
+export const REORGANIZATION_ACTION_CATALOG = {
+    none: {
+        text: "Unchanged",
+        color: "default",
+        icon: <CheckOutlined />,
+        description: "Already in the right folder with the right name: nothing changes.",
+    },
+    move: {
+        text: "Move",
+        color: "blue",
+        icon: <ExportOutlined />,
+        description: "The file moves to another folder, same name.",
+    },
+    rename: {
+        text: "Rename",
+        color: "cyan",
+        icon: <EditOutlined />,
+        description: "The file is renamed in the same folder.",
+    },
+    move_rename: {
+        text: "Move + rename",
+        color: "purple",
+        icon: <SwapOutlined />,
+        description: "The file moves to another folder and is renamed.",
+    },
+    db_only: {
+        text: "Record only",
+        color: "gold",
+        icon: <DatabaseOutlined />,
+        description: "No file on disk (queued, failed, waiting for its link, or missing): only the record changes, and a later download lands directly in the new place.",
+    },
+};
+
+/**
+ * Where the file of a download is now (the "source_status" of a plan row)
+ */
+export const SOURCE_STATUS_CATALOG = {
+    present: {
+        text: "On disk",
+        color: "success",
+        icon: <CheckCircleOutlined />,
+        description: "The file is on disk.",
+    },
+    partial: {
+        text: "Partial",
+        color: "warning",
+        icon: <HourglassOutlined />,
+        description: "Only the partial download (.part) is on disk: it travels with the download.",
+    },
+    missing: {
+        text: "Missing",
+        color: "error",
+        icon: <CloseCircleOutlined />,
+        description: "The file is not on disk.",
+    },
+    no_file: {
+        text: "No file yet",
+        color: "default",
+        icon: <MinusCircleOutlined />,
+        description: "Not downloaded yet: there is no file name.",
+    },
+    running: {
+        text: "Downloading",
+        color: "processing",
+        icon: <SyncOutlined spin />,
+        description: "Being downloaded right now.",
+    },
+};
+
+/**
+ * Kinds of season folder operation (the "kind" of a plan request and of a journal operation)
+ */
+export const REORGANIZATION_KIND_CATALOG = {
+    create: { text: "Creation" },
+    edit: { text: "Edit" },
+    delete_keep: { text: "Deletion (files left where they are)" },
+    delete_temp: { text: "Deletion (files moved back to temp)" },
+};
+
+/**
+ * Offset with its sign: "+12", "-1", "0"
+ */
+export function formatOffset(offset) {
+    if (offset === null || offset === undefined) {
+        return "-";
+    }
+    return offset > 0 ? `+${offset}` : `${offset}`;
+}
+
+/**
+ * Readable message of a failed request: the violations of a 422, otherwise the "detail" of the answer
+ */
+export function errorDetail(err, fallback = "The request failed.") {
+    const data = err?.response?.data;
+    if (Array.isArray(data?.violations) && data.violations.length > 0) {
+        return data.violations
+            .map(v => v.propertyPath ? `${v.propertyPath}: ${v.title ?? v.message}` : (v.title ?? v.message))
+            .join(" ");
+    }
+    if (data?.detail) {
+        return data.detail;
+    }
+    if (err?.request && !err?.response) {
+        return "The server could not be reached.";
+    }
+    return err?.message ?? fallback;
+}
+
+/**
+ * Folder as the server stores it: "Show/Stagione 1/" -> "/Show/Stagione 1" (SeasonFolderReorganizer::normalizeFolder)
+ */
+export function normalizeFolder(folder) {
+    const normalized = `/${String(folder ?? "").trim()}`.replace(/\/+/g, "/").replace(/\/$/, "");
+    return normalized === "" ? "/" : normalized;
+}
+
+// Null-safe comparisons of a row's current and target values (a value may be null, e.g. no file name yet)
+const folderChanges = row => (row.current_folder ?? "") !== (row.target_folder ?? "");
+const fileChanges = row => (row.current_file ?? "") !== (row.target_file ?? "");
+const episodeChanges = row => (row.current_episode ?? "") !== (row.target_episode ?? "");
+
+/**
+ * Whether a row is worth showing by default: the server says something changes ("none" means nothing does), or it
+ * has errors or warnings
+ */
+function rowNeedsAttention(row) {
+    return row.action !== "none" || row.errors.length > 0 || row.warnings.length > 0;
+}
+
+/**
+ * Loads the server preview of `request`, debounced, and keeps the one shown tied to the inputs it was computed for.
+ *
+ * @param {Object|null} request body of the preview, null while the inputs are incomplete (nothing is loaded)
+ * @param {string} scope what the request applies to (tracker, association): part of the key, never sent
+ * @param {(request: Object) => Promise} fetchPreview the preview call, without error handling: errors are shown inline
+ * @param {number} delay debounce in milliseconds
+ */
+export function useReorganizationPreview(request, scope, fetchPreview, delay = 400) {
+    const requestKey = request === null ? null : JSON.stringify([scope, request]);
+    // {key, request, plan}: the plan and the exact inputs it was computed for
+    const [shown, setShown] = React.useState(null);
+    // {key, message}
+    const [error, setError] = React.useState(null);
+    const [loading, setLoading] = React.useState(false);
+    const [reloadToken, setReloadToken] = React.useState(0);
+
+    // Only the answer of the latest request is kept: a late answer never replaces a newer one
+    const sequence = React.useRef(0);
+    const fetchRef = React.useRef(fetchPreview);
+    fetchRef.current = fetchPreview;
+
+    React.useEffect(() => {
+        const id = ++sequence.current;
+        if (requestKey === null) {
+            setLoading(false);
+            return undefined;
+        }
+        setLoading(true);
+        const sent = JSON.parse(requestKey)[1];
+        const timer = setTimeout(() => {
+            fetchRef.current(sent)
+                .then(res => {
+                    if (id === sequence.current) {
+                        setShown({ key: requestKey, request: sent, plan: res.data });
+                        setError(null);
+                    }
+                })
+                .catch(err => {
+                    if (id === sequence.current) {
+                        // Without a valid preview nothing can be applied
+                        setShown(null);
+                        setError({ key: requestKey, message: errorDetail(err, "The preview could not be loaded.") });
+                    }
+                })
+                .finally(() => {
+                    if (id === sequence.current) {
+                        setLoading(false);
+                    }
+                });
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [requestKey, delay, reloadToken]);
+
+    // A preview answered by a refused execution (409): it replaces the one shown, for the inputs that were sent
+    const replace = React.useCallback((key, sentRequest, plan) => {
+        sequence.current++;
+        setLoading(false);
+        setShown({ key, request: sentRequest, plan });
+        setError(null);
+    }, []);
+
+    const reload = React.useCallback(() => setReloadToken(token => token + 1), []);
+
+    const reset = React.useCallback(() => {
+        sequence.current++;
+        setShown(null);
+        setError(null);
+        setLoading(false);
+    }, []);
+
+    // The shown preview matches the current inputs: anything else is stale and cannot be applied
+    const fresh = requestKey !== null && shown?.key === requestKey;
+
+    return {
+        requestKey,
+        shown,
+        plan: shown?.plan ?? null,
+        error: error?.key === requestKey ? error.message : null,
+        loading,
+        fresh,
+        canApply: fresh && !loading && shown.plan.can_apply === true,
+        replace,
+        reload,
+        reset,
+    };
+}
+
+/**
+ * Apply flow shared by the dialogs: a confirmation with the summary of the shown preview, then the execution with
+ * its fingerprint. A 409 with a new preview replaces the shown one; every failure also stays written in the dialog.
+ *
+ * @param preview the useReorganizationPreview() result
+ * @param {(body: Object) => Promise} execute the execution call (with a loading message), body = previewed inputs + fingerprint
+ * @param {Object} options confirmTitle, okText, okDanger, onApplied(plan), onFailed(err), and messageKey/successText:
+ *        the success message of the execution (same key as its loading message), completed with what was moved
+ */
+export function useReorganizationApply(preview, execute, {
+    confirmTitle,
+    okText = "Apply",
+    okDanger = false,
+    messageKey = null,
+    successText = "Done",
+    onApplied,
+    onFailed,
+}) {
+    const { modal, message } = App.useApp();
+    const [applying, setApplying] = React.useState(false);
+    // {key, message}
+    const [applyError, setApplyError] = React.useState(null);
+
+    const apply = React.useCallback(() => {
+        if (!preview.canApply) {
+            return;
+        }
+        // Snapshot of what is shown now: the confirmation and the execution refer to exactly this preview
+        const { key, request, plan } = preview.shown;
+        modal.confirm({
+            icon: <ExclamationCircleFilled />,
+            title: confirmTitle,
+            width: 560,
+            content: <PlanConfirmSummary plan={plan} />,
+            okText,
+            okButtonProps: { danger: okDanger },
+            onOk: () => {
+                setApplying(true);
+                setApplyError(null);
+                return execute({ ...request, fingerprint: plan.fingerprint })
+                    // Two handlers, not then/catch: an exception after a success must not be reported as a failure
+                    .then(res => {
+                        if (messageKey) {
+                            const files = res.data?.summary?.files ?? 0;
+                            message.open({
+                                key: messageKey,
+                                type: "success",
+                                content: `${successText}: ${files === 0 ? "no file was moved" : `${files} file(s) moved or renamed`}.`,
+                                duration: 5,
+                            });
+                        }
+                        onApplied?.(res.data);
+                    }, err => {
+                        const conflictPreview = err?.response?.data?.preview;
+                        if (conflictPreview) {
+                            preview.replace(key, request, conflictPreview);
+                        } else {
+                            // Busy library, operation left for the recovery, failed move: the shown preview may be
+                            // out of date, so it is loaded again (a pending operation then disables Apply)
+                            preview.reload();
+                        }
+                        setApplyError({ key, message: errorDetail(err, "The operation failed.") });
+                        onFailed?.(err);
+                    })
+                    .finally(() => setApplying(false));
+            },
+        });
+    }, [preview, execute, modal, message, confirmTitle, okText, okDanger, messageKey, successText, onApplied, onFailed]);
+
+    const clearApplyError = React.useCallback(() => setApplyError(null), []);
+
+    return {
+        apply,
+        applying,
+        applyError: applyError?.key === preview.requestKey ? applyError.message : null,
+        clearApplyError,
+    };
+}
+
+/**
+ * One line describing the operation: where the files go and with which offset
+ */
+export function describeOperation(plan) {
+    const { request, current } = plan;
+    switch (request.kind) {
+        case "create":
+            return `New season folder ${normalizeFolder(request.folder)}, offset ${formatOffset(request.offset)}.`;
+        case "edit": {
+            const target = normalizeFolder(request.folder);
+            const folder = current?.folder === target
+                ? `Folder ${target} (unchanged)`
+                : `Folder ${current?.folder ?? "?"} → ${target}`;
+            const offset = current?.offset === request.offset
+                ? `offset ${formatOffset(request.offset)} (unchanged)`
+                : `offset ${formatOffset(current?.offset)} → ${formatOffset(request.offset)}`;
+            return `${folder}, ${offset}.`;
+        }
+        case "delete_keep":
+            return `The season folder ${current?.folder ?? ""} is removed. The files stay where they are, with their current names.`;
+        case "delete_temp":
+            return `The season folder ${current?.folder ?? ""} is removed. The files go back to the temp folder with the provider names (offset 0).`;
+        default:
+            return REORGANIZATION_KIND_CATALOG[request.kind]?.text ?? request.kind;
+    }
+}
+
+/**
+ * Counters of a plan, for the summary tags and the confirmation
+ */
+function planCounters(plan) {
+    const s = plan.summary;
+    return [
+        { key: "move", label: "Move", done: "moved", count: s.move, color: REORGANIZATION_ACTION_CATALOG.move.color },
+        { key: "rename", label: "Rename", done: "renamed", count: s.rename, color: REORGANIZATION_ACTION_CATALOG.rename.color },
+        { key: "move_rename", label: "Move + rename", done: "moved and renamed", count: s.move_rename, color: REORGANIZATION_ACTION_CATALOG.move_rename.color },
+        { key: "db_only", label: "Record only", done: "record only", count: s.db_only, color: REORGANIZATION_ACTION_CATALOG.db_only.color },
+        { key: "none", label: "Unchanged", done: "unchanged", count: s.none, color: "default" },
+    ];
+}
+
+/**
+ * Summary shown in the confirmation before executing
+ */
+function PlanConfirmSummary({ plan }) {
+    const s = plan.summary;
+    const counters = planCounters(plan).filter(c => c.count > 0);
+    return (
+        <Space orientation="vertical" size={4} style={{ width: "100%" }}>
+            <Text>{describeOperation(plan)}</Text>
+            <Text>
+                {s.downloads === 0
+                    ? "The anime has no downloads: only the season folder changes."
+                    : `${s.downloads} download(s): ${counters.map(c => `${c.count} ${c.done}`).join(", ")}.`}
+            </Text>
+            <Text strong>
+                {s.files === 0 ? "No file is moved or renamed on disk." : `${s.files} file(s) are moved or renamed on disk.`}
+            </Text>
+            {s.warnings > 0 && (
+                <Text type="warning">{s.warnings} warning(s): check them in the preview.</Text>
+            )}
+            {s.files > 0 && (
+                <Text type="secondary">
+                    Nothing is overwritten. If a file cannot be moved, the operation is undone, or left for the
+                    recovery, which completes or undoes it.
+                </Text>
+            )}
+        </Space>
+    );
+}
+
+function IssueLines({ errors, warnings }) {
+    return (
+        <>
+            {errors.map((issue, index) => (
+                <div key={`e${index}`}>
+                    <Text type="danger"><CloseCircleOutlined /> {issue.message}</Text>
+                </div>
+            ))}
+            {warnings.map((issue, index) => (
+                <div key={`w${index}`}>
+                    <Text type="warning"><ExclamationCircleOutlined /> {issue.message}</Text>
+                </div>
+            ))}
+        </>
+    );
+}
+
+function CatalogTag({ catalog, value }) {
+    const config = catalog[value];
+    const tag = <Tag color={config?.color} icon={config?.icon}>{config?.text ?? value}</Tag>;
+    return config?.description ? <Tooltip title={config.description}>{tag}</Tooltip> : tag;
+}
+
+const breakAll = { wordBreak: "break-all" };
+
+/**
+ * Every file of a download on disk (the episode and its ".part"/".ytdl" companions) and where it goes
+ */
+function RowFiles({ files }) {
+    return (
+        <div style={{ paddingInlineStart: 8 }}>
+            {files.map((file, index) => {
+                const moves = file.source_folder !== file.target_folder || file.source_name !== file.target_name;
+                return (
+                    <div key={index} style={breakAll}>
+                        <Text code>{file.source_folder}/{file.source_name}</Text>
+                        {moves
+                            ? <> → <Text code mark>{file.target_folder}/{file.target_name}</Text></>
+                            : <Text type="secondary"> stays where it is</Text>}
+                        <Text type="secondary"> ({formatBytes(file.size)})</Text>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+/**
+ * One row per download of the plan. By default only the rows that change or have problems are listed.
+ */
+export function ReorganizationRowsTable({ rows }) {
+    const [showAll, setShowAll] = React.useState(false);
+    const { token } = theme.useToken();
+
+    const attentionCount = React.useMemo(() => rows.filter(rowNeedsAttention).length, [rows]);
+    const visible = showAll ? rows : rows.filter(rowNeedsAttention);
+
+    const columns = [
+        {
+            title: "Download",
+            dataIndex: "download_id",
+            width: 130,
+            render: (id, row) => {
+                const state = DOWNLOAD_STATE_CATALOG[row.state];
+                return (
+                    <>
+                        <div><Text>#{id}</Text></div>
+                        <Tag color={state?.color} icon={state?.icon} style={{ marginInlineEnd: 0 }}>{state?.text ?? row.state}</Tag>
+                    </>
+                );
+            },
+        },
+        {
+            title: <Tooltip title="Episode on the provider page → episode after the offset">Episode</Tooltip>,
+            dataIndex: "target_episode",
+            width: 120,
+            render: (_, row) => (
+                <>
+                    <div>
+                        <Text>{row.original_episode ?? "?"}</Text>
+                        {" → "}
+                        <Text strong mark={episodeChanges(row)}>{row.target_episode ?? "-"}</Text>
+                    </div>
+                    {episodeChanges(row) && (
+                        <Text type="secondary" style={{ fontSize: 12 }}>now {row.current_episode ?? "-"}</Text>
+                    )}
+                </>
+            ),
+        },
+        {
+            title: "Current file",
+            dataIndex: "current_file",
+            render: (_, row) => (
+                <>
+                    <div style={breakAll}>
+                        {row.current_file ?? <Text type="secondary">No file name yet</Text>}
+                    </div>
+                    <div style={breakAll}>
+                        <Text type="secondary" style={{ fontSize: 12 }}><FolderOutlined /> {row.current_folder ?? "-"}</Text>
+                    </div>
+                    <CatalogTag catalog={SOURCE_STATUS_CATALOG} value={row.source_status} />
+                </>
+            ),
+        },
+        {
+            title: "Target",
+            dataIndex: "target_file",
+            render: (_, row) => (
+                <>
+                    <div style={breakAll}>
+                        {row.target_file === null
+                            ? <Text type="secondary">No file name yet</Text>
+                            : <Text mark={fileChanges(row)}>{row.target_file}</Text>}
+                    </div>
+                    <div style={breakAll}>
+                        <Text type="secondary" mark={folderChanges(row)} style={{ fontSize: 12 }}>
+                            <FolderOutlined /> {row.target_folder}
+                        </Text>
+                    </div>
+                </>
+            ),
+        },
+        {
+            title: "Action",
+            dataIndex: "action",
+            width: 140,
+            render: (action, row) => {
+                const moving = row.files.filter(f => f.source_folder !== f.target_folder || f.source_name !== f.target_name).length;
+                return (
+                    <>
+                        <CatalogTag catalog={REORGANIZATION_ACTION_CATALOG} value={action} />
+                        {moving > 1 && (
+                            <div><Text type="secondary" style={{ fontSize: 12 }}>{moving} files (expand)</Text></div>
+                        )}
+                    </>
+                );
+            },
+        },
+        {
+            title: "Issues",
+            key: "issues",
+            width: 260,
+            render: (_, row) => <IssueLines errors={row.errors} warnings={row.warnings} />,
+        },
+    ];
+
+    if (rows.length === 0) {
+        return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="The anime has no downloads: only the season folder changes." />;
+    }
+
+    return (
+        <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                <Text type="secondary">
+                    {attentionCount === 0
+                        ? `Nothing is moved or renamed: all ${rows.length} download(s) stay as they are.`
+                        : `${attentionCount} of ${rows.length} download(s) change or need attention.`}
+                </Text>
+                {attentionCount < rows.length && (
+                    <Space size={6}>
+                        <Switch size="small" checked={showAll} onChange={setShowAll} />
+                        <Text>Show unchanged downloads ({rows.length - attentionCount})</Text>
+                    </Space>
+                )}
+            </div>
+            {visible.length > 0 && (
+                <Table
+                    size="small"
+                    rowKey="download_id"
+                    columns={columns}
+                    dataSource={visible}
+                    scroll={{ x: 1100 }}
+                    pagination={visible.length > 50 ? { pageSize: 50, size: "small", showSizeChanger: false } : false}
+                    expandable={{
+                        expandedRowRender: row => <RowFiles files={row.files} />,
+                        rowExpandable: row => row.files.length > 0,
+                    }}
+                    onRow={row => ({
+                        // Errors in red, rows whose folder or name changes in blue
+                        style: row.errors.length > 0
+                            ? { background: token.colorErrorBg }
+                            : (folderChanges(row) || fileChanges(row))
+                                ? { background: token.colorInfoBg }
+                                : undefined,
+                    })}
+                />
+            )}
+        </>
+    );
+}
+
+/**
+ * The preview panel of a dialog: what the operation does, the counters, the errors and warnings, and the rows.
+ *
+ * @param preview the useReorganizationPreview() result
+ * @param {string|null} applyError message of the last failed execution of these inputs
+ * @param {() => void} onDismissApplyError called when the user reloads the preview: the failure belongs to the
+ *        preview it was shown with
+ * @param {string} incompleteText shown while the inputs are incomplete
+ */
+export function ReorganizationPreview({ preview, applyError = null, onDismissApplyError, incompleteText }) {
+    const { requestKey, plan, error, loading, fresh } = preview;
+    const reload = () => {
+        onDismissApplyError?.();
+        preview.reload();
+    };
+
+    if (requestKey === null) {
+        return <Alert type="info" showIcon title={incompleteText} />;
+    }
+
+    const reloadButton = (
+        <Button size="small" icon={<ReloadOutlined />} onClick={reload} disabled={loading}>
+            Reload preview
+        </Button>
+    );
+
+    if (error !== null) {
+        return (
+            <Space orientation="vertical" style={{ width: "100%" }}>
+                {applyError && <Alert type="error" showIcon title="The operation failed" description={applyError} />}
+                <Alert type="error" showIcon title="The preview could not be loaded" description={error} action={reloadButton} />
+            </Space>
+        );
+    }
+
+    if (plan === null) {
+        return (
+            <Spin spinning>
+                <div style={{ minHeight: 120 }} />
+            </Spin>
+        );
+    }
+
+    const s = plan.summary;
+    const rowErrors = s.errors - plan.errors.length;
+    const rowWarnings = s.warnings - plan.warnings.length;
+
+    return (
+        <Spin spinning={loading || !fresh} description="Updating the preview...">
+            <Space orientation="vertical" style={{ width: "100%", opacity: fresh ? 1 : 0.6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                    <Text strong>{describeOperation(plan)}</Text>
+                    {reloadButton}
+                </div>
+
+                <Space wrap size={[4, 4]}>
+                    <Tag>{s.downloads} download(s)</Tag>
+                    <Tag color={s.files > 0 ? "processing" : "default"}>{s.files} file(s) moved on disk</Tag>
+                    {planCounters(plan).map(c => (
+                        <Tag key={c.key} color={c.count > 0 ? c.color : "default"}>{c.label}: {c.count}</Tag>
+                    ))}
+                    <Tag color={s.errors > 0 ? "error" : "default"}>Errors: {s.errors}</Tag>
+                    <Tag color={s.warnings > 0 ? "warning" : "default"}>Warnings: {s.warnings}</Tag>
+                </Space>
+
+                {applyError && <Alert type="error" showIcon title="The operation failed" description={applyError} />}
+
+                {!plan.can_apply && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        title="Blocking errors: the operation cannot be applied until they are solved"
+                        description={
+                            <>
+                                {plan.errors.map((issue, index) => <div key={index}>{issue.message}</div>)}
+                                {rowErrors > 0 && <div>{rowErrors} error(s) on single downloads: see the rows in red below.</div>}
+                            </>
+                        }
+                    />
+                )}
+
+                {(plan.warnings.length > 0 || rowWarnings > 0) && (
+                    <Alert
+                        type="warning"
+                        showIcon
+                        title="Warnings"
+                        description={
+                            <>
+                                {plan.warnings.map((issue, index) => <div key={index}>{issue.message}</div>)}
+                                {rowWarnings > 0 && <div>{rowWarnings} warning(s) on single downloads: see the Issues column below.</div>}
+                            </>
+                        }
+                    />
+                )}
+
+                <ReorganizationRowsTable rows={plan.rows} />
+            </Space>
+        </Spin>
+    );
+}
+
+/**
+ * Large drawer on the right used by the season folder dialogs: the preview is a wide table, so it gets the whole
+ * height and 70% of the width (at least 1300px, at most 95% of the screen); it can be resized from its edge.
+ * Cancel and the action are in the footer.
+ *
+ * @param {() => void} onClosed called once the drawer has finished closing (reset the dialog state there)
+ */
+export function ReorganizationDrawer({ open, title, onClose, onClosed, okText, onOk, okDisabled, okDanger = false, loading, children }) {
+    return (
+        <Drawer
+            open={open}
+            title={title}
+            placement="right"
+            size="min(95vw, max(1300px, 70vw))"
+            resizable
+            destroyOnHidden
+            onClose={onClose}
+            afterOpenChange={opened => {
+                if (!opened) {
+                    onClosed?.();
+                }
+            }}
+            footer={
+                <Space style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <Button onClick={onClose}>Cancel</Button>
+                    <Button type="primary" danger={okDanger} disabled={okDisabled} loading={loading} onClick={onOk}>
+                        {okText}
+                    </Button>
+                </Space>
+            }
+        >
+            {children}
+        </Drawer>
+    );
+}

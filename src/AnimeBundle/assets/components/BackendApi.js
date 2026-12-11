@@ -31,12 +31,89 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} ReorganizationIssue
+ * @property {string} code
+ * @property {string} message
+ */
+
+/**
+ * @typedef {Object} ReorganizationFile one file on disk of a download (the episode, or a ".part"/".ytdl" of it)
+ * @property {string} source_folder
+ * @property {string} source_name
+ * @property {string} target_folder
+ * @property {string} target_name
+ * @property {number} size bytes
+ */
+
+/**
+ * @typedef {Object} ReorganizationRow what happens to one download
+ * @property {number} download_id
+ * @property {?string} state download state
+ * @property {?string} provider
+ * @property {?string} original_episode episode on the provider page (a string: "07", "12-13"...)
+ * @property {?string} current_episode
+ * @property {?string} target_episode
+ * @property {?string} current_folder
+ * @property {?string} current_file
+ * @property {string} target_folder
+ * @property {?string} target_file
+ * @property {'present'|'partial'|'missing'|'no_file'|'running'} source_status
+ * @property {'none'|'move'|'rename'|'move_rename'|'db_only'} action
+ * @property {ReorganizationFile[]} files
+ * @property {ReorganizationIssue[]} errors
+ * @property {ReorganizationIssue[]} warnings
+ */
+
+/**
+ * @typedef {Object} ReorganizationPlan preview (or executed plan) of a season folder operation
+ * @property {{kind: 'create'|'edit'|'delete_keep'|'delete_temp', tracker: string, tracker_id: number, folder: ?string, offset: ?number}} request
+ *           folder and offset are null for deletes
+ * @property {?{folder: ?string, offset: ?number}} current the association as it is now (null when it does not exist)
+ * @property {string} fingerprint sent back to execute exactly this preview
+ * @property {boolean} can_apply false while there is any blocking error
+ * @property {{downloads: number, files: number, errors: number, warnings: number, none: number, move: number, rename: number, move_rename: number, db_only: number}} summary
+ * @property {ReorganizationIssue[]} errors errors not tied to one download
+ * @property {ReorganizationIssue[]} warnings warnings not tied to one download
+ * @property {ReorganizationRow[]} rows one per download of the anime
+ */
+
+/**
+ * Create/edit bodies: {id (create only), folder, episode_offset}, plus "fingerprint" of the preview to execute.
+ * Delete bodies: {mode: 'keep'|'temp'}, plus "fingerprint" to execute.
+ * Previews and executions answer a ReorganizationPlan. An execution answers 409 {detail, preview} when the library
+ * changed since the preview or the plan has errors, 409 {detail} when the library is busy or an operation waits for
+ * its recovery, 500 {detail} when moving failed.
+ *
  * @typedef {Object} SeasonFoldersAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
- * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getDownloads
- * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<any>>} add
- * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} delete
+ * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} preview
+ * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} add
+ * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} editPreview
+ * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} edit
+ * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} deletePreview
+ * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} delete
+ */
+
+/**
+ * @typedef {Object} SeasonFolderOperation a season folder operation of the journal
+ * @property {number} id
+ * @property {'create'|'edit'|'delete_keep'|'delete_temp'} kind
+ * @property {string} tracker
+ * @property {number} tracker_id
+ * @property {'prepared'|'db_saved'|'done'|'rolled_back'|'abandoned'} state prepared: undone by the recovery; db_saved: completed; abandoned: given up by hand
+ * @property {string} created
+ * @property {?string} finished
+ * @property {?string} error
+ * @property {number} files number of files of the operation
+ */
+
+/**
+ * @typedef {Object} SeasonFolderOperationsAPI
+ * @property {() => Promise<axios.AxiosResponse<{pending: ?SeasonFolderOperation}>>} pending
+ *           the operation left half done, if any
+ * @property {() => Promise<axios.AxiosResponse<{operation: ?SeasonFolderOperation, problems: string[]}>>} recover
+ *           completes or undoes it (admin)
  */
 
 /**
@@ -48,6 +125,7 @@ import axios from "axios";
  * @property {() => ListAnimeAPI} [listAnime]
  * @property {() => ListMangaAPI} [listManga]
  * @property {() => SeasonFoldersAPI} [seasonFolders]
+ * @property {() => SeasonFolderOperationsAPI} [seasonFolderOperations]
  *
  * @property {() => AnimeBundleAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => AnimeBundleAPI} [withLoadingMessage]
@@ -89,9 +167,17 @@ export default function (apiUrl, { message }) {
     api._seasonFolders = {};
     api._seasonFolders.table = async (tracker, params) => axiosInstance.get(`/${tracker}/season-folders/table`, { params });
     api._seasonFolders.getId = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}`);
-    api._seasonFolders.getDownloads = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}/downloads`);
+    api._seasonFolders.preview = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders/preview`, data);
     api._seasonFolders.add = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders`, data);
-    api._seasonFolders.delete = async (tracker, id) => axiosInstance.delete(`/${tracker}/season-folders/${id}`);
+    api._seasonFolders.editPreview = async (tracker, id, data) => axiosInstance.post(`/${tracker}/season-folders/${id}/preview`, data);
+    api._seasonFolders.edit = async (tracker, id, data) => axiosInstance.put(`/${tracker}/season-folders/${id}`, data);
+    api._seasonFolders.deletePreview = async (tracker, id, data) => axiosInstance.post(`/${tracker}/season-folders/${id}/delete-preview`, data);
+    // A POST: some proxies drop the body of a DELETE
+    api._seasonFolders.delete = async (tracker, id, data) => axiosInstance.post(`/${tracker}/season-folders/${id}/delete`, data);
+
+    api._seasonFolderOperations = {};
+    api._seasonFolderOperations.pending = async () => axiosInstance.get(`/season-folder-operations/pending`);
+    api._seasonFolderOperations.recover = async () => axiosInstance.post(`/season-folder-operations/pending/recover`);
 
     return {
         ...api,
@@ -100,6 +186,7 @@ export default function (apiUrl, { message }) {
         listAnime: () => api._listAnime,
         listManga: () => api._listManga,
         seasonFolders: () => api._seasonFolders,
+        seasonFolderOperations: () => api._seasonFolderOperations,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

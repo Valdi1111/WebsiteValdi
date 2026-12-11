@@ -185,6 +185,13 @@ abstract class AnimeDownloadTestCase extends TestCase
             $this->flushes++;
             $downloads = array_filter($this->persisted, static fn(object $e) => $e instanceof EpisodeDownload);
             $this->flushIds(...$downloads, ...$known);
+            // Other generated ids (e.g. season folder operations)
+            foreach ($this->persisted as $entity) {
+                if (!$entity instanceof EpisodeDownload && property_exists($entity, 'id')
+                    && new \ReflectionProperty($entity, 'id')->getValue($entity) === null) {
+                    $this->setId($entity, $this->nextId++);
+                }
+            }
         });
 
         return $em;

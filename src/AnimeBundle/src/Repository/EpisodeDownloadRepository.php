@@ -26,25 +26,6 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     }
 
     /**
-     * @return EpisodeDownload[]
-     */
-    public function findByTracker(string $tracker, int $trackerId, ?bool $isTrigger = null): array
-    {
-        $qb = $this->createQueryBuilder('e')
-            ->innerJoin('e.trackers', 't')
-            ->andWhere('t.tracker = :tracker')
-            ->andWhere('t.trackerId = :trackerId')
-            ->setParameter('tracker', $tracker)
-            ->setParameter('trackerId', $trackerId);
-        if ($isTrigger !== null) {
-            $qb->andWhere('t.isTrigger = :isTrigger')
-                ->setParameter('isTrigger', $isTrigger);
-        }
-        return $qb->getQuery()
-            ->getResult();
-    }
-
-    /**
      * Downloads of a series: the ones whose trigger tracker is $tracker/$trackerId, any provider and state.
      *
      * @return EpisodeDownload[] ordered by id

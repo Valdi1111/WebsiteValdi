@@ -1,0 +1,55 @@
+<?php
+
+namespace App\AnimeBundle\Model\Reorganization;
+
+/**
+ * A blocking error or a warning of a season folder operation preview.
+ */
+readonly class ReorganizationIssue
+{
+    // Errors (block the whole operation)
+    public const string ASSOCIATION_EXISTS = 'association_exists';
+    public const string ASSOCIATION_MISSING = 'association_missing';
+    public const string FOLDER_MISSING = 'folder_missing';
+    public const string FOLDER_NOT_ALLOWED = 'folder_not_allowed';
+    public const string RUNNING = 'running';
+    public const string NEGATIVE_EPISODE = 'negative_episode';
+    public const string TARGET_EXISTS = 'target_exists';
+    public const string TARGET_OWNED = 'target_owned';
+    public const string DUPLICATE_TARGET = 'duplicate_target';
+    public const string DUPLICATE_SOURCE = 'duplicate_source';
+    public const string FOREIGN_PARTIAL = 'foreign_partial';
+    public const string FRAGMENTS = 'fragments';
+
+    // Warnings
+    public const string SOURCE_MISSING = 'source_missing';
+    public const string SHARED_FOLDER = 'shared_folder';
+    public const string MISALIGNED = 'misaligned';
+    public const string MISSING_MARKER = 'missing_marker';
+    public const string FILE_NUMBER_MISMATCH = 'file_number_mismatch';
+    public const string UNPARSED_EPISODE = 'unparsed_episode';
+
+    public function __construct(
+        private string $code,
+        private string $message,
+    ) {
+    }
+
+    public function getCode(): string
+    {
+        return $this->code;
+    }
+
+    public function getMessage(): string
+    {
+        return $this->message;
+    }
+
+    /**
+     * @return array{code: string, message: string}
+     */
+    public function toArray(): array
+    {
+        return ['code' => $this->code, 'message' => $this->message];
+    }
+}

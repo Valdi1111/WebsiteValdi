@@ -18,8 +18,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\ErrorHandler\Error\UndefinedMethodError;
 
 /**
- * Al momento non viene utilizzato il client di socket.io di php.
- * Si utilizza ancora il client node che effettua una HTTP POST quando riceve un nuovo anime.
+ * Not used at the moment: it does not reconnect after a network drop. An external node client listens to the socket
+ * instead and sends an HTTP POST to the API when a new episode is released.
  */
 #[AsCommand(name: 'anime:aw-socket-listener', description: 'Start anime world socket listener')]
 class AnimeAwSocketListener extends Command

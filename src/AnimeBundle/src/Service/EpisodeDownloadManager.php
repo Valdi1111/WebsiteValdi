@@ -100,6 +100,14 @@ class EpisodeDownloadManager
     {
         $provider = $this->providerLocator->get($providerName);
 
+        // While a season folder operation waits for its recovery nothing can be recorded: do not scrape for nothing
+        try {
+            $this->guard->run(static fn() => null);
+        } catch (AnimeLibraryBusyException $e) {
+            $this->logger->warning("Skipping {provider} check: {message}", ['provider' => $providerName, 'message' => $e->getMessage()]);
+            return [];
+        }
+
         try {
             $urlPaths = $provider->fetchLatestEpisodeUrls();
         } catch (SiteUnavailableException|ProviderFetchException $e) {

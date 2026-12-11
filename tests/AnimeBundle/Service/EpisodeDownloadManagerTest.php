@@ -2,6 +2,12 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use Symfony\Component\Lock\Store\FlockStore;
+use Symfony\Component\Lock\LockFactory;
+use App\AnimeBundle\Service\AnimeLibraryGuard;
+use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
+use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
+use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeRelease;
 use App\AnimeBundle\Entity\SeasonFolder;
@@ -510,6 +516,20 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $this->expectException(DownloadActionException::class);
         $this->expectExceptionMessage('already downloaded with animeworld');
         $this->manager($refused)->switchProvider($refused);
+    }
+
+    public function testCheckNewEpisodesWaitsForAPendingRecovery(): void
+    {
+        $operations = $this->createStub(SeasonFolderOperationRepository::class);
+        $pending = new SeasonFolderOperation(ReorganizationKind::edit, 'myanimelist', 1, 'x');
+        $this->setId($pending, 5);
+        $operations->method('findPending')->willReturn($pending);
+        $this->guard = new AnimeLibraryGuard(new LockFactory(new FlockStore($this->lockDir)), $operations);
+        $provider = $this->createStub(AnimeProviderInterface::class);
+        $provider->method('fetchLatestEpisodeUrls')->willThrowException(new \LogicException('The home must not be read'));
+        $this->provider = $provider;
+
+        self::assertSame([], $this->manager()->checkNewEpisodes('animeworld'));
     }
 
     public function testCheckNewEpisodesRecordsHandledPagesOnly(): void

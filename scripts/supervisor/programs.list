@@ -3,6 +3,8 @@
 #   node             -> website-<name>            (node.conf.tpl, Express/Playwright node-services)
 #   messenger        -> website-messenger-<name>  (messenger.conf.tpl, one worker)
 #   messenger-multi  -> website-messenger-<name>  (messenger-multi.conf.tpl, <numprocs> workers)
+#   messenger-download -> website-messenger-<name> (messenger-download.conf.tpl, <numprocs> long-running download
+#                       workers: a stop waits for the running download; a final kill reaches the whole process group)
 #   scheduler        -> website-scheduler-<name>  (scheduler.conf.tpl)
 # After editing, run: sudo scripts/setup-supervisor.sh
 
@@ -19,7 +21,7 @@ messenger|gryphline|gryphline|--limit=100 --time-limit=3600|
 messenger|gryphline-pulls|gryphline_pulls|--limit=100 --time-limit=3600|
 messenger|perfectworld|perfectworld|--limit=100 --time-limit=3600|
 messenger|perfectworld-pulls|perfectworld_pulls|--limit=100 --time-limit=3600|
-messenger-multi|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|12
+messenger-download|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|12
 
 # Schedulers
 scheduler|default|scheduler_default|--time-limit=86400|

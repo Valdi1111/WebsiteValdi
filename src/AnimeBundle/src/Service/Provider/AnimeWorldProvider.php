@@ -3,7 +3,9 @@
 namespace App\AnimeBundle\Service\Provider;
 
 use App\AnimeBundle\Exception\ScrapeParsingException;
+use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\EpisodeFileLink;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Model\TrackerIdentifier;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -60,13 +62,12 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
     }
 
     /**
-     * Add download url and file to episode metadata
+     * @inheritDoc
      *
-     * @param string $episodeUrl
-     * @return array{0: string, 1: string} [downloadUrl, filename]
-     * @throws ScrapeParsingException
+     * An empty answer of the node service means the page has no link yet (ScrapeParsingException); a failing node
+     * service is a network error (SiteUnavailableException), which callers retry sooner.
      */
-    private function resolveEpisodeFile(string $episodeUrl): array
+    public function resolveEpisodeFile(string $episodeUrl): EpisodeFileLink
     {
         if (!preg_match(self::URL_REGEX, $episodeUrl, $matches)) {
             throw new ScrapeParsingException(self::PROVIDER_NAME, "Episode URL does not match expected pattern: {$episodeUrl}");
@@ -82,7 +83,8 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
             ]);
             $data = $response->toArray();
         } catch (\Throwable $e) {
-            throw new ScrapeParsingException(self::PROVIDER_NAME, "Failed to resolve download URL from Node service: {$e->getMessage()}", $e);
+            // The node service or the site could not answer: a network error, not an episode without link
+            throw new SiteUnavailableException(sprintf("[%s] The node service could not resolve the download link: %s", self::PROVIDER_NAME, $e->getMessage()), 0, $e);
         }
 
         if (empty($data['url'])) {
@@ -93,7 +95,7 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
         $cleanDownloadUrl = str_replace("download-file.php?id=", "", $dlUrl);
         $filename = substr($dlUrl, strrpos($dlUrl, '/') + 1);
 
-        return [$cleanDownloadUrl, $filename];
+        return new EpisodeFileLink($cleanDownloadUrl, $filename);
     }
 
     /**
@@ -133,14 +135,18 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
             $itemCrawler = new Crawler($item);
             $episodeUrl = $itemCrawler->attr("href");
 
-            [$downloadUrl, $filename] = $this->resolveEpisodeFile($episodeUrl);
-
             $episode = new ScrapedEpisode()
                 ->setProvider(self::PROVIDER_NAME)
                 ->setEpisodeUrl($episodeUrl)
-                ->setEpisodeNumber($itemCrawler->attr("data-episode-num"))
-                ->setDownloadUrl($downloadUrl)
-                ->setFilename($filename);
+                ->setEpisodeNumber($itemCrawler->attr("data-episode-num"));
+
+            // A missing link (episode announced before its file is online) only affects this episode
+            try {
+                $link = $this->resolveEpisodeFile($episodeUrl);
+                $episode->setDownloadUrl($link->getDownloadUrl())->setFilename($link->getFilename());
+            } catch (ScrapeParsingException $e) {
+                $episode->setLinkError($e->getMessage());
+            }
 
             if ($malId !== null) {
                 $episode->addTracker(TrackerIdentifier::fromMyAnimeList($malId));
@@ -153,15 +159,6 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
         }
 
         return $episodes;
-    }
-
-    /**
-     * @inheritDoc
-     */
-    public function extractDownloadUrl(string $episodeUrl): string
-    {
-        [$downloadUrl] = $this->resolveEpisodeFile($episodeUrl);
-        return $downloadUrl;
     }
 
     /**

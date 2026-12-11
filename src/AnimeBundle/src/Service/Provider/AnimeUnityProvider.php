@@ -4,6 +4,7 @@ namespace App\AnimeBundle\Service\Provider;
 
 use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\EpisodeFileLink;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Model\TrackerIdentifier;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -52,10 +53,9 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
      * Extract download url and file name from the embed page
      *
      * @param string $embedUrl
-     * @return array{0: string, 1: string} [downloadUrl, filename]
      * @throws ScrapeParsingException
      */
-    private function scrapeEpisodeFile(string $embedUrl): array
+    private function scrapeEpisodeFile(string $embedUrl): EpisodeFileLink
     {
         $embedCrawler = $this->fetchPage($embedUrl);
         $scripts = $embedCrawler->filter("script");
@@ -156,7 +156,7 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
 
         $cleanFilename = str_replace(' ', '_', $filename);
 
-        return [$downloadUrl, $cleanFilename];
+        return new EpisodeFileLink($downloadUrl, $cleanFilename);
     }
 
     private function scrapeEpisodeDataFromPage(Crawler $crawler): ?array
@@ -190,22 +190,25 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
         $episodeData = &$pageData['episodes'][$episodeKey];
         $episodeUrl = "/anime/{$pageData['anime']['id']}-{$pageData['anime']['slug']}/{$episodeData['id']}";
 
-        if ($episodeData['id'] != $pageData['episode']['id']) {
-            $episodeCrawler = $this->fetchPage($episodeUrl);
-            $pageData = $this->scrapeEpisodeDataFromPage($episodeCrawler);
-            if (!$pageData) {
-                throw new ScrapeParsingException(self::PROVIDER_NAME, "Could not scrape video-player data from $episodeUrl");
-            }
-        }
-
-        [$downloadUrl, $filename] = $this->scrapeEpisodeFile($pageData['embed_url']);
-
         $episode = new ScrapedEpisode()
             ->setProvider(self::PROVIDER_NAME)
             ->setEpisodeUrl($episodeUrl)
-            ->setEpisodeNumber((string) $episodeData['number'])
-            ->setDownloadUrl($downloadUrl)
-            ->setFilename($filename);
+            ->setEpisodeNumber((string) $episodeData['number']);
+
+        // A missing link only affects this episode: the others of the page are still returned
+        try {
+            if ($episodeData['id'] != $pageData['episode']['id']) {
+                $link = $this->resolveEpisodeFile($episodeUrl);
+            } elseif (!empty($pageData['embed_url'])) {
+                $link = $this->scrapeEpisodeFile($pageData['embed_url']);
+            } else {
+                throw new ScrapeParsingException(self::PROVIDER_NAME, "Cannot retrieve embed_url for $episodeUrl");
+            }
+            $episode->setDownloadUrl($link->getDownloadUrl())->setFilename($link->getFilename());
+        } catch (ScrapeParsingException $e) {
+            // Network errors are not caught: the whole page is tried again later
+            $episode->setLinkError($e->getMessage());
+        }
 
         if (!empty($pageData['anime']['mal_id'])) {
             $episode->addTracker(TrackerIdentifier::fromMyAnimeList((int) $pageData['anime']['mal_id']));
@@ -241,7 +244,7 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
     /**
      * @inheritDoc
      */
-    public function extractDownloadUrl(string $episodeUrl): string
+    public function resolveEpisodeFile(string $episodeUrl): EpisodeFileLink
     {
         $episodeCrawler = $this->fetchPage($episodeUrl);
         $pageData = $this->scrapeEpisodeDataFromPage($episodeCrawler);
@@ -250,8 +253,7 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
             throw new ScrapeParsingException(self::PROVIDER_NAME, "Cannot retrieve embed_url for $episodeUrl");
         }
 
-        [$downloadUrl] = $this->scrapeEpisodeFile($pageData['embed_url']);
-        return $downloadUrl;
+        return $this->scrapeEpisodeFile($pageData['embed_url']);
     }
 
     /**

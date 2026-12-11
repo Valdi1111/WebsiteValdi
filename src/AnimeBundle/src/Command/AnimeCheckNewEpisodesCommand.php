@@ -33,8 +33,9 @@ class AnimeCheckNewEpisodesCommand extends Command
         $service = $input->getArgument('service');
 
         try {
-            $episodes = $this->downloadManager->checkNewEpisodes($service);
-            $io->success(sprintf('Found %d new episodes.', count($episodes)));
+            $results = $this->downloadManager->checkNewEpisodes($service);
+            $queued = array_filter($results, static fn($result) => $result->getOutcome()->isQueued());
+            $io->success(sprintf('Handled %d episodes, %d queued.', count($results), count($queued)));
         } catch (\Throwable $e) {
             $io->warning('Check skipped or partially failed: ' . $e->getMessage());
             return Command::SUCCESS;

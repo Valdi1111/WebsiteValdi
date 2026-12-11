@@ -127,16 +127,17 @@ It can be run again at any time: unchanged settings produce the same file. `--ou
 | :--- | :--- | :--- | :--- |
 | `node` | `node.conf.tpl` | `website-<name>` | `node\|node-services\|\|\|` (runs as the deploy user, through NVM in `<deploy home>/.nvm`) |
 | `messenger` | `messenger.conf.tpl` | `website-messenger-<name>` | `messenger\|core\|core_async\|--limit=100 --time-limit=3600\|` |
-| `messenger-multi` | `messenger-multi.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-multi\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12` |
+| `messenger-multi` | `messenger-multi.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-multi\|core-chat\|core_chat\|--limit=100 --time-limit=3600\|2` |
+| `messenger-download` | `messenger-download.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-download\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12`: like `messenger-multi`, but a stop or restart waits up to 30 minutes (`stopwaitsecs=1800`) for the running download, and the final kill reaches the whole process group (`killasgroup`), so no `yt-dlp` is left running without its worker. `stopasgroup` is off on purpose: it would send the stop signal to `yt-dlp` at once and abort the download |
 | `scheduler` | `scheduler.conf.tpl` | `website-scheduler-<name>` | `scheduler\|default\|scheduler_default\|--time-limit=86400\|` |
 
-Templates use the placeholders `{{NAME}}`, `{{QUEUE}}`, `{{OPTIONS}}`, `{{NUMPROCS}}`, `{{APP_DIR}}`, `{{WORKER_USER}}` (`www-data`), `{{DEPLOY_USER}}` and `{{DEPLOY_HOME}}`. Logs go to `var/log/<program>.log` (`var/log/<program>_<NN>.log` for `messenger-multi`).
+Templates use the placeholders `{{NAME}}`, `{{QUEUE}}`, `{{OPTIONS}}`, `{{NUMPROCS}}`, `{{APP_DIR}}`, `{{WORKER_USER}}` (`www-data`), `{{DEPLOY_USER}}` and `{{DEPLOY_HOME}}`. Logs go to `var/log/<program>.log` (`var/log/<program>_<NN>.log` for `messenger-multi` and `messenger-download`).
 
 The list currently covers `node-services`; 2 `core_chat` workers (the chat bot: slash commands and buttons, on workers of their own so that an answer never waits behind the notifications); the `core_async`, `hoyoverse`, `hoyoverse_diary`, `hoyoverse_redeem`, `hoyoverse_pulls`, `gryphline`, `gryphline_pulls`, `perfectworld` and `perfectworld_pulls` workers; 12 `anime_episode_download` workers; and the `default`, `hoyoverse`, `gryphline` and `perfectworld` schedulers.
 
 **Adding a worker**: add a line to `programs.list` (e.g. `messenger|my-bundle|my_bundle|--limit=100 --time-limit=3600|`) and run `sudo scripts/setup-supervisor.sh` again.
 
-The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them.
+The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them. Likewise, after the release that turns the anime download workers into `messenger-download`, run it once so that a restart stops waiting for (and no longer orphans) running downloads.
 
 **Useful commands** (in a group, programs are addressed as `website-valdi:<program>`):
 

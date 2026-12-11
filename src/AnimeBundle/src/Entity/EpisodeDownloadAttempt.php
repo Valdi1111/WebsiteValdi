@@ -42,6 +42,18 @@ class EpisodeDownloadAttempt
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $errorTrace = null;
 
+    /** 0 for the first attempt and for manual retries, n for the n-th automatic retry in a row */
+    #[ORM\Column(options: ['unsigned' => true, 'default' => 0])]
+    private int $retryIndex = 0;
+
+    /** When an automatic retry is due (the message is delayed until then) */
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $scheduledAt = null;
+
+    /** Worker that ran the attempt ("host:pid"); null for attempts started before the download lock existed */
+    #[ORM\Column(length: 100, nullable: true)]
+    private ?string $worker = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -121,6 +133,42 @@ class EpisodeDownloadAttempt
     public function setErrorTrace(?string $errorTrace): static
     {
         $this->errorTrace = $errorTrace;
+
+        return $this;
+    }
+
+    public function getRetryIndex(): int
+    {
+        return $this->retryIndex;
+    }
+
+    public function setRetryIndex(int $retryIndex): static
+    {
+        $this->retryIndex = $retryIndex;
+
+        return $this;
+    }
+
+    public function getScheduledAt(): ?\DateTimeInterface
+    {
+        return $this->scheduledAt;
+    }
+
+    public function setScheduledAt(?\DateTimeInterface $scheduledAt): static
+    {
+        $this->scheduledAt = $scheduledAt;
+
+        return $this;
+    }
+
+    public function getWorker(): ?string
+    {
+        return $this->worker;
+    }
+
+    public function setWorker(?string $worker): static
+    {
+        $this->worker = $worker;
 
         return $this;
     }

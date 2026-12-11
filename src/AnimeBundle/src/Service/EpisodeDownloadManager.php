@@ -367,8 +367,17 @@ class EpisodeDownloadManager
      */
     public function partialNames(EpisodeDownload $download): array
     {
-        $file = (string) $download->getFile();
-        $redownload = self::redownloadName($download);
+        return self::partialNamesOf((int) $download->getId(), (string) $download->getFile());
+    }
+
+    /**
+     * partialNames() of the download $id whose file is $file (for callers that only have the values).
+     *
+     * @return list<string>
+     */
+    public static function partialNamesOf(int $id, string $file): array
+    {
+        $redownload = self::redownloadNameOf($id, $file);
 
         return [$file . '.part', $file . '.ytdl', $redownload, $redownload . '.part', $redownload . '.ytdl'];
     }
@@ -379,7 +388,12 @@ class EpisodeDownloadManager
      */
     public static function redownloadName(EpisodeDownload $download): string
     {
-        return self::REDOWNLOAD_PREFIX . $download->getId() . '-' . $download->getFile();
+        return self::redownloadNameOf((int) $download->getId(), (string) $download->getFile());
+    }
+
+    public static function redownloadNameOf(int $id, string $file): string
+    {
+        return self::REDOWNLOAD_PREFIX . $id . '-' . $file;
     }
 
     /**

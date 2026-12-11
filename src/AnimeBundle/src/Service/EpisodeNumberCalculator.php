@@ -3,6 +3,7 @@
 namespace App\AnimeBundle\Service;
 
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
+use App\AnimeBundle\Model\EpisodeFileName;
 use App\AnimeBundle\Model\EpisodeNumbering;
 use App\AnimeBundle\Model\EpisodeNumberingWarning;
 
@@ -80,6 +81,20 @@ readonly class EpisodeNumberCalculator
         $file = $matches['head'] . $matches['marker'] . $matches['separator'] . $token . $matches['tail'];
 
         return new EpisodeNumbering($numbers, $episode, $file, $warnings);
+    }
+
+    /**
+     * Split a file name around its last "marker + number" token, the one compute() replaces; null when it has none.
+     *
+     * The marker is matched case-insensitively, but the parts keep the bytes of the name: compare them byte for byte.
+     */
+    public function parseFileName(?string $file): ?EpisodeFileName
+    {
+        if ($file === null || !preg_match(self::FILE_TOKEN_REGEX, $file, $matches)) {
+            return null;
+        }
+
+        return new EpisodeFileName($matches['head'], $matches['marker'], $matches['separator'], $matches['number'], $matches['tail']);
     }
 
     /**

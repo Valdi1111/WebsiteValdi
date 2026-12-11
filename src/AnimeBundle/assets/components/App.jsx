@@ -2,6 +2,7 @@ import FileManager from "@CoreBundle/components/file-manager/FileManager";
 import VideoPlayer from "@CoreBundle/components/VideoPlayer";
 import DownloadsTable from "@AnimeBundle/components/downloads/DownloadsTable";
 import SeasonFoldersTable from "@AnimeBundle/components/season-folders/SeasonFoldersTable";
+import LibraryCheckPage from "@AnimeBundle/components/library-check/LibraryCheckPage";
 import ListAnimeTable from "@AnimeBundle/components/list-anime/ListAnimeTable";
 import ListMangaTable from "@AnimeBundle/components/list-manga/ListMangaTable";
 import MainLayout from "@AnimeBundle/components/MainLayout";
@@ -32,6 +33,11 @@ export default function App() {
                         <Route path="/season-folders" element={
                             <MainLayout>
                                 <SeasonFoldersTable/>
+                            </MainLayout>
+                        }/>
+                        <Route path="/library-check" element={
+                            <MainLayout>
+                                <LibraryCheckPage/>
                             </MainLayout>
                         }/>
                         <Route path="/list-anime" element={

@@ -27,6 +27,21 @@ class ListAnimeRepository extends ServiceEntityRepository implements TableReposi
     }
 
     /**
+     * Titles of every cached anime, keyed "tracker:id" (one query, for the library check).
+     *
+     * @return array<string, string>
+     */
+    public function findTitles(): array
+    {
+        $titles = [];
+        foreach ($this->createQueryBuilder('a')->select('a.id, a.tracker, a.title')->getQuery()->getArrayResult() as $row) {
+            $titles[$row['tracker'] . ':' . $row['id']] = (string) $row['title'];
+        }
+
+        return $titles;
+    }
+
+    /**
      * Anime of a tracker's cached list whose title or English title contains $query (case-insensitive, as the column
      * collation), or whose id is $query (listed first), with the folder of their season folder if they have one.
      *

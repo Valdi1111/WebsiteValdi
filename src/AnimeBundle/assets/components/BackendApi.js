@@ -137,6 +137,82 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {'moved'|'file_missing'|'folder_missing'|'partial'|'association_differs'|'records_stale'|'misaligned'|'duplicate'|'blocking_file'} LibraryCheckClass
+ *           what is wrong with a download record (the keys of LibraryCheckReport.counts)
+ */
+
+/**
+ * @typedef {Object} LibraryCheckCandidate a file on disk that could be the file of a record
+ * @property {string} folder
+ * @property {string} file
+ * @property {number} offset the offset that turns the provider name of the record into this name
+ * @property {number} size bytes
+ * @property {string} mtime ISO date of the last change of the file
+ * @property {boolean} proposed explained by the relink proposal of the series
+ */
+
+/**
+ * @typedef {Object} LibraryCheckRecord a download record with at least one issue
+ * @property {number} id
+ * @property {string} state download state
+ * @property {string} provider
+ * @property {?string} folder
+ * @property {?string} file
+ * @property {?string} episode
+ * @property {?string} original_episode episode on the provider page
+ * @property {?string} original_file file name given by the provider
+ * @property {'present'|'partial'|'missing'} file_status
+ * @property {boolean} folder_exists
+ * @property {{class: LibraryCheckClass, message: string}[]} issues one or more, with the reason
+ * @property {?{folder: string, file: string, episode: string}} expected where the record should be (null when not relevant)
+ * @property {LibraryCheckCandidate[]} candidates
+ * @property {number[]} duplicate_of ids of the other records on the same file (class duplicate)
+ * @property {?{folder: string, file: string, association: 'current'|'proposed'}} blocking class blocking_file: the
+ *           file with no record at the name the reorganization would compute with that association
+ */
+
+/**
+ * @typedef {Object} LibraryCheckSeries the records of one anime (trigger tracker + id) or, without a trigger tracker,
+ *           of one provider anime page; only series with at least one class or note are reported
+ * @property {string} key unique key
+ * @property {?string} tracker null for downloads without a trigger tracker
+ * @property {?number} tracker_id
+ * @property {?string} provider set only when tracker is null
+ * @property {?string} anime_page set only when tracker is null: the provider anime page URL
+ * @property {string} title
+ * @property {boolean} in_list whether the anime is in the cached list of the tracker
+ * @property {?{folder: string, offset: number}} season_folder the current season folder, null when none
+ * @property {LibraryCheckClass[]} classes distinct classes of its records
+ * @property {?{proposal: ?{folder: string, offset: number, explained: number, missing: number}, alternatives: {folder: string, offset: number, explained: number}[]}} relink
+ *           null when no record has candidates; proposal is null on a tie (alternatives lists the tied pairs) or
+ *           on weak evidence (alternatives is empty)
+ * @property {?{kind: 'association_differs'|'records_stale', folder: string, offset: number, create: boolean, files_to_move: number, records: number}} association
+ *           the season folder that explains the present files, null when the series is aligned with its own
+ * @property {({type: 'episode_numbers', offset: number, message: string}|{type: 'unowned_files', folder: string, count: number, names: string[]})[]} notes
+ *           informative, not counted as problems (names: at most 20)
+ * @property {LibraryCheckRecord[]} records only the records with at least one issue, ordered by id
+ */
+
+/**
+ * @typedef {Object} LibraryCheckReport
+ * @property {'ok'|'library_unreachable'|'operation_pending'} status
+ * @property {?string} message explanation when status is not "ok" (then series is empty and counts are 0)
+ * @property {string} checked_at ISO date
+ * @property {number} duration_ms
+ * @property {{folders: number, files: number, unowned_videos: number}} library what was read on disk
+ * @property {number} downloads download records examined
+ * @property {number} series_total series examined
+ * @property {Object<LibraryCheckClass, number>} counts number of records per class (every class always present)
+ * @property {LibraryCheckSeries[]} series sorted by title
+ */
+
+/**
+ * @typedef {Object} LibraryCheckAPI
+ * @property {() => Promise<axios.AxiosResponse<LibraryCheckReport>>} run
+ *           compares the download records with the files on disk and answers the report (read-only, admin)
+ */
+
+/**
  * @typedef {Object} AnimeBundleAPI
  * @property {() => string} [fmUrl]
  * @property {(id: string) => string} [fmDirectUrl]
@@ -146,6 +222,7 @@ import axios from "axios";
  * @property {() => ListMangaAPI} [listManga]
  * @property {() => SeasonFoldersAPI} [seasonFolders]
  * @property {() => SeasonFolderOperationsAPI} [seasonFolderOperations]
+ * @property {() => LibraryCheckAPI} [libraryCheck]
  *
  * @property {() => AnimeBundleAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => AnimeBundleAPI} [withLoadingMessage]
@@ -200,6 +277,9 @@ export default function (apiUrl, { message }) {
     api._seasonFolderOperations.pending = async () => axiosInstance.get(`/season-folder-operations/pending`);
     api._seasonFolderOperations.recover = async () => axiosInstance.post(`/season-folder-operations/pending/recover`);
 
+    api._libraryCheck = {};
+    api._libraryCheck.run = async () => axiosInstance.get(`/library-check`);
+
     return {
         ...api,
         tracker: () => api._tracker,
@@ -208,6 +288,7 @@ export default function (apiUrl, { message }) {
         listManga: () => api._listManga,
         seasonFolders: () => api._seasonFolders,
         seasonFolderOperations: () => api._seasonFolderOperations,
+        libraryCheck: () => api._libraryCheck,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

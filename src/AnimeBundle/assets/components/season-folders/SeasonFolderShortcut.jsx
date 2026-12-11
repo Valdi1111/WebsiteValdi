@@ -82,14 +82,18 @@ export function useSeasonFolderLookup(tracker, animeId, reloadToken = 0) {
 }
 
 /**
- * Opens SeasonFolderModal for one anime of a given tracker from outside the season folders page (a download): to
- * create its season folder, with the anime prefilled, or to edit the existing one.
+ * Opens SeasonFolderModal for one anime of a given tracker from outside the season folders page (a download, the
+ * library check): to create its season folder, with the anime prefilled, or to edit the existing one.
  *
- * - openDialog(tracker, animeId, season): opens it right away; season is the existing season folder (edit), or null
- *   (create).
- * - checkAndOpen(tracker, animeId, ref): looks the season folder up first (404: create), then opens the dialog in
- *   the right mode. `checking` is the `ref` of the lookup running (default "tracker:id"), to show a loading state on
- *   the button that asked for it; a failed lookup is shown as an error message and opens nothing.
+ * - openDialog(tracker, animeId, season, prefill): opens it right away; season is the existing season folder (edit),
+ *   or null (create).
+ * - checkAndOpen(tracker, animeId, ref, prefill): looks the season folder up first (404: create), then opens the
+ *   dialog in the right mode. `checking` is the `ref` of the lookup running (default "tracker:id"), to show a loading
+ *   state on the button that asked for it; a failed lookup is shown as an error message and opens nothing.
+ *
+ * `prefill` is optional ({folder, offset}, either may be null): the dialog opens with that folder and offset instead
+ * of its usual initial values (see initialFolder/initialOffset of SeasonFolderModal), in whichever mode the season
+ * folder calls for. Without it the dialog opens exactly as before.
  *
  * `dialog` must be rendered by the caller outside any table row: React events bubble through portals, so a click in
  * the dialog would also reach the row's onClick.
@@ -100,21 +104,21 @@ export function useSeasonFolderLookup(tracker, animeId, reloadToken = 0) {
 export function useSeasonFolderDialog({ onApplied, onFailed } = {}) {
     const api = useBackendApi();
     const { message } = App.useApp();
-    // {key, tracker, animeId, season}
+    // {key, tracker, animeId, season, prefill}
     const [target, setTarget] = React.useState(null);
     const [open, setOpen] = React.useState(false);
     const [checking, setChecking] = React.useState(null);
     const sequence = React.useRef(0);
     const checkingRef = React.useRef(null);
 
-    const openDialog = React.useCallback((tracker, animeId, season = null) => {
+    const openDialog = React.useCallback((tracker, animeId, season = null, prefill = null) => {
         // A new key builds a new dialog that already has these props when it opens (its form reads them then)
         const key = ++sequence.current;
-        setTarget({ key, tracker, animeId, season });
+        setTarget({ key, tracker, animeId, season, prefill });
         setOpen(true);
     }, []);
 
-    const checkAndOpen = React.useCallback((tracker, animeId, ref = `${tracker}:${animeId}`) => {
+    const checkAndOpen = React.useCallback((tracker, animeId, ref = `${tracker}:${animeId}`, prefill = null) => {
         // One lookup at a time: a second click while one runs is ignored
         if (checkingRef.current !== null) {
             return;
@@ -123,7 +127,7 @@ export function useSeasonFolderDialog({ onApplied, onFailed } = {}) {
         setChecking(ref);
         findSeasonFolder(api, tracker, animeId)
             .then(
-                season => openDialog(tracker, animeId, season),
+                season => openDialog(tracker, animeId, season, prefill),
                 err => message.error(errorDetail(err, "The season folder could not be checked."), 5)
             )
             .finally(() => {
@@ -140,6 +144,8 @@ export function useSeasonFolderDialog({ onApplied, onFailed } = {}) {
             tracker={target.tracker}
             season={target.season}
             initialAnimeId={target.season ? null : target.animeId}
+            initialFolder={target.prefill?.folder ?? null}
+            initialOffset={target.prefill?.offset ?? null}
             onApplied={onApplied}
             onFailed={onFailed}
         />

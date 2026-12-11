@@ -1,0 +1,41 @@
+<?php
+
+namespace App\AnimeBundle\Model\Library;
+
+/**
+ * A file with no record that can be the file of a download: computed from the download's provider originals with
+ * $offset, the name is exactly this one.
+ */
+readonly class LibraryCandidate
+{
+    public function __construct(
+        public string $folder,
+        public string $file,
+        public int    $offset,
+        public int    $size,
+        public int    $mtime,
+        /** Explained by the series proposal (see LibraryCheckSeries::$relink) */
+        public bool   $proposed = false,
+    ) {
+    }
+
+    public function withProposed(bool $proposed): self
+    {
+        return new self($this->folder, $this->file, $this->offset, $this->size, $this->mtime, $proposed);
+    }
+
+    /**
+     * @return array{folder: string, file: string, offset: int, size: int, mtime: string, proposed: bool}
+     */
+    public function toArray(): array
+    {
+        return [
+            'folder' => $this->folder,
+            'file' => $this->file,
+            'offset' => $this->offset,
+            'size' => $this->size,
+            'mtime' => new \DateTimeImmutable('@' . $this->mtime)->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format(\DATE_ATOM),
+            'proposed' => $this->proposed,
+        ];
+    }
+}

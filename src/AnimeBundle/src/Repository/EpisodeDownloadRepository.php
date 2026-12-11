@@ -3,6 +3,9 @@
 namespace App\AnimeBundle\Repository;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
+use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\LibraryRecord;
 use App\CoreBundle\Model\StandardTable\TableRepositoryInterface;
 use App\CoreBundle\Model\StandardTable\TableRepositoryTrait;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -69,6 +72,44 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
             $candidates,
             static fn(EpisodeDownload $download): bool => $download->getFolder() === $folder && $download->getFile() === $file,
         ));
+    }
+
+    /**
+     * Every download with the values the library check needs, in one query: no entity is loaded.
+     *
+     * @return list<LibraryRecord> ordered by id
+     */
+    public function findLibraryRecords(): array
+    {
+        $rows = $this->createQueryBuilder('e')
+            ->select('e.id, e.state, e.provider, e.episodeUrl, e.folder, e.file, e.episode, e.originalEpisode, e.originalFile, t.tracker, t.trackerId')
+            ->addSelect('(SELECT COUNT(a.id) FROM ' . EpisodeDownloadAttempt::class . ' a WHERE a.episodeDownload = e AND a.state = :completed) AS completedAttempts')
+            ->leftJoin('e.trackers', 't', 'WITH', 't.isTrigger = true')
+            ->setParameter('completed', EpisodeDownloadState::completed)
+            ->orderBy('e.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        $records = [];
+        foreach ($rows as $row) {
+            // One record per download, even if a download had two trigger trackers
+            $records[$row['id']] ??= new LibraryRecord(
+                (int) $row['id'],
+                $row['state'] instanceof EpisodeDownloadState ? $row['state'] : EpisodeDownloadState::from((string) $row['state']),
+                (string) $row['provider'],
+                (string) $row['episodeUrl'],
+                $row['folder'],
+                $row['file'],
+                $row['episode'],
+                $row['originalEpisode'],
+                $row['originalFile'],
+                (int) $row['completedAttempts'] > 0,
+                $row['tracker'],
+                $row['trackerId'] !== null ? (int) $row['trackerId'] : null,
+            );
+        }
+
+        return array_values($records);
     }
 
 }

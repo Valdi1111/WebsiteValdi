@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Tests\AnimeBundle\Service;
+
+use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\LibraryFileStatus;
+use App\AnimeBundle\Service\Library\DownloadFileStatus;
+use App\AnimeBundle\Service\Library\LibraryScanner;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * The "file on disk" of the downloads table and detail.
+ */
+class DownloadFileStatusTest extends TestCase
+{
+    private string $base;
+    private Filesystem $fs;
+
+    protected function setUp(): void
+    {
+        $this->fs = new Filesystem();
+        $this->base = sys_get_temp_dir() . '/anime-file-status-' . bin2hex(random_bytes(4));
+        $this->fs->mkdir($this->base . '/0000-temp');
+        $this->fs->dumpFile($this->base . '/Show/Stagione 1/Show_Ep_01.mp4', 'x');
+        $this->fs->dumpFile($this->base . '/Show/Stagione 1/Show_Ep_02.mp4.part', 'x');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->fs->remove($this->base);
+    }
+
+    public function testStatusOfCompletedDownloadsOnly(): void
+    {
+        $status = new DownloadFileStatus(new LibraryScanner($this->base, '/0000-temp'));
+
+        self::assertSame(LibraryFileStatus::present, $status->of($this->download(1, 'Show_Ep_01.mp4')));
+        self::assertSame(LibraryFileStatus::partial, $status->of($this->download(2, 'Show_Ep_02.mp4')));
+        self::assertSame(LibraryFileStatus::missing, $status->of($this->download(3, 'Show_Ep_03.mp4')));
+        self::assertSame(LibraryFileStatus::missing, $status->of($this->download(4, 'Show_Ep_04.mp4', '/Gone')));
+        self::assertNull($status->of($this->download(5, 'Show_Ep_05.mp4')->setState(EpisodeDownloadState::created)));
+    }
+
+    public function testAnUnreachableLibraryGivesUnknown(): void
+    {
+        $status = new DownloadFileStatus(new LibraryScanner($this->base . '/nope', '/0000-temp'));
+
+        self::assertSame(LibraryFileStatus::unknown, $status->of($this->download(1, 'Show_Ep_01.mp4')));
+    }
+
+    private function download(int $id, string $file, string $folder = '/Show/Stagione 1'): EpisodeDownload
+    {
+        $download = new EpisodeDownload()->setFolder($folder)->setFile($file)->setState(EpisodeDownloadState::completed);
+        new \ReflectionProperty(EpisodeDownload::class, 'id')->setValue($download, $id);
+
+        return $download;
+    }
+}

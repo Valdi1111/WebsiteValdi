@@ -2,6 +2,7 @@ import {
     CheckCircleOutlined,
     ClockCircleOutlined,
     CloseCircleOutlined,
+    DisconnectOutlined,
     HourglassOutlined,
     StopOutlined,
     SyncOutlined
@@ -25,6 +26,54 @@ export const DOWNLOAD_STATE_CATALOG = {
 };
 
 export const REJECTED_STATES = ["rejected_provider", "rejected_collision"];
+
+/**
+ * Whether the file of a completed download is on disk (the "file_status" of the downloads table rows, of the
+ * download details and of the library check records). Null for a download that is not completed: it has no file
+ * to look for yet.
+ */
+export const DOWNLOAD_FILE_STATUS_CATALOG = {
+    present: {
+        text: "On disk",
+        color: "success",
+        icon: <CheckCircleOutlined />,
+        description: "The file of the download is on disk, in its folder and with its name.",
+    },
+    partial: {
+        text: "Partial",
+        color: "orange",
+        icon: <HourglassOutlined />,
+        description: "Only partial download pieces (.part, ...) are on disk, not the finished file: Retry in the download details resumes the download.",
+    },
+    missing: {
+        text: "File missing",
+        color: "red",
+        icon: <CloseCircleOutlined />,
+        description: "The download is completed, but its file is not on disk with its folder and name: it was moved, renamed or deleted. The Library check page looks for it.",
+    },
+    unknown: {
+        text: "Library unreachable",
+        color: "default",
+        icon: <DisconnectOutlined />,
+        description: "The library could not be read, so it is unknown whether the file is on disk.",
+    },
+};
+
+/**
+ * Providers of the episode pages (tags & filters)
+ */
+export const PROVIDER_CATALOG = {
+    animeworld: { text: "AnimeWorld", color: "volcano" },
+    animeunity: { text: "AnimeUnity", color: "purple" },
+};
+
+/**
+ * Trackers of the downloads (tags & filters); labels and urls are in TRACKER_CATALOG
+ */
+export const TRACKER_TAG_CATALOG = {
+    myanimelist: { text: "MyAnimeList", color: "blue" },
+    anilist: { text: "AniList", color: "geekblue" },
+};
 
 /**
  * What a download request, a retry or a provider switch did to one episode (the "outcome" of each result)

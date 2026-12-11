@@ -1,0 +1,408 @@
+import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
+import DownloadDetailModal from "@AnimeBundle/components/downloads/DownloadDetailModal";
+import { errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
+import {
+    formatDuration,
+    LIBRARY_CHECK_STATUS_CATALOG,
+    libraryCheckClassConfig,
+    libraryCheckClasses,
+} from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
+import {
+    LibraryCheckSeriesBody,
+    LibraryCheckSeriesExtra,
+    LibraryCheckSeriesHeader,
+} from "@AnimeBundle/components/library-check/LibraryCheckSeriesPanel";
+import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
+import { CheckOutlined, FileSearchOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import {
+    Alert,
+    Button,
+    Card,
+    Collapse,
+    Descriptions,
+    Empty,
+    Grid,
+    Input,
+    Result,
+    Select,
+    Space,
+    Tag,
+    Tooltip,
+    Typography,
+} from "antd";
+import { Link } from "react-router";
+import React from "react";
+
+const { Text } = Typography;
+const { useBreakpoint } = Grid;
+
+// Filter value of the series with informative notes (not a class)
+const NOTES_FILTER = "__notes";
+
+/**
+ * When and how much the check read. A report that stopped early (status not "ok") read nothing worth showing.
+ */
+function RunInfo({ report }) {
+    const items = [
+        { key: "checked_at", label: "Checked at", children: formatDateTimeFromIso(report.checked_at, "-") },
+    ];
+    if (report.status === "ok") {
+        items.push(
+            { key: "duration", label: "Duration", children: formatDuration(report.duration_ms) },
+            { key: "folders", label: "Folders read", children: report.library?.folders ?? "-" },
+            { key: "files", label: "Files read", children: report.library?.files ?? "-" },
+            {
+                key: "unowned",
+                label: <Tooltip title="Video files anywhere in the library (temp folder included) that no download record points to">Videos without a record</Tooltip>,
+                children: report.library?.unowned_videos ?? "-",
+            },
+            { key: "downloads", label: "Downloads examined", children: report.downloads ?? "-" },
+            { key: "series", label: "Series examined", children: report.series_total ?? "-" },
+        );
+    }
+    return <Descriptions size="small" column={{ xs: 1, sm: 2, md: 4, xl: 7 }} items={items} />;
+}
+
+/**
+ * Why the check stopped before checking anything, with the way out
+ */
+function StatusAlert({ report }) {
+    const config = LIBRARY_CHECK_STATUS_CATALOG[report.status] ?? { type: "error", title: `The check stopped (${report.status})` };
+    return (
+        <Alert
+            type={config.type}
+            showIcon
+            title={config.title}
+            description={
+                <>
+                    {report.message && <div>{report.message}</div>}
+                    {report.status === "operation_pending" && (
+                        <div>
+                            The <Link to="/season-folders">Season Folders</Link> page shows the interrupted operation
+                            and runs its recovery; then run the check again.
+                        </div>
+                    )}
+                    {report.status === "library_unreachable" && (
+                        <div>Nothing was checked: run the check again once the library is reachable.</div>
+                    )}
+                </>
+            }
+        />
+    );
+}
+
+/**
+ * One tag per class with its number of records, colored by severity (grey when zero), its meaning in the tooltip.
+ * A tag with records toggles the class in the series filter.
+ */
+function ClassCounters({ counts, selected, onToggle }) {
+    return (
+        <Space wrap size={[6, 6]}>
+            {libraryCheckClasses(counts).map(cls => {
+                const config = libraryCheckClassConfig(cls);
+                const count = counts?.[cls] ?? 0;
+                const active = selected.includes(cls);
+                const tooltip = (
+                    <>
+                        {config.description && <div>{config.description}</div>}
+                        {count > 0 && <div>{active ? "Click to remove this class from the filter." : "Click to filter the series by this class."}</div>}
+                    </>
+                );
+                return (
+                    <Tooltip key={cls} title={tooltip}>
+                        <Tag
+                            color={count > 0 ? config.color : "default"}
+                            variant={active ? "solid" : undefined}
+                            icon={active ? <CheckOutlined /> : undefined}
+                            style={{
+                                marginInlineEnd: 0,
+                                cursor: count > 0 ? "pointer" : "default",
+                                opacity: count > 0 ? 1 : 0.5,
+                            }}
+                            onClick={count > 0 ? () => onToggle(cls) : undefined}
+                        >
+                            {config.text}: {count}
+                        </Tag>
+                    </Tooltip>
+                );
+            })}
+        </Space>
+    );
+}
+
+/**
+ * Whether a series passes the filters: any of the selected classes (or notes), and the search text in its title,
+ * season folder or anime page
+ */
+function seriesMatches(series, classFilter, search) {
+    if (classFilter.length > 0) {
+        const classes = series.classes ?? [];
+        const matches = classFilter.some(value => value === NOTES_FILTER
+            ? (series.notes ?? []).length > 0
+            : classes.includes(value));
+        if (!matches) {
+            return false;
+        }
+    }
+    if (search !== "") {
+        const haystack = [series.title, series.season_folder?.folder, series.anime_page]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+        if (!haystack.includes(search)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * The report of a check that ran ("ok"): the counters, the filters and one collapsible panel per series
+ */
+function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFolderDialog }) {
+    const [classFilter, setClassFilter] = React.useState([]);
+    const [search, setSearch] = React.useState("");
+    const [activeKeys, setActiveKeys] = React.useState([]);
+
+    const allSeries = report.series ?? [];
+    const normalizedSearch = search.trim().toLowerCase();
+    const visible = React.useMemo(
+        () => allSeries.filter(series => seriesMatches(series, classFilter, normalizedSearch)),
+        [allSeries, classFilter, normalizedSearch]
+    );
+    const recordsWithIssues = allSeries.reduce((sum, series) => sum + (series.records?.length ?? 0), 0);
+    const seriesWithNotes = allSeries.filter(series => (series.notes ?? []).length > 0).length;
+
+    const toggleClass = React.useCallback(cls => setClassFilter(current => current.includes(cls)
+        ? current.filter(value => value !== cls)
+        : [...current, cls]), []);
+
+    const filterOptions = [
+        ...libraryCheckClasses(report.counts).map(cls => ({
+            value: cls,
+            label: `${libraryCheckClassConfig(cls).text} (${report.counts?.[cls] ?? 0})`,
+            disabled: (report.counts?.[cls] ?? 0) === 0 && !classFilter.includes(cls),
+        })),
+        { value: NOTES_FILTER, label: `Informative notes (${seriesWithNotes} series)`, disabled: seriesWithNotes === 0 },
+    ];
+
+    const items = visible.map(series => ({
+        key: series.key,
+        label: <LibraryCheckSeriesHeader series={series} />,
+        extra: <LibraryCheckSeriesExtra series={series} />,
+        children: (
+            <LibraryCheckSeriesBody series={series} onOpenDownload={onOpenDownload} seasonFolderDialog={seasonFolderDialog} />
+        ),
+    }));
+
+    return (
+        <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+            {stale && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    title="This report may be out of date"
+                    description={stale}
+                    action={
+                        <Button size="small" icon={<ReloadOutlined />} loading={running} onClick={onRun}>
+                            Run check again
+                        </Button>
+                    }
+                />
+            )}
+
+            <Card size="small" title="Records per class">
+                <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+                    <ClassCounters counts={report.counts} selected={classFilter} onToggle={toggleClass} />
+                    <Text type="secondary">
+                        {allSeries.length === 0
+                            ? "No series has a record with an issue or a note."
+                            : `${recordsWithIssues} record(s) with issues in ${allSeries.length} series`
+                            + (seriesWithNotes > 0 ? `; ${seriesWithNotes} series with informative notes` : "")
+                            + ". A record can have more than one class."}
+                    </Text>
+                </Space>
+            </Card>
+
+            {allSeries.length === 0 ? (
+                <Result
+                    status="success"
+                    title="Everything is aligned"
+                    subTitle="Every download record examined matches its file on disk and its season folder."
+                />
+            ) : (
+                <>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                        <Select
+                            mode="multiple"
+                            allowClear
+                            placeholder="Filter by class"
+                            value={classFilter}
+                            onChange={setClassFilter}
+                            options={filterOptions}
+                            maxTagCount="responsive"
+                            style={{ minWidth: 260, flex: "1 1 260px", maxWidth: 520 }}
+                        />
+                        <Input
+                            allowClear
+                            prefix={<SearchOutlined />}
+                            placeholder="Search title or folder"
+                            value={search}
+                            onChange={event => setSearch(event.target.value)}
+                            style={{ flex: "1 1 220px", maxWidth: 360 }}
+                        />
+                        <Button size="small" onClick={() => setActiveKeys(visible.map(series => series.key))} disabled={visible.length === 0}>
+                            Expand all
+                        </Button>
+                        <Button size="small" onClick={() => setActiveKeys([])} disabled={activeKeys.length === 0}>
+                            Collapse all
+                        </Button>
+                        <Text type="secondary">
+                            {visible.length === allSeries.length
+                                ? `${allSeries.length} series`
+                                : `${visible.length} of ${allSeries.length} series`}
+                        </Text>
+                    </div>
+
+                    {visible.length === 0 ? (
+                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No series matches the filters." />
+                    ) : (
+                        <Collapse
+                            items={items}
+                            activeKey={activeKeys}
+                            onChange={keys => setActiveKeys(Array.isArray(keys) ? keys : [keys])}
+                        />
+                    )}
+                </>
+            )}
+        </Space>
+    );
+}
+
+/**
+ * Library check: compares the download records with the files on disk and reports, series by series, what does not
+ * match and why. Read-only: nothing is changed by the check.
+ *
+ * - Nothing runs on load: "Run check" walks the whole library (GET /library-check), the report stays on the page
+ *   until the next run. A failed request is shown inline, with the server reason (403 for non-admins).
+ * - A report that stopped early (library unreachable, a season folder operation waiting for its recovery) shows only
+ *   the reason; for a pending operation it links to the Season Folders page, where the recovery banner is.
+ * - Otherwise: when it ran and what it read, one counter per class (records per class, colored by severity, the
+ *   meaning in the tooltip; clicking one filters the series), "Everything is aligned" when no series is listed, and
+ *   one collapsible panel per series (all closed), filtered by class and by a search on title and folder.
+ * - Each panel explains why the series is listed (every class with its meaning), the folder and offset that would
+ *   relink missing files (a report only: Relink comes later), the season folder that explains the files with an
+ *   "Open season folder" button (the normal drawer pre-filled with it, after looking the season folder up, so it opens
+ *   in create or edit mode as the anime is now), the informative notes, and a table of the records with issues (see
+ *   LibraryCheckRecordsTable), whose ids open the download details.
+ * - After a season folder is applied from here (or from the download details), the report may be out of date: a
+ *   warning asks to run the check again. Nothing runs again by itself.
+ */
+export default function LibraryCheckPage() {
+    const screens = useBreakpoint();
+    const isMobile = !screens.sm;
+    const api = useBackendApi();
+
+    const [report, setReport] = React.useState(null);
+    const [running, setRunning] = React.useState(false);
+    const [error, setError] = React.useState(null);
+    // Why the report shown may be out of date, null when it is not
+    const [stale, setStale] = React.useState(null);
+    const [detailOpen, setDetailOpen] = React.useState(false);
+    const [selectedId, setSelectedId] = React.useState(null);
+
+    const markApplied = React.useCallback(() => setStale(
+        "A season folder was changed after this check: files and records may have moved. Run the check again to see the library as it is now."
+    ), []);
+    const markFailed = React.useCallback(() => setStale(
+        "A season folder operation failed after this check: some files may have moved, or the operation waits for its recovery. Run the check again to see the library as it is now."
+    ), []);
+    const seasonFolderDialog = useSeasonFolderDialog({ onApplied: markApplied, onFailed: markFailed });
+
+    const run = React.useCallback(() => {
+        setRunning(true);
+        setError(null);
+        api.libraryCheck()
+            .run()
+            // Two handlers, not then/catch: an exception while showing the report must not be reported as a failure
+            .then(res => {
+                setReport(res.data);
+                setStale(null);
+            }, err => setError(errorDetail(err, "The check could not be run.")))
+            .finally(() => setRunning(false));
+    }, [api]);
+
+    const openDownload = React.useCallback(id => {
+        setSelectedId(id);
+        setDetailOpen(true);
+    }, []);
+
+    return (
+        <div
+            style={{
+                flex: 1,
+                padding: isMobile ? "12px 10px" : 24,
+                overflowY: "auto",
+                boxSizing: "border-box",
+            }}
+        >
+            {/* At page level, never inside a panel or a row: clicks in the dialogs would bubble (React portals) */}
+            <DownloadDetailModal
+                open={detailOpen}
+                setOpen={setDetailOpen}
+                selectedId={selectedId}
+                onChanged={markApplied}
+            />
+            {seasonFolderDialog.dialog}
+
+            <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+                <Card
+                    title={<span><FileSearchOutlined /> Library check</span>}
+                    extra={
+                        <Button type="primary" icon={<FileSearchOutlined />} loading={running} onClick={run}>
+                            Run check
+                        </Button>
+                    }
+                >
+                    <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+                        <Text type="secondary">
+                            Compares the download records with the files on disk. Read-only: nothing is changed.
+                        </Text>
+                        {report
+                            ? <RunInfo report={report} />
+                            : (
+                                <Text type="secondary">
+                                    Nothing has been checked yet: press "Run check". It reads every folder of the
+                                    library, so it may take a few seconds.
+                                </Text>
+                            )}
+                    </Space>
+                </Card>
+
+                {error && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        closable={{ onClose: () => setError(null) }}
+                        title="The check could not be run"
+                        description={report ? `${error} The report below is the previous one.` : error}
+                    />
+                )}
+
+                {report && report.status !== "ok" && <StatusAlert report={report} />}
+
+                {report && report.status === "ok" && (
+                    <ReportContent
+                        report={report}
+                        stale={stale}
+                        onRun={run}
+                        running={running}
+                        onOpenDownload={openDownload}
+                        seasonFolderDialog={seasonFolderDialog}
+                    />
+                )}
+            </Space>
+        </div>
+    );
+}

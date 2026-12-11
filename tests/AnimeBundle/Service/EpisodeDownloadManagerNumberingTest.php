@@ -6,12 +6,15 @@ use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Model\TrackerIdentifier;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\EpisodeReleaseRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
+use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeProviderLocator;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use App\AnimeBundle\Service\Provider\AnimeProviderInterface;
@@ -19,6 +22,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -36,7 +41,7 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
             seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setFolder('/Kusuriya/Stagione 3')->setEpisodeOffset(12),
         );
 
-        $downloads = $manager->processDownloadRequest($this->request(), $provider);
+        $downloads = array_map(fn($result) => $result->getDownload(), $manager->processDownloadRequest($this->request(), $provider));
 
         self::assertCount(2, $downloads);
 
@@ -59,7 +64,7 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
             seasonFolder: null,
         );
 
-        $downloads = $manager->processDownloadRequest($this->request(), $provider);
+        $downloads = array_map(fn($result) => $result->getDownload(), $manager->processDownloadRequest($this->request(), $provider));
 
         self::assertSame('/0000-temp', $downloads[0]->getFolder());
         self::assertSame('7', $downloads[0]->getEpisode());
@@ -76,7 +81,7 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
         $provider->method('scrapeEpisodes')->willReturn($scraped);
 
         $seasonRepository = $this->createStub(SeasonFolderRepository::class);
-        $seasonRepository->method('findOneBy')->willReturn($seasonFolder);
+        $seasonRepository->method('findFresh')->willReturn($seasonFolder);
 
         $manager = new EpisodeDownloadManager(
             entityManager: $this->createStub(EntityManagerInterface::class),
@@ -86,7 +91,10 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
             trackerLocator: new AnimeTrackerLocator(new ServiceLocator([])),
             episodeCalculator: new EpisodeNumberCalculator(),
             releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
+            downloadRepository: $this->createStub(EpisodeDownloadRepository::class),
             animeStorage: new AnimeStorage(sys_get_temp_dir()),
+            guard: new AnimeLibraryGuard(new LockFactory(new InMemoryStore())),
+            retryPolicy: new DownloadRetryPolicy(),
             logger: new NullLogger(),
         );
 

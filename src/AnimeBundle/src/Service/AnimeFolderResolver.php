@@ -17,7 +17,7 @@ readonly class AnimeFolderResolver
     }
 
     /**
-     * Resolve the target SeasonFolder entity for a given tracker identifier
+     * Resolve the season folder of a tracker entry (always read fresh from the database)
      */
     public function resolveSeasonFolder(?TrackerIdentifier $trackerIdentifier): ?SeasonFolder
     {
@@ -25,10 +25,7 @@ readonly class AnimeFolderResolver
             return null;
         }
 
-        return $this->seasonFolderRepository->findOneBy([
-            'id' => $trackerIdentifier->getTrackerId(),
-            'tracker' => $trackerIdentifier->getTracker(),
-        ]);
+        return $this->seasonFolderRepository->findFresh($trackerIdentifier->getTracker(), $trackerIdentifier->getTrackerId());
     }
 
     /**

@@ -6,6 +6,7 @@ use App\AnimeBundle\Exception\ProviderFetchException;
 use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\EpisodeFileLink;
 use App\AnimeBundle\Model\ScrapedEpisode;
 
 interface AnimeProviderInterface
@@ -28,26 +29,28 @@ interface AnimeProviderInterface
     public function fetchLatestEpisodeUrls(): array;
 
     /**
-     * Scrape episode metadata and download references
+     * Scrape episode metadata and download references.
+     *
+     * An episode whose download link cannot be resolved is still returned, without download URL and file name and
+     * with the reason in getLinkError(): one episode without a link must not hide the others.
      *
      * @param EpisodeDownloadRequest $downloadReq download request data
      * @return ScrapedEpisode[]
-     * @throws SiteUnavailableException
-     * @throws ProviderFetchException
-     * @throws ScrapeParsingException
+     * @throws SiteUnavailableException when the anime page cannot be reached
+     * @throws ProviderFetchException when the anime page answers with an error
+     * @throws ScrapeParsingException when the anime page cannot be parsed
      */
     public function scrapeEpisodes(EpisodeDownloadRequest $downloadReq): array;
 
     /**
-     * Extract or refresh direct download URL for an episode
+     * Resolve a fresh direct download link and the provider file name of an episode page.
      *
-     * @param string $episodeUrl
-     * @return string
+     * @param string $episodeUrl episode page path, as stored in EpisodeDownload::getEpisodeUrl()
      * @throws SiteUnavailableException
      * @throws ProviderFetchException
-     * @throws ScrapeParsingException
+     * @throws ScrapeParsingException when the page has no download link (yet)
      */
-    public function extractDownloadUrl(string $episodeUrl): string;
+    public function resolveEpisodeFile(string $episodeUrl): EpisodeFileLink;
 
     /**
      * Website base url

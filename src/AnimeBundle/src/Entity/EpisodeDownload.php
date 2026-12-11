@@ -66,9 +66,17 @@ class EpisodeDownload
     #[ORM\Column(length: 50)]
     private ?string $provider = null;
 
+    /**
+     * When the download was accepted for its series: at creation, or when "switch provider" accepted a rejected one.
+     * The series follows the provider of its most recently accepted download. Null for refused downloads; downloads
+     * recorded before this column existed count from their creation time (getAcceptanceTime()).
+     */
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $acceptedAt = null;
+
     /** @var Collection<int, EpisodeDownloadAttempt> */
     #[ORM\OneToMany(targetEntity: EpisodeDownloadAttempt::class, mappedBy: 'episodeDownload', cascade: ['persist', 'remove'])]
-    #[ORM\OrderBy(['created' => \SortDirection::Ascending])]
+    #[ORM\OrderBy(['id' => \SortDirection::Ascending])]
     private Collection $attempts;
 
     /** @var Collection<int, EpisodeDownloadTracker> */
@@ -241,6 +249,28 @@ class EpisodeDownload
         return $this;
     }
 
+    public function getAcceptedAt(): ?\DateTimeInterface
+    {
+        return $this->acceptedAt;
+    }
+
+    public function setAcceptedAt(?\DateTimeInterface $acceptedAt): static
+    {
+        $this->acceptedAt = $acceptedAt;
+
+        return $this;
+    }
+
+    /**
+     * Time used to pick the provider of a series: acceptance time, else creation time (downloads recorded before
+     * acceptance times existed).
+     */
+    #[Ignore]
+    public function getAcceptanceTime(): ?\DateTimeInterface
+    {
+        return $this->acceptedAt ?? $this->created;
+    }
+
     /**
      * @return Collection<int, EpisodeDownloadAttempt>
      */
@@ -272,11 +302,20 @@ class EpisodeDownload
     }
 
     /**
-     * Returns the latest attempt
+     * Returns the latest attempt (attempts are ordered by id)
      */
     public function getLastAttempt(): ?EpisodeDownloadAttempt
     {
         return $this->attempts->last() ?: null;
+    }
+
+    /**
+     * Whether one of the attempts completed: the file was downloaded at least once.
+     */
+    #[Ignore]
+    public function hasCompletedAttempt(): bool
+    {
+        return $this->attempts->exists(static fn ($_, EpisodeDownloadAttempt $attempt): bool => $attempt->getState() === EpisodeDownloadState::completed);
     }
 
     /**

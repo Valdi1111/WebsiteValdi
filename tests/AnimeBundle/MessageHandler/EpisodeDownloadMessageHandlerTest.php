@@ -1,0 +1,327 @@
+<?php
+
+namespace App\Tests\AnimeBundle\MessageHandler;
+
+use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
+use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Exception\ScrapeParsingException;
+use App\AnimeBundle\Exception\SiteUnavailableException;
+use App\AnimeBundle\Message\EpisodeDownloadMessage;
+use App\AnimeBundle\MessageHandler\EpisodeDownloadMessageHandler;
+use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\EpisodeFileLink;
+use App\AnimeBundle\Repository\EpisodeDownloadAttemptRepository;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
+use App\AnimeBundle\Repository\EpisodeReleaseRepository;
+use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\AnimeFolderResolver;
+use App\AnimeBundle\Service\AnimeLibraryGuard;
+use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\Downloader\EpisodeDownloaderInterface;
+use App\AnimeBundle\Service\DownloadRetryPolicy;
+use App\AnimeBundle\Service\EpisodeDownloadManager;
+use App\AnimeBundle\Service\EpisodeNumberCalculator;
+use App\AnimeBundle\Service\Provider\AnimeProviderInterface;
+use App\Tests\AnimeBundle\AnimeDownloadTestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Filesystem\Path;
+
+/**
+ * Worker: which attempts run, link renewal, results, automatic retries, interrupted runs and file replacement.
+ */
+class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
+{
+    /** @var list<array{file: ?string, output: ?string, lockHeld: bool}> */
+    private array $downloads = [];
+    private ?\Throwable $downloadError = null;
+    private EpisodeFileLink|\Throwable|null $link = null;
+    private ?string $downloadContent = 'new video';
+
+    public function testQueuedDownloadRuns(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+        self::assertSame(EpisodeDownloadState::completed, $download->getLastAttempt()->getState());
+        self::assertNotNull($download->getLastAttempt()->getWorker());
+        self::assertSame([['file' => 'Show_Ep_03_SUB_ITA.mp4', 'output' => null, 'lockHeld' => true]], $this->downloads);
+        // The download lock is free again
+        self::assertFalse($this->guard->run(fn() => $this->guard->isDownloadRunning($download->getId())));
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testStaleAttemptIsSkipped(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created, attemptStates: [EpisodeDownloadState::created, EpisodeDownloadState::created]);
+
+        $this->handle($download, $download->getAttempts()->first());
+
+        self::assertSame([], $this->downloads);
+        self::assertSame(EpisodeDownloadState::created, $download->getState());
+    }
+
+    public function testAttemptThatAlreadyRanIsSkipped(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::error_downloading);
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame([], $this->downloads);
+    }
+
+    public function testFailureSchedulesTheFirstAutomaticRetry(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $this->downloadError = new \RuntimeException('yt-dlp exited with 1');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadState::error_downloading, $download->getState());
+        $failed = $download->getAttempts()->first();
+        self::assertSame('yt-dlp exited with 1', $failed->getErrorMessage());
+        $retry = $download->getLastAttempt();
+        self::assertNotSame($failed, $retry);
+        self::assertSame(EpisodeDownloadState::created, $retry->getState());
+        self::assertSame(1, $retry->getRetryIndex());
+        self::assertSame([['attemptId' => $retry->getId(), 'delayMs' => 300 * 1000]], $this->dispatched);
+    }
+
+    public function testScheduledRetryRunsWhileTheDownloadIsInError(): void
+    {
+        // The download keeps its error state while the automatic retry waits (B1)
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::error_downloading);
+        $retry = $this->addStoredAttempt($download, EpisodeDownloadState::created, retryIndex: 1);
+        $this->link = new EpisodeFileLink('https://cdn.example/fresh', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $this->handle($download, $retry);
+
+        self::assertSame('https://cdn.example/fresh', $download->getDownloadUrl(), 'retries renew the link');
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+    }
+
+    public function testMissingLinkOnRetryWaitsAnotherHour(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::error_starting);
+        $download->setFile(null)->setOriginalFile(null)->setDownloadUrl(null);
+        $retry = $this->addStoredAttempt($download, EpisodeDownloadState::created, retryIndex: 1);
+        $this->link = new ScrapeParsingException('animeworld', 'Node extraction service returned an empty URL');
+
+        $this->handle($download, $retry);
+
+        self::assertSame(EpisodeDownloadState::error_starting, $download->getState());
+        self::assertSame(EpisodeDownloadState::error_starting, $retry->getState());
+        self::assertSame(2, $download->getLastAttempt()->getRetryIndex());
+        self::assertSame(3600 * 1000, $this->dispatched[0]['delayMs']);
+        self::assertSame([], $this->downloads);
+    }
+
+    public function testUnreachableNodeServiceIsRetriedSoon(): void
+    {
+        // A failing node service is not an episode without link: retried after 5 minutes, not an hour
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::error_downloading);
+        $retry = $this->addStoredAttempt($download, EpisodeDownloadState::created, retryIndex: 1);
+        $this->link = new SiteUnavailableException('[animeworld] The node service could not resolve the download link: timeout');
+
+        $this->handle($download, $retry);
+
+        self::assertSame(EpisodeDownloadState::error_downloading, $download->getState());
+        self::assertSame(900 * 1000, $this->dispatched[0]['delayMs'], 'second retry of the download streak');
+    }
+
+    public function testFoundLinkGivesTheFileItsName(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::error_starting);
+        $download->setFile(null)->setOriginalFile(null)->setDownloadUrl(null);
+        $retry = $this->addStoredAttempt($download, EpisodeDownloadState::created, retryIndex: 1);
+        $this->link = new EpisodeFileLink('https://cdn.example/x', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $this->handle($download, $retry, offset: 12);
+
+        self::assertSame('Show_Ep_03_SUB_ITA.mp4', $download->getOriginalFile());
+        self::assertSame('Show_Ep_15_SUB_ITA.mp4', $download->getFile());
+        self::assertSame('15', $download->getEpisode());
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+    }
+
+    public function testRunningDownloadIsLeftAlone(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::downloading);
+        $download->getLastAttempt()->setWorker('host:1');
+        $this->holdDownloadLock($download->getId());
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame([], $this->downloads);
+        self::assertSame(EpisodeDownloadState::downloading, $download->getState());
+        // Checked again later: if the run belongs to an orphan yt-dlp, its result is recorded once it ends
+        self::assertSame([['attemptId' => $download->getLastAttempt()->getId(), 'delayMs' => EpisodeDownloadMessageHandler::RUNNING_RECHECK_DELAY * 1000]], $this->dispatched);
+    }
+
+    public function testInterruptedRedownloadResumesItsTemporaryFile(): void
+    {
+        // A republished episode was being downloaded again when the worker died: the old file and the new partial
+        // file are both on disk, and the old file must not be taken for the finished download
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::downloading, attemptStates: [EpisodeDownloadState::completed, EpisodeDownloadState::downloading]);
+        $download->getLastAttempt()->setWorker('host:1');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4', 'old video');
+        $this->writeFile('/Show/Stagione 1', EpisodeDownloadManager::redownloadName($download) . '.part', 'half');
+        $this->link = new EpisodeFileLink('https://cdn.example/republished', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadManager::redownloadName($download), $this->downloads[0]['output']);
+        self::assertSame('new video', $this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+    }
+
+    public function testRedownloadInterruptedBeforeItsFirstByteIsStartedAgain(): void
+    {
+        // The old file is complete and no partial file exists yet: it must not be taken for the new one
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::downloading, attemptStates: [EpisodeDownloadState::completed, EpisodeDownloadState::downloading]);
+        $download->getLastAttempt()->setWorker('host:1');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4', 'old video');
+        $this->link = new EpisodeFileLink('https://cdn.example/republished', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadManager::redownloadName($download), $this->downloads[0]['output']);
+        self::assertSame('new video', $this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testInterruptedDownloadResumes(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::downloading);
+        $download->getLastAttempt()->setWorker('host:1');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part');
+        $this->link = new EpisodeFileLink('https://cdn.example/fresh', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertCount(1, $this->downloads);
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+    }
+
+    public function testInterruptedDownloadWhoseFileFinishedIsRecorded(): void
+    {
+        // The worker was killed, but yt-dlp (which inherited the lock) finished the file
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::downloading);
+        $download->getLastAttempt()->setWorker('host:1');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame([], $this->downloads);
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+    }
+
+    public function testLockHeldByAnOrphanYtDlpRetriesLater(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $this->holdDownloadLock($download->getId());
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame([], $this->downloads);
+        self::assertSame([['attemptId' => $download->getLastAttempt()->getId(), 'delayMs' => EpisodeDownloadMessageHandler::LOCKED_RETRY_DELAY * 1000]], $this->dispatched);
+    }
+
+    public function testRedownloadReplacesTheFileOnlyAtTheEnd(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created, attemptStates: [EpisodeDownloadState::completed, EpisodeDownloadState::created]);
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4', 'old video');
+        $this->link = new EpisodeFileLink('https://cdn.example/republished', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        $temporary = EpisodeDownloadManager::redownloadName($download);
+        self::assertSame($temporary, $this->downloads[0]['output']);
+        self::assertSame('new video', $this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+        self::assertNull($this->readFile('/Show/Stagione 1', $temporary));
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+    }
+
+    public function testFailedRedownloadKeepsTheOldFile(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created, attemptStates: [EpisodeDownloadState::completed, EpisodeDownloadState::created]);
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4', 'old video');
+        $this->link = new EpisodeFileLink('https://cdn.example/republished', 'Show_Ep_03_SUB_ITA.mp4');
+        $this->downloadError = new \RuntimeException('yt-dlp exited with 1');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame('old video', $this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+        self::assertSame(EpisodeDownloadState::error_downloading, $download->getState());
+    }
+
+    private function handle(EpisodeDownload $download, EpisodeDownloadAttempt $attempt, int $offset = 0): void
+    {
+        $this->dispatched = [];
+        $this->downloads = [];
+
+        $attempts = $this->createStub(EpisodeDownloadAttemptRepository::class);
+        $attempts->method('find')->willReturnCallback(fn(int $id) => $download->getAttempts()->findFirst(fn($_, EpisodeDownloadAttempt $a) => $a->getId() === $id));
+
+        $provider = $this->createStub(AnimeProviderInterface::class);
+        $provider->method('resolveEpisodeFile')->willReturnCallback(function () {
+            if ($this->link instanceof \Throwable) {
+                throw $this->link;
+            }
+            return $this->link ?? throw new \LogicException('No link expected');
+        });
+        $providers = new AnimeProviderLocator(new ServiceLocator(['animeworld' => fn() => $provider]));
+
+        $seasons = $this->createStub(SeasonFolderRepository::class);
+        $seasons->method('findFresh')->willReturn(new SeasonFolder()->setId(7)->setTracker('myanimelist')->setFolder('/Show/Stagione 1')->setEpisodeOffset($offset));
+
+        $owners = $this->createStub(EpisodeDownloadRepository::class);
+        $owners->method('findByFolderAndFile')->willReturn([]);
+
+        $em = $this->entityManager($download);
+        $manager = new EpisodeDownloadManager(
+            entityManager: $em,
+            bus: $this->bus,
+            providerLocator: $providers,
+            folderResolver: new AnimeFolderResolver($seasons, '/0000-temp'),
+            trackerLocator: new AnimeTrackerLocator(new ServiceLocator([])),
+            episodeCalculator: new EpisodeNumberCalculator(),
+            releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
+            downloadRepository: $owners,
+            animeStorage: $this->storage,
+            guard: $this->guard,
+            retryPolicy: new DownloadRetryPolicy(),
+            logger: new NullLogger(),
+        );
+
+        $downloader = $this->createStub(EpisodeDownloaderInterface::class);
+        $downloader->method('download')->willReturnCallback(function (EpisodeDownload $d, ?callable $progress, ?string $output): void {
+            // yt-dlp runs without the guard, holding the download lock
+            $this->downloads[] = [
+                'file' => $d->getFile(),
+                'output' => $output,
+                'lockHeld' => !$this->guard->isHeld() && $this->guard->run(fn() => $this->guard->isDownloadRunning($d->getId())),
+            ];
+            if ($this->downloadError !== null) {
+                throw $this->downloadError;
+            }
+            $this->writeFile($d->getFolder(), $output ?? $d->getFile(), $this->downloadContent);
+        });
+
+        $handler = new EpisodeDownloadMessageHandler(
+            logger: new NullLogger(),
+            entityManager: $em,
+            attemptRepository: $attempts,
+            downloader: $downloader,
+            manager: $manager,
+            guard: $this->guard,
+            providerLocator: $providers,
+            animeStorage: $this->storage,
+        );
+
+        $handler(new EpisodeDownloadMessage($attempt->getId()));
+    }
+}

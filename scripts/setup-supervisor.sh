@@ -149,12 +149,17 @@ while IFS= read -r line || [ -n "$line" ]; do
       program="website-messenger-$name"
       [[ "$numprocs" =~ ^[1-9][0-9]*$ ]] || die "Line $LINE_NUMBER: messenger-multi needs a positive numprocs (got '$numprocs')."
       ;;
+    messenger-download)
+      template="messenger-download.conf.tpl"
+      program="website-messenger-$name"
+      [[ "$numprocs" =~ ^[1-9][0-9]*$ ]] || die "Line $LINE_NUMBER: messenger-download needs a positive numprocs (got '$numprocs')."
+      ;;
     scheduler)
       template="scheduler.conf.tpl"
       program="website-scheduler-$name"
       ;;
     *)
-      die "Line $LINE_NUMBER: unknown program type '$type' (expected node, messenger, messenger-multi or scheduler)."
+      die "Line $LINE_NUMBER: unknown program type '$type' (expected node, messenger, messenger-multi, messenger-download or scheduler)."
       ;;
   esac
 

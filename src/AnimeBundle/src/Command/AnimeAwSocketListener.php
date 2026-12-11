@@ -5,6 +5,7 @@ namespace App\AnimeBundle\Command;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
+use Doctrine\ORM\EntityManagerInterface;
 use ElephantIO\Client;
 use Exception;
 use Psr\Log\LoggerInterface;
@@ -29,6 +30,7 @@ class AnimeAwSocketListener extends Command
         #[Target('anime.aw_handler')]
         private readonly LoggerInterface        $logger,
         private readonly EpisodeDownloadManager $downloadManager,
+        private readonly EntityManagerInterface $entityManager,
         #[Autowire(param: 'anime.animeworld.api_url')]
         private readonly string                 $awApiUrl,
         #[Autowire(param: 'anime.animeworld.client_id')]
@@ -157,21 +159,26 @@ class AnimeAwSocketListener extends Command
             ->setUrl($data['episode']['link'])
             ->setDelay(60);
         try {
-            $episodes = $this->downloadManager->processDownloadRequest($downloadReq);
-            if (!count($episodes)) {
+            $results = $this->downloadManager->processDownloadRequest($downloadReq);
+            if (!count($results)) {
                 $this->logger->error("No episode found!", ['episode' => $data['episode']]);
                 return;
             }
 
-            $triggerTracker = $episodes[0]->getTriggerTracker();
+            $download = $results[0]->getDownload();
+            $triggerTracker = $download->getTriggerTracker();
             $this->logger->info("Added episode!", [
-                'file' => $episodes[0]->getFile(),
-                'episode' => $episodes[0]->getEpisode(),
+                'outcome' => $results[0]->getOutcome()->value,
+                'file' => $download->getFile(),
+                'episode' => $download->getEpisode(),
                 'tracker' => $triggerTracker?->getTracker(),
                 'trackerId' => $triggerTracker?->getTrackerId(),
             ]);
         } catch (CacheAnimeNotFoundException $e) {
             $this->logger->warning($e->getMessage());
+        } finally {
+            // Long-running process: never reuse season folders or downloads cached in the entity manager
+            $this->entityManager->clear();
         }
     }
 

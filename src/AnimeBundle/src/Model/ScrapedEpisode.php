@@ -9,6 +9,7 @@ class ScrapedEpisode
     private string $episodeNumber;
     private ?string $downloadUrl = null;
     private ?string $filename = null;
+    private ?string $linkError = null;
 
     /**
      * @var array<string, TrackerIdentifier>
@@ -67,6 +68,20 @@ class ScrapedEpisode
     public function setFilename(?string $filename): self
     {
         $this->filename = $filename;
+        return $this;
+    }
+
+    /**
+     * Why the download link could not be resolved (null when it was)
+     */
+    public function getLinkError(): ?string
+    {
+        return $this->linkError;
+    }
+
+    public function setLinkError(?string $linkError): self
+    {
+        $this->linkError = $linkError;
         return $this;
     }
 

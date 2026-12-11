@@ -7,15 +7,24 @@ use App\AnimeBundle\Entity\EpisodeDownloadTracker;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Exception\AnimeLibraryBusyException;
+use App\AnimeBundle\Exception\AnimeUserFacingException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
+use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
+use App\AnimeBundle\Exception\ProviderFetchException;
+use App\AnimeBundle\Exception\ScrapeParsingException;
+use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Exception\UnsupportedTrackerException;
 use App\AnimeBundle\Exception\UnsupportedWebsiteException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\EpisodeDownloadResult;
+use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
@@ -31,8 +40,6 @@ use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -109,36 +116,57 @@ class ApiController extends AbstractController
         #[MapRequestPayload]
         SeasonFolder              $season,
         SeasonFolderRepository    $seasonRepo,
-        EpisodeDownloadRepository $downloadRepo
+        EpisodeDownloadRepository $downloadRepo,
+        AnimeLibraryGuard         $guard,
+        EpisodeDownloadManager    $downloadManager,
     ): Response
     {
         $season->setTracker($tracker);
-        // Check uniqueness across both ID and tracker
-        if ($seasonRepo->findOneBy(['id' => $season->getId(), 'tracker' => $season->getTracker()])) {
-            throw new ConflictHttpException('Season folder already exists for this tracker.');
-        }
-        if (!$this->getFilesystem()->directoryExists($season->getFolder())) {
-            throw new ConflictHttpException('Folder not found!');
-        }
-        $this->entityManager->persist($season);
 
-        // Move existing downloaded files for this series according to its tracker
-        $downloads = $downloadRepo->findByTracker(
-            tracker: $season->getTracker(),
-            trackerId: $season->getId(),
-        );;
-        foreach ($downloads as $download) {
-            if ($download->getFolder() !== $season->getFolder()) {
+        $this->runGuarded($guard, function () use ($season, $seasonRepo, $downloadRepo, $downloadManager): void {
+            // Check uniqueness across both ID and tracker
+            if ($seasonRepo->findOneBy(['id' => $season->getId(), 'tracker' => $season->getTracker()])) {
+                throw AnimeUserFacingException::conflict('Season folder already exists for this tracker.');
+            }
+            if (!$this->getFilesystem()->directoryExists($season->getFolder())) {
+                throw AnimeUserFacingException::conflict('Folder not found!');
+            }
+
+            // Move existing downloaded files for this series according to its tracker: check everything first,
+            // so that nothing moves when one file cannot
+            $moves = [];
+            $destinations = [];
+            $downloads = $downloadRepo->findByTracker(tracker: $season->getTracker(), trackerId: $season->getId());
+            foreach ($downloads as $download) {
+                if ($download->getFolder() === null || $download->getFolder() === $season->getFolder() || $download->getFile() === null) {
+                    continue;
+                }
+                if (isset($destinations[$download->getFile()])) {
+                    throw AnimeUserFacingException::conflict(sprintf('Downloads #%d and #%d have the same file name %s: nothing was moved.', $destinations[$download->getFile()], $download->getId(), $download->getFile()));
+                }
+                $destinations[$download->getFile()] = $download->getId();
+                if ($downloadManager->isRunning($download)) {
+                    throw AnimeUserFacingException::conflict(sprintf('Download #%d is running: retry when it has finished.', $download->getId()));
+                }
                 $oldEpisodePath = Path::join($download->getFolder(), $download->getFile());
+                $newEpisodePath = Path::join($season->getFolder(), $download->getFile());
+                if ($this->getFilesystem()->fileExists($oldEpisodePath) && $this->getFilesystem()->fileExists($newEpisodePath)) {
+                    throw AnimeUserFacingException::conflict(sprintf('%s already exists: nothing was moved.', $newEpisodePath));
+                }
+                $moves[] = [$download, $oldEpisodePath, $newEpisodePath];
+            }
+
+            $this->entityManager->persist($season);
+            foreach ($moves as [$download, $oldEpisodePath, $newEpisodePath]) {
                 $download->setFolder($season->getFolder());
                 if ($this->getFilesystem()->fileExists($oldEpisodePath)) {
-                    $newEpisodePath = Path::join($download->getFolder(), $download->getFile());
                     $this->getFilesystem()->move($oldEpisodePath, $newEpisodePath);
                 }
             }
-        }
 
-        $this->entityManager->flush();
+            $this->entityManager->flush();
+        });
+
         return $this->json($season);
     }
 
@@ -146,11 +174,15 @@ class ApiController extends AbstractController
     #[Route('/{tracker}/season-folders/{id}', name: 'tracker_season_folders_id_delete', requirements: ['id' => '\d+'], methods: ['DELETE'])]
     public function apiSeasonFoldersDelete(
         #[MapEntity(mapping: ['id' => 'id', 'tracker' => 'tracker'], message: "Season not found.")]
-        SeasonFolder $season
+        SeasonFolder      $season,
+        AnimeLibraryGuard $guard,
     ): Response
     {
-        $this->entityManager->remove($season);
-        $this->entityManager->flush();
+        $this->runGuarded($guard, function () use ($season): void {
+            $this->entityManager->remove($season);
+            $this->entityManager->flush();
+        });
+
         return $this->json(['id' => $season->getId(), 'tracker' => $season->getTracker()]);
     }
 
@@ -164,7 +196,9 @@ class ApiController extends AbstractController
     {
         $downloads = array_map(
             fn(EpisodeDownload $download) => [
-                "file_exists" => $this->getFilesystem()->fileExists(Path::join($download->getFolder(), $download->getFile())),
+                // Downloads without link yet, or refused, have no folder or file
+                "file_exists" => $download->getFolder() !== null && $download->getFile() !== null
+                    && $this->getFilesystem()->fileExists(Path::join($download->getFolder(), $download->getFile())),
                 "download" => $download,
             ],
             $downloadRepo->findByTracker(
@@ -319,8 +353,11 @@ class ApiController extends AbstractController
             rowTransformer: function (array $row, EpisodeDownload $entity): array {
                 // Include last attempt details for easy error inspection in UI tables
                 $lastAttempt = $entity->getLastAttempt();
-                $row['last_error'] = $lastAttempt?->getErrorMessage();
+                $row['last_error'] = $this->lastError($entity);
                 $row['attempts_count'] = $entity->getAttempts()->count();
+                // Automatic retry waiting for its time (the download stays in its error state meanwhile)
+                $row['next_retry_at'] = $lastAttempt?->getState() === EpisodeDownloadState::created ? $lastAttempt->getScheduledAt() : null;
+                $row['retry_index'] = $lastAttempt?->getRetryIndex() ?? 0;
 
                 // Serialize linked trackers into a dictionary map { "myanimelist": 123, ... }
                 $trackersMap = [];
@@ -340,6 +377,9 @@ class ApiController extends AbstractController
         ]);
     }
 
+    /**
+     * Scrape a page and queue its episodes. Answers one result per episode: {outcome, message, download}.
+     */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/downloads', name: 'downloads_add', methods: ['POST'])]
     public function apiDownloadsAdd(
@@ -349,22 +389,45 @@ class ApiController extends AbstractController
     ): Response
     {
         try {
-            $downloads = $downloadManager->processDownloadRequest($downloadReq);
+            $results = $downloadManager->processDownloadRequest($downloadReq, wait: false);
         } catch (UnsupportedWebsiteException $e) {
-            throw new BadRequestHttpException("No service has been found for the given url.", $e);
+            throw AnimeUserFacingException::badRequest("No service has been found for the given url.", $e);
         } catch (CacheAnimeNotFoundException|InvalidEpisodeNumberException $e) {
-            throw new BadRequestHttpException($e->getMessage(), $e);
+            throw AnimeUserFacingException::badRequest($e->getMessage(), $e);
+        } catch (AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        } catch (SiteUnavailableException|ProviderFetchException|ScrapeParsingException $e) {
+            throw AnimeUserFacingException::badGateway('The provider page could not be read: ' . $e->getMessage(), $e);
         }
 
-        return $this->json($downloads);
+        return $this->json(array_map($this->resultPayload(...), $results));
     }
 
+    /**
+     * One download with its attempts. "running" tells whether a process holds the download lock (null when the
+     * library guard is busy); a "downloading" download that is not running was interrupted.
+     */
     #[Route('/downloads/{download}', name: 'downloads_id', requirements: ['download' => '\d+'], methods: ['GET'])]
-    public function apiDownloadsId(#[MapEntity(message: "Download not found.")] EpisodeDownload $download): Response
+    public function apiDownloadsId(
+        #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
+        AnimeLibraryGuard                                            $guard,
+        EpisodeDownloadManager                                       $downloadManager,
+    ): Response
     {
+        $running = null;
+        if ($download->getState() === EpisodeDownloadState::downloading) {
+            try {
+                $running = $guard->runOrFail(fn(): bool => $downloadManager->isRunning($download), 2.0);
+            } catch (AnimeLibraryBusyException) {
+                $running = null;
+            }
+        }
+
         return $this->json([
             "download" => $download,
             "attempts" => $download->getAttempts()->toArray(),
+            "running" => $running,
+            "interrupted" => $running === false,
         ]);
     }
 
@@ -398,20 +461,85 @@ class ApiController extends AbstractController
         return $this->json($t->fetchMangaTitle($id));
     }
 
+    /**
+     * Manual retry: answers {outcome, message, download}; 409 while it runs or when it was rejected.
+     */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
-    #[Route('/downloads/{download}/retry', name: 'downloads_id_retry', methods: ['POST'])]
+    #[Route('/downloads/{download}/retry', name: 'downloads_id_retry', requirements: ['download' => '\d+'], methods: ['POST'])]
     public function apiDownloadsIdRetry(
         #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
         EpisodeDownloadManager                                       $downloadManager
     ): Response
     {
         try {
-            $downloadManager->retryDownload($download);
-        } catch (UnsupportedWebsiteException $e) {
-            throw new BadRequestHttpException("No provider has been found for the given download.");
+            $result = $downloadManager->retryDownload($download, wait: false);
+        } catch (DownloadActionException|AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
         }
 
-        return $this->json($download);
+        return $this->json($this->resultPayload($result));
+    }
+
+    /**
+     * "Switch provider and download": accept a download refused because its series followed another provider.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/downloads/{download}/switch-provider', name: 'downloads_id_switch_provider', requirements: ['download' => '\d+'], methods: ['POST'])]
+    public function apiDownloadsIdSwitchProvider(
+        #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
+        EpisodeDownloadManager                                       $downloadManager
+    ): Response
+    {
+        try {
+            $result = $downloadManager->switchProvider($download, wait: false);
+        } catch (DownloadActionException|AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        } catch (InvalidEpisodeNumberException $e) {
+            throw AnimeUserFacingException::badRequest($e->getMessage(), $e);
+        }
+
+        return $this->json($this->resultPayload($result));
+    }
+
+    /**
+     * @return array{outcome: string, message: ?string, download: EpisodeDownload}
+     */
+    private function resultPayload(EpisodeDownloadResult $result): array
+    {
+        return [
+            'outcome' => $result->getOutcome()->value,
+            'message' => $result->getMessage(),
+            'download' => $result->getDownload(),
+        ];
+    }
+
+    /**
+     * Error of the last finished attempt (a scheduled retry has none yet).
+     */
+    private function lastError(EpisodeDownload $download): ?string
+    {
+        foreach (array_reverse($download->getAttempts()->toArray()) as $attempt) {
+            if ($attempt->getErrorMessage() !== null) {
+                return $attempt->getErrorMessage();
+            }
+            if ($attempt->getState() !== EpisodeDownloadState::created) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Run $operation holding the library guard; 409 when another operation keeps it busy.
+     */
+    private function runGuarded(AnimeLibraryGuard $guard, callable $operation): mixed
+    {
+        try {
+            return $guard->runOrFail($operation);
+        } catch (AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        }
     }
 
 }

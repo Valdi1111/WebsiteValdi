@@ -13,6 +13,7 @@ import axios from "axios";
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId
  * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} add
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} retry
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} switchProvider
  */
 
 /**
@@ -73,6 +74,7 @@ export default function (apiUrl, { message }) {
     api._downloads.getId = async (id) => axiosInstance.get(`/downloads/${id}`);
     api._downloads.add = async (data) => axiosInstance.post(`/downloads`, data);
     api._downloads.retry = async (id) => axiosInstance.post(`/downloads/${id}/retry`);
+    api._downloads.switchProvider = async (id) => axiosInstance.post(`/downloads/${id}/switch-provider`);
 
     api._listAnime = {};
     api._listAnime.table = async (tracker, params) => axiosInstance.get(`/${tracker}/list-anime/table`, { params });

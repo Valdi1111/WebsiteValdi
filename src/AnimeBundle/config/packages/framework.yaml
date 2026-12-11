@@ -8,10 +8,12 @@ framework:
                 failure_transport: anime_episode_download_failed
                 options:
                     queue_name: anime_episode_download
+                    # Redeliver a message only when its worker died: above the longest download (about 20 minutes)
+                    redeliver_timeout: 1800
+                # Retries are made by the handler with new attempts (see the README, "Automatic retries").
+                # Without this block Symfony would retry 3 times by default.
                 retry_strategy:
-                    max_retries: 3
-                    delay: 60000
-                    multiplier: 3
+                    max_retries: 0
     http_client:
         scoped_clients:
             anime.myanimelist.client:

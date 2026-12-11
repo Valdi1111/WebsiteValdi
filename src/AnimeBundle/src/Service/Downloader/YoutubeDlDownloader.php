@@ -23,7 +23,7 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
         return true;
     }
 
-    public function download(EpisodeDownload $episode, ?callable $onProgress = null): void
+    public function download(EpisodeDownload $episode, ?callable $onProgress = null, ?string $outputFile = null): void
     {
         $yt = new YoutubeDl();
         if ($this->youtubeDlBinPath) {
@@ -36,7 +36,7 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
 
         $collection = $yt->download(
             Options::create()
-                ->output($episode->getFile())
+                ->output($outputFile ?? $episode->getFile())
                 ->noCheckCertificate(true)
                 ->downloadPath($this->baseFolder . $episode->getFolder())
                 ->url($episode->getDownloadUrl())

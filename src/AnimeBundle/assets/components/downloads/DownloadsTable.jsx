@@ -1,16 +1,12 @@
 import React, { useState } from "react";
 import { Button, Grid } from "antd";
-import {
-    CheckCircleOutlined,
-    ClockCircleOutlined,
-    CloseCircleOutlined,
-    PlusOutlined,
-    SyncOutlined
-} from "@ant-design/icons";
+import { PlusOutlined } from "@ant-design/icons";
 import DownloadAddModal from "@AnimeBundle/components/downloads/DownloadAddModal";
 import DownloadDetailModal from "@AnimeBundle/components/downloads/DownloadDetailModal";
+import { DOWNLOAD_STATE_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
+import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 
 const { useBreakpoint } = Grid;
 
@@ -25,15 +21,19 @@ const TRACKER_TAG_CATALOG = {
 };
 
 /**
- * Unified catalog for episode download queue states (tags & filters)
+ * State tooltip: the error of the last finished attempt and the pending automatic retry, if any.
+ * While an automatic retry waits, the download keeps its error state.
  */
-const STATUS_CATALOG = {
-    created: { text: "Created", color: "default", icon: <ClockCircleOutlined /> },
-    downloading: { text: "Downloading", color: "processing", icon: <SyncOutlined spin /> },
-    completed: { text: "Completed", color: "success", icon: <CheckCircleOutlined /> },
-    error_starting: { text: "Error Starting", color: "error", icon: <CloseCircleOutlined /> },
-    error_downloading: { text: "Error Downloading", color: "error", icon: <CloseCircleOutlined /> },
-};
+function stateTooltip(_, record) {
+    const lines = [];
+    if (record.last_error) {
+        lines.push(record.last_error);
+    }
+    if (record.next_retry_at) {
+        lines.push(`Automatic retry #${record.retry_index} at ${formatDateTimeFromIso(record.next_retry_at)}`);
+    }
+    return lines.length > 0 ? lines.map(line => <div key={line}>{line}</div>) : null;
+}
 
 export default function DownloadsTable() {
     const screens = useBreakpoint();
@@ -89,13 +89,19 @@ export default function DownloadsTable() {
             dataIndex: "state",
             valueType: "tags",
             filterType: "tags",
-            tagCatalog: STATUS_CATALOG,
-            tooltipDataIndex: "last_error",
+            tagCatalog: DOWNLOAD_STATE_CATALOG,
+            tooltip: stateTooltip,
         },
         {
             title: "Attempts",
             dataIndex: "attempts_count",
             align: "center",
+        },
+        {
+            // Not a table field on the server: no filter, no sorting
+            title: "Next Retry",
+            dataIndex: "next_retry_at",
+            valueType: "datetime",
         },
         {
             title: "Started",

@@ -132,6 +132,20 @@ class EpisodeNumberCalculatorTest extends TestCase
         self::assertSame($expected, $this->calculator->parseEpisodes($raw));
     }
 
+    public function testParseFileNameSplitsTheLastToken(): void
+    {
+        $calculator = new EpisodeNumberCalculator();
+
+        $parsed = $calculator->parseFileName('KusuriyaNoHitorigoto3_Ep_13_SUB_ITA.mp4');
+        self::assertSame(['KusuriyaNoHitorigoto3_', 'Ep', '_', '13', '_SUB_ITA.mp4'], [$parsed->head, $parsed->marker, $parsed->separator, $parsed->number, $parsed->tail]);
+        // Two names with the same scheme differ only in the number, byte for byte
+        self::assertSame($parsed->scheme(), $calculator->parseFileName('KusuriyaNoHitorigoto3_Ep_01_SUB_ITA.mp4')->scheme());
+        self::assertNotSame($parsed->scheme(), $calculator->parseFileName('kusuriyanohitorigoto3_ep_01_sub_ita.mp4')->scheme());
+        self::assertSame('07-08', $calculator->parseFileName('Show_Ep_07-08_SUB_ITA.mp4')->number);
+        self::assertNull($calculator->parseFileName('Show_Movie_SUB_ITA.mp4'));
+        self::assertNull($calculator->parseFileName(null));
+    }
+
     public function testFormatEpisodeString(): void
     {
         self::assertSame('', $this->calculator->formatEpisodeString([]));

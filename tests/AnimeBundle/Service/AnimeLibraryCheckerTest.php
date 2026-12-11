@@ -1,0 +1,586 @@
+<?php
+
+namespace App\Tests\AnimeBundle\Service;
+
+use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Entity\SeasonFolderOperation;
+use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\LibraryCheckReport;
+use App\AnimeBundle\Model\Library\LibraryCheckSeries;
+use App\AnimeBundle\Model\Library\LibraryCheckStatus;
+use App\AnimeBundle\Model\Library\LibraryFileStatus;
+use App\AnimeBundle\Model\Library\LibraryRecord;
+use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
+use App\AnimeBundle\Repository\ListAnimeRepository;
+use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
+use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\EpisodeNumberCalculator;
+use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
+use App\AnimeBundle\Service\Library\LibraryScanner;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * The library check on a real temporary library: classes, candidates, proposals and notes, case by case
+ * (see PLAN cases A, B1, B2, B3, C and the "Library check" section of the bundle README).
+ */
+class AnimeLibraryCheckerTest extends TestCase
+{
+    private const string TEMP = '/0000-temp';
+    private const string PART_1 = '/Show/Stagione 1';
+    private const string PART_2 = '/Show/Stagione 2';
+
+    private string $base;
+    private Filesystem $fs;
+    /** @var list<LibraryRecord> */
+    private array $records = [];
+    /** @var list<SeasonFolder> */
+    private array $seasons = [];
+    /** @var array<string, string> */
+    private array $titles = ['myanimelist:1' => 'Show part 2', 'myanimelist:2' => 'Show part 1'];
+    private ?SeasonFolderOperation $pending = null;
+
+    protected function setUp(): void
+    {
+        $this->fs = new Filesystem();
+        $this->base = sys_get_temp_dir() . '/anime-library-check-' . bin2hex(random_bytes(4));
+        $this->fs->mkdir([$this->base . self::TEMP, $this->base . self::PART_1, $this->base . self::PART_2]);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->fs->remove($this->base);
+    }
+
+    public function testAnUnmountedDiskStopsTheCheck(): void
+    {
+        $this->fs->remove($this->base);
+        $this->fs->mkdir($this->base);
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1', onDisk: false);
+
+        $report = $this->check();
+
+        self::assertSame(LibraryCheckStatus::library_unreachable, $report->status);
+        self::assertStringContainsString('is empty: is the disk mounted?', (string) $report->message);
+        self::assertSame([], $report->series);
+        self::assertSame(0, array_sum($report->counts()));
+    }
+
+    public function testAMissingLibraryOrTempFolderStopsTheCheck(): void
+    {
+        $this->fs->remove($this->base . self::TEMP);
+        self::assertStringContainsString('The temp folder /0000-temp does not exist', (string) $this->check()->message);
+
+        $this->fs->remove($this->base);
+        self::assertSame(LibraryCheckStatus::library_unreachable, $this->check()->status);
+    }
+
+    public function testAPendingSeasonFolderOperationStopsTheCheck(): void
+    {
+        $this->pending = $this->createStub(SeasonFolderOperation::class);
+        $this->pending->method('getId')->willReturn(7);
+        $this->pending->method('getKind')->willReturn(ReorganizationKind::edit);
+        $this->pending->method('getTracker')->willReturn('myanimelist');
+        $this->pending->method('getTrackerId')->willReturn(1);
+
+        $report = $this->check();
+
+        self::assertSame(LibraryCheckStatus::operation_pending, $report->status);
+        self::assertStringContainsString('#7 (edit myanimelist #1) was interrupted', (string) $report->message);
+    }
+
+    public function testAnAlignedLibraryReportsNothing(): void
+    {
+        $this->association(2, self::PART_1, 0);
+        foreach ([1, 2] as $page) {
+            $this->completed($page, self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, trackerId: 2);
+        }
+        $this->completed(3, self::TEMP, 'Other_Ep_01_SUB_ITA.mp4', '1', trackerId: 3);
+
+        $report = $this->check();
+
+        self::assertSame(LibraryCheckStatus::ok, $report->status);
+        self::assertSame([], $report->series);
+        self::assertFalse($report->hasIssues());
+        self::assertSame(3, $report->downloads);
+        self::assertSame(2, $report->seriesTotal);
+    }
+
+    /**
+     * B1: part 2 never mapped, its files moved by hand from the temp folder to "Stagione 1" and renamed (+12).
+     */
+    public function testFilesMovedAndRenamedByHandAreFoundWithTheirFolderAndOffset(): void
+    {
+        foreach ([1, 2, 3] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+            $this->file(self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page + 12));
+        }
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['moved'], $this->classes($series));
+        self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 3], $series->relink['proposal']);
+        self::assertSame([], $series->relink['alternatives']);
+        $first = $series->toArray()['records'][0];
+        self::assertSame('missing', $first['file_status']);
+        self::assertCount(1, $first['candidates']);
+        self::assertSame(['folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'offset' => 12, 'proposed' => true],
+            array_intersect_key($first['candidates'][0], array_flip(['folder', 'file', 'offset', 'proposed'])));
+    }
+
+    /**
+     * B1 after a relink: the files are in "Stagione 1" with the +12 names, the series has no season folder yet.
+     */
+    public function testPresentFilesProposeTheSeasonFolderThatFitsThem(): void
+    {
+        foreach ([1, 2] as $page) {
+            $this->completed($page, self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page + 12), (string) $page, originalFile: sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page));
+        }
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['association_differs'], $this->classes($series));
+        self::assertSame(['kind' => 'association_differs', 'folder' => self::PART_1, 'offset' => 12, 'create' => true, 'files_to_move' => 0, 'records' => 2], $series->association);
+        self::assertSame(['folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'episode' => '13'], $series->toArray()['records'][0]['expected']);
+    }
+
+    /**
+     * B2 after a relink: the season folder still says "Stagione 2", offset 0. Applying it would move the files back:
+     * the proposal is "Stagione 1", offset 12, and the files left in "Stagione 2" are counted as moves.
+     */
+    public function testTheCurrentSeasonFolderIsNeverProposedWhenItDoesNotFitTheNames(): void
+    {
+        $this->association(1, self::PART_2, 0);
+        foreach ([1, 2] as $page) {
+            $this->completed($page, self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page + 12), (string) $page, originalFile: sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page));
+        }
+        // A file never moved by hand, still with the provider name
+        $this->completed(3, self::PART_2, 'Show_Ep_03_SUB_ITA.mp4', '3');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertNull($series->association, 'the names do not share one offset: nothing can be proposed');
+        self::assertSame(['misaligned'], $this->classes($series));
+
+        // Once that file is renamed too, the proposal is "Stagione 1", offset 12, with one file to move
+        $this->records[2] = $this->makeRecord(3, EpisodeDownloadState::completed, self::PART_2, 'Show_Ep_15_SUB_ITA.mp4', '3', originalFile: 'Show_Ep_03_SUB_ITA.mp4');
+        $this->fs->rename($this->base . self::PART_2 . '/Show_Ep_03_SUB_ITA.mp4', $this->base . self::PART_2 . '/Show_Ep_15_SUB_ITA.mp4');
+        $series = $this->onlySeries($this->check());
+        self::assertSame(['kind' => 'association_differs', 'folder' => self::PART_1, 'offset' => 12, 'create' => false, 'files_to_move' => 1, 'records' => 3], $series->association);
+    }
+
+    /**
+     * The current season folder holds most files and its offset explains the names, but one file sits elsewhere:
+     * applying the season folder again would move it, maybe undoing a move made by hand. Nothing is proposed.
+     */
+    public function testTheCurrentSeasonFolderIsNeverProposedEvenWhenItFitsTheNames(): void
+    {
+        $this->association(1, self::PART_2, 0);
+        $this->completed(1, self::PART_2, 'Show_Ep_01_SUB_ITA.mp4', '1');
+        $this->completed(2, self::PART_2, 'Show_Ep_02_SUB_ITA.mp4', '2');
+        $this->completed(3, self::PART_1, 'Show_Ep_03_SUB_ITA.mp4', '3');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertNull($series->association);
+        self::assertSame(['misaligned'], array_column($this->recordOf($series, 3)['issues'], 'class'));
+        self::assertStringContainsString('applying the season folder again would move it there', $this->recordOf($series, 3)['issues'][0]['message']);
+        self::assertNull($this->recordOf($series, 1));
+    }
+
+    public function testFilesSplitInEqualNumbersBetweenTwoFoldersProposeNothing(): void
+    {
+        $this->completed(1, self::PART_1, 'Show_Ep_13_SUB_ITA.mp4', '1', originalFile: 'Show_Ep_01_SUB_ITA.mp4');
+        $this->completed(2, self::PART_2, 'Show_Ep_14_SUB_ITA.mp4', '2', originalFile: 'Show_Ep_02_SUB_ITA.mp4');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertNull($series->association);
+        self::assertSame(['misaligned'], $this->classes($series));
+        self::assertStringContainsString('split in equal numbers', $series->toArray()['records'][0]['issues'][0]['message']);
+    }
+
+    public function testALibraryFolderThatIsASymbolicLinkIsWalked(): void
+    {
+        foreach ([1, 2] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+            $this->file(self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page + 12));
+        }
+        $real = $this->base;
+        $this->base = $real . '-link';
+        $this->fs->symlink($real, $this->base);
+
+        try {
+            $series = $this->onlySeries($this->check());
+            self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 2, 'missing' => 2], $series->relink['proposal']);
+        } finally {
+            $this->fs->remove($this->base);
+            $this->base = $real;
+        }
+    }
+
+    /**
+     * The relink proposal is about the missing files: copies with no record at the names it would give the present
+     * files do not make them "blocking".
+     */
+    public function testTheRelinkProposalDoesNotBlockPresentFiles(): void
+    {
+        $this->association(1, self::PART_1, 0);
+        $this->completed(1, self::PART_1, 'Show_Ep_01_SUB_ITA.mp4', '1');
+        $this->completed(2, self::PART_1, 'Show_Ep_02_SUB_ITA.mp4', '2');
+        // Pages 3 and 6 are missing (not consecutive, so only offset 0 explains both)
+        foreach ([3, 6] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+        }
+        foreach ([1, 2, 3, 6] as $page) {
+            $this->file('/Show/Extra', sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page));
+        }
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['folder' => '/Show/Extra', 'offset' => 0, 'explained' => 2, 'missing' => 2], $series->relink['proposal']);
+        self::assertSame(['moved'], $this->classes($series));
+        self::assertNull($this->recordOf($series, 1));
+    }
+
+    /**
+     * Case A: the provider already offsets its file names (page 13 is "Ep_37"). Nothing is wrong, the note says
+     * which offset would give the right episode numbers; once it is set the note disappears.
+     */
+    public function testProviderOffsetNamesOnlyGetANote(): void
+    {
+        $this->association(1, self::PART_1, 0);
+        foreach ([13, 14] as $page) {
+            $this->completed($page, self::PART_1, sprintf('DrStone4_Ep_%02d_SUB_ITA.mp4', $page + 24), (string) $page);
+        }
+
+        $report = $this->check();
+        $series = $this->onlySeries($report);
+        self::assertFalse($report->hasIssues());
+        self::assertSame('episode_numbers', $series->notes[0]['type']);
+        self::assertSame(24, $series->notes[0]['offset']);
+
+        // With offset 24 the names still fit, and the episode numbers are those of the files
+        $this->seasons = [];
+        $this->association(1, self::PART_1, 24);
+        $this->records = [];
+        foreach ([13, 14] as $page) {
+            $this->completed($page, self::PART_1, sprintf('DrStone4_Ep_%02d_SUB_ITA.mp4', $page + 24), (string) $page, episode: (string) ($page + 24));
+        }
+        self::assertSame([], $this->check()->series);
+    }
+
+    public function testOldEpisodeNumbersOfTheRecordsAreStale(): void
+    {
+        $this->association(1, self::PART_1, 12);
+        $this->completed(1, self::PART_1, 'Show_Ep_13_SUB_ITA.mp4', '1', originalFile: 'Show_Ep_01_SUB_ITA.mp4', episode: '1');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['records_stale'], $this->classes($series));
+        self::assertSame(['kind' => 'records_stale', 'folder' => self::PART_1, 'offset' => 12, 'create' => false, 'files_to_move' => 0, 'records' => 1], $series->association);
+    }
+
+    /**
+     * One more file with the same scheme next to a moved part: two offsets explain as many files, so nothing is
+     * proposed and both are listed.
+     */
+    public function testATieProposesNothingAndListsTheAlternatives(): void
+    {
+        foreach ([1, 2, 3] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+        }
+        foreach ([13, 14, 15, 16] as $number) {
+            $this->file(self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $number));
+        }
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertNull($series->relink['proposal']);
+        self::assertSame([
+            ['folder' => self::PART_1, 'offset' => 12, 'explained' => 3],
+            ['folder' => self::PART_1, 'offset' => 13, 'explained' => 3],
+        ], $series->relink['alternatives']);
+        self::assertFalse($series->toArray()['records'][0]['candidates'][0]['proposed']);
+    }
+
+    public function testASingleMissingFileIsNeverProposed(): void
+    {
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1', onDisk: false);
+        $this->file(self::PART_1, 'Show_Ep_13_SUB_ITA.mp4');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertNull($series->relink['proposal']);
+        self::assertSame([], $series->relink['alternatives']);
+        self::assertFalse($series->toArray()['records'][0]['candidates'][0]['proposed']);
+    }
+
+    /**
+     * An episode really deleted in the middle of a moved part does not hide the proposal for the others.
+     */
+    public function testADeletedEpisodeDoesNotHideTheProposal(): void
+    {
+        foreach ([1, 2, 3, 4] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+            if ($page !== 3) {
+                $this->file(self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page + 12));
+            }
+        }
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 4], $series->relink['proposal']);
+        $third = $this->recordOf($series, 3);
+        self::assertSame(['file_missing'], array_column($third['issues'], 'class'));
+    }
+
+    /**
+     * A candidate is exactly the name the reorganization would give: a renamed range, a different padding or a
+     * different case are not.
+     */
+    public function testACandidateHasExactlyTheComputedName(): void
+    {
+        // Each download has its own name scheme, so that only the case under test can match
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'Range_Ep_07-08_SUB_ITA.mp4', '7-8', onDisk: false);
+        $this->file(self::PART_1, 'Range_Ep_19_SUB_ITA.mp4');
+        $this->record(2, EpisodeDownloadState::completed, self::TEMP, 'Padding_Ep_09_SUB_ITA.mp4', '9', onDisk: false);
+        $this->file(self::PART_1, 'Padding_Ep_021_SUB_ITA.mp4');
+        $this->record(3, EpisodeDownloadState::completed, self::TEMP, 'Case_Ep_09_SUB_ITA.mp4', '9', onDisk: false);
+        $this->file(self::PART_1, 'case_ep_21_sub_ita.mp4');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertNull($series->relink);
+        self::assertSame(['file_missing'], $this->classes($series));
+    }
+
+    public function testSymbolicLinksHiddenNamesAndFilesStillDownloadingAreNotCandidates(): void
+    {
+        foreach ([1, 2, 3] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+        }
+        $this->file(self::TEMP, 'target.bin');
+        $this->fs->symlink($this->base . self::TEMP . '/target.bin', $this->base . self::PART_1 . '/Show_Ep_13_SUB_ITA.mp4');
+        $this->file(self::PART_1, '.Show_Ep_14_SUB_ITA.mp4');
+        $this->file(self::PART_1, 'Show_Ep_15_SUB_ITA.mp4');
+        $this->file(self::PART_1, 'Show_Ep_15_SUB_ITA.mp4.part');
+
+        $report = $this->check();
+
+        self::assertNull($this->onlySeries($report)->relink);
+        self::assertSame(0, $report->unownedVideos);
+    }
+
+    /**
+     * The file names are compared byte for byte: a record whose name differs only in case does not own the file.
+     */
+    public function testRecordsOwnTheirFileByteForByte(): void
+    {
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'show_ep_01_SUB_ITA.mp4', '1', onDisk: false);
+        $this->file(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4');
+
+        $report = $this->check();
+
+        self::assertSame(1, $report->unownedVideos);
+        self::assertSame('missing', $this->onlySeries($report)->toArray()['records'][0]['file_status']);
+    }
+
+    /**
+     * B3: a failed download (its .part left in the temp folder) whose episode was placed by hand with the right name.
+     * A completed download with only its .part is "partial".
+     */
+    public function testAFailedDownloadPlacedByHandIsFoundAndAPartialDownloadIsReported(): void
+    {
+        foreach ([1, 2] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+            $this->file(self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page + 12));
+        }
+        $this->record(8, EpisodeDownloadState::error_downloading, self::TEMP, 'Show_Ep_08_SUB_ITA.mp4', '8', onDisk: false);
+        $this->file(self::TEMP, 'Show_Ep_08_SUB_ITA.mp4.part');
+        $this->file(self::PART_1, 'Show_Ep_20_SUB_ITA.mp4');
+        $this->record(9, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_09_SUB_ITA.mp4', '9', onDisk: false);
+        $this->file(self::TEMP, 'Show_Ep_09_SUB_ITA.mp4.part-Frag3');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 3], $series->relink['proposal']);
+        $failed = $this->recordOf($series, 8);
+        self::assertSame('partial', $failed['file_status']);
+        self::assertSame('moved', $failed['issues'][0]['class']);
+        self::assertTrue($failed['candidates'][0]['proposed']);
+        self::assertSame(['partial'], array_column($this->recordOf($series, 9)['issues'], 'class'));
+    }
+
+    public function testMissingFilesAndFoldersOfCompletedDownloads(): void
+    {
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1', onDisk: false);
+        $this->record(2, EpisodeDownloadState::completed, '/Gone/Stagione 1', 'Show_Ep_02_SUB_ITA.mp4', '2', onDisk: false);
+        // A retry that failed after a completed download: its file is still expected
+        $this->record(3, EpisodeDownloadState::error_downloading, self::TEMP, 'Show_Ep_03_SUB_ITA.mp4', '3', onDisk: false, hasCompletedAttempt: true);
+        // Never completed: no file is expected
+        $this->record(4, EpisodeDownloadState::created, self::TEMP, 'Show_Ep_04_SUB_ITA.mp4', '4', onDisk: false);
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['file_missing'], array_column($this->recordOf($series, 1)['issues'], 'class'));
+        self::assertSame(['folder_missing'], array_column($this->recordOf($series, 2)['issues'], 'class'));
+        self::assertSame(['file_missing'], array_column($this->recordOf($series, 3)['issues'], 'class'));
+        self::assertNull($this->recordOf($series, 4));
+    }
+
+    public function testTwoRecordsOnOneFileAreDuplicates(): void
+    {
+        $this->completed(1, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1');
+        $this->records[] = $this->makeRecord(2, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame([2], $this->recordOf($series, 1)['duplicate_of']);
+        self::assertSame([1], $this->recordOf($series, 2)['duplicate_of']);
+    }
+
+    /**
+     * A file with no record where the reorganization would put a download that cannot take it (being downloaded):
+     * the season folder drawer would refuse.
+     */
+    public function testAFileWhereTheReorganizationWouldPutADownloadIsBlocking(): void
+    {
+        $this->association(1, self::PART_1, 12);
+        $this->record(1, EpisodeDownloadState::downloading, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1', onDisk: false);
+        $this->file(self::PART_1, 'Show_Ep_13_SUB_ITA.mp4');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['blocking_file'], $this->classes($series));
+        self::assertSame(['folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'association' => 'current'], $this->recordOf($series, 1)['blocking']);
+    }
+
+    public function testVideoFilesWithNoRecordInTheSeasonFolderAreNoted(): void
+    {
+        $this->association(1, self::PART_1, 0);
+        $this->completed(1, self::PART_1, 'Show_Ep_01_SUB_ITA.mp4', '1');
+        $this->file(self::PART_1, 'Extra_Special.mkv');
+        $this->file(self::PART_1, 'notes.txt');
+
+        $report = $this->check();
+        $series = $this->onlySeries($report);
+
+        self::assertFalse($report->hasIssues());
+        self::assertSame(['type' => 'unowned_files', 'folder' => self::PART_1, 'count' => 1, 'names' => ['Extra_Special.mkv']], $series->notes[0]);
+    }
+
+    public function testSeriesAreGroupedByTriggerTrackerOrAnimePageAndCanBeFiltered(): void
+    {
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1', onDisk: false);
+        $this->record(2, EpisodeDownloadState::completed, self::TEMP, 'Other_Ep_01_SUB_ITA.mp4', '1', onDisk: false, trackerId: 99);
+        $this->records[] = new LibraryRecord(3, EpisodeDownloadState::completed, 'animeworld', 'https://www.animeworld.ac/play/no-tracker.ab12/xyz', self::TEMP, 'NoTracker_Ep_01_SUB_ITA.mp4', '1', '1', 'NoTracker_Ep_01_SUB_ITA.mp4', true);
+
+        $report = $this->check();
+
+        // Sorted by title
+        self::assertSame(['https://www.animeworld.ac/play/no-tracker.ab12', 'MyAnimeList #99 (not in list)', 'Show part 2'], array_map(static fn(LibraryCheckSeries $series): string => $series->title, $report->series));
+        self::assertSame('animeworld', $report->series[0]->provider);
+        self::assertNull($report->series[0]->tracker);
+        self::assertFalse($report->series[1]->inList);
+        self::assertTrue($report->series[2]->inList);
+
+        $filtered = $this->check('myanimelist', 99);
+        self::assertSame(['myanimelist:99'], array_map(static fn(LibraryCheckSeries $series): string => $series->key, $filtered->series));
+        self::assertSame(1, $filtered->downloads);
+    }
+
+    public function testTheFileStatusOfOneDownload(): void
+    {
+        $scanner = new LibraryScanner($this->base, self::TEMP);
+        $this->file(self::TEMP, 'A.mp4');
+        $this->file(self::TEMP, '.redownload-5-B.mp4.part-Frag1');
+
+        $entries = $scanner->listFolder(self::TEMP);
+
+        self::assertSame(LibraryFileStatus::present, $scanner->fileStatus($entries, 1, 'A.mp4'));
+        self::assertSame(LibraryFileStatus::partial, $scanner->fileStatus($entries, 5, 'B.mp4'));
+        self::assertSame(LibraryFileStatus::missing, $scanner->fileStatus($entries, 6, 'B.mp4'));
+        self::assertSame(LibraryFileStatus::missing, $scanner->fileStatus($scanner->listFolder('/Nope'), 1, 'A.mp4'));
+    }
+
+    private function check(?string $tracker = null, ?int $trackerId = null): LibraryCheckReport
+    {
+        $downloads = $this->createStub(EpisodeDownloadRepository::class);
+        $downloads->method('findLibraryRecords')->willReturn($this->records);
+        $seasons = $this->createStub(SeasonFolderRepository::class);
+        $seasons->method('findAll')->willReturn($this->seasons);
+        $lists = $this->createStub(ListAnimeRepository::class);
+        $lists->method('findTitles')->willReturn($this->titles);
+        $operations = $this->createStub(SeasonFolderOperationRepository::class);
+        $operations->method('findPending')->willReturn($this->pending);
+
+        $checker = new AnimeLibraryChecker($downloads, $seasons, $lists, $operations, new LibraryScanner($this->base, self::TEMP), new EpisodeNumberCalculator());
+
+        return $checker->check($tracker, $trackerId);
+    }
+
+    private function onlySeries(LibraryCheckReport $report): LibraryCheckSeries
+    {
+        self::assertSame(LibraryCheckStatus::ok, $report->status);
+        self::assertCount(1, $report->series);
+
+        return $report->series[0];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function classes(LibraryCheckSeries $series): array
+    {
+        return $series->toArray()['classes'];
+    }
+
+    private function recordOf(LibraryCheckSeries $series, int $id): ?array
+    {
+        foreach ($series->toArray()['records'] as $record) {
+            if ($record['id'] === $id) {
+                return $record;
+            }
+        }
+
+        return null;
+    }
+
+    private function association(int $trackerId, string $folder, int $offset): void
+    {
+        $this->seasons[] = new SeasonFolder()->setId($trackerId)->setTracker('myanimelist')->setFolder($folder)->setEpisodeOffset($offset);
+    }
+
+    /**
+     * A completed download whose file is on disk.
+     */
+    private function completed(int $id, string $folder, string $file, string $page, ?string $originalFile = null, ?string $episode = null, int $trackerId = 1): void
+    {
+        $this->record($id, EpisodeDownloadState::completed, $folder, $file, $page, originalFile: $originalFile, episode: $episode, trackerId: $trackerId);
+    }
+
+    private function record(int $id, EpisodeDownloadState $state, string $folder, string $file, string $page, bool $onDisk = true, ?string $originalFile = null, ?string $episode = null, int $trackerId = 1, ?bool $hasCompletedAttempt = null): void
+    {
+        $this->records[] = $this->makeRecord($id, $state, $folder, $file, $page, $originalFile, $episode, $trackerId, $hasCompletedAttempt);
+        if ($onDisk) {
+            $this->file($folder, $file);
+        }
+    }
+
+    private function makeRecord(int $id, EpisodeDownloadState $state, string $folder, string $file, string $page, ?string $originalFile = null, ?string $episode = null, int $trackerId = 1, ?bool $hasCompletedAttempt = null): LibraryRecord
+    {
+        return new LibraryRecord(
+            $id, $state, 'animeworld', 'https://www.animeworld.ac/play/show.ab12/' . $id,
+            $folder, $file, $episode ?? $page, $page, $originalFile ?? $file,
+            $hasCompletedAttempt ?? $state === EpisodeDownloadState::completed,
+            'myanimelist', $trackerId,
+        );
+    }
+
+    private function file(string $folder, string $name): void
+    {
+        $this->fs->dumpFile($this->base . $folder . '/' . $name, 'x');
+    }
+}

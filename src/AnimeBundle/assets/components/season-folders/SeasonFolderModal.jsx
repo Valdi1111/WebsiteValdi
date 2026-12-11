@@ -38,11 +38,20 @@ const PLEXMATCH_DEFAULTS = { write: true, title: "" };
  * The replace tick belongs to one anime and one series folder: changing either, or turning writing off, clears it.
  * A title typed or picked for one anime is cleared when another anime is entered (create only).
  *
+ * The dialog can open pre-filled with a proposed folder and offset (the library check proposes the season folder
+ * that explains the files on disk): `initialFolder` and `initialOffset` replace the initial values of the form, in
+ * create and in edit mode alike. They are only a starting point: the preview is loaded for them as for any input,
+ * nothing is applied without "Apply", and both can still be changed. Without them the dialog opens as always (edit:
+ * the folder and offset of the season folder; create: no folder, offset 0).
+ *
  * The props are read when the dialog opens (the form is built then): set them before `open` becomes true.
  *
  * @param {Object|null} season the season folder to edit ({id, folder, episode_offset}), null to create one
  * @param {?string} tracker the tracker of the anime; null (default) for the one selected in the page
  * @param {?number} initialAnimeId create only: the anime the dialog opens with (it can still be changed)
+ * @param {?string} initialFolder the folder the dialog opens with instead of the default (null: the default)
+ * @param {?number} initialOffset the episode offset the dialog opens with instead of the default (null: the default;
+ *        0 is a value, not "none")
  * @param {() => void} onApplied after a successful execution (the modal closes itself)
  * @param {() => void} onFailed after a failed execution (an operation may be left waiting for its recovery)
  */
@@ -52,6 +61,8 @@ export default function SeasonFolderModal({
     season = null,
     tracker: trackerProp = null,
     initialAnimeId = null,
+    initialFolder = null,
+    initialOffset = null,
     onApplied,
     onFailed,
 }) {
@@ -134,9 +145,19 @@ export default function SeasonFolderModal({
         onFailed: () => onFailed?.(),
     });
 
-    const initialValues = React.useMemo(() => isEdit
-        ? { folder: season.folder, episode_offset: season.episode_offset ?? 0 }
-        : { anime: initialAnimeId ?? undefined, episode_offset: 0 }, [isEdit, season, initialAnimeId]);
+    const initialValues = React.useMemo(() => {
+        // Without a pre-fill the values are exactly the usual ones; with one, only the given fields change
+        const values = isEdit
+            ? { folder: season.folder, episode_offset: season.episode_offset ?? 0 }
+            : { anime: initialAnimeId ?? undefined, episode_offset: 0 };
+        if (initialFolder !== null && initialFolder !== undefined && initialFolder !== "") {
+            values.folder = initialFolder;
+        }
+        if (Number.isInteger(initialOffset)) {
+            values.episode_offset = initialOffset;
+        }
+        return values;
+    }, [isEdit, season, initialAnimeId, initialFolder, initialOffset]);
 
     return (
         <ReorganizationDrawer

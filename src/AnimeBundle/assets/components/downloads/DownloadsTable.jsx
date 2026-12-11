@@ -1,9 +1,14 @@
 import React, { useCallback, useState } from "react";
-import { Button, Grid, Tooltip } from "antd";
+import { Button, Grid, Space, Tag, Tooltip } from "antd";
 import { FolderOpenOutlined, PlusOutlined } from "@ant-design/icons";
 import DownloadAddModal from "@AnimeBundle/components/downloads/DownloadAddModal";
 import DownloadDetailModal from "@AnimeBundle/components/downloads/DownloadDetailModal";
-import { DOWNLOAD_STATE_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import {
+    DOWNLOAD_FILE_STATUS_CATALOG,
+    DOWNLOAD_STATE_CATALOG,
+    PROVIDER_CATALOG,
+    TRACKER_TAG_CATALOG,
+} from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { trackerTarget, useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
 import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
@@ -11,15 +16,8 @@ import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 
 const { useBreakpoint } = Grid;
 
-const PROVIDER_CATALOG = {
-    animeworld: { text: "AnimeWorld", color: "volcano" },
-    animeunity: { text: "AnimeUnity", color: "purple" },
-};
-
-const TRACKER_TAG_CATALOG = {
-    myanimelist: { text: "MyAnimeList", color: "blue" },
-    anilist: { text: "AniList", color: "geekblue" },
-};
+// File statuses worth a tag in the table: a file on disk ("present") or no file yet (null) shows nothing
+const FILE_STATUS_TAGGED = ["missing", "partial", "unknown"];
 
 /**
  * State tooltip: the error of the last finished attempt and the pending automatic retry, if any.
@@ -37,9 +35,44 @@ function stateTooltip(_, record) {
 }
 
 /**
+ * State cell: the state tag, with the error and the pending retry in its tooltip, and for a completed download whose
+ * file is not on disk (missing, partial, or unknown because the library is unreachable) a file status tag with its
+ * own tooltip. Each tag has its own tooltip: a tooltip on the whole cell would cover both.
+ */
+function StateCell({ record }) {
+    const state = DOWNLOAD_STATE_CATALOG[record.state];
+    const stateTag = (
+        <Tag color={state?.color} icon={state?.icon} style={{ marginInlineEnd: 0 }}>
+            {state?.text ?? record.state ?? "-"}
+        </Tag>
+    );
+    const tooltip = stateTooltip(record.state, record);
+    const fileStatus = FILE_STATUS_TAGGED.includes(record.file_status) ? DOWNLOAD_FILE_STATUS_CATALOG[record.file_status] : null;
+
+    return (
+        <Space size={[6, 6]} wrap>
+            {tooltip ? (
+                <Tooltip title={tooltip}>
+                    <span style={{ display: "inline-block" }}>{stateTag}</span>
+                </Tooltip>
+            ) : stateTag}
+            {fileStatus && (
+                <Tooltip title={fileStatus.description}>
+                    <Tag color={fileStatus.color} icon={fileStatus.icon} style={{ marginInlineEnd: 0 }}>{fileStatus.text}</Tag>
+                </Tooltip>
+            )}
+        </Space>
+    );
+}
+
+/**
  * The downloads, with their details and, for a download with a trigger tracker, the "Season folder..." row action:
  * it looks up the season folder of the anime of that tracker on click, then opens SeasonFolderModal to associate a
  * folder (none yet, the anime prefilled) or to edit the association.
+ *
+ * The State column also tells whether the file of a completed download is on disk (the row "file_status"): a tag
+ * "File missing", "Partial" or "Library unreachable" when it is not, nothing when it is or when the download is not
+ * completed.
  */
 export default function DownloadsTable() {
     const screens = useBreakpoint();
@@ -102,7 +135,8 @@ export default function DownloadsTable() {
             valueType: "tags",
             filterType: "tags",
             tagCatalog: DOWNLOAD_STATE_CATALOG,
-            tooltip: stateTooltip,
+            // The tags (state, file status) are rendered here with their own tooltips; the catalog serves the filter
+            render: (_, record) => <StateCell record={record} />,
         },
         {
             title: "Attempts",

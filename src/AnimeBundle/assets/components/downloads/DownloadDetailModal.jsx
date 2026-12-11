@@ -19,7 +19,12 @@ import {
     SwapOutlined
 } from "@ant-design/icons";
 import React from "react";
-import { DOWNLOAD_STATE_CATALOG, REJECTED_STATES, describeDownloadResult } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import {
+    DOWNLOAD_FILE_STATUS_CATALOG,
+    DOWNLOAD_STATE_CATALOG,
+    REJECTED_STATES,
+    describeDownloadResult,
+} from "@AnimeBundle/components/downloads/downloadCatalogs";
 
 // Seconds: the server messages are full sentences
 const ACTION_MESSAGE_DURATION = 5;
@@ -37,6 +42,18 @@ function lastAttemptError(attempts) {
         }
     }
     return null;
+}
+
+/**
+ * Whether the file of the completed download is on disk, with the meaning in the tooltip
+ */
+function FileStatusTag({ status }) {
+    const config = DOWNLOAD_FILE_STATUS_CATALOG[status];
+    return (
+        <Tooltip title={config?.description}>
+            <Tag color={config?.color} icon={config?.icon}>{config?.text ?? status}</Tag>
+        </Tooltip>
+    );
 }
 
 /**
@@ -84,6 +101,9 @@ function SeasonFolderButton({ trigger, lookup, checking, onOpen, onCheckAndOpen 
  * Details of a download, with its retry and provider switch actions, and the season folder of its anime: a download
  * with a trigger tracker offers "Associate folder" or "Edit association" (looked up when the details open), which
  * opens SeasonFolderModal for that tracker and anime. A download without a trigger tracker shows no such button.
+ *
+ * A completed download also shows "File on disk" (the top-level "file_status" of the answer): on disk, partial (Retry
+ * resumes it), missing, or unknown when the library is unreachable. A download that is not completed has none.
  *
  * @param {() => void} [onChanged] after a season folder was created or edited from here (the downloads moved)
  */
@@ -252,6 +272,12 @@ export default function DownloadDetailModal({ open, setOpen, selectedId, onChang
                 label: 'Completed',
                 children: formatDateTimeFromIso(data.download.completed, "Not completed"),
                 span: 5,
+            },
+            data.file_status && {
+                key: 'file_status',
+                label: 'File on disk',
+                children: <FileStatusTag status={data.file_status} />,
+                span: 4,
             },
             {
                 key: 10,

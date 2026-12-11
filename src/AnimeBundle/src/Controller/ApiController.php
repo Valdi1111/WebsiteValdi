@@ -35,6 +35,8 @@ use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
+use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
+use App\AnimeBundle\Service\Library\DownloadFileStatus;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
@@ -375,6 +377,7 @@ class ApiController extends AbstractController
     #[Route('/downloads/table', name: 'downloads_table', methods: ['GET'])]
     public function apiDownloadsTable(
         EpisodeDownloadRepository $episodeRepo,
+        DownloadFileStatus        $fileStatus,
         #[MapQueryString]
         TableParameters           $params
     ): Response
@@ -406,7 +409,7 @@ class ApiController extends AbstractController
             ],
             fetchJoins: ['a', 'trackers'],
             hydrateObjects: true,
-            rowTransformer: function (array $row, EpisodeDownload $entity): array {
+            rowTransformer: function (array $row, EpisodeDownload $entity) use ($fileStatus): array {
                 // Include last attempt details for easy error inspection in UI tables
                 $lastAttempt = $entity->getLastAttempt();
                 $row['last_error'] = $this->lastError($entity);
@@ -414,6 +417,8 @@ class ApiController extends AbstractController
                 // Automatic retry waiting for its time (the download stays in its error state meanwhile)
                 $row['next_retry_at'] = $lastAttempt?->getState() === EpisodeDownloadState::created ? $lastAttempt->getScheduledAt() : null;
                 $row['retry_index'] = $lastAttempt?->getRetryIndex() ?? 0;
+                // Whether the file of a completed download is on disk (null for the other states)
+                $row['file_status'] = $fileStatus->of($entity)?->value;
 
                 // Serialize linked trackers into a dictionary map { "myanimelist": 123, ... }
                 $trackersMap = [];
@@ -461,13 +466,15 @@ class ApiController extends AbstractController
 
     /**
      * One download with its attempts. "running" tells whether a process holds the download lock (null when the
-     * library guard is busy); a "downloading" download that is not running was interrupted.
+     * library guard is busy); a "downloading" download that is not running was interrupted. "file_status" tells
+     * whether the file of a completed download is on disk (null for the other states).
      */
     #[Route('/downloads/{download}', name: 'downloads_id', requirements: ['download' => '\d+'], methods: ['GET'])]
     public function apiDownloadsId(
         #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
         AnimeLibraryGuard                                            $guard,
         EpisodeDownloadManager                                       $downloadManager,
+        DownloadFileStatus                                           $fileStatus,
     ): Response
     {
         $running = null;
@@ -484,7 +491,19 @@ class ApiController extends AbstractController
             "attempts" => $download->getAttempts()->toArray(),
             "running" => $running,
             "interrupted" => $running === false,
+            "file_status" => $fileStatus->of($download)?->value,
         ]);
+    }
+
+    /**
+     * Read-only library check: the series whose download records do not match the files on disk, with the reasons
+     * and the proposals (see the "Library check" section of the bundle README). Runs synchronously.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/library-check', name: 'library_check', methods: ['GET'])]
+    public function apiLibraryCheck(AnimeLibraryChecker $checker): Response
+    {
+        return $this->json($checker->check()->toArray());
     }
 
     #[Route('/{tracker}/anime-title/{id}', name: 'tracker_anime_title', requirements: ['id' => '\d+'], methods: ['GET'])]

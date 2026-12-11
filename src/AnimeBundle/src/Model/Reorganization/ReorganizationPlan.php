@@ -21,7 +21,16 @@ readonly class ReorganizationPlan
         private array                 $errors,
         private array                 $warnings,
         private string                $fingerprint,
+        private ?PlexmatchPlan        $plexmatch = null,
     ) {
+    }
+
+    /**
+     * The series ".plexmatch" (null for deletions: they never touch it)
+     */
+    public function getPlexmatch(): ?PlexmatchPlan
+    {
+        return $this->plexmatch;
     }
 
     public function getRequest(): ReorganizationRequest
@@ -130,6 +139,7 @@ readonly class ReorganizationPlan
             'errors' => array_map(static fn(ReorganizationIssue $issue) => $issue->toArray(), $this->errors),
             'warnings' => array_map(static fn(ReorganizationIssue $issue) => $issue->toArray(), $this->warnings),
             'rows' => array_map(static fn(ReorganizationRow $row) => $row->toArray(), $this->rows),
+            'plexmatch' => $this->plexmatch?->toArray(),
         ];
     }
 }

@@ -78,6 +78,55 @@ readonly class LibraryFiles
     }
 
     /**
+     * Content of a small text file ($maxBytes at most), or null when it does not exist or is not a regular file.
+     */
+    public function read(string $folder, string $name, int $maxBytes = 65536): ?string
+    {
+        $path = $this->absolute($folder, $name);
+        if (!is_file($path) || is_link($path)) {
+            return null;
+        }
+        $content = @file_get_contents($path, false, null, 0, $maxBytes);
+
+        return $content === false ? null : $content;
+    }
+
+    /**
+     * Write a new file; fails when it already exists (never overwrites).
+     *
+     * @throws ReorganizationFileException
+     */
+    public function create(string $folder, string $name, string $content): void
+    {
+        $path = $this->absolute($folder, $name);
+        $handle = @fopen($path, 'x');
+        if ($handle === false || @fwrite($handle, $content) !== strlen($content)) {
+            $error = error_get_last()['message'] ?? 'unknown error';
+            if ($handle !== false) {
+                fclose($handle);
+                @unlink($path);
+            }
+            throw new ReorganizationFileException(sprintf('Cannot create %s: %s', $path, $error));
+        }
+        fclose($handle);
+    }
+
+    /**
+     * Replace a file on purpose: the new content is written to a temporary name, then renamed over the file.
+     *
+     * @throws ReorganizationFileException
+     */
+    public function replace(string $folder, string $name, string $content, string $temporaryName): void
+    {
+        $this->create($folder, $temporaryName, $content);
+        if (!@rename($this->absolute($folder, $temporaryName), $this->absolute($folder, $name))) {
+            $error = error_get_last()['message'] ?? 'unknown error';
+            @unlink($this->absolute($folder, $temporaryName));
+            throw new ReorganizationFileException(sprintf('Cannot replace %s: %s', $this->absolute($folder, $name), $error));
+        }
+    }
+
+    /**
      * Create $toFolder/$toName as a second name of $fromFolder/$fromName. Fails when the destination exists.
      *
      * @throws ReorganizationFileException

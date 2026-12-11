@@ -1,0 +1,28 @@
+{
+ "id": 37514,
+ "title": "Made in Abyss Movie 1: Tabidachi no Yoake",
+ "media_type": "movie",
+ "start_date": "2019-01-04",
+ "related_anime": [
+  {
+   "node": {
+    "id": 34599,
+    "title": "Made in Abyss",
+    "media_type": "tv",
+    "start_date": "2017-07-07"
+   },
+   "relation_type": "full_story",
+   "relation_type_formatted": "Full story"
+  },
+  {
+   "node": {
+    "id": 37515,
+    "title": "Made in Abyss Movie 2: Hourou Suru Tasogare",
+    "media_type": "movie",
+    "start_date": "2019-01-18"
+   },
+   "relation_type": "sequel",
+   "relation_type_formatted": "Sequel"
+  }
+ ]
+}

@@ -1,0 +1,89 @@
+{
+ "data": {
+  "Media": {
+   "id": 97986,
+   "title": {
+    "romaji": "Made in Abyss",
+    "english": "Made in Abyss"
+   },
+   "format": "TV",
+   "startDate": {
+    "year": 2017,
+    "month": 7,
+    "day": 7
+   },
+   "relations": {
+    "edges": [
+     {
+      "relationType": "SEQUEL",
+      "node": {
+       "id": 100643,
+       "type": "ANIME",
+       "format": "MOVIE",
+       "title": {
+        "romaji": "Made in Abyss: Fukaki Tamashii no Reimei",
+        "english": "Made in Abyss: Dawn of the Deep Soul"
+       },
+       "startDate": {
+        "year": 2020,
+        "month": 1,
+        "day": 17
+       }
+      }
+     },
+     {
+      "relationType": "SUMMARY",
+      "node": {
+       "id": 101343,
+       "type": "ANIME",
+       "format": "MOVIE",
+       "title": {
+        "romaji": "Made in Abyss: Tabidachi no Yoake",
+        "english": "Made in Abyss: Journey's Dawn"
+       },
+       "startDate": {
+        "year": 2019,
+        "month": 1,
+        "day": 4
+       }
+      }
+     },
+     {
+      "relationType": "SUMMARY",
+      "node": {
+       "id": 101344,
+       "type": "ANIME",
+       "format": "MOVIE",
+       "title": {
+        "romaji": "Made in Abyss: Hourou Suru Tasogare",
+        "english": "Made in Abyss: Wandering Twilight"
+       },
+       "startDate": {
+        "year": 2019,
+        "month": 1,
+        "day": 18
+       }
+      }
+     },
+     {
+      "relationType": "ADAPTATION",
+      "node": {
+       "id": 86551,
+       "type": "MANGA",
+       "format": "MANGA",
+       "title": {
+        "romaji": "Made in Abyss",
+        "english": "Made in Abyss"
+       },
+       "startDate": {
+        "year": 2012,
+        "month": 10,
+        "day": 20
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

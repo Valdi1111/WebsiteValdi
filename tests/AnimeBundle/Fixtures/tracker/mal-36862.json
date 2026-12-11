@@ -1,0 +1,48 @@
+{
+ "id": 36862,
+ "title": "Made in Abyss Movie 3: Fukaki Tamashii no Reimei",
+ "media_type": "movie",
+ "start_date": "2020-01-17",
+ "related_anime": [
+  {
+   "node": {
+    "id": 34599,
+    "title": "Made in Abyss",
+    "media_type": "tv",
+    "start_date": "2017-07-07"
+   },
+   "relation_type": "prequel",
+   "relation_type_formatted": "Prequel"
+  },
+  {
+   "node": {
+    "id": 37515,
+    "title": "Made in Abyss Movie 2: Hourou Suru Tasogare",
+    "media_type": "movie",
+    "start_date": "2019-01-18"
+   },
+   "relation_type": "prequel",
+   "relation_type_formatted": "Prequel"
+  },
+  {
+   "node": {
+    "id": 40897,
+    "title": "Marulk-chan no Nichijou",
+    "media_type": "movie",
+    "start_date": "2020-01-17"
+   },
+   "relation_type": "side_story",
+   "relation_type_formatted": "Side story"
+  },
+  {
+   "node": {
+    "id": 41084,
+    "title": "Made in Abyss: Retsujitsu no Ougonkyou",
+    "media_type": "tv",
+    "start_date": "2022-07-06"
+   },
+   "relation_type": "sequel",
+   "relation_type_formatted": "Sequel"
+  }
+ ]
+}

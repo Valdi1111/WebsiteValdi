@@ -5,6 +5,9 @@ namespace App\AnimeBundle\Service\Tracker;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Exception\CacheRefreshException;
+use App\AnimeBundle\Exception\TrackerApiException;
+use App\AnimeBundle\Model\Tracker\TrackerAnimeEntry;
+use App\AnimeBundle\Model\Tracker\TrackerAnimeNode;
 use App\AnimeBundle\Model\AlListAnime;
 use App\AnimeBundle\Model\AlListManga;
 use App\AnimeBundle\Repository\ListAnimeRepository;
@@ -46,6 +49,24 @@ readonly class AniListTracker extends AbstractAnimeTracker
               volumes
               isAdult
             }
+          }
+        }
+      }
+    }
+    GRAPHQL;
+
+    /** An anime with its related media (only ANIME nodes are kept) */
+    private const string ENTRY_QUERY = <<<'GRAPHQL'
+    query ($id: Int) {
+      Media(id: $id, type: ANIME) {
+        id
+        title { romaji english }
+        format
+        startDate { year month day }
+        relations {
+          edges {
+            relationType
+            node { id type format title { romaji english } startDate { year month day } }
           }
         }
       }
@@ -175,6 +196,60 @@ readonly class AniListTracker extends AbstractAnimeTracker
             'manga',
             AlListManga::class,
             ListManga::class
+        );
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * Relations to manga, novels and other media are left out (only ANIME nodes).
+     */
+    public function fetchAnimeEntry(int $id): TrackerAnimeEntry
+    {
+        try {
+            $response = $this->httpClient->request(Request::METHOD_POST, self::API_URL, [
+                'json' => ['query' => self::ENTRY_QUERY, 'variables' => ['id' => $id]],
+            ]);
+            if ($response->getStatusCode() !== Response::HTTP_OK) {
+                throw new \RuntimeException("HTTP {$response->getStatusCode()}");
+            }
+            $media = $response->toArray()['data']['Media'] ?? null;
+            if (!is_array($media)) {
+                throw new \RuntimeException('no Media in the answer');
+            }
+        } catch (\Throwable $e) {
+            throw new TrackerApiException(sprintf('AniList anime %d could not be read: %s', $id, $e->getMessage()), 0, $e);
+        }
+
+        $relations = [];
+        foreach ($media['relations']['edges'] ?? [] as $edge) {
+            if (($edge['node']['type'] ?? null) !== 'ANIME') {
+                continue;
+            }
+            $relations[] = ['type' => strtolower((string) $edge['relationType']), 'node' => $this->node($edge['node'])];
+        }
+
+        return new TrackerAnimeEntry($this->node($media), $relations);
+    }
+
+    /**
+     * @param array<string, mixed> $media
+     */
+    private function node(array $media): TrackerAnimeNode
+    {
+        $date = $media['startDate'] ?? [];
+        $startDate = null;
+        if (!empty($date['year'])) {
+            $startDate = sprintf('%04d', $date['year'])
+                . (!empty($date['month']) ? sprintf('-%02d', $date['month']) . (!empty($date['day']) ? sprintf('-%02d', $date['day']) : '') : '');
+        }
+
+        return new TrackerAnimeNode(
+            id: (int) $media['id'],
+            title: (string) ($media['title']['romaji'] ?? $media['title']['english'] ?? ''),
+            format: isset($media['format']) ? strtolower((string) $media['format']) : null,
+            startDate: $startDate,
+            url: $this->getAnimeUrl((int) $media['id']),
         );
     }
 

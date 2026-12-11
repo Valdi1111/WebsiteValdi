@@ -11,6 +11,7 @@ use App\AnimeBundle\Exception\ReorganizationFailedException;
 use App\AnimeBundle\Exception\ReorganizationFileException;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\EpisodeNumberingWarning;
+use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
 use App\AnimeBundle\Model\Reorganization\ReorganizationAction;
 use App\AnimeBundle\Model\Reorganization\ReorganizationFile;
 use App\AnimeBundle\Model\Reorganization\ReorganizationIssue;
@@ -141,7 +142,8 @@ class SeasonFolderReorganizer
 
             try {
                 $this->moveFiles($operation);
-                $this->syncFiles($operation);
+                $this->writePlexmatch($plan->getPlexmatch(), $operation);
+                $this->syncFiles($operation, $plan->getPlexmatch());
             } catch (ReorganizationFileException $e) {
                 $operation->setError($e->getMessage());
                 $problems = $this->recovery->recover($operation);
@@ -231,7 +233,47 @@ class SeasonFolderReorganizer
             }
         }
 
-        return new ReorganizationPlan($request, $current, $rows, $errors, $warnings, $this->fingerprint($request, $current, $rows, $errors, $warnings));
+        $plexmatch = null;
+        if ($targetFolder !== null && !$kind->isDelete()) {
+            $plexmatch = $this->plexmatchPlan($request, $targetFolder);
+            if ($plexmatch->getAction() === PlexmatchPlan::ACTION_KEEP && $plexmatch->getExisting() !== $plexmatch->getProposed() && $plexmatch->getProposed() !== null) {
+                $warnings[] = new ReorganizationIssue(ReorganizationIssue::PLEXMATCH_DIFFERENT, sprintf(
+                    'The series already has a .plexmatch with other content: it is kept (tick "replace" to write "%s").',
+                    trim((string) $plexmatch->getProposed()),
+                ));
+            }
+        }
+
+        return new ReorganizationPlan($request, $current, $rows, $errors, $warnings, $this->fingerprint($request, $current, $rows, $errors, $warnings, $plexmatch), $plexmatch);
+    }
+
+    /**
+     * The ".plexmatch" of the series folder: created when missing, replaced only when asked, never touched by
+     * deletions (see the README, ".plexmatch").
+     */
+    private function plexmatchPlan(ReorganizationRequest $request, string $targetFolder): PlexmatchPlan
+    {
+        $seriesFolder = Path::getDirectory($targetFolder);
+        if ($seriesFolder === '' || $seriesFolder === '/' || Path::isBasePath($this->tempFolder, $seriesFolder)) {
+            return new PlexmatchPlan($seriesFolder === '' ? '/' : $seriesFolder, PlexmatchPlan::ACTION_UNAVAILABLE, null, null,
+                'The season folder must be inside a series folder (e.g. /Show/Stagione 2): the .plexmatch goes there.');
+        }
+
+        $existing = $this->files->read($seriesFolder, PlexmatchPlan::FILE_NAME);
+        $title = $request->getPlexmatchTitle();
+        if ($title === null || trim($title) === '') {
+            return new PlexmatchPlan($seriesFolder, PlexmatchPlan::ACTION_SKIP, $existing, null, 'No title: no .plexmatch is written.');
+        }
+
+        $proposed = 'Title: ' . trim($title) . "\n";
+        $action = match (true) {
+            $existing === null => PlexmatchPlan::ACTION_CREATE,
+            trim($existing) === trim($proposed) => PlexmatchPlan::ACTION_KEEP,
+            $request->isPlexmatchReplace() => PlexmatchPlan::ACTION_REPLACE,
+            default => PlexmatchPlan::ACTION_KEEP,
+        };
+
+        return new PlexmatchPlan($seriesFolder, $action, $existing, $proposed);
     }
 
     /**
@@ -559,16 +601,44 @@ class SeasonFolderReorganizer
     }
 
     /**
-     * Make the moves durable before the records point to them (see LibraryFiles::sync()).
+     * Make the moves (and the .plexmatch) durable before the records point to them (see LibraryFiles::sync()).
      *
      * @throws ReorganizationFileException
      */
-    private function syncFiles(SeasonFolderOperation $operation): void
+    private function syncFiles(SeasonFolderOperation $operation, ?PlexmatchPlan $plexmatch = null): void
     {
         $move = $operation->getMoves()[0] ?? null;
         if ($move !== null) {
             $this->files->sync($move['target_folder'], $move['target_name']);
+        } elseif ($plexmatch?->writes()) {
+            $this->files->sync($plexmatch->getFolder(), PlexmatchPlan::FILE_NAME);
         }
+    }
+
+    /**
+     * Create or replace the series ".plexmatch" (after the files: a failure undoes the operation like a file error).
+     *
+     * @throws ReorganizationFileException
+     */
+    private function writePlexmatch(?PlexmatchPlan $plexmatch, SeasonFolderOperation $operation): void
+    {
+        if ($plexmatch === null || !$plexmatch->writes()) {
+            return;
+        }
+
+        if ($plexmatch->getAction() === PlexmatchPlan::ACTION_CREATE) {
+            $this->files->create($plexmatch->getFolder(), PlexmatchPlan::FILE_NAME, (string) $plexmatch->getProposed());
+        } else {
+            $this->files->replace($plexmatch->getFolder(), PlexmatchPlan::FILE_NAME, (string) $plexmatch->getProposed(), self::TEMP_PREFIX . $operation->getToken() . '-plexmatch');
+        }
+
+        $this->auditLogger->notice('Season folder operation #{id}: .plexmatch {action} in {folder}', [
+            'id' => $operation->getId(),
+            'action' => $plexmatch->getAction(),
+            'folder' => $plexmatch->getFolder(),
+            'previous' => $plexmatch->getExisting(),
+            'content' => $plexmatch->getProposed(),
+        ]);
     }
 
     /**
@@ -626,9 +696,10 @@ class SeasonFolderReorganizer
      * @param list<ReorganizationIssue> $errors
      * @param list<ReorganizationIssue> $warnings
      */
-    private function fingerprint(ReorganizationRequest $request, ?array $current, array $rows, array $errors, array $warnings): string
+    private function fingerprint(ReorganizationRequest $request, ?array $current, array $rows, array $errors, array $warnings, ?PlexmatchPlan $plexmatch = null): string
     {
         $data = [
+            'plexmatch' => $plexmatch?->toArray(),
             'request' => $request->toArray(),
             'current' => $current,
             'errors' => array_map(static fn(ReorganizationIssue $i) => $i->toArray(), $errors),

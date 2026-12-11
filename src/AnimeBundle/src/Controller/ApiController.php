@@ -14,6 +14,8 @@ use App\AnimeBundle\Model\Api\SeasonFolderDeleteInput;
 use App\AnimeBundle\Model\Api\SeasonFolderInput;
 use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
 use App\AnimeBundle\Model\Reorganization\ReorganizationRequest;
+use App\AnimeBundle\Model\Tracker\SeasonOneSuggestion;
+use App\AnimeBundle\Service\SeasonOneResolver;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AnimeUserFacingException;
@@ -126,9 +128,12 @@ class ApiController extends AbstractController
         #[MapRequestPayload]
         SeasonFolderInput       $input,
         SeasonFolderReorganizer $reorganizer,
+        SeasonOneResolver       $seasonOne,
     ): Response
     {
-        return $this->preview($reorganizer, $this->createRequest($tracker, $input));
+        $suggestion = $this->seasonOne($seasonOne, $tracker, $input->id, $input);
+
+        return $this->preview($reorganizer, $this->createRequest($tracker, $input, $suggestion), $suggestion);
     }
 
     /**
@@ -141,9 +146,12 @@ class ApiController extends AbstractController
         #[MapRequestPayload]
         SeasonFolderInput       $input,
         SeasonFolderReorganizer $reorganizer,
+        SeasonOneResolver       $seasonOne,
     ): Response
     {
-        return $this->execute($reorganizer, $this->createRequest($tracker, $input), $input->fingerprint);
+        $suggestion = $this->seasonOne($seasonOne, $tracker, $input->id, $input, onlyWithoutTitle: true);
+
+        return $this->execute($reorganizer, $this->createRequest($tracker, $input, $suggestion), $input->fingerprint);
     }
 
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
@@ -154,9 +162,12 @@ class ApiController extends AbstractController
         #[MapRequestPayload]
         SeasonFolderInput       $input,
         SeasonFolderReorganizer $reorganizer,
+        SeasonOneResolver       $seasonOne,
     ): Response
     {
-        return $this->preview($reorganizer, $this->editRequest($season, $input));
+        $suggestion = $this->seasonOne($seasonOne, $season->getTracker(), $season->getId(), $input);
+
+        return $this->preview($reorganizer, $this->editRequest($season, $input, $suggestion), $suggestion);
     }
 
     /**
@@ -170,9 +181,12 @@ class ApiController extends AbstractController
         #[MapRequestPayload]
         SeasonFolderInput       $input,
         SeasonFolderReorganizer $reorganizer,
+        SeasonOneResolver       $seasonOne,
     ): Response
     {
-        return $this->execute($reorganizer, $this->editRequest($season, $input), $input->fingerprint);
+        $suggestion = $this->seasonOne($seasonOne, $season->getTracker(), $season->getId(), $input, onlyWithoutTitle: true);
+
+        return $this->execute($reorganizer, $this->editRequest($season, $input, $suggestion), $input->fingerprint);
     }
 
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
@@ -555,18 +569,47 @@ class ApiController extends AbstractController
         return null;
     }
 
-    private function createRequest(string $tracker, SeasonFolderInput $input): ReorganizationRequest
+    private function createRequest(string $tracker, SeasonFolderInput $input, ?SeasonOneSuggestion $suggestion): ReorganizationRequest
     {
         if ($input->id === null) {
             throw AnimeUserFacingException::badRequest('The anime id is required.');
         }
 
-        return new ReorganizationRequest(ReorganizationKind::create, $tracker, $input->id, $input->folder, $input->episodeOffset);
+        return new ReorganizationRequest(ReorganizationKind::create, $tracker, $input->id, $input->folder, $input->episodeOffset,
+            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace);
     }
 
-    private function editRequest(SeasonFolder $season, SeasonFolderInput $input): ReorganizationRequest
+    private function editRequest(SeasonFolder $season, SeasonFolderInput $input, ?SeasonOneSuggestion $suggestion): ReorganizationRequest
     {
-        return new ReorganizationRequest(ReorganizationKind::edit, $season->getTracker(), $season->getId(), $input->folder, $input->episodeOffset);
+        return new ReorganizationRequest(ReorganizationKind::edit, $season->getTracker(), $season->getId(), $input->folder, $input->episodeOffset,
+            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace);
+    }
+
+    /**
+     * Season 1 of the series, for the ".plexmatch" title: looked up (network, outside the library guard, cached for a
+     * day) when the ".plexmatch" is written. Previews always show it, so the user can pick another anime of the chain;
+     * executions need it only when no title was typed.
+     */
+    private function seasonOne(SeasonOneResolver $resolver, string $tracker, ?int $id, SeasonFolderInput $input, bool $onlyWithoutTitle = false): ?SeasonOneSuggestion
+    {
+        if (!$input->plexmatchWrite || $id === null || $input->folder === '') {
+            return null;
+        }
+        if ($onlyWithoutTitle && trim((string) $input->plexmatchTitle) !== '') {
+            return null;
+        }
+
+        return $resolver->resolve($tracker, $id, '/' . trim($input->folder, '/'));
+    }
+
+    private function plexmatchTitle(SeasonFolderInput $input, ?SeasonOneSuggestion $suggestion): ?string
+    {
+        if (!$input->plexmatchWrite) {
+            return null;
+        }
+        $typed = trim((string) $input->plexmatchTitle);
+
+        return $typed !== '' ? $typed : $suggestion?->getTitle();
     }
 
     private function deleteRequest(SeasonFolder $season, SeasonFolderDeleteInput $input): ReorganizationRequest
@@ -578,10 +621,10 @@ class ApiController extends AbstractController
         );
     }
 
-    private function preview(SeasonFolderReorganizer $reorganizer, ReorganizationRequest $request): Response
+    private function preview(SeasonFolderReorganizer $reorganizer, ReorganizationRequest $request, ?SeasonOneSuggestion $suggestion = null): Response
     {
         try {
-            return $this->json($reorganizer->preview($request)->toArray());
+            return $this->json([...$reorganizer->preview($request)->toArray(), 'season_one' => $suggestion?->toArray()]);
         } catch (AnimeLibraryBusyException $e) {
             throw AnimeUserFacingException::conflict($e->getMessage(), $e);
         }

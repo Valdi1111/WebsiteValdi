@@ -14,6 +14,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | **Download worker** | Messenger transport `anime_episode_download`, one `yt-dlp` run per download, with attempts, states and automatic retries |
 | **Library guard** | One lock serializes every operation that decides where a file is; a lock per download tells running from interrupted |
 | **No duplicates** | One record per episode and file, one provider per series, republished episodes downloaded again |
+| **`.plexmatch`** | The series folder gets the title of season 1, found on the tracker through prequels and parents, shown before it is written |
 | **Season folders** | One tracker entry → one folder of the library with an episode offset; creating, editing or deleting one moves and renumbers the files, with a preview, a journal and a recovery |
 | **File manager** | Browse the library (`/api/files`, shared `FileManagerTrait`) |
 
@@ -49,6 +50,7 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 - `list_anime` stores id, tracker, title (MyAnimeList main title, AniList romaji), English title, media type, episode count, status and NSFW flag.
 - `existsInAnimeCache(id)` tells whether an anime is in the user's list: it is the filter of the automatic downloads.
 - `GET /api/{tracker}/anime-title/{id}` reads a title from the tracker page (`og:title`), for anime that are not in the list.
+- `fetchAnimeEntry(id)` reads an anime with its related anime (format, start date, relation type) from the tracker API, for the `.plexmatch` (§7.1). Failures raise `TrackerApiException`.
 
 ---
 
@@ -315,7 +317,54 @@ All need `ROLE_ADMIN_ANIME` except the two `GET` of the table and of the pending
 
 ---
 
-## 7. API Summary
+## 7. `.plexmatch`
+
+When a season folder is created or edited, the series folder (the parent of the season folder, e.g. `/Show` for `/Show/Stagione 2`) can get a `.plexmatch` file with `Title: <title of season 1>`, so Plex (scanner and agent "Plex TV Series") matches the whole series to the right show.
+
+### 7.1 Which title (`SeasonOneResolver`)
+
+1. **The user's own mapping:** the anime associated with `<series folder>/Stagione 1` (or `Stagione 01`) on the same tracker. An ONA mapped as season 1 counts; a "real" ONA mapped in `Stagione 0` does not.
+2. **Otherwise the oldest TV series** (`tv`, `tv_short`) reached following **prequels and parents** on the tracker: a movie can be the only prequel of season 2 (Made in Abyss on both trackers), and specials hang from their parent.
+3. **Otherwise the oldest ONA** (series born as ONAs).
+
+The title comes from the cached list (`list_anime`) when season 1 is in it, else from the tracker API (MyAnimeList main title, AniList romaji).
+
+The walk calls the tracker once per anime:
+- **MyAnimeList:** `GET /v2/anime/{id}` with `fields=id,title,media_type,start_date,related_anime{media_type,start_date}`; `parent_story` counts as parent.
+- **AniList:** a `Media` query with its `relations`, keeping only `ANIME` nodes.
+
+The walk stops at 25 anime. An anime that cannot be read is skipped and reported (`error`), and the rest of the chain is still used. A walk without errors is cached for a day (`cache.app`). It is a network call, so it runs before the library guard is taken.
+
+### 7.2 What is written
+
+The preview shows the `.plexmatch` part of the plan: path, existing content, proposed content and action.
+
+| Action | When |
+| :--- | :--- |
+| `create` | No `.plexmatch` yet |
+| `keep` | The same content already exists, or other content exists and "replace" is not ticked (warning `plexmatch_different`) |
+| `replace` | Other content exists and the user ticked "replace" |
+| `skip` | Writing is off, or there is no title |
+| `unavailable` | The season folder is at the library root or in the temp folder: there is no series folder |
+
+The title typed by the user wins over the suggestion; it must fit on one line. The `.plexmatch` is part of the fingerprint. It is written after the files, inside the same operation: a new file never overwrites (`fopen` with `x`), and a replacement is written to a temporary name and then renamed over the old file. A failure undoes the operation like a file error. The recovery does not touch `.plexmatch` files, and deletions never touch them. Only the `Title:` line is written: replacing a file that had other hints (`tvdbid:`, `year:`) drops them, which is why replacing needs the tick.
+
+API: the season folder create and edit routes (preview and execution) take `plexmatch_write` (default true), `plexmatch_title` (null: the suggested title) and `plexmatch_replace` (default false). While writing is on, previews also answer `season_one`: `{tracker, chain, chosen_id, title, source, error}`; executions look season 1 up again only when no title was typed (the cached walk gives the same title, so the fingerprint matches).
+
+### 7.3 In the site
+
+The create/edit drawer has a `.plexmatch` section (`season-folders/PlexmatchSection.jsx`):
+- a "Write .plexmatch" switch;
+- the title, with the suggested one as placeholder (empty = suggested);
+- the path, the action, the existing content (or "Does not exist") and the proposed content, coloured by what happens;
+- when the existing file has another title, an alert "existing → proposed" with the "Replace the existing .plexmatch" checkbox. The tick is cleared whenever the anime, the series folder or the switch changes;
+- the chain: the suggested season 1 and where it comes from (your Stagione 1 folder, oldest TV series, oldest ONA, nothing found), any tracker error, then every anime reached, oldest first, with format, start date and link. "Use this title" fills the title from another anime of the chain.
+
+The confirmation of "Apply" says when the `.plexmatch` is created, and in red when it is replaced.
+
+---
+
+## 8. API Summary
 
 All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones marked **admin** need `ROLE_ADMIN_ANIME`.
 

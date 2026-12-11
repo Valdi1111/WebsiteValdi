@@ -1,0 +1,72 @@
+{
+ "data": {
+  "Media": {
+   "id": 101343,
+   "title": {
+    "romaji": "Made in Abyss: Tabidachi no Yoake",
+    "english": "Made in Abyss: Journey's Dawn"
+   },
+   "format": "MOVIE",
+   "startDate": {
+    "year": 2019,
+    "month": 1,
+    "day": 4
+   },
+   "relations": {
+    "edges": [
+     {
+      "relationType": "PARENT",
+      "node": {
+       "id": 97986,
+       "type": "ANIME",
+       "format": "TV",
+       "title": {
+        "romaji": "Made in Abyss",
+        "english": "Made in Abyss"
+       },
+       "startDate": {
+        "year": 2017,
+        "month": 7,
+        "day": 7
+       }
+      }
+     },
+     {
+      "relationType": "SEQUEL",
+      "node": {
+       "id": 101344,
+       "type": "ANIME",
+       "format": "MOVIE",
+       "title": {
+        "romaji": "Made in Abyss: Hourou Suru Tasogare",
+        "english": "Made in Abyss: Wandering Twilight"
+       },
+       "startDate": {
+        "year": 2019,
+        "month": 1,
+        "day": 18
+       }
+      }
+     },
+     {
+      "relationType": "ADAPTATION",
+      "node": {
+       "id": 86551,
+       "type": "MANGA",
+       "format": "MANGA",
+       "title": {
+        "romaji": "Made in Abyss",
+        "english": "Made in Abyss"
+       },
+       "startDate": {
+        "year": 2012,
+        "month": 10,
+        "day": 20
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

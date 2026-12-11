@@ -8,6 +8,7 @@ use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
+use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Exception\UnsupportedTrackerException;
 use App\AnimeBundle\Exception\UnsupportedWebsiteException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
@@ -351,7 +352,7 @@ class ApiController extends AbstractController
             $downloads = $downloadManager->processDownloadRequest($downloadReq);
         } catch (UnsupportedWebsiteException $e) {
             throw new BadRequestHttpException("No service has been found for the given url.", $e);
-        } catch (CacheAnimeNotFoundException $e) {
+        } catch (CacheAnimeNotFoundException|InvalidEpisodeNumberException $e) {
             throw new BadRequestHttpException($e->getMessage(), $e);
         }
 

@@ -61,35 +61,28 @@ readonly class EpisodeDownloadManager
             $folder = $seasonFolder?->getFolder() ?? $this->folderResolver->getFallbackFolder();
             $offset = $seasonFolder?->getEpisodeOffset() ?? 0;
 
-            // 1. Parse raw original numbers (e.g. "7-8" -> [7, 8], "7.5" -> [7.5])
-            $parsedNumbers = $this->episodeCalculator->parseEpisodes($dto->getEpisodeNumber());
-
-            // 2. Apply folder offset if configured
-            $adjustedNumbers = $this->episodeCalculator->applyOffset($parsedNumbers, $offset);
-
-            // 3. Rebuild formatted episode string
-            $finalEpisodeString = !empty($adjustedNumbers)
-                ? $this->episodeCalculator->formatEpisodeString($adjustedNumbers)
-                : $dto->getEpisodeNumber();
-
-            // 4. Compute destination filename with updated episode numbers
-            $finalFilename = $this->episodeCalculator->computeFilename(
-                $dto->getFilename(),
-                $dto->getEpisodeNumber(),
-                $finalEpisodeString
-            );
+            // Episode numbers and file name with the season offset, computed from the provider originals
+            $numbering = $this->episodeCalculator->compute($dto->getEpisodeNumber(), $dto->getFilename(), $offset);
+            if ($numbering->getWarnings() !== []) {
+                $this->logger->warning("Episode numbering warnings for {file}", [
+                    'file' => $dto->getFilename(),
+                    'episode' => $dto->getEpisodeNumber(),
+                    'offset' => $offset,
+                    'warnings' => array_map(fn($warning) => $warning->value, $numbering->getWarnings()),
+                ]);
+            }
 
             // Initialize main episode download entity
             $episode = new EpisodeDownload()
                 ->setProvider($dto->getProvider())
                 ->setEpisodeUrl($dto->getEpisodeUrl())
                 ->setOriginalEpisode($dto->getEpisodeNumber())
-                ->setEpisode($finalEpisodeString)
-                ->setEpisodes($adjustedNumbers)
+                ->setEpisode($numbering->getEpisode())
+                ->setEpisodes($numbering->getNumbers())
                 ->setFolder($folder)
                 ->setDownloadUrl($dto->getDownloadUrl())
                 ->setOriginalFile($dto->getFilename())
-                ->setFile($finalFilename)
+                ->setFile($numbering->getFile())
                 ->setState(EpisodeDownloadState::created);
 
             // Attach all scraped trackers and mark the matching trigger as trigger

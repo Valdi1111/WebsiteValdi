@@ -2,134 +2,165 @@
 
 namespace App\AnimeBundle\Service;
 
+use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
+use App\AnimeBundle\Model\EpisodeNumbering;
+use App\AnimeBundle\Model\EpisodeNumberingWarning;
+
+/**
+ * Computes the episode numbers and the file name of a provider episode for a season offset.
+ *
+ * Everything is derived from the provider originals (page number and file name), never from
+ * previously computed values: creating a download and renumbering an existing one give the same result.
+ * See the "Episode numbering" section of the bundle README for the rules.
+ */
 readonly class EpisodeNumberCalculator
 {
     /**
-     * Normalize a numeric value to an integer if it has no fractional part,
-     * otherwise keep it as a float.
+     * Last "marker + number" token of a file name, e.g. "_Ep_03", "_Episode-12", "_OVA_01", "_Ep_07-08", "_Ep_14.5".
      *
-     * @param float|int $number
-     * @return int|float
+     * The greedy head makes the expression pick the LAST token, because a title may contain a marker word itself.
+     * A marker must follow a separator (or start the name), so words like "Step_05" never match.
      */
-    private function normalizeNumber(float|int $number): int|float
+    private const string FILE_TOKEN_REGEX = '/^(?<head>(?:.*[_.\- ])?)(?<marker>Episodio|Episode|Special|Movie|OVA|Ep)(?<separator>[_.\- ]?)(?<number>\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?)(?<tail>(?![0-9]).*)$/is';
+
+    /**
+     * Number the episode $originalEpisode (provider page number) with the season $offset.
+     *
+     * - The page number always wins: with a non-zero offset, the number after the last marker of the file name
+     *   is replaced with page number + offset, whatever it was (a mismatch is reported as a warning).
+     * - With offset 0 the file name is kept byte for byte.
+     * - Zero padding is kept: the integer part keeps at least the width it had in the file name.
+     * - Ranges are written first-last ("19-21").
+     *
+     * @throws InvalidEpisodeNumberException when the offset makes a number negative
+     */
+    public function compute(?string $originalEpisode, ?string $originalFile, int $offset): EpisodeNumbering
     {
-        return (floor($number) == $number) ? (int) $number : (float) $number;
+        $pageNumbers = $this->parseEpisodes($originalEpisode);
+
+        // Not a number nor a range (e.g. "OVA"): nothing can be offset, keep the provider values
+        if ($pageNumbers === []) {
+            return new EpisodeNumbering(
+                numbers: [],
+                episode: trim((string) $originalEpisode),
+                file: $originalFile,
+                warnings: $offset !== 0 ? [EpisodeNumberingWarning::unparsedEpisode] : [],
+            );
+        }
+
+        $numbers = $this->applyOffset($pageNumbers, $offset);
+        foreach ($numbers as $number) {
+            if ($number < 0) {
+                throw new InvalidEpisodeNumberException((string) $originalEpisode, $offset);
+            }
+        }
+
+        $episode = $this->formatEpisodeString($numbers);
+
+        if ($offset === 0 || $originalFile === null) {
+            return new EpisodeNumbering($numbers, $episode, $originalFile);
+        }
+
+        if (!preg_match(self::FILE_TOKEN_REGEX, $originalFile, $matches)) {
+            return new EpisodeNumbering($numbers, $episode, $originalFile, [EpisodeNumberingWarning::missingMarker]);
+        }
+
+        $warnings = [];
+        // Loose comparison on purpose: [3] (page) equals [3] parsed from "03"
+        if ($this->parseEpisodes($matches['number']) != $pageNumbers) {
+            $warnings[] = EpisodeNumberingWarning::fileNumberMismatch;
+        }
+
+        $width = strlen(explode('.', explode('-', $matches['number'])[0])[0]);
+        $token = $this->formatNumber($numbers[0], $width);
+        if (count($numbers) > 1) {
+            $token .= '-' . $this->formatNumber($numbers[array_key_last($numbers)], $width);
+        }
+
+        $file = $matches['head'] . $matches['marker'] . $matches['separator'] . $token . $matches['tail'];
+
+        return new EpisodeNumbering($numbers, $episode, $file, $warnings);
     }
 
     /**
-     * Parse raw episode string into an array of integers and floats.
-     * Handles:
-     * - "7" -> [7]
-     * - "7.5" -> [7.5]
-     * - "7-8" -> [7, 8]
+     * Parse a provider episode number.
      *
-     * @param string|null $rawEpisode
-     * @return array<int|float>
+     * - "7" -> [7], "07" -> [7], "7.5" -> [7.5]
+     * - "7-9" (or "7_9") -> [7, 8, 9]: integer ranges are expanded
+     * - "7.5-8" -> [7.5, 8]: other ranges keep their two ends
+     * - anything else (descending range, text, empty) -> []
+     *
+     * @return list<int|float>
      */
     public function parseEpisodes(?string $rawEpisode): array
     {
-        if ($rawEpisode === null || trim($rawEpisode) === '') {
+        $raw = trim((string) $rawEpisode);
+
+        if (preg_match('/^\d+(?:\.\d+)?$/', $raw)) {
+            return [$this->normalizeNumber((float) $raw)];
+        }
+
+        if (!preg_match('/^(\d+(?:\.\d+)?)\s*[-_]\s*(\d+(?:\.\d+)?)$/', $raw, $matches)) {
             return [];
         }
 
-        $rawEpisode = trim($rawEpisode);
-
-        // Multi-episode range like "7-8" or "7_8"
-        if (preg_match('/^(\d+(?:\.\d+)?)\s*[-_]\s*(\d+(?:\.\d+)?)$/', $rawEpisode, $matches)) {
-            $start = (float) $matches[1];
-            $end = (float) $matches[2];
-
-            // If start and end are whole integers in ascending order, expand the sequence (e.g. 7-9 -> [7, 8, 9])
-            if (floor($start) == $start && floor($end) == $end && $end >= $start) {
-                $numbers = [];
-                for ($i = (int) $start; $i <= (int) $end; $i++) {
-                    $numbers[] = $i;
-                }
-                return $numbers;
-            }
-
-            // Return start and end normalized if not an expandable integer range
-            return [
-                $this->normalizeNumber($start),
-                $this->normalizeNumber($end),
-            ];
+        $start = (float) $matches[1];
+        $end = (float) $matches[2];
+        if ($end < $start) {
+            return [];
         }
 
-        // Single number (integer or decimal like 7.5)
-        if (is_numeric($rawEpisode)) {
-            return [$this->normalizeNumber((float) $rawEpisode)];
+        if (floor($start) == $start && floor($end) == $end) {
+            return range((int) $start, (int) $end);
         }
 
-        // Fallback: extract all numbers in the string
-        preg_match_all('/\d+(?:\.\d+)?/', $rawEpisode, $matches);
-        if (!empty($matches[0])) {
-            return array_map(fn($val) => $this->normalizeNumber((float) $val), $matches[0]);
-        }
-
-        return [];
+        return [$this->normalizeNumber($start), $this->normalizeNumber($end)];
     }
 
     /**
-     * Apply offset to an array of episode numbers while keeping whole numbers as integers.
+     * Format numbers as a display string: "19", "19.5", or "first-last" for several numbers.
      *
-     * @param array<int|float> $numbers
-     * @param int $offset
-     * @return array<int|float>
-     */
-    public function applyOffset(array $numbers, int $offset): array
-    {
-        if ($offset === 0) {
-            return $numbers;
-        }
-
-        return array_map(fn(int|float $n) => $this->normalizeNumber($n + $offset), $numbers);
-    }
-
-    /**
-     * Format numbers back into a readable episode string (e.g. "19-20", "19.5", "19").
-     *
-     * @param array<int|float> $numbers
-     * @return string
+     * @param list<int|float> $numbers
      */
     public function formatEpisodeString(array $numbers): string
     {
-        if (empty($numbers)) {
+        if ($numbers === []) {
             return '';
         }
 
-        // Convert individual numbers to their string representation
-        $formatted = array_map(fn(int|float $n) => (string) $n, $numbers);
-
-        if (count($formatted) === 1) {
-            return $formatted[0];
+        $string = $this->formatNumber($numbers[0], 0);
+        if (count($numbers) > 1) {
+            $string .= '-' . $this->formatNumber($numbers[array_key_last($numbers)], 0);
         }
 
-        // Join multiple numbers using hyphen
-        return implode('-', $formatted);
+        return $string;
     }
 
     /**
-     * Replace original episode pattern in the filename with the offset-adjusted episode string.
-     *
-     * @param string|null $originalFile
-     * @param string|null $originalEpisode
-     * @param string $newEpisode
-     * @return string|null
+     * @param list<int|float> $numbers
+     * @return list<int|float>
      */
-    public function computeFilename(?string $originalFile, ?string $originalEpisode, string $newEpisode): ?string
+    private function applyOffset(array $numbers, int $offset): array
     {
-        if ($originalFile === null || $originalEpisode === null || $originalEpisode === '' || $originalEpisode === $newEpisode) {
-            return $originalFile;
-        }
+        return array_map(fn(int|float $number) => $this->normalizeNumber($number + $offset), $numbers);
+    }
 
-        $quotedOriginal = preg_quote($originalEpisode, '/');
-        // Match the original episode token with possible zero-padding surrounded by non-digits or boundaries
-        $pattern = '/(?<=^|[^0-9])0*' . $quotedOriginal . '(?=[^0-9]|$)/';
+    /**
+     * Whole numbers become integers, the others stay floats.
+     */
+    private function normalizeNumber(int|float $number): int|float
+    {
+        return floor($number) == $number ? (int) $number : (float) $number;
+    }
 
-        if (preg_match($pattern, $originalFile)) {
-            return preg_replace($pattern, $newEpisode, $originalFile, 1);
-        }
+    /**
+     * Format a number, left-padding its integer part with zeros to $minIntegerWidth.
+     */
+    private function formatNumber(int|float $number, int $minIntegerWidth): string
+    {
+        [$integer, $fraction] = array_pad(explode('.', (string) $number, 2), 2, null);
+        $integer = str_pad($integer, $minIntegerWidth, '0', STR_PAD_LEFT);
 
-        return $originalFile;
+        return $fraction === null ? $integer : $integer . '.' . $fraction;
     }
 }

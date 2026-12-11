@@ -9,7 +9,6 @@ use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadOutcome;
 use App\AnimeBundle\Model\EpisodeDownloadResult;
 use App\AnimeBundle\Model\EpisodeDownloadState;
-use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
@@ -64,23 +63,6 @@ class ApiDownloadsControllerTest extends WebTestCase
 
         self::assertResponseStatusCodeSame($status);
         self::assertStringContainsString($message, self::jsonResponse($client)['detail']);
-    }
-
-    public function testSeasonFolderDownloadsWithoutFile(): void
-    {
-        $client = $this->client();
-        $waiting = new EpisodeDownload()->setProvider('animeworld')->setEpisodeUrl('/play/show.abc/4')->setEpisode('4')
-            ->setFolder('/Show/Stagione 1')->setState(EpisodeDownloadState::error_starting);
-        $refused = new EpisodeDownload()->setProvider('animeunity')->setEpisodeUrl('/anime/1-show/5')->setEpisode('5')
-            ->setState(EpisodeDownloadState::rejected_provider);
-        $repository = $this->createStub(EpisodeDownloadRepository::class);
-        $repository->method('findByTracker')->willReturn([$waiting, $refused]);
-        static::getContainer()->set(EpisodeDownloadRepository::class, $repository);
-
-        $client->request('GET', self::url('anime.domain_name', '/api/myanimelist/season-folders/42/downloads'));
-
-        self::assertResponseIsSuccessful();
-        self::assertSame([false, false], array_column(self::jsonResponse($client), 'file_exists'));
     }
 
     private function client(): KernelBrowser

@@ -5,15 +5,18 @@ namespace App\Tests\AnimeBundle\MessageHandler;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
 use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Message\EpisodeDownloadMessage;
 use App\AnimeBundle\MessageHandler\EpisodeDownloadMessageHandler;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\EpisodeFileLink;
+use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
 use App\AnimeBundle\Repository\EpisodeDownloadAttemptRepository;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\EpisodeReleaseRepository;
+use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
@@ -28,6 +31,8 @@ use App\Tests\AnimeBundle\AnimeDownloadTestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Filesystem\Path;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
 
 /**
  * Worker: which attempts run, link renewal, results, automatic retries, interrupted runs and file replacement.
@@ -53,6 +58,22 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         // The download lock is free again
         self::assertFalse($this->guard->run(fn() => $this->guard->isDownloadRunning($download->getId())));
         self::assertSame([], $this->dispatched);
+    }
+
+    public function testPendingSeasonFolderOperationPostponesTheDownload(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $operations = $this->createStub(SeasonFolderOperationRepository::class);
+        $pending = new SeasonFolderOperation(ReorganizationKind::edit, 'myanimelist', 7, 'x');
+        $this->setId($pending, 77);
+        $operations->method('findPending')->willReturn($pending);
+        $this->guard = new AnimeLibraryGuard(new LockFactory(new FlockStore($this->lockDir)), $operations);
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame([], $this->downloads);
+        self::assertSame(EpisodeDownloadState::created, $download->getState());
+        self::assertSame([['attemptId' => $download->getLastAttempt()->getId(), 'delayMs' => EpisodeDownloadMessageHandler::FINISH_RETRY_DELAY * 1000]], $this->dispatched);
     }
 
     public function testStaleAttemptIsSkipped(): void

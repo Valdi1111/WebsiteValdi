@@ -7,6 +7,14 @@ use App\AnimeBundle\Entity\EpisodeDownloadTracker;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Entity\SeasonFolderOperation;
+use App\AnimeBundle\Exception\ReorganizationConflictException;
+use App\AnimeBundle\Exception\ReorganizationFailedException;
+use App\AnimeBundle\Model\Api\SeasonFolderDeleteInput;
+use App\AnimeBundle\Model\Api\SeasonFolderInput;
+use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
+use App\AnimeBundle\Model\Reorganization\ReorganizationRequest;
+use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AnimeUserFacingException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
@@ -36,7 +44,6 @@ use League\Flysystem\Filesystem;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
-use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -109,104 +116,122 @@ class ApiController extends AbstractController
         return $this->json($season);
     }
 
+    /**
+     * Preview of a new season folder: what happens to every download of the anime (see the README, "Season folders").
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/{tracker}/season-folders/preview', name: 'tracker_season_folders_preview', methods: ['POST'])]
+    public function apiSeasonFoldersPreview(
+        string                  $tracker,
+        #[MapRequestPayload]
+        SeasonFolderInput       $input,
+        SeasonFolderReorganizer $reorganizer,
+    ): Response
+    {
+        return $this->preview($reorganizer, $this->createRequest($tracker, $input));
+    }
+
+    /**
+     * Create a season folder, moving and renumbering the anime's downloads as previewed (body with "fingerprint").
+     */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/{tracker}/season-folders', name: 'tracker_season_folders_add', methods: ['POST'])]
     public function apiSeasonFoldersAdd(
-        string                    $tracker,
+        string                  $tracker,
         #[MapRequestPayload]
-        SeasonFolder              $season,
-        SeasonFolderRepository    $seasonRepo,
-        EpisodeDownloadRepository $downloadRepo,
-        AnimeLibraryGuard         $guard,
-        EpisodeDownloadManager    $downloadManager,
+        SeasonFolderInput       $input,
+        SeasonFolderReorganizer $reorganizer,
     ): Response
     {
-        $season->setTracker($tracker);
-
-        $this->runGuarded($guard, function () use ($season, $seasonRepo, $downloadRepo, $downloadManager): void {
-            // Check uniqueness across both ID and tracker
-            if ($seasonRepo->findOneBy(['id' => $season->getId(), 'tracker' => $season->getTracker()])) {
-                throw AnimeUserFacingException::conflict('Season folder already exists for this tracker.');
-            }
-            if (!$this->getFilesystem()->directoryExists($season->getFolder())) {
-                throw AnimeUserFacingException::conflict('Folder not found!');
-            }
-
-            // Move existing downloaded files for this series according to its tracker: check everything first,
-            // so that nothing moves when one file cannot
-            $moves = [];
-            $destinations = [];
-            $downloads = $downloadRepo->findByTracker(tracker: $season->getTracker(), trackerId: $season->getId());
-            foreach ($downloads as $download) {
-                if ($download->getFolder() === null || $download->getFolder() === $season->getFolder() || $download->getFile() === null) {
-                    continue;
-                }
-                if (isset($destinations[$download->getFile()])) {
-                    throw AnimeUserFacingException::conflict(sprintf('Downloads #%d and #%d have the same file name %s: nothing was moved.', $destinations[$download->getFile()], $download->getId(), $download->getFile()));
-                }
-                $destinations[$download->getFile()] = $download->getId();
-                if ($downloadManager->isRunning($download)) {
-                    throw AnimeUserFacingException::conflict(sprintf('Download #%d is running: retry when it has finished.', $download->getId()));
-                }
-                $oldEpisodePath = Path::join($download->getFolder(), $download->getFile());
-                $newEpisodePath = Path::join($season->getFolder(), $download->getFile());
-                if ($this->getFilesystem()->fileExists($oldEpisodePath) && $this->getFilesystem()->fileExists($newEpisodePath)) {
-                    throw AnimeUserFacingException::conflict(sprintf('%s already exists: nothing was moved.', $newEpisodePath));
-                }
-                $moves[] = [$download, $oldEpisodePath, $newEpisodePath];
-            }
-
-            $this->entityManager->persist($season);
-            foreach ($moves as [$download, $oldEpisodePath, $newEpisodePath]) {
-                $download->setFolder($season->getFolder());
-                if ($this->getFilesystem()->fileExists($oldEpisodePath)) {
-                    $this->getFilesystem()->move($oldEpisodePath, $newEpisodePath);
-                }
-            }
-
-            $this->entityManager->flush();
-        });
-
-        return $this->json($season);
+        return $this->execute($reorganizer, $this->createRequest($tracker, $input), $input->fingerprint);
     }
 
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
-    #[Route('/{tracker}/season-folders/{id}', name: 'tracker_season_folders_id_delete', requirements: ['id' => '\d+'], methods: ['DELETE'])]
-    public function apiSeasonFoldersDelete(
+    #[Route('/{tracker}/season-folders/{id}/preview', name: 'tracker_season_folders_id_preview', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function apiSeasonFoldersIdPreview(
         #[MapEntity(mapping: ['id' => 'id', 'tracker' => 'tracker'], message: "Season not found.")]
-        SeasonFolder      $season,
-        AnimeLibraryGuard $guard,
+        SeasonFolder            $season,
+        #[MapRequestPayload]
+        SeasonFolderInput       $input,
+        SeasonFolderReorganizer $reorganizer,
     ): Response
     {
-        $this->runGuarded($guard, function () use ($season): void {
-            $this->entityManager->remove($season);
-            $this->entityManager->flush();
-        });
+        return $this->preview($reorganizer, $this->editRequest($season, $input));
+    }
 
-        return $this->json(['id' => $season->getId(), 'tracker' => $season->getTracker()]);
+    /**
+     * Change folder and/or offset of a season folder, moving and renumbering as previewed (body with "fingerprint").
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/{tracker}/season-folders/{id}', name: 'tracker_season_folders_id_edit', requirements: ['id' => '\d+'], methods: ['PUT'])]
+    public function apiSeasonFoldersIdEdit(
+        #[MapEntity(mapping: ['id' => 'id', 'tracker' => 'tracker'], message: "Season not found.")]
+        SeasonFolder            $season,
+        #[MapRequestPayload]
+        SeasonFolderInput       $input,
+        SeasonFolderReorganizer $reorganizer,
+    ): Response
+    {
+        return $this->execute($reorganizer, $this->editRequest($season, $input), $input->fingerprint);
     }
 
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
-    #[Route('/{tracker}/season-folders/{id}/downloads', name: 'tracker_season_folders_id_downloads', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function apiSeasonFoldersIdDownloads(
-        string $tracker,
-        int $id,
-        EpisodeDownloadRepository $downloadRepo
+    #[Route('/{tracker}/season-folders/{id}/delete-preview', name: 'tracker_season_folders_id_delete_preview', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function apiSeasonFoldersIdDeletePreview(
+        #[MapEntity(mapping: ['id' => 'id', 'tracker' => 'tracker'], message: "Season not found.")]
+        SeasonFolder            $season,
+        #[MapRequestPayload]
+        SeasonFolderDeleteInput $input,
+        SeasonFolderReorganizer $reorganizer,
     ): Response
     {
-        $downloads = array_map(
-            fn(EpisodeDownload $download) => [
-                // Downloads without link yet, or refused, have no folder or file
-                "file_exists" => $download->getFolder() !== null && $download->getFile() !== null
-                    && $this->getFilesystem()->fileExists(Path::join($download->getFolder(), $download->getFile())),
-                "download" => $download,
-            ],
-            $downloadRepo->findByTracker(
-                tracker: $tracker,
-                trackerId: $id,
-            ),
-        );
-        return $this->json($downloads);
+        return $this->preview($reorganizer, $this->deleteRequest($season, $input));
+    }
+
+    /**
+     * Delete a season folder: "keep" leaves the files where they are, "temp" moves them back to the temp folder with
+     * the provider names, as previewed (body with "fingerprint"). A POST: some proxies drop the body of a DELETE.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/{tracker}/season-folders/{id}/delete', name: 'tracker_season_folders_id_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function apiSeasonFoldersIdDelete(
+        #[MapEntity(mapping: ['id' => 'id', 'tracker' => 'tracker'], message: "Season not found.")]
+        SeasonFolder            $season,
+        #[MapRequestPayload]
+        SeasonFolderDeleteInput $input,
+        SeasonFolderReorganizer $reorganizer,
+    ): Response
+    {
+        return $this->execute($reorganizer, $this->deleteRequest($season, $input), $input->fingerprint);
+    }
+
+    /**
+     * The season folder operation left half done, if any: {pending: null|{id, kind, tracker, tracker_id, state,
+     * created, error, files}}.
+     */
+    #[Route('/season-folder-operations/pending', name: 'season_folder_operations_pending', methods: ['GET'])]
+    public function apiSeasonFolderOperationsPending(SeasonFolderReorganizer $reorganizer): Response
+    {
+        return $this->json(['pending' => $this->operationPayload($reorganizer->pendingOperation())]);
+    }
+
+    /**
+     * Complete or undo the season folder operation left half done: {operation, problems}.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/season-folder-operations/pending/recover', name: 'season_folder_operations_pending_recover', methods: ['POST'])]
+    public function apiSeasonFolderOperationsRecover(SeasonFolderReorganizer $reorganizer): Response
+    {
+        try {
+            $result = $reorganizer->recoverPending();
+        } catch (AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        }
+
+        return $this->json([
+            'operation' => $this->operationPayload($result[0] ?? null),
+            'problems' => $result[1] ?? [],
+        ]);
     }
 
     #[Route('/{tracker}/list-anime/table', name: 'tracker_list_anime_table', methods: ['GET'])]
@@ -417,7 +442,7 @@ class ApiController extends AbstractController
         $running = null;
         if ($download->getState() === EpisodeDownloadState::downloading) {
             try {
-                $running = $guard->runOrFail(fn(): bool => $downloadManager->isRunning($download), 2.0);
+                $running = $guard->runOrFail(fn(): bool => $downloadManager->isRunning($download), 2.0, checkPending: false);
             } catch (AnimeLibraryBusyException) {
                 $running = null;
             }
@@ -530,16 +555,84 @@ class ApiController extends AbstractController
         return null;
     }
 
-    /**
-     * Run $operation holding the library guard; 409 when another operation keeps it busy.
-     */
-    private function runGuarded(AnimeLibraryGuard $guard, callable $operation): mixed
+    private function createRequest(string $tracker, SeasonFolderInput $input): ReorganizationRequest
+    {
+        if ($input->id === null) {
+            throw AnimeUserFacingException::badRequest('The anime id is required.');
+        }
+
+        return new ReorganizationRequest(ReorganizationKind::create, $tracker, $input->id, $input->folder, $input->episodeOffset);
+    }
+
+    private function editRequest(SeasonFolder $season, SeasonFolderInput $input): ReorganizationRequest
+    {
+        return new ReorganizationRequest(ReorganizationKind::edit, $season->getTracker(), $season->getId(), $input->folder, $input->episodeOffset);
+    }
+
+    private function deleteRequest(SeasonFolder $season, SeasonFolderDeleteInput $input): ReorganizationRequest
+    {
+        return new ReorganizationRequest(
+            $input->mode === 'temp' ? ReorganizationKind::delete_temp : ReorganizationKind::delete_keep,
+            $season->getTracker(),
+            $season->getId(),
+        );
+    }
+
+    private function preview(SeasonFolderReorganizer $reorganizer, ReorganizationRequest $request): Response
     {
         try {
-            return $guard->runOrFail($operation);
+            return $this->json($reorganizer->preview($request)->toArray());
         } catch (AnimeLibraryBusyException $e) {
             throw AnimeUserFacingException::conflict($e->getMessage(), $e);
         }
     }
 
+    /**
+     * Execute a previewed operation. A changed preview or blocking errors answer 409 with the new preview, so the
+     * page can show it at once.
+     */
+    private function execute(SeasonFolderReorganizer $reorganizer, ReorganizationRequest $request, ?string $fingerprint): Response
+    {
+        if ($fingerprint === null || $fingerprint === '') {
+            throw AnimeUserFacingException::badRequest('Preview the operation first: the fingerprint of the preview is required.');
+        }
+
+        try {
+            return $this->json($reorganizer->execute($request, $fingerprint)->toArray());
+        } catch (ReorganizationConflictException $e) {
+            return $this->json([
+                'title' => 'Conflict',
+                'status' => Response::HTTP_CONFLICT,
+                'detail' => $e->getMessage(),
+                'preview' => $e->getPlan()?->toArray(),
+            ], Response::HTTP_CONFLICT);
+        } catch (AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        } catch (ReorganizationFailedException $e) {
+            throw new AnimeUserFacingException($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, $e);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function operationPayload(?SeasonFolderOperation $operation): ?array
+    {
+        if ($operation === null) {
+            return null;
+        }
+
+        return [
+            'id' => $operation->getId(),
+            'kind' => $operation->getKind()->value,
+            'tracker' => $operation->getTracker(),
+            'tracker_id' => $operation->getTrackerId(),
+            'state' => $operation->getState()->value,
+            'created' => $operation->getCreated(),
+            'finished' => $operation->getFinished(),
+            // Holds absolute library paths: only for the users who can act on it
+            'error' => $this->isGranted('ROLE_ADMIN_ANIME') ? $operation->getError() : null,
+            'files' => count($operation->getMoves()),
+        ];
+    }
 }

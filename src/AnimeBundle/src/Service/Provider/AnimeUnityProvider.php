@@ -232,7 +232,7 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
             throw new ScrapeParsingException(self::PROVIDER_NAME, "Failed to parse anime page structure at: " . $downloadReq->getUrlPath());
         }
 
-        // TODO scaricare tutti gli episodi solo se $downloadReq->isAll()
+        // TODO return every episode only when $downloadReq->isAll()
         $episodes = [];
         foreach ($pageData['episodes'] as $episodeKey => $episodeData) {
             $episodes[] = $this->buildScrapedEpisode($pageData, $episodeKey);

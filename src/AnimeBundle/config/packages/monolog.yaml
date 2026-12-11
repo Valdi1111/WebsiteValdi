@@ -3,6 +3,8 @@ monolog:
         - anime.cache
         - anime.aw_handler
         - anime.episode_downloader
+        # Audit of the season folder operations (files moved, journal, recovery): kept on dev too
+        - anime.library
 
 when@prod:
     monolog:
@@ -22,3 +24,17 @@ when@prod:
                 path: '%kernel.logs_dir%/anime-episode-downloader.log'
                 level: debug
                 channels: ['anime.episode_downloader']
+            anime_library_file:
+                type: stream
+                path: '%kernel.logs_dir%/anime-library.log'
+                level: debug
+                channels: ['anime.library']
+
+when@dev:
+    monolog:
+        handlers:
+            anime_library_file:
+                type: stream
+                path: '%kernel.logs_dir%/anime-library.log'
+                level: debug
+                channels: ['anime.library']

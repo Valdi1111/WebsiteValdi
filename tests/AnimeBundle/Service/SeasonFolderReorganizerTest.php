@@ -1,0 +1,734 @@
+<?php
+
+namespace App\Tests\AnimeBundle\Service;
+
+use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Entity\SeasonFolderOperation;
+use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
+use App\AnimeBundle\Exception\ReorganizationConflictException;
+use App\AnimeBundle\Exception\ReorganizationFailedException;
+use App\AnimeBundle\Exception\ReorganizationFileException;
+use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Reorganization\ReorganizationAction;
+use App\AnimeBundle\Model\Reorganization\ReorganizationIssue;
+use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
+use App\AnimeBundle\Model\Reorganization\ReorganizationPlan;
+use App\AnimeBundle\Model\Reorganization\ReorganizationRequest;
+use App\AnimeBundle\Model\Reorganization\SeasonFolderOperationState;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
+use App\AnimeBundle\Repository\EpisodeReleaseRepository;
+use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
+use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\AnimeFolderResolver;
+use App\AnimeBundle\Service\AnimeLibraryGuard;
+use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\DownloadRetryPolicy;
+use App\AnimeBundle\Service\EpisodeDownloadManager;
+use App\AnimeBundle\Service\EpisodeNumberCalculator;
+use App\AnimeBundle\Service\Reorganization\LibraryFiles;
+use App\AnimeBundle\Service\Reorganization\SeasonFolderRecovery;
+use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
+use App\Tests\AnimeBundle\AnimeDownloadTestCase;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
+use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
+
+/**
+ * Season folder creation, edit and deletion on a real temporary library: preview, conflicts, moves, journal and
+ * recovery after a failure or a crash.
+ */
+class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
+{
+    private const int MAL_ID = 61987;
+    private const string TEMP = '/0000-temp';
+    private const string SEASON = '/Kusuriya/Stagione 3';
+
+    /** @var list<EpisodeDownload> downloads of the series */
+    private array $series = [];
+    /** @var list<EpisodeDownload> downloads of other series */
+    private array $others = [];
+    private ?SeasonFolder $association = null;
+    private ?SeasonFolderOperation $pending = null;
+    /** @var list<object> */
+    private array $removed = [];
+    /** null, 'rollback' (the transaction fails and the database rolls back) or 'committed' (it commits, then reports an error) */
+    private ?string $failTransaction = null;
+    /** Number of link() calls after which LibraryFiles fails (null = never) */
+    private ?int $failAfterLinks = null;
+    private bool $failSync = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->series = [];
+        $this->others = [];
+        $this->association = null;
+        $this->pending = null;
+        $this->removed = [];
+        $this->failTransaction = null;
+        $this->failAfterLinks = null;
+        $this->failSync = false;
+        new Filesystem()->mkdir([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON, $this->libraryDir . '/Other']);
+    }
+
+    public function testCreateMovesAndRenumbersTheSeries(): void
+    {
+        $this->series = [
+            $this->episode('3', 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4', self::TEMP),
+            $this->episode('4', 'KusuriyaNoHitorigoto3_Ep_04_SUB_ITA.mp4', self::TEMP),
+        ];
+        $this->writeFile(self::TEMP, 'KusuriyaNoHitorigoto3_Ep_04_SUB_ITA.mp4.part', 'half');
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 12);
+
+        self::assertFalse($plan->hasErrors(), implode(' ', $plan->errorMessages()));
+        self::assertSame([ReorganizationAction::move_rename, ReorganizationAction::move_rename], array_map(fn($r) => $r->getAction(), $plan->getRows()));
+        self::assertSame('KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4', $plan->getRows()[0]->getTargetFile());
+
+        $this->execute($plan);
+
+        self::assertSame('video', $this->readFile(self::SEASON, 'KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4'));
+        self::assertSame('video', $this->readFile(self::SEASON, 'KusuriyaNoHitorigoto3_Ep_16_SUB_ITA.mp4'));
+        self::assertSame('half', $this->readFile(self::SEASON, 'KusuriyaNoHitorigoto3_Ep_16_SUB_ITA.mp4.part'), 'partial files travel with their download');
+        self::assertNull($this->readFile(self::TEMP, 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4'));
+        self::assertSame([], $this->temporaryNames(self::SEASON));
+
+        self::assertSame(self::SEASON, $this->series[0]->getFolder());
+        self::assertSame('KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4', $this->series[0]->getFile());
+        self::assertSame('15', $this->series[0]->getEpisode());
+        self::assertSame([15], $this->series[0]->getEpisodes());
+
+        $association = $this->persistedOf(SeasonFolder::class)[0];
+        self::assertSame(self::SEASON, $association->getFolder());
+        self::assertSame(12, $association->getEpisodeOffset());
+        self::assertSame(SeasonFolderOperationState::done, $this->persistedOf(SeasonFolderOperation::class)[0]->getState());
+    }
+
+    public function testMovesAreWrittenToDiskBeforeTheRecords(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0);
+
+        $this->execute($plan);
+        self::assertSame(1, $this->syncCounter['syncs']);
+
+        // A failing fsync undoes the moves like any file error
+        $this->series = [$this->episode('4', 'Show_Ep_04_SUB_ITA.mp4', self::TEMP)];
+        $this->persisted = [];
+        $this->failSync = true;
+        $this->expectException(ReorganizationFailedException::class);
+        try {
+            $this->execute($this->preview(ReorganizationKind::create, '/Other', 0));
+        } finally {
+            self::assertSame('video', $this->readFile(self::TEMP, 'Show_Ep_04_SUB_ITA.mp4'));
+            self::assertNull($this->readFile('/Other', 'Show_Ep_04_SUB_ITA.mp4'));
+        }
+    }
+
+    public function testChainsInTheSameFolderAreNotConflicts(): void
+    {
+        // Offset +12 -> +13: Ep_15 becomes Ep_16 while Ep_16 becomes Ep_17
+        $this->association = $this->association(12);
+        $this->series = [
+            $this->episode('3', 'KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4', self::SEASON, original: 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4', content: 'three'),
+            $this->episode('4', 'KusuriyaNoHitorigoto3_Ep_16_SUB_ITA.mp4', self::SEASON, original: 'KusuriyaNoHitorigoto3_Ep_04_SUB_ITA.mp4', content: 'four'),
+        ];
+
+        $plan = $this->preview(ReorganizationKind::edit, self::SEASON, 13);
+        self::assertFalse($plan->hasErrors(), implode(' ', $plan->errorMessages()));
+        $this->execute($plan);
+
+        self::assertSame('three', $this->readFile(self::SEASON, 'KusuriyaNoHitorigoto3_Ep_16_SUB_ITA.mp4'));
+        self::assertSame('four', $this->readFile(self::SEASON, 'KusuriyaNoHitorigoto3_Ep_17_SUB_ITA.mp4'));
+        self::assertNull($this->readFile(self::SEASON, 'KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4'));
+        self::assertSame(13, $this->association->getEpisodeOffset());
+    }
+
+    public function testFileAlreadyAtTheTargetBlocksEverything(): void
+    {
+        $this->series = [
+            $this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP),
+            $this->episode('4', 'Show_Ep_04_SUB_ITA.mp4', self::TEMP),
+        ];
+        $this->writeFile(self::SEASON, 'Show_Ep_04_SUB_ITA.mp4', 'someone else');
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0);
+
+        self::assertSame([ReorganizationIssue::TARGET_EXISTS], $this->errorCodes($plan));
+        $this->expectException(ReorganizationConflictException::class);
+        try {
+            $this->execute($plan);
+        } finally {
+            // Nothing moved, nothing recorded
+            self::assertSame('video', $this->readFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4'));
+            self::assertSame('someone else', $this->readFile(self::SEASON, 'Show_Ep_04_SUB_ITA.mp4'));
+            self::assertSame([], $this->persistedOf(SeasonFolderOperation::class));
+        }
+    }
+
+    public function testPartialFileOfAnotherDownloadAtTheTargetIsAConflict(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $this->writeFile(self::SEASON, 'Show_Ep_03_SUB_ITA.mp4.part', 'other half');
+
+        self::assertSame([ReorganizationIssue::FOREIGN_PARTIAL], $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, 0)));
+    }
+
+    public function testTargetNameOfAnotherRecordIsAConflict(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP, state: EpisodeDownloadState::created, onDisk: false)];
+        $this->others = [$this->storedDownload(1, '3', EpisodeDownloadState::created, folder: self::SEASON, file: 'Show_Ep_03_SUB_ITA.mp4')];
+
+        self::assertSame([ReorganizationIssue::TARGET_OWNED], $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, 0)));
+    }
+
+    public function testTwoDownloadsOnOneNameAreConflicts(): void
+    {
+        // Two records on the same file, and two episodes ending on the same name
+        $this->series = [
+            $this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP),
+            $this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP, onDisk: false),
+        ];
+
+        $codes = $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, 0));
+
+        self::assertContains(ReorganizationIssue::DUPLICATE_SOURCE, $codes);
+        self::assertContains(ReorganizationIssue::DUPLICATE_TARGET, $codes);
+    }
+
+    public function testRunningDownloadBlocks(): void
+    {
+        $running = $this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP, state: EpisodeDownloadState::downloading);
+        $running->getLastAttempt()->setWorker('host:1');
+        $this->series = [$running];
+        $this->holdDownloadLock($running->getId());
+
+        self::assertSame([ReorganizationIssue::RUNNING], $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, 0)));
+    }
+
+    public function testNegativeEpisodeBlocks(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+
+        self::assertSame([ReorganizationIssue::NEGATIVE_EPISODE], $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, -5)));
+    }
+
+    public function testFolderMustExistAndNotBeTheRootOrTheTemp(): void
+    {
+        self::assertSame([ReorganizationIssue::FOLDER_MISSING], $this->errorCodes($this->preview(ReorganizationKind::create, '/Missing', 0)));
+        self::assertSame([ReorganizationIssue::FOLDER_NOT_ALLOWED], $this->errorCodes($this->preview(ReorganizationKind::create, '/', 0)));
+        self::assertSame([ReorganizationIssue::FOLDER_NOT_ALLOWED], $this->errorCodes($this->preview(ReorganizationKind::create, self::TEMP . '/sub', 0)));
+        self::assertSame([ReorganizationIssue::ASSOCIATION_EXISTS], $this->errorCodes((function () {
+            $this->association = $this->association(0);
+            return $this->preview(ReorganizationKind::create, self::SEASON, 0);
+        })()));
+    }
+
+    public function testQueuedDownloadOnlyChangesItsRecord(): void
+    {
+        $queued = $this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP, state: EpisodeDownloadState::created, onDisk: false);
+        $waiting = $this->episode('4', null, self::TEMP, state: EpisodeDownloadState::error_starting, onDisk: false);
+        $this->series = [$queued, $waiting];
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 1);
+
+        self::assertSame([ReorganizationAction::db_only, ReorganizationAction::db_only], array_map(fn($r) => $r->getAction(), $plan->getRows()));
+        $this->execute($plan);
+        self::assertSame('Show_Ep_04_SUB_ITA.mp4', $queued->getFile());
+        self::assertSame(self::SEASON, $waiting->getFolder());
+        self::assertNull($waiting->getFile());
+        self::assertSame('5', $waiting->getEpisode());
+    }
+
+    public function testDeleteToTempRestoresTheProviderNames(): void
+    {
+        $this->association = $this->association(12);
+        $this->series = [$this->episode('3', 'KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4', self::SEASON, original: 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4')];
+
+        $this->execute($this->preview(ReorganizationKind::delete_temp));
+
+        self::assertSame('video', $this->readFile(self::TEMP, 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4'));
+        self::assertSame(self::TEMP, $this->series[0]->getFolder());
+        self::assertSame('3', $this->series[0]->getEpisode());
+        self::assertSame([$this->association], $this->removed);
+    }
+
+    public function testDeleteKeepingTheFilesMovesNothing(): void
+    {
+        $this->association = $this->association(12);
+        $this->series = [$this->episode('3', 'KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4', self::SEASON, original: 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4')];
+
+        $plan = $this->preview(ReorganizationKind::delete_keep);
+        self::assertSame([ReorganizationAction::none], array_map(fn($r) => $r->getAction(), $plan->getRows()));
+        $this->execute($plan);
+
+        self::assertSame('video', $this->readFile(self::SEASON, 'KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4'));
+        self::assertSame([$this->association], $this->removed);
+    }
+
+    public function testEditWarnsAboutDownloadsThatDoNotMatchTheCurrentOffset(): void
+    {
+        // The offset was set after the downloads (the Kusuriya case on dev)
+        $this->association = $this->association(12);
+        $this->series = [$this->episode('3', 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4', self::SEASON)];
+
+        $plan = $this->preview(ReorganizationKind::edit, self::SEASON, 12);
+
+        self::assertSame([ReorganizationIssue::MISALIGNED], array_map(fn($i) => $i->getCode(), $plan->getWarnings()));
+        self::assertSame(ReorganizationAction::rename, $plan->getRows()[0]->getAction());
+    }
+
+    public function testChangedLibraryAfterThePreviewIsRefused(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0);
+
+        // A file appears where the episode would go
+        $this->writeFile(self::SEASON, 'Show_Ep_03_SUB_ITA.mp4', 'new');
+
+        try {
+            $this->execute($plan);
+            self::fail('The preview changed');
+        } catch (ReorganizationConflictException $e) {
+            self::assertStringContainsString('changed since the preview', $e->getMessage());
+            self::assertTrue($e->getPlan()->hasErrors());
+        }
+        self::assertSame('video', $this->readFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testFileErrorUndoesTheMovesAtOnce(): void
+    {
+        $this->series = [
+            $this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP, content: 'three'),
+            $this->episode('4', 'Show_Ep_04_SUB_ITA.mp4', self::TEMP, content: 'four'),
+        ];
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 1);
+        // Both files reach their temporary names, then the first final link fails
+        $this->failAfterLinks = 2;
+
+        try {
+            $this->execute($plan);
+            self::fail('The move should fail');
+        } catch (ReorganizationFailedException $e) {
+            self::assertStringContainsString('was undone', $e->getMessage());
+        }
+
+        self::assertSame('three', $this->readFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4'));
+        self::assertSame('four', $this->readFile(self::TEMP, 'Show_Ep_04_SUB_ITA.mp4'));
+        self::assertSame([], $this->temporaryNames(self::SEASON));
+        self::assertSame(self::TEMP, $this->series[0]->getFolder());
+        self::assertSame(SeasonFolderOperationState::rolled_back, $this->persistedOf(SeasonFolderOperation::class)[0]->getState());
+    }
+
+    public function testDatabaseFailureLeavesTheOperationPendingAndTheRecoveryUndoesIt(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 1);
+        $this->failTransaction = 'rollback';
+
+        try {
+            $this->execute($plan);
+            self::fail('The transaction should fail');
+        } catch (ReorganizationFailedException $e) {
+            self::assertStringContainsString('run the recovery', $e->getMessage());
+        }
+
+        $operation = $this->persistedOf(SeasonFolderOperation::class)[0];
+        self::assertSame(SeasonFolderOperationState::prepared, $operation->getState(), 'the state change was rolled back with the records');
+        self::assertSame('video', $this->readFile(self::SEASON, 'Show_Ep_04_SUB_ITA.mp4'));
+
+        // The library is blocked until the recovery runs
+        $this->pending = $operation;
+        try {
+            $this->preview(ReorganizationKind::create, self::SEASON, 1);
+            self::fail('The library should be blocked');
+        } catch (AnimeLibraryRecoveryNeededException) {
+        }
+
+        [$recovered, $problems] = $this->reorganizer()->recoverPending(wait: true);
+        self::assertSame([], $problems);
+        self::assertSame(SeasonFolderOperationState::rolled_back, $recovered->getState());
+        self::assertSame('video', $this->readFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4'));
+        self::assertNull($this->readFile(self::SEASON, 'Show_Ep_04_SUB_ITA.mp4'));
+    }
+
+    /**
+     * A crash can leave each file at its source, at its temporary name, at its target, or at two names at once
+     * (between link() and unlink()). The recovery follows the inodes.
+     */
+    public function testRecoveryAfterACrashInEveryPosition(): void
+    {
+        foreach ([SeasonFolderOperationState::prepared, SeasonFolderOperationState::db_saved] as $state) {
+            new Filesystem()->remove([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON]);
+            new Filesystem()->mkdir([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON]);
+            $files = new LibraryFiles($this->libraryDir);
+            $moves = [];
+            foreach (['source', 'temp', 'target', 'temp+target', 'source+temp'] as $n => $where) {
+                $name = "Show_Ep_0{$n}_SUB_ITA.mp4";
+                $this->writeFile(self::TEMP, $name, "file $n");
+                $stat = $files->stat(self::TEMP, $name);
+                $move = [
+                    'download_id' => $n, 'source_folder' => self::TEMP, 'source_name' => $name,
+                    'temp_folder' => self::SEASON, 'temp_name' => ".reorg-x-$n", 'target_folder' => self::SEASON, 'target_name' => "Show_Ep_1{$n}_SUB_ITA.mp4",
+                    'dev' => $stat['dev'], 'ino' => $stat['ino'], 'size' => $stat['size'],
+                ];
+                $moves[] = $move;
+                match ($where) {
+                    'source' => null,
+                    'temp' => $files->move(self::TEMP, $name, self::SEASON, $move['temp_name']),
+                    'target' => $files->move(self::TEMP, $name, self::SEASON, $move['target_name']),
+                    'temp+target' => [$files->move(self::TEMP, $name, self::SEASON, $move['temp_name']), $files->link(self::SEASON, $move['temp_name'], self::SEASON, $move['target_name'])],
+                    'source+temp' => $files->link(self::TEMP, $name, self::SEASON, $move['temp_name']),
+                };
+            }
+            $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+            $operation->setMoves($moves)->setState($state);
+
+            $problems = $this->recovery()->recover($operation);
+
+            self::assertSame([], $problems, $state->value);
+            foreach ($moves as $n => $move) {
+                $done = $state === SeasonFolderOperationState::db_saved;
+                self::assertSame("file $n", $this->readFile($done ? self::SEASON : self::TEMP, $done ? $move['target_name'] : $move['source_name']), "$state->value #$n");
+                self::assertNull($this->readFile($done ? self::TEMP : self::SEASON, $done ? $move['source_name'] : $move['target_name']), "$state->value #$n");
+            }
+            self::assertSame([], $this->temporaryNames(self::SEASON), $state->value);
+            self::assertSame($state === SeasonFolderOperationState::db_saved ? SeasonFolderOperationState::done : SeasonFolderOperationState::rolled_back, $operation->getState());
+        }
+    }
+
+    public function testRecoveryNeverOverwrites(): void
+    {
+        $files = new LibraryFiles($this->libraryDir);
+        $this->writeFile(self::SEASON, '.reorg-x-0', 'moved');
+        $stat = $files->stat(self::SEASON, '.reorg-x-0');
+        // Something else took the source name meanwhile
+        $this->writeFile(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', 'intruder');
+        $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+        $operation->setMoves([[
+            'download_id' => 1, 'source_folder' => self::TEMP, 'source_name' => 'Show_Ep_01_SUB_ITA.mp4',
+            'temp_folder' => self::SEASON, 'temp_name' => '.reorg-x-0', 'target_folder' => self::SEASON, 'target_name' => 'Show_Ep_02_SUB_ITA.mp4',
+            'dev' => $stat['dev'], 'ino' => $stat['ino'], 'size' => $stat['size'],
+        ]]);
+
+        $problems = $this->recovery()->recover($operation);
+
+        self::assertCount(1, $problems);
+        self::assertSame('intruder', $this->readFile(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4'));
+        self::assertSame('moved', $this->readFile(self::SEASON, '.reorg-x-0'));
+        self::assertSame(SeasonFolderOperationState::prepared, $operation->getState(), 'still pending');
+    }
+
+    public function testCommittedTransactionReportedAsFailedIsCompletedByTheRecovery(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 1);
+        $this->failTransaction = 'committed';
+
+        try {
+            $this->execute($plan);
+            self::fail('The transaction should report an error');
+        } catch (ReorganizationFailedException) {
+        }
+
+        $operation = $this->persistedOf(SeasonFolderOperation::class)[0];
+        self::assertSame(SeasonFolderOperationState::db_saved, $operation->getState());
+        $this->pending = $operation;
+
+        [$recovered, $problems] = $this->reorganizer()->recoverPending(wait: true);
+
+        self::assertSame([], $problems);
+        self::assertSame(SeasonFolderOperationState::done, $recovered->getState(), 'never undone blindly: the records say the files moved');
+        self::assertSame('video', $this->readFile(self::SEASON, 'Show_Ep_04_SUB_ITA.mp4'));
+    }
+
+    public function testCompletingAChainWhoseFilesAreStillAtTheirSources(): void
+    {
+        // db_saved, but every file of a chain is still at its source (link/unlink not on disk before a power loss)
+        $files = new LibraryFiles($this->libraryDir);
+        $moves = [];
+        foreach ([1, 2, 3] as $n) {
+            $this->writeFile(self::SEASON, "Show_Ep_0{$n}_SUB_ITA.mp4", "file $n");
+            $stat = $files->stat(self::SEASON, "Show_Ep_0{$n}_SUB_ITA.mp4");
+            $moves[] = [
+                'download_id' => $n, 'source_folder' => self::SEASON, 'source_name' => "Show_Ep_0{$n}_SUB_ITA.mp4",
+                'temp_folder' => self::SEASON, 'temp_name' => ".reorg-x-$n", 'target_folder' => self::SEASON, 'target_name' => 'Show_Ep_0' . ($n + 1) . '_SUB_ITA.mp4',
+                'dev' => $stat['dev'], 'ino' => $stat['ino'], 'size' => $stat['size'],
+            ];
+        }
+        $operation = new SeasonFolderOperation(ReorganizationKind::edit, 'myanimelist', self::MAL_ID, 'x');
+        $operation->setMoves($moves)->setState(SeasonFolderOperationState::db_saved);
+
+        self::assertSame([], $this->recovery()->recover($operation), 'one run is enough');
+        foreach ([1, 2, 3] as $n) {
+            self::assertSame("file $n", $this->readFile(self::SEASON, 'Show_Ep_0' . ($n + 1) . '_SUB_ITA.mp4'));
+        }
+        self::assertNull($this->readFile(self::SEASON, 'Show_Ep_01_SUB_ITA.mp4'));
+        // A second run changes nothing
+        $operation->setState(SeasonFolderOperationState::db_saved);
+        self::assertSame([], $this->recovery()->recover($operation));
+    }
+
+    public function testFileDeletedByHandIsOnlyAWarning(): void
+    {
+        $files = new LibraryFiles($this->libraryDir);
+        $this->writeFile(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4');
+        $stat = $files->stat(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4');
+        $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+        $operation->setMoves([[
+            'download_id' => 1, 'source_folder' => self::TEMP, 'source_name' => 'Show_Ep_01_SUB_ITA.mp4',
+            'temp_folder' => self::SEASON, 'temp_name' => '.reorg-x-0', 'target_folder' => self::SEASON, 'target_name' => 'Show_Ep_02_SUB_ITA.mp4',
+            'dev' => $stat['dev'], 'ino' => $stat['ino'], 'size' => $stat['size'],
+        ]]);
+        unlink($this->libraryDir . self::TEMP . '/Show_Ep_01_SUB_ITA.mp4');
+
+        self::assertSame([], $this->recovery()->recover($operation));
+        self::assertSame(SeasonFolderOperationState::rolled_back, $operation->getState());
+        self::assertStringContainsString('was not found', $operation->getError());
+    }
+
+    public function testAbandonUnblocksTheLibrary(): void
+    {
+        $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+        $this->pending = $operation;
+
+        self::assertSame($operation, $this->reorganizer()->abandonPending('checked by hand'));
+
+        self::assertSame(SeasonFolderOperationState::abandoned, $operation->getState());
+        self::assertStringContainsString('checked by hand', $operation->getError());
+        self::assertFalse($this->preview(ReorganizationKind::create, self::SEASON, 0)->hasErrors());
+    }
+
+    public function testRecordOfAnotherAnimeOnTheSameFileBlocks(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $this->others = [$this->storedDownload(1, '3', EpisodeDownloadState::completed, folder: self::TEMP, file: 'Show_Ep_03_SUB_ITA.mp4')];
+
+        self::assertSame([ReorganizationIssue::DUPLICATE_SOURCE], $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, 0)));
+    }
+
+    public function testRecordWithoutFolderHasNoFile(): void
+    {
+        // A file with the same name at the library root must never be taken for it
+        $this->writeFile('/', 'Show_Ep_03_SUB_ITA.mp4', 'unrelated');
+        $orphan = $this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP, onDisk: false);
+        $orphan->setFolder(null);
+        $this->series = [$orphan];
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0);
+        $this->execute($plan);
+
+        self::assertSame(ReorganizationAction::db_only, $plan->getRows()[0]->getAction());
+        self::assertSame('unrelated', $this->readFile('/', 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testFragmentsBlock(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $this->writeFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4.part-Frag12', 'fragment');
+
+        self::assertSame([ReorganizationIssue::FRAGMENTS], $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, 0)));
+    }
+
+    public function testEditWithoutAssociationIsAnError(): void
+    {
+        self::assertSame([ReorganizationIssue::ASSOCIATION_MISSING], $this->errorCodes($this->preview(ReorganizationKind::edit, self::SEASON, 0)));
+    }
+
+    public function testExecutedPlanStillShowsWhereTheFilesWere(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+
+        $executed = $this->execute($this->preview(ReorganizationKind::create, self::SEASON, 1))->toArray();
+
+        self::assertSame(self::TEMP, $executed['rows'][0]['current_folder']);
+        self::assertSame('Show_Ep_03_SUB_ITA.mp4', $executed['rows'][0]['current_file']);
+        self::assertSame('Show_Ep_04_SUB_ITA.mp4', $executed['rows'][0]['target_file']);
+    }
+
+    private function preview(ReorganizationKind $kind, ?string $folder = null, ?int $offset = null): ReorganizationPlan
+    {
+        return $this->reorganizer()->preview(new ReorganizationRequest($kind, 'myanimelist', self::MAL_ID, $folder, $offset));
+    }
+
+    private function execute(ReorganizationPlan $plan): ReorganizationPlan
+    {
+        return $this->reorganizer()->execute($plan->getRequest(), $plan->getFingerprint());
+    }
+
+    private function reorganizer(): SeasonFolderReorganizer
+    {
+        $operations = $this->createStub(SeasonFolderOperationRepository::class);
+        $operations->method('findPending')->willReturnCallback(fn() => $this->pending?->getState()->isPending() ? $this->pending : null);
+        $guard = new AnimeLibraryGuard(new LockFactory(new FlockStore($this->lockDir)), $operations);
+
+        $seasons = $this->createStub(SeasonFolderRepository::class);
+        $seasons->method('findFresh')->willReturnCallback(fn() => $this->association);
+        $seasons->method('findBy')->willReturn([]);
+
+        $downloads = $this->createStub(EpisodeDownloadRepository::class);
+        $downloads->method('findSeriesDownloads')->willReturnCallback(fn() => $this->series);
+        $downloads->method('findByFolderAndFile')->willReturnCallback(fn(string $folder, string $file) => array_values(array_filter(
+            [...$this->series, ...$this->others],
+            static fn(EpisodeDownload $d) => $d->getFolder() === $folder && $d->getFile() === $file,
+        )));
+
+        $em = $this->reorganizationEntityManager();
+        $manager = new EpisodeDownloadManager(
+            entityManager: $em,
+            bus: $this->bus,
+            providerLocator: new AnimeProviderLocator(new ServiceLocator([])),
+            folderResolver: new AnimeFolderResolver($seasons, self::TEMP),
+            trackerLocator: new AnimeTrackerLocator(new ServiceLocator([])),
+            episodeCalculator: new EpisodeNumberCalculator(),
+            releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
+            downloadRepository: $downloads,
+            animeStorage: $this->storage,
+            guard: $guard,
+            retryPolicy: new DownloadRetryPolicy(),
+            logger: new NullLogger(),
+        );
+
+        return new SeasonFolderReorganizer(
+            operationRepository: $operations,
+            seasonFolderRepository: $seasons,
+            downloadRepository: $downloads,
+            calculator: new EpisodeNumberCalculator(),
+            downloadManager: $manager,
+            files: $this->libraryFiles(),
+            guard: $guard,
+            recovery: $this->recovery($em),
+            entityManager: $em,
+            tempFolder: self::TEMP,
+            auditLogger: new NullLogger(),
+        );
+    }
+
+    private function recovery(?EntityManagerInterface $em = null): SeasonFolderRecovery
+    {
+        return new SeasonFolderRecovery(new LibraryFiles($this->libraryDir), $em ?? $this->reorganizationEntityManager(), new NullLogger());
+    }
+
+    private ?\ArrayObject $syncCounter = null;
+
+    /**
+     * Library files that fail after $failAfterLinks successful link() calls, or on fsync() with $failSync.
+     */
+    private function libraryFiles(): LibraryFiles
+    {
+        $counter = new \ArrayObject(['links' => 0, 'syncs' => 0]);
+        $failAfter = $this->failAfterLinks;
+        $this->syncCounter = $counter;
+
+        return new readonly class($this->libraryDir, $counter, $failAfter, $this->failSync) extends LibraryFiles {
+            public function __construct(string $baseFolder, private \ArrayObject $counter, private ?int $failAfter, private bool $failSync)
+            {
+                parent::__construct($baseFolder);
+            }
+
+            public function sync(string $folder, string $name): void
+            {
+                $this->counter['syncs']++;
+                if ($this->failSync) {
+                    throw new ReorganizationFileException('Simulated fsync failure');
+                }
+                parent::sync($folder, $name);
+            }
+
+            public function link(string $fromFolder, string $fromName, string $toFolder, string $toName): void
+            {
+                if ($this->failAfter !== null && $this->counter['links'] >= $this->failAfter) {
+                    throw new ReorganizationFileException('Simulated failure');
+                }
+                $this->counter['links']++;
+                parent::link($fromFolder, $fromName, $toFolder, $toName);
+            }
+        };
+    }
+
+    /**
+     * Entity manager stub: records persist/remove, gives ids on flush, runs transactions (or fails them, rolling the
+     * operation state back as the database would).
+     */
+    private function reorganizationEntityManager(): EntityManagerInterface
+    {
+        $em = $this->entityManager(...$this->series);
+        $em->method('remove')->willReturnCallback(function (object $entity): void {
+            $this->removed[] = $entity;
+        });
+        $em->method('wrapInTransaction')->willReturnCallback(function (callable $operation) {
+            if ($this->failTransaction === null) {
+                return $operation();
+            }
+            $operations = $this->persistedOf(SeasonFolderOperation::class);
+            $snapshot = array_map(fn(EpisodeDownload $d) => [$d, $d->getFolder(), $d->getFile(), $d->getEpisode(), $d->getEpisodes()], $this->series);
+            $operation();
+            if ($this->failTransaction === 'rollback') {
+                // What the database would do: nothing of the transaction stays
+                foreach ($snapshot as [$download, $folder, $file, $episode, $numbers]) {
+                    $download->setFolder($folder)->setFile($file)->setEpisode($episode)->setEpisodes($numbers);
+                }
+                foreach ($operations as $journal) {
+                    $journal->setState(SeasonFolderOperationState::prepared);
+                }
+            }
+            throw new \RuntimeException('Simulated database failure');
+        });
+
+        return $em;
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @return list<T>
+     */
+    private function persistedOf(string $class): array
+    {
+        return array_values(array_filter($this->persisted, static fn(object $e) => $e instanceof $class));
+    }
+
+    private function episode(string $number, ?string $file, string $folder, EpisodeDownloadState $state = EpisodeDownloadState::completed, ?string $original = null, bool $onDisk = true, string $content = 'video'): EpisodeDownload
+    {
+        $download = $this->storedDownload(self::MAL_ID, $number, $state, folder: $folder, file: $file ?? 'unused');
+        $download->setFile($file)->setOriginalFile($original ?? $file)->setEpisode($number);
+        if ($onDisk && $file !== null) {
+            $this->writeFile($folder, $file, $content);
+        }
+
+        return $download;
+    }
+
+    private function association(int $offset): SeasonFolder
+    {
+        return new SeasonFolder()->setId(self::MAL_ID)->setTracker('myanimelist')->setFolder(self::SEASON)->setEpisodeOffset($offset);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function errorCodes(ReorganizationPlan $plan): array
+    {
+        $codes = array_map(fn($i) => $i->getCode(), $plan->getErrors());
+        foreach ($plan->getRows() as $row) {
+            foreach ($row->getErrors() as $issue) {
+                $codes[] = $issue->getCode();
+            }
+        }
+
+        return array_values(array_unique($codes));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function temporaryNames(string $folder): array
+    {
+        return array_values(array_filter(scandir($this->libraryDir . $folder), static fn(string $n) => str_starts_with($n, SeasonFolderReorganizer::TEMP_PREFIX)));
+    }
+}

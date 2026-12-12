@@ -33,8 +33,8 @@ class BookBookmarkRepository extends ServiceEntityRepository
             ->andWhere('b.user = :user')
             ->setParameter('book', $book)
             ->setParameter('user', $user)
-            ->orderBy('b.fraction', 'ASC')
-            ->addOrderBy('b.id', 'DESC')
+            ->orderBy('b.fraction', \SortDirection::Ascending)
+            ->addOrderBy('b.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
     }

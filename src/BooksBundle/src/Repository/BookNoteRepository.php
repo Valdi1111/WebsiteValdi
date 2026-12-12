@@ -33,8 +33,8 @@ class BookNoteRepository extends ServiceEntityRepository
             ->andWhere('n.user = :user')
             ->setParameter('book', $book)
             ->setParameter('user', $user)
-            ->orderBy('n.sectionIndex', 'ASC')
-            ->addOrderBy('n.id', 'DESC')
+            ->orderBy('n.sectionIndex', \SortDirection::Ascending)
+            ->addOrderBy('n.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
     }

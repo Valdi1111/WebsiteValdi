@@ -27,7 +27,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 
 | Parameter | Source | Meaning |
 | :--- | :--- | :--- |
-| `anime.base_folder` | `ANIME_BASE_FOLDER` | Library root on disk; every `folder` stored in the database is relative to it |
+| `anime.base_folder` | `ANIME_BASE_FOLDER` | Library root on disk; every `folder` stored in the database is relative to it. `AnimeStorage` (Flysystem) works on it: the worker moves a finished redownload over the old file, the download manager checks and deletes files; folders it creates get `02775`. Its adapter is the CoreBundle `SharedFolderAdapter`: on the shared folder, a file another user owns never makes a write fail on its `chmod()` (a move keeps the mode, so today nothing here changes one) |
 | `anime.temp_folder` | `ANIME_TEMP_FOLDER` (default `/0000-temp`) | Folder, relative to the root, for downloads of anime without a season folder |
 | `anime.youtube_dl.bin_path` | `YOUTUBE_DL_BIN_PATH` | `yt-dlp` executable |
 | `anime.myanimelist.*` | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_USER` | MyAnimeList API v2 client and the user whose list is cached |

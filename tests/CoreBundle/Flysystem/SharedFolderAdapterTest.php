@@ -2,6 +2,7 @@
 
 namespace App\Tests\CoreBundle\Flysystem;
 
+use App\AnimeBundle\Service\AnimeStorage;
 use App\BooksBundle\Controller\ApiFilesController;
 use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
@@ -12,7 +13,7 @@ use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The file manager's adapter on a shared folder: the chmod() Flysystem does after a write may fail on a file that
+ * The adapter of the shared folders (the file managers, the anime library, the books libraries): the chmod() Flysystem does after a write may fail on a file that
  * another user owns (only the owner may change a mode), and that is not an error; on a file of this process the
  * mode is set as before, and any other failure still throws.
  */
@@ -82,6 +83,14 @@ class SharedFolderAdapterTest extends TestCase
         $this->assertSame('saved from the file manager', file_get_contents($this->dir . '/notes.txt'));
         clearstatcache();
         $this->assertSame(0664, fileperms($this->dir . '/notes.txt') & 0777);
+    }
+
+    public function testTheAnimeLibraryAndTheBooksLibrariesUseItToo(): void
+    {
+        $adapter = new \ReflectionProperty(Filesystem::class, 'adapter');
+
+        $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue(new AnimeStorage($this->dir)));
+        $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue((new Library())->setName('Test')->setBasePath($this->dir)->getFilesystem()));
     }
 
     public function testAFailureOnAMissingFileStillThrows(): void

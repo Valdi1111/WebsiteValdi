@@ -2,6 +2,7 @@
 
 namespace App\PerfectworldBundle\Service\Catalog;
 
+use App\PerfectworldBundle\Exception\NteAssetsNotGlobalException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
@@ -23,7 +24,8 @@ class NteCatalogUpdater
     /**
      * @return array{catalog: array<string, mixed>, new_items: int, backfilled: int}
      *
-     * @throws \RuntimeException when the build is aborted (the previous catalog is kept)
+     * @throws \RuntimeException when the build is aborted (the previous catalog is kept); its previous exception is the
+     *                           cause, an NteAssetsNotGlobalException when the datamine is not a Global one
      */
     public function update(?string $ref = null): array
     {
@@ -32,10 +34,20 @@ class NteCatalogUpdater
         try {
             $catalog = $this->builder->build($ref);
         } catch (\Throwable $e) {
-            $this->logger->error('NTE catalog update aborted, previous catalog kept', [
+            $context = [
                 'ref' => $ref ?? NteCatalogBuilder::DEFAULT_REF,
                 'error' => $e->getMessage(),
-            ]);
+            ];
+            if ($e instanceof NteAssetsNotGlobalException) {
+                // Expected state of the repository, which alternates between CN and Global datamines
+                $this->logger->warning('NTE catalog update aborted, NTE_Assets is not a Global datamine, previous catalog kept', $context + [
+                    'sha' => $e->getSha(),
+                    'version' => $e->getVersion(),
+                    'region' => $e->getRegion(),
+                ]);
+            } else {
+                $this->logger->error('NTE catalog update aborted, previous catalog kept', $context);
+            }
 
             throw new \RuntimeException(sprintf('Catalog update aborted, previous catalog kept: %s', $e->getMessage()), 0, $e);
         }

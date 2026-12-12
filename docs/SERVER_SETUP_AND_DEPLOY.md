@@ -348,3 +348,5 @@ What [`scripts/setup-shared-folder.sh`](../scripts/setup-shared-folder.sh) does:
 ```
 
 > **Note:** to use the `condivisi` group in your current shell session without logging out, run `newgrp condivisi`.
+
+> **Note:** the group lets PHP-FPM (`www-data`) write a file that another user owns (copied over Samba, made by hand), but only the owner of a file (or root) may change its mode. The file managers of the sites write through `App\CoreBundle\Flysystem\SharedFolderAdapter`: after a write, Flysystem sets the file to `0664`, and when that `chmod()` is refused on a file of another user, the write still counts as done and the owner's mode stays (the setgid folders and the ACLs keep it shared). Before, the file manager answered `500 Error writing file` although the content was written.

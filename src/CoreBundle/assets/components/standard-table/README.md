@@ -231,6 +231,7 @@ A page that learns that its rows changed on the server (a live update, e.g. the 
   ```
 * **First render:** its value is only remembered (the mount already loads the rows).
 * **Sequencing:** every request, normal or silent, is numbered, and only the answer of the newest one is applied or may stop the spinner: an older answer arriving late never overwrites newer rows. At most one silent reload runs at a time plus one queued (the signals arriving meanwhile merge into it). A silent reload waits while a normal load (page, filters, sorter, the toolbar's reload) runs and starts once it is over; a normal load started during a silent reload makes the silent answer obsolete. A silent reload reads the current page, filters, sorter and `fetchData` when it starts.
+* **Stuck requests:** a request still pending after 30 s no longer holds the silent reloads back (the API client has no timeout: a request that never settles would otherwise stop them for good). An answer that cannot be read is ignored like a failure.
 
 ### Complete `RemoteTable` Implementation
 

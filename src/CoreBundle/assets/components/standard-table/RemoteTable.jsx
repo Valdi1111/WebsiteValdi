@@ -2,6 +2,12 @@ import React, { useState, useEffect, useRef } from "react";
 import BaseTable from "@CoreBundle/components/standard-table/BaseTable";
 
 /**
+ * A request older than this (ms) no longer holds back the silent reloads: a request that never settles (no timeout
+ * in the API client) must not stop the live updates of the table for good
+ */
+const STUCK_REQUEST_MS = 30000;
+
+/**
  * The query object given to fetchData
  *
  * @param {{current: number, pageSize: number}} pag
@@ -36,7 +42,9 @@ function buildParams(pag, filt, sort) {
  * a newer load (e.g. a page change while a reload ran). At most one silent reload runs at a time, plus one queued: the
  * signals that arrive meanwhile are merged into the queued one. A silent reload also waits while a normal load runs,
  * and runs once it is over (that load may have been sent before the change it would miss); a normal load started
- * while a silent reload runs makes the silent answer obsolete. A silent reload reads the current page, filters,
+ * while a silent reload runs makes the silent answer obsolete. A request still pending after 30 s (STUCK_REQUEST_MS)
+ * no longer holds the silent reloads back, so a request that never settles cannot stop them for good. An answer that
+ * cannot be read is ignored like a failure. A silent reload reads the current page, filters,
  * sorter and fetchData when it starts, never the ones of the render that queued it.
  *
  * @param {Object} props
@@ -85,10 +93,11 @@ export default function RemoteTable({
 
     // The number of the newest request (normal or silent): only its answer is applied
     const requestSeq = useRef(0);
-    // Normal loads not settled yet: a silent reload waits for them
+    // Normal loads not settled yet, and since when (the first of them): a silent reload waits for them
     const loudPending = useRef(0);
-    // The silent reload running, and whether another one is queued behind it
-    const silentState = useRef({ running: false, queued: false });
+    const loudSince = useRef(0);
+    // The silent reload running (its number and start), and whether another one is queued behind it
+    const silentState = useRef({ running: false, run: 0, startedAt: 0, queued: false });
     // False once unmounted: late answers and queued reloads do nothing then
     const mounted = useRef(false);
     // What a silent reload reads when it starts (it may have been queued renders ago)
@@ -118,27 +127,33 @@ export default function RemoteTable({
         if (!mounted.current) {
             return;
         }
-        if (state.running || loudPending.current > 0) {
+        const now = Date.now();
+        // A request stuck for longer than STUCK_REQUEST_MS is given up (its late answer is not the newest any more)
+        const silentBusy = state.running && now - state.startedAt < STUCK_REQUEST_MS;
+        const loudBusy = loudPending.current > 0 && now - loudSince.current < STUCK_REQUEST_MS;
+        if (silentBusy || loudBusy) {
             state.queued = true;
             return;
         }
-        state.running = true;
-        state.queued = false;
+        const run = state.run + 1;
+        Object.assign(state, { running: true, run, startedAt: now, queued: false });
         const { pagination: pag, filters: filt, sorter: sort, fetchData: fetchPage } = latest.current;
         const seq = ++requestSeq.current;
         Promise.resolve()
             .then(() => fetchPage(buildParams(pag, filt, sort), { silent: true }))
-            .then(
-                (res) => {
-                    if (isNewest(seq)) {
-                        applyResult(res);
-                    }
-                },
-                () => {
-                    // Keep the rows shown: the next change or reload tries again
+            .then((res) => {
+                if (isNewest(seq)) {
+                    applyResult(res);
                 }
-            )
+            })
+            .catch(() => {
+                // A failed request, or an answer that cannot be read: keep the rows shown, the next change tries again
+            })
             .finally(() => {
+                // A reload given up as stuck no longer owns the state
+                if (state.run !== run) {
+                    return;
+                }
                 state.running = false;
                 if (state.queued) {
                     silentReload();
@@ -149,6 +164,9 @@ export default function RemoteTable({
     // Fetches table rows and total count from backend endpoint (with the spinner)
     const loadData = async (pag = pagination, filt = filters, sort = sorter) => {
         const seq = ++requestSeq.current;
+        if (loudPending.current === 0) {
+            loudSince.current = Date.now();
+        }
         loudPending.current++;
         setLoading(true);
         try {

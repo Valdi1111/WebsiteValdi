@@ -210,12 +210,16 @@ export default function DownloadDetail({ id }) {
     const [error, setError] = React.useState(null);
     // Bumped after a retry or a provider switch: the state shown may be stale
     const [reloadToken, setReloadToken] = React.useState(0);
+    // The next load is a background one (a live change): a failure then keeps what is shown, without the warning
+    const backgroundReload = React.useRef(false);
     const [animeTitle, setAnimeTitle] = React.useState(null);
 
     // Loaded when the detail opens, after every library change (its folder, file and episode may have moved) and
     // after an action; a late answer is dropped
     React.useEffect(() => {
         let active = true;
+        const background = backgroundReload.current;
+        backgroundReload.current = false;
         api.downloads()
             .getId(id)
             .then(res => {
@@ -224,7 +228,9 @@ export default function DownloadDetail({ id }) {
                     setError(null);
                 }
             }, err => {
-                if (active) {
+                // A background reload that fails (typically right after a network drop) changes nothing: the next
+                // live change or reconnection tries again
+                if (active && !background) {
                     setError(errorDetail(err, "The download could not be loaded."));
                 }
             });
@@ -244,6 +250,7 @@ export default function DownloadDetail({ id }) {
         const skipped = changesVersion - seenChangesVersion.current > 1;
         seenChangesVersion.current = changesVersion;
         if (skipped || lastChangedIds === null || lastChangedIds.has(Number(id))) {
+            backgroundReload.current = true;
             setReloadToken(token => token + 1);
         }
     }, [changesVersion, lastChangedIds, id]);

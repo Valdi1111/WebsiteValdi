@@ -80,6 +80,12 @@ class TelegramWebhookTest extends WebTestCase
     }
 
     /**
+     * Date of the message of update(), read once: the update is built again to compare it with the queued payload,
+     * and a second time() could fall in the next second (the test failed on main that way).
+     */
+    private static ?int $messageDate = null;
+
+    /**
      * A button pressed in a group: the bot only answers the query, so the whole path runs without a user.
      *
      * @return array<string, mixed>
@@ -91,7 +97,7 @@ class TelegramWebhookTest extends WebTestCase
             'callback_query' => [
                 'id' => '4382000000000000010',
                 'from' => ['id' => (int) FakeTelegramApi::USER_ID, 'is_bot' => false, 'first_name' => 'Nelly'],
-                'message' => ['message_id' => 9, 'date' => time(), 'chat' => ['id' => -1000000002, 'type' => 'group', 'title' => 'Friends'], 'text' => 'Stamina'],
+                'message' => ['message_id' => 9, 'date' => self::$messageDate ??= time(), 'chat' => ['id' => -1000000002, 'type' => 'group', 'title' => 'Friends'], 'text' => 'Stamina'],
                 'chat_instance' => '-5000000000000000001',
                 'data' => 'refresh:zzz',
             ],

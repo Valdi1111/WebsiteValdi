@@ -16,6 +16,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\Entity(repositoryClass: BookBookmarkRepository::class)]
 class BookBookmark
 {
+    use TextAnchorTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -34,6 +36,10 @@ class BookBookmark
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $label = null;
+
+    /** Up to 64 characters of the book's text from the bookmarked point (the exact text of its anchor) */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $text = null;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $chapter = null;
@@ -121,6 +127,19 @@ class BookBookmark
     public function setChapter(?string $chapter): static
     {
         $this->chapter = $chapter;
+
+        return $this;
+    }
+
+    #[Groups(['book:bookmark'])]
+    public function getText(): ?string
+    {
+        return $this->text;
+    }
+
+    public function setText(?string $text): static
+    {
+        $this->text = $text;
 
         return $this;
     }

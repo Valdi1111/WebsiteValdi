@@ -479,6 +479,8 @@ class ApiBooksAddControllerTest extends TestCase
         yield 'empty' => ['', false];
         yield 'another extension' => ['/Saga/Vol 2.pdf', false];
         yield 'epub in the middle' => ['/Saga/Vol 2.epub.exe', false];
+        // "$" would also match before a final line break
+        yield 'epub followed by a line break' => ["/Saga/Vol 2.epub\n", false];
         yield 'too long' => ['/' . str_repeat('a', 255) . '.epub', false];
     }
 

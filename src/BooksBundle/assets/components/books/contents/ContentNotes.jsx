@@ -1,6 +1,7 @@
 import { Button, Empty, Flex, List, Popconfirm, Typography } from "antd";
 import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import BookContext from "@BooksBundle/components/books/BookContext";
+import AnchorLostTag, { jumpTarget } from "@BooksBundle/components/books/contents/AnchorLostTag";
 import React from "react";
 
 export default function ContentNotes() {
@@ -12,8 +13,8 @@ export default function ContentNotes() {
         setContentsDrawerOpen
     } = React.useContext(BookContext);
 
-    const handleJump = (cfi) => {
-        navigateTo(cfi);
+    const handleJump = (item) => {
+        navigateTo(jumpTarget(item));
         setContentsDrawerOpen(false);
     };
 
@@ -26,8 +27,7 @@ export default function ContentNotes() {
             text: item.text || '',
             note: item.note || '',
             color: item.color || '#ffeb3b',
-            chapter: item.chapter || '',
-            sectionIndex: item.sectionIndex
+            chapter: item.chapter || ''
         });
     };
 
@@ -53,7 +53,7 @@ export default function ContentNotes() {
                     renderItem={(item) => (
                         <List.Item
                             style={{ cursor: 'pointer' }}
-                            onClick={() => handleJump(item.cfi)}
+                            onClick={() => handleJump(item)}
                             actions={[
                                 <Button
                                     key="edit"
@@ -98,6 +98,7 @@ export default function ContentNotes() {
                                         <Typography.Text ellipsis style={{ maxWidth: 220 }}>
                                             {item.chapter || "Highlight"}
                                         </Typography.Text>
+                                        <AnchorLostTag item={item}/>
                                     </Flex>
                                 }
                                 description={

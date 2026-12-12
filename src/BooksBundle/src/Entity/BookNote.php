@@ -16,6 +16,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\Entity(repositoryClass: BookNoteRepository::class)]
 class BookNote
 {
+    use TextAnchorTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -43,9 +45,6 @@ class BookNote
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $chapter = null;
-
-    #[ORM\Column(type: Types::INTEGER, nullable: true)]
-    private ?int $sectionIndex = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, insertable: false, updatable: false, options: ["default" => new CurrentTimestamp()])]
     private ?\DateTimeInterface $created = null;
@@ -153,19 +152,6 @@ class BookNote
     public function setChapter(?string $chapter): static
     {
         $this->chapter = $chapter;
-
-        return $this;
-    }
-
-    #[Groups(['book:note'])]
-    public function getSectionIndex(): ?int
-    {
-        return $this->sectionIndex;
-    }
-
-    public function setSectionIndex(?int $sectionIndex): static
-    {
-        $this->sectionIndex = $sectionIndex;
 
         return $this;
     }

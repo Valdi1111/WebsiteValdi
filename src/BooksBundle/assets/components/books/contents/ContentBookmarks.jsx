@@ -1,6 +1,7 @@
 import { Button, Empty, Flex, List, Popconfirm, Tag, Tooltip, Typography } from "antd";
 import { AimOutlined, DeleteOutlined, EnvironmentOutlined, PlusOutlined } from "@ant-design/icons";
 import BookContext from "@BooksBundle/components/books/BookContext";
+import AnchorLostTag, { jumpTarget } from "@BooksBundle/components/books/contents/AnchorLostTag";
 import React from "react";
 
 export default function ContentBookmarks() {
@@ -13,8 +14,8 @@ export default function ContentBookmarks() {
         setContentsDrawerOpen
     } = React.useContext(BookContext);
 
-    const handleJump = (cfi) => {
-        navigateTo(cfi);
+    const handleJump = (item) => {
+        navigateTo(jumpTarget(item));
         setContentsDrawerOpen(false);
     };
 
@@ -65,7 +66,7 @@ export default function ContentBookmarks() {
                     renderItem={(item) => (
                         <List.Item
                             style={{ cursor: 'pointer' }}
-                            onClick={() => handleJump(item.cfi)}
+                            onClick={() => handleJump(item)}
                             actions={[
                                 <Popconfirm
                                     key="delete"
@@ -96,6 +97,7 @@ export default function ContentBookmarks() {
                                             {item.label || item.chapter || "Bookmark"}
                                         </Typography.Text>
                                         <Tag>{Math.round((item.fraction || 0) * 100)}%</Tag>
+                                        <AnchorLostTag item={item}/>
                                     </Flex>
                                 }
                                 description={

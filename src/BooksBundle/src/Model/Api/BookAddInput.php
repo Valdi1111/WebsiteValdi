@@ -13,7 +13,7 @@ readonly class BookAddInput
     public function __construct(
         #[Assert\NotBlank]
         #[Assert\Length(max: 255)]
-        #[Assert\Regex(pattern: '/\.epub$/i', message: 'Only .epub files can be added.')]
+        #[Assert\Regex(pattern: '/\.epub\z/i', message: 'Only .epub files can be added.')]
         public string $url = '',
     ) {
     }

@@ -63,9 +63,9 @@ The UI is **not role-aware**: "Add book", "Recreate", "Delete" and the shelf but
 | `Shelf` (`shelf`) | `id` | `name`, `path` (a folder of the library, e.g. `/Overlord`), `library`. `name` and `path` are unique **across all libraries**. Books ordered by `url`. |
 | `Book` (`book`) | `id` | `url` (path of the file relative to the library root, leading `/`), `created`, `shelf` (nullable, `SET NULL` when the shelf is deleted), `library` |
 | `BookMetadata` (`book_metadata`) | `book_id` (1:1) | Read **on the server** from the package document of the file (§4.2): `identifier`, `title`, `creator` (the authors as one text, for the lists), `creators` (JSON: every creator and contributor as `{name, role, file_as, kind}`), `publisher`, `language`, `rights`, `publication` (`DATE`), `modified` (`DATETIME`, UTC wall clock), `series`, `series_index` (`DECIMAL(6,2)`), `cover` (bool), `cover_path` (zip entry of the cover image), `cover_version` (CRC-32 of that entry, in hex). Every column but `cover` is nullable |
-| `BookProgress` (`book_progress`) | `book_id` + `user_id` | `position` (EPUB CFI of the last location), `current`/`total` (location counters), `fraction` (0–1), `last_read` |
-| `BookBookmark` (`book_bookmark`) | `id` | `book`, `user`, `cfi`, `label`, `chapter`, `fraction`, `created` |
-| `BookNote` (`book_note`) | `id` | `book`, `user`, `cfi` (range CFI of the highlighted text), `text` (the highlighted text), `note` (the user's comment, optional), `color` (default `#ffeb3b`), `chapter`, `section_index`, `created` |
+| `BookProgress` (`book_progress`) | `book_id` + `user_id` | `position` (EPUB CFI of the last location), `current`/`total` (location counters), `fraction` (0–1), `last_read`, and the anchor of the position: `text` (up to 64 characters from it), `prefix`, `section_href` (§5.9) |
+| `BookBookmark` (`book_bookmark`) | `id` | `book`, `user`, `cfi`, `label`, `chapter`, `fraction`, `created`, and its anchor: `text` (up to 64 characters from the bookmarked point), `prefix`, `suffix`, `section_href` (§5.9) |
+| `BookNote` (`book_note`) | `id` | `book`, `user`, `cfi` (range CFI of the highlighted text), `text` (the highlighted text), `note` (the user's comment, optional), `color` (default `#ffeb3b`), `chapter`, `created`, and its anchor: `prefix`, `suffix` (32 characters around the highlight), `section_href` (§5.9) |
 
 Deleting a `Book` cascades to its metadata, progress, bookmarks and notes (ORM `cascade: remove` and `ON DELETE CASCADE`); the `.epub` file on disk is **never** touched.
 
@@ -304,9 +304,9 @@ The left header button opens a drawer with four tabs:
 
 ### 5.6 Bookmarks and notes
 
-**Bookmarks** (`{cfi, label, chapter, fraction}` → `POST …/bookmarks`) are created in three ways:
+**Bookmarks** (`{cfi, label, chapter, fraction, text, prefix, section_href}` → `POST …/bookmarks`, the last three being the anchor of §5.9) are created in three ways:
 
-1. **Current View**: CFI of the current location, label = chapter or `Page N`.
+1. **Current View**: CFI of the current location, label = chapter or `Page N`; the anchor is taken at the first visible character of the page.
 2. **Pick Paragraph** mode (a banner asks to tap a paragraph) or **Alt+click** at any time on a `p`, `li`, `h1`–`h6` or `blockquote`: the CFI of the paragraph's first visible character, label = its first 65 characters.
 3. **Bookmark Exact Selection** in the selection menu.
 
@@ -314,17 +314,38 @@ Each bookmark is drawn as a red ribbon next to its first character (`utils/bookO
 
 **Selection menu**: selecting text (mouse or touch) shows a floating toolbar with five colour swatches (yellow, green, blue, pink, orange: one tap creates a highlight without comment), **Add Note** (opens the note modal), **Bookmark Exact Selection**, **Copy**, **Translate** (Google Translate to Italian in a new tab) and close.
 
-**Notes** (`{cfi, text, note, color, chapter, sectionIndex}` → `POST …/notes`) are drawn with foliate's `Overlayer.highlight` in their colour. Clicking a highlight opens the note modal: quoted text, colour, comment, **Save** (`PUT …/notes/{id}` with `{note, color}`) and **Delete**. Annotations are redrawn after every section load.
+**Notes** (`{cfi, text, note, color, chapter, prefix, suffix, section_href}` → `POST …/notes`; the Notes tab lists them in reading order, by CFI) are drawn with foliate's `Overlayer.highlight` in their colour. Clicking a highlight opens the note modal: quoted text, colour, comment, **Save** (`PUT …/notes/{id}` with `{note, color}`; an empty comment clears it) and **Delete**. Annotations are drawn once they have been checked against the book (§5.9), then again when a section gets its overlayer (the view's `create-overlay` event) and after every section load.
 
 On the backend every bookmark and note belongs to one user: the list routes return only the current user's rows, and edit/delete refuse rows of another user or another book (`403`).
 
 ### 5.7 Progress
 
-Every foliate `relocate` event updates the chapter, the location (`current/total`) and the CFI. Once loading is over, each change is saved **800 ms** later with `PUT …/books/{id}/position` `{position: CFI, current, total, fraction, update}`; pending changes are also flushed on unmount and on `pagehide` (a `fetch` with `keepalive`). The backend creates the user's `BookProgress` when missing and moves `last_read` (which orders "All books") only when `update` is true. The position is read once when the book opens: there is no live sync between devices.
+Every foliate `relocate` event updates the chapter, the location (`current/total`), the CFI and the anchor of the first visible character (§5.9). Once loading is over, each change is saved **800 ms** later with `PUT …/books/{id}/position` `{position: CFI, current, total, fraction, update, text, prefix, section_href}`; pending changes are also flushed on unmount and on `pagehide` (a `fetch` with `keepalive`). The backend creates the user's `BookProgress` when missing and moves `last_read` (which orders "All books") only when `update` is true. The position is read once when the book opens (§5.9: if its text moved the reader goes where the text is now, and if it is gone, or the CFI no longer resolves, to the saved fraction); there is no live sync between devices. "Mark read" and "Mark unread" clear the position and its anchor.
 
 ### 5.8 Images
 
 Clicking an image (`<img>` or SVG `<image>`) opens it in antd's image preview with two extra actions: copy to the clipboard (converted to PNG when needed) and download (named after the `alt` text).
+
+
+### 5.9 Anchors: finding bookmarks, notes and the position again
+
+A CFI is a path of element indexes. When the book is edited before a bookmark, a note or the saved position, or its sections are reordered, the same CFI points to other text, and foliate never reports it: a CFI whose nodes are gone lands on the nearest one. So each of them also keeps a quote of its text, like a W3C Web Annotation `TextQuoteSelector`, and the href of its section (`TextAnchorTrait`):
+
+| | Exact text | Context |
+| :--- | :--- | :--- |
+| Note | `text`, the highlighted text | `prefix` and `suffix`, 32 characters on each side |
+| Bookmark | `text`, up to 64 characters from the bookmarked point | `prefix`, 32 characters before |
+| Position | `text`, up to 64 characters from the first visible character | `prefix`, 32 characters before |
+
+When the book opens, `utils/textAnchor.js` checks each one against the documents of the book (each section parsed at most once):
+
+1. If the CFI still points to its text (the whole highlight for a note, the start of the following text for a point), nothing changes.
+2. Otherwise the text is searched in its section (by `section_href`, which survives a reordering of the spine), then in the other sections. Among several occurrences, the best match of prefix and suffix wins, then the one nearest to where the old CFI landed.
+3. Found: the reader saves the new CFI and anchor (`PUT …/notes/{id}`, `PUT …/bookmarks/{id}`), and goes to it for the position. Not found: the bookmark or note is shown in its list with **Text not found** and is not drawn (jumping to it opens its section); the position falls back to the saved fraction.
+
+Text is compared without any whitespace and in Unicode NFC, so reformatting the XHTML (line breaks, indentation, non-breaking spaces) changes nothing; a change to the words themselves makes the anchor lost.
+
+Rows saved before anchors existed get theirs the first time they are found in place. Bookmarks without text but with a `«…»` label (Pick Paragraph, selection) are searched by the text of their label. Measured with a test harness on a real book (2026-12-12): unchanged book, paragraphs inserted before, whitespace reformatted, spine reordered and text rewritten all gave the expected result, in a few milliseconds; on a second book with a 459,000-character section, a point anchor takes under 1 ms. There is no JavaScript test runner in the project: these checks are not part of the suite.
 
 ---
 
@@ -378,8 +399,10 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - After an error in "Add book", the modal keeps its list and selection: pressing **Add** again also sends the books that were added, which answer `409`, so the whole retry reports an error. Closing and reopening the modal gives a fresh list.
 - Range reader: the cache is FIFO although its comment says LRU; a `200` answer is accepted as a chunk; the top-level object has no `arrayBuffer()` (latent issue for small zips with a comment).
 - A bookmark and a highlight on the exact same selection share the overlay key, so one hides the other.
+- Anchors (§5.9) find text that moved, not text that changed: a fixed typo inside a highlight makes it lost. A Current View bookmark on a page without text (an illustration) has no text to check.
+- A lost bookmark or note is searched again at every open, in every section of the book (each parsed once, read through the range reader): a cost that grows with the book until it is deleted.
 - Pick mode outlines only `h1`–`h3` while the click accepts `h1`–`h6`; the font dropdown preview uses ids (`sans_serif`) as font families; switching to/from continuous scroll changes the wheel behaviour only at the next section.
-- Unused files: `displays/BookPercentage.jsx`, `displays/BookSection.jsx`, `styles/iframe.css`; the `create-overlayer` listener in `BookId.jsx` never fires.
+- Unused files: `displays/BookPercentage.jsx`, `displays/BookSection.jsx`, `styles/iframe.css`.
 - The Translate action is fixed to Italian (`tl=it`).
 
 ---
@@ -402,12 +425,12 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | `GET` | `/books/{book}/cover` | user | Original cover image, real MIME type, `nosniff` (§4.5) |
 | `GET`/`HEAD` | `/books/{book}/book.epub`, `/books/{book}/epub` | user | The file, with `Range` support; `404` for a book of another library (§5.1) |
 | `GET` | `/epub/{path}` | admin | Any file of the library by path (no caller in the UI) |
-| `PUT` | `/books/{book}/mark-read`, `/mark-unread` | user | Fraction 1 / 0, position cleared |
-| `PUT` | `/books/{book}/position` | user | Save progress `{position, current, total, fraction, update}` |
-| `GET`/`POST` | `/books/{book}/bookmarks` | user | List / add the user's bookmarks |
-| `DELETE` | `/books/{book}/bookmarks/{bookmark}` | user | Delete own bookmark |
-| `GET`/`POST` | `/books/{book}/notes` | user | List / add the user's notes |
-| `PUT`/`DELETE` | `/books/{book}/notes/{note}` | user | Edit `{note, color}` / delete own note |
+| `PUT` | `/books/{book}/mark-read`, `/mark-unread` | user | Fraction 1 / 0, position and its anchor cleared |
+| `PUT` | `/books/{book}/position` | user | Save progress `{position, current, total, fraction, update, text, prefix, section_href}` (`PositionInput`) |
+| `GET`/`POST` | `/books/{book}/bookmarks` | user | List / add the user's bookmarks (`BookmarkInput`, with the anchor) |
+| `PUT`/`DELETE` | `/books/{book}/bookmarks/{bookmark}` | user | Move own bookmark or complete its anchor (`BookmarkUpdateInput`, null fields unchanged) / delete it |
+| `GET`/`POST` | `/books/{book}/notes` | user | List / add the user's notes (`NoteInput`, with the anchor) |
+| `PUT`/`DELETE` | `/books/{book}/notes/{note}` | user | Edit own note: comment, colour, or new CFI and anchor (`NoteUpdateInput`, null fields unchanged) / delete it |
 | `GET` | `/shelves` | user | Shelves of the library |
 | `POST` | `/shelves` | admin | Create `{path, name}` and attach the books under it |
 | `PUT`/`DELETE` | `/shelves/{shelf}` | admin | Rename / delete |
@@ -434,6 +457,9 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Command/BooksMetadataRefreshCommandTest` | `--dry-run` writes and publishes nothing, a bad file does not stop the others and makes the command fail, `--book` |
 | `Controller/ApiBooksAddControllerTest` | "Add book" (400, 404, 409, 422, success with the shelf of the library), "Recreate", the file routes and the library check, `BookAddInput` validation. The actions are called directly: a `WebTestCase` would need a database for `#[MapEntity]` |
 | `Entity/BookMetadataTest` | `modified` stored in UTC, `publication` serialized as `Y-m-d` |
-| `Repository/BookProgressRepositoryTest` | The progress lookup's DQL compiles |
+| `Controller/ApiBooksAnnotationsControllerTest` | Bookmarks, notes and position with their anchors (§5.9): add, move, ownership checks, `update: false`, mark read/unread clearing the anchor |
+| `Model/Api/AnnotationInputValidationTest` | The five DTOs of bookmarks, notes and position: boundaries, colours, fractions, lengths |
+| `Entity/TextAnchorTest` | Anchor fields and their serialization (`section_href`, no `section_index`), snake_case input |
+| `Repository/BookProgressRepositoryTest`, `BookNoteRepositoryTest`, `BookBookmarkRepositoryTest` | The progress lookup's and the note and bookmark lists' DQL compile against the mapping |
 
 `tests/CoreBundle/Doctrine/MigrationsTransactionalModeTest` checks that migration `Version20261212160000` (DDL plus row updates) is not transactional.

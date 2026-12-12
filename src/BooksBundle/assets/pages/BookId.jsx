@@ -23,9 +23,11 @@ import {theme as antdTheme, App} from "antd";
 // Import Foliate-js custom element definition and Overlayer utilities
 import { makeBook } from "@foliate/view.js";
 import { Overlayer } from "@foliate/overlayer.js";
+import { compare as compareCfi } from "@foliate/epubcfi.js";
 import { makeHttpRangeReader } from "@BooksBundle/utils/httpRangeReader.js";
 import { drawBookmarkMarker, collapseRangeToFirstChar, getParagraphStartRange } from "@BooksBundle/utils/bookOverlayer.js";
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
+import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
 
 export default function BookId() {
     const { token: { colorBgElevated, colorText, colorLink, colorLinkHover, colorPrimary } } = antdTheme.useToken();
@@ -71,6 +73,15 @@ export default function BookId() {
     const notesRef = React.useRef([]);
     notesRef.current = notes;
 
+    // Notes listed in reading order; a CFI that does not parse goes last
+    const notesInReadingOrder = React.useMemo(() => [...notes].sort((a, b) => {
+        try {
+            return compareCfi(a.cfi, b.cfi);
+        } catch (e) {
+            return 0;
+        }
+    }), [notes]);
+
     // Mode to allow user to click any paragraph in the book to place an exact bookmark
     const [bookmarkPickMode, setBookmarkPickMode] = React.useState(false);
     const bookmarkPickModeRef = React.useRef(false);
@@ -84,9 +95,14 @@ export default function BookId() {
         placement: 'top',
         cfi: '',
         text: '',
-        sectionIndex: null,
         chapter: ''
     });
+
+    // Document, range and section of the current selection: its anchor is computed when it is saved
+    const selectionSourceRef = React.useRef(null);
+
+    // Bookmarks and notes are drawn only once checked against the book (see repairAnnotations)
+    const annotationsReadyRef = React.useRef(false);
 
     // Note creation / editing modal state
     const [noteModal, setNoteModal] = React.useState({
@@ -97,7 +113,7 @@ export default function BookId() {
         note: '',
         color: '#ffeb3b',
         chapter: '',
-        sectionIndex: null
+        anchor: null
     });
 
     // Image modal
@@ -162,9 +178,61 @@ export default function BookId() {
     }, []);
 
     /**
-     * Add a bookmark at a specific CFI or fallback to current reading location
+     * Anchor of a point (see utils/textAnchor.js): the text from the start of `source.range`, and its section.
+     * Without a source, the first visible character of the page. Never stops the save it belongs to.
+     * @param {?{doc: Document, range: Range, index: number}} source
+     * @returns {{text?: string, prefix?: string, section_href?: string}}
      */
-    const addBookmark = React.useCallback((customLabel = null, customCfi = null) => {
+    const pointAnchor = React.useCallback((source = null) => {
+        const view = renditionRef.current;
+        try {
+            let point = source;
+            if (!point) {
+                const location = view?.lastLocation;
+                const doc = location?.range?.startContainer?.ownerDocument;
+                if (!doc) return {};
+                point = { doc, range: collapseRangeToFirstChar(doc, location.range), index: location.section?.current };
+            }
+            const quote = quotePoint(point.doc, point.range);
+            return { text: quote.text, prefix: quote.prefix, section_href: view?.book?.sections[point.index]?.id ?? null };
+        } catch (e) {
+            console.error("Could not anchor the point:", e);
+            return {};
+        }
+    }, []);
+
+    /**
+     * Anchor of the current selection as a highlight: the text around it, and its section. The note keeps the
+     * selected text as its own text, unless that text is not the one of the range (the selection renders some
+     * content differently from the DOM, e.g. ruby annotations or hidden text): then the range's text, which is the
+     * one the next check compares with.
+     * @param {string} selectedText
+     * @returns {{text?: string, prefix?: string, suffix?: string, section_href?: string}}
+     */
+    const selectionAnchor = React.useCallback((selectedText) => {
+        const source = selectionSourceRef.current;
+        const view = renditionRef.current;
+        if (!source) return {};
+        try {
+            const quote = quoteRange(source.doc, source.range);
+            const anchor = { prefix: quote.prefix, suffix: quote.suffix, section_href: view?.book?.sections[source.index]?.id ?? null };
+            if (!rangeMatches(source.doc, source.range, { text: selectedText }, 'note')) {
+                anchor.text = quote.text;
+            }
+            return anchor;
+        } catch (e) {
+            console.error("Could not anchor the selection:", e);
+            return {};
+        }
+    }, []);
+
+    /**
+     * Add a bookmark at a specific CFI or fallback to current reading location
+     * @param {?string} customLabel
+     * @param {?string} customCfi
+     * @param {?{doc: Document, range: Range, index: number}} source the point to anchor (default: the page)
+     */
+    const addBookmark = React.useCallback((customLabel = null, customCfi = null, source = null) => {
         const targetCfi = customCfi || locationRef.current?.position;
         if (!targetCfi) return;
 
@@ -172,7 +240,8 @@ export default function BookId() {
             cfi: targetCfi,
             label: customLabel || chapterRef.current?.label || `Page ${locationRef.current?.current || 1}`,
             chapter: chapterRef.current?.label || null,
-            fraction: locationRef.current?.fraction || 0
+            fraction: locationRef.current?.fraction || 0,
+            ...pointAnchor(source)
         };
 
         apiRef.current
@@ -185,7 +254,7 @@ export default function BookId() {
                 renderBookmarkAnnotation(res.data, false);
                 message.success("Bookmark saved");
             });
-    }, [bookId, message, renderBookmarkAnnotation]);
+    }, [bookId, message, renderBookmarkAnnotation, pointAnchor]);
 
     const addBookmarkRef = React.useRef(addBookmark);
     addBookmarkRef.current = addBookmark;
@@ -227,7 +296,7 @@ export default function BookId() {
                 note: '',
                 color: color,
                 chapter: selectionMenu.chapter,
-                sectionIndex: selectionMenu.sectionIndex
+                ...selectionAnchor(selectionMenu.text)
             })
             .then(res => {
                 console.debug("Quick highlight created:", res.data);
@@ -236,7 +305,7 @@ export default function BookId() {
                 clearActiveSelections();
                 message.success("Highlight saved");
             });
-    }, [bookId, selectionMenu, renderNoteAnnotation, clearActiveSelections, message]);
+    }, [bookId, selectionMenu, renderNoteAnnotation, clearActiveSelections, message, selectionAnchor]);
 
     /**
      * Open the full note modal from the current text selection
@@ -250,10 +319,10 @@ export default function BookId() {
             note: '',
             color: '#ffeb3b',
             chapter: selectionMenu.chapter,
-            sectionIndex: selectionMenu.sectionIndex
+            anchor: selectionAnchor(selectionMenu.text)
         });
         clearActiveSelections();
-    }, [selectionMenu, clearActiveSelections]);
+    }, [selectionMenu, clearActiveSelections, selectionAnchor]);
 
     /**
      * Save (create or update) a note from the modal
@@ -269,8 +338,13 @@ export default function BookId() {
                 })
                 .then(res => {
                     console.debug("Note updated:", res.data);
-                    setNotes(prevList => prevList.map(n => n.id === res.data.id ? res.data : n));
-                    renderNoteAnnotation(res.data, false);
+                    // A note whose text is no longer in the book stays marked, and is not drawn
+                    const wasLost = notesRef.current.find(n => n.id === res.data.id)?.lost;
+                    const updated = wasLost ? { ...res.data, lost: true } : res.data;
+                    setNotes(prevList => prevList.map(n => n.id === updated.id ? updated : n));
+                    if (!updated.lost) {
+                        renderNoteAnnotation(updated, false);
+                    }
                     setNoteModal(prev => ({ ...prev, open: false }));
                     message.success("Note updated");
                 });
@@ -284,7 +358,7 @@ export default function BookId() {
                     note: noteModal.note,
                     color: noteModal.color,
                     chapter: noteModal.chapter,
-                    sectionIndex: noteModal.sectionIndex
+                    ...(noteModal.anchor ?? {})
                 })
                 .then(res => {
                     console.debug("Note created:", res.data);
@@ -403,14 +477,18 @@ export default function BookId() {
             total: totalSections
         });
 
-        // update location (unifies current, total, position and fraction)
+        // update location (unifies current, total, position and fraction), with the anchor of its first character
         setLocation({
             position: cfi,
             current: loc?.current ?? 0,
             total: loc?.total ?? 100,
-            fraction: fraction
+            fraction: fraction,
+            anchor: pointAnchorRef.current(null)
         });
     }, []);
+
+    const pointAnchorRef = React.useRef(pointAnchor);
+    pointAnchorRef.current = pointAnchor;
 
     // Keep latest updatePage in a ref to avoid recreating event listeners
     const updatePageRef = React.useRef(updatePage);
@@ -541,6 +619,7 @@ export default function BookId() {
     React.useEffect(() => {
         setLoading(true);
         let active = true;
+        annotationsReadyRef.current = false;
 
         Promise.all([
             apiRef.current.withErrorHandling().books().getId(bookId),
@@ -582,10 +661,14 @@ export default function BookId() {
 
                 renditionRef.current = foliateView;
 
-                // Render all currently loaded notes and bookmarks onto Foliate Overlayer
+                // Render all currently loaded notes and bookmarks onto Foliate Overlayer, once checked against the
+                // book; those whose text is no longer in it are not drawn
                 const applyAllAnnotationsToView = () => {
+                    if (!annotationsReadyRef.current) {
+                        return;
+                    }
                     notesRef.current.forEach(noteItem => {
-                        if (noteItem?.cfi) {
+                        if (noteItem?.cfi && !noteItem.lost) {
                             foliateView.addAnnotation({
                                 value: noteItem.cfi,
                                 type: 'note',
@@ -596,7 +679,7 @@ export default function BookId() {
                         }
                     });
                     bookmarksRef.current.forEach(bmItem => {
-                        if (bmItem?.cfi) {
+                        if (bmItem?.cfi && !bmItem.lost) {
                             foliateView.addAnnotation({
                                 value: bmItem.cfi,
                                 type: 'bookmark',
@@ -608,13 +691,58 @@ export default function BookId() {
                     });
                 };
 
+                /**
+                 * Checks every bookmark and note against the book (utils/textAnchor.js): those whose text moved get
+                 * their new CFI, those saved without an anchor get one, both saved back; those whose text is gone
+                 * are marked "lost". Then draws them.
+                 */
+                const repairAnnotations = async () => {
+                    const entries = [
+                        ...notesRef.current.map(item => ({ kind: 'note', item })),
+                        ...bookmarksRef.current.map(item => ({ kind: 'bookmark', item })),
+                    ];
+                    let results = [];
+                    try {
+                        results = await checkAnnotations(foliateView, entries);
+                    } catch (e) {
+                        console.error("Could not check the bookmarks and notes against the book:", e);
+                    }
+                    if (!active) {
+                        return;
+                    }
+                    const changed = { note: new Map(), bookmark: new Map() };
+                    for (const { kind, item, status, update } of results) {
+                        if (status === 'lost') {
+                            changed[kind].set(item.id, { ...item, lost: true });
+                            continue;
+                        }
+                        if ((status === 'moved' || status === 'backfill') && update) {
+                            const body = Object.fromEntries(Object.entries(update).filter(([, value]) => value !== null && value !== undefined));
+                            changed[kind].set(item.id, { ...item, ...body });
+                            const books = apiRef.current.books();
+                            (kind === 'note' ? books.editNote(bookId, item.id, body) : books.editBookmark(bookId, item.id, body))
+                                .catch(err => console.error(`Could not save the new anchor of ${kind} ${item.id}:`, err));
+                        }
+                    }
+                    if (results.some(r => r.status === 'moved' || r.status === 'lost')) {
+                        console.debug("Bookmarks and notes checked against the book:", results.map(r => `${r.kind} ${r.item.id}: ${r.status}`));
+                    }
+                    notesRef.current = notesRef.current.map(note => changed.note.get(note.id) ?? note);
+                    bookmarksRef.current = bookmarksRef.current.map(bookmark => changed.bookmark.get(bookmark.id) ?? bookmark);
+                    setNotes(notesRef.current);
+                    setBookmarks(bookmarksRef.current);
+                    annotationsReadyRef.current = true;
+                    applyAllAnnotationsToView();
+                };
+
                 // Listen to relocate events using ref to decouple handler from dependency array
                 foliateView.addEventListener('relocate', (e) => {
                     setSelectionMenu(prev => prev.open ? { ...prev, open: false } : prev);
                     updatePageRef.current?.(e.detail);
                 });
 
-                foliateView.addEventListener('create-overlayer', () => {
+                // Emitted by the view when a section gets its overlayer ("create-overlayer" is the renderer's own event)
+                foliateView.addEventListener('create-overlay', () => {
                     queueMicrotask(() => {
                         applyAllAnnotationsToView();
                     });
@@ -667,8 +795,7 @@ export default function BookId() {
                             text: existingNote.text || '',
                             note: existingNote.note || '',
                             color: existingNote.color || '#ffeb3b',
-                            chapter: existingNote.chapter || '',
-                            sectionIndex: existingNote.sectionIndex ?? existingNote.section_index ?? null
+                            chapter: existingNote.chapter || ''
                         });
                     }
                 });
@@ -734,6 +861,7 @@ export default function BookId() {
                                 : frameRect.top + rect.top - 12;
 
                             const cfi = foliateView.getCFI(index, range);
+                            selectionSourceRef.current = { doc, range: range.cloneRange(), index };
 
                             setSelectionMenu({
                                 open: true,
@@ -742,7 +870,6 @@ export default function BookId() {
                                 placement: placeBottom ? 'bottom' : 'top',
                                 cfi: cfi,
                                 text: selectedText,
-                                sectionIndex: index,
                                 chapter: chapterRef.current?.label || null
                             });
                         };
@@ -782,7 +909,7 @@ export default function BookId() {
                                         ? `«${rawText.slice(0, 65)}${rawText.length > 65 ? '…' : ''}»`
                                         : null;
 
-                                    addBookmarkRef.current(snippet, cfi);
+                                    addBookmarkRef.current(snippet, cfi, { doc, range: startCharRange, index });
                                     setBookmarkPickMode(false);
                                     return;
                                 }
@@ -898,15 +1025,24 @@ export default function BookId() {
                     foliateView.renderer.setStyles(cssStringRef.current);
                 }
 
-                // Display
-                const currentPosition = res.data.book_progress?.position;
-                if (!currentPosition) {
-                    await foliateView.goTo(0);
+                // Display: the saved position, or where its text is now if the book changed, or the saved fraction
+                // when neither works (foliate never reports a CFI that points elsewhere)
+                let target;
+                try {
+                    target = await locatePosition(foliateView, res.data.book_progress ?? null);
+                } catch (e) {
+                    console.error("Could not check the saved position against the book:", e);
+                    target = res.data.book_progress?.position ? { cfi: res.data.book_progress.position } : { fraction: 0 };
+                }
+                if (target.cfi) {
+                    await foliateView.goTo(target.cfi);
+                } else if (target.fraction > 0) {
+                    await foliateView.goToFraction(target.fraction);
                 } else {
-                    await foliateView.goTo(currentPosition);
+                    await foliateView.goTo(0);
                 }
 
-                applyAllAnnotationsToView();
+                repairAnnotations();
 
                 isRendering.current = false;
                 if (active) {
@@ -977,7 +1113,7 @@ export default function BookId() {
         apiRef.current
             .withErrorHandling()
             .books()
-            .updatePosition(bookId, pending.position, pending.current, pending.total, pending.fraction, update)
+            .updatePosition(bookId, pending.position, pending.current, pending.total, pending.fraction, update, pending.anchor)
             .then(() => {
                 console.debug("Position flush completed!");
                 // Clear pending location if it hasn't changed in the meantime
@@ -1028,6 +1164,7 @@ export default function BookId() {
                 total: pending.total,
                 fraction: pending.fraction,
                 update: update,
+                ...(pending.anchor ?? {}),
             });
 
             // Get exact endpoint from BackendApi helper
@@ -1164,7 +1301,7 @@ export default function BookId() {
             settingsDrawerOpen, setSettingsDrawerOpen,
             bookmarks, addBookmark, deleteBookmark,
             bookmarkPickMode, setBookmarkPickMode,
-            notes, deleteNote, setNoteModal,
+            notes: notesInReadingOrder, deleteNote, setNoteModal,
         }}>
             <title>{title}</title>
             <BookHeader/>
@@ -1177,7 +1314,7 @@ export default function BookId() {
                 onOpenNoteModal={openNoteModalFromSelection}
                 onBookmarkSelection={() => {
                     const snippet = `«${selectionMenu.text.slice(0, 65)}${selectionMenu.text.length > 65 ? '…' : ''}»`;
-                    addBookmark(snippet, selectionMenu.cfi);
+                    addBookmark(snippet, selectionMenu.cfi, selectionSourceRef.current);
                     clearActiveSelections();
                 }}
                 onCopySelection={() => {

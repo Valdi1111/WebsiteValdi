@@ -2,6 +2,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
 import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer";
 import EditorContext from "@BooksBundle/components/editor/EditorContext";
+import FindReplacePanel from "@BooksBundle/components/editor/FindReplacePanel";
 import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
 import PreviewPane, { isPreviewable } from "@BooksBundle/components/editor/PreviewPane";
 import ProblemsPanel, { fetchProblems, NotWellFormedWarning } from "@BooksBundle/components/editor/ProblemsPanel";
@@ -24,6 +25,7 @@ import {
     LoadingOutlined,
     MedicineBoxOutlined,
     SaveOutlined,
+    SearchOutlined,
     ToolOutlined,
 } from "@ant-design/icons";
 import { Alert, App, Badge, Button, Drawer, Dropdown, Empty, Flex, Grid, Layout, Result, Space, Spin, Splitter, Tabs, Tooltip, Typography, theme } from "antd";
@@ -277,6 +279,18 @@ export default function BookEdit() {
         };
     }, [api, bookId]);
 
+    // Ctrl+Shift+F opens Find and replace (README §6.11), as in Sigil and most code editors
+    React.useEffect(() => {
+        const onKeyDown = event => {
+            if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
+                event.preventDefault();
+                setPanel("search");
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, []);
+
     // Left inside the site (browser Back, a link): the pending buffers are written, then the same "close"
     React.useEffect(() => () => {
         flushAll().catch(() => {}).finally(() => api.editor().close(bookId).catch(() => {}));
@@ -418,10 +432,13 @@ export default function BookEdit() {
             icon: <MedicineBoxOutlined/>,
             onClick: () => requestProblems({ action: "mend", paths: [activePath] }),
         }] : []),
+        // Find and replace (README §6.11)
+        { key: "search", label: "Find and replace (Ctrl+Shift+F)", icon: <SearchOutlined/>, onClick: () => setPanel("search") },
     ];
     // The panels under the tabs, by key (openPanel): {title, content}
     const panels = {
         problems: { title: "Problems", content: <ProblemsPanel request={problemsRequest}/> },
+        search: { title: "Find and replace", content: <FindReplacePanel currentPath={activePath}/> },
     };
     const shownPanel = panel ? panels[panel] ?? null : null;
 

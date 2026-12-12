@@ -623,6 +623,34 @@ Sigil's file operations, in the Book Browser (`components/editor/BookBrowser.jsx
 
 Answers: the changes answer as `change()`, `{result, changed, added, renamed, deleted, state}`, with `result` `{added}` (add), `{deleted, warnings}` (delete), `{renamed, files: [{path, references}]}` (rename), `{spine}`, `{cover}`. The previews answer `{files, references: [{path, line, href, target}], skipped}` (delete) and `{renames, files, not_well_formed, skipped}` (rename). Errors: `404` a file the book does not have, `422` a refusal with its reason.
 
+### 6.11 Find and replace
+
+Like Sigil's, over the files of the working copy, with a dry run before anything changes. **Tools → Find and replace** or **Ctrl+Shift+F** opens it in the panel under the tabs (`components/editor/FindReplacePanel.jsx`; a drawer from the bottom on phones). The server side is `ApiBookEditorSearchController`, `BookFindReplace` and `EpubSearchPattern`.
+
+- **Scopes** ("look in"): the current file (the tab shown, a text file), all HTML files (the Text group of the Book Browser), all CSS files, the OPF, the NCX, all text files. Only text files are searched (`EpubTreeBuilder::isTextEntry()`), in the order of the Book Browser: the Text files in spine order, then the styles, the package document and the NCX, Misc. Without a package that parses, the OPF and the NCX are found by their extension.
+- **Patterns**:
+  - **normal** finds the text as typed; **regex** takes a PCRE expression as it is, without delimiters. Sigil uses PCRE2 too, so its expressions work the same;
+  - always `u` (UTF-8; `\w`, `\b` and case folding for every alphabet) and `m` (`^` and `$` at each line, as in Sigil and in the editor's own Ctrl+F);
+  - options: **Case sensitive** (off: `i`), **Whole words** (a match may not start or end inside a word; an edge of the match that is not a word character, like the `<` of `<p`, may touch anything, as CodeMirror's "by word"), and in regex mode **Dot matches newline** (`s`) and Sigil's **Minimal match** (`U`: the quantifiers are lazy, and a `?` after one makes it greedy);
+  - the pattern sees the text as the editor shows it (`EpubText`: `\n` line breaks, no byte order mark). Files that are not UTF-8 are not searched, as the editor shows them read-only.
+- **Replacement**: literal in normal mode. In regex mode `$1`, `\1`, `${1}` and `${name}` are the groups (`$0` and `\0` the whole match; two digits at most, as in `preg_replace`; a group that did not match is empty), `\n` and `\t` a line break and a tab, `\\` and `\$` a backslash and a dollar; any other backslash stays as it is. Sigil's case changes (`\U`, `\L`) and replace functions are not there.
+- **Invalid pattern**: compiled before any file is read, with PHP's warning caught, so the answer is a `422` with PCRE's message and offset ("The regular expression is not valid: missing closing parenthesis at offset 11."), never a warning turned into a 500. A regex ending with a lone backslash, and the control character U+0001 (the delimiter used inside), are refused the same way.
+- **Dry run** (`POST …/editor/search`, `EditorSearchInput`): the page writes its pending tabs first, so the search sees what the user sees. The answer:
+  - `matches`: the first 1000, each `{path, index, line, column, before, match, after, replacement}`. `index` numbers the matches of a file from 0; `line` and `column` count from 1, the column in UTF-16 code units of the line (as CodeMirror and `openAt` count: an emoji counts 2). `before` and `after` are up to 40 characters of the match's line, `match` and `replacement` are cut at 200 characters ("…"); everything is cut on whole characters;
+  - `total` (every match of the scope) and `capped` (the rows do not list them all);
+  - `files`: each file with matches, `{path, etag, count}`, those past the cap too. The ETag is the sha1 of the bytes searched, as in §6.2;
+  - `searched`, and `skipped`: `{path, reason, message}` for `not_utf8`, `too_large` (over 8 MB), `missing`, and `error` when PCRE stops on that file (backtrack limit, JIT stack): its rows are dropped, the other files are searched.
+- **The panel**: the form on top (find, replace, Normal or Regex, the scope, the options, **Find**, **Replace all**), the summary ("6 matches in 3 files", the skipped files in a popover), then the table: file, line and column, the match struck through and its replacement, with the text around it (line breaks shown as `↵`).
+  - A click on a row opens the file at the match (`openAt`). Unticked rows are not replaced: the button then reads "Replace N".
+  - When the form changes after a search, Replace is disabled until **Find** runs again, so it always does what the table shows.
+  - The form is kept while the panel is closed (per book, until the page is reloaded); the results are not.
+- **Replace** (`POST …/editor/replace`, `EditorReplaceInput`: `{search, files: [{path, etag, skip}]}`): after a confirmation, through `runChange()`. The pending tabs are written first, and the open tabs of the changed files reload after: that is how the replacements reach the open buffers (they lose their undo history). On the server, `BookEditor::change()` under the book's lock:
+  1. every file listed is read and compared with the ETag of the search. A file changed or gone since is a `409` `etag_mismatch` that names them all (the page then searches again); a file that cannot be replaced (not a text file, not UTF-8, PCRE stops, larger than 8 MB once replaced) is a `422`;
+  2. the matches are found again and numbered as the search numbered them (same bytes, same pattern), and those in `skip` stay as they are. Matches past the cap are replaced too: they were counted, not listed;
+  3. only then are the files written, with their byte order mark and line breaks (`EpubText::encode()`). A file whose text does not change is not written, so a replace that changes nothing leaves the session clean.
+
+  It is **all or nothing**: nothing is written when one file conflicts or fails, since a Replace that stopped halfway would leave the book half changed, with no way back but Discard. The answer is `{result: {replaced, files: [{path, replaced}]}, changed, state}`; the page shows how many matches were replaced, then searches again to show what is left.
+
 ---
 
 ## 7. File Manager
@@ -727,6 +755,8 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | `POST` | `/books/{book}/editor/rename` | admin | Rename or move with every reference updated: `{result: {renamed, files}, ...}`; `422` with `not_well_formed` |
 | `PUT` | `/books/{book}/editor/spine` | admin | The spine in its new order `{spine: [{path, linear}]}`: `{result: {spine}, ...}` |
 | `PUT` | `/books/{book}/editor/cover` | admin | The image `{path}` becomes the cover: `{result: {cover}, ...}` |
+| `POST` | `/books/{book}/editor/search` | admin | Find and replace dry run `{find, replace, regex, scope, path, case_sensitive, dot_all, minimal, whole_words}` (`EditorSearchInput`): `{matches, total, capped, files, searched, skipped}`; `422` invalid pattern, or a current file that is not text (§6.11) |
+| `POST` | `/books/{book}/editor/replace` | admin | Replace, all or nothing `{search, files: [{path, etag, skip}]}` (`EditorReplaceInput`): `{result: {replaced, files}, changed, state}`; `409` `etag_mismatch` a file changed since the search, `422` invalid pattern or a file that cannot be replaced |
 | various | `/files/*` | user | CoreBundle file manager on the library folder (§7) |
 | `GET` | `/manifest` | user | PWA manifest |
 

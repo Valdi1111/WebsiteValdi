@@ -201,10 +201,23 @@ export default function BookEdit() {
     );
 
     // A change made on the server over several files (Mend, Replace all, a rename...): the tabs are written first,
-    // so the server works on what the user sees; then the tabs of the changed files take the new text, and the
-    // state and the preview are refreshed. Resolves to the answer's data ({result, changed, state})
+    // so the server works on what the user sees; then the tabs of the files renamed or moved follow them, those of
+    // the files deleted close without writing anything, the tabs of the changed files take the new text, and the
+    // state and the preview are refreshed. Resolves to the answer's data ({result, changed, renamed, deleted, state})
     const runChange = React.useCallback(request => flushAll().then(request).then(res => {
         const data = res.data;
+        const deleted = new Set(data.deleted ?? []);
+        const renamed = new Map((data.renamed ?? []).map(({ from, to }) => [from, to]));
+        if (deleted.size > 0 || renamed.size > 0) {
+            // Their files are gone from those paths: nothing more is written there (a renamed tab opens again)
+            [...deleted, ...renamed.keys()].forEach(path => buffersRef.current.get(path)?.drop());
+            const follow = path => renamed.get(path) ?? path;
+            setTabs(current => current.filter(tab => !deleted.has(tab.path)).map(tab => ({ ...tab, path: follow(tab.path) })));
+            setActivePath(current => current === null ? null : follow(current));
+            setStatuses(current => Object.fromEntries(Object.entries(current).filter(([path]) => !deleted.has(path) && !renamed.has(path))));
+            setPreviewPath(current => current === null || deleted.has(current) ? null : follow(current));
+            setJump(current => current && !deleted.has(current.path) ? { ...current, path: follow(current.path) } : null);
+        }
         (data.changed ?? []).forEach(({ path }) => buffersRef.current.get(path)?.reload());
         if (data.state) {
             setState(data.state);

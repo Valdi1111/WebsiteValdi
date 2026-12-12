@@ -252,6 +252,10 @@ class EpubWorkingCopyListTest extends TestCase
         $this->assertTrue($files[EditorBook::CHAPTER_1]['modified']);
         $this->assertNull($files[EditorBook::CHAPTER_1]['original']);
         $this->assertFalse($files[EditorBook::CHAPTER_2]['modified']);
+        $this->assertTrue($files[EditorBook::NAV]['nav']);
+        $this->assertFalse($files[EditorBook::CHAPTER_2]['nav']);
+        $this->assertTrue($files[EditorBook::COVER]['cover']);
+        $this->assertFalse($files['OEBPS/Images/new.png']['cover']);
     }
 
     public function testTheDefaultFoldersAreTheBooksOwn(): void

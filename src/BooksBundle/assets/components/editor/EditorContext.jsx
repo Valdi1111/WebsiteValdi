@@ -8,8 +8,10 @@ import React from "react";
  * - bookId, state (the session's state, as GET /editor answers it), filesByPath (Map path => file of the state);
  * - flushAll(): writes every pending tab into the working copy (rejects when one cannot be written);
  * - runChange(request): for a change made on the server over several files (Mend, Replace all, a rename...):
- *   flushAll(), then request() (a promise of the HTTP answer {result, changed: [{path, etag}], state}), then the
- *   open tabs of the changed files reload, the state and the preview are refreshed; resolves to the answer's data;
+ *   flushAll(), then request() (a promise of the HTTP answer {result, changed: [{path, etag}], state}, with
+ *   renamed: [{from, to}] and deleted: [path] after a file operation), then the open tabs of renamed files follow
+ *   them, those of deleted files close, those of the changed files reload, the state and the preview are
+ *   refreshed; resolves to the answer's data;
  * - refreshState(): asks the state again (debounced);
  * - openAt(path, {line, column}): opens the file in a tab and puts the cursor there (line and column from 1, the
  *   column in characters of the line as the editor shows it, not bytes);

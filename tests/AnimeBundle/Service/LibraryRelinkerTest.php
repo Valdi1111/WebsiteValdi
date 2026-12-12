@@ -43,7 +43,43 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        new Filesystem()->mkdir([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON]);
+        $this->filmDir = dirname($this->libraryDir) . '/films';
+        new Filesystem()->mkdir([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON, $this->filmDir]);
+    }
+
+    public function testAFilmMovedByHandIsRelinkedIntoTheFilmsLibrary(): void
+    {
+        $download = $this->missing(1, self::TEMP, 'Suzume_Movie_SUB_ITA.mp4');
+        new Filesystem()->dumpFile($this->filmDir . '/Suzume (2022)/Suzume_Movie_SUB_ITA.mp4', 'film');
+        // The same name in the series library would be another file
+        $this->writeFile('/Suzume (2022)', 'Other.mp4');
+        $row = ['download_id' => $download->getId(), 'library' => 'films', 'folder' => '/Suzume (2022)', 'file' => 'Suzume_Movie_SUB_ITA.mp4'];
+
+        $plan = $this->relinker()->preview([$row]);
+
+        self::assertTrue($plan->canApply(), json_encode($plan->toArray()));
+        $preview = $plan->toArray()['rows'][0];
+        self::assertSame(['series', 'films', 0, 4], [$preview['library'], $preview['target_library'], $preview['offset'], $preview['target_size']]);
+
+        $result = $this->relinker()->execute([$row], $plan->fingerprint);
+
+        self::assertSame([Library::films, '/Suzume (2022)', 'Suzume_Movie_SUB_ITA.mp4'], [$download->getLibrary(), $download->getFolder(), $download->getFile()]);
+        self::assertSame('films', $result['applied'][0]['library']);
+        self::assertSame('film', file_get_contents($this->filmDir . '/Suzume (2022)/Suzume_Movie_SUB_ITA.mp4'), 'no file moves');
+    }
+
+    public function testTheSameFileInTheOtherLibraryIsNotTheChosenOne(): void
+    {
+        $download = $this->missing(1, self::TEMP, 'Suzume_Movie_SUB_ITA.mp4');
+        // Only in the series library
+        $this->writeFile('/Suzume (2022)', 'Suzume_Movie_SUB_ITA.mp4');
+
+        $plan = $this->relinker()->preview([['download_id' => $download->getId(), 'library' => 'films', 'folder' => '/Suzume (2022)', 'file' => 'Suzume_Movie_SUB_ITA.mp4']]);
+
+        self::assertSame(['target_missing'], $this->codes($plan->rows[0]->errors));
+        self::assertStringContainsString('Films library: /Suzume (2022)/Suzume_Movie_SUB_ITA.mp4', $plan->rows[0]->errors[0]->message);
+        self::assertSame([], $this->relinker()->unownedFiles(Library::films, '/Suzume (2022)')['files']);
+        self::assertSame(['Suzume_Movie_SUB_ITA.mp4'], array_column($this->relinker()->unownedFiles(Library::series, '/Suzume (2022)')['files'], 'file'));
     }
 
     public function testThePreviewExplainsEachRow(): void
@@ -348,8 +384,8 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
         return new LibraryRelinker(
             $repository,
             $operations,
-            new LibraryScanner(new LibraryRoots($this->libraryDir), self::TEMP),
-            new LibraryFiles(new LibraryRoots($this->libraryDir)),
+            new LibraryScanner(new LibraryRoots($this->libraryDir, $this->filmDir), self::TEMP),
+            new LibraryFiles(new LibraryRoots($this->libraryDir, $this->filmDir)),
             new EpisodeNumberCalculator(),
             $this->guard,
             $checker,

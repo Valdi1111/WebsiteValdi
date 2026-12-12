@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
@@ -68,8 +69,21 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
         $downloads = array_map(fn($result) => $result->getDownload(), $manager->processDownloadRequest($this->request(), $provider));
 
         self::assertSame('/0000-temp', $downloads[0]->getFolder());
+        self::assertSame(Library::series, $downloads[0]->getLibrary());
         self::assertSame('7', $downloads[0]->getEpisode());
         self::assertSame('Show_Ep_07_SUB_ITA.mp4', $downloads[0]->getFile());
+    }
+
+    public function testAFilmOfTheFilmsLibraryIsDownloadedStraightIntoItsFolder(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [$this->scraped('1', 'SuzumeNoTojimari_Movie_SUB_ITA.mp4')],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Suzume no Tojimari (2022)')->setEpisodeOffset(0),
+        );
+
+        $download = $manager->processDownloadRequest($this->request(), $provider)[0]->getDownload();
+
+        self::assertSame([Library::films, '/Suzume no Tojimari (2022)', 'SuzumeNoTojimari_Movie_SUB_ITA.mp4'], [$download->getLibrary(), $download->getFolder(), $download->getFile()]);
     }
 
     /**

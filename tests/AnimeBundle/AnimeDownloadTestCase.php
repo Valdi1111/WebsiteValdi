@@ -27,6 +27,8 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 abstract class AnimeDownloadTestCase extends TestCase
 {
     protected string $libraryDir;
+    /** The films library of the tests that need one ("films" next to "library"; not created: a test makes it) */
+    protected ?string $filmDir = null;
     protected string $lockDir;
     protected AnimeStorage $storage;
     protected AnimeLibraryGuard $guard;

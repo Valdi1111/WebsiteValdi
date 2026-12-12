@@ -493,6 +493,17 @@ class AnimeLibraryChecker
                     $offset,
                     $entry->record->library !== $library || LibraryScanner::normalizeFolder((string) $entry->record->folder) !== $folder ? ': this file would be moved there' : ': only the record changes',
                 ));
+            } else {
+                // Record and file already fit it (relinked after a move by hand): only the season folder is missing or
+                // elsewhere, and new downloads would not go there
+                $entry->setExpected($expected)->addIssue(LibraryIssueClass::association_differs, sprintf(
+                    'The file and its record already fit the season folder %s with offset %d, but %s: applying it changes only the season folder (no file moves).',
+                    $library->display($folder),
+                    $offset,
+                    $association === null
+                        ? 'the anime has no season folder (new downloads go to the temp folder)'
+                        : sprintf('its season folder is %s with offset %d', $currentLibrary->display($currentFolder), $currentOffset),
+                ));
             }
         }
     }

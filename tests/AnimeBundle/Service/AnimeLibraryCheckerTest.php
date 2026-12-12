@@ -32,8 +32,12 @@ class AnimeLibraryCheckerTest extends TestCase
     private const string TEMP = '/0000-temp';
     private const string PART_1 = '/Show/Stagione 1';
     private const string PART_2 = '/Show/Stagione 2';
+    private const string FILM = '/Suzume no Tojimari (2022)';
 
     private string $base;
+    /** The films library: "films" next to the series one, read only when $withFilms */
+    private string $films;
+    private bool $withFilms = false;
     private Filesystem $fs;
     /** @var list<LibraryRecord> */
     private array $records = [];
@@ -47,12 +51,82 @@ class AnimeLibraryCheckerTest extends TestCase
     {
         $this->fs = new Filesystem();
         $this->base = sys_get_temp_dir() . '/anime-library-check-' . bin2hex(random_bytes(4));
+        $this->films = $this->base . '-films';
         $this->fs->mkdir([$this->base . self::TEMP, $this->base . self::PART_1, $this->base . self::PART_2]);
     }
 
     protected function tearDown(): void
     {
-        $this->fs->remove($this->base);
+        $this->fs->remove([$this->base, $this->films]);
+    }
+
+    public function testAFilmMovedByHandIntoTheFilmsLibraryIsFoundAndGetsItsFolder(): void
+    {
+        $this->withFilms = true;
+        // A film downloaded to the temp folder, moved by hand into its "Title (Year)" folder with the provider name
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'SuzumeNoTojimari_Movie_SUB_ITA.mp4', '1', onDisk: false);
+        $this->fs->dumpFile($this->films . self::FILM . '/SuzumeNoTojimari_Movie_SUB_ITA.mp4', 'x');
+        // A loose film with no record at the root of the films library is nobody's business
+        $this->fs->dumpFile($this->films . '/Other_Movie_SUB_ITA.mp4', 'x');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['moved'], $this->classes($series));
+        $candidates = $this->recordOf($series, 1)['candidates'];
+        self::assertSame([['films', self::FILM, 'SuzumeNoTojimari_Movie_SUB_ITA.mp4', 0]],
+            array_map(static fn(array $c): array => [$c['library'], $c['folder'], $c['file'], $c['offset']], $candidates));
+        self::assertSame(2, $this->check()->toArray()['library']['unowned_videos'], 'both libraries are read');
+    }
+
+    public function testARelinkedFilmProposesItsFolderInTheFilmsLibrary(): void
+    {
+        $this->withFilms = true;
+        $this->records[] = $this->makeRecord(1, EpisodeDownloadState::completed, self::FILM, 'SuzumeNoTojimari_Movie_SUB_ITA.mp4', '1', library: Library::films);
+        $this->fs->dumpFile($this->films . self::FILM . '/SuzumeNoTojimari_Movie_SUB_ITA.mp4', 'x');
+        // The same name in the series library is another file
+        $this->file(self::TEMP, 'SuzumeNoTojimari_Movie_SUB_ITA.mp4');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['kind' => 'association_differs', 'library' => 'films', 'folder' => self::FILM, 'offset' => 0, 'create' => true, 'files_to_move' => 0, 'records' => 1], $series->association);
+        self::assertSame('present', $this->recordOf($series, 1)['file_status']);
+        self::assertSame('films', $this->recordOf($series, 1)['library']);
+    }
+
+    public function testRecordsThatAlreadyFitAFolderWithoutSeasonFolderAreReported(): void
+    {
+        // Relinked after a move by hand without renaming: records and files agree, but new downloads go to the temp folder
+        foreach ([1, 2] as $page) {
+            $this->completed($page, self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page);
+        }
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['association_differs'], $this->classes($series));
+        self::assertSame(['kind' => 'association_differs', 'library' => 'series', 'folder' => self::PART_1, 'offset' => 0, 'create' => true, 'files_to_move' => 0, 'records' => 2], $series->association);
+        self::assertStringContainsString('the anime has no season folder', $this->recordOf($series, 1)['issues'][0]['message']);
+    }
+
+    public function testAFilmAtTheRootOfTheFilmsLibraryGetsNoProposal(): void
+    {
+        $this->withFilms = true;
+        $this->records[] = $this->makeRecord(1, EpisodeDownloadState::completed, '/', 'SuzumeNoTojimari_Movie_SUB_ITA.mp4', '1', library: Library::films);
+        $this->fs->dumpFile($this->films . '/SuzumeNoTojimari_Movie_SUB_ITA.mp4', 'x');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertNull($series->association);
+        self::assertSame(['misaligned'], $this->classes($series));
+    }
+
+    public function testAMissingFilmsLibraryStopsTheCheck(): void
+    {
+        $this->withFilms = true;
+
+        $report = $this->check();
+
+        self::assertSame(LibraryCheckStatus::library_unreachable, $report->status);
+        self::assertStringContainsString('films library folder', (string) $report->message);
     }
 
     public function testAnUnmountedDiskStopsTheCheck(): void
@@ -556,7 +630,8 @@ class AnimeLibraryCheckerTest extends TestCase
         $operations = $this->createStub(SeasonFolderOperationRepository::class);
         $operations->method('findPending')->willReturn($this->pending);
 
-        $checker = new AnimeLibraryChecker($downloads, $seasons, $lists, $operations, new LibraryScanner(new LibraryRoots($this->base), self::TEMP), new EpisodeNumberCalculator());
+        $roots = new LibraryRoots($this->base, $this->withFilms ? $this->films : null);
+        $checker = new AnimeLibraryChecker($downloads, $seasons, $lists, $operations, new LibraryScanner($roots, self::TEMP), new EpisodeNumberCalculator());
 
         return $checker->check($tracker, $trackerId);
     }
@@ -609,13 +684,13 @@ class AnimeLibraryCheckerTest extends TestCase
         }
     }
 
-    private function makeRecord(int $id, EpisodeDownloadState $state, string $folder, string $file, string $page, ?string $originalFile = null, ?string $episode = null, int $trackerId = 1, ?bool $hasCompletedAttempt = null, ?\DateTimeImmutable $removedAt = null): LibraryRecord
+    private function makeRecord(int $id, EpisodeDownloadState $state, string $folder, string $file, string $page, ?string $originalFile = null, ?string $episode = null, int $trackerId = 1, ?bool $hasCompletedAttempt = null, ?\DateTimeImmutable $removedAt = null, Library $library = Library::series): LibraryRecord
     {
         return new LibraryRecord(
             $id, $state, 'animeworld', 'https://www.animeworld.ac/play/show.ab12/' . $id,
             $folder, $file, $episode ?? $page, $page, $originalFile ?? $file,
             $hasCompletedAttempt ?? $state === EpisodeDownloadState::completed,
-            'myanimelist', $trackerId, $removedAt,
+            'myanimelist', $trackerId, $removedAt, $library,
         );
     }
 

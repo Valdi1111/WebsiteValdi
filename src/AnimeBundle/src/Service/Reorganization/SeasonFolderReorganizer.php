@@ -254,7 +254,8 @@ class SeasonFolderReorganizer
         // A deletion that keeps the files moves nothing
         if ($targetFolder !== null) {
             $this->checkConflicts($rows, $downloads);
-            $crossDevice = $this->crossDeviceError($rows);
+            // A library that cannot be read already refuses the operation
+            $crossDevice = $this->hasFolderError($errors) ? null : $this->crossDeviceError($rows);
             if ($crossDevice !== null) {
                 $errors[] = $crossDevice;
             }

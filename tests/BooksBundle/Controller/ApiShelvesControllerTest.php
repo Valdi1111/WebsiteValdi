@@ -9,7 +9,6 @@ use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\Api\ShelfEditInput;
 use App\BooksBundle\Model\Api\ShelfInput;
-use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Repository\BookEditSessionRepository;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
@@ -27,10 +26,6 @@ use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
-use Symfony\Component\Mercure\Authorization;
-use Symfony\Component\Mercure\HubInterface;
-use Symfony\Component\Mercure\HubRegistry;
-use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 
 /**
  * The shelf routes (ApiShelvesController) on a temporary library, the actions called directly like the other
@@ -40,8 +35,8 @@ use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
  *   trimmed name and this library, with every book below its folder;
  * - edit: 409 when another shelf has the name, its own name is fine, 404 for a shelf of another library;
  * - delete: 404 for a shelf of another library;
- * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves`; the
- *   Mercure cookie of the shelf; 404 for a shelf of another library;
+ * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves`; 404 for
+ *   a shelf of another library (the Mercure cookie is set by the page, see the CoreBundle Mercure README);
  * - index: the summaries of ShelfSummaryBuilder.
  *
  * With an empty container, AbstractController::json() falls back to json_encode(), which writes an entity (private
@@ -79,8 +74,6 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     private int $flushes = 0;
 
-    /** @var list<list<string>|null> topics of each Mercure cookie */
-    private array $subscriptions = [];
 
     protected function setUp(): void
     {
@@ -147,20 +140,6 @@ class ApiShelvesControllerTest extends KernelTestCase
         return $repository;
     }
 
-    private function authorization(): Authorization
-    {
-        $tokenFactory = $this->createStub(TokenFactoryInterface::class);
-        $tokenFactory->method('create')->willReturnCallback(function (?array $subscribe = []): string {
-            $this->subscriptions[] = $subscribe;
-
-            return 'test-jwt-token';
-        });
-        $hub = $this->createStub(HubInterface::class);
-        $hub->method('getFactory')->willReturn($tokenFactory);
-        $hub->method('getPublicUrl')->willReturn('https://books.test/.well-known/mercure');
-
-        return new Authorization(new HubRegistry($hub));
-    }
 
     private function shelf(int $id, string $name, string $path, ?Library $library = null): Shelf
     {
@@ -434,7 +413,7 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $request = Request::create('https://books.test/api/libraries/3/shelves/' . $shelf->getId() . '/books' . $query);
 
-        return $this->controller($container)->apiShelvesIdBooks($request, $shelf, $this->bookRepository(), new BookFolderGrouper(), $this->authorization());
+        return $this->controller($container)->apiShelvesIdBooks($request, $shelf, $this->bookRepository(), new BookFolderGrouper());
     }
 
     /**
@@ -467,7 +446,6 @@ class ApiShelvesControllerTest extends KernelTestCase
             ['name' => 'Part 10', 'folder' => '/Overlord/Part 10', 'books' => 1],
         ], array_map(static fn (array $group): array => ['name' => $group['name'], 'folder' => $group['folder'], 'books' => count($group['books'])], $data['groups']));
         $this->assertSame([$shelf], $this->shelfBookLookups);
-        $this->assertSame([[sprintf(Channel::LIBRARY_SHELVES_ID, 5)]], $this->subscriptions, 'The page listens to its shelf');
     }
 
     public function testTheBooksOfAShelfAsTheBrowserGetsThem(): void
@@ -511,7 +489,6 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->shelfBooks($shelf), 'Shelf not found.');
         $this->assertSame([], $this->shelfBookLookups);
-        $this->assertSame([], $this->subscriptions);
     }
 
     public function testTheIndexOfTheShelves(): void
@@ -532,9 +509,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         });
         $cacheManager = $this->createStub(CacheManager::class);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "https://books.test/media/cache/resolve/$filter/$path");
-        $request = Request::create('https://books.test/api/libraries/3/shelves');
-
-        $response = $this->controller($this->serializerContainer())->apiShelves($request, $user, $bookRepository, new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager)), $this->authorization());
+        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager)));
 
         $this->assertSame([
             'shelves' => [
@@ -544,6 +519,5 @@ class ApiShelvesControllerTest extends KernelTestCase
             'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_url' => null],
         ], self::decode($response));
         $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');
-        $this->assertSame([[Channel::LIBRARY_SHELVES, Channel::LIBRARY_ALL]], $this->subscriptions);
     }
 }

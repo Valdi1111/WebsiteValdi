@@ -24,6 +24,11 @@
 - 🔐 **[Encrypted Columns Guide](../src/CoreBundle/src/Service/Encryption/README.md)**\
   `encrypted_text` Doctrine type (AES-256-GCM, `enc:v1:` format, `DATABASE_ENCRYPTION_KEY`), behaviour with and without a key, encrypting a column in a bundle, the `core:database:encrypt` conversion command (`--dry-run`, `--decrypt`), and what is not encrypted.
 
+## Core Mercure Authorization
+
+- 📡 **[Mercure Authorization Guide](../src/CoreBundle/src/Service/Mercure/README.md)**\
+  The one `mercureAuthorization` cookie of the site (topics declared by every bundle, set on page load, renewed by the pages), the shared `useMercureSubscription` hook, the `QuickHub` publisher with short timeouts, and the hub requirements (Mercure 0.x, or 1.x with `protocol_version_compatibility 8`: what breaks without it).
+
 ## Anime Bundle
 
 - 📺 **[Anime Bundle Guide](../src/AnimeBundle/README.md)**  

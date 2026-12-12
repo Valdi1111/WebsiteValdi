@@ -1,20 +1,45 @@
+import useMercureSubscription from "@CoreBundle/components/mercure/useMercureSubscription";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Tracks live pull operation progress for a game profile via Mercure EventSource,
- * falling back automatically to HTTP polling when Mercure is unavailable, and
- * triggering onOperationCompleted once per finished (completed or failed) operation ID:
- * a failed operation may have written part of its pulls (backup batches, earlier banners).
+ * Tracks the live progress of the pull operations (sync, imports) of a game profile, and triggers
+ * `onOperationCompleted` once per finished (completed or failed) operation id: a failed operation may have written
+ * part of its pulls (backup batches, earlier banners).
+ *
+ * - **Mercure:** the progress updates come on `mercureTopic` (the profile's topic given by the pulls overview) through
+ *   the CoreBundle useMercureSubscription, which renews the site's Mercure cookie and reconnects by itself. Only the
+ *   `pulls:operation_progress` updates with an operation are applied.
+ * - **Polling:** while an operation is queued or running, its status is polled every second
+ *   (`fetchOperationStatus`) whenever the stream cannot be relied on: it is not open (connecting, dropped, refused,
+ *   stopped for good) or there is no topic. The overview gives a `null` topic when the site's cookie could not include
+ *   this profile (too many topics, or no cookie at all), and nothing is subscribed then.
+ * - **Reconnection:** when the stream opens again after a drop or a refusal, the status of the operation shown is
+ *   fetched once, if it is still queued or running: its updates may have been missed meanwhile. The answer is applied
+ *   only if the same operation is still shown and still unfinished (not dismissed, replaced, or finished by an update
+ *   that arrived while the request ran).
+ *
+ * @param {{
+ *     mercureTopic: ?string,
+ *     fetchOperationStatus: (operationId: string) => Promise<{data: {operation: ?Object}}>,
+ *     onOperationCompleted?: (operation: Object) => void,
+ * }} options `mercureTopic` is undefined until the overview has loaded, null when the cookie lacks the profile
+ * @returns {{
+ *     activeOperation: ?Object,
+ *     applyOperationUpdate: (operation: Object) => void,
+ *     mergeInitialOperation: (operation: Object) => void,
+ *     dismissOperation: () => void,
+ * }}
  */
 export default function usePullOperationProgress({
     mercureTopic,
     fetchOperationStatus,
     onOperationCompleted,
 }) {
-    const eventSourceRef = useRef(null);
     const completedRefreshedIdsRef = useRef(new Set());
     const [activeOperation, setActiveOperation] = useState(null);
-    const [mercureErrored, setMercureErrored] = useState(false);
+    // The operation shown, for the reconnection handler (read after an await)
+    const activeOperationRef = useRef(null);
+    activeOperationRef.current = activeOperation;
 
     const applyOperationUpdate = useCallback((nextOp) => {
         if (!nextOp || !nextOp.id) {
@@ -48,60 +73,46 @@ export default function usePullOperationProgress({
         }
     }, [activeOperation, onOperationCompleted]);
 
-    // Subscribe to Mercure real-time progress updates
-    useEffect(() => {
-        if (!mercureTopic || typeof MERCURE_HUB_URL === "undefined" || !MERCURE_HUB_URL) {
-            setMercureErrored(true);
+    // The operation shown, again, if it may have changed while the stream was down
+    const resyncActiveOperation = () => {
+        const current = activeOperationRef.current;
+        if (!current?.id || (current.status !== "queued" && current.status !== "running") || !fetchOperationStatus) {
             return;
         }
-
-        let source = null;
-        try {
-            const hub = new URL(MERCURE_HUB_URL, window.origin);
-            hub.searchParams.append("topic", mercureTopic);
-            source = new EventSource(hub, { withCredentials: true });
-            eventSourceRef.current = source;
-
-            source.onopen = () => {
-                setMercureErrored(false);
-            };
-
-            source.onmessage = (event) => {
-                try {
-                    const payload = JSON.parse(event.data);
-                    if (payload?.action === "pulls:operation_progress" && payload?.operation) {
-                        applyOperationUpdate(payload.operation);
-                    }
-                } catch {
-                    // Ignore malformed events
+        Promise.resolve(fetchOperationStatus(current.id))
+            .then((res) => {
+                const operation = res?.data?.operation;
+                const shown = activeOperationRef.current;
+                // An update that finished the operation meanwhile is newer than this answer: nothing would correct it
+                if (operation && shown?.id === operation.id && (shown.status === "queued" || shown.status === "running")) {
+                    applyOperationUpdate(operation);
                 }
-            };
+            })
+            .catch(() => {
+                // The polling or the next update catches up
+            });
+    };
 
-            source.onerror = () => {
-                setMercureErrored(true);
-            };
-        } catch {
-            setMercureErrored(true);
-        }
-
-        return () => {
-            if (source) {
-                source.close();
+    // Mercure real-time progress updates
+    const { connected } = useMercureSubscription(
+        [mercureTopic],
+        (payload) => {
+            if (payload?.action === "pulls:operation_progress" && payload?.operation) {
+                applyOperationUpdate(payload.operation);
             }
-            if (eventSourceRef.current === source) {
-                eventSourceRef.current = null;
-            }
-        };
-    }, [mercureTopic, applyOperationUpdate]);
+        },
+        { onReconnect: resyncActiveOperation }
+    );
 
-    // Fallback HTTP polling if Mercure is unavailable while an operation is active
+    // HTTP polling while an operation is active and the stream cannot be relied on (not open, or no topic)
     const activeOperationId = activeOperation?.id;
     const activeOperationStatus = activeOperation?.status;
     const isOperationRunning =
         activeOperationStatus === "queued" || activeOperationStatus === "running";
+    const shouldPoll = !connected || !mercureTopic;
 
     useEffect(() => {
-        if (!mercureErrored || !isOperationRunning || !activeOperationId || !fetchOperationStatus) {
+        if (!shouldPoll || !isOperationRunning || !activeOperationId || !fetchOperationStatus) {
             return;
         }
 
@@ -118,7 +129,7 @@ export default function usePullOperationProgress({
         }, 1000);
 
         return () => clearInterval(intervalId);
-    }, [mercureErrored, isOperationRunning, activeOperationId, fetchOperationStatus, applyOperationUpdate]);
+    }, [shouldPoll, isOperationRunning, activeOperationId, fetchOperationStatus, applyOperationUpdate]);
 
     return {
         activeOperation,

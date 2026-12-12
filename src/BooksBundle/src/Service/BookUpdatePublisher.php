@@ -3,8 +3,10 @@
 namespace App\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Book;
+use App\CoreBundle\Service\Mercure\QuickHub;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -20,6 +22,8 @@ class BookUpdatePublisher
     public const string REMOVE = 'book:remove';
 
     public function __construct(
+        // Short timeouts: a hub that hangs must not hold the request (see the CoreBundle Mercure README)
+        #[Autowire(service: QuickHub::class)]
         private readonly HubInterface        $hub,
         private readonly NormalizerInterface $normalizer,
     ) {

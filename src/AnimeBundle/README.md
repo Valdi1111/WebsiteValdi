@@ -196,6 +196,8 @@ The 12 `anime_episode_download` workers (`--limit=1 --time-limit=3600`) use the 
 - **File on disk:** for completed downloads, the table and the detail show "File missing", "Partial" (only pieces of a download) or "Library unreachable" (`file_status`, §8.6); nothing when the file is there.
 - **Detail:** a drawer (§4.12) with the state (or "Interrupted" when `interrupted`), the provider episode and file when they differ, the attempts, the next automatic retry, the worker and the last error. "Retry" ("Redownload" for a completed download) is disabled while the download runs and for rejected downloads; "Switch provider and download" appears for `rejected_provider` only. Both show the outcome and reload the detail; errors (409) show the server message and make the recovery banner check again.
 
+**Page and Mercure:** the page (`IndexController`) adds the Mercure discovery `Link` header and sets the site's one Mercure authorization cookie, with every topic the user may receive from every bundle (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)). The Anime declares no topic yet.
+
 The catalogs of states and outcomes are in `assets/components/downloads/downloadCatalogs.jsx`. Every API error meant for the user is an `AnimeUserFacingException` (`UserFacingHttpExceptionInterface`), so its message reaches the page also in production.
 
 ### 4.11 Known limitations

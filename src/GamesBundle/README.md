@@ -66,7 +66,7 @@ games:
 | `/api/geetest-script/{version}` | `GeetestController` |
 | any other path except `/api/...` | `IndexController` → games SPA |
 
-Pull progress Mercure topics are namespaced by provider: `https://games.<domain>/{provider}/profiles/{id}/pulls/progress` (profile IDs come from per-provider tables).
+Pull progress Mercure topics are namespaced by provider: `https://games.<domain>/{provider}/profiles/{id}/pulls/progress` (profile IDs come from per-provider tables). Each provider puts the topics of the user's own profiles in the site's one Mercure cookie (`AbstractPullTopicProvider`, see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)); they are the first left out of a cookie grown too big, and the pulls page then polls. `usePullOperationProgress` subscribes through the CoreBundle `useMercureSubscription`.
 
 ### Credentials encryption at rest
 

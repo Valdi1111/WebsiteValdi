@@ -46,7 +46,9 @@ const COMPARATORS = {
  * on a phone). "Not in shelves" comes first, while some books have no shelf. The search (name or folder) and the
  * order are applied here and kept in the URL (?q=&sort=). Admins add shelves from the toolbar.
  *
- * The counts follow the library: the page listens to the book updates of "All books".
+ * The counts follow the library: the page listens to the book updates of "All books" and reloads the index once they
+ * stop for half a second, and after a reconnection to the hub (updates may have been missed while the stream was
+ * down).
  */
 export default function LibraryShelves() {
     const [data, setData] = React.useState(null);
@@ -78,7 +80,7 @@ export default function LibraryShelves() {
         if (BOOK_ACTIONS.includes(payload.action)) {
             reload();
         }
-    }, data !== null);
+    }, data !== null, reload);
 
     const setParam = React.useCallback((name, value) => setSearchParams(previous => {
         const next = new URLSearchParams(previous);

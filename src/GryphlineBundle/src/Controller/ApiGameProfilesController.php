@@ -2,6 +2,7 @@
 
 namespace App\GryphlineBundle\Controller;
 
+use App\CoreBundle\Service\Mercure\MercureCookie;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\GamesBundle\Model\Pull\Card\PullCardQuery;
@@ -39,7 +40,6 @@ use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Routing\Attribute\Route;
@@ -278,7 +278,7 @@ class ApiGameProfilesController extends AbstractController
         PullItemIconUrlBuilder $iconUrlBuilder,
         PullBackupImporterManager $importerManager,
         PullOperationTracker $operationTracker,
-        Authorization $mercureAuthorization,
+        MercureCookie $mercureCookie,
     ): Response {
         $this->assertProfileOfAccount($account, $gameProfile);
 
@@ -291,8 +291,12 @@ class ApiGameProfilesController extends AbstractController
             throw new BadRequestHttpException("This game profile does not support pull tracking.");
         }
 
+        // The one Mercure cookie of the site (see the CoreBundle Mercure README): a profile created a moment ago gets its
+        // topic at once. A topic left out of the cookie (too many profiles) is not given to the page, which then polls
         $mercureTopic = $operationTracker->getProfileTopic((int) $gameProfile->getId());
-        $mercureAuthorization->setCookie($req, [$mercureTopic]);
+        if (!in_array($mercureTopic, $mercureCookie->set($req) ?? [], true)) {
+            $mercureTopic = null;
+        }
 
         $rarityConfig = $gameService->getRarityConfig();
         $groupedRows = $statsCalculator->groupRowsByBanner(

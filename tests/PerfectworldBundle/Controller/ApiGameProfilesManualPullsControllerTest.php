@@ -2,6 +2,7 @@
 
 namespace App\Tests\PerfectworldBundle\Controller;
 
+use App\Tests\CoreBundle\Mercure\MercureCookieDoubleTrait;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Pull\Manual\CreateManualPullRequest;
 use App\GamesBundle\Model\Pull\Manual\DeclarePityRequest;
@@ -35,9 +36,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Mercure\HubInterface;
-use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 use Symfony\Component\Serializer\SerializerInterface;
 
@@ -48,6 +47,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 #[AllowMockObjectsWithoutExpectations]
 class ApiGameProfilesManualPullsControllerTest extends TestCase
 {
+    use MercureCookieDoubleTrait;
+
     private PerfectworldAccount $account;
     private PerfectworldGameProfile $profile;
     private NteCatalog $catalog;
@@ -410,7 +411,7 @@ class ApiGameProfilesManualPullsControllerTest extends TestCase
             $this->createIconUrlBuilder(),
             new PullBackupImporterManager([]),
             new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test'),
-            new Authorization(new HubRegistry($hub)),
+            $this->mercureCookie(),
             $this->catalog,
         ));
 

@@ -333,10 +333,10 @@ To preserve pull history older than HoYoverse's 6–12 month API window, the bun
 All asynchronous pull operations — **Backup Import**, **PowerShell Import**, **Manual SToken Sync**, **Scheduled Sync** and **Official S-Rank History Import** (`GamesBundle\Model\Pull\PullOperationKind`) — are tracked uniformly by `HoyoverseBundle\Service\Pull\PullOperationTracker` (extending `GamesBundle\Service\AbstractPullOperationTracker`):
 - **Cache Snapshot + Mercure Updates**:
   - Operation state is stored in `hoyoverse.pull_import_status.cache` (1-hour TTL, configured in `src/HoyoverseBundle/config/packages/cache.yaml`) and published as a **private** Mercure update on `https://{games.domain_name}/hoyoverse/profiles/{profileId}/pulls/progress` (payload `{ action: 'pulls:operation_progress', operation: {...} }`).
-  - `GET .../pulls/overview` sets the `mercureAuthorization` cookie for the profile's topic and returns `mercure_topic`, `available_backup_importers`, and any currently running `active_operation`.
+  - `GET .../pulls/overview` sets the site's one Mercure cookie (with the topics of every profile of the user, see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)) and returns `mercure_topic` (null when the cookie could not include it: the page polls), `available_backup_importers`, and any currently running `active_operation`. The tracker publishes through the CoreBundle `QuickHub` (short timeouts).
 - **Shared Live UI (`@GamesBundle/components/pulls/*` on `PullsPage`)**:
   - `PullsPage` uses the shared `usePullOperationProgress` hook, `PullOperationProgressBanner`, and `BackupPullImportModal` to open an authenticated `EventSource` against `MERCURE_HUB_URL`, updating the progress bar, counters (`processed / total`, `imported`, `skipped`, `promoted/linked`), and per-banner sync status in real time.
-  - If Mercure is unreachable, it automatically falls back to **1-second HTTP polling** against `GET .../pulls/operations/{operationId}` while the operation is active.
+  - If Mercure is unreachable or the overview gave no topic, it automatically falls back to **1-second HTTP polling** against `GET .../pulls/operations/{operationId}` while the operation is active; after a reconnection it reads a still running operation once.
   - Upon transitioning to `completed` or `failed`, the page automatically refreshes the overview and selected banner view (a failed operation may have written part of its pulls).
 
 ### 7.7 Missing Pulls (Manual S Pulls, Declared Pity, Filler Rows)
@@ -413,7 +413,7 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/meta` | Metadata, currencies, and available months for the Diary |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/summary` | Monthly totals and action breakdown for the Diary |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/entries` | Paginated list of Diary entries |
-| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets Mercure cookie and returns `available_backup_importers`, `mercure_topic`, and `active_operation` |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets the site's Mercure cookie and returns `available_backup_importers`, `mercure_topic` (null: poll), and `active_operation` |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/sync` | Queues automatic pull sync via `stoken_v2` (returns `operation`) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-powershell` | Validates a PowerShell-extracted Gacha URL and queues import on `hoyoverse_pulls` (returns `operation`) |

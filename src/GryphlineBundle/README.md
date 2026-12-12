@@ -159,10 +159,10 @@ Operator and weapon thumbnails in cards (`PullsRecentBadge`) and detail tables (
 All asynchronous pull operations — manual **Auto Sync**, nightly **Scheduled Sync**, and future **Backup Imports** (`GamesBundle\Model\Pull\PullOperationKind`) — are tracked uniformly by `GryphlineBundle\Service\Pull\PullOperationTracker` (extending `GamesBundle\Service\AbstractPullOperationTracker`):
 - **Cache Snapshot + Mercure Updates**:
   - Operation state is stored in `gryphline.pull_import_status.cache` (1-hour TTL, configured in `src/GryphlineBundle/config/packages/cache.yaml`) and published as a **private** Mercure update on `https://{games.domain_name}/gryphline/profiles/{profileId}/pulls/progress` (payload `{ action: 'pulls:operation_progress', operation: {...} }`).
-  - `GET .../pulls/overview` sets the `mercureAuthorization` cookie for the profile's topic and returns `mercure_topic`, `available_backup_importers`, and any currently running `active_operation`.
+  - `GET .../pulls/overview` sets the site's one Mercure cookie (with the topics of every profile of the user, see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)) and returns `mercure_topic` (null when the cookie could not include it: the page polls), `available_backup_importers`, and any currently running `active_operation`. The tracker publishes through the CoreBundle `QuickHub` (short timeouts).
 - **Shared Live UI (`@GamesBundle/components/pulls/*` on `PullsPage`)**:
   - `PullsPage` uses the shared `usePullOperationProgress` hook and `PullOperationProgressBanner` component to open an authenticated `EventSource` against `MERCURE_HUB_URL`, displaying real-time progress bars, counters (`processed / total`, `imported`, `skipped`, `promoted/linked`), and per-banner status.
-  - If Mercure is unreachable, the hook automatically falls back to **1-second HTTP polling** against `GET .../pulls/operations/{operationId}` while the operation is active.
+  - If Mercure is unreachable or the overview gave no topic, the hook automatically falls back to **1-second HTTP polling** against `GET .../pulls/operations/{operationId}` while the operation is active; after a reconnection it reads a still running operation once.
   - Upon transitioning to `completed`, the page automatically refreshes the overview and selected banner view.
 
 ### 5.5 Extensible Third-Party Backup Import Architecture (Plug & Play)
@@ -219,7 +219,7 @@ The API window only covers the last months, so the oldest S pulls are missing an
 | `GET` | `/api/gryphline/accounts/login/geetest-frame` | Renders the isolated iframe for the GeeTest v4 widget |
 | `GET` | `/api/gryphline/accounts` / `POST /api/gryphline/accounts` | Lists accounts or adds/updates an account via manual `ACCOUNT_TOKEN` |
 | `POST` | `/api/gryphline/accounts/{id}/sync` | Syncs game profiles (`GryphlineGameProfile`) via SKPort |
-| `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets Mercure cookie and returns `available_backup_importers`, `mercure_topic`, and `active_operation` |
+| `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets the site's Mercure cookie and returns `available_backup_importers`, `mercure_topic` (null: poll), and `active_operation` |
 | `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons (`rarities=0` lists the unknown pulls) |
 | `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual/suggestions?banner=` | 6★ items a manual S of the banner can be (Endfield catalog + recorded pulls), with icons |
 | `POST` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual` | Adds a manual S (`201 {success, pull_id}`; `409` while the profile is locked, `422` on a rule violation) |

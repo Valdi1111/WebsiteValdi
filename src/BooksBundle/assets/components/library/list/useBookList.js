@@ -34,7 +34,9 @@ function fetchRange(api, query, offset, count) {
  *   itself (`stalled`) until loadMore() is called again (the "Load more" button), so a server error cannot turn
  *   into a loop of requests.
  * - A book update of Mercure (add, recreate, remove) reloads every page loaded so far, with the current params,
- *   once the updates stop for half a second; more than 100 books are reloaded in several requests.
+ *   once the updates stop for half a second; more than 100 books are reloaded in several requests. A reconnection to
+ *   the hub reloads them the same way: updates may have been missed while the stream was down. The subscription
+ *   starts once the first page has loaded.
  *
  * @param {{q?: string, sort?: string, order?: string, status?: string, shelf?: string}} params empty values are not sent
  * @returns {{books: Object[], booksCount: number, totalCount: number, loading: boolean, loadingMore: boolean,
@@ -121,7 +123,7 @@ export default function useBookList(params) {
         if (BOOK_ACTIONS.includes(payload.action)) {
             reload();
         }
-    }, loaded);
+    }, loaded, reload);
 
     return {
         books: state.books,

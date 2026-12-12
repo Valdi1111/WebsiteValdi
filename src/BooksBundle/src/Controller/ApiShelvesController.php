@@ -25,7 +25,6 @@ use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -71,14 +70,11 @@ class ApiShelvesController extends AbstractController
      */
     #[Route('/shelves', name: 'shelves', methods: ['GET'])]
     public function apiShelves(
-        Request $req,
         #[CurrentUser] ?User $user,
         BookRepository $bookRepo,
         ShelfSummaryBuilder $summaryBuilder,
-        Authorization $authorization,
     ): Response
     {
-        $authorization->setCookie($req, [Channel::LIBRARY_SHELVES, Channel::LIBRARY_ALL]);
         return $this->json($summaryBuilder->build(
             $this->getLibrary()->getShelves(),
             $bookRepo->shelfStatistics($this->getLibrary(), $user),
@@ -175,11 +171,9 @@ class ApiShelvesController extends AbstractController
         #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
         BookRepository $bookRepo,
         BookFolderGrouper $grouper,
-        Authorization $authorization,
     ): Response
     {
         $this->assertShelfInLibrary($shelf);
-        $authorization->setCookie($req, [sprintf(Channel::LIBRARY_SHELVES_ID, $shelf->getId())]);
         $books = $bookRepo->findByShelf($shelf);
         $data = $books;
         if ($req->query->getBoolean('withSubShelves', true)) {

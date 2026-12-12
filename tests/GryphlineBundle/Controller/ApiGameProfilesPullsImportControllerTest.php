@@ -2,6 +2,7 @@
 
 namespace App\Tests\GryphlineBundle\Controller;
 
+use App\Tests\CoreBundle\Mercure\MercureCookieDoubleTrait;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Pull\PullBackupValidationResult;
 use App\GamesBundle\Model\Pull\Manual\CreateManualPullRequest;
@@ -47,9 +48,7 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Mercure\HubInterface;
-use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -60,6 +59,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class ApiGameProfilesPullsImportControllerTest extends TestCase
 {
+    use MercureCookieDoubleTrait;
+
     private string $tempProjectDir;
 
     protected function setUp(): void
@@ -254,7 +255,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         }
     }
 
-    public function testPullsOverviewSetsMercureCookieAndReturnsProgressMetadata(): void
+    public function testPullsOverviewSetsTheSiteMercureCookieAndReturnsProgressMetadata(): void
     {
         $user = $this->createUser(1);
         [$account, $profile] = $this->createAccountAndProfile($user, 10);
@@ -263,21 +264,9 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $pullRepo = $this->createStub(GryphlinePullRepository::class);
         $pullRepo->method('findProfileRows')->willReturn([]);
 
-        $subscribedTopics = [];
-        $tokenFactory = $this->createStub(TokenFactoryInterface::class);
-        $tokenFactory->method('create')->willReturnCallback(
-            static function (?array $subscribe = [], ?array $publish = [], array $additionalClaims = []) use (&$subscribedTopics): string {
-                $subscribedTopics = $subscribe ?? [];
-
-                return 'fake-jwt';
-            }
-        );
-
         $hub = $this->createStub(HubInterface::class);
-        $hub->method('getPublicUrl')->willReturn('https://gryphline.test/.well-known/mercure');
-        $hub->method('getFactory')->willReturn($tokenFactory);
 
-        $authorization = new Authorization(new HubRegistry($hub));
+        $cookie = $this->mercureCookie('https://games.test/gryphline/profiles/10/pulls/progress');
         $tracker = new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test');
         $activeOp = $tracker->startSyncOperation(10, 1, \App\GamesBundle\Model\Pull\PullOperationKind::AUTO_SYNC, ['char' => 'Character']);
 
@@ -291,7 +280,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             $this->createStub(PullItemIconUrlBuilder::class),
             new PullBackupImporterManager([]),
             $tracker,
-            $authorization,
+            $cookie,
         );
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
@@ -302,7 +291,31 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertSame([], $payload['available_backup_importers']);
         $this->assertSame('https://games.test/gryphline/profiles/10/pulls/progress', $payload['mercure_topic']);
         $this->assertSame($activeOp['id'], $payload['active_operation']['id']);
-        $this->assertNotEmpty($request->attributes->get('_mercure_authorization_cookies'));
+        $this->assertTrue($request->attributes->get(self::MERCURE_COOKIE_SET), 'The overview sets the cookie of the site');
+    }
+
+    public function testPullsOverviewGivesNoTopicWhenTheCookieLeftItOut(): void
+    {
+        // The cookie grew too big and lost the game topics (MercureCookie::MAX_TOKEN_BYTES): the page must poll
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10);
+        $pullRepo = $this->createStub(GryphlinePullRepository::class);
+        $pullRepo->method('findProfileRows')->willReturn([]);
+        $tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test');
+
+        $response = $this->createController()->apiGameProfilePullsOverview(
+            Request::create('https://gryphline.test/api/accounts/1/gameProfiles/10/pulls/overview', 'GET'),
+            $account,
+            $profile,
+            $pullRepo,
+            new GryphlinePullStatsCalculator(new PullGapPlanner()),
+            $this->createStub(PullItemIconUrlBuilder::class),
+            new PullBackupImporterManager([]),
+            $tracker,
+            $this->mercureCookie('https://books.valdi.ovh/library/{list}'),
+        );
+
+        $this->assertNull(json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR)['mercure_topic']);
     }
 
     /**
@@ -407,7 +420,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             $this->createIconUrlBuilder(),
             new PullBackupImporterManager([]),
             new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test'),
-            new Authorization(new HubRegistry($hub)),
+            $this->mercureCookie(),
         );
 
         $payload = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
@@ -524,7 +537,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             $this->createIconUrlBuilder(),
             new PullBackupImporterManager([]),
             new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test'),
-            new Authorization(new HubRegistry($hub)),
+            $this->mercureCookie(),
         );
         $list = $controller->apiGameProfilePullsList(
             Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => 'E_CharacterGachaPoolType_Special']),

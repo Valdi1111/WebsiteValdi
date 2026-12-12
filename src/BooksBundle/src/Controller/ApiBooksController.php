@@ -40,7 +40,6 @@ use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
@@ -49,7 +48,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -150,14 +148,11 @@ class ApiBooksController extends AbstractController
      */
     #[Route('/books/all', name: 'books_all', methods: ['GET'])]
     public function apiBooksAll(
-        Request $req,
         #[CurrentUser] ?User $user,
         #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] BookListQuery $query,
         BookRepository $bookRepo,
-        Authorization $authorization
     ): Response
     {
-        $authorization->setCookie($req, [Channel::LIBRARY_ALL]);
         return $this->json($bookRepo->search($this->getLibrary(), $user, $query), context: [
             BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
             'groups' => ['book:list']
@@ -170,13 +165,10 @@ class ApiBooksController extends AbstractController
      */
     #[Route('/books/not-in-shelves', name: 'books_not_in_shelves', methods: ['GET'])]
     public function apiBooksNotInShelves(
-        Request $req,
         BookRepository $bookRepo,
         BookFolderGrouper $grouper,
-        Authorization $authorization
     ): Response
     {
-        $authorization->setCookie($req, [Channel::LIBRARY_NOT_IN_SHELVES]);
         $books = $bookRepo->findNotInShelves($this->getLibrary());
         return $this->json([
             'groups' => $grouper->group($books, '/', null),

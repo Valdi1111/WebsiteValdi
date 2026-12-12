@@ -246,6 +246,89 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
         self::assertSame(['/Show/Stagione 2', '/Show/Stagione 1'], $folders);
     }
 
+    public function testANameWithoutNumberIsTheFirstSeasonOfItsSeries(): void
+    {
+        // Season 2 was downloaded first; the provider names season 1 without a number
+        $this->folders('/Show/Stagione 2');
+        $this->others = [$this->record(2002, '12', '/Show/Stagione 2')];
+        $this->series = [$this->own('1', 'Show_Ep_01_SUB_ITA.mp4')];
+
+        self::assertSame([
+            ['continue', '/Show/Stagione 2', 12, '12', null],
+            ['new_season', '/Show/Stagione 1', 0, null, null],
+        ], $this->summary($this->suggest()));
+    }
+
+    public function testCaseIsIgnoredWhenNoFolderHasTheExactName(): void
+    {
+        $this->folders('/KuroMaid/Stagione 1');
+        $this->series = [$this->own('1', 'Kuromaid3_Ep_01_SUB_ITA.mp4')];
+
+        $result = $this->suggest();
+
+        self::assertSame('/KuroMaid', $result['series_folders'][0]['folder']);
+        self::assertContains(['new_season', '/KuroMaid/Stagione 3', 0, null, null], $this->summary($result));
+    }
+
+    public function testZeroAndYearsAreNoSeasonNumbers(): void
+    {
+        $this->folders('/SteinsGate/Stagione 1', '/Show/Stagione 1');
+
+        $this->series = [$this->own('1', 'SteinsGate0_Ep_01_SUB_ITA.mp4')];
+        self::assertSame([['new_series', '/SteinsGate0/Stagione 1', 0, null, null]], $this->summary($this->suggest()));
+
+        $this->series = [$this->own('1', 'Show2024_Ep_01_SUB_ITA.mp4')];
+        self::assertSame([['new_series', '/Show2024/Stagione 1', 0, null, null]], $this->summary($this->suggest()));
+    }
+
+    public function testASeriesFolderOfAnEarlierPartWithAnotherNameTakesTheLastDigit(): void
+    {
+        // Seasons 1, 2 and 4 are there: season 3 goes in between, not after the highest
+        $this->folders('/Dr. Stone/Stagione 1', '/Dr. Stone/Stagione 2', '/Dr. Stone/Stagione 4');
+        $this->related(2002, 'Dr. Stone: Stone Wars', '/Dr. Stone/Stagione 2');
+        $this->series = [$this->own('1', 'DrStone3_Ep_01_SUB_ITA.mp4')];
+
+        $summary = $this->summary($this->suggest());
+
+        self::assertContains(['new_season', '/Dr. Stone/Stagione 3', 0, null, null], $summary);
+        self::assertNotContains(['new_season', '/Dr. Stone/Stagione 5', 0, null, null], $summary);
+    }
+
+    public function testEpisodesThatAreNotNumbersMakeTheOffsetAGuess(): void
+    {
+        $this->folders('/Show/Stagione 1');
+        $this->others = [$this->record(2001, '12', '/Show/Stagione 1')];
+        $this->related(2001, 'Show', '/Show/Stagione 1');
+        $this->series = [$this->own('Special', 'Show_Special_SUB_ITA.mp4')];
+
+        $result = $this->suggest();
+
+        self::assertNull($result['first_episode']);
+        self::assertSame(['continue', '/Show/Stagione 1', 12, '12', 'no_episode_number'], $this->summary($result)[0]);
+    }
+
+    public function testEverySeasonFolderGetsItsSuggestion(): void
+    {
+        $this->folders(...array_map(static fn(int $n) => '/Long/Stagione ' . $n, range(0, 14)));
+        $this->series = [$this->own('1', 'Long_OVA_01_SUB_ITA.mp4')];
+
+        $folders = array_column($this->suggest()['suggestions'], 'folder');
+
+        self::assertCount(15, $folders);
+        self::assertSame('/Long/Stagione 14', $folders[0]);
+        self::assertSame('/Long/Stagione 0', $folders[14], 'the OVA has its button in Stagione 0');
+    }
+
+    public function testAFileOfTheAnimeMovedByHandIsStillItsOwn(): void
+    {
+        // The record still points to the temp folder
+        $this->folders('/Show/Stagione 1');
+        $this->series = [$this->own('1', 'Show_Ep_01_SUB_ITA.mp4')];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_01_SUB_ITA.mp4');
+
+        self::assertSame(['existing', '/Show/Stagione 1', 0, null, null], $this->summary($this->suggest())[0]);
+    }
+
     /**
      * @param ?string $libraryDir another library folder (e.g. one that does not exist)
      */

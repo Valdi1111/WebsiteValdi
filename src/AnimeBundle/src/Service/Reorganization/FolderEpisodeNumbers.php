@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Service\Reorganization;
 
+use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Model\Reorganization\TakenEpisodes;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -18,7 +19,9 @@ use App\AnimeBundle\Service\Library\LibraryScanner;
  *   marked as removed included: their file is gone, but Plex still knows the episode;
  * - every video file of the folder that no record uses (not a link, not being downloaded), numbered from its last
  *   "marker + number" token ("_Ep_13").
- * Never the records of the anime itself, nor their files: otherwise an offset would grow at every "Apply".
+ * Never the records of the anime itself, nor their files: otherwise an offset would grow at every "Apply". A file named
+ * like one of the anime's records is the anime's too, even when its record points elsewhere (a file moved by hand).
+ * A file of a refused record counts as a file without record: a refused download never wrote it.
  */
 readonly class FolderEpisodeNumbers
 {
@@ -31,14 +34,20 @@ readonly class FolderEpisodeNumbers
 
     /**
      * @param string $folder normalized ("/Show/Stagione 1")
-     * @param list<int> $ownIds ids of the anime's own downloads (never counted)
+     * @param list<EpisodeDownload> $own the anime's own downloads, refused ones included (never counted)
      * @return list<TakenEpisodes> records first (by id), then files without record (natural order of their names)
      */
-    public function taken(string $folder, array $ownIds): array
+    public function taken(string $folder, array $own): array
     {
-        $own = array_fill_keys($ownIds, true);
-        $taken = [];
+        $ownIds = [];
         $owned = [];
+        foreach ($own as $download) {
+            $ownIds[(int) $download->getId()] = true;
+            if ($download->getFile() !== null) {
+                $owned[$download->getFile()] = true;
+            }
+        }
+        $taken = [];
         foreach ($this->downloadRepository->findByFolder($folder) as $download) {
             if ($download->getState()?->isRejected()) {
                 continue;
@@ -46,7 +55,7 @@ readonly class FolderEpisodeNumbers
             if ($download->getFile() !== null) {
                 $owned[$download->getFile()] = true;
             }
-            if (isset($own[$download->getId()])) {
+            if (isset($ownIds[(int) $download->getId()])) {
                 continue;
             }
             $numbers = $download->getEpisodes() ?: $this->calculator->parseEpisodes($download->getEpisode());
@@ -73,7 +82,8 @@ readonly class FolderEpisodeNumbers
             }
             $numbers = $this->calculator->parseEpisodes($this->calculator->parseFileName($name)?->number);
             if ($numbers !== []) {
-                $taken[] = new TakenEpisodes($numbers, null, null, null, $name);
+                // The name goes in preview messages, which are JSON: a name in another encoding must not break them
+                $taken[] = new TakenEpisodes($numbers, null, null, null, mb_scrub($name, 'UTF-8'));
             }
         }
 

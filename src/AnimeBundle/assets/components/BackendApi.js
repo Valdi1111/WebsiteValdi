@@ -220,9 +220,9 @@ import axios from "axios";
  *           the numbering)
  * @property {?string} after_episode continue only: the highest episode number already used in the folder ("22",
  *           "12.5"); null for the other kinds
- * @property {?('no_downloads'|'first_episode')} confirm why the offset is only a guess, null when it is not:
- *           no_downloads: the anime has no download yet; first_episode: its first provider episode is not where the
- *           numbering would start
+ * @property {?('no_downloads'|'no_episode_number'|'first_episode')} confirm why the offset is only a guess, null
+ *           when it is not: no_downloads: the anime has no download yet; no_episode_number: none of its provider
+ *           episodes is a number; first_episode: its first provider episode is not where the numbering would start
  * @property {SeasonFolderSuggestionSource} series_source the source of its series folder (the parent of folder)
  */
 
@@ -235,8 +235,8 @@ import axios from "axios";
  *           "related" one (null for the other sources)
  * @property {SeasonFolderSuggestion[]} suggestions in the order to show; each belongs to the series folder that is
  *           the parent of its folder
- * @property {?string} tracker_error why the tracker could not be read (the "related" series folders are then left
- *           out), null when it was read
+ * @property {?string} tracker_error why the tracker could not be read completely (some or all "related" series
+ *           folders may then be missing), null when it was read
  * @property {?string} unreachable why the library disk cannot be read (series_folders and suggestions are then
  *           empty), null when it can
  */

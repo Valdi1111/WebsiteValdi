@@ -231,7 +231,7 @@ class SeasonFolderReorganizer
         }
         // Not when the folder is refused (or the library cannot be read): nothing goes there
         if ($targetFolder !== null && !$kind->isDelete() && !$this->hasFolderError($errors)) {
-            $warnings = [...$warnings, ...$this->overlapWarnings($rows, $targetFolder, array_map(static fn(EpisodeDownload $d): ?int => $d->getId(), $seriesDownloads))];
+            $warnings = [...$warnings, ...$this->overlapWarnings($rows, $targetFolder, $seriesDownloads)];
         }
 
         if ($kind === ReorganizationKind::edit && $association !== null) {
@@ -630,12 +630,12 @@ class SeasonFolderReorganizer
      * id, then files by name): they enter the fingerprint, so they must not change between preview and execution.
      *
      * @param list<ReorganizationRow> $rows
-     * @param list<?int> $ownIds every download of the anime, refused ones included
+     * @param list<EpisodeDownload> $own every download of the anime, refused ones included
      * @return list<ReorganizationIssue>
      */
-    private function overlapWarnings(array $rows, string $folder, array $ownIds): array
+    private function overlapWarnings(array $rows, string $folder, array $own): array
     {
-        $taken = $this->folderNumbers->taken($folder, array_values(array_filter($ownIds, static fn(?int $id): bool => $id !== null)));
+        $taken = $this->folderNumbers->taken($folder, $own);
         if ($taken === []) {
             return [];
         }

@@ -245,6 +245,20 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         ], array_values($messages));
     }
 
+    public function testAFileNameInAnotherEncodingDoesNotBreakThePreview(): void
+    {
+        // A Latin-1 name, put there by hand: the preview messages are JSON
+        $this->writeFile(self::SEASON, "Pok\xE9mon_Ep_01.mp4");
+        $this->series = [$this->episode('1', 'Show_Ep_01_SUB_ITA.mp4', self::TEMP)];
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 0);
+
+        self::assertContains(ReorganizationIssue::EPISODE_OVERLAP, $this->warningCodes($plan));
+        self::assertStringContainsString('Pok?mon_Ep_01.mp4', $plan->getRows()[0]->getWarnings()[0]->getMessage());
+        self::assertNotSame('', $plan->getFingerprint());
+        self::assertJson(json_encode($plan->toArray(), JSON_THROW_ON_ERROR));
+    }
+
     public function testAnotherAssociationOnTheFolderIsNamed(): void
     {
         $this->otherAssociations = [new SeasonFolder()->setId(1001)->setTracker('myanimelist')->setFolder(self::SEASON)->setEpisodeOffset(0)];

@@ -94,6 +94,8 @@ function confirmText(confirm, firstEpisode) {
             return null;
         case "no_downloads":
             return "The anime has no download yet: check the offset.";
+        case "no_episode_number":
+            return "The provider episodes of the anime are not numbers: check the offset.";
         case "first_episode":
             return firstEpisode !== null && firstEpisode !== undefined
                 ? `The first provider episode is ${firstEpisode}: check the offset.`
@@ -194,13 +196,14 @@ function SuggestionTooltip({ suggestion, firstEpisode }) {
  * - Buttons: "Continue Stagione 3 after episode 22 (+22)" (an existing season folder with other episodes; "(offset 0)"
  *   when the provider already continues the numbering), "Use Stagione 2" (an existing season folder with nothing
  *   else in it), "New Stagione 5" (a new season folder), "New series: /Name/Stagione 1". The tooltip gives the full
- *   folder and the offset. A suggestion whose offset is only a guess (no download yet, or a first provider episode
- *   that is not where the numbering would start) has a warning icon, and its tooltip says why.
+ *   folder and the offset. A suggestion whose offset is only a guess (no download yet, provider episodes that are not
+ *   numbers, or a first provider episode that is not where the numbering would start) has a warning icon, and its
+ *   tooltip says why.
  * - The button matching the current folder AND offset of the form is shown as selected.
  * - States: loading ("Looking for suggestions..."), a failed request (muted, with the server detail and a retry), the
- *   library disk unreadable (a warning with the server message, no suggestion), the tracker unreadable (a muted line,
- *   its error in the tooltip: the earlier parts are left out, the file name still gives its suggestions), no
- *   suggestion at all.
+ *   library disk unreadable (a warning with the server message, no suggestion), the tracker not read completely (a
+ *   muted line, its error in the tooltip: some or all earlier parts may be missing, the anime's own series folder and
+ *   the file name still give their suggestions), no suggestion at all.
  *
  * The suggestions are loaded when the dialog is open and again only when the tracker or the anime changes (never on
  * the folder or offset typed); the answer for a previous anime is ignored, and its buttons are hidden while the new
@@ -289,13 +292,10 @@ export default function SeasonFolderSuggestions({ open, tracker, animeId, folder
     } else if (data.unreachable) {
         content = <Alert type="warning" showIcon title={data.unreachable} />;
     } else {
-        // Without the tracker the earlier parts are left out: only the anime's own series folder (edit) and the file
-        // name remain
+        // The walk of the earlier parts goes on past an anime it cannot read: some or all of them may be missing,
+        // while the anime's own series folder (edit) and the file name still give their suggestions
         const trackerLabel = TRACKER_CATALOG[tracker]?.label ?? "The tracker";
-        const hasCurrent = (data.series_folders ?? []).some(series => series.source === "current");
-        const trackerText = hasCurrent
-            ? `${trackerLabel} could not be read: only the suggestions from this anime's series folder and the file name are shown.`
-            : `${trackerLabel} could not be read: only the suggestions from the file name are shown.`;
+        const trackerText = `${trackerLabel} could not be read completely: suggestions from the earlier parts of the series may be missing.`;
         content = (
             <Flex vertical gap={8}>
                 {groups.map(group => {

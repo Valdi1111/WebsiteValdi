@@ -380,26 +380,26 @@ The create/edit drawer shows suggestion buttons under the folder field. Each one
 
 1. `current`: the series folder of the anime's own season folder (edit).
 2. `related`: the series folders of the season folders of the earlier parts of the series: the anime reached on the tracker through prequel and parent relations (`SeasonOneResolver::chain()`, cached for a day), the latest part first. A sequel is never reached: a season associated before its prequels does not help them.
-3. `file_name`: from the provider file name of the anime's first download (`KuroMaid3_Ep_01_SUB_ITA.mp4` → `KuroMaid3`). The trailing digits are a season number only when the library root has a folder named like the name without them, trying the shortest digits first (`MobPsycho1003` → `/MobPsycho100`, season 3); otherwise the whole name is the series folder (`/MobPsycho100`), existing or new.
+3. `file_name`: from the provider file name of the anime's first download (`KuroMaid3_Ep_01_SUB_ITA.mp4` → `KuroMaid3`). A folder of the library root named like the whole name wins (`/MobPsycho100`); else a folder named like the name without its trailing digits, when they are a season number (1 or 2 digits, not 0, the shortest first: `MobPsycho1003` → `/MobPsycho100`; `SteinsGate0` and `Show2024` are no seasons); else a new folder named like the whole name. Names are compared exactly first, then ignoring case (`Kuromaid3` finds `/KuroMaid`).
 
-**Suggestions**, for each series folder that exists, from the highest season down (at most 12 season folders):
+**Suggestions**, for each series folder that exists, every season folder from the highest down:
 
 - **Continue** (`continue`): a `Stagione N` folder (also `Stagione 0N`) that already holds other episode numbers. With *Y* the highest of them (a range counts with its end, `12.5` gives 12), the offset is `floor(Y)`; it is 0 when the anime's first known provider episode is higher than *Y* (the provider already continues the numbering).
 - **Use** (`existing`): a `Stagione N` folder with nothing else in it: offset 0.
-- **New season** (`new_season`): `Stagione 0` for an OVA, a special or a movie (file marker `OVA`, `Special` or `Movie`, or tracker type ova, special, movie or tv special); else the season number of the file name when the name without its digits is this series folder (`KuroMaid3` in `/KuroMaid`, case ignored); else the season after the highest one. Not suggested when that folder exists: it has its own button.
+- **New season** (`new_season`): `Stagione 0` for an OVA, a special or a movie (file marker `OVA`, `Special` or `Movie`, or tracker type ova, special, movie or tv special); else the season the file name gives (case ignored): 1 when the name is the series folder's name (the provider names a first season without a number), its trailing season digits when the name without them is the series folder's name (`KuroMaid3` in `/KuroMaid`), or its last digit (not 0) when the series folder comes from a season folder but has another name (`DrStone3` in `/Dr. Stone`); else the season after the highest one. Not suggested when that folder exists: it has its own button.
 
 A series folder from the file name that does not exist gives **New series** (`new_series`): `/Name/Stagione 1` (or `Stagione 0`).
 
-**Numbers already used in a folder** (`FolderEpisodeNumbers`, the same source as the preview's `episode_overlap`, so a suggested offset never clashes with its own folder): every record whose folder is exactly that folder (byte for byte), in any state but refused, the removed ones included, and every video file of the folder that no record uses (not a link, not being downloaded), numbered from its last marker (`_Ep_13`, §5). **Never the anime's own records and files**: otherwise applying the same suggestion again would raise the offset.
+**Numbers already used in a folder** (`FolderEpisodeNumbers`, the same source as the preview's `episode_overlap`, so a suggested offset never clashes with its own folder): every record whose folder is exactly that folder (byte for byte), in any state but refused, the removed ones included, and every video file of the folder that no record uses (not a link, not being downloaded), numbered from its last marker (`_Ep_13`, §5). **Never the anime's own records and files**: otherwise applying the same suggestion again would raise the offset. A file named like one of the anime's records is the anime's too, even when the record points elsewhere (a file moved by hand); a file named like a refused record counts as a file without record (a refused download never wrote it).
 
-**Offset to check** (`confirm`, a warning icon on the button): a `continue` when the anime has no download yet (`no_downloads`) or when its first known provider episode is neither 1 nor the one right after *Y* (`first_episode`); the other kinds when the first provider episode is not 1.
+**Offset to check** (`confirm`, a warning icon on the button): a `continue` when the anime has no download yet (`no_downloads`), when none of its provider episodes is a number (`no_episode_number`), or when its first known provider episode is neither 1 nor the one right after *Y* (`first_episode`); the other kinds when the first provider episode is not 1.
 
 **Examples:**
 - Dr Stone, season 3 part 3, whose part 2 is in `/DrStone/Stagione 3` up to episode 22, with season 4 already downloaded: "Continue Stagione 4 after episode 12 (+12)", "Continue Stagione 3 after episode 22 (+22)", "New Stagione 5".
 - Kuro Maid 3, with seasons 1 and 2 in `/ShinigamiBocchanToKuroMaid/Stagione 1` up to 24: "Continue Stagione 1 after episode 24 (+24)", "New Stagione 3".
 
 **Errors and limits:**
-- A tracker that cannot be read leaves out the related series folders (`tracker_error`); the others are still suggested.
+- A tracker that cannot be read completely (`tracker_error`) may leave out some or all related series folders (the walk goes on past an anime it cannot read); the others are still suggested.
 - An unreachable library gives no suggestion (`unreachable`): no folder may look new on an unmounted disk.
 - The suggestions read the tracker and the library without the library guard; the preview checks everything again.
 - A spin-off kept in the `Stagione 0` of a series with another title is not found: choose it by hand.

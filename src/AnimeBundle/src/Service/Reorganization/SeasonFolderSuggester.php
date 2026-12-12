@@ -26,26 +26,30 @@ use Symfony\Component\Filesystem\Path;
  *      the tracker through prequel and parent relations (SeasonOneResolver::chain()). A sequel associated first is
  *      not reached;
  *    - "file_name": from the provider file name of the anime's first download, "Name3_Ep_01_SUB_ITA.mp4" -> "Name3".
- *      The trailing digits are a season number only when the folder without them exists ("/Name" for season 3),
- *      trying the shortest digits first ("MobPsycho1002" -> "/MobPsycho100", season 2); otherwise the whole name is
- *      the series ("MobPsycho100"), an existing folder or a new one.
- * 2. For every series folder that exists, one suggestion per "Stagione N" folder in it:
+ *      A folder of the library root named like the whole name wins ("/MobPsycho100"); else one named like the name
+ *      without its trailing digits, when they are a season number (1 or 2 digits, not 0, the shortest first:
+ *      "MobPsycho1003" -> "/MobPsycho100", season 3; "SteinsGate0" and "Show2024" are no seasons); else a new folder
+ *      named like the whole name. Folder names are compared exactly first, then ignoring case.
+ * 2. For every series folder that exists, one suggestion per "Stagione N" folder in it (all of them):
  *    - "continue" when other numbers are already used there (FolderEpisodeNumbers: other anime's records, the
  *      removed ones included, and files without record; never the anime's own). With Y the highest of them, the
  *      offset is 0 when the first known provider episode of the anime is higher than Y (the provider continues the
  *      numbering), otherwise floor(Y) (a range counts with its end, "12.5" gives 12);
  *    - "existing" when nothing else is there: offset 0.
- *    Then a "new_season" folder: "Stagione 0" for an OVA, special or movie (file marker or tracker type), the season
- *    number of the file name when it names this series, else the season after the highest one.
+ *    Then a "new_season" folder, unless it exists (it has its own suggestion then): "Stagione 0" for an OVA, special
+ *    or movie (file marker or tracker type); else the season the file name gives (seasonInName()); else the season
+ *    after the highest one.
  * 3. A series folder from the file name that does not exist gives a "new_series" folder: "/Name/Stagione 1" (or 0).
  *
  * A suggestion "needs confirmation" (the offset is a guess, "confirm" says why):
- * - "continue": the anime has no download yet, or its first known provider episode is neither 1 nor the episode
- *   right after Y;
- * - the others (offset 0): the first known provider episode is not 1.
+ * - "continue": the anime has no download yet ("no_downloads"), none of its provider episodes is a number
+ *   ("no_episode_number"), or its first known provider episode is neither 1 nor the episode right after Y
+ *   ("first_episode");
+ * - the others (offset 0): the first known provider episode is not 1 ("first_episode").
  *
  * Tracker calls are network calls (cached for a day): never call this holding the library guard. A tracker error
- * leaves the related series folders out, and the file name still gives its suggestions.
+ * ("tracker_error") may leave some or all related series folders out (the walk goes on past an anime it cannot
+ * read), and the file name still gives its suggestions.
  */
 readonly class SeasonFolderSuggester
 {
@@ -66,15 +70,14 @@ readonly class SeasonFolderSuggester
     public const string CONFIRM_NO_DOWNLOADS = 'no_downloads';
     /** Why the offset needs a check: the first known provider episode is not where the numbering would start */
     public const string CONFIRM_FIRST_EPISODE = 'first_episode';
+    /** Why the offset needs a check: the anime has downloads, but none of their provider episodes is a number */
+    public const string CONFIRM_NO_EPISODE_NUMBER = 'no_episode_number';
 
     /** Season folders of a series folder: "Stagione 3", "Stagione 03" */
     private const string SEASON_REGEX = '/^Stagione\s*0*(\d+)$/i';
 
     /** File markers of the episodes that go in "Stagione 0" (lower case) */
     private const array SPECIAL_MARKERS = ['ova', 'special', 'movie'];
-
-    /** At most this many season folders per series folder, the highest numbers first */
-    public const int MAX_SEASONS = 12;
 
     private const array SPECIAL_TYPES = [ListAnimeType::ova, ListAnimeType::special, ListAnimeType::movie, ListAnimeType::tv_special];
 
@@ -104,7 +107,6 @@ readonly class SeasonFolderSuggester
     public function suggest(string $tracker, int $id): array
     {
         $downloads = $this->downloadRepository->findSeriesDownloads($tracker, $id);
-        $ownIds = array_values(array_filter(array_map(static fn(EpisodeDownload $d): ?int => $d->getId(), $downloads), static fn(?int $i): bool => $i !== null));
         $accepted = array_values(array_filter($downloads, static fn(EpisodeDownload $d): bool => !$d->getState()?->isRejected()));
         $firstEpisode = $this->firstEpisode($accepted);
         [$name, $marker] = $this->providerName($accepted);
@@ -153,18 +155,18 @@ readonly class SeasonFolderSuggester
             }
             uksort($seasons, static fn(string $a, string $b): int => [$seasons[$b], $a] <=> [$seasons[$a], $b]);
 
-            foreach (array_slice($seasons, 0, self::MAX_SEASONS, true) as $seasonName => $season) {
+            foreach ($seasons as $seasonName => $season) {
                 $seasonFolder = Path::join($folder, (string) $seasonName);
-                $highest = FolderEpisodeNumbers::highest($this->folderNumbers->taken($seasonFolder, $ownIds));
+                $highest = FolderEpisodeNumbers::highest($this->folderNumbers->taken($seasonFolder, $downloads));
                 if ($highest === null) {
                     $suggestions[] = $this->suggestion(self::KIND_EXISTING, $seasonFolder, $season, 0, null, $startConfirm, $candidate['source']);
                     continue;
                 }
-                [$offset, $confirm] = $this->continueOffset($highest, $firstEpisode);
+                [$offset, $confirm] = $this->continueOffset($highest, $firstEpisode, $accepted !== []);
                 $suggestions[] = $this->suggestion(self::KIND_CONTINUE, $seasonFolder, $season, $offset, $this->calculator->formatEpisodeString([$highest]), $confirm, $candidate['source']);
             }
 
-            $newSeason = $special ? 0 : ($this->seasonInName($name, $folder) ?? max([0, ...array_values($seasons)]) + 1);
+            $newSeason = $special ? 0 : ($this->seasonInName($name, $folder, $candidate['source'] !== self::SOURCE_FILE_NAME) ?? max([0, ...array_values($seasons)]) + 1);
             if (!in_array($newSeason, $seasons, true)) {
                 $suggestions[] = $this->suggestion(self::KIND_NEW_SEASON, Path::join($folder, 'Stagione ' . $newSeason), $newSeason, 0, null, $startConfirm, $candidate['source']);
             }
@@ -231,22 +233,32 @@ readonly class SeasonFolderSuggester
     }
 
     /**
-     * The series folder a provider name gives: the folder named like it, or the folder named like it without its
-     * trailing digits (shortest digits first), or a new folder named like it.
+     * The series folder a provider name gives (see the class description): the folder named like the whole name, or
+     * the folder named like it without its trailing season digits, compared exactly first and then ignoring case; or
+     * a new folder named like the whole name.
      */
     private function seriesFolderOfName(string $name): ?string
     {
-        $topFolders = array_flip($this->scanner->listSubfolders('/') ?? []);
-        unset($topFolders[ltrim($this->scanner->getTempFolder(), '/')]);
-
-        if (isset($topFolders[$name])) {
-            return '/' . $name;
+        $names = $this->scanner->listSubfolders('/') ?? [];
+        $temp = ltrim($this->scanner->getTempFolder(), '/');
+        $exact = [];
+        $loose = [];
+        foreach ($names as $folder) {
+            if ($folder !== $temp) {
+                $exact[$folder] = $folder;
+                // The first one in natural order when several differ only by case
+                $loose[mb_strtolower($folder)] ??= $folder;
+            }
         }
-        if (preg_match('/(\d+)$/', $name, $matches)) {
-            for ($length = 1; $length <= strlen($matches[1]); $length++) {
-                $base = rtrim(substr($name, 0, -$length), '_.- ');
-                if ($base !== '' && isset($topFolders[$base])) {
-                    return '/' . $base;
+
+        $wanted = [$name];
+        foreach (self::seasonSplits($name) as [$base]) {
+            $wanted[] = $base;
+        }
+        foreach ([[$exact, static fn(string $n): string => $n], [$loose, static fn(string $n): string => mb_strtolower($n)]] as [$folders, $key]) {
+            foreach ($wanted as $candidate) {
+                if (isset($folders[$key($candidate)])) {
+                    return '/' . $folders[$key($candidate)];
                 }
             }
         }
@@ -256,19 +268,52 @@ readonly class SeasonFolderSuggester
     }
 
     /**
-     * The season number the provider name gives for the series folder $seriesFolder: its trailing digits, when the
-     * name without them is the name of the series folder ("KuroMaid3" in "/KuroMaid": 3). Case is ignored.
+     * The ways to read the end of a name as a season number: the name without its last 1 or 2 digits (the shortest
+     * first) and that number, when it is a season (not 0). "MobPsycho1003" -> [["MobPsycho100", 3], ["MobPsycho10", 3]];
+     * "SteinsGate0" -> []; a year ("Show2024") never ends on a base named like the series.
+     *
+     * @return list<array{0: string, 1: int}>
      */
-    private function seasonInName(?string $name, string $seriesFolder): ?int
+    private static function seasonSplits(string $name): array
     {
-        if ($name === null || !preg_match('/(\d+)$/', $name, $matches)) {
+        if (!preg_match('/(\d+)$/', $name, $matches)) {
+            return [];
+        }
+        $splits = [];
+        for ($length = 1; $length <= min(2, strlen($matches[1])); $length++) {
+            $base = rtrim(substr($name, 0, -$length), '_.- ');
+            $season = (int) substr($name, -$length);
+            if ($base !== '' && $season >= 1) {
+                $splits[] = [$base, $season];
+            }
+        }
+
+        return $splits;
+    }
+
+    /**
+     * The season number the provider name gives in the series folder $seriesFolder, or null (case is ignored):
+     * - the name is the series folder's name: season 1 (the provider names a first season without a number);
+     * - the name without its trailing season digits is the series folder's name ("KuroMaid3" in "/KuroMaid"): them;
+     * - the series folder comes from a season folder (the anime's own or an earlier part's) but has another name
+     *   ("DrStone3" in "/Dr. Stone"): the last digit of the name, when it is not 0.
+     */
+    private function seasonInName(?string $name, string $seriesFolder, bool $fromAssociation): ?int
+    {
+        if ($name === null) {
             return null;
         }
         $series = mb_strtolower(substr($seriesFolder, strrpos($seriesFolder, '/') + 1));
-        for ($length = 1; $length <= strlen($matches[1]); $length++) {
-            if (mb_strtolower(rtrim(substr($name, 0, -$length), '_.- ')) === $series) {
-                return (int) substr($name, -$length);
+        if (mb_strtolower($name) === $series) {
+            return 1;
+        }
+        foreach (self::seasonSplits($name) as [$base, $season]) {
+            if (mb_strtolower($base) === $series) {
+                return $season;
             }
+        }
+        if ($fromAssociation && preg_match('/([1-9])$/', $name, $matches)) {
+            return (int) $matches[1];
         }
 
         return null;
@@ -277,13 +322,14 @@ readonly class SeasonFolderSuggester
     /**
      * Offset of a "continue" after the episode $highest, and why it needs a check (null when it does not).
      *
+     * @param bool $hasDownloads whether the anime has downloads (not refused), even without a numbered episode
      * @return array{0: int, 1: ?string}
      */
-    private function continueOffset(int|float $highest, int|float|null $firstEpisode): array
+    private function continueOffset(int|float $highest, int|float|null $firstEpisode, bool $hasDownloads): array
     {
         $after = (int) floor($highest);
         if ($firstEpisode === null) {
-            return [$after, self::CONFIRM_NO_DOWNLOADS];
+            return [$after, $hasDownloads ? self::CONFIRM_NO_EPISODE_NUMBER : self::CONFIRM_NO_DOWNLOADS];
         }
         // The provider already numbers after the episodes in the folder
         if ($firstEpisode > $highest) {

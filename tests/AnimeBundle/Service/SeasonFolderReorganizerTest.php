@@ -29,6 +29,7 @@ use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use App\AnimeBundle\Service\Library\LibraryScanner;
+use App\AnimeBundle\Service\Reorganization\FolderEpisodeNumbers;
 use App\AnimeBundle\Service\Reorganization\LibraryFiles;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderRecovery;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
@@ -55,6 +56,8 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
     /** @var list<EpisodeDownload> downloads of other series */
     private array $others = [];
     private ?SeasonFolder $association = null;
+    /** @var list<SeasonFolder> season folders of other anime */
+    private array $otherAssociations = [];
     private ?SeasonFolderOperation $pending = null;
     /** @var list<object> */
     private array $removed = [];
@@ -72,6 +75,7 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $this->series = [];
         $this->others = [];
         $this->association = null;
+        $this->otherAssociations = [];
         $this->pending = null;
         $this->removed = [];
         $this->failTransaction = null;
@@ -190,6 +194,77 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $this->others = [$this->storedDownload(1, '3', EpisodeDownloadState::created, folder: self::SEASON, file: 'Show_Ep_03_SUB_ITA.mp4')];
 
         self::assertSame([ReorganizationIssue::TARGET_OWNED], $this->errorCodes($this->preview(ReorganizationKind::create, self::SEASON, 0)));
+    }
+
+    public function testEpisodesOfAnotherAnimeInTheFolderAreAnOverlapWarning(): void
+    {
+        // Part 1 (another anime) has episodes 1-12 in the folder; part 2 numbered from 1 with offset 10 clashes on 11-12
+        $this->others = [
+            $this->storedDownload(1001, '11', EpisodeDownloadState::completed, folder: self::SEASON, file: 'Part1_Ep_11_SUB_ITA.mp4'),
+            $this->storedDownload(1001, '12', EpisodeDownloadState::completed, folder: self::SEASON, file: 'Part1_Ep_12_SUB_ITA.mp4'),
+        ];
+        $this->series = [
+            $this->episode('1', 'Part2_Ep_01_SUB_ITA.mp4', self::TEMP),
+            $this->episode('2', 'Part2_Ep_02_SUB_ITA.mp4', self::TEMP),
+            $this->episode('3', 'Part2_Ep_03_SUB_ITA.mp4', self::TEMP),
+        ];
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 10);
+
+        self::assertFalse($plan->hasErrors(), 'an overlap is a warning: it never blocks');
+        $overlaps = array_values(array_filter($plan->getWarnings(), static fn($i) => $i->getCode() === ReorganizationIssue::EPISODE_OVERLAP));
+        self::assertCount(1, $overlaps);
+        self::assertSame('Episodes 11, 12 are already used in /Kusuriya/Stagione 3 by myanimelist #1001: Plex would show two episodes with the same number. Check the offset.', $overlaps[0]->getMessage());
+        self::assertSame([ReorganizationIssue::EPISODE_OVERLAP], array_map(fn($i) => $i->getCode(), $plan->getRows()[0]->getWarnings()));
+        self::assertStringContainsString('download #' . $this->others[0]->getId() . ' of myanimelist #1001', $plan->getRows()[0]->getWarnings()[0]->getMessage());
+        self::assertSame([], $plan->getRows()[2]->getWarnings(), 'episode 13 is free');
+
+        // The offset that continues after part 1 clashes with nothing
+        self::assertNotContains(ReorganizationIssue::EPISODE_OVERLAP, $this->warningCodes($this->preview(ReorganizationKind::create, self::SEASON, 12)));
+    }
+
+    public function testFilesWithoutRecordAndRemovedRecordsTakeTheirNumbers(): void
+    {
+        // A file put there by hand, and a record whose file was removed on purpose (Plex still knows the episode)
+        $this->writeFile(self::SEASON, 'ByHand_Ep_05_SUB_ITA.mp4');
+        $this->writeFile(self::SEASON, 'ByHand_Ep_06_SUB_ITA.mp4');
+        $this->writeFile(self::SEASON, 'ByHand_Ep_06_SUB_ITA.mp4.part', 'being downloaded: not counted');
+        $this->writeFile(self::SEASON, 'notes.txt', 'not a video');
+        $this->others = [$this->storedDownload(1001, '7', EpisodeDownloadState::completed, folder: self::SEASON, file: 'Gone_Ep_07_SUB_ITA.mp4')->setRemovedAt(new \DateTime())];
+        $this->series = [
+            $this->episode('5', 'Mine_Ep_05_SUB_ITA.mp4', self::TEMP),
+            $this->episode('6', 'Mine_Ep_06_SUB_ITA.mp4', self::TEMP),
+            $this->episode('7', 'Mine_Ep_07_SUB_ITA.mp4', self::TEMP),
+        ];
+
+        $messages = array_map(fn($i) => $i->getMessage(), array_filter($this->preview(ReorganizationKind::create, self::SEASON, 0)->getWarnings(), static fn($i) => $i->getCode() === ReorganizationIssue::EPISODE_OVERLAP));
+
+        self::assertSame([
+            'Episode 7 is already used in /Kusuriya/Stagione 3 by myanimelist #1001: Plex would show two episodes with the same number. Check the offset.',
+            'Episode 5 is already used in /Kusuriya/Stagione 3 by files without record: Plex would show two episodes with the same number. Check the offset.',
+        ], array_values($messages));
+    }
+
+    public function testAnotherAssociationOnTheFolderIsNamed(): void
+    {
+        $this->otherAssociations = [new SeasonFolder()->setId(1001)->setTracker('myanimelist')->setFolder(self::SEASON)->setEpisodeOffset(0)];
+        $this->series = [$this->episode('1', 'Part2_Ep_01_SUB_ITA.mp4', self::TEMP)];
+
+        $shared = array_values(array_filter($this->preview(ReorganizationKind::create, self::SEASON, 12)->getWarnings(), static fn($i) => $i->getCode() === ReorganizationIssue::SHARED_FOLDER));
+
+        self::assertSame(['The folder is also used by myanimelist #1001 (offset 0).'], array_map(fn($i) => $i->getMessage(), $shared));
+    }
+
+    public function testTheAnimesOwnEpisodesNeverOverlap(): void
+    {
+        // Applying the same folder again: the anime's own records and files are already there
+        $this->association = $this->association(0);
+        $this->series = [
+            $this->episode('1', 'Show_Ep_01_SUB_ITA.mp4', self::SEASON),
+            $this->episode('2', 'Show_Ep_02_SUB_ITA.mp4', self::SEASON),
+        ];
+
+        self::assertNotContains(ReorganizationIssue::EPISODE_OVERLAP, $this->warningCodes($this->preview(ReorganizationKind::edit, self::SEASON, 0)));
     }
 
     public function testTwoDownloadsOnOneNameAreConflicts(): void
@@ -963,13 +1038,20 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
 
         $seasons = $this->createStub(SeasonFolderRepository::class);
         $seasons->method('findFresh')->willReturnCallback(fn() => $this->association);
-        $seasons->method('findBy')->willReturn([]);
+        $seasons->method('findBy')->willReturnCallback(fn(array $criteria) => array_values(array_filter(
+            $this->otherAssociations,
+            static fn(SeasonFolder $s) => !isset($criteria['folder']) || $s->getFolder() === $criteria['folder'],
+        )));
 
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
         $downloads->method('findSeriesDownloads')->willReturnCallback(fn() => $this->series);
         $downloads->method('findByFolderAndFile')->willReturnCallback(fn(string $folder, string $file) => array_values(array_filter(
             [...$this->series, ...$this->others],
             static fn(EpisodeDownload $d) => $d->getFolder() === $folder && $d->getFile() === $file,
+        )));
+        $downloads->method('findByFolder')->willReturnCallback(fn(string $folder) => array_values(array_filter(
+            [...$this->series, ...$this->others],
+            static fn(EpisodeDownload $d) => $d->getFolder() === $folder,
         )));
 
         $em = $this->reorganizationEntityManager();
@@ -996,6 +1078,7 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
             downloadManager: $manager,
             files: $this->libraryFiles(),
             scanner: new LibraryScanner($this->libraryDir, self::TEMP),
+            folderNumbers: new FolderEpisodeNumbers($downloads, new LibraryScanner($this->libraryDir, self::TEMP), new EpisodeNumberCalculator()),
             guard: $guard,
             recovery: $this->recovery($em),
             entityManager: $em,

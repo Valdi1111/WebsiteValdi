@@ -67,6 +67,22 @@ class SeasonOneResolverTest extends TestCase
         self::assertSame('Made in Abyss', $suggestion->getTitle());
     }
 
+    public function testTheChainAloneIsTheCachedWalk(): void
+    {
+        // The season folder suggestions read the chain without a folder; resolve() then finds it in the cache
+        $resolver = $this->resolver();
+
+        [$chain, $error] = $resolver->chain('myanimelist', 41084);
+        $requests = count($this->requests);
+        $resolver->resolve('myanimelist', 41084, '/Made in Abyss/Stagione 2');
+
+        self::assertNull($error);
+        $ids = array_keys($chain);
+        sort($ids);
+        self::assertSame([34599, 36862, 37514, 37515, 41084], $ids);
+        self::assertCount($requests, $this->requests, 'the walk is not done twice');
+    }
+
     public function testTheUsersOwnSeasonOneWins(): void
     {
         // The user mapped another anime as "Stagione 1" of this series folder

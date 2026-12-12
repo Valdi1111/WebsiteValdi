@@ -1,0 +1,100 @@
+<?php
+
+namespace App\AnimeBundle\Service\Reorganization;
+
+use App\AnimeBundle\Model\Reorganization\TakenEpisodes;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
+use App\AnimeBundle\Service\EpisodeNumberCalculator;
+use App\AnimeBundle\Service\Library\LibraryScanner;
+
+/**
+ * The episode numbers a season folder already uses, apart from one anime's own downloads (see the bundle README,
+ * "Season folders"). One source for both readers, so that they never disagree:
+ * - the "Continue" suggestions (SeasonFolderSuggester) start after the highest of them;
+ * - the preview (SeasonFolderReorganizer) warns when the anime's numbers overlap them.
+ *
+ * Counted:
+ * - every download record whose folder is exactly the folder (byte for byte), in any state but refused, the ones
+ *   marked as removed included: their file is gone, but Plex still knows the episode;
+ * - every video file of the folder that no record uses (not a link, not being downloaded), numbered from its last
+ *   "marker + number" token ("_Ep_13").
+ * Never the records of the anime itself, nor their files: otherwise an offset would grow at every "Apply".
+ */
+readonly class FolderEpisodeNumbers
+{
+    public function __construct(
+        private EpisodeDownloadRepository $downloadRepository,
+        private LibraryScanner            $scanner,
+        private EpisodeNumberCalculator   $calculator,
+    ) {
+    }
+
+    /**
+     * @param string $folder normalized ("/Show/Stagione 1")
+     * @param list<int> $ownIds ids of the anime's own downloads (never counted)
+     * @return list<TakenEpisodes> records first (by id), then files without record (natural order of their names)
+     */
+    public function taken(string $folder, array $ownIds): array
+    {
+        $own = array_fill_keys($ownIds, true);
+        $taken = [];
+        $owned = [];
+        foreach ($this->downloadRepository->findByFolder($folder) as $download) {
+            if ($download->getState()?->isRejected()) {
+                continue;
+            }
+            if ($download->getFile() !== null) {
+                $owned[$download->getFile()] = true;
+            }
+            if (isset($own[$download->getId()])) {
+                continue;
+            }
+            $numbers = $download->getEpisodes() ?: $this->calculator->parseEpisodes($download->getEpisode());
+            if ($numbers === []) {
+                continue;
+            }
+            $trigger = $download->getTriggerTracker();
+            $taken[] = new TakenEpisodes(
+                array_values($numbers),
+                $download->getId(),
+                $trigger?->getTracker(),
+                $trigger?->getTrackerId(),
+                (string) $download->getFile(),
+                $download->getRemovedAt() !== null,
+            );
+        }
+
+        $entries = $this->scanner->listFolder($folder) ?? [];
+        $names = array_map('strval', array_keys($entries));
+        natcasesort($names);
+        foreach ($names as $name) {
+            if ($entries[$name]->link || !LibraryScanner::isVideoName($name) || isset($owned[$name]) || isset($entries[$name . '.part'])) {
+                continue;
+            }
+            $numbers = $this->calculator->parseEpisodes($this->calculator->parseFileName($name)?->number);
+            if ($numbers !== []) {
+                $taken[] = new TakenEpisodes($numbers, null, null, null, $name);
+            }
+        }
+
+        return $taken;
+    }
+
+    /**
+     * The highest number of $taken, or null when nothing is taken.
+     *
+     * @param list<TakenEpisodes> $taken
+     */
+    public static function highest(array $taken): int|float|null
+    {
+        $highest = null;
+        foreach ($taken as $entry) {
+            $max = $entry->max();
+            if ($max !== null && ($highest === null || $max > $highest)) {
+                $highest = $max;
+            }
+        }
+
+        return $highest;
+    }
+}

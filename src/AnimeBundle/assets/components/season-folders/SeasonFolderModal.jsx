@@ -5,6 +5,7 @@ import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import AnimeSearchSelect from "@AnimeBundle/components/season-folders/AnimeSearchSelect";
 import PlexmatchSection from "@AnimeBundle/components/season-folders/PlexmatchSection";
 import SeasonFolderPathInput from "@AnimeBundle/components/season-folders/SeasonFolderPathInput";
+import SeasonFolderSuggestions from "@AnimeBundle/components/season-folders/SeasonFolderSuggestions";
 import {
     ReorganizationDrawer,
     ReorganizationPreview,
@@ -36,6 +37,13 @@ const PLEXMATCH_DEFAULTS = { write: true, title: "" };
  * The folder is chosen in the library tree or typed (see SeasonFolderPathInput): a folder that does not exist yet is
  * created by the operation, with every missing parent, and the preview lists them ("Will be created"), setting a new
  * series folder apart since it may be a typo. Both ways give the same normalized path to the same request.
+ *
+ * Under the folder and the offset, once the anime is known (create: once it is chosen), the server suggests folders
+ * with their offset, grouped by series folder: continue an existing season folder after its episodes, use an empty
+ * one, start a new season or a new series (see SeasonFolderSuggestions). A click fills both fields, and clears their
+ * validation errors; nothing is filled without a click, so a pre-filled dialog keeps its values, and the preview
+ * reloads as for any input. They are loaded again only when the tracker or the anime changes. The preview warns
+ * ("episode_overlap") when the episode numbers of the anime are already used in the folder.
  *
  * The same request also covers the ".plexmatch" of the series folder (see PlexmatchSection): whether it is written,
  * its title (empty: the suggested title of season 1) and whether an existing file with other content is replaced.
@@ -241,6 +249,20 @@ export default function SeasonFolderModal({
                         </Form.Item>
                     </Col>
                 </Row>
+                {animeId && (
+                    <SeasonFolderSuggestions
+                        open={open}
+                        tracker={tracker}
+                        animeId={animeId}
+                        folder={folder}
+                        offset={offset}
+                        // Both fields at once, as one input change; a "required" error shown before is cleared
+                        onPick={(pickedFolder, pickedOffset) => form.setFields([
+                            { name: "folder", value: pickedFolder, errors: [] },
+                            { name: "episode_offset", value: pickedOffset, errors: [] },
+                        ])}
+                    />
+                )}
                 <PlexmatchSection
                     preview={preview}
                     animeId={animeId}

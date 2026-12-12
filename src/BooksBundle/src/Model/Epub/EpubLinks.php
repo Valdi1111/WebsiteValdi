@@ -2,6 +2,8 @@
 
 namespace App\BooksBundle\Model\Epub;
 
+use App\BooksBundle\Exception\EpubReadException;
+
 /**
  * The references from one file of a book to the others (README §6.10), found in its bytes as they are, so that a
  * rename can change them one by one and leave every other byte of the file as it was: an XHTML page with "&nbsp;"
@@ -9,8 +11,10 @@ namespace App\BooksBundle\Model\Epub;
  *
  * - XML files (XHTML, the package document, the NCX, SVG, SMIL): the values of the attributes href, src,
  *   xlink:href (any "prefix:href"), poster, data and srcset (each URL of it) of the start tags, outside comments,
- *   CDATA sections and the content of <script>; the url() and @import of <style> elements and style attributes.
- * - CSS files: url() and @import "…", outside comments.
+ *   CDATA sections and the content of <script>; the href of <?xml-stylesheet?>; the url() and @import of <style>
+ *   elements and style attributes.
+ * - CSS files: url() and @import "…", outside comments and strings, with their CSS escapes ("\)") read. Not the
+ *   strings of image-set().
  * - META-INF/encryption.xml: the URI of each CipherReference, relative to the root of the book.
  *
  * Each reference has the byte range of its value in the file, the href as the book means it (XML character
@@ -42,9 +46,16 @@ final class EpubLinks
 
     /**
      * url() with its value quoted ("", '', or &quot; / &apos; inside an attribute) or not, @import with a quoted
-     * string; comments first, so that what they hold is skipped
+     * string; CSS escapes ("\)", "\ ", "\26 ") inside them. Strings first, then comments, so that what they hold is
+     * skipped: a "/*" in a string starts no comment. A string ends at a line break, as in CSS, so a stray quote does
+     * not hide the rest of the file. The repeats are possessive: a group repeated once per character exhausts
+     * PCRE's stack on a long value (a font as a data: URL), and nothing is lost, since a backslash starts each
+     * escape and nothing else.
      */
-    private const string CSS = '~/\*.*?\*/|url\(\s*(?:"([^"]*)"|\'([^\']*)\'|&quot;(.*?)&quot;|&apos;(.*?)&apos;|&#34;(.*?)&#34;|&#39;(.*?)&#39;|([^\s\'")]*))\s*\)|@import\s+(?:"([^"]*)"|\'([^\']*)\')~is';
+    private const string CSS = '~"(?:[^"\\\\\r\n\f]++|\\\\.)*+"|\'(?:[^\'\\\\\r\n\f]++|\\\\.)*+\'|/\*.*?\*/'
+        . '|url\(\s*(?:"((?:[^"\\\\]++|\\\\.)*+)"|\'((?:[^\'\\\\]++|\\\\.)*+)\'|&quot;(.*?)&quot;|&apos;(.*?)&apos;|&#34;(.*?)&#34;|&#39;(.*?)&#39;'
+        . '|((?:[^\s\'"()\\\\]++|\\\\(?:[0-9a-f]{1,6}(?:\r\n|\s)?|[^0-9a-f\r\n\f]))*+))\s*\)'
+        . '|@import\s+(?:"((?:[^"\\\\]++|\\\\.)*+)"|\'((?:[^\'\\\\]++|\\\\.)*+)\')~is';
 
     /** The CSS quote of each group of the CSS pattern */
     private const array CSS_QUOTES = [1 => '"', 2 => "'", 3 => '&quot;', 4 => '&apos;', 5 => '&#34;', 6 => '&#39;', 7 => '', 8 => '"', 9 => "'"];
@@ -72,6 +83,8 @@ final class EpubLinks
      * @param string $kind  KIND_*
      *
      * @return list<array{offset: int, length: int, href: string, path: string, suffix: string, line: int, in: string, quote: string, attribute_quote: string}>
+     *
+     * @throws EpubReadException when the patterns fail on the file (PCRE's limits): its references are unknown
      */
     public static function find(string $bytes, string $name, string $kind): array
     {
@@ -142,7 +155,7 @@ final class EpubLinks
      */
     private static function xmlReferences(string $bytes, string $kind): array
     {
-        if (!preg_match_all(self::MARKUP, $bytes, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL)) {
+        if (!self::matchAll(self::MARKUP, $bytes, $matches)) {
             return [];
         }
         $references = [];
@@ -150,12 +163,26 @@ final class EpubLinks
         foreach ($matches as $match) {
             $start = $match[0][1];
             $tagName = $match[1][0] ?? null;
-            if ($start < $skipUntil || $tagName === null) {
+            if ($start < $skipUntil) {
+                continue;
+            }
+            if ($tagName === null) {
+                // An xml-stylesheet processing instruction names a style sheet in its href pseudo-attribute,
+                // written as an attribute is (quotes, character references)
+                if ($kind === self::KIND_XML && preg_match('~^<\?xml-stylesheet(\s.*)\?>$~s', $match[0][0], $instruction, PREG_OFFSET_CAPTURE) && self::matchAll(self::ATTRIBUTE, $instruction[1][0], $found)) {
+                    foreach ($found as $attribute) {
+                        if ($attribute[1][0] === 'href') {
+                            $quote = $attribute[2][0] !== null ? '"' : "'";
+                            [$value, $valueOffset] = $attribute[2][0] !== null ? $attribute[2] : $attribute[3];
+                            array_push($references, ...self::attributeReferences($kind, 'href', $value, $start + $instruction[1][1] + $valueOffset, $quote));
+                        }
+                    }
+                }
                 continue;
             }
             $end = $start + strlen($match[0][0]);
             $attributes = $match[2][0] ?? '';
-            if ($attributes !== '' && preg_match_all(self::ATTRIBUTE, $attributes, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL)) {
+            if ($attributes !== '' && self::matchAll(self::ATTRIBUTE, $attributes, $found)) {
                 foreach ($found as $attribute) {
                     $quote = $attribute[2][0] !== null ? '"' : "'";
                     [$value, $valueOffset] = $attribute[2][0] !== null ? $attribute[2] : $attribute[3];
@@ -249,7 +276,7 @@ final class EpubLinks
     private static function cssReferences(string $css, int $offset, int $length, string $in, string $attributeQuote, int $base = 0): array
     {
         $stretch = substr($css, $offset, $length);
-        if (!preg_match_all(self::CSS, $stretch, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL)) {
+        if (!self::matchAll(self::CSS, $stretch, $matches)) {
             return [];
         }
         $references = [];
@@ -264,8 +291,9 @@ final class EpubLinks
                     $references[] = [
                         'offset' => $base + $offset + $start,
                         'length' => strlen($raw),
-                        // In XML the value may have character references (&amp;), not in a CSS file
-                        'href' => $in === self::IN_CSS ? $raw : html_entity_decode($raw, ENT_QUOTES | ENT_XML1, 'UTF-8'),
+                        // In XML the value may have character references (&amp;), not in a CSS file; then the CSS
+                        // escapes, which the offset and length keep as written
+                        'href' => self::cssUnescape($in === self::IN_CSS ? $raw : html_entity_decode($raw, ENT_QUOTES | ENT_XML1, 'UTF-8')),
                         'in' => $in,
                         'quote' => $quote,
                         'attribute_quote' => $attributeQuote,
@@ -276,6 +304,43 @@ final class EpubLinks
         }
 
         return $references;
+    }
+
+    /**
+     * A CSS URL or string without its escapes: "\)" and "\ " are the character, "\26 " the code point (U+FFFD for 0,
+     * a surrogate or beyond U+10FFFF, as CSS reads them), a backslash before a line break continues a string.
+     */
+    private static function cssUnescape(string $value): string
+    {
+        if (!str_contains($value, '\\')) {
+            return $value;
+        }
+
+        return preg_replace_callback('~\\\\(?:([0-9a-f]{1,6})(?:\r\n|[ \t\r\n\f])?|(\r\n|[\r\n\f])|(.))~is', static function (array $match): string {
+            if ($match[1] !== null) {
+                $code = (int) hexdec($match[1]);
+
+                return $code === 0 || $code > 0x10FFFF || ($code >= 0xD800 && $code <= 0xDFFF) ? "\u{FFFD}" : (string) mb_chr($code, 'UTF-8');
+            }
+
+            return $match[2] !== null ? '' : (string) $match[3];
+        }, $value, flags: PREG_UNMATCHED_AS_NULL) ?? $value;
+    }
+
+    /**
+     * preg_match_all() with every match's groups and offsets. A failure (backtracking or recursion limit on a huge or
+     * odd file) is not "no reference": the references of the file are unknown.
+     *
+     * @param-out array<int, array<int, array{?string, int}>> $matches
+     */
+    private static function matchAll(string $pattern, string $subject, ?array &$matches): int
+    {
+        $count = preg_match_all($pattern, $subject, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);
+        if ($count === false) {
+            throw new EpubReadException(sprintf('Its links cannot be read (%s).', preg_last_error_msg()));
+        }
+
+        return $count;
     }
 
     private static function escapeAttribute(string $value, string $quote): string

@@ -58,7 +58,8 @@ function encode(text, format) {
  *   them back;
  * - a tab closed, or the page left inside the site, writes what was not written yet (drop() first, after a
  *   Discard);
- * - reload() takes the server's version again (after a change made on the server, see runChange in BookEdit);
+ * - reload() takes the server's version again (after a change made on the server, see runChange in BookEdit); the
+ *   same version with nothing typed since changes nothing;
  * - jump puts the cursor on a line and column (the problems panel, a search result: openAt in BookEdit).
  *
  * The page registers flush(), hasPending(), drop() and reload() of every open file (registerBuffer), and gets each
@@ -104,6 +105,11 @@ export default function TextFileEditor({ bookId, file, registerBuffer, onStatus,
     const load = React.useCallback(() => {
         setError(null);
         return api.editor().readFile(bookId, file.path).then(res => {
+            // The text the tab already shows, with nothing typed since: no new CodeMirror (which would lose the
+            // cursor and the undo history), as after a change of the server that did not touch this file
+            if (etagRef.current !== null && etagOf(res.headers) === etagRef.current && latestRef.current === savedRef.current) {
+                return;
+            }
             const { text, utf8, bom, crlf } = decode(res.data);
             formatRef.current = { bom, crlf };
             latestRef.current = text;

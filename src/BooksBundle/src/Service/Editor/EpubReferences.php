@@ -3,6 +3,7 @@
 namespace App\BooksBundle\Service\Editor;
 
 use App\BooksBundle\Exception\EpubReadException;
+use App\BooksBundle\Model\Epub\EpubEncryption;
 use App\BooksBundle\Model\Epub\EpubLinks;
 use App\BooksBundle\Model\Epub\EpubPackage;
 use App\BooksBundle\Model\Epub\EpubText;
@@ -31,13 +32,15 @@ class EpubReferences
      *
      * @return array{
      *     files: array<string, array{bytes: string, kind: string, references: list<array<string, mixed>>}>,
-     *     skipped: list<array{path: string, reason: string}>
-     * }
+     *     skipped: list<array{path: string, reason: string}>,
+     *     unreadable: array<string, array{bytes: string, kind: string, reason: string}>
+     * } unreadable: the UTF-8 files whose links the patterns could not read (also in skipped)
      */
     public function scan(EpubWorkingCopy $copy, ?EpubPackage $package, array $except = []): array
     {
         $files = [];
         $skipped = [];
+        $unreadable = [];
         foreach ($copy->getEntries() as $entry) {
             $name = $entry['name'];
             if (isset($except[$name]) || !EpubTreeBuilder::isTextEntry($name, $package)) {
@@ -61,7 +64,13 @@ class EpubReferences
                 $skipped[] = ['path' => $name, 'reason' => 'Not UTF-8: its links were not read.'];
                 continue;
             }
-            $references = EpubLinks::find($bytes, $name, $kind);
+            try {
+                $references = EpubLinks::find($bytes, $name, $kind);
+            } catch (EpubReadException $e) {
+                $skipped[] = ['path' => $name, 'reason' => $e->getMessage()];
+                $unreadable[$name] = ['bytes' => $bytes, 'kind' => $kind, 'reason' => $e->getMessage()];
+                continue;
+            }
             foreach ($references as &$reference) {
                 $reference['target'] = $copy->resolve($reference['path']);
             }
@@ -69,7 +78,7 @@ class EpubReferences
             $files[$name] = ['bytes' => $bytes, 'kind' => $kind, 'references' => $references];
         }
 
-        return ['files' => $files, 'skipped' => $skipped];
+        return ['files' => $files, 'skipped' => $skipped, 'unreadable' => $unreadable];
     }
 
     /**
@@ -84,7 +93,8 @@ class EpubReferences
     public function referencesTo(EpubWorkingCopy $copy, ?EpubPackage $package, array $names): array
     {
         $targets = array_fill_keys($names, true);
-        $except = $targets;
+        // The delete removes their references from the package document and encryption.xml itself
+        $except = $targets + [EpubEncryption::PATH => true];
         if ($package !== null) {
             $except[$package->opfPath] = true;
         }
@@ -115,8 +125,11 @@ class EpubReferences
      * a file that moves to another folder, its relative references get the path from the new folder. Paths are
      * written with EpubPackage::relativeHref(), the "#fragment" kept as written; the other bytes stay as they are.
      *
-     * Every XML file to change must be well-formed (the patterns of EpubLinks are only sure there): the others come
-     * back in not_well_formed, and the rename must not be made.
+     * Every XML file involved must be well-formed, since the patterns of EpubLinks are only sure there: a broken
+     * tag may hide a reference from them. Involved: the files to change, the files that move, and the files whose
+     * bytes name a renamed file (its file name as it is, URL-encoded or XML-escaped, in any letter case) even where
+     * no reference was found. The others come back in not_well_formed, and the rename must not be made; so do the
+     * files that name one but whose links the patterns could not read.
      *
      * @param array<string, string> $renames entry name => new name
      *
@@ -130,9 +143,15 @@ class EpubReferences
     public function planRename(EpubWorkingCopy $copy, ?EpubPackage $package, array $renames): array
     {
         $scan = $this->scan($copy, $package);
+        $mentions = self::mentionForms(array_keys($renames));
         $edits = [];
         $files = [];
         $notWellFormed = [];
+        foreach ($scan['unreadable'] as $name => $file) {
+            if (isset($renames[$name]) || self::mentions($file['bytes'], $mentions)) {
+                $notWellFormed[] = ['path' => $name, 'line' => null, 'message' => $file['reason']];
+            }
+        }
         foreach ($scan['files'] as $name => $file) {
             $encryption = $file['kind'] === EpubLinks::KIND_ENCRYPTION;
             $fromDir = $encryption ? '' : EpubPackage::dirname($name);
@@ -152,11 +171,11 @@ class EpubReferences
                 }
                 $edits[$name][] = [$reference['offset'], $reference['length'], EpubLinks::encode($reference, EpubPackage::relativeHref($toDir, $newTarget) . $reference['suffix'])];
             }
-            if (!isset($edits[$name])) {
-                continue;
+            if (isset($edits[$name])) {
+                $files[] = ['path' => $name, 'references' => count($edits[$name])];
             }
-            $files[] = ['path' => $name, 'references' => count($edits[$name])];
-            if ($file['kind'] !== EpubLinks::KIND_CSS) {
+            $involved = isset($edits[$name]) || $toDir !== $fromDir || self::mentions($file['bytes'], $mentions);
+            if ($involved && $file['kind'] !== EpubLinks::KIND_CSS) {
                 $result = $this->checker->check((string) EpubText::decode($file['bytes'])?->text);
                 if (!$result['well_formed']) {
                     $first = $result['problems'][0] ?? null;
@@ -166,6 +185,43 @@ class EpubReferences
         }
 
         return ['edits' => $edits, 'files' => $files, 'not_well_formed' => $notWellFormed, 'skipped' => $scan['skipped']];
+    }
+
+    /**
+     * The forms in which a file may name the renamed ones: each file name as it is, in NFD, URL-encoded (as
+     * relativeHref() writes it, without the "./" it puts before a name with a colon, and fully), and each of those
+     * XML-escaped. Compared without letter case.
+     *
+     * @param list<string> $names
+     *
+     * @return list<string>
+     */
+    private static function mentionForms(array $names): array
+    {
+        $forms = [];
+        foreach ($names as $name) {
+            $base = basename($name);
+            foreach ([$base, (string) \Normalizer::normalize($base, \Normalizer::FORM_D), preg_replace('~^\./~', '', EpubPackage::relativeHref('', $base)), rawurlencode($base)] as $form) {
+                $forms[] = $form;
+                $forms[] = htmlspecialchars($form, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            }
+        }
+
+        return array_values(array_unique(array_filter($forms, static fn (string $form): bool => $form !== '')));
+    }
+
+    /**
+     * @param list<string> $forms mentionForms()
+     */
+    private static function mentions(string $bytes, array $forms): bool
+    {
+        foreach ($forms as $form) {
+            if (stripos($bytes, $form) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

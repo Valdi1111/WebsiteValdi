@@ -18,7 +18,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * The metadata editor of the EPUB editor (EpubMetadataEditor; BooksBundle README §6.12): the metadata of the package
  * document of the working copy, read and written. 409 (etag_mismatch) when the package document changed since it was
- * read, 422 when the package does not parse or a change is refused (the unique identifier, a font key, a format).
+ * read, 422 when the package does not parse or a change is refused (the unique identifier, a font key, a format, an
+ * NCX that cannot take a new unique identifier).
  */
 #[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]

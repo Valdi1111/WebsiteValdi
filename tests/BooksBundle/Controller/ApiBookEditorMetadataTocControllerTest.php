@@ -90,6 +90,30 @@ class ApiBookEditorMetadataTocControllerTest extends TestCase
         $this->assertSame(['inspect', 'change metadata'], $this->calls);
     }
 
+    public function testANewUniqueIdentifierChangesTheNcxInTheSameChange(): void
+    {
+        [$this->copy, $this->package] = MetadataBooks::open($this->fixture, MetadataBooks::epub2(), [MetadataBooks::NCX_PATH => MetadataBooks::ncx()]);
+        $read = $this->data($this->metadataController()->read($this->book));
+        $identifiers = array_map(static fn (array $identifier): array => ['index' => $identifier['index'], 'value' => $identifier['value'], 'scheme' => $identifier['scheme']], $read['identifiers']);
+        $identifiers[0]['value'] = 'new-uid';
+
+        $data = $this->data($this->metadataController()->write($this->book, new EditorMetadataInput(
+            etag: $read['etag'],
+            title: $read['title'],
+            creators: $read['creators'],
+            contributors: $read['contributors'],
+            languages: $read['languages'],
+            date: $read['date'],
+            identifiers: $identifiers,
+            series: $read['series'],
+            seriesIndex: $read['series_index'],
+        )));
+
+        // Both files, so that the editor reloads the tab of each
+        $this->assertSame([MetadataBooks::OPF_PATH, MetadataBooks::NCX_PATH], array_column($data['changed'], 'path'));
+        $this->assertStringContainsString('<meta name="dtb:uid" content="new-uid"/>', file_get_contents($this->copy->pathOf(MetadataBooks::NCX_PATH)));
+    }
+
     public function testAnOldEtagIsA409AndARefusedChangeA422(): void
     {
         [$this->copy, $this->package] = MetadataBooks::open($this->fixture, MetadataBooks::epub3());

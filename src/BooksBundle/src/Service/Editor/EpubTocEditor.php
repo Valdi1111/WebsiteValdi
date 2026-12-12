@@ -21,7 +21,8 @@ use App\BooksBundle\Model\Epub\EpubXmlNodes;
  * at most one level deeper than the one before it. path is the entry name of the target file, fragment the id in it.
  *
  * - The nav is the manifest item with the "nav" property, its table of contents the <nav epub:type="toc">: only its
- *   list (<ol>) is replaced; its heading, the other navs (landmarks, page-list) and the rest of the file stay.
+ *   list (its first <ol>, also inside a wrapper) is replaced; its heading, the other navs (landmarks, page-list) and
+ *   the rest of the file stay. The list is written again from the entries: each title as plain text, no attributes.
  * - The NCX is the spine's "toc" item (else the manifest item of the NCX media type): its navMap's navPoints are
  *   written again (ids, playOrder from 1), its navInfo and navLabel, the pageList and the navLists stay, and the
  *   dtb:depth of its head says the new depth.
@@ -43,21 +44,23 @@ class EpubTocEditor
      *
      * The entries come from the nav, else from the NCX (EPUB 2). An entry without a link in the book (a <span>, an
      * external URL) has a null path; missing is true for a path the book does not have. etag tells whether the nav or
-     * the NCX changed before a write.
+     * the NCX changed before a write. The warnings also count the nav entries whose title has markup, which a write
+     * makes plain text.
      */
     public function read(EpubWorkingCopy $copy, ?EpubPackage $package): array
     {
         $package = $this->requirePackage($package);
         $nav = $this->navName($copy, $package);
-        $ncx = $this->ncxName($copy, $package);
+        $ncx = self::ncxName($copy, $package);
         $navInfo = $nav === null ? null : ['path' => $nav, 'error' => null];
         $ncxInfo = $ncx === null ? null : ['path' => $ncx, 'error' => null];
 
         $entries = null;
         $source = null;
+        $marked = 0;
         if ($nav !== null) {
             try {
-                $entries = $this->readNav($copy, EpubXmlFile::load($copy, $nav));
+                $entries = $this->readNav($copy, EpubXmlFile::load($copy, $nav), $marked);
                 $source = 'nav';
             } catch (EditorException $e) {
                 $navInfo['error'] = $e->getMessage();
@@ -80,6 +83,9 @@ class EpubTocEditor
         $withoutTarget = count(array_filter($entries, static fn (array $entry): bool => $entry['path'] === null));
         if ($withoutTarget > 0) {
             $warnings[] = sprintf('%d entr%s no target in the book (a heading without a link, or a link outside the book): choose one before saving.', $withoutTarget, $withoutTarget === 1 ? 'y has' : 'ies have');
+        }
+        if ($marked > 0) {
+            $warnings[] = sprintf('%d entr%s (ruby, a span, a line break...): writing the table of contents makes every title plain text.', $marked, $marked === 1 ? 'y has markup in its title' : 'ies have markup in their titles');
         }
 
         return [
@@ -177,7 +183,7 @@ class EpubTocEditor
     {
         $package = $this->requirePackage($package);
         $nav = $this->navName($copy, $package);
-        $ncx = $this->ncxName($copy, $package);
+        $ncx = self::ncxName($copy, $package);
         if ($nav === null && $ncx === null) {
             throw new EditorException('The book has neither a navigation document nor an NCX to write the table of contents into, and creating one is not possible here yet.');
         }
@@ -260,7 +266,11 @@ class EpubTocEditor
         return null;
     }
 
-    private function ncxName(EpubWorkingCopy $copy, EpubPackage $package): ?string
+    /**
+     * The entry name of the NCX: the spine's "toc" item, else the manifest item of the NCX media type, never by file
+     * name; null when the book has none (or not the file). The metadata editor finds it the same way for its dtb:uid.
+     */
+    public static function ncxName(EpubWorkingCopy $copy, EpubPackage $package): ?string
     {
         $item = $package->spineTocId !== null ? ($package->manifest[$package->spineTocId] ?? null) : null;
         if ($item === null) {
@@ -304,21 +314,33 @@ class EpubTocEditor
     }
 
     /**
+     * The list of the toc nav: its first <ol>, also inside a wrapper (<nav><div><ol>), the one a write replaces.
+     */
+    private function tocList(EpubXmlFile $file, \DOMElement $toc): ?\DOMElement
+    {
+        $list = $file->xpath->query('.//*[local-name()="ol"]', $toc)->item(0);
+
+        return $list instanceof \DOMElement ? $list : null;
+    }
+
+    /**
+     * @param int $marked counts the entries whose label has markup (ruby, <span>, <br/>), which a write does not keep
+     *
      * @return list<array{title: string, path: ?string, fragment: ?string, depth: int, missing: bool}>
      */
-    private function readNav(EpubWorkingCopy $copy, EpubXmlFile $file): array
+    private function readNav(EpubWorkingCopy $copy, EpubXmlFile $file, int &$marked): array
     {
         $toc = $this->tocNav($file) ?? throw new EditorException(sprintf('"%s" has no <nav epub:type="toc">.', $file->name));
         $entries = [];
-        $list = EpubXmlNodes::childElements($toc, 'ol')[0] ?? null;
+        $list = $this->tocList($file, $toc);
         if ($list !== null) {
-            $this->readNavList($copy, $file->name, $list, 1, $entries);
+            $this->readNavList($copy, $file->name, $list, 1, $entries, $marked);
         }
 
         return $entries;
     }
 
-    private function readNavList(EpubWorkingCopy $copy, string $self, \DOMElement $list, int $depth, array &$entries): void
+    private function readNavList(EpubWorkingCopy $copy, string $self, \DOMElement $list, int $depth, array &$entries, int &$marked): void
     {
         foreach (EpubXmlNodes::childElements($list, 'li') as $item) {
             $label = null;
@@ -330,9 +352,12 @@ class EpubTocEditor
             }
             $href = $label?->localName === 'a' ? $label->getAttribute('href') : '';
             $entries[] = ['title' => $label === null ? '' : EpubXmlNodes::text($label), ...$this->target($copy, $self, $href), 'depth' => $depth];
+            if ($label !== null && EpubXmlNodes::childElements($label) !== []) {
+                ++$marked;
+            }
             $sublist = EpubXmlNodes::childElements($item, 'ol')[0] ?? null;
             if ($sublist !== null) {
-                $this->readNavList($copy, $self, $sublist, $depth + 1, $entries);
+                $this->readNavList($copy, $self, $sublist, $depth + 1, $entries, $marked);
             }
         }
     }
@@ -493,13 +518,13 @@ class EpubTocEditor
     }
 
     /**
-     * Replaces the list of the <nav epub:type="toc">, indented like the file (its old list, or the elements of the
-     * nav); a file written on one line gets a list on one line.
+     * Replaces the list of the <nav epub:type="toc"> where it is (tocList()), indented like the file (its old list, or
+     * the elements of the nav); a file written on one line gets a list on one line.
      */
     private function writeNav(EpubXmlFile $file, array $tree): void
     {
         $toc = $this->tocNav($file) ?? throw new EditorException(sprintf('"%s" has no <nav epub:type="toc">: add one to it first.', $file->name));
-        $old = EpubXmlNodes::childElements($toc, 'ol')[0] ?? null;
+        $old = $this->tocList($file, $toc);
         $children = EpubXmlNodes::childElements($toc);
         $indent = self::lastLine(EpubXmlNodes::indentation($old ?? (end($children) ?: $toc)));
         if ($old === null && $children === [] && $indent !== null) {
@@ -511,7 +536,7 @@ class EpubTocEditor
 
         $list = $this->navList($toc, $tree, EpubPackage::dirname($file->name), $indent, $step);
         if ($old !== null) {
-            $toc->replaceChild($list, $old);
+            $old->parentNode->replaceChild($list, $old);
         } elseif ($children !== []) {
             EpubXmlNodes::insertAfter($list, end($children));
         } else {

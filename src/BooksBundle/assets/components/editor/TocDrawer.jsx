@@ -33,7 +33,7 @@ import {
     UnorderedListOutlined,
     WarningFilled,
 } from "@ant-design/icons";
-import { Alert, App, Button, Card, Empty, Flex, Form, Input, Select, Skeleton, Space, Table, Tag, Tooltip, Tree, Typography, theme } from "antd";
+import { Alert, App, Button, Card, Drawer, Empty, Flex, Form, Input, Select, Skeleton, Space, Table, Tag, Tooltip, Tree, Typography, theme } from "antd";
 import React from "react";
 
 const { Text } = Typography;
@@ -109,24 +109,31 @@ export default function TocDrawer({ open, onClose }) {
         setGenerating(true);
         flushAll()
             .then(() => api.editor().request(bookId, "POST", "/toc/generate"))
-            .then(res => setProposal(res.data), err => message.error(err.response?.data?.detail ?? err.message))
+            .then(res => setProposal({ ...res.data, generation: Date.now() }), err => message.error(err.response?.data?.detail ?? err.message))
             .finally(() => setGenerating(false));
     }, [api, bookId, flushAll, message]);
 
-    const close = React.useCallback(() => {
+    /**
+     * Runs then() at once, or after a confirmation when the entries have changes not written yet
+     */
+    const unlessDirty = React.useCallback((then, okText) => {
         if (!dirty) {
-            onClose();
+            then();
             return;
         }
         modal.confirm({
             icon: <ExclamationCircleFilled/>,
             title: "Discard the changes to the table of contents?",
             content: "They are not written into the book's nav and NCX yet.",
-            okText: "Discard",
+            okText,
             okButtonProps: { danger: true },
-            onOk: onClose,
+            onOk: then,
         });
-    }, [dirty, onClose, modal]);
+    }, [dirty, modal]);
+
+    const close = React.useCallback(() => unlessDirty(onClose, "Discard"), [unlessDirty, onClose]);
+    // Not load itself, which replaces the entries
+    const reload = React.useCallback(() => unlessDirty(load, "Read again"), [unlessDirty, load]);
 
     const save = React.useCallback(() => {
         if (entries.length === 0) {
@@ -188,7 +195,7 @@ export default function TocDrawer({ open, onClose }) {
         title={<Space><UnorderedListOutlined/>Table of contents</Space>}
         extra={<Space wrap>
             <Button icon={<ThunderboltOutlined/>} onClick={generate} loading={generating} disabled={!toc || saving}>Generate from headings</Button>
-            <Tooltip title="Read the table of contents again from the working copy"><Button icon={<ReloadOutlined/>} onClick={load} disabled={loading || saving} aria-label="Reload"/></Tooltip>
+            <Tooltip title="Read the table of contents again from the working copy"><Button icon={<ReloadOutlined/>} onClick={reload} disabled={loading || saving} aria-label="Reload"/></Tooltip>
             <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!toc || !dirty}>Save</Button>
         </Space>}
         styles={{ body: { display: "flex", flexDirection: "column", gap: 12 } }}
@@ -203,7 +210,9 @@ export default function TocDrawer({ open, onClose }) {
             {toc.nav?.error && <Alert type="error" showIcon title={`${baseName(toc.nav.path)} cannot be changed`} description={toc.nav.error}/>}
             {toc.ncx?.error && <Alert type="error" showIcon title={`${baseName(toc.ncx.path)} cannot be changed`} description={toc.ncx.error}/>}
             {toc.warnings.map(warning => <Alert key={warning} type="warning" showIcon title={warning}/>)}
+            {/* A new generation is a new list: its boxes start from its own headings, not the previous list's */}
             {proposal && <HeadingProposal
+                key={proposal.generation}
                 proposal={proposal}
                 onUse={next => {
                     changeEntries(next);

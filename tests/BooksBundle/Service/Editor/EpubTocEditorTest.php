@@ -14,7 +14,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The table of contents on real working copies (TocBooks: EPUB 3 with nav and NCX, EPUB 2 with an NCX only):
- * - read from the nav (or the NCX), the targets resolved against each file, an entry without a link reported;
+ * - read from the nav (its first list, also inside a wrapper; or the NCX), the targets resolved against each file, an
+ *   entry without a link and a title with markup (which a write makes plain text) reported;
  * - generated from the headings of the spine's pages in spine order: the nav and the pages that are not well-formed
  *   left out, the text of the headings as a reader shows it, ids proposed that no element of the page has;
  * - written into the nav (its list only: heading, landmarks kept) and the NCX (navPoints, playOrder, ids that the page
@@ -82,6 +83,39 @@ class EpubTocEditorTest extends TestCase
         $this->assertSame('ncx', $toc['source']);
         $this->assertNotNull($toc['nav']['error']);
         $this->assertCount(2, $toc['entries']);
+    }
+
+    public function testAListInsideAWrapperIsReadAndReplacedWhereItIs(): void
+    {
+        $nav = str_replace(
+            ['<h1>Contents</h1>', "      </ol>\n    </nav>\n    <nav epub:type=\"landmarks\""],
+            ['<h1>Contents</h1><div class="toc">', "      </ol></div>\n    </nav>\n    <nav epub:type=\"landmarks\""],
+            TocBooks::nav(),
+        );
+        [$copy, $package] = TocBooks::openEpub3($this->fixture, replace: [TocBooks::NAV => $nav]);
+        $toc = $this->editor->read($copy, $package);
+        $this->assertSame('nav', $toc['source']);
+        $this->assertSame(['Chapter One', 'A Section', 'Chapter Two', 'No link'], array_column($toc['entries'], 'title'));
+
+        $this->editor->write($copy, $package, new EditorTocInput($toc['etag'], [['title' => 'One', 'path' => TocBooks::CHAPTER_1, 'depth' => 1]]));
+
+        $written = file_get_contents($copy->pathOf(TocBooks::NAV));
+        // One list in the toc nav, in its wrapper (the landmarks have the other one)
+        $this->assertSame(2, substr_count($written, '<ol>'));
+        $this->assertStringContainsString("<h1>Contents</h1><div class=\"toc\">\n      <ol>\n        <li><a href=\"chapter1.xhtml\">One</a></li>\n      </ol></div>\n    </nav>", $written);
+        $this->assertSame(['One'], array_column($this->editor->read($copy, $package)['entries'], 'title'));
+    }
+
+    public function testTitlesWithMarkupAreReportedBeforeAWriteMakesThemPlainText(): void
+    {
+        $nav = str_replace('<a href="chapter1.xhtml#sec">A Section</a>', '<a href="chapter1.xhtml#sec">A <ruby>Section<rt>sekushon</rt></ruby></a>', TocBooks::nav());
+        [$copy, $package] = TocBooks::openEpub3($this->fixture, replace: [TocBooks::NAV => $nav]);
+
+        $toc = $this->editor->read($copy, $package);
+
+        $this->assertSame('A Section', $toc['entries'][1]['title']);
+        $this->assertCount(2, $toc['warnings']);
+        $this->assertStringContainsString('1 entry has markup in its title', $toc['warnings'][1]);
     }
 
     public function testTheHeadingsOfTheSpineAreProposedInSpineOrder(): void

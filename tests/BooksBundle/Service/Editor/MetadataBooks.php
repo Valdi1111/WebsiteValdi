@@ -13,12 +13,15 @@ use App\Tests\BooksBundle\Epub\EpubFixture;
  * - EPUB 3 with refinements: a main title and a subtitle, creators with role and file-as refinements, Calibre's book
  *   producer, two identifiers (the unique one a UUID), a series as belongs-to-collection, unknown metas;
  * - EPUB 2 as Calibre writes it: xmlns:opf declared on <metadata>, opf:role / opf:file-as / opf:scheme attributes,
- *   dates with events, calibre:series, a language tag with an underscore, a byte order mark and Windows line breaks.
+ *   dates with events, calibre:series, a language tag with an underscore, a byte order mark and Windows line breaks;
+ *   its NCX (toc.ncx, the spine's toc) repeats the unique identifier as dtb:uid, and is in the book only when a test
+ *   adds it.
  */
 final class MetadataBooks
 {
     public const string OPF_PATH = 'OEBPS/content.opf';
     public const string UUID = 'urn:uuid:12345678-1234-1234-1234-123456789abc';
+    public const string NCX_PATH = 'OEBPS/toc.ncx';
 
     public static function epub3(string $metadata = ''): string
     {
@@ -107,6 +110,27 @@ final class MetadataBooks
             XML;
 
         return "\u{FEFF}" . str_replace("\n", "\r\n", $opf);
+    }
+
+    /**
+     * The NCX of the EPUB 2 book, with this dtb:uid.
+     */
+    public static function ncx(string $uid = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'): string
+    {
+        return <<<XML
+            <?xml version="1.0" encoding="UTF-8"?>
+            <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+              <head>
+                <meta name="dtb:uid" content="{$uid}"/>
+                <meta name="dtb:depth" content="1"/>
+              </head>
+              <docTitle><text>Old Book</text></docTitle>
+              <navMap>
+                <navPoint id="np1" playOrder="1"><navLabel><text>One</text></navLabel><content src="Text/ch1.xhtml"/></navPoint>
+              </navMap>
+            </ncx>
+
+            XML;
     }
 
     public static function page(): string

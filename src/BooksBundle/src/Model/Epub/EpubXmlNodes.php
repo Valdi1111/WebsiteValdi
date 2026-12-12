@@ -9,6 +9,20 @@ namespace App\BooksBundle\Model\Epub;
  */
 final class EpubXmlNodes
 {
+    /** The characters JavaScript's String.prototype.trim() strips: white space, line terminators, U+FEFF, every Zs */
+    private const string TRIMMED = '[\x{9}-\x{D}\x{FEFF}\x{2028}\x{2029}\p{Zs}]';
+
+    /**
+     * A text without the white space around it, as the editor page trims it (String.prototype.trim()): PHP's trim()
+     * strips ASCII white space only, so a value the page sends back unchanged ("The Book" from "The Book\u{3000}")
+     * would compare as changed and be written. Not "\s" under /u, which also takes U+0085 and U+180E that JavaScript
+     * keeps.
+     */
+    public static function trim(string $text): string
+    {
+        return preg_replace('/^' . self::TRIMMED . '+|' . self::TRIMMED . '+$/u', '', $text) ?? trim($text);
+    }
+
     /**
      * A new element in the namespace of $like, written the way $like is written: with its prefix ("opf:meta" in a
      * package whose elements are prefixed), or without a prefix in a file that uses a default namespace.

@@ -3,7 +3,7 @@
 namespace App\BooksBundle\Service\Epub;
 
 use App\BooksBundle\Exception\EpubReadException;
-use App\BooksBundle\Model\Epub\EpubArchive;
+use App\BooksBundle\Model\Epub\EpubEntryReader;
 use App\BooksBundle\Model\Epub\EpubPackage;
 
 /**
@@ -15,7 +15,7 @@ class EpubPackageReader
     private const string NS_CONTAINER = 'urn:oasis:names:tc:opendocument:xmlns:container';
     private const string OPF_MEDIA_TYPE = 'application/oebps-package+xml';
 
-    public function read(EpubArchive $archive): EpubPackage
+    public function read(EpubEntryReader $archive): EpubPackage
     {
         $container = $archive->read('META-INF/container.xml');
         if ($container === null) {
@@ -64,6 +64,19 @@ class EpubPackageReader
             }
         }
 
+        $spine = [];
+        $spineElement = $xpath->query('/*[local-name()="package"]/*[local-name()="spine"]')->item(0);
+        if ($spineElement instanceof \DOMElement) {
+            foreach ($xpath->query('*[local-name()="itemref"]', $spineElement) as $itemref) {
+                /** @var \DOMElement $itemref */
+                $idref = trim($itemref->getAttribute('idref'));
+                if ($idref !== '') {
+                    $spine[] = ['idref' => $idref, 'linear' => strtolower(trim($itemref->getAttribute('linear'))) !== 'no'];
+                }
+            }
+        }
+        $spineTocId = $spineElement instanceof \DOMElement ? trim($spineElement->getAttribute('toc')) : '';
+
         return new EpubPackage(
             $opfPath,
             trim($package->getAttribute('version')),
@@ -73,6 +86,8 @@ class EpubPackageReader
             $metadata instanceof \DOMElement ? $metadata : null,
             $manifest,
             $guide,
+            $spine,
+            $spineTocId === '' ? null : $spineTocId,
         );
     }
 

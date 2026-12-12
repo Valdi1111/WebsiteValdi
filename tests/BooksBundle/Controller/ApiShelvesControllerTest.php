@@ -10,6 +10,7 @@ use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\Api\ShelfEditInput;
 use App\BooksBundle\Model\Api\ShelfInput;
 use App\BooksBundle\Model\Channel;
+use App\BooksBundle\Repository\BookEditSessionRepository;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
@@ -229,11 +230,15 @@ class ApiShelvesControllerTest extends KernelTestCase
     }
 
     /**
-     * A container with the application serializer, for the JSON the browser really gets
+     * A container with the application serializer, for the JSON the browser really gets. The editor sessions are
+     * not in a database here: book 12 is the one with unsaved editor changes.
      */
     private function serializerContainer(): Container
     {
         self::bootKernel();
+        $sessions = $this->createStub(BookEditSessionRepository::class);
+        $sessions->method('findDirtyBookIds')->willReturn([12]);
+        static::getContainer()->set(BookEditSessionRepository::class, $sessions);
         $container = new Container();
         $container->set('serializer', static::getContainer()->get('serializer'));
 
@@ -483,6 +488,8 @@ class ApiShelvesControllerTest extends KernelTestCase
         ], $data['groups']));
         $book = $data['groups'][1]['books'][0];
         $this->assertSame(self::LIBRARY_ID, $book['library_id']);
+        $this->assertTrue($book['edit_dirty'], 'open in the editor with unsaved changes');
+        $this->assertFalse($data['groups'][0]['books'][0]['edit_dirty']);
         $this->assertArrayHasKey('cover_url', $book['book_metadata'], 'The thumbnail filter of the list is applied');
         $this->assertNull($book['book_metadata']['cover_url']);
     }

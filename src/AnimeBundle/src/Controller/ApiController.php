@@ -19,6 +19,7 @@ use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
 use App\AnimeBundle\Model\Reorganization\ReorganizationRequest;
 use App\AnimeBundle\Model\Tracker\SeasonOneSuggestion;
 use App\AnimeBundle\Service\SeasonOneResolver;
+use App\AnimeBundle\Service\SeasonFolderDetails;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AnimeUserFacingException;
@@ -124,6 +125,36 @@ class ApiController extends AbstractController
     ): Response
     {
         return $this->json($season);
+    }
+
+    /**
+     * What the season folder detail shows beyond the record: {season, title, shared, plexmatch, downloads} (see the
+     * README, "Detail views"). The record route above stays as it is: it is also the lookup of the season folder
+     * buttons (404 = the anime has no season folder), and must stay cheap.
+     */
+    #[Route('/{tracker}/season-folders/{id}/details', name: 'tracker_season_folders_id_details', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function apiSeasonFoldersIdDetails(string $tracker, int $id, SeasonFolderDetails $details): Response
+    {
+        $payload = $details->details($tracker, $id);
+        if ($payload === null) {
+            throw $this->createNotFoundException('Season not found.');
+        }
+
+        return $this->json($payload);
+    }
+
+    /**
+     * Downloads of an anime, whatever tracker triggered them: {total, by_state, recent, limit} (see the README,
+     * "Detail views"). The anime does not need to be in the cached list.
+     */
+    #[Route('/{tracker}/anime/{id}/downloads', name: 'tracker_anime_id_downloads', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function apiAnimeIdDownloads(string $tracker, int $id, AnimeTrackerLocator $trackers, SeasonFolderDetails $details): Response
+    {
+        if (!$trackers->has($tracker)) {
+            throw $this->createNotFoundException("Tracker '$tracker' not found.");
+        }
+
+        return $this->json($details->downloadsSummary($tracker, $id, false));
     }
 
     /**

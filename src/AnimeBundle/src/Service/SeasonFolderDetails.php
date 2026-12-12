@@ -1,0 +1,144 @@
+<?php
+
+namespace App\AnimeBundle\Service;
+
+use App\AnimeBundle\Entity\ListAnime;
+use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
+use App\AnimeBundle\Repository\ListAnimeRepository;
+use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\Library\LibraryScanner;
+use App\AnimeBundle\Service\Reorganization\LibraryFiles;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+
+/**
+ * What the detail views show beyond the season folder record itself (see the bundle README, "Detail views"): the
+ * title from the cached list, the other season folders of the same folder, the ".plexmatch" of the series folder and
+ * a summary of the downloads of the anime.
+ *
+ * Read-only and without the library guard: a ".plexmatch" written at the same moment may show its old content, which
+ * the next opening corrects.
+ */
+readonly class SeasonFolderDetails
+{
+    /** Downloads listed in a summary (the latest ones); the counts cover all of them */
+    public const int RECENT_DOWNLOADS = 50;
+
+    public const string PLEXMATCH_PRESENT = 'present';
+    public const string PLEXMATCH_MISSING = 'missing';
+    /** The season folder has no series folder above it (library root or temp folder) */
+    public const string PLEXMATCH_UNAVAILABLE = 'unavailable';
+    /** The library cannot be read (disk not mounted): nothing is known about the file */
+    public const string PLEXMATCH_UNREACHABLE = 'unreachable';
+
+    public function __construct(
+        private SeasonFolderRepository    $seasonFolders,
+        private ListAnimeRepository       $listAnime,
+        private EpisodeDownloadRepository $downloads,
+        private LibraryFiles              $files,
+        private LibraryScanner            $scanner,
+        #[Autowire(param: 'anime.temp_folder')]
+        private string                    $tempFolder,
+    ) {
+    }
+
+    /**
+     * Details of the season folder of $tracker/$id, or null when the anime has none.
+     *
+     * @return array{season: SeasonFolder, title: ?string, shared: list<array{id: int, title: ?string, episode_offset: int}>, plexmatch: array{folder: ?string, status: string, content: ?string}, downloads: array}|null
+     */
+    public function details(string $tracker, int $id): ?array
+    {
+        $season = $this->seasonFolders->findOneBy(['tracker' => $tracker, 'id' => $id]);
+        if ($season === null) {
+            return null;
+        }
+        $folder = (string) $season->getFolder();
+
+        // The collation ignores case, the filesystem does not: only the exact same folder is shared
+        $shared = array_values(array_filter(
+            $this->seasonFolders->findBy(['tracker' => $tracker, 'folder' => $folder]),
+            static fn(SeasonFolder $other): bool => $other->getId() !== $season->getId() && $other->getFolder() === $folder,
+        ));
+        usort($shared, static fn(SeasonFolder $a, SeasonFolder $b): int => [(int) $a->getEpisodeOffset(), $a->getId()] <=> [(int) $b->getEpisodeOffset(), $b->getId()]);
+        $titles = $this->titles($tracker, [$season->getId(), ...array_map(static fn(SeasonFolder $s): ?int => $s->getId(), $shared)]);
+
+        return [
+            'season' => $season,
+            'title' => $titles[$season->getId()] ?? null,
+            'shared' => array_map(static fn(SeasonFolder $other): array => [
+                'id' => (int) $other->getId(),
+                'title' => $titles[$other->getId()] ?? null,
+                'episode_offset' => (int) $other->getEpisodeOffset(),
+            ], $shared),
+            'plexmatch' => $this->plexmatch($folder),
+            // Only the downloads the season folder applies to: the ones whose trigger tracker is this anime
+            'downloads' => $this->downloadsSummary($tracker, $id, true),
+        ];
+    }
+
+    /**
+     * How many downloads of the anime are in each state, and the latest ones.
+     *
+     * @param bool $triggerOnly true: the downloads whose trigger tracker is the anime; false: every download that has a
+     *                          tracker row for it (the anime detail: downloads triggered by another tracker count too)
+     * @return array{total: int, by_state: array<string, int>, recent: list<array>, limit: int}
+     */
+    public function downloadsSummary(string $tracker, int $id, bool $triggerOnly): array
+    {
+        $counts = $this->downloads->countSeriesDownloadsByState($tracker, $id, $triggerOnly);
+        $recent = array_map(static function (array $row): array {
+            if ($row['state'] instanceof EpisodeDownloadState) {
+                $row['state'] = $row['state']->value;
+            }
+
+            return $row;
+        }, $this->downloads->findRecentSeriesDownloads($tracker, $id, $triggerOnly, self::RECENT_DOWNLOADS));
+
+        return [
+            'total' => array_sum($counts),
+            'by_state' => $counts,
+            'recent' => $recent,
+            'limit' => self::RECENT_DOWNLOADS,
+        ];
+    }
+
+    /**
+     * @return array{folder: ?string, status: string, content: ?string}
+     */
+    private function plexmatch(string $seasonFolder): array
+    {
+        $seriesFolder = PlexmatchPlan::seriesFolderOf($seasonFolder, $this->tempFolder);
+        if ($seriesFolder === null) {
+            return ['folder' => null, 'status' => self::PLEXMATCH_UNAVAILABLE, 'content' => null];
+        }
+        // read() answers null both for a missing file and for an unmounted disk: the library is checked first
+        if ($this->scanner->unreachableReason() !== null) {
+            return ['folder' => $seriesFolder, 'status' => self::PLEXMATCH_UNREACHABLE, 'content' => null];
+        }
+        $content = $this->files->read($seriesFolder, PlexmatchPlan::FILE_NAME);
+
+        return [
+            'folder' => $seriesFolder,
+            'status' => $content === null ? self::PLEXMATCH_MISSING : self::PLEXMATCH_PRESENT,
+            'content' => $content,
+        ];
+    }
+
+    /**
+     * @param list<?int> $ids
+     * @return array<int, string> titles of the cached list, by id
+     */
+    private function titles(string $tracker, array $ids): array
+    {
+        $titles = [];
+        foreach ($this->listAnime->findBy(['tracker' => $tracker, 'id' => array_values(array_filter($ids))]) as $anime) {
+            /** @var ListAnime $anime */
+            $titles[$anime->getId()] = (string) $anime->getTitle();
+        }
+
+        return $titles;
+    }
+}

@@ -1,0 +1,170 @@
+<?php
+
+namespace App\Tests\AnimeBundle\Service;
+
+use App\AnimeBundle\Entity\ListAnime;
+use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
+use App\AnimeBundle\Repository\ListAnimeRepository;
+use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\Library\LibraryScanner;
+use App\AnimeBundle\Service\Reorganization\LibraryFiles;
+use App\AnimeBundle\Service\SeasonFolderDetails;
+use App\Tests\AnimeBundle\AnimeDownloadTestCase;
+
+/**
+ * The season folder detail on a real library: the ".plexmatch" in its four states, the other season folders of the
+ * same folder (exact name only), titles from the cached list and the download summaries.
+ */
+class SeasonFolderDetailsTest extends AnimeDownloadTestCase
+{
+    private const string TEMP = '/0000-temp';
+
+    /** @var list<SeasonFolder> */
+    private array $seasons = [];
+    /** @var list<ListAnime> */
+    private array $list = [];
+    /** @var list<array{tracker: string, id: int, triggerOnly: bool}> */
+    private array $summaryCalls = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // A reachable library: not empty, with its temp folder
+        mkdir($this->libraryDir . self::TEMP);
+    }
+
+    public function testUnknownSeasonFolderAnswersNull(): void
+    {
+        $this->assertNull($this->details()->details('myanimelist', 1));
+    }
+
+    public function testThePlexmatchOfTheSeriesFolderIsRead(): void
+    {
+        $this->season(52991, '/SousouNoFrieren/Stagione 1');
+        $this->writeFile('/SousouNoFrieren', '.plexmatch', "Title: Sousou no Frieren\n");
+
+        $plexmatch = $this->details()->details('myanimelist', 52991)['plexmatch'];
+
+        $this->assertSame(['folder' => '/SousouNoFrieren', 'status' => 'present', 'content' => "Title: Sousou no Frieren\n"], $plexmatch);
+    }
+
+    public function testAMissingPlexmatch(): void
+    {
+        $this->season(52991, '/SousouNoFrieren/Stagione 1');
+
+        $plexmatch = $this->details()->details('myanimelist', 52991)['plexmatch'];
+
+        $this->assertSame('missing', $plexmatch['status']);
+        $this->assertSame('/SousouNoFrieren', $plexmatch['folder']);
+        $this->assertNull($plexmatch['content']);
+    }
+
+    public function testNoSeriesFolderAtTheRootOrInTheTempFolder(): void
+    {
+        $this->season(1, '/Helck');
+        $this->season(2, self::TEMP . '/Show/Stagione 1');
+
+        $this->assertSame(['folder' => null, 'status' => 'unavailable', 'content' => null], $this->details()->details('myanimelist', 1)['plexmatch']);
+        $this->assertSame('unavailable', $this->details()->details('myanimelist', 2)['plexmatch']['status']);
+    }
+
+    public function testAnUnreachableLibraryIsNotAMissingFile(): void
+    {
+        $this->season(52991, '/SousouNoFrieren/Stagione 1');
+        // The temp folder is gone: the scanner calls the library unreachable (e.g. an unmounted disk)
+        rmdir($this->libraryDir . self::TEMP);
+
+        $plexmatch = $this->details()->details('myanimelist', 52991)['plexmatch'];
+
+        $this->assertSame(['folder' => '/SousouNoFrieren', 'status' => 'unreachable', 'content' => null], $plexmatch);
+    }
+
+    public function testOtherSeasonFoldersOfTheSameFolderWithTheirTitles(): void
+    {
+        $this->season(56738, '/ShinigamiBocchanToKuroMaid/Stagione 1', 24);
+        $this->season(49858, '/ShinigamiBocchanToKuroMaid/Stagione 1', 12);
+        // The collation would also return a folder that differs only by case: not the same folder on disk
+        $this->season(40000, '/shinigamibocchantokuromaid/stagione 1', 0);
+        $this->listed(56738, 'Shinigami Bocchan to Kuro Maid 3rd Season');
+        $this->listed(49858, 'Shinigami Bocchan to Kuro Maid 2nd Season');
+
+        $details = $this->details()->details('myanimelist', 56738);
+
+        $this->assertSame('Shinigami Bocchan to Kuro Maid 3rd Season', $details['title']);
+        $this->assertSame([['id' => 49858, 'title' => 'Shinigami Bocchan to Kuro Maid 2nd Season', 'episode_offset' => 12]], $details['shared']);
+    }
+
+    public function testAnAnimeNoLongerInTheListHasNoTitle(): void
+    {
+        $this->season(52991, '/SousouNoFrieren/Stagione 1');
+
+        $this->assertNull($this->details()->details('myanimelist', 52991)['title']);
+    }
+
+    public function testTheSeasonFolderCountsOnlyTheDownloadsItAppliesTo(): void
+    {
+        $this->season(52991, '/SousouNoFrieren/Stagione 1');
+
+        $downloads = $this->details()->details('myanimelist', 52991)['downloads'];
+
+        $this->assertSame([['tracker' => 'myanimelist', 'id' => 52991, 'triggerOnly' => true]], $this->summaryCalls);
+        $this->assertSame(28, $downloads['total']);
+        $this->assertSame(['completed' => 26, 'error_downloading' => 2], $downloads['by_state']);
+        $this->assertSame(SeasonFolderDetails::RECENT_DOWNLOADS, $downloads['limit']);
+        // Enum states become their values
+        $this->assertSame('completed', $downloads['recent'][0]['state']);
+    }
+
+    public function testTheAnimeSummaryCountsEveryTracker(): void
+    {
+        $this->details()->downloadsSummary('anilist', 154587, false);
+
+        $this->assertSame([['tracker' => 'anilist', 'id' => 154587, 'triggerOnly' => false]], $this->summaryCalls);
+    }
+
+    private function details(): SeasonFolderDetails
+    {
+        $seasons = $this->createStub(SeasonFolderRepository::class);
+        $seasons->method('findOneBy')->willReturnCallback(fn(array $criteria): ?SeasonFolder => array_find(
+            $this->seasons,
+            static fn(SeasonFolder $s): bool => $s->getTracker() === $criteria['tracker'] && $s->getId() === $criteria['id'],
+        ));
+        // Case-insensitive, as the database collation
+        $seasons->method('findBy')->willReturnCallback(fn(array $criteria): array => array_values(array_filter(
+            $this->seasons,
+            static fn(SeasonFolder $s): bool => $s->getTracker() === $criteria['tracker'] && strcasecmp((string) $s->getFolder(), $criteria['folder']) === 0,
+        )));
+
+        $list = $this->createStub(ListAnimeRepository::class);
+        $list->method('findBy')->willReturnCallback(fn(array $criteria): array => array_values(array_filter(
+            $this->list,
+            static fn(ListAnime $a): bool => $a->getTracker() === $criteria['tracker'] && in_array($a->getId(), $criteria['id'], true),
+        )));
+
+        $downloads = $this->createStub(EpisodeDownloadRepository::class);
+        $downloads->method('countSeriesDownloadsByState')->willReturnCallback(function (string $tracker, int $id, bool $triggerOnly): array {
+            $this->summaryCalls[] = ['tracker' => $tracker, 'id' => $id, 'triggerOnly' => $triggerOnly];
+
+            return ['completed' => 26, 'error_downloading' => 2];
+        });
+        $downloads->method('findRecentSeriesDownloads')->willReturn([
+            ['id' => 1093, 'provider' => 'animeworld', 'episode' => '28', 'state' => EpisodeDownloadState::completed, 'folder' => '/SousouNoFrieren/Stagione 1',
+                'file' => 'SousouNoFrieren_Ep_28_SUB_ITA.mp4', 'created' => null, 'completed' => null, 'removed_at' => null],
+        ]);
+
+        return new SeasonFolderDetails($seasons, $list, $downloads, new LibraryFiles($this->libraryDir),
+            new LibraryScanner($this->libraryDir, self::TEMP), self::TEMP);
+    }
+
+    private function season(int $id, string $folder, int $offset = 0): void
+    {
+        $this->seasons[] = new SeasonFolder()->setId($id)->setTracker('myanimelist')->setFolder($folder)->setEpisodeOffset($offset);
+    }
+
+    private function listed(int $id, string $title): void
+    {
+        $this->list[] = new ListAnime()->setId($id)->setTracker('myanimelist')->setTitle($title);
+    }
+}

@@ -178,9 +178,10 @@ function useSeasonOne(plan) {
 }
 
 /**
- * A file content in monospace, keeping its lines
+ * A file content in monospace, keeping its lines ("(empty file)" for an empty one). Also used by the season folder
+ * details for the ".plexmatch" on disk.
  */
-function ContentBlock({ content, background, borderColor }) {
+export function ContentBlock({ content, background, borderColor }) {
     const { token } = theme.useToken();
     return (
         <pre

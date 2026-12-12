@@ -446,9 +446,18 @@ export function IssueLines({ errors, warnings }) {
     );
 }
 
-function CatalogTag({ catalog, value }) {
+/**
+ * The tag of a catalog value (text, color, icon), with the description of the value in its tooltip when it has one;
+ * the raw value when the catalog does not know it. Also used by the detail drawer for its state tags.
+ *
+ * @param {Object} catalog e.g. DOWNLOAD_STATE_CATALOG
+ * @param {?string} value
+ * @param {?string} [color] the color when the catalog value has none (e.g. the media types, all cyan)
+ * @param {Object} [style]
+ */
+export function CatalogTag({ catalog, value, color = undefined, style = undefined }) {
     const config = catalog[value];
-    const tag = <Tag color={config?.color} icon={config?.icon}>{config?.text ?? value}</Tag>;
+    const tag = <Tag color={config?.color ?? color} icon={config?.icon} style={style}>{config?.text ?? value}</Tag>;
     return config?.description ? <Tooltip title={config.description}>{tag}</Tooltip> : tag;
 }
 

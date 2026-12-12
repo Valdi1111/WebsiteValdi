@@ -253,9 +253,10 @@ class SeasonFolderReorganizer
      */
     private function plexmatchPlan(ReorganizationRequest $request, string $targetFolder): PlexmatchPlan
     {
-        $seriesFolder = Path::getDirectory($targetFolder);
-        if ($seriesFolder === '' || $seriesFolder === '/' || Path::isBasePath($this->tempFolder, $seriesFolder)) {
-            return new PlexmatchPlan($seriesFolder === '' ? '/' : $seriesFolder, PlexmatchPlan::ACTION_UNAVAILABLE, null, null,
+        $seriesFolder = PlexmatchPlan::seriesFolderOf($targetFolder, $this->tempFolder);
+        if ($seriesFolder === null) {
+            $parent = Path::getDirectory($targetFolder);
+            return new PlexmatchPlan($parent === '' ? '/' : $parent, PlexmatchPlan::ACTION_UNAVAILABLE, null, null,
                 'The season folder must be inside a series folder (e.g. /Show/Stagione 2): the .plexmatch goes there.');
         }
 

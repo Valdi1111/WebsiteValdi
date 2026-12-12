@@ -1,10 +1,15 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
+import { OneLine } from "@AnimeBundle/components/detail/DetailDrawer";
+import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import SeasonFolderModal from "@AnimeBundle/components/season-folders/SeasonFolderModal";
 import { findSeasonFolder } from "@AnimeBundle/components/season-folders/findSeasonFolder";
-import { errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
-import { App } from "antd";
+import { errorDetail, formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { EditOutlined, FolderAddOutlined, FolderOpenOutlined } from "@ant-design/icons";
+import { App, Button, Spin, Tooltip, Typography } from "antd";
 import React from "react";
+
+const { Text, Link } = Typography;
 
 /**
  * The trigger tracker of a download (the tracker its folder and offset come from), as {tracker, tracker_id}, or
@@ -82,8 +87,9 @@ export function useSeasonFolderLookup(tracker, animeId, reloadToken = 0) {
 }
 
 /**
- * Opens SeasonFolderModal for one anime of a given tracker from outside the season folders page (a download, the
- * library check): to create its season folder, with the anime prefilled, or to edit the existing one.
+ * Opens SeasonFolderModal for one anime of a given tracker from outside the season folders page (the detail drawer,
+ * the downloads table, the library check): to create its season folder, with the anime prefilled, or to edit the
+ * existing one.
  *
  * - openDialog(tracker, animeId, season, prefill): opens it right away; season is the existing season folder (edit),
  *   or null (create).
@@ -96,7 +102,8 @@ export function useSeasonFolderLookup(tracker, animeId, reloadToken = 0) {
  * folder calls for. Without it the dialog opens exactly as before.
  *
  * `dialog` must be rendered by the caller outside any table row: React events bubble through portals, so a click in
- * the dialog would also reach the row's onClick.
+ * the dialog would also reach the row's onClick. For the same reason of nesting it is never rendered inside the
+ * detail drawer: the drawer's provider renders its own next to the drawer, so that it opens above it.
  *
  * @param {() => void} [onApplied] after a successful creation or edit (the dialog closes itself)
  * @param {() => void} [onFailed] after a failed execution
@@ -152,4 +159,95 @@ export function useSeasonFolderDialog({ onApplied, onFailed } = {}) {
     );
 
     return { openDialog, checkAndOpen, checking, dialog };
+}
+
+/**
+ * Button of the season folder of one anime (a download's trigger tracker, or an anime of the list), from a lookup
+ * done when the detail opens (useSeasonFolderLookup): "Associate folder" when the anime has none, "Edit association"
+ * when it has one. When the lookup failed, the button looks the season folder up again on click and opens the dialog
+ * in the right mode. An admin action: the details show it only to anime admins.
+ *
+ * @param {{tracker: string, tracker_id: number}} trigger the anime
+ * @param lookup the useSeasonFolderLookup() result for that anime
+ * @param {boolean} checking a click-time lookup is running
+ * @param {(season: ?Object) => void} onOpen opens the dialog: create (null) or edit (the season folder)
+ * @param {() => void} onCheckAndOpen looks the season folder up, then opens the dialog
+ */
+export function SeasonFolderButton({ trigger, lookup, checking, onOpen, onCheckAndOpen }) {
+    const trackerLabel = TRACKER_CATALOG[trigger.tracker]?.label ?? trigger.tracker;
+    switch (lookup.status) {
+        case "none":
+            return (
+                <Tooltip title={`The ${trackerLabel} anime ${trigger.tracker_id} has no season folder: choose its folder and offset`}>
+                    <Button size="small" icon={<FolderAddOutlined />} onClick={() => onOpen(null)}>
+                        Associate folder
+                    </Button>
+                </Tooltip>
+            );
+        case "found":
+            return (
+                <Tooltip title={`Season folder: ${lookup.season.folder}, offset ${formatOffset(lookup.season.episode_offset ?? 0)}`}>
+                    <Button size="small" icon={<EditOutlined />} onClick={() => onOpen(lookup.season)}>
+                        Edit association
+                    </Button>
+                </Tooltip>
+            );
+        case "error":
+            return (
+                <Tooltip title={`${lookup.error} Click to check again.`}>
+                    <Button size="small" icon={<FolderOpenOutlined />} loading={checking} onClick={onCheckAndOpen}>
+                        Season folder...
+                    </Button>
+                </Tooltip>
+            );
+        default:
+            return (
+                <Button size="small" icon={<FolderOpenOutlined />} loading disabled>
+                    Season folder
+                </Button>
+            );
+    }
+}
+
+/**
+ * The season folder of one anime as a detail value, from the same lookup as SeasonFolderButton: its folder, which
+ * opens the season folder detail of that tracker and anime, and its offset; "None" when the anime has no season
+ * folder, the error when the lookup failed. Shown to every user: only the button is for admins.
+ *
+ * @param {string} tracker the tracker of the anime (a download's trigger tracker, not the one selected in the page)
+ * @param {number} animeId
+ * @param lookup the useSeasonFolderLookup() result for that anime
+ */
+export function SeasonFolderLink({ tracker, animeId, lookup }) {
+    const { openDetail } = useDetailDrawer();
+    switch (lookup.status) {
+        case "found":
+            return (
+                <OneLine>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        {/* Link only takes a boolean ellipsis: the tooltip is around it */}
+                        <Tooltip title={`Open the season folder ${lookup.season.folder}`}>
+                            <Link
+                                ellipsis
+                                style={{ minWidth: 0 }}
+                                onClick={() => openDetail({ type: "season_folder", tracker, id: animeId })}
+                            >
+                                {lookup.season.folder}
+                            </Link>
+                        </Tooltip>
+                        <Text type="secondary" style={{ flex: "none", whiteSpace: "nowrap" }}>
+                            offset {formatOffset(lookup.season.episode_offset ?? 0)}
+                        </Text>
+                    </div>
+                </OneLine>
+            );
+        case "none":
+            return <Text type="secondary">None: the files go to the temp folder</Text>;
+        case "error":
+            return <Text type="danger">{lookup.error}</Text>;
+        case "loading":
+            return <Spin size="small" />;
+        default:
+            return <Text type="secondary">-</Text>;
+    }
 }

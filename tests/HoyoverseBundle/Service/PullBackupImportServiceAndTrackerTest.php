@@ -375,10 +375,11 @@ class PullBackupImportServiceAndTrackerTest extends TestCase
         $this->assertSame(50, $current['percent']);
         $this->assertSame(40, $current['imported']);
 
-        // Verify Mercure broadcasts were private on profile topic
+        // Verify Mercure broadcasts were private on the topic of the user (no profile repository here: the user who
+        // started the operation stands for the owner)
         $this->assertNotEmpty($published);
         $this->assertTrue($published[0]['private']);
-        $this->assertSame(['https://hoyoverse.example.test/hoyoverse/profiles/7/pulls/progress'], $published[0]['topics']);
+        $this->assertSame(['https://hoyoverse.example.test/hoyoverse/users/99/pulls/progress'], $published[0]['topics']);
         $this->assertSame('pulls:operation_progress', $published[0]['data']['action']);
     }
 

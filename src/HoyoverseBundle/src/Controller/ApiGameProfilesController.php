@@ -605,9 +605,10 @@ class ApiGameProfilesController extends AbstractController
             throw new BadRequestHttpException("This game profile does not support pull tracking.");
         }
 
-        // The one Mercure cookie of the site (see the CoreBundle Mercure README): a profile created a moment ago gets its
-        // topic at once. A topic left out of the cookie (too many profiles) is not given to the page, which then polls
-        $mercureTopic = $operationTracker->getProfileTopic((int) $gameProfile->getId());
+        // The one Mercure cookie of the site (see the CoreBundle Mercure README), with the user's topic of this provider,
+        // which gets the updates of all their profiles (the page keeps those of this one). Without a cookie (it could
+        // not be set) the page gets no topic and polls
+        $mercureTopic = $operationTracker->getUserTopic((int) $account->getUser()?->getId());
         if (!in_array($mercureTopic, $mercureCookie->set($req) ?? [], true)) {
             $mercureTopic = null;
         }

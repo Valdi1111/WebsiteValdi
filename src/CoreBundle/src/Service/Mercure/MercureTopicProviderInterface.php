@@ -10,7 +10,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  * src/CoreBundle/src/Service/Mercure/README.md). Every implementation is collected automatically.
  *
  * A provider gives only what the user may already read through the API of its bundle: its own role check, and for
- * per-user data (game profiles) only the user's own.
+ * per-user data (game profiles) only the user's own. Topics are a few per bundle, never one per item (a template, or
+ * one topic per user): the cookie must keep the same small size whatever the user owns.
  */
 #[AutoconfigureTag(self::TAG)]
 interface MercureTopicProviderInterface
@@ -24,10 +25,4 @@ interface MercureTopicProviderInterface
      * @return list<string>
      */
     public function topicsFor(User $user, array $roles): array;
-
-    /**
-     * Whether these topics can be left out of a cookie that grew too big: true only when the pages that subscribe to
-     * them notice it (they are told which topics were granted) and fall back to polling.
-     */
-    public function canBeDropped(): bool;
 }

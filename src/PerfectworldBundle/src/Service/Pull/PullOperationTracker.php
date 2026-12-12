@@ -4,6 +4,7 @@ namespace App\PerfectworldBundle\Service\Pull;
 
 use App\CoreBundle\Service\Mercure\QuickHub;
 use App\GamesBundle\Service\AbstractPullOperationTracker;
+use App\PerfectworldBundle\Repository\PerfectworldGameProfileRepository;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -22,8 +23,14 @@ class PullOperationTracker extends AbstractPullOperationTracker
         ?string $gamesDomain = null,
         #[Target('perfectworld')]
         ?LoggerInterface $logger = null,
+        private readonly ?PerfectworldGameProfileRepository $profileRepository = null,
     ) {
         parent::__construct($cachePool, $mercureHub, $gamesDomain, $logger);
+    }
+
+    protected function getProfileOwnerId(int $profileId): ?int
+    {
+        return $this->profileRepository?->find($profileId)?->getAccount()?->getUser()?->getId();
     }
 
     protected function getProviderKey(): string

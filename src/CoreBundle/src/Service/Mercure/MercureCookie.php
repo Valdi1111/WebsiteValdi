@@ -22,8 +22,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * pull routes (a profile created a moment ago needs its topic at once).
  *
  * - The JWT and the cookie expire together, LIFETIME seconds after they are set: the pages renew them before.
- * - A cookie too big for the browser (MAX_TOKEN_BYTES) loses the topics of the providers that can be dropped; set()
- *   says which topics were granted, so that their pages poll instead.
+ * - Its size does not depend on what the user owns: the providers give a few topics each (templates, or one topic per
+ *   user), never one per item.
  * - A user with no topic gets the cookie cleared; not when a provider failed (it might have had some): no cookie then.
  * - Failures to set it are warnings (a misconfigured hub would log one per page load); a failing provider is an error.
  * - Never set twice in one request (Authorization throws), never on a request authenticated by an API token (no
@@ -33,9 +33,6 @@ class MercureCookie
 {
     /** Lifetime of the JWT and of the cookie, in seconds */
     public const int LIFETIME = 3600;
-
-    /** Above this size of the JWT, the topics that can be dropped are left out (browsers refuse cookies over 4 KB) */
-    public const int MAX_TOKEN_BYTES = 3500;
 
     /** Request attribute holding the topics granted by the cookie already set during the request */
     private const string ATTRIBUTE = '_core_mercure_cookie';
@@ -71,7 +68,7 @@ class MercureCookie
         }
 
         try {
-            [$topics, $droppable, $failed] = $this->topics($user);
+            [$topics, $failed] = $this->topics($user);
             // A provider that failed may have had topics: never clear the cookie on a guess (the page tries later)
             if ($topics === [] && $failed) {
                 return null;
@@ -83,19 +80,7 @@ class MercureCookie
                 return [];
             }
 
-            $claims = ['exp' => new \DateTimeImmutable('+' . self::LIFETIME . ' seconds')];
-            $size = strlen((string) $this->authorization->createCookie($request, $topics, [], $claims)->getValue());
-            if ($size > self::MAX_TOKEN_BYTES && $droppable !== []) {
-                $kept = array_values(array_diff($topics, $droppable));
-                $this->logger->warning('The Mercure cookie of user #{user} is {size} bytes: the topics of {count} game profile(s) and the like are left out (their pages poll).', [
-                    'user' => $user->getId(),
-                    'size' => $size,
-                    'count' => count($topics) - count($kept),
-                ]);
-                $topics = $kept;
-            }
-
-            $this->authorization->setCookie($request, $topics, [], $claims);
+            $this->authorization->setCookie($request, $topics, [], ['exp' => new \DateTimeImmutable('+' . self::LIFETIME . ' seconds')]);
             $request->attributes->set(self::ATTRIBUTE, $topics);
 
             return $topics;
@@ -121,15 +106,14 @@ class MercureCookie
     }
 
     /**
-     * Every topic of the user, the ones that can be dropped, and whether a provider failed (it is left out, logged).
+     * Every topic of the user, and whether a provider failed (it is left out, logged).
      *
-     * @return array{0: list<string>, 1: list<string>, 2: bool}
+     * @return array{0: list<string>, 1: bool}
      */
     private function topics(User $user): array
     {
         $roles = $this->roleHierarchy->getReachableRoleNames($user->getRoles());
         $topics = [];
-        $droppable = [];
         $failed = false;
         foreach ($this->providers as $provider) {
             try {
@@ -140,11 +124,8 @@ class MercureCookie
                 continue;
             }
             array_push($topics, ...$given);
-            if ($provider->canBeDropped()) {
-                array_push($droppable, ...$given);
-            }
         }
 
-        return [array_values(array_unique($topics)), array_values(array_unique($droppable)), $failed];
+        return [array_values(array_unique($topics)), $failed];
     }
 }

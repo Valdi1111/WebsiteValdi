@@ -21,7 +21,7 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
  * The one Mercure cookie of the site, with the real Authorization and JWT factory: the topics of every provider for
- * the user's roles, the expiry, the cookie too big, no topic, and the cases that must never break a page.
+ * the user's roles, the expiry, no topic, and the cases that must never break a page.
  */
 class MercureCookieTest extends TestCase
 {
@@ -45,7 +45,7 @@ class MercureCookieTest extends TestCase
 
         $granted = $this->cookie(
             $this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS'),
-            $this->provider(['https://games.valdi.ovh/gryphline/profiles/3/pulls/progress'], role: 'ROLE_USER_GRYPHLINE'),
+            $this->provider(['https://games.valdi.ovh/gryphline/users/42/pulls/progress'], role: 'ROLE_USER_GRYPHLINE'),
             // Inherited through the hierarchy
             $this->provider(['https://site.valdi.ovh/news'], role: 'ROLE_USER'),
         )->set($request);
@@ -87,21 +87,6 @@ class MercureCookieTest extends TestCase
         self::assertNull($this->issued($anonymous));
     }
 
-    public function testATooBigCookieLosesTheTopicsThatCanBeDropped(): void
-    {
-        $this->grant('ROLE_USER_BOOKS', 'ROLE_USER_GRYPHLINE');
-        $profiles = array_map(static fn(int $id): string => "https://games.valdi.ovh/gryphline/profiles/$id/pulls/progress", range(1, 80));
-        $request = $this->request();
-
-        $granted = $this->cookie(
-            $this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS'),
-            $this->provider($profiles, droppable: true, role: 'ROLE_USER_GRYPHLINE'),
-        )->set($request);
-
-        self::assertSame(['https://books.valdi.ovh/library/{list}'], $granted);
-        self::assertSame($granted, self::claims($this->issued($request))['mercure']['subscribe']);
-        self::assertStringContainsString('are left out', $this->logged('warning')[0]);
-    }
 
     public function testAFailingProviderIsLeftOut(): void
     {
@@ -194,21 +179,16 @@ class MercureCookieTest extends TestCase
     /**
      * @param list<string> $topics
      */
-    private function provider(array $topics, bool $droppable = false, ?string $role = null): MercureTopicProviderInterface
+    private function provider(array $topics, ?string $role = null): MercureTopicProviderInterface
     {
-        return new readonly class($topics, $droppable, $role) implements MercureTopicProviderInterface {
-            public function __construct(private array $topics, private bool $droppable, private ?string $role)
+        return new readonly class($topics, $role) implements MercureTopicProviderInterface {
+            public function __construct(private array $topics, private ?string $role)
             {
             }
 
             public function topicsFor(User $user, array $roles): array
             {
                 return $this->role === null || in_array($this->role, $roles, true) ? $this->topics : [];
-            }
-
-            public function canBeDropped(): bool
-            {
-                return $this->droppable;
             }
         };
     }

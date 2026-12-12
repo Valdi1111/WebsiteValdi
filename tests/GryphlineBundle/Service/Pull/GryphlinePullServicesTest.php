@@ -122,7 +122,7 @@ class GryphlinePullServicesTest extends TestCase
 
         $tracker = new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test');
 
-        $this->assertSame('https://games.test/gryphline/profiles/12/pulls/progress', $tracker->getProfileTopic(12));
+        $this->assertSame('https://games.test/gryphline/users/1/pulls/progress', $tracker->getUserTopic(1));
 
         // 1. Multi-banner sync lifecycle
         $syncOp = $tracker->startSyncOperation(12, 1, PullOperationKind::AUTO_SYNC, [
@@ -162,11 +162,11 @@ class GryphlinePullServicesTest extends TestCase
         $this->assertSame(5, $completedBackup['skipped']);
         $this->assertFalse($tracker->hasActiveBackupImport(12));
 
-        // Verify all published Mercure updates target the private profile topic
+        // Verify all published Mercure updates target the private topic of the user (who started them here)
         $this->assertNotEmpty($published);
         foreach ($published as $update) {
             $this->assertTrue($update->isPrivate());
-            $this->assertSame(['https://games.test/gryphline/profiles/12/pulls/progress'], $update->getTopics());
+            $this->assertSame(['https://games.test/gryphline/users/1/pulls/progress'], $update->getTopics());
         }
     }
 

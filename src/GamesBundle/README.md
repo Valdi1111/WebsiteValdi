@@ -66,7 +66,7 @@ games:
 | `/api/geetest-script/{version}` | `GeetestController` |
 | any other path except `/api/...` | `IndexController` → games SPA |
 
-Pull progress Mercure topics are namespaced by provider: `https://games.<domain>/{provider}/profiles/{id}/pulls/progress` (profile IDs come from per-provider tables). Each provider puts the topics of the user's own profiles in the site's one Mercure cookie (`AbstractPullTopicProvider`, see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)); they are the first left out of a cookie grown too big, and the pulls page then polls. `usePullOperationProgress` subscribes through the CoreBundle `useMercureSubscription`.
+Pull progress Mercure topics are one per user and provider: `https://games.<domain>/{provider}/users/{userId}/pulls/progress`. `AbstractPullOperationTracker` records the owner of the profile when an operation starts (`owner_id`: the account's user, read by `getProfileOwnerId()` in the provider bundle, also for a scheduled sync that no user started) and publishes every update of the operation on that user's topic. Each provider puts the user's topic in the site's one Mercure cookie (`AbstractPullTopicProvider`, see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)), so the cookie keeps the same size whatever the number of profiles. `usePullOperationProgress` subscribes through the CoreBundle `useMercureSubscription` and keeps the updates of its profile (`operation.profile_id`).
 
 ### Credentials encryption at rest
 
@@ -159,7 +159,7 @@ Why things are the way they are (useful before changing them):
 | :--- | :--- |
 | `CoreBundle ← GamesBundle ← provider bundles` | Core stays generic; game-only code has a single home and new providers depend only on `GamesBundle`. |
 | Provider APIs under `/api/{provider}/...` on one host | Both providers expose the same paths (`/accounts/...`); the prefix avoids collisions and keeps the SPA catch-all simple (`^(?!api/).*`). |
-| Mercure topics include the provider | Profile IDs come from per-provider tables: without the provider segment, HoYoverse profile 5 and Gryphline profile 5 would share a topic, and a user authorized for one would receive the other's updates. |
+| Mercure topics include the provider | A user may have the role of one provider and not of another: without the provider segment, one user topic would carry the operations of every provider, also those of a provider the user lost the role of. |
 | `ROLE_USER_GAMES` in the database role hierarchy | Same mechanism as the other roles; the hierarchy is transitive, so `ROLE_ADMIN_*` roles reach it too. Tabs are filtered by provider roles, APIs keep their own `#[IsGranted]`. |
 | Explicit provider list in `config/packages/games.yaml` | Clear tab order in one place, instead of each bundle prepending config (order would depend on `bundles.php`). |
 | `providers.js` is the only module importing provider bundles | Single composition root: no circular imports between `GamesBundle` and provider assets. Shared components read the provider via `useGameProvider()`. |

@@ -475,14 +475,14 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $pullRepo->method('findProfileRows')->willReturn([]);
 
         $iconBuilder = $this->createStub(PullItemIconUrlBuilder::class);
-        $mercureCookie = $this->mercureCookie('https://games.test/hoyoverse/profiles/10/pulls/progress');
+        $mercureCookie = $this->mercureCookie('https://games.test/hoyoverse/users/1/pulls/progress');
 
         $req = Request::create('https://hoyoverse.test/api/accounts/1/gameProfiles/10/pulls/overview', 'GET');
         $res = $controller->apiGameProfilePullsOverview($req, $account, $profile, $pullRepo, self::calculator(), $iconBuilder, $importerManager, $tracker, $mercureCookie, self::timezoneResolver(), self::rateUpLookups());
 
         $this->assertSame(Response::HTTP_OK, $res->getStatusCode());
         $data = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('https://games.test/hoyoverse/profiles/10/pulls/progress', $data['mercure_topic']);
+        $this->assertSame('https://games.test/hoyoverse/users/1/pulls/progress', $data['mercure_topic']);
         $this->assertTrue($req->attributes->get(self::MERCURE_COOKIE_SET), 'The overview sets the cookie of the site');
         $this->assertCount(1, $data['available_backup_importers']);
         $this->assertSame('paimon_moe', $data['available_backup_importers'][0]['key']);

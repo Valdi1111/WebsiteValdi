@@ -266,7 +266,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
 
         $hub = $this->createStub(HubInterface::class);
 
-        $cookie = $this->mercureCookie('https://games.test/gryphline/profiles/10/pulls/progress');
+        $cookie = $this->mercureCookie('https://games.test/gryphline/users/1/pulls/progress');
         $tracker = new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test');
         $activeOp = $tracker->startSyncOperation(10, 1, \App\GamesBundle\Model\Pull\PullOperationKind::AUTO_SYNC, ['char' => 'Character']);
 
@@ -289,14 +289,14 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertCount(7, $payload['banners'], 'Configured banners are listed even without pulls');
         $this->assertSame([], $payload['monthly_timeline']);
         $this->assertSame([], $payload['available_backup_importers']);
-        $this->assertSame('https://games.test/gryphline/profiles/10/pulls/progress', $payload['mercure_topic']);
+        $this->assertSame('https://games.test/gryphline/users/1/pulls/progress', $payload['mercure_topic'], 'the topic of the owner of the profile');
         $this->assertSame($activeOp['id'], $payload['active_operation']['id']);
         $this->assertTrue($request->attributes->get(self::MERCURE_COOKIE_SET), 'The overview sets the cookie of the site');
     }
 
     public function testPullsOverviewGivesNoTopicWhenTheCookieLeftItOut(): void
     {
-        // The cookie grew too big and lost the game topics (MercureCookie::MAX_TOKEN_BYTES): the page must poll
+        // The cookie lacks the user's topic (it could not be set, or the role was removed meanwhile): the page must poll
         $user = $this->createUser(1);
         [$account, $profile] = $this->createAccountAndProfile($user, 10);
         $pullRepo = $this->createStub(GryphlinePullRepository::class);

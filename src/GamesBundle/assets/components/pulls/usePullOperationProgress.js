@@ -6,13 +6,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * `onOperationCompleted` once per finished (completed or failed) operation id: a failed operation may have written
  * part of its pulls (backup batches, earlier banners).
  *
- * - **Mercure:** the progress updates come on `mercureTopic` (the profile's topic given by the pulls overview) through
- *   the CoreBundle useMercureSubscription, which renews the site's Mercure cookie and reconnects by itself. Only the
- *   `pulls:operation_progress` updates with an operation are applied.
+ * - **Mercure:** the progress updates come on `mercureTopic` (the user's topic for this provider, given by the pulls
+ *   overview) through the CoreBundle useMercureSubscription, which renews the site's Mercure cookie and reconnects by
+ *   itself. The topic carries the operations of every profile of the user: only the `pulls:operation_progress`
+ *   updates whose operation belongs to `profileId` are applied.
  * - **Polling:** while an operation is queued or running, its status is polled every second
  *   (`fetchOperationStatus`) whenever the stream cannot be relied on: it is not open (connecting, dropped, refused,
- *   stopped for good) or there is no topic. The overview gives a `null` topic when the site's cookie could not include
- *   this profile (too many topics, or no cookie at all), and nothing is subscribed then.
+ *   stopped for good) or there is no topic. The overview gives a `null` topic when the site's cookie does not include
+ *   it (the cookie could not be set), and nothing is subscribed then.
  * - **Reconnection:** when the stream opens again after a drop or a refusal, the status of the operation shown is
  *   fetched once, if it is still queued or running: its updates may have been missed meanwhile.
  * - **Silence:** while an operation is queued or running and the stream is open, its status is fetched once whenever
@@ -23,9 +24,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
  *
  * @param {{
  *     mercureTopic: ?string,
+ *     profileId: string|number,
  *     fetchOperationStatus: (operationId: string) => Promise<{data: {operation: ?Object}}>,
  *     onOperationCompleted?: (operation: Object) => void,
- * }} options `mercureTopic` is undefined until the overview has loaded, null when the cookie lacks the profile
+ * }} options `mercureTopic` is undefined until the overview has loaded, null when the cookie lacks it; `profileId` is
+ *   the game profile of the page (a route parameter: compared as a string)
  * @returns {{
  *     activeOperation: ?Object,
  *     applyOperationUpdate: (operation: Object) => void,
@@ -38,6 +41,7 @@ export const SILENCE_MS = 15000;
 
 export default function usePullOperationProgress({
     mercureTopic,
+    profileId,
     fetchOperationStatus,
     onOperationCompleted,
 }) {
@@ -109,7 +113,12 @@ export default function usePullOperationProgress({
     const { connected } = useMercureSubscription(
         [mercureTopic],
         (payload) => {
-            if (payload?.action === "pulls:operation_progress" && payload?.operation) {
+            // The user's topic also carries the operations of their other profiles
+            if (
+                payload?.action === "pulls:operation_progress" &&
+                payload?.operation &&
+                String(payload.operation.profile_id) === String(profileId)
+            ) {
                 applyOperationUpdate(payload.operation);
             }
         },

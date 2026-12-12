@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The library topics in the site's Mercure cookie: two templates covering every list, only for the readers of the
- * libraries, and never dropped (the pages have no polling).
+ * libraries.
  */
 class BooksTopicProviderTest extends TestCase
 {
@@ -19,7 +19,6 @@ class BooksTopicProviderTest extends TestCase
 
         self::assertSame([Channel::LIBRARY_LIST_TEMPLATE, Channel::LIBRARY_SHELF_TEMPLATE], $provider->topicsFor(new User(), ['ROLE_USER', 'ROLE_USER_BOOKS']));
         self::assertSame([], $provider->topicsFor(new User(), ['ROLE_USER', 'ROLE_USER_ANIME']));
-        self::assertFalse($provider->canBeDropped());
     }
 
     public function testTheTemplatesCoverTheTopicsThePagesListenTo(): void

@@ -29,6 +29,11 @@
 - 📺 **[Anime Bundle Guide](../src/AnimeBundle/README.md)**  
   `AnimeBundle`: MyAnimeList/AniList list cache, the episode download pipeline (AnimeWorld/AnimeUnity scraping, trigger tracker, season folders and offsets, Messenger worker, `yt-dlp`, states and retries) and the episode numbering rules.
 
+## Books Bundle
+
+- 📚 **[Books Bundle Guide](../src/BooksBundle/README.md)**  
+  `BooksBundle`: EPUB libraries on disk, book registration and path-based shelves, LiipImagine covers, Mercure live lists, and the foliate-js reader (HTTP Range loading, layouts and reading settings, per-user progress, bookmarks, notes/highlights, search), plus the known limitations.
+
 ## Game Integration Bundles
 
 - 🎮 **[Games Bundle Guide](../src/GamesBundle/README.md)**  

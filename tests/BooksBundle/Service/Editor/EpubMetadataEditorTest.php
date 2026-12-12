@@ -9,6 +9,7 @@ use App\BooksBundle\Model\Epub\EpubCreator;
 use App\BooksBundle\Model\Epub\EpubEncryption;
 use App\BooksBundle\Model\Epub\EpubPackage;
 use App\BooksBundle\Model\Epub\EpubWorkingCopy;
+use App\BooksBundle\Model\Epub\EpubXmlNodes;
 use App\BooksBundle\Service\Editor\EpubMetadataEditor;
 use App\BooksBundle\Service\Editor\EpubPacker;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
@@ -27,8 +28,11 @@ use Symfony\Component\Clock\MockClock;
  * - new elements land after the entry before them, removed ones take their refinements with them, a new order moves
  *   the elements (or renumbers display-seq);
  * - no "opf:meta" nor "xmlns:default" in a file that declares xmlns:opf, or does not;
- * - the unique identifier cannot be removed, the keys of obfuscated fonts cannot change, an old etag is a conflict,
- *   formats are checked only on the values that change;
+ * - values are trimmed as the editor page trims them, so an untouched form writes nothing;
+ * - the unique identifier cannot be removed, the keys of obfuscated fonts cannot change, a new value of it goes into
+ *   the NCX's dtb:uid too, an old etag is a conflict, formats (dates that exist) are checked only on the values that
+ *   change;
+ * - a new series does not take the volume of a calibre:series_index left without its series;
  * - what is written is what EpubMetadataExtractor reads at the next Save.
  */
 class EpubMetadataEditorTest extends TestCase
@@ -114,6 +118,38 @@ class EpubMetadataEditorTest extends TestCase
         }
     }
 
+    public function testTheEditorTrimsAsTheEditorPageDoes(): void
+    {
+        // String.prototype.trim(): ASCII white space, U+FEFF, the line and paragraph separators, every space separator
+        $this->assertSame('x y', EpubXmlNodes::trim("\u{3000}\u{00A0}\u{FEFF}\u{2028}\u{2029}\f\v\t\r\n x y \u{202F}\u{3000}"));
+        // but not U+0085, U+180E nor U+200B, which JavaScript keeps
+        $this->assertSame("\u{0085}x\u{180E}\u{200B}", EpubXmlNodes::trim("\u{0085}x\u{180E}\u{200B}"));
+    }
+
+    public function testValuesTheEditorPageSendsBackTrimmedAreNoChange(): void
+    {
+        $opf = str_replace(
+            ['<dc:title id="t1">The Book</dc:title>', '<dc:creator id="c2">Ann Artist</dc:creator>', '<dc:subject>Fantasy</dc:subject>', '<dc:publisher>Pub House</dc:publisher>'],
+            ["<dc:title id=\"t1\">The Book\u{3000}</dc:title>", "<dc:creator id=\"c2\">Ann Artist\u{00A0}</dc:creator>", "<dc:subject>\u{2028}Fantasy</dc:subject>", "<dc:publisher>\u{FEFF}Pub House</dc:publisher>"],
+            MetadataBooks::epub3(),
+        );
+        [$copy, $package] = MetadataBooks::open($this->fixture, $opf);
+        $model = $this->editor->read($copy, $package);
+        $this->assertSame('The Book', $model['title']);
+
+        // What MetadataDrawer.jsx sends for a form nobody touched: the values as JavaScript trims them
+        $creators = $model['creators'];
+        $creators[1]['name'] = 'Ann Artist';
+        $this->editor->write($copy, $package, self::input($model, [
+            'title' => 'The Book',
+            'creators' => $creators,
+            'subjects' => [['index' => 0, 'value' => 'Fantasy'], ['index' => 1, 'value' => 'Adventure']],
+            'publisher' => 'Pub House',
+        ]));
+
+        $this->assertSame([], $copy->getWrittenNames());
+    }
+
     public function testAChangeInEpub3TouchesItsElementOnlyAndSetsModified(): void
     {
         [$copy, $package] = MetadataBooks::open($this->fixture, MetadataBooks::epub3());
@@ -192,6 +228,7 @@ class EpubMetadataEditorTest extends TestCase
         $model = $this->editor->read($copy, $package);
         $creators = $model['creators'];
         $creators[0]['role'] = 'aut';
+        $creators[0]['file_as'] = 'A, Mr';
 
         $this->editor->write($copy, $package, self::input($model, ['creators' => $creators, 'series' => 'New Saga', 'seriesIndex' => '3']));
 
@@ -199,11 +236,35 @@ class EpubMetadataEditorTest extends TestCase
         // On the root: declared on <metadata>, which is in that namespace, libxml would rename it <opf:metadata>
         $this->assertStringContainsString('<package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" unique-identifier="uuid_id" version="2.0">', $written);
         $this->assertStringContainsString("\r\n  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\r\n", $written);
-        $this->assertStringContainsString('<dc:creator opf:role="aut">A</dc:creator>', $written);
+        // The second attribute takes the prefix the first one declared
+        $this->assertStringContainsString('<dc:creator opf:role="aut" opf:file-as="A, Mr">A</dc:creator>', $written);
+        $this->assertSame(1, substr_count($written, 'xmlns:opf'));
         // A new series of an EPUB 2 book is Calibre's
         $this->assertStringContainsString("<dc:language>en</dc:language>\r\n    <meta name=\"calibre:series\" content=\"New Saga\"/>\r\n    <meta name=\"calibre:series_index\" content=\"3\"/>\r\n  </metadata>", $written);
         $this->assertStringNotContainsString('xmlns:default', $written);
         $this->assertStringNotContainsString('opf:meta', $written);
+    }
+
+    public function testAnEpub2DeclaringTheOpfPrefixOnItsRootUsesIt(): void
+    {
+        $metadata = '    <dc:title>T</dc:title>' . "\n" . '    <dc:creator>A</dc:creator>' . "\n" . '    <dc:identifier id="uuid_id" opf:scheme="uuid">x</dc:identifier>' . "\n" . '    <dc:language>en</dc:language>';
+        $opf = str_replace('<package xmlns="http://www.idpf.org/2007/opf"', '<package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf"', MetadataBooks::epub2('', $metadata));
+        [$copy, $package] = MetadataBooks::open($this->fixture, $opf);
+        $model = $this->editor->read($copy, $package);
+        $creators = $model['creators'];
+        $creators[0]['role'] = 'aut';
+        $creators[0]['file_as'] = 'A, Mr';
+        $identifiers = array_map(self::identifier(...), $model['identifiers']);
+        $identifiers[0]['scheme'] = 'UUID';
+
+        $this->editor->write($copy, $package, self::input($model, ['creators' => $creators, 'identifiers' => $identifiers]));
+
+        $written = file_get_contents($copy->pathOf(MetadataBooks::OPF_PATH));
+        $this->assertSame(str_replace(
+            ['<dc:creator>A</dc:creator>', 'opf:scheme="uuid"'],
+            ['<dc:creator opf:role="aut" opf:file-as="A, Mr">A</dc:creator>', 'opf:scheme="UUID"'],
+            $opf,
+        ), $written);
     }
 
     public function testAPackageWithPrefixedElementsGetsPrefixedMetas(): void
@@ -328,6 +389,45 @@ class EpubMetadataEditorTest extends TestCase
         $this->assertStringContainsString("<dc:identifier id=\"isbn\">urn:isbn:9780000000002</dc:identifier>\n    <dc:identifier>urn:asin:B000000</dc:identifier>\n", file_get_contents($copy->pathOf(MetadataBooks::OPF_PATH)));
     }
 
+    public function testANewUniqueIdentifierGoesIntoTheDtbUidOfTheNcx(): void
+    {
+        [$copy, $package] = MetadataBooks::open($this->fixture, MetadataBooks::epub2(), [MetadataBooks::NCX_PATH => MetadataBooks::ncx()]);
+        $model = $this->editor->read($copy, $package);
+
+        // Another change leaves the NCX alone
+        $this->editor->write($copy, $package, self::input($model, ['title' => 'Renamed']));
+        $this->assertSame([MetadataBooks::OPF_PATH], $copy->getWrittenNames());
+
+        $model = $this->editor->read($copy, $package);
+        $identifiers = array_map(self::identifier(...), $model['identifiers']);
+        $identifiers[0]['value'] = 'urn:uuid:00000000-0000-0000-0000-000000000000';
+        $this->editor->write($copy, $package, self::input($model, ['identifiers' => $identifiers]));
+
+        $this->assertSame([MetadataBooks::OPF_PATH, MetadataBooks::NCX_PATH], $copy->getWrittenNames());
+        // The dtb:uid only: the rest of the NCX as it was
+        $this->assertSame(MetadataBooks::ncx('urn:uuid:00000000-0000-0000-0000-000000000000'), file_get_contents($copy->pathOf(MetadataBooks::NCX_PATH)));
+    }
+
+    public function testAnNcxThatCannotBeLoadedStopsAChangeOfTheUniqueIdentifierOnly(): void
+    {
+        [$copy, $package] = MetadataBooks::open($this->fixture, MetadataBooks::epub2(), [MetadataBooks::NCX_PATH => "<ncx><head></ncx>\n"]);
+        $model = $this->editor->read($copy, $package);
+        $identifiers = array_map(self::identifier(...), $model['identifiers']);
+        $identifiers[0]['value'] = 'urn:uuid:00000000-0000-0000-0000-000000000000';
+
+        try {
+            $this->editor->write($copy, $package, self::input($model, ['identifiers' => $identifiers]));
+            $this->fail('The unique identifier changed, and the NCX kept the old one.');
+        } catch (EditorException $e) {
+            $this->assertStringContainsString('The NCX repeats the unique identifier', $e->getMessage());
+        }
+        $this->assertSame([], $copy->getWrittenNames());
+
+        // The other changes do not need the NCX
+        $this->editor->write($copy, $package, self::input($model, ['title' => 'Renamed']));
+        $this->assertSame([MetadataBooks::OPF_PATH], $copy->getWrittenNames());
+    }
+
     public function testTheKeyOfIdpfObfuscatedFontsCannotChange(): void
     {
         [$copy, $package] = MetadataBooks::open($this->fixture, MetadataBooks::epub3(), self::obfuscatedFont(EpubEncryption::IDPF_FONT_OBFUSCATION));
@@ -406,6 +506,55 @@ class EpubMetadataEditorTest extends TestCase
             } catch (EditorException $e) {
                 $this->assertNotInstanceOf(EditorConflictException::class, $e);
             }
+        }
+    }
+
+    public function testADateMustBeADayThatExists(): void
+    {
+        [$copy, $package] = MetadataBooks::open($this->fixture, str_replace('<dc:date>2021-03-04</dc:date>', '<dc:date>2021-02-30</dc:date>', MetadataBooks::epub3()));
+        $model = $this->editor->read($copy, $package);
+
+        // The book's own impossible date, unchanged, does not stop the other changes
+        $this->editor->write($copy, $package, self::input($model, ['publisher' => 'New Publisher']));
+        $this->assertStringContainsString('<dc:date>2021-02-30</dc:date>', file_get_contents($copy->pathOf(MetadataBooks::OPF_PATH)));
+
+        $model = $this->editor->read($copy, $package);
+        foreach (['2021-13-45', '2021-02-30T25:61', '2021-02-29', '2021-13', '0000', '2021-03-04T10:00:60', '2021-03-04T24:00', '2021-03-04T10:00+14:30'] as $date) {
+            try {
+                $this->editor->write($copy, $package, self::input($model, ['date' => $date]));
+                $this->fail(sprintf('"%s" was accepted.', $date));
+            } catch (EditorException $e) {
+                $this->assertStringContainsString('is not a date', $e->getMessage());
+            }
+        }
+
+        $result = $this->editor->write($copy, $package, self::input($model, ['date' => '2020-02-29T23:59:59.5-14:00']));
+        $this->assertSame('2020-02-29T23:59:59.5-14:00', $result['date']);
+    }
+
+    public function testAnIndexLeftWithoutItsSeriesDoesNotGiveANewSeriesItsVolume(): void
+    {
+        $orphan = '    <meta name="calibre:series_index" content="7.0"/>';
+        foreach ([
+            'EPUB 2' => MetadataBooks::epub2('', "    <dc:title>T</dc:title>\n    <dc:identifier id=\"uuid_id\">x</dc:identifier>\n    <dc:language>en</dc:language>\n" . $orphan),
+            'EPUB 3' => MetadataBooks::epub3("    <dc:identifier id=\"uid\">x</dc:identifier>\n    <dc:title>T</dc:title>\n    <dc:language>en</dc:language>\n" . $orphan . "\n    <meta property=\"dcterms:modified\">2024-01-01T00:00:00Z</meta>"),
+        ] as $version => $opf) {
+            [$copy, $package] = MetadataBooks::open($this->fixture, $opf);
+            $model = $this->editor->read($copy, $package);
+            $this->assertNull($model['series'], $version);
+            $this->assertNull($model['series_index'], $version);
+
+            // Sent back unchanged, the orphan stays and nothing is written
+            $this->editor->write($copy, $package, self::input($model));
+            $this->assertSame([], $copy->getWrittenNames(), $version);
+
+            $result = $this->editor->write($copy, $package, self::input($model, ['series' => 'Foo', 'seriesIndex' => '3']));
+
+            $written = file_get_contents($copy->pathOf(MetadataBooks::OPF_PATH));
+            $this->assertStringNotContainsString('7.0', $written, $version);
+            $this->assertSame($version === 'EPUB 2' ? 1 : 0, substr_count($written, 'calibre:series_index'), $version);
+            $this->assertSame(['Foo', '3'], [$result['series'], $result['series_index']], $version);
+            $this->assertSame('3', $this->extract($copy)->seriesIndex, $version);
         }
     }
 

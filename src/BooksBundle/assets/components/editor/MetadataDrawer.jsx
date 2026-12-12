@@ -18,25 +18,50 @@ import React from "react";
 
 const { Text } = Typography;
 
-// The formats the server checks on the values that change (EpubMetadataEditor)
-const DATE_PATTERN = /^\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?)?)?$/;
+// The formats the server checks on the values that change (EpubMetadataEditor). The groups of the date are the parts
+// isDate() checks: year, month, day, hours, minutes, seconds, offset hours, offset minutes
+const DATE_PATTERN = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))?)?)?)?$/;
 const LANGUAGE_PATTERN = /^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$/;
 const ROLE_PATTERN = /^[A-Za-z0-9:._-]{1,50}$/;
 const SERIES_INDEX_PATTERN = /^\d{1,4}(\.\d{1,2})?$/;
+
+const daysInMonth = (year, month) => [31, year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+
+/**
+ * Whether a value is a W3CDTF date that exists, as EpubMetadataEditor::isDate() checks it: the pattern alone takes
+ * "2021-02-30" or "25:61", which the library cannot read. A year from 1, hours 0-23, minutes and seconds 0-59, a time
+ * zone offset within ±14:00. The days of a month from a table: Date.UTC() reads the years 0-99 as 1900-1999.
+ *
+ * @param {string} text
+ */
+function isDate(text) {
+    const match = DATE_PATTERN.exec(text);
+    if (!match) {
+        return false;
+    }
+    const [year, month, day, hours, minutes, seconds, offsetHours, offsetMinutes] = match.slice(1).map(part => part === undefined ? null : Number(part));
+    return year >= 1
+        && (month === null || (month >= 1 && month <= 12))
+        && (day === null || (day >= 1 && day <= daysInMonth(year, month)))
+        && (hours === null || (hours <= 23 && minutes <= 59 && (seconds ?? 0) <= 59))
+        && (offsetHours === null || (offsetMinutes <= 59 && offsetHours * 60 + offsetMinutes <= 14 * 60));
+}
+
+const matches = pattern => text => pattern.test(text);
 
 /**
  * A format rule that accepts the value the book already has: a book often carries values that do not follow the
  * rules ("en_US"), and keeping them must not stop the other changes. The server checks the same way.
  *
- * @param {RegExp} pattern
+ * @param {(text: string) => boolean} isValid
  * @param {string} message
  * @param {(getFieldValue: Function) => ?string} originalOf the value the element had when it was read
  */
-function formatRule(pattern, message, originalOf) {
+function formatRule(isValid, message, originalOf) {
     return ({ getFieldValue }) => ({
         validator: (_, value) => {
             const text = String(value ?? "").trim();
-            return text === "" || pattern.test(text) || text === (originalOf(getFieldValue) ?? null)
+            return text === "" || isValid(text) || text === (originalOf(getFieldValue) ?? null)
                 ? Promise.resolve()
                 : Promise.reject(new Error(message));
         },
@@ -139,23 +164,30 @@ export default function MetadataDrawer({ open, onClose, onSaved }) {
         }
     }, [open, load]);
 
-    const close = React.useCallback(() => {
-        // What would be sent, compared with what was read: a row added then removed is no change
+    /**
+     * Runs then() at once, or after a confirmation when the form has changes not written yet: what would be sent,
+     * compared with what was read (a row added then removed is no change)
+     */
+    const unlessDirty = React.useCallback((then, okText) => {
         const dirty = metadata !== null && !loading && !error
             && JSON.stringify(payloadOf(form.getFieldsValue(true), metadata)) !== JSON.stringify(payloadOf(formValues(metadata), metadata));
         if (!dirty) {
-            onClose();
+            then();
             return;
         }
         modal.confirm({
             icon: <ExclamationCircleFilled/>,
             title: "Discard the changes to the metadata?",
             content: "They are not written into the working copy yet.",
-            okText: "Discard",
+            okText,
             okButtonProps: { danger: true },
-            onOk: onClose,
+            onOk: then,
         });
-    }, [metadata, loading, error, form, onClose, modal]);
+    }, [metadata, loading, error, form, modal]);
+
+    const close = React.useCallback(() => unlessDirty(onClose, "Discard"), [unlessDirty, onClose]);
+    // Not load itself: the metadata read again have the same etag, and the form would be reset without a word
+    const reload = React.useCallback(() => unlessDirty(load, "Read again"), [unlessDirty, load]);
 
     const save = React.useCallback(() => {
         form.validateFields().then(() => {
@@ -193,7 +225,7 @@ export default function MetadataDrawer({ open, onClose, onSaved }) {
         destroyOnHidden
         title={<Space><TagsOutlined/>Metadata</Space>}
         extra={<Space>
-            <Tooltip title="Read the metadata again from the working copy"><Button icon={<ReloadOutlined/>} onClick={load} disabled={loading || saving} aria-label="Reload"/></Tooltip>
+            <Tooltip title="Read the metadata again from the working copy"><Button icon={<ReloadOutlined/>} onClick={reload} disabled={loading || saving} aria-label="Reload"/></Tooltip>
             <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!metadata || loading}>Save</Button>
         </Space>}
     >
@@ -210,6 +242,14 @@ export default function MetadataDrawer({ open, onClose, onSaved }) {
 function MetadataForm({ form, metadata }) {
     const initialValues = React.useMemo(() => formValues(metadata), [metadata]);
     const obfuscated = metadata.font_obfuscation.idpf || metadata.font_obfuscation.adobe;
+
+    // The form instance outlives this <Form> (the drawer keeps it for Save), and a new <Form> keeps the values the
+    // instance already holds over its initialValues: without a reset, rows would keep the indexes of the file before
+    // a Save (a new row sent again as new, a removed row's index given to another), and a reopened drawer the
+    // changes discarded when it was closed
+    React.useEffect(() => {
+        form.resetFields();
+    }, [form, metadata]);
 
     return <Form form={form} layout="vertical" initialValues={initialValues} requiredMark={false}>
         <Text type="secondary" style={{ display: "block", marginBottom: 16 }}>
@@ -242,7 +282,7 @@ function MetadataForm({ form, metadata }) {
                     name="date"
                     label="Publication date"
                     tooltip="YYYY, YYYY-MM or YYYY-MM-DD"
-                    rules={[formatRule(DATE_PATTERN, "Written YYYY, YYYY-MM or YYYY-MM-DD.", () => metadata.date)]}
+                    rules={[formatRule(isDate, "A date written YYYY, YYYY-MM or YYYY-MM-DD.", () => metadata.date)]}
                 >
                     <Input allowClear placeholder="YYYY-MM-DD"/>
                 </Form.Item>
@@ -266,7 +306,7 @@ function MetadataForm({ form, metadata }) {
                 </Form.Item>
             </Col>
             <Col xs={8} sm={6}>
-                <Form.Item name="series_index" label="Volume" rules={[formatRule(SERIES_INDEX_PATTERN, "A number: 1, 2.5…", () => metadata.series_index)]}>
+                <Form.Item name="series_index" label="Volume" rules={[formatRule(matches(SERIES_INDEX_PATTERN), "A number: 1, 2.5…", () => metadata.series_index)]}>
                     <Input allowClear/>
                 </Form.Item>
             </Col>
@@ -318,7 +358,7 @@ function PeopleList({ name, label, addLabel, original }) {
                             <Col xs={10} sm={5}>
                                 <Form.Item
                                     name={[row, "role"]}
-                                    rules={[formatRule(ROLE_PATTERN, "A relator code (aut, ill…).", getFieldValue => originalRow(original, getFieldValue, [name, row])?.role)]}
+                                    rules={[formatRule(matches(ROLE_PATTERN), "A relator code (aut, ill…).", getFieldValue => originalRow(original, getFieldValue, [name, row])?.role)]}
                                     style={{ marginBottom: 4 }}
                                 >
                                     <AutoComplete
@@ -364,7 +404,7 @@ function ValueList({ name, label, addLabel, placeholder = null, minimum = 0, pat
                         name={[row, "value"]}
                         rules={[
                             { required: true, whitespace: true, message: "A value." },
-                            ...(pattern ? [formatRule(pattern, patternMessage, getFieldValue => originalRow(original, getFieldValue, [name, row])?.value)] : []),
+                            ...(pattern ? [formatRule(matches(pattern), patternMessage, getFieldValue => originalRow(original, getFieldValue, [name, row])?.value)] : []),
                         ]}
                         style={{ flex: 1, marginBottom: 0 }}
                     >

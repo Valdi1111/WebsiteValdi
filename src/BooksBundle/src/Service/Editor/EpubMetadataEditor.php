@@ -32,15 +32,19 @@ use Psr\Clock\ClockInterface;
  *   opf: attributes in EPUB 2);
  * - unknown metas, other titles, the other refinements and the order of the file are left as they are;
  * - the identifier the package names as unique-identifier cannot be removed, and no change may alter the keys of
- *   obfuscated fonts (README §6.7): they would no longer be readable;
+ *   obfuscated fonts (README §6.7): they would no longer be readable; when its value changes, the dtb:uid of the
+ *   NCX, which repeats it, is changed in the same write;
  * - in an EPUB 3 book, a change also sets dcterms:modified to the current time: the specification asks for it at
  *   every change of the publication (with the unique identifier it tells the releases apart), and the library reads
  *   its "modified" date from it at the next Save. A request that changes nothing writes nothing.
  */
 class EpubMetadataEditor
 {
-    /** W3CDTF, the date format of dc:date: a year, a month, a day, optionally a time */
-    public const string DATE_PATTERN = '/^\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?)?)?$/';
+    /**
+     * W3CDTF, the date format of dc:date: a year, a month, a day, optionally a time. The groups are the parts isDate()
+     * checks: year, month, day, hours, minutes, seconds, offset hours, offset minutes.
+     */
+    public const string DATE_PATTERN = '/^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))?)?)?)?$/';
     /** A BCP 47 language tag, loosely ("en", "pt-BR", "zh-Hant-TW") */
     public const string LANGUAGE_PATTERN = '/^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$/';
     /** A MARC relator code ("aut"), or a code of another scheme */
@@ -74,7 +78,8 @@ class EpubMetadataEditor
      * Writes the metadata the editor sent back into the package document, and answers them as read() does.
      *
      * @throws EditorConflictException when the package document changed since it was read (REASON_ETAG)
-     * @throws EditorException         a value in a wrong format, the unique identifier removed, a font key changed
+     * @throws EditorException         a value in a wrong format, the unique identifier removed, a font key changed, the
+     *                                 unique identifier changed in a book whose NCX cannot be loaded
      */
     public function write(EpubWorkingCopy $copy, ?EpubPackage $package, EditorMetadataInput $input): array
     {
@@ -87,13 +92,14 @@ class EpubMetadataEditor
         $epub3 = $package->isEpub3();
         $algorithms = $this->obfuscationAlgorithms($copy);
         $keys = $this->fontKeys($package, $file, $algorithms);
+        $uid = $this->uniqueValue($package, $file, $metadata);
 
         $this->writeTitle($file, $metadata, (string) self::clean($input->title));
         $this->writePeople($file, $metadata, $epub3, 'creator', $input->creators);
         $this->writePeople($file, $metadata, $epub3, 'contributor', $input->contributors);
         $this->writeValues($file, $metadata, 'language', $input->languages, self::LANGUAGE_PATTERN, '"%s" is not a language tag (en, pt-BR...).');
         $this->writeSingle($file, $metadata, 'publisher', $this->dc($file, $metadata, 'publisher')[0] ?? null, self::clean($input->publisher));
-        $this->writeSingle($file, $metadata, 'date', $this->publicationDate($file, $metadata), self::clean($input->date), self::DATE_PATTERN, 'The date "%s" is not written YYYY, YYYY-MM or YYYY-MM-DD.');
+        $this->writeSingle($file, $metadata, 'date', $this->publicationDate($file, $metadata), self::clean($input->date), self::isDate(...), '"%s" is not a date written YYYY, YYYY-MM or YYYY-MM-DD.');
         $this->writeSingle($file, $metadata, 'description', $this->dc($file, $metadata, 'description')[0] ?? null, self::clean($input->description));
         $this->writeValues($file, $metadata, 'subject', $input->subjects);
         $this->writeIdentifiers($file, $metadata, $package, $epub3, $input->identifiers);
@@ -104,10 +110,13 @@ class EpubMetadataEditor
             if ($this->fontKeys($package, $file, $algorithms) !== $keys) {
                 throw new EditorException('This change would alter the identifier the obfuscated fonts of the book are keyed on: they would no longer be readable. Keep that identifier as it is.');
             }
+            $newUid = $this->uniqueValue($package, $file, $metadata);
+            $ncx = $newUid !== null && $newUid !== $uid ? $this->ncxWithUid($copy, $package, $newUid) : null;
             if ($epub3) {
                 $this->touchModified($file, $metadata);
             }
             $file->save($copy);
+            $ncx?->save($copy);
         }
 
         return $this->model($copy, $package, $name);
@@ -381,6 +390,16 @@ class EpubMetadataEditor
     }
 
     /**
+     * The value of the unique identifier, which the NCX repeats as its dtb:uid.
+     */
+    private function uniqueValue(EpubPackage $package, EpubXmlFile $file, \DOMElement $metadata): ?string
+    {
+        $identifier = $this->uniqueIdentifier($package, $this->dc($file, $metadata, 'identifier'));
+
+        return $identifier === null ? null : self::value($identifier);
+    }
+
+    /**
      * The identifier the Adobe font obfuscation takes its key from: the first one that ends with a UUID
      * (EpubFontObfuscation::adobeKey()).
      *
@@ -441,6 +460,34 @@ class EpubMetadataEditor
 
     // Writing
 
+    /**
+     * The NCX with its dtb:uid set to the new unique identifier, which it repeats (EPUBCheck reports an NCX whose
+     * dtb:uid differs from it); loaded and changed before anything is written, saved with the package document. Null
+     * when the book has no NCX. Only a dtb:uid the NCX has is changed: none is added.
+     *
+     * @throws EditorException when the NCX cannot be loaded (not well-formed...): as for the table of contents, the
+     *                         change is refused rather than written with an NCX left on the old identifier
+     */
+    private function ncxWithUid(EpubWorkingCopy $copy, EpubPackage $package, string $uid): ?EpubXmlFile
+    {
+        $name = EpubTocEditor::ncxName($copy, $package);
+        if ($name === null) {
+            return null;
+        }
+        try {
+            $ncx = EpubXmlFile::load($copy, $name);
+        } catch (EditorException $e) {
+            throw new EditorException(sprintf('The NCX repeats the unique identifier, and it cannot be changed: %s', $e->getMessage()), 0, $e);
+        }
+        foreach ($ncx->xpath->query('/*[local-name()="ncx"]/*[local-name()="head"]/*[local-name()="meta"][@name="dtb:uid"]') as $meta) {
+            if ($meta->getAttribute('content') !== $uid) {
+                $meta->setAttribute('content', $uid);
+            }
+        }
+
+        return $ncx;
+    }
+
     private function writeTitle(EpubXmlFile $file, \DOMElement $metadata, string $text): void
     {
         if ($text === '') {
@@ -456,9 +503,11 @@ class EpubMetadataEditor
 
     /**
      * A single value (publisher, date, description, rights): the element is changed, created after the elements of
-     * its kind, or removed (with its refinements) when the value is empty.
+     * its kind, or removed (with its refinements) when the value is empty. $valid checks a value that changed.
+     *
+     * @param (callable(string): bool)|null $valid
      */
-    private function writeSingle(EpubXmlFile $file, \DOMElement $metadata, string $name, ?\DOMElement $element, ?string $value, ?string $pattern = null, string $message = ''): void
+    private function writeSingle(EpubXmlFile $file, \DOMElement $metadata, string $name, ?\DOMElement $element, ?string $value, ?callable $valid = null, string $message = ''): void
     {
         if ($value === null) {
             if ($element !== null) {
@@ -470,7 +519,7 @@ class EpubMetadataEditor
         if ($element !== null && self::value($element) === $value) {
             return;
         }
-        if ($pattern !== null && !preg_match($pattern, $value)) {
+        if ($valid !== null && !$valid($value)) {
             throw new EditorException(sprintf($message, $value));
         }
         if ($element !== null) {
@@ -491,7 +540,7 @@ class EpubMetadataEditor
             $name,
             $entries,
             static function (\DOMElement $element, array $entry) use ($pattern, $message): void {
-                $value = trim((string) $entry['value']);
+                $value = EpubXmlNodes::trim((string) $entry['value']);
                 if (self::value($element) === $value) {
                     return;
                 }
@@ -523,7 +572,7 @@ class EpubMetadataEditor
             $name,
             $entries,
             function (\DOMElement $element, array $entry) use ($file, $metadata, $epub3, $name): void {
-                $text = trim((string) $entry['name']);
+                $text = EpubXmlNodes::trim((string) $entry['name']);
                 if (self::value($element) !== $text) {
                     EpubXmlNodes::setText($element, $text);
                 }
@@ -588,7 +637,7 @@ class EpubMetadataEditor
             'identifier',
             $entries,
             function (\DOMElement $element, array $entry) use ($metadata, $epub3): void {
-                $value = trim((string) $entry['value']);
+                $value = EpubXmlNodes::trim((string) $entry['value']);
                 if (self::value($element) !== $value) {
                     EpubXmlNodes::setText($element, $value);
                 }
@@ -633,7 +682,7 @@ class EpubMetadataEditor
             $this->setRefine($file, $metadata, $collection, 'group-position', $index, null, 'collection');
         }
         if ($calibre !== null) {
-            if (trim($calibre->getAttribute('content')) !== $name) {
+            if (EpubXmlNodes::trim($calibre->getAttribute('content')) !== $name) {
                 $calibre->setAttribute('content', $name);
             }
             if ($index === null) {
@@ -641,7 +690,7 @@ class EpubMetadataEditor
                     $this->removeElement($file, $metadata, $calibreIndex);
                 }
             } elseif ($calibreIndex !== null) {
-                if (trim($calibreIndex->getAttribute('content')) !== $index) {
+                if (EpubXmlNodes::trim($calibreIndex->getAttribute('content')) !== $index) {
                     $calibreIndex->setAttribute('content', $index);
                 }
             } else {
@@ -650,6 +699,14 @@ class EpubMetadataEditor
         }
         if ($collection !== null || $calibre !== null) {
             return;
+        }
+
+        // A calibre:series_index without its calibre:series goes: readers take the first index they find, and would
+        // give the new series that old volume
+        foreach ($this->metas($file, $metadata) as $meta) {
+            if ($meta->getAttribute('name') === 'calibre:series_index') {
+                $this->removeElement($file, $metadata, $meta);
+            }
         }
 
         // A new series: the EPUB 3 way in EPUB 3, Calibre's in EPUB 2 (which has no series of its own)
@@ -861,7 +918,9 @@ class EpubMetadataEditor
 
             return;
         }
-        $prefix = $element->lookupPrefix(EpubXmlFile::NS_OPF);
+        // lookupPrefix() gives null when the default namespace of the same element is OPF too (<package xmlns="…opf"
+        // xmlns:opf="…opf">, a common layout): the "opf" prefix is looked up by name first
+        $prefix = $element->lookupNamespaceURI('opf') === EpubXmlFile::NS_OPF ? 'opf' : $element->lookupPrefix(EpubXmlFile::NS_OPF);
         if ($prefix !== null && $prefix !== '') {
             $element->setAttributeNS(EpubXmlFile::NS_OPF, $prefix . ':' . $attribute, $value);
 
@@ -952,9 +1011,30 @@ class EpubMetadataEditor
         return $base . $number;
     }
 
+    /**
+     * Whether a value is a W3CDTF date that exists: the pattern alone takes "2021-02-30" or "25:61", which the library
+     * cannot read (EpubMetadataExtractor::parseDay()) and so loses. A year from 1 (checkdate()), hours 0-23, minutes and
+     * seconds 0-59, a time zone offset within ±14:00. MetadataDrawer.jsx checks the same.
+     */
+    public static function isDate(string $value): bool
+    {
+        if (!preg_match(self::DATE_PATTERN, $value, $match, PREG_UNMATCHED_AS_NULL)) {
+            return false;
+        }
+        [, $year, $month, $day, $hours, $minutes, $seconds, $offsetHours, $offsetMinutes] = array_pad($match, 9, null);
+
+        return checkdate((int) ($month ?? 1), (int) ($day ?? 1), (int) $year)
+            && ($hours === null || ((int) $hours <= 23 && (int) $minutes <= 59 && (int) ($seconds ?? 0) <= 59))
+            && ($offsetHours === null || ((int) $offsetMinutes <= 59 && (int) $offsetHours * 60 + (int) $offsetMinutes <= 14 * 60));
+    }
+
+    /**
+     * The text of an element as the editor page shows and sends it back: trimmed as JavaScript trims it, so that a
+     * value sent back unchanged compares equal (EpubXmlNodes::trim()).
+     */
     private static function value(\DOMElement $element): string
     {
-        return trim($element->textContent);
+        return EpubXmlNodes::trim($element->textContent);
     }
 
     private static function valueOrNull(?\DOMElement $element): ?string
@@ -964,7 +1044,7 @@ class EpubMetadataEditor
 
     private static function clean(?string $value): ?string
     {
-        $value = trim((string) $value);
+        $value = EpubXmlNodes::trim((string) $value);
 
         return $value === '' ? null : $value;
     }

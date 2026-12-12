@@ -62,6 +62,14 @@ class EditorMetadataTocInputTest extends KernelTestCase
         yield 'no language' => [['languages' => []] + $valid];
         yield 'no identifier' => [['identifiers' => []] + $valid];
         yield 'a creator without a name' => [['creators' => [['name' => '']]] + $valid];
+        // White space alone, trimmed as the editor page trims it: an empty element would be written
+        foreach (["white space" => ' ', 'an ideographic space' => "\u{3000}", 'no-break spaces' => "\u{00A0}\u{FEFF}"] as $label => $blank) {
+            yield "a creator whose name is {$label}" => [['creators' => [['name' => $blank]]] + $valid];
+            yield "a contributor whose name is {$label}" => [['contributors' => [['name' => $blank]]] + $valid];
+            yield "a language that is {$label}" => [['languages' => [['value' => $blank]]] + $valid];
+            yield "a subject that is {$label}" => [['subjects' => [['value' => $blank]]] + $valid];
+            yield "an identifier that is {$label}" => [['identifiers' => [['value' => $blank]]] + $valid];
+        }
         yield 'a key in camelCase' => [['creators' => [['name' => 'A', 'fileAs' => 'B']]] + $valid];
         yield 'an index that is not a number' => [['subjects' => [['index' => 'one', 'value' => 'x']]] + $valid];
         yield 'no etag' => [['etag' => null] + $valid];

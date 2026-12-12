@@ -2,6 +2,7 @@
 
 namespace App\BooksBundle\Model\Api;
 
+use App\BooksBundle\Model\Epub\EpubXmlNodes;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -22,6 +23,12 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 final readonly class EditorMetadataInput
 {
+    /**
+     * The values are trimmed as the editor trims them before NotBlank looks at them: " " or "\u{3000}" alone would
+     * write an empty element (an empty unique dc:identifier, a dc:creator without a name)
+     */
+    private const array TRIM = [EpubXmlNodes::class, 'trim'];
+
     public function __construct(
         #[Assert\NotBlank]
         public ?string $etag = null,
@@ -34,7 +41,7 @@ final readonly class EditorMetadataInput
         #[Assert\Count(max: 200)]
         #[Assert\All([new Assert\Collection(fields: [
             'index' => new Assert\Optional([new Assert\Type('integer'), new Assert\PositiveOrZero()]),
-            'name' => [new Assert\NotBlank(), new Assert\Type('string'), new Assert\Length(max: 1000)],
+            'name' => [new Assert\NotBlank(normalizer: self::TRIM), new Assert\Type('string'), new Assert\Length(max: 1000)],
             'role' => new Assert\Optional([new Assert\Type('string'), new Assert\Length(max: 100)]),
             'file_as' => new Assert\Optional([new Assert\Type('string'), new Assert\Length(max: 1000)]),
         ])])]
@@ -44,7 +51,7 @@ final readonly class EditorMetadataInput
         #[Assert\Count(max: 200)]
         #[Assert\All([new Assert\Collection(fields: [
             'index' => new Assert\Optional([new Assert\Type('integer'), new Assert\PositiveOrZero()]),
-            'name' => [new Assert\NotBlank(), new Assert\Type('string'), new Assert\Length(max: 1000)],
+            'name' => [new Assert\NotBlank(normalizer: self::TRIM), new Assert\Type('string'), new Assert\Length(max: 1000)],
             'role' => new Assert\Optional([new Assert\Type('string'), new Assert\Length(max: 100)]),
             'file_as' => new Assert\Optional([new Assert\Type('string'), new Assert\Length(max: 1000)]),
         ])])]
@@ -54,7 +61,7 @@ final readonly class EditorMetadataInput
         #[Assert\Count(min: 1, max: 50, minMessage: 'The book needs at least one language.')]
         #[Assert\All([new Assert\Collection(fields: [
             'index' => new Assert\Optional([new Assert\Type('integer'), new Assert\PositiveOrZero()]),
-            'value' => [new Assert\NotBlank(), new Assert\Type('string'), new Assert\Length(max: 100)],
+            'value' => [new Assert\NotBlank(normalizer: self::TRIM), new Assert\Type('string'), new Assert\Length(max: 100)],
         ])])]
         public array   $languages = [],
 
@@ -71,7 +78,7 @@ final readonly class EditorMetadataInput
         #[Assert\Count(max: 500)]
         #[Assert\All([new Assert\Collection(fields: [
             'index' => new Assert\Optional([new Assert\Type('integer'), new Assert\PositiveOrZero()]),
-            'value' => [new Assert\NotBlank(), new Assert\Type('string'), new Assert\Length(max: 1000)],
+            'value' => [new Assert\NotBlank(normalizer: self::TRIM), new Assert\Type('string'), new Assert\Length(max: 1000)],
         ])])]
         public array   $subjects = [],
 
@@ -79,7 +86,7 @@ final readonly class EditorMetadataInput
         #[Assert\Count(min: 1, max: 50, minMessage: 'The book needs an identifier.')]
         #[Assert\All([new Assert\Collection(fields: [
             'index' => new Assert\Optional([new Assert\Type('integer'), new Assert\PositiveOrZero()]),
-            'value' => [new Assert\NotBlank(), new Assert\Type('string'), new Assert\Length(max: 1000)],
+            'value' => [new Assert\NotBlank(normalizer: self::TRIM), new Assert\Type('string'), new Assert\Length(max: 1000)],
             'scheme' => new Assert\Optional([new Assert\Type('string'), new Assert\Length(max: 100)]),
         ])])]
         public array   $identifiers = [],

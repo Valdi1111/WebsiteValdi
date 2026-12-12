@@ -10,7 +10,7 @@ use App\BooksBundle\Exception\EpubReadException;
  * Entries are read whole, so every read is capped: an entry declaring a larger uncompressed size is refused before it
  * is inflated (a zip bomb would otherwise fill the memory).
  */
-class EpubArchive
+class EpubArchive implements EpubEntryReader
 {
     /** Default cap for XML entries (container.xml, the package document, XHTML pages) */
     public const int MAX_TEXT_BYTES = 8 * 1024 * 1024;

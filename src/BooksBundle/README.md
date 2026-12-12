@@ -19,6 +19,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Progress** | Per user: CFI, location, fraction, last read. Saved 800 ms after each page turn and when the page is hidden |
 | **Bookmarks and notes** | Per user and CFI-based: bookmarks with a ribbon in the page, highlights in five colours with an optional comment |
 | **Search and TOC** | Full-text search with matches outlined in the page; table of contents as a tree |
+| **EPUB editor** | Admins edit the files inside a book on the server, like Sigil: a working copy of the `.epub`, files read and written with their ETag, "Save" rebuilds the `.epub` (first entry `mimetype`, a `.bak` of the book as it was) and reads its metadata again (§6) |
 | **File manager** | `/files`: the CoreBundle file manager on the library folder (this is where EPUB files are uploaded) |
 | **PWA** | Web App Manifest with shortcuts to All books, Shelves and Not in shelves |
 
@@ -32,7 +33,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | `/library/shelves/:shelfId` | `pages/LibraryShelf.jsx` | One shelf, its books in one section per sub-folder; `none` for the books in no shelf, by folder (§4.6) |
 | `/library/not-in-shelves` | — | Redirects to `/library/shelves/none` (the former page, kept for bookmarks) |
 | `/books/:bookId` | `pages/BookId.jsx` | The reader (§5) |
-| `/files` | CoreBundle `FileManager` | File manager of library 1 (§6) |
+| `/files` | CoreBundle `FileManager` | File manager of library 1 (§7) |
 | anything else | `NotFoundComponent` | "Back Home" to `/library/all` |
 
 The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Files**, and an avatar menu with Profile, Users (only `ROLE_ADMIN`), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The reader uses `BookLayout`, a full-height page without navbar.
@@ -66,6 +67,7 @@ The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from 
 | `BookMetadata` (`book_metadata`) | `book_id` (1:1) | Read **on the server** from the package document of the file (§4.2): `identifier`, `title`, `creator` (the authors as one text, for the lists), `creators` (JSON: every creator and contributor as `{name, role, file_as, kind}`), `publisher`, `language`, `rights`, `publication` (`DATE`), `modified` (`DATETIME`, UTC wall clock), `series`, `series_index` (`DECIMAL(6,2)`), `cover` (bool), `cover_path` (zip entry of the cover image), `cover_version` (CRC-32 of that entry, in hex). Every column but `cover` is nullable |
 | `BookProgress` (`book_progress`) | `book_id` + `user_id` | `position` (EPUB CFI of the last location), `current`/`total` (location counters), `fraction` (0–1), `last_read`, and the anchor of the position: `text` (up to 64 characters from it), `prefix`, `section_href` (§5.9) |
 | `BookBookmark` (`book_bookmark`) | `id` | `book`, `user`, `cfi`, `label`, `chapter`, `fraction`, `created`, and its anchor: `text` (up to 64 characters from the bookmarked point), `prefix`, `suffix`, `section_href` (§5.9) |
+| `BookEditSession` (`book_edit_session`) | `book_id` (1:1, `ON DELETE CASCADE`) | A book open in the EPUB editor (§6.1): `user` who opened it (`SET NULL`), the fingerprint of the `.epub` (`source_size`, `source_mtime`, `source_sha1`), `entries` (JSON: the zip entries of the working copy in zip order, `{name, sha1, size}` as extracted or last saved), `dirty`, `created`, `updated`, `last_saved` (null until the first Save). Unidirectional, so lists of books never load it |
 | `BookNote` (`book_note`) | `id` | `book`, `user`, `cfi` (range CFI of the highlighted text), `text` (the highlighted text), `note` (the user's comment, optional), `color` (default `#ffeb3b`), `chapter`, `created`, and its anchor: `prefix`, `suffix` (32 characters around the highlight), `section_href` (§5.9) |
 
 Deleting a `Book` cascades to its metadata, progress, bookmarks and notes (ORM `cascade: remove` and `ON DELETE CASCADE`); the `.epub` file on disk is **never** touched.
@@ -74,7 +76,7 @@ Migration `Version20261212160000` adds the new columns and turns the old text da
 
 Serializer groups:
 
-- `book:list` (library lists): id, url, created, shelf_id, library_id, the metadata title/creator/series/series_index/cover and the **current user's** progress only. `CollectionBookProgressNormalizer` picks it from the collection indexed by `user_id`.
+- `book:list` (library lists): id, url, created, shelf_id, library_id, the metadata title/creator/series/series_index/cover and the **current user's** progress only. `CollectionBookProgressNormalizer` picks it from the collection indexed by `user_id`. `BookNormalizer` adds `edit_dirty` (§6.5).
 - `book:metadata`: every metadata field. `publication` is a day (`"Y-m-d"`, so no time zone can move it), `modified` an RFC 3339 date-time in UTC and `series_index` a string such as `"1.00"`. `cover_path` and `cover_version` are not serialized.
 - `book:bookmark` and `book:note`.
 
@@ -336,7 +338,7 @@ The left header button opens a drawer with four tabs:
 | **TOC** | Tree of `book.toc`, expanded; a click goes to the entry and closes the drawer |
 | **Notes** | Colour dot, chapter, quoted text, comment and date; click to jump, edit (opens the note modal) or delete |
 | **Bookmarks** | **Pick Paragraph** (enters pick mode), **Current View** (bookmarks the current location); the list shows label, percentage, chapter and date; click to jump, delete with a confirmation |
-| **Search** | Full-text search over the whole book, results with chapter and highlighted excerpt; a click jumps to the match; foliate outlines the matches in the page. The "Current chapter" option only caps the results at 50 (see §8) |
+| **Search** | Full-text search over the whole book, results with chapter and highlighted excerpt; a click jumps to the match; foliate outlines the matches in the page. The "Current chapter" option only caps the results at 50 (see §9) |
 
 ### 5.6 Bookmarks and notes
 
@@ -385,20 +387,96 @@ Rows saved before anchors existed get theirs the first time they are found in pl
 
 ---
 
-## 6. File Manager
+## 6. EPUB Editor
 
-`ApiFilesController` mounts the shared CoreBundle `FileManagerTrait` on `/api/libraries/{library}/files/*`, rooted at the library `base_path`: browse folders and files, metadata, direct download/preview, read and write text files (`/text`), create, rename, copy, move, delete and upload. The class requires `ROLE_USER_BOOKS`; the trait actions only add `ROLE_USER`, so **every books user can also change files** (see §8).
+Admins (`ROLE_ADMIN_BOOKS`) edit the files inside a registered book, like Sigil: the `.epub` is extracted into a **working copy** on the server, the editor reads and writes the files of that copy, and **Save** rebuilds the `.epub` from it. The design and the steps still to come are in `docs/EPUB_EDITOR_PLAN.md` (not committed).
+
+### 6.1 Working copy and session
+
+- **Folder**: `var/share/{env}/books-editor/{bookId}/content/` (`%kernel.share_dir%`, `EpubWorkspace`). It is outside the library, so Samba, Plex and "find new" never see it, and deploys keep it (`website-deploy.sh` clears `var/cache` only).
+- **Session**: one `BookEditSession` row per open book (§3). The folder is the copy; the row says who opened it, the fingerprint of the `.epub` when it was extracted or last saved, the entries with their sha1, and `dirty`.
+- **Lock**: every operation that changes something (open, state, write, save, discard, close) takes a `symfony/lock` lock `books_editor_{id}`. A lock cannot span the requests of a whole session, so the row is the session.
+- **Open** (`POST …/editor`, `BookEditor::open()`): an existing session is taken up again. A row without its folder, or a folder without its row, is set right: the folder is extracted again from the file. Before extracting:
+  - a book whose `META-INF/encryption.xml` lists an algorithm other than font obfuscation (IDPF `http://www.idpf.org/2008/embedding`, Adobe `http://ns.adobe.com/pdf/enc#RC`) is **DRM** and is refused (`422`);
+  - the extraction (`EpubWorkspace::extract()`) refuses unsafe entry names (not UTF-8, absolute, `.`/`..`/empty segments, backslash, NUL, a drive letter), the same name twice, a name used both as a file and as a folder, zip-encrypted entries, more than 10,000 entries or more than 1 GB once extracted, and stops an entry that is larger than its zip header says. It writes into `content.extracting/` and renames it to `content/` only when everything went well.
+  - Names that are not UTF-8 and lack the zip's UTF-8 flag are read by libzip as CP437 and arrive in UTF-8.
+- **State** (`GET …/editor`): the files of the copy in Sigil's virtual groups (`EpubTreeBuilder`): Text (in spine order, then the text files outside the spine), Styles, Images, Fonts, Audio, Video, the package document and the NCX apart, Misc (`mimetype`, `META-INF/*`, anything else). Each file has its media type (from the manifest, else from its extension), size, manifest id, spine index and `linear`, and three flags:
+  - `text`: it opens in the code editor (`.xhtml`, `.html`, `.css`, `.opf`, `.ncx`, `.xml`, `.svg`, `.js`, `.txt`, `.smil`, or a text media type; never `mimetype`);
+  - `modified`: its sha1 differs from the one extracted or last saved;
+  - `obfuscated`: a font listed in `encryption.xml`.
+
+  Files the manifest does not list are in Misc with `in_manifest: false`. The state also tells:
+  - `source_changed`: the `.epub` no longer has the session's size or mtime, for example after it was replaced through the file manager (a Save compares its sha1 too; hashing the whole book at every state would cost too much on the Raspberry Pi);
+  - `package_error`: `container.xml` or the package document no longer parses;
+  - `without_anchor`: the bookmarks, notes and saved positions of every user that have no text anchor (§5.9).
+
+  A session marked `dirty` whose files are all back to their saved content is set clean again, and `book:recreate` is published so the library cards lose their sign.
+
+### 6.2 Reading and writing files
+
+- **Paths**: every `{path}` is looked up in the session's list of entries, never joined to a folder. The lookup tries the exact name, then the same name in Unicode NFC (an href written on another system), then a single entry with the same name in another letter case. A path the book does not have is `404`, so nothing outside the copy can be read or written. The route decodes the URL, so an href like `Chapter%20%C3%BC.xhtml` resolves too.
+- **Read** (`GET …/editor/files/{path}`): the content as it is, in a plain `Response` (not a `BinaryFileResponse`: in production that goes through `X-Accel-Redirect` and Caddy, which may not keep these headers). The response carries:
+  - the media type;
+  - `Content-Security-Policy: default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'none'; object-src 'none'; form-action 'none'`, kept even when the URL is opened by hand (on dev the Symfony profiler adds a nonce and `'unsafe-inline'` to `script-src` for its toolbar);
+  - `X-Content-Type-Options: nosniff`;
+  - `Cache-Control: no-cache` and the sha1 of the content as `ETag` (`304` while it is unchanged). Caddy's compression turns the ETag into `"<sha1>-zstd"` (or `-gzip`, `-br`) and the browser sends that back: the server and the editor compare the sha1 alone.
+  - Files larger than 64 MB are refused (`422`): they are served whole from memory.
+- **Write** (`PUT …/editor/files/{path}`, `{content}` in `EditorFileInput`, the ETag the file was loaded with in `If-Match`):
+  - Without `If-Match` the answer is `428`. When the file changed since, for example saved from another tab, it is `409` with `reason: etag_mismatch`.
+  - Only text files (`422` otherwise), at most 8 MB.
+  - The file is written to a temporary file and renamed over the old one. The answer is the new ETag.
+  - The session becomes `dirty` with one `UPDATE` of the flag and the time only, so two files saved at the same moment never overwrite each other's state. The first change also publishes `book:recreate`, so the library cards show "unsaved changes" (§6.5).
+
+### 6.3 Save
+
+`POST …/editor/save` (`{overwrite}` in `EditorSaveInput`, default false), `BookEditor::save()`, under the lock:
+
+1. **File changed on disk**: if the `.epub` no longer has the session's fingerprint (size, mtime, sha1), the answer is `409` with `reason: source_changed`, unless `overwrite` is true. With no file changed in the copy and the `.epub` as it was, nothing is written: the answer has `saved: false` and the warning "Nothing to save".
+2. **Package**: `container.xml` and the package document of the copy must still parse, else `422` and nothing is written.
+3. **Rebuild** (`EpubPacker`): a new zip next to the book, named `.<name>.epub.editor-tmp` (not `.epub`, so "find new" ignores it).
+   - Its first entry is `mimetype`, stored, without extra field, holding exactly `application/epub+zip` (whatever the copy holds). Then come `META-INF/container.xml` and every other entry in its original order.
+   - JPEG, PNG, GIF, WebP, WOFF and WOFF2 files are stored as they are; everything else is deflated.
+   - The new file is checked before it replaces anything: the raw local header of its first entry, libzip's consistency check (`CHECKCONS`), and its entry names.
+   - An unchanged copy gives back the same entries, in the same order, with the same bytes.
+4. **Replace**: the first Save of a session first **copies** the book to `<name>.epub.bak`, the book as it was before the session. Then one atomic `rename()` puts the new file in place, in mode `0664` (the shared folder's setgid and default ACLs give it its group).
+   - Later Saves of the same session keep that `.bak`. A new session (after Discard or Close) replaces it at its first Save.
+   - A Save with `overwrite` over a file replaced on disk also copies that file to `.bak` first: it would be lost otherwise.
+   - The `.bak` is a copy: an existing `.bak` that another user owns (made by hand, copied over Samba) gets the new content but keeps its owner and mode, since only its owner may change them. A new `.bak` and the new `.epub` belong to `www-data`, with the folder's group (setgid) and mode `0664`.
+   - The `.bak` is visible in the file manager and over Samba: renaming it back restores the book.
+5. **After**: the session gets the new fingerprint and entries and is clean, saved first so that nothing that fails later makes the next Save see a changed file. Then:
+   - the metadata and the cover are read again from the new file, as "Recreate" does (§4.2); the thumbnails are dropped when the cover changed;
+   - `book:recreate` is published.
+
+   Any error there (metadata, cover, database) comes back in `warnings`, and a hub error is only logged. Neither undoes the Save.
+
+Saving changes text before the CFIs of the progress, bookmarks and notes of every user. The reader finds the ones that have a text anchor again (§5.9); `without_anchor` counts the others.
+
+### 6.4 Discard, Close, and deleting the book
+
+- **Discard** (`DELETE …/editor`): removes the working copy and the session. The `.epub` and its `.bak` stay as they are. A session that had changes publishes `book:recreate`, so the "unsaved changes" sign goes away.
+- **Close** (`POST …/editor/close`): removes the session only when no file of the copy differs from the saved one (whatever the `dirty` flag says), so working copies do not pile up on the Raspberry Pi's disk. A session with changes stays until it is saved or discarded. The answer is `{closed}`.
+- **Deleting the book** (`DELETE /books/{book}`): its session row goes with it (cascade), and the controller removes the working copy.
+
+### 6.5 "Unsaved changes" in the library
+
+`BookNormalizer` adds `edit_dirty` to every book serialized in the `book:list` group: whether the book has a session with changes not saved into its file. It reads the ids of those books once per request (`BookEditSessionRepository::findDirtyBookIds()`), so a list of hundreds of books costs one query. The writes, Saves, Discards and states that change the flag publish `book:recreate`, and the open library pages reload the card.
 
 ---
 
-## 7. App Shell and PWA
+## 7. File Manager
+
+`ApiFilesController` mounts the shared CoreBundle `FileManagerTrait` on `/api/libraries/{library}/files/*`, rooted at the library `base_path`: browse folders and files, metadata, direct download/preview, read and write text files (`/text`), create, rename, copy, move, delete and upload. The class requires `ROLE_USER_BOOKS`; the trait actions only add `ROLE_USER`, so **every books user can also change files** (see §9).
+
+---
+
+## 8. App Shell and PWA
 
 - `IndexController::index` (`/{path}`, lowest priority, everything except `api/`) renders `templates/index.html.twig`: the `books` Encore entry in an empty `#root`, plus the manifest link.
 - `GET /manifest` returns the Web App Manifest: name "Books Valdi", standalone display, portrait, `web+booksvaldi` protocol handler, and three shortcuts (All books, Shelves, Not in shelves at `/library/shelves/none`).
 
 ---
 
-## 8. Known Limitations and Oddities
+## 9. Known Limitations and Oddities
 
 Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side metadata); the frontend ones were not reproduced in a browser.
 
@@ -424,6 +502,7 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - "Mark as read" / "Mark as unread" publish nothing: a list sorted or filtered by progress keeps the card where it was until it reloads.
 - The "Recent" view of "Add books" sorts by the file's mtime: a file copied with its original date (`cp -p`, `rsync -a`, some unzip tools) shows at its original date, not when it arrived.
 - `Book::getBookBookmark()` / `getBookNote()` call `get($userId)` on collections not indexed by user (unused); `Library::addBook()` / `removeBook()` actually handle shelves.
+- EPUB editor (§6): font obfuscation is kept as it is in the file, so changing the unique identifier of a book whose fonts are obfuscated breaks them (no warning yet). Files cannot be added, removed or renamed yet, a text file that is not UTF-8 is written back as UTF-8 by the editor, and nothing checks well-formedness before a Save beyond the package document. A working copy whose folder is removed by hand is extracted again from the file at the next open, losing its changes.
 - Changing the content of an EPUB can invalidate the CFIs stored for progress, bookmarks and notes. Its stored metadata, cover version and cached thumbnails also stay as they were until "Recreate" or `books:metadata:refresh`; the cover loader reads the cover again on its own only when the stored entry is gone from the file.
 
 **Frontend**
@@ -442,7 +521,7 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 
 ---
 
-## 9. API Summary
+## 10. API Summary
 
 All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the SPA catch-all they are prefixed with `/api/libraries/{library}`. "Admin" = `ROLE_ADMIN_BOOKS`, the rest needs `ROLE_USER_BOOKS`.
 
@@ -470,14 +549,21 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | `POST` | `/shelves` | admin | Create `{path, name}` and attach the books under it; `400`, `404`, `409`, `422` (§4.3) |
 | `PUT`/`DELETE` | `/shelves/{shelf}` | admin | Rename (`409` for a name in use) / delete; `404` for a shelf of another library |
 | `GET` | `/shelves/{shelf}/books?withSubShelves` | user | Books grouped by sub-folder: `{shelf, groups, books_count}` |
-| various | `/files/*` | user | CoreBundle file manager on the library folder (§6) |
+| `POST` | `/books/{book}/editor` | admin | Open the EPUB editor: extract the book into a working copy, or take up its session; answers the state (§6.1). `422` DRM or unsafe zip |
+| `GET` | `/books/{book}/editor` | admin | State of the session: files by group, modified, `source_changed`, `package_error`, `without_anchor`; `404` when not open |
+| `DELETE` | `/books/{book}/editor` | admin | Discard changes: remove the working copy and the session (§6.4) |
+| `POST` | `/books/{book}/editor/close` | admin | Remove the session if it has nothing to save: `{closed}` |
+| `POST` | `/books/{book}/editor/save` | admin | Rebuild the `.epub` from the working copy `{overwrite}`: `{state, warnings, saved}`; `409` `source_changed`, `422` broken package (§6.3) |
+| `GET` | `/books/{book}/editor/files/{path}` | admin | A file of the working copy, its media type, CSP, `nosniff`, `no-cache`, `ETag` (§6.2) |
+| `PUT` | `/books/{book}/editor/files/{path}` | admin | Write a text file `{content}` with `If-Match`: `{etag}`; `428` without it, `409` `etag_mismatch`, `422` not a text file |
+| various | `/files/*` | user | CoreBundle file manager on the library folder (§7) |
 | `GET` | `/manifest` | user | PWA manifest |
 
 Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again from their files (§4.7).
 
 ---
 
-## 10. Testing
+## 11. Testing
 
 `php bin/phpunit tests/BooksBundle` runs without a database, like the rest of the suite. EPUB files are built on the fly in a temporary folder by `tests/BooksBundle/Epub/EpubFixture.php` (a real zip, `mimetype` first, the package document wherever the test puts it).
 
@@ -501,6 +587,12 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Service/BookFolderGrouperTest` | Groups of a shelf and of the library root: root group first, natural order, no empty group, deeper paths, books outside the base folder |
 | `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one, folder counts, empty shelves, order kept; `BookCoverUrlGenerator` |
 | `Controller/ApiBooksFindNewTest` | `find-new` on a temporary library: the flat list, registered and non-EPUB files left out, `.EPUB` kept, folders, the shelf of the first-level folder, size and mtime in RFC 3339 UTC |
-| `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, the Mercure topics, and the JSON of the real serializer |
+| `Service/Editor/EpubWorkspaceTest` | Extraction: zip order, sizes and sha1, a second extraction replacing the first, unsafe names, a file and a folder with one name, zip-encrypted entries, too many or too large entries (nothing left behind), CP437 names; the working copy's name lookup (exact, NFC, other case, never an unknown name), atomic writes, modified files, snapshots, the read cap |
+| `Service/Editor/EpubPackerTest` | An unchanged copy rebuilt with the same entries, order and bytes; `mimetype` first, stored, exact, checked on the raw bytes (also from a bad original); stored versus deflated entries; `.bak` and `0664`; no temporary file left after a failure; the check refusing a deflated `mimetype` or other entries |
+| `Service/Editor/EpubTreeBuilderTest` | The spine read with `linear`; Sigil's groups and order; files outside the manifest; a copy without a readable package; obfuscated fonts and DRM in `encryption.xml` |
+| `Service/Editor/BookEditorTest` | Open (taken up again, row or folder set right, DRM refused), read with ETag and NFC names, writes (`etag_mismatch`, text only, `mimetype` never, one Mercure update for the first change), Save (rebuilt file, first `.bak` only, metadata read again, `source_changed` unless overwrite, a broken package leaving the book untouched, a failing hub), Discard, Close, a change written back |
+| `Controller/ApiBookEditorControllerTest` | Another library's book, the exceptions as `400`/`404`/`409` (with its reason)/`422`, `428` without `If-Match`, ETag parsing, file headers (media type, CSP, `nosniff`, `no-cache`, `ETag`) and `304` |
+| `Normalizer/BookNormalizerTest`, `Repository/BookEditSessionRepositoryTest` | `edit_dirty` in `book:list` only, one query per list; the session DQL (flag-only update, dirty ids, annotations without anchor per kind) compiling without deprecation |
+| `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, the Mercure topics, and the JSON of the real serializer (with `edit_dirty`) |
 
 `tests/CoreBundle/Doctrine/MigrationsTransactionalModeTest` checks that migration `Version20261212160000` (DDL plus row updates) is not transactional.

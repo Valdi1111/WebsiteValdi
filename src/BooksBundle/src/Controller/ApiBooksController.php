@@ -28,6 +28,7 @@ use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\Editor\BookEditor;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -329,6 +330,7 @@ class ApiBooksController extends AbstractController
         #[MapEntity(message: "Book not found.")] Book $book,
         BookUpdatePublisher                           $publisher,
         CacheManager                                  $cacheManager,
+        BookEditor                                    $bookEditor,
     ): Response
     {
         $this->assertBookInLibrary($book);
@@ -339,6 +341,8 @@ class ApiBooksController extends AbstractController
 
         $this->entityManager->remove($book);
         $this->entityManager->flush();
+        // The editor session row went with the book (cascade); its working copy is a folder
+        $bookEditor->removeWorkingCopy($id);
 
         $publisher->publish($book, BookUpdatePublisher::REMOVE, $id);
 

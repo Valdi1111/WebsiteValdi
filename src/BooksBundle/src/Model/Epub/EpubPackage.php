@@ -3,7 +3,8 @@
 namespace App\BooksBundle\Model\Epub;
 
 /**
- * The package document (OPF) of an EPUB, parsed: where it is, its version, its metadata element and its manifest.
+ * The package document (OPF) of an EPUB, parsed: where it is, its version, its metadata element, its manifest and
+ * its spine.
  *
  * Paths are zip entry names from the root of the archive (e.g. "OEBPS/Images/cover.jpg"); manifest hrefs are
  * resolved against the folder of the package document.
@@ -26,6 +27,10 @@ class EpubPackage
         public readonly array        $manifest,
         /** type => href of the EPUB 2 guide references, lower-cased types */
         public readonly array        $guide,
+        /** @var list<array{idref: string, linear: bool}> the spine, in reading order */
+        public readonly array        $spine = [],
+        /** Manifest id of the NCX (the spine's "toc" attribute), when it has one */
+        public readonly ?string      $spineTocId = null,
     ) {
     }
 

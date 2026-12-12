@@ -6,6 +6,7 @@ use App\GamesBundle\Service\Irminsul\IrminsulClient;
 use App\GamesBundle\Service\Irminsul\IrminsulException;
 use App\GamesBundle\Service\Irminsul\IrminsulPhaseNormalizer;
 use App\GamesBundle\Service\Irminsul\IrminsulTimeRules;
+use App\PerfectworldBundle\Exception\NteAssetsNotGlobalException;
 use App\PerfectworldBundle\Service\NevernessToEvernessService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -17,7 +18,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * The repository weighs several GB, so it is never cloned: the commit SHA comes from the GitHub API
  * and every file is downloaded from raw.githubusercontent.com at that SHA, so all tables belong to
  * the same datamine. Any problem (README not "(Global)", required table missing, empty or unusable)
- * throws before anything is saved, so the previous catalog stays in place.
+ * throws before anything is saved, so the previous catalog stays in place. A README stating another
+ * region throws NteAssetsNotGlobalException: the repository alternates between CN and Global datamines.
  *
  * The result is merged over the previous catalog: ids are never reused by the game, so entries that
  * a partial datamine no longer contains are kept.
@@ -125,7 +127,8 @@ class NteCatalogBuilder
      *
      * @return array{sha: string, version: string, built_at: string, items: array<string, array{id: string, name: string, rank: ?string, type: string, icon_path: ?string, preview_path?: ?string}>, avatars: array<string, string>, pools: array<string, string>, banners: array<string, array{id: string, category: string, name: ?string, up: list<string>, others: list<string>, up_guarantee: ?int, up_source: string, runs: list<array{start_at: string, end_at: string}>}>}
      *
-     * @throws \RuntimeException when the build is aborted (the previous catalog must be kept)
+     * @throws NteAssetsNotGlobalException when the datamine at the ref is not a Global one (the previous catalog must be kept)
+     * @throws \RuntimeException            when the build is aborted for any other reason (the previous catalog must be kept)
      */
     public function build(?string $ref = null): array
     {
@@ -416,8 +419,11 @@ class NteCatalogBuilder
     }
 
     /**
-     * The README states the datamined build ("> Version: 1.5.4 (Global)"): only global datamines match
-     * the ids and names of the exports, so anything else aborts the build.
+     * The README states the datamined build and its region ("> Version: 1.5.4 (Global)"): only global
+     * datamines match the ids and names of the exports, so anything else aborts the build.
+     *
+     * @throws NteAssetsNotGlobalException when the README states another region ("> Version: 1.5.8 (CN)")
+     * @throws \RuntimeException            when the README is missing or states no version and region
      */
     private function fetchGlobalVersion(string $sha): string
     {
@@ -426,8 +432,13 @@ class NteCatalogBuilder
             throw new \RuntimeException(sprintf('NTE_Assets README is missing at %s.', $sha));
         }
 
-        if (!preg_match('/Version:\s*([^\s(]+)\s*\(Global\)/i', $readme, $matches)) {
-            throw new \RuntimeException(sprintf('NTE_Assets README at %s does not describe a Global datamine.', $sha));
+        // An unreadable version line is a changed README format, which must stay a loud failure
+        if (!preg_match('/Version:\s*([^\s(]+)\s*\(\s*([^)]+?)\s*\)/i', $readme, $matches)) {
+            throw new \RuntimeException(sprintf('NTE_Assets README at %s does not state the version and region of the datamine.', $sha));
+        }
+
+        if (strcasecmp($matches[2], 'Global') !== 0) {
+            throw new NteAssetsNotGlobalException($sha, $matches[1], $matches[2]);
         }
 
         return $matches[1];

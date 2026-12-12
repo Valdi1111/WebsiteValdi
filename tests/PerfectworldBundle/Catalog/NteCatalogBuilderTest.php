@@ -3,6 +3,7 @@
 namespace App\Tests\PerfectworldBundle\Catalog;
 
 use App\GamesBundle\Service\Irminsul\IrminsulPhaseNormalizer;
+use App\PerfectworldBundle\Exception\NteAssetsNotGlobalException;
 use App\PerfectworldBundle\Service\Catalog\NteCatalog;
 use App\PerfectworldBundle\Service\Catalog\NteCatalogBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -194,13 +195,53 @@ class NteCatalogBuilderTest extends TestCase
         try {
             $this->createBuilder($fixture, $nteCatalog)->build();
             $this->fail('A non-Global datamine must abort the build.');
-        } catch (\RuntimeException $e) {
-            $this->assertStringContainsString('Global', $e->getMessage());
+        } catch (NteAssetsNotGlobalException $e) {
+            $this->assertStringContainsString('not a Global one', $e->getMessage());
+            $this->assertSame(NteAssetsFixture::SHA, $e->getSha());
+            $this->assertSame('2.0.0', $e->getVersion());
+            $this->assertSame('CN', $e->getRegion());
         }
 
         $this->assertSame(['README.md'], $fixture->requestedRawPaths());
         $this->assertSame(self::PREVIOUS_CATALOG['sha'], $nteCatalog->getSha());
         $this->assertSame('Outdated Name', $nteCatalog->find('1042')['name']);
+    }
+
+    /**
+     * A README whose version line cannot be read is a changed format, not another region: it stays a plain failure.
+     */
+    #[DataProvider('unreadableReadmes')]
+    public function testUnreadableReadmeIsNotTakenForAnotherRegion(?string $readme, string $message): void
+    {
+        $fixture = new NteAssetsFixture(['README.md' => $readme]);
+        $nteCatalog = $this->createCatalog(self::PREVIOUS_CATALOG);
+
+        try {
+            $this->createBuilder($fixture, $nteCatalog)->build();
+            $this->fail('An unreadable README must abort the build.');
+        } catch (\RuntimeException $e) {
+            $this->assertNotInstanceOf(NteAssetsNotGlobalException::class, $e);
+            $this->assertStringContainsString($message, $e->getMessage());
+        }
+
+        $this->assertSame(self::PREVIOUS_CATALOG['sha'], $nteCatalog->getSha());
+    }
+
+    /**
+     * @return iterable<string, array{?string, string}>
+     */
+    public static function unreadableReadmes(): iterable
+    {
+        yield 'missing' => [null, 'README is missing'];
+        yield 'no version line' => ["# NTE_Assets\n\nThere will be various assets in this repository.\n", 'does not state the version and region'];
+        yield 'version without region' => ["# NTE_Assets\n\n> Version: 1.6.0\n", 'does not state the version and region'];
+    }
+
+    public function testGlobalRegionIsCaseInsensitive(): void
+    {
+        $catalog = $this->createBuilder(new NteAssetsFixture(['README.md' => "> Version: 1.6.0 ( global )\n"]))->build();
+
+        $this->assertSame('1.6.0', $catalog['version']);
     }
 
     /**

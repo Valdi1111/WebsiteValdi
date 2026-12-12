@@ -23,15 +23,17 @@ class BookProgressRepository extends ServiceEntityRepository
         parent::__construct($registry, BookProgress::class);
     }
 
+    /**
+     * The reading progress of a user in a book, if any. Book and user are the primary key, so at most one row
+     * matches and there is nothing to sort.
+     */
     public function findByBookAndUser(Book $book, User $user): ?BookProgress
     {
-        return $this->createQueryBuilder('n')
-            ->andWhere('n.book = :book')
-            ->andWhere('n.user = :user')
+        return $this->createQueryBuilder('p')
+            ->andWhere('p.book = :book')
+            ->andWhere('p.user = :user')
             ->setParameter('book', $book)
             ->setParameter('user', $user)
-            ->orderBy('n.sectionIndex', \SortDirection::Ascending)
-            ->addOrderBy('n.id', \SortDirection::Descending)
             ->getQuery()
             ->getOneOrNullResult();
     }

@@ -161,6 +161,8 @@ When a filter or sorter is applied to a field not explicitly declared in `fieldM
 
 `TableJoin` encapsulates join types (`LEFT` / `INNER`), target entities/associations, custom join conditions (`WITH` / `ON`), and indexing clauses.
 
+When a condition is given without `conditionType`, `getConditionType()` picks the keyword from the target: `ON` for a join on an entity class (`ListAnime::class`), `WITH` for an association join (`'e.trackers'`, any target containing a dot). Doctrine ORM 3.7 deprecates `WITH` on a class join ([doctrine/orm#12192](https://github.com/doctrine/orm/issues/12192)) and accepts only `WITH` after an association. A `conditionType` passed explicitly is used as is.
+
 #### Class Specification
 
 ```php
@@ -183,7 +185,7 @@ class TableJoin
         string  $join,
         string  $alias,
         ?string $condition = null,
-        string  $conditionType = Join::WITH,
+        ?string $conditionType = null, // ON for a class join, WITH for an association join
         ?string $indexBy = null
     ): self;
 
@@ -191,7 +193,7 @@ class TableJoin
         string  $join,
         string  $alias,
         ?string $condition = null,
-        string  $conditionType = Join::WITH,
+        ?string $conditionType = null, // ON for a class join, WITH for an association join
         ?string $indexBy = null
     ): self;
 }
@@ -208,12 +210,21 @@ TableJoin::left('e.user', 'u');
 ##### 2. Ad-Hoc / Virtual Entity Join with Custom Condition
 Allows joining entities that do not share a formal database foreign key mapping:
 ```php
-// LEFT JOIN App\AnimeBundle\Entity\ListAnime a WITH a.id = e.id AND a.tracker = e.tracker
+// LEFT JOIN App\AnimeBundle\Entity\ListAnime a ON a.id = e.id AND a.tracker = e.tracker
 TableJoin::left(
     join: ListAnime::class,
     alias: 'a',
-    condition: 'a.id = e.id AND a.tracker = e.tracker',
-    conditionType: Join::WITH
+    condition: 'a.id = e.id AND a.tracker = e.tracker'
+);
+```
+
+##### 2b. Association Join with an Extra Filter
+```php
+// LEFT JOIN e.trackers t WITH t.isTrigger = true
+TableJoin::left(
+    join: 'e.trackers',
+    alias: 't',
+    condition: 't.isTrigger = true'
 );
 ```
 
@@ -276,7 +287,7 @@ Generated DQL:
 ```sql
 SELECT e.id AS id, e.folder AS folder, a.title AS title
 FROM App\AnimeBundle\Entity\SeasonFolder e
-LEFT JOIN App\AnimeBundle\Entity\ListAnime a WITH a.id = e.id AND a.tracker = e.tracker
+LEFT JOIN App\AnimeBundle\Entity\ListAnime a ON a.id = e.id AND a.tracker = e.tracker
 WHERE e.tracker = :tracker
 ORDER BY e.id DESC
 ```

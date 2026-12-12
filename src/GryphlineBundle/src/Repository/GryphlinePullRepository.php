@@ -76,7 +76,7 @@ class GryphlinePullRepository extends ServiceEntityRepository
             ->select(self::STATS_FIELDS)
             ->where('p.gameProfile = :profile')
             ->setParameter('profile', $profile)
-            ->orderBy('p.pulledAt', 'ASC')
+            ->orderBy('p.pulledAt', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
     }
@@ -101,7 +101,7 @@ class GryphlinePullRepository extends ServiceEntityRepository
                 ->setParameter('categories', $categories);
         }
 
-        return $qb->orderBy('p.pulledAt', 'ASC')
+        return $qb->orderBy('p.pulledAt', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
     }
@@ -193,7 +193,7 @@ class GryphlinePullRepository extends ServiceEntityRepository
             ->setParameter('prefix', $seqIdPrefix . '%')
             ->setParameter('pulledAt', $pulledAt)
             ->setParameter('lowerName', mb_strtolower(trim($name)))
-            ->orderBy('p.seqId', 'DESC');
+            ->orderBy('p.seqId', \SortDirection::Descending);
 
         if ($poolTypes !== []) {
             $qb->andWhere('p.poolType IN (:poolTypes)')

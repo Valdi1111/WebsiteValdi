@@ -59,7 +59,7 @@ class ListAnimeRepository extends ServiceEntityRepository implements TableReposi
             ->leftJoin(SeasonFolder::class, 's', 'WITH', 's.id = a.id AND s.tracker = a.tracker')
             ->andWhere('a.tracker = :tracker')
             ->setParameter('tracker', $tracker)
-            ->orderBy('a.title', 'ASC')
+            ->orderBy('a.title', \SortDirection::Ascending)
             ->setMaxResults($limit);
 
         $text = $qb->expr()->orX('a.title LIKE :text', 'a.titleEn LIKE :text');
@@ -69,8 +69,8 @@ class ListAnimeRepository extends ServiceEntityRepository implements TableReposi
             $text->add('a.id = :id');
             $qb->setParameter('id', (int) $query)
                 ->addSelect('CASE WHEN a.id = :id THEN 0 ELSE 1 END AS HIDDEN exactId')
-                ->orderBy('exactId', 'ASC')
-                ->addOrderBy('a.title', 'ASC');
+                ->orderBy('exactId', \SortDirection::Ascending)
+                ->addOrderBy('a.title', \SortDirection::Ascending);
         }
         $qb->andWhere($text);
 

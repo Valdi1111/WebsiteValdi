@@ -34,8 +34,8 @@ class PerfectworldPullRepository extends ServiceEntityRepository
             ->andWhere('p.bannerKey = :bannerKey')
             ->setParameter('profile', $profile)
             ->setParameter('bannerKey', $bannerKey)
-            ->orderBy('p.pulledAt', 'ASC')
-            ->addOrderBy('p.groupPosition', 'DESC')
+            ->orderBy('p.pulledAt', \SortDirection::Ascending)
+            ->addOrderBy('p.groupPosition', \SortDirection::Descending)
             ->getQuery()
             ->getArrayResult();
     }

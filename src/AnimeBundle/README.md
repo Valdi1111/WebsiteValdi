@@ -50,7 +50,7 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 - `anime:cache-refresh <anime|manga> [--tracker myanimelist|anilist|all]` replaces the cached list of a tracker in one transaction, so a failed fetch never leaves an empty cache. It runs every night for MyAnimeList (`#[AsCronTask('@midnight')]` on `core_async`) and from the site (`POST /api/{tracker}/list-anime/refresh`, run asynchronously).
 - `list_anime` stores id, tracker, title (MyAnimeList main title, AniList romaji), English title, media type, episode count, status and NSFW flag.
 - `existsInAnimeCache(id)` tells whether an anime is in the user's list: it is the filter of the automatic downloads.
-- `GET /api/{tracker}/list-anime/search?q=` searches the cached list of a tracker by title or English title (case-insensitive, `%` and `_` taken literally) or by exact id, at most 20 results, each with the folder and offset of its season folder when it has one (`ListAnimeRepository::search()`). The season folder drawer uses it to pick the anime.
+- `GET /api/{tracker}/list-anime/search?q=` searches the cached list of a tracker by title or English title (case-insensitive, `%` and `_` taken literally) or by exact id, at most 20 results, each with the folder and offset of its season folder when it has one (`ListAnimeRepository::search()`). Results are sorted by title; when the query is a number, the anime with that id comes first. The season folder drawer uses it to pick the anime.
 - `GET /api/{tracker}/anime-title/{id}` reads a title from the tracker page (`og:title`), for anime that are not in the list.
 - `fetchAnimeEntry(id)` reads an anime with its related anime (format, start date, relation type) from the tracker API, for the `.plexmatch` (§7.1). Failures raise `TrackerApiException`.
 
@@ -277,6 +277,8 @@ If a file cannot be moved in step 2, the moves done so far are undone at once (j
 ### 6.4 Journal and recovery (`SeasonFolderRecovery`)
 
 An operation in state `prepared` or `db_saved` **blocks the library**: every guarded action (new downloads, worker starts, retries, other operations) answers or waits with "operation #N was interrupted: run its recovery". Workers postpone their messages by 5 minutes; a worker recording the result of a run already started is not blocked; the 5-minute check skips its run before scraping anything.
+
+If several operations are pending, the oldest one (lowest id) is the one named in that message, recovered or abandoned; each run handles one, so the next one blocks the library until it is recovered too. The pending operation is always read from the database, never from Doctrine's cache (`SeasonFolderOperationRepository::findPending()`).
 
 The recovery runs from the Season folders page (`POST /api/season-folder-operations/pending/recover`) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
 

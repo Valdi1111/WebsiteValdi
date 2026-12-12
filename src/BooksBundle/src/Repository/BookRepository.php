@@ -70,8 +70,8 @@ class BookRepository extends ServiceEntityRepository
     {
         $results = $this->books($library, $user, $limit, $offset)
             ->addSelect('COALESCE(bp.lastRead, b.created) AS orderColumn')
-            ->addOrderBy('orderColumn', 'DESC')
-            ->addOrderBy('b.id', 'DESC')
+            ->addOrderBy('orderColumn', \SortDirection::Descending)
+            ->addOrderBy('b.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
         return [
@@ -93,7 +93,7 @@ class BookRepository extends ServiceEntityRepository
     public function getNotInShelves(Library $library, User $user, int $limit, int $offset): array
     {
         $results = $this->books($library, $user, $limit, $offset, self::SHELF_FILTER_NOT_IN_SHELVES)
-            ->addOrderBy('b.url', 'ASC')
+            ->addOrderBy('b.url', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
         return [

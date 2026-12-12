@@ -110,7 +110,7 @@ class HoyoversePullRepository extends ServiceEntityRepository
             ->setParameter('profile', $profile)
             ->setParameter('prefix', $pullIdPrefix . '%')
             ->setParameter('pulledAt', $pulledAt)
-            ->orderBy('p.pullId', 'DESC');
+            ->orderBy('p.pullId', \SortDirection::Descending);
 
         if ($gachaTypes !== []) {
             $qb->andWhere('p.gachaType IN (:gachaTypes)')
@@ -164,9 +164,9 @@ class HoyoversePullRepository extends ServiceEntityRepository
                 ->setParameter('gachaTypes', $gachaTypes);
         }
 
-        return $qb->orderBy('p.pulledAt', 'ASC')
-            ->addOrderBy('p.pullNumber', 'ASC')
-            ->addOrderBy('p.pullId', 'ASC')
+        return $qb->orderBy('p.pulledAt', \SortDirection::Ascending)
+            ->addOrderBy('p.pullNumber', \SortDirection::Ascending)
+            ->addOrderBy('p.pullId', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
     }
@@ -212,7 +212,7 @@ class HoyoversePullRepository extends ServiceEntityRepository
             ->setParameter('gameId', $gameId)
             ->setParameter('sRarity', $sRarity)
             ->setParameter('recorded', PullOrigin::Recorded)
-            ->orderBy('p.name', 'ASC')
+            ->orderBy('p.name', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
 
@@ -234,7 +234,7 @@ class HoyoversePullRepository extends ServiceEntityRepository
             ->andWhere('p.origin = :recorded')
             ->setParameter('gameId', $gameId)
             ->setParameter('recorded', PullOrigin::Recorded)
-            ->orderBy('p.itemType', 'ASC')
+            ->orderBy('p.itemType', \SortDirection::Ascending)
             ->getQuery()
             ->getSingleColumnResult();
 

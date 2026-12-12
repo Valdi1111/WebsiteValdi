@@ -28,7 +28,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
             ->select('DISTINCT e.period')
             ->where('e.gameProfile = :profile')
             ->setParameter('profile', $profile)
-            ->orderBy('e.period', 'DESC')
+            ->orderBy('e.period', \SortDirection::Descending)
             ->getQuery()
             ->getSingleColumnResult();
 
@@ -68,7 +68,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
             ->setParameter('period', $period)
             ->setParameter('currency', $currency->value)
             ->groupBy('actionName')
-            ->orderBy('total', 'DESC')
+            ->orderBy('total', \SortDirection::Descending)
             ->getQuery()
             ->getArrayResult();
     }
@@ -88,7 +88,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
             ->setParameter('profile', $profile)
             ->setParameter('period', $period)
             ->setParameter('currency', $currency->value)
-            ->orderBy('e.recordedAt', 'ASC')
+            ->orderBy('e.recordedAt', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
     }
@@ -132,7 +132,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
             ->getSingleResult();
 
         $items = $qb->select('e')
-            ->orderBy('e.recordedAt', 'DESC')
+            ->orderBy('e.recordedAt', \SortDirection::Descending)
             ->setFirstResult(($page - 1) * $limit)
             ->setMaxResults($limit)
             ->getQuery()

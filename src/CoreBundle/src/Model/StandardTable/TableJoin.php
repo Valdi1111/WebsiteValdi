@@ -21,7 +21,7 @@ class TableJoin
         string  $join,
         string  $alias,
         ?string $condition = null,
-        string  $conditionType = Join::WITH,
+        ?string $conditionType = null,
         ?string $indexBy = null,
     ): self
     {
@@ -39,7 +39,7 @@ class TableJoin
         string  $join,
         string  $alias,
         ?string $condition = null,
-        string  $conditionType = Join::WITH,
+        ?string $conditionType = null,
         ?string $indexBy = null,
     ): self
     {
@@ -68,9 +68,18 @@ class TableJoin
         return $this->type;
     }
 
+    /**
+     * The keyword before the condition: the one given, else ON for a join on an entity class and WITH for an
+     * association join ("e.trackers"). Doctrine ORM 3.7 deprecates WITH on a class join (doctrine/orm#12192) and
+     * accepts only WITH after an association. Null when the join has no condition.
+     */
     public function getConditionType(): ?string
     {
-        return $this->conditionType;
+        if ($this->conditionType !== null || $this->condition === null) {
+            return $this->conditionType;
+        }
+
+        return str_contains($this->join, '.') ? Join::WITH : Join::ON;
     }
 
     public function getCondition(): ?string

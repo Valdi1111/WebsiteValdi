@@ -7,6 +7,7 @@ use App\AnimeBundle\Entity\SeasonFolder;
 use App\CoreBundle\Model\StandardTable\TableRepositoryInterface;
 use App\CoreBundle\Model\StandardTable\TableRepositoryTrait;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -56,7 +57,7 @@ class ListAnimeRepository extends ServiceEntityRepository implements TableReposi
 
         $qb = $this->createQueryBuilder('a')
             ->select('a.id, a.title, a.titleEn AS title_en, a.mediaType AS media_type, a.numEpisodes AS num_episodes, s.folder, s.episodeOffset AS episode_offset')
-            ->leftJoin(SeasonFolder::class, 's', 'WITH', 's.id = a.id AND s.tracker = a.tracker')
+            ->leftJoin(SeasonFolder::class, 's', Join::ON, 's.id = a.id AND s.tracker = a.tracker')
             ->andWhere('a.tracker = :tracker')
             ->setParameter('tracker', $tracker)
             ->orderBy('a.title', \SortDirection::Ascending)

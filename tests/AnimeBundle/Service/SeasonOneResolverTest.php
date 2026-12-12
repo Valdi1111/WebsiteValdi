@@ -96,6 +96,23 @@ class SeasonOneResolverTest extends TestCase
         self::assertSame(SeasonOneSuggestion::SOURCE_ASSOCIATION, $suggestion->getSource());
     }
 
+    /**
+     * Season 1 was never associated, and "Stagione 1" holds only later parts (season 2 with offset 12, season 3 being
+     * moved there with offset 24): none of them is season 1, the tracker chain decides.
+     */
+    public function testASeasonOneFolderWithOnlyLaterPartsFallsBackToTheChain(): void
+    {
+        $this->associations = [
+            new SeasonFolder()->setId(41084)->setTracker('myanimelist')->setFolder('/Made in Abyss/Stagione 1')->setEpisodeOffset(12),
+        ];
+
+        $suggestion = $this->resolver()->resolve('myanimelist', 41084, '/Made in Abyss/Stagione 1');
+
+        self::assertSame(34599, $suggestion->getChosenId());
+        self::assertSame('Made in Abyss', $suggestion->getTitle());
+        self::assertSame(SeasonOneSuggestion::SOURCE_CHAIN, $suggestion->getSource());
+    }
+
     public function testTheCachedListTitleIsPreferred(): void
     {
         $cached = new ListAnime()->setId(34599)->setTracker('myanimelist')->setTitle('Made in Abyss (list title)');

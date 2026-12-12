@@ -331,7 +331,7 @@ When a season folder is created or edited, the series folder (the parent of the 
 
 ### 7.1 Which title (`SeasonOneResolver`)
 
-1. **The user's own mapping:** the anime associated with `<series folder>/Stagione 1` (or `Stagione 01`) on the same tracker. An ONA mapped as season 1 counts; a "real" ONA mapped in `Stagione 0` does not. When several parts share `Stagione 1` (part 2 mapped there with offset 12), season 1 is the one with the lowest offset, then the lowest id.
+1. **The user's own mapping:** the anime associated with `<series folder>/Stagione 1` (or `Stagione 01`) on the same tracker. An ONA mapped as season 1 counts; a "real" ONA mapped in `Stagione 0` does not. Only a mapping with offset 0 or less counts, since season 1 starts from episode 1: when several parts share `Stagione 1` (part 2 mapped there with offset 12), season 1 is the one with the lowest offset, then the lowest id; when `Stagione 1` holds only later parts (season 1 itself was never associated, while seasons 2 and 3 were moved there with offsets 12 and 24), the next rules decide.
 2. **Otherwise the oldest TV series** (`tv`, `tv_short`) reached following **prequels and parents** on the tracker: a movie can be the only prequel of season 2 (Made in Abyss on both trackers), and specials hang from their parent.
 3. **Otherwise the oldest ONA** (series born as ONAs).
 

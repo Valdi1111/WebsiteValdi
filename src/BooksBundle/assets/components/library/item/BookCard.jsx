@@ -7,6 +7,7 @@ import {
     CheckOutlined,
     DeleteOutlined,
     DownloadOutlined,
+    EditOutlined,
     ExportOutlined,
     InfoCircleOutlined,
     MoreOutlined,
@@ -27,6 +28,7 @@ import "./BookCard.css";
  * @property {?number} shelf_id
  * @property {{title: ?string, creator: ?string, series: ?string, series_index: ?string, cover: boolean, cover_url: ?string}} book_metadata
  * @property {?{fraction: number, last_read: string}} book_progress the current user's progress
+ * @property {boolean} [edit_dirty] open in the EPUB editor with changes not saved into the .epub yet
  */
 
 /**
@@ -45,7 +47,9 @@ export function volumeLabel(book) {
  *
  * - With a mouse, hovering the cover dims it and shows the "read" sign, the detail button (bottom left) and the
  *   menu (bottom right). On touch devices the menu button sits next to the title instead.
- * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Recreate and Delete for the admins.
+ * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Edit EPUB, Recreate and Delete for
+ *   the admins.
+ * - A book open in the EPUB editor with changes not saved into its file yet shows "Unsaved changes" on its cover.
  *
  * @param {BookListItem} book
  * @param {'author'|'volume'} [subtitle] what the line under the title shows: the authors (the default), or the volume
@@ -97,6 +101,7 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false 
         if (isAdmin) {
             items.push(
                 { type: 'divider' },
+                { key: 'edit', label: 'Edit EPUB', icon: <EditOutlined/>, onClick: () => navigate(`/books/${id}/edit`) },
                 { key: 'recreate', label: 'Recreate', icon: <RedoOutlined/>, onClick: () => confirmRecreate(id, title) },
                 { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => confirmDelete(id, title) },
             );
@@ -144,6 +149,23 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false 
                 }}
             >
                 <CheckOutlined/>
+            </span>}
+            {book.edit_dirty && <span
+                title="Open in the EPUB editor with changes not saved into the .epub"
+                style={{
+                    position: 'absolute',
+                    top: 6,
+                    left: 6,
+                    padding: '0 6px',
+                    borderRadius: token.borderRadiusSM,
+                    fontSize: 11,
+                    lineHeight: '18px',
+                    color: '#fff',
+                    background: token.colorWarning,
+                    boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.35)',
+                }}
+            >
+                <EditOutlined/> Unsaved changes
             </span>}
             {fraction > 0 && fraction < 1 && <div
                 title={`${Math.round(fraction * 100)}% read`}

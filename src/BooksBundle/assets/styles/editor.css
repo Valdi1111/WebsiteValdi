@@ -1,0 +1,32 @@
+/* EPUB editor (pages/BookEdit.jsx): the tabs fill their panel, and each file fills its tab */
+.book-editor-tabs {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.book-editor-tabs > .ant-tabs-nav {
+    margin: 0;
+}
+
+.book-editor-tabs > .ant-tabs-content-holder {
+    flex: 1;
+    min-height: 0;
+}
+
+.book-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content,
+.book-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane {
+    height: 100%;
+}
+
+/* Book Browser: the icon and the name of a node on one line (antd gives the title its own block) */
+.book-editor-browser .ant-tree-node-content-wrapper {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.book-editor-browser .ant-tree-title {
+    flex: 1;
+    min-width: 0;
+}

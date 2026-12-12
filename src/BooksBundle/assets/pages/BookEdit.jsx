@@ -1,0 +1,386 @@
+import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
+import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
+import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
+import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import "@BooksBundle/styles/editor.css";
+import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
+import {
+    ArrowLeftOutlined,
+    CloseOutlined,
+    DeleteOutlined,
+    ExclamationCircleFilled,
+    FolderOpenOutlined,
+    LoadingOutlined,
+    SaveOutlined,
+} from "@ant-design/icons";
+import { Alert, App, Badge, Button, Drawer, Empty, Flex, Grid, Layout, Result, Space, Spin, Splitter, Tabs, Tooltip, Typography, theme } from "antd";
+import React from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
+
+const { Text } = Typography;
+const { useBreakpoint } = Grid;
+
+/**
+ * The text of the Save confirmation: what will be written, the .bak, and the annotations that have no text anchor
+ * (their CFI may move with the text; the reader cannot find them again)
+ */
+function saveSummary(state) {
+    const withoutAnchor = state.without_anchor ?? {};
+    const unanchored = (withoutAnchor.bookmarks ?? 0) + (withoutAnchor.notes ?? 0) + (withoutAnchor.positions ?? 0);
+    return <Space orientation="vertical" size={8}>
+        <span>{state.modified_count} changed file(s) are written into the book's .epub.</span>
+        {!state.last_saved && <span>The book as it is now is kept next to it as <Text code>.bak</Text>.</span>}
+        {unanchored > 0 && <Alert
+            type="warning"
+            showIcon
+            title="Some reading positions may move"
+            description={`${withoutAnchor.bookmarks ?? 0} bookmark(s), ${withoutAnchor.notes ?? 0} note(s) and ${withoutAnchor.positions ?? 0} reading position(s) of the readers were saved before text anchors existed: if text changes before them, they point elsewhere.`}
+        />}
+    </Space>;
+}
+
+/**
+ * The EPUB editor of a book (/books/:bookId/edit, books admins only; README §6.6), like Sigil:
+ * - opening the page opens the editor on the server (the book is extracted into a working copy, or its session is
+ *   taken up again);
+ * - the Book Browser on the left, the open files in tabs (text in CodeMirror, written back into the working copy by
+ *   itself; images and other files shown with their information);
+ * - Save rebuilds the .epub from the working copy (after the pending writes; with a confirmation, and a choice when
+ *   the file changed on disk), Discard changes drops the working copy, Close leaves (the session stays when it has
+ *   changes to save).
+ */
+export default function BookEdit() {
+    const { bookId } = useParams();
+    const api = useBackendApi();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { message, modal } = App.useApp();
+    const { loading: userLoading } = useCurrentUser();
+    const isAdmin = useIsBooksAdmin();
+    const screens = useBreakpoint();
+    const isSmall = !screens.md;
+    const { token } = theme.useToken();
+
+    const [state, setState] = React.useState(null);
+    const [error, setError] = React.useState(null);
+    const [title, setTitle] = React.useState(null);
+    const [tabs, setTabs] = React.useState([]);
+    const [activePath, setActivePath] = React.useState(null);
+    const [statuses, setStatuses] = React.useState({});
+    const [busy, setBusy] = React.useState(null);
+    const [browserOpen, setBrowserOpen] = React.useState(false);
+    // path => {flush, hasPending} of every open text file
+    const buffersRef = React.useRef(new Map());
+    const refreshTimer = React.useRef(null);
+
+    const filesByPath = React.useMemo(() => new Map((state?.files ?? []).map(file => [file.path, file])), [state]);
+
+    // Back where the editor was opened from, or to the library when it was opened directly
+    const leave = React.useCallback(() => {
+        if (location.key !== "default") {
+            navigate(-1);
+        } else {
+            navigate("/library/all");
+        }
+    }, [location.key, navigate]);
+
+    const openFile = React.useCallback(file => {
+        setTabs(current => current.some(tab => tab.path === file.path) ? current : [...current, { path: file.path }]);
+        setActivePath(file.path);
+        setBrowserOpen(false);
+    }, []);
+
+    // Open the editor on the server, then the first text file of the spine
+    React.useEffect(() => {
+        if (!isAdmin) {
+            return;
+        }
+        let active = true;
+        api.editor().open(bookId).then(res => {
+            if (!active) {
+                return;
+            }
+            setState(res.data);
+            const first = res.data.files.find(file => file.group === "text" && file.spine_index !== null) ?? res.data.files.find(file => file.text);
+            if (first) {
+                openFile(first);
+            }
+        }, err => {
+            if (active) {
+                setError(err.response?.data?.detail ?? err.message);
+            }
+        });
+        api.books().getMetadata(bookId).then(res => {
+            if (active) {
+                setTitle(res.data.book_metadata?.title ?? null);
+            }
+        }, () => {});
+        return () => {
+            active = false;
+        };
+    }, [api, bookId, isAdmin, openFile]);
+
+    const refreshState = React.useCallback(() => {
+        clearTimeout(refreshTimer.current);
+        refreshTimer.current = setTimeout(() => {
+            api.editor().state(bookId).then(res => setState(res.data), () => {});
+        }, 400);
+    }, [api, bookId]);
+
+    React.useEffect(() => () => clearTimeout(refreshTimer.current), []);
+
+    const registerBuffer = React.useCallback((path, buffer) => {
+        if (buffer) {
+            buffersRef.current.set(path, buffer);
+        } else {
+            buffersRef.current.delete(path);
+        }
+    }, []);
+
+    const onStatus = React.useCallback((path, status) => {
+        setStatuses(current => current[path] === status ? current : { ...current, [path]: status });
+    }, []);
+
+    // Writes every pending buffer into the working copy; rejects when one cannot be written
+    const flushAll = React.useCallback(
+        () => Promise.all([...buffersRef.current.values()].map(buffer => buffer.flush())),
+        [],
+    );
+
+    // The browser asks before leaving the page while a buffer is not written yet. When the page is left anyway, or
+    // with nothing pending, the server is told: it removes the session if nothing is left to save (§6.4)
+    React.useEffect(() => {
+        const onBeforeUnload = event => {
+            if ([...buffersRef.current.values()].some(buffer => buffer.hasPending())) {
+                event.preventDefault();
+            }
+        };
+        const onPageHide = () => navigator.sendBeacon?.(api.editor().closeUrl(bookId));
+        window.addEventListener("beforeunload", onBeforeUnload);
+        window.addEventListener("pagehide", onPageHide);
+        return () => {
+            window.removeEventListener("beforeunload", onBeforeUnload);
+            window.removeEventListener("pagehide", onPageHide);
+        };
+    }, [api, bookId]);
+
+    // Left inside the site (browser Back, a link): the pending buffers are written, then the same "close"
+    React.useEffect(() => () => {
+        flushAll().catch(() => {}).finally(() => api.editor().close(bookId).catch(() => {}));
+    }, [api, bookId, flushAll]);
+
+    const runSave = React.useCallback(overwrite => {
+        setBusy("save");
+        return api.editor().save(bookId, overwrite).then(res => {
+            setState(res.data.state);
+            if (res.data.saved) {
+                message.success("Saved into the .epub");
+                res.data.warnings.forEach(warning => message.warning(warning, 8));
+            } else {
+                res.data.warnings.forEach(warning => message.info(warning));
+            }
+        }, err => {
+            if (err.response?.status === 409 && err.response.data?.reason === "source_changed") {
+                modal.confirm({
+                    icon: <ExclamationCircleFilled/>,
+                    title: "The .epub changed on disk",
+                    content: "The book's file was changed (or replaced) since it was opened in the editor. Saving now replaces it with the editor's version, and keeps the file on disk as .bak; to start again from the new file, use Discard changes instead.",
+                    okText: "Overwrite the file",
+                    okButtonProps: { danger: true },
+                    onOk: () => runSave(true),
+                });
+                return;
+            }
+            message.error(err.response?.data?.detail ?? "The book could not be saved.");
+        }).finally(() => setBusy(null));
+    }, [api, bookId, message, modal]);
+
+    const save = React.useCallback(() => {
+        // Busy from the first click: the pending writes, the confirmation, then the Save
+        setBusy("save");
+        flushAll().then(() => api.editor().state(bookId)).then(res => {
+            setState(res.data);
+            modal.confirm({
+                icon: <SaveOutlined/>,
+                title: "Save into the .epub?",
+                content: saveSummary(res.data),
+                okText: "Save",
+                onOk: () => runSave(false),
+                onCancel: () => setBusy(null),
+            });
+        }, err => {
+            setBusy(null);
+            message.error(err.response?.data?.detail ?? err.message ?? "A file could not be written: nothing was saved.");
+        });
+    }, [api, bookId, flushAll, modal, runSave, message]);
+
+    const discard = React.useCallback(() => {
+        modal.confirm({
+            icon: <ExclamationCircleFilled/>,
+            title: "Discard every change?",
+            content: "The working copy is removed: the changes not saved into the .epub are lost. The .epub (and its .bak, if any) stay as they are.",
+            okText: "Discard changes",
+            okButtonProps: { danger: true },
+            onOk: () => {
+                // Nothing is written any more: the working copy is going away
+                buffersRef.current.forEach(buffer => buffer.drop());
+                return api.withErrorHandling().editor().discard(bookId).then(() => {
+                    message.success("Changes discarded");
+                    leave();
+                });
+            },
+        });
+    }, [api, bookId, modal, message, leave]);
+
+    const close = React.useCallback(() => {
+        setBusy("close");
+        flushAll()
+            .then(() => api.editor().close(bookId))
+            .then(res => {
+                if (!res.data.closed) {
+                    message.info("The changes not saved into the .epub are kept: the book shows \"unsaved changes\" until they are saved or discarded.", 6);
+                }
+                leave();
+            }, err => message.error(err.response?.data?.detail ?? err.message ?? "A file could not be written."))
+            .finally(() => setBusy(null));
+    }, [api, bookId, flushAll, message, leave]);
+
+    // The shown tab is always one of the open ones: the last one when the shown one was closed
+    React.useEffect(() => {
+        if (!tabs.some(tab => tab.path === activePath)) {
+            setActivePath(tabs.at(-1)?.path ?? null);
+        }
+    }, [tabs, activePath]);
+
+    const closeTab = React.useCallback(path => {
+        const buffer = buffersRef.current.get(path);
+        const remove = () => setTabs(current => current.filter(tab => tab.path !== path));
+        if (buffer) {
+            buffer.flush().then(remove, err => message.error(err.response?.data?.detail ?? err.message));
+        } else {
+            remove();
+        }
+    }, [message]);
+
+    if (userLoading) {
+        return <Spin fullscreen/>;
+    }
+    if (!isAdmin) {
+        return <Result status="403" title="Books admins only" subTitle="The EPUB editor changes the files of the library." extra={<Button onClick={leave}>Back</Button>}/>;
+    }
+    if (error) {
+        return <Result status="error" title="The book cannot be opened in the editor" subTitle={error} extra={<Button onClick={leave}>Back</Button>}/>;
+    }
+    if (!state) {
+        return <Spin fullscreen description="Opening the book…"/>;
+    }
+
+    const pendingCount = Object.values(statuses).filter(status => status === "pending" || status === "saving").length;
+    const browser = <BookBrowser files={state.files} selected={activePath} onOpen={openFile}/>;
+
+    const tabItems = tabs.map(tab => {
+        const file = filesByPath.get(tab.path) ?? { path: tab.path, media_type: "application/octet-stream", text: false };
+        const status = statuses[tab.path];
+        return {
+            key: tab.path,
+            label: <Tooltip title={tab.path} mouseEnterDelay={0.6}>
+                <Space size={4}>
+                    {baseName(tab.path)}
+                    {(status === "pending" || status === "saving") && <LoadingOutlined style={{ fontSize: 10 }}/>}
+                    {status === "conflict" || status === "error"
+                        ? <Badge status="error"/>
+                        : file.modified && <Badge color={token.colorWarning}/>}
+                </Space>
+            </Tooltip>,
+            children: file.text
+                ? <TextFileEditor bookId={bookId} file={file} registerBuffer={registerBuffer} onStatus={onStatus} onWritten={refreshState}/>
+                : <MediaFileView bookId={bookId} file={file}/>,
+        };
+    });
+
+    return <Layout style={{ height: "100vh" }}>
+        <Layout.Header style={{
+            height: "auto",
+            padding: "8px 12px",
+            lineHeight: "normal",
+            background: token.colorBgContainer,
+            borderBottom: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
+        }}>
+            <Flex gap={8} align="center" wrap>
+                <Tooltip title="Close the editor"><Button icon={<ArrowLeftOutlined/>} onClick={close} loading={busy === "close"} aria-label="Close"/></Tooltip>
+                {isSmall && <Button icon={<FolderOpenOutlined/>} onClick={() => setBrowserOpen(true)}>Files</Button>}
+                <Flex vertical style={{ flex: 1, minWidth: 120 }}>
+                    <Text strong ellipsis>{title ?? "Edit EPUB"}</Text>
+                    <Text type="secondary" style={{ fontSize: token.fontSizeSM }} ellipsis>
+                        {state.modified_count > 0 ? `${state.modified_count} changed file(s) not saved into the .epub` : "No changes to save"}
+                        {pendingCount > 0 && " · writing…"}
+                        {state.last_saved && ` · last saved ${new Date(state.last_saved).toLocaleString()}`}
+                    </Text>
+                </Flex>
+                <Space wrap>
+                    <Button
+                        type="primary"
+                        icon={<SaveOutlined/>}
+                        onClick={save}
+                        loading={busy === "save"}
+                        // Nothing changed, nothing being written, the file as it was: nothing to save
+                        disabled={busy !== null || (state.modified_count === 0 && pendingCount === 0 && !state.source_changed)}
+                    >
+                        Save
+                    </Button>
+                    <Button danger icon={<DeleteOutlined/>} onClick={discard} disabled={busy !== null}>Discard changes</Button>
+                    <Button icon={<CloseOutlined/>} onClick={close} disabled={busy !== null}>Close</Button>
+                </Space>
+            </Flex>
+        </Layout.Header>
+        {state.source_changed && <Alert
+            type="warning"
+            showIcon
+            banner
+            title="The .epub changed on disk since it was opened here: a Save will ask before replacing it."
+        />}
+        {state.package_error && <Alert
+            type="error"
+            showIcon
+            banner
+            title={`The package document does not parse: the book cannot be saved until it is fixed. ${state.package_error}`}
+        />}
+        <Layout.Content style={{ flex: 1, minHeight: 0, background: token.colorBgContainer }}>
+            {isSmall
+                ? <EditorTabs items={tabItems} activePath={activePath} setActivePath={setActivePath} closeTab={closeTab}/>
+                : <Splitter style={{ height: "100%" }}>
+                    <Splitter.Panel defaultSize={280} min={180} max="40%" collapsible style={{ overflow: "auto" }}>
+                        {browser}
+                    </Splitter.Panel>
+                    <Splitter.Panel style={{ minWidth: 0 }}>
+                        <EditorTabs items={tabItems} activePath={activePath} setActivePath={setActivePath} closeTab={closeTab}/>
+                    </Splitter.Panel>
+                </Splitter>}
+        </Layout.Content>
+        <Drawer open={browserOpen} onClose={() => setBrowserOpen(false)} placement="left" title="Files" size="85%">
+            {browser}
+        </Drawer>
+    </Layout>;
+}
+
+/**
+ * The open files, one closable tab each (a closed tab writes its buffer first)
+ */
+function EditorTabs({ items, activePath, setActivePath, closeTab }) {
+    if (items.length === 0) {
+        return <Flex justify="center" align="center" style={{ height: "100%" }}>
+            <Empty description="Open a file from the list"/>
+        </Flex>;
+    }
+    return <Tabs
+        className="book-editor-tabs"
+        type="editable-card"
+        hideAdd
+        size="small"
+        activeKey={activePath ?? undefined}
+        onChange={setActivePath}
+        onEdit={(key, action) => action === "remove" && closeTab(key)}
+        items={items}
+    />;
+}

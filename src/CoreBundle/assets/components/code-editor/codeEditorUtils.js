@@ -23,6 +23,8 @@ export function getLanguageName(extension, filename = '') {
             return 'json';
         case 'html':
         case 'htm':
+        // XHTML is edited as text with the HTML grammar (tag matching, auto-close, nested CSS): never parsed as HTML
+        case 'xhtml':
             return 'html';
         case 'css':
             return 'css';
@@ -42,6 +44,11 @@ export function getLanguageName(extension, filename = '') {
         case 'sql':
             return 'sql';
         case 'xml':
+        // EPUB package document, NCX table of contents, SVG images, SMIL media overlays
+        case 'opf':
+        case 'ncx':
+        case 'svg':
+        case 'smil':
             return 'xml';
         default:
             return null; // Fallback to plain text without syntax highlighting

@@ -33,12 +33,13 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | `/library/shelves/:shelfId` | `pages/LibraryShelf.jsx` | One shelf, its books in one section per sub-folder; `none` for the books in no shelf, by folder (§4.6) |
 | `/library/not-in-shelves` | — | Redirects to `/library/shelves/none` (the former page, kept for bookmarks) |
 | `/books/:bookId` | `pages/BookId.jsx` | The reader (§5) |
+| `/books/:bookId/edit` | `pages/BookEdit.jsx` | The EPUB editor, books admins only (§6.6) |
 | `/files` | CoreBundle `FileManager` | File manager of library 1 (§7) |
 | anything else | `NotFoundComponent` | "Back Home" to `/library/all` |
 
 The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Files**, and an avatar menu with Profile, Users (only `ROLE_ADMIN`), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The reader uses `BookLayout`, a full-height page without navbar.
 
-The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from the roles of `GET /api/me`, inherited ones included): **Add books**, **Recreate** and **Delete** of a book (card menu and detail drawer), **Add shelf**, **Create shelf**, **Edit** and **Delete** of a shelf. The server checks the role on every action anyway.
+The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from the roles of `GET /api/me`, inherited ones included): **Add books**, **Edit EPUB**, **Recreate** and **Delete** of a book (card menu and detail drawer; Edit EPUB also in the reader's header), **Add shelf**, **Create shelf**, **Edit** and **Delete** of a shelf. The server checks the role on every action anyway.
 
 ---
 
@@ -460,6 +461,33 @@ Saving changes text before the CFIs of the progress, bookmarks and notes of ever
 ### 6.5 "Unsaved changes" in the library
 
 `BookNormalizer` adds `edit_dirty` to every book serialized in the `book:list` group: whether the book has a session with changes not saved into its file. It reads the ids of those books once per request (`BookEditSessionRepository::findDirtyBookIds()`), so a list of hundreds of books costs one query. The writes, Saves, Discards and states that change the flag publish `book:recreate`, and the open library pages reload the card.
+
+### 6.6 The editor page
+
+`/books/:bookId/edit` (`pages/BookEdit.jsx`, books admins only: other users get a 403 page). It opens from **Edit EPUB** in the ⋮ menu of a card, in the header of the book detail drawer, and in the reader's header (a pencil button), all shown to admins only.
+
+- **Opening**: the page opens the editor on the server (§6.1) and shows the first text file of the spine. A book that cannot be opened (DRM, unsafe zip) shows the server's reason.
+- **Header**:
+  - the title, and a status line: how many files are changed and not saved into the `.epub`, "writing…" while a buffer is being written, and the time of the last Save;
+  - **Save** (disabled while there is nothing to save: no changed file, no buffer being written, the `.epub` as it was), **Discard changes**, **Close** (the arrow on the left closes too).
+
+  Banners tell when the `.epub` changed on disk (`source_changed`) and when the package document does not parse (`package_error`: Save would be refused).
+- **Book Browser** (`components/editor/BookBrowser.jsx`), on the left in a resizable panel, in a drawer ("Files") on phones and narrow windows. It shows the virtual groups of §6.1 with their counts (Misc collapsed), the file names (the full path in the tooltip), and the signs: changed (orange dot), obfuscated font (lock), not in the manifest (warning), `non-linear`. A click opens the file in a tab.
+- **Tabs**: one per open file, closable; a closed tab writes its buffer first. The label shows a spinner while the buffer is being written, an orange dot for a file changed since it was opened or saved, a red dot after a conflict or a failed write.
+  - **Text files** (`TextFileEditor.jsx`) open in the shared CoreBundle `CodeEditor` (CodeMirror 6, also used by the file manager):
+    - the grammar comes from the extension: `.xhtml`/`.html` with the HTML grammar (edited as text, never parsed as HTML), `.opf`/`.ncx`/`.svg`/`.smil`/`.xml` with XML, `.css` with CSS;
+    - the theme follows the site's, long lines wrap, search (Ctrl+F) takes regular expressions, and the undo history is per tab;
+    - the buffer is written into the working copy 1 s after the typing stops, on Ctrl+S, before Save and Close, and when its tab closes. One write is in flight at a time, each sending the ETag the previous one returned, so the editor never conflicts with itself;
+    - a `409` stops the writes of that file until **Reload** (take the server's version, dropping this tab's changes) or **Overwrite** (write this tab's version over it);
+    - a file whose bytes are not UTF-8 opens read-only;
+    - Windows line breaks (`\r\n`) and a byte order mark are kept: CodeMirror works with `\n`, each write puts them back.
+  - **Other files** (`MediaFileView.jsx`): an image on a checkerboard (a click opens it full screen), audio and video with their player, and for every file its path, media type, size, manifest id and the obfuscation note.
+- **Save** writes the pending buffers, reads the state again, and asks for a confirmation. The confirmation tells how many files change and that the `.bak` is written (first Save of the session). It also warns when readers have bookmarks, notes or positions without a text anchor (`without_anchor`). A `409` `source_changed` asks whether to overwrite the file. The server's warnings (metadata not read again) show as toasts.
+- **Discard changes** asks for a confirmation, removes the working copy (§6.4) and leaves the page.
+- **Close** writes the pending buffers and leaves the page. When changes are left to save, a message says so, and the session stays: the card shows "Unsaved changes" (§6.5) until a Save or a Discard.
+- **Leaving otherwise**: while a buffer is not written yet, the browser asks before closing or reloading the tab. Whichever way the page is left (browser Back, a link, closing the tab), it asks the server to close the session (`navigator.sendBeacon` when the tab goes away, after writing the pending buffers when the page is left inside the site). The server removes it only if nothing is left to save (§6.4), so clean working copies do not stay behind.
+
+The library cards of a book open in the editor with changes to save show an **Unsaved changes** sign at the top left of the cover (`edit_dirty`, §6.5). Back in the library, the card updates through Mercure.
 
 ---
 

@@ -16,7 +16,7 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
-            -   uses: actions/checkout@v4
+            -   uses: actions/checkout@v7
 
             # Setup PHP 8.5 with required extensions and Composer (shared with the phpunit job)
             -   &setup-php
@@ -32,7 +32,7 @@ jobs:
             -   &composer-cache
                 name: Cache Composer packages
                 id: composer-cache
-                uses: actions/cache@v4
+                uses: actions/cache@v6
                 with:
                     path: vendor
                     key: ${{ runner.os }}-php-${{ hashFiles('**/composer.lock') }}
@@ -46,7 +46,7 @@ jobs:
 
             # Setup Node.js 24.x
             -   name: Use Node.js 24.x
-                uses: actions/setup-node@v4
+                uses: actions/setup-node@v7
                 with:
                     node-version: 24.x
 
@@ -54,7 +54,7 @@ jobs:
             -   name: Install Node.js dependencies
                 run: npm ci
 
-            # Build del progetto con Webpack
+            # Build the assets with Webpack Encore
             -   name: Build Webpack
                 run: npm run build
 
@@ -62,7 +62,7 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
-            -   uses: actions/checkout@v4
+            -   uses: actions/checkout@v7
 
             -   *setup-php
             -   *composer-cache

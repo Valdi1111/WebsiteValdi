@@ -121,13 +121,10 @@ class ApiBookEditorSearchControllerTest extends KernelTestCase
         $controller->setLibrary($this->library);
         $controller->setContainer(new Container());
 
-        try {
-            $controller->search($this->book, new EditorSearchInput(find: '<p class="(', regex: true));
-            $this->fail('The pattern compiled.');
-        } catch (HttpExceptionInterface $e) {
-            $this->assertSame(422, $e->getStatusCode());
-            $this->assertSame('The regular expression is not valid: missing closing parenthesis at offset 11.', $e->getMessage());
-        }
+        $response = $controller->search($this->book, new EditorSearchInput(find: '<p class="(', regex: true));
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('The regular expression is not valid: missing closing parenthesis at offset 11.', json_decode($response->getContent(), true)['detail']);
     }
 
     public function testTheSearchBodyIsBound(): void

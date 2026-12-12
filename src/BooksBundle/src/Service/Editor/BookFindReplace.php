@@ -55,8 +55,8 @@ class BookFindReplace
      * - total: every match of the scope; capped: true when matches does not list them all;
      * - files: each file with matches {path, etag, count}, also those past the cap (what a Replace sends back);
      * - searched: how many files were searched;
-     * - skipped: the files of the scope left out {path, reason, message}: not_utf8, too_large, missing, or error
-     *   (PCRE stopped on that file).
+     * - skipped: the files of the scope left out {path, reason, message}: not_utf8, too_large, unreadable, missing,
+     *   or error (PCRE stopped on that file).
      *
      * @throws EditorException         when the pattern does not compile, or the current file is not a text file
      * @throws EditorNotFoundException when the book has no session, or the current file is not in the book
@@ -75,7 +75,9 @@ class BookFindReplace
                 try {
                     $bytes = $copy->read($name);
                 } catch (EpubReadException $e) {
-                    $skipped[] = ['path' => $name, 'reason' => 'too_large', 'message' => $e->getMessage()];
+                    // read() refuses a file over its size limit, and one the file system does not give
+                    $tooLarge = str_contains($e->getMessage(), 'is too large');
+                    $skipped[] = ['path' => $name, 'reason' => $tooLarge ? 'too_large' : 'unreadable', 'message' => $e->getMessage()];
                     continue;
                 }
                 if ($bytes === null) {
@@ -256,7 +258,6 @@ class BookFindReplace
                 }
                 $cursor = $offset;
                 $end = $offset + strlen($matched);
-                $lineEnd = strpos($text, "\n", $end);
                 $rows[] = [
                     'path' => $name,
                     'index' => $index,
@@ -264,7 +265,7 @@ class BookFindReplace
                     'column' => $column,
                     'before' => self::tail($text, $lineStart, $offset),
                     'match' => self::shorten($matched),
-                    'after' => self::head($text, $end, $lineEnd === false ? strlen($text) : $lineEnd),
+                    'after' => self::head($text, $end),
                     'replacement' => self::shorten($pattern->replacementFor($groups)),
                 ];
             }
@@ -345,13 +346,18 @@ class BookFindReplace
     }
 
     /**
-     * The first CONTEXT_CHARS characters of $text between two byte offsets.
+     * The first CONTEXT_CHARS characters of $text from a byte offset, up to the end of the line. The line break is
+     * looked for in those bytes only: a minified XHTML file may be a single line of megabytes.
      */
-    private static function head(string $text, int $from, int $to): string
+    private static function head(string $text, int $from): string
     {
-        $end = min($to, $from + self::CONTEXT_CHARS * 4);
+        $bytes = substr($text, $from, self::CONTEXT_CHARS * 4);
+        $lineEnd = strpos($bytes, "\n");
+        if ($lineEnd !== false) {
+            $bytes = substr($bytes, 0, $lineEnd);
+        }
 
-        return mb_substr(self::whole(substr($text, $from, $end - $from)), 0, self::CONTEXT_CHARS, 'UTF-8');
+        return mb_substr(self::whole($bytes), 0, self::CONTEXT_CHARS, 'UTF-8');
     }
 
     /**

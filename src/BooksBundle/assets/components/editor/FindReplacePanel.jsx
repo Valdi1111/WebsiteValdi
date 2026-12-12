@@ -55,9 +55,10 @@ function plural(count, word) {
 
 /**
  * Find and replace over the files of the book (README §6.11), like Sigil's, in the panel under the tabs:
- * - the form: what to find and what it becomes, normal or regex mode (PCRE on the server, the expressions written
- *   for Sigil work the same), the scope (the current file, all HTML, CSS, the OPF, the NCX, every text file) and
- *   the options;
+ * - the form: what to find and what it becomes, normal or regex mode (PCRE2 on the server, Sigil's engine too),
+ *   the scope (the current file, all HTML, CSS, the OPF, the NCX, every text file) and the options. As with Sigil's
+ *   modes, Normal starts case insensitive and Regex case sensitive: switching the mode sets "Case sensitive", which
+ *   can then be changed;
  * - Find is the dry run: the pending tabs are written first, then every match is listed with its file, line, the
  *   text around it and what it becomes. A click opens the file there; unticked rows are not replaced;
  * - Replace (all, or the ticked matches) asks for a confirmation and runs through runChange(): the tabs are written
@@ -242,7 +243,8 @@ export default function FindReplacePanel({ currentPath }) {
                 <Segmented
                     size="small"
                     value={values.regex ? "regex" : "normal"}
-                    onChange={mode => change({ regex: mode === "regex" })}
+                    // Sigil's Normal mode ignores case, its Regex mode does not
+                    onChange={mode => change({ regex: mode === "regex", caseSensitive: mode === "regex" })}
                     options={[{ value: "normal", label: "Normal" }, { value: "regex", label: "Regex" }]}
                 />
                 <Select

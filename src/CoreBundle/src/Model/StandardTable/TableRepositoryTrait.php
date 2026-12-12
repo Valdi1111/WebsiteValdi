@@ -253,7 +253,7 @@ trait TableRepositoryTrait
     {
         if ($params->getSorterField()) {
             $dqlTarget = $config->resolveDqlPath($params->getSorterField());
-            $direction = $params->getSorterOrder() === 'descend' ? 'DESC' : 'ASC';
+            $direction = $params->getSorterOrder() === 'descend' ? \SortDirection::Descending : \SortDirection::Ascending;
             $qb->addOrderBy($dqlTarget, $direction);
         }
     }

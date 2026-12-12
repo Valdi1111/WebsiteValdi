@@ -41,7 +41,7 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
             ->andWhere('t.trackerId = :trackerId')
             ->setParameter('tracker', $tracker)
             ->setParameter('trackerId', $trackerId)
-            ->orderBy('e.id', 'ASC')
+            ->orderBy('e.id', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -86,7 +86,7 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
             ->addSelect('(SELECT COUNT(a.id) FROM ' . EpisodeDownloadAttempt::class . ' a WHERE a.episodeDownload = e AND a.state = :completed) AS completedAttempts')
             ->leftJoin('e.trackers', 't', 'WITH', 't.isTrigger = true')
             ->setParameter('completed', EpisodeDownloadState::completed)
-            ->orderBy('e.id', 'ASC')
+            ->orderBy('e.id', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
 

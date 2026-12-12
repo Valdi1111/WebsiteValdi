@@ -28,7 +28,7 @@ class SeasonFolderOperationRepository extends ServiceEntityRepository
             return $this->createQueryBuilder('o')
                 ->andWhere('o.state IN (:states)')
                 ->setParameter('states', [SeasonFolderOperationState::prepared->value, SeasonFolderOperationState::db_saved->value])
-                ->orderBy('o.id', 'ASC')
+                ->orderBy('o.id', \SortDirection::Ascending)
                 ->setMaxResults(1)
                 ->getQuery()
                 ->setHint(Query::HINT_REFRESH, true)

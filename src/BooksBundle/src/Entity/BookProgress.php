@@ -16,6 +16,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\Entity(repositoryClass: BookProgressRepository::class)]
 class BookProgress
 {
+    use TextAnchorTrait;
+
     #[ORM\Id]
     #[ORM\ManyToOne(targetEntity: Book::class, inversedBy: 'bookProgresses')]
     #[ORM\JoinColumn(name: 'book_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
@@ -28,6 +30,10 @@ class BookProgress
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $position = null;
+
+    /** Up to 64 characters of the book's text from the saved position (the exact text of its anchor) */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $text = null;
 
     #[ORM\Column(options: ["default" => "0"])]
     private int $current = 0;
@@ -93,6 +99,26 @@ class BookProgress
         $this->position = $position;
 
         return $this;
+    }
+
+    public function getText(): ?string
+    {
+        return $this->text;
+    }
+
+    public function setText(?string $text): static
+    {
+        $this->text = $text;
+
+        return $this;
+    }
+
+    /**
+     * Sets the anchor of the position all at once (see TextAnchorTrait); no argument clears it.
+     */
+    public function setAnchor(?string $text = null, ?string $prefix = null, ?string $sectionHref = null): static
+    {
+        return $this->setText($text)->setPrefix($prefix)->setSuffix(null)->setSectionHref($sectionHref);
     }
 
     #[Groups(['book:list'])]

@@ -23,7 +23,7 @@ import axios from "axios";
  * @property {(id: string|number) => string} coverUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} markRead
- * @property {(id: string|number, position: string, current: number, total: number, fraction: number, update?: boolean) => Promise<axios.AxiosResponse<any>>} updatePosition
+ * @property {(id: string|number, position: string, current: number, total: number, fraction: number, update?: boolean, anchor?: ?Object) => Promise<axios.AxiosResponse<any>>} updatePosition
  * @property {(id: string|number) => string} updatePositionUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getMetadata
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId
@@ -33,6 +33,7 @@ import axios from "axios";
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getBookmarks
  * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} addBookmark
  * @property {(id: string|number, bookmarkId: string|number) => Promise<axios.AxiosResponse<any>>} deleteBookmark
+ * @property {(id: string|number, bookmarkId: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} editBookmark
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getNotes
  * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} addNote
  * @property {(id: string|number, noteId: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} editNote
@@ -78,7 +79,8 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.coverUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/cover` });
     api._books.markUnread = async (id) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/mark-unread`);
     api._books.markRead = async (id) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/mark-read`);
-    api._books.updatePosition = async (id, position, current, total, fraction, update = true) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/position`, {position, current, total, fraction, update});
+    // anchor: {text, prefix, section_href} of the position (utils/textAnchor.js)
+    api._books.updatePosition = async (id, position, current, total, fraction, update = true, anchor = null) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/position`, {position, current, total, fraction, update, ...(anchor ?? {})});
     api._books.updatePositionUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/position` });
     api._books.getMetadata = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/metadata`);
     api._books.getId = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}`);
@@ -88,6 +90,7 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.getBookmarks = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/bookmarks`);
     api._books.addBookmark = async (id, data) => axiosInstance.post(`/libraries/${libraryId}/books/${id}/bookmarks`, data);
     api._books.deleteBookmark = async (id, bookmarkId) => axiosInstance.delete(`/libraries/${libraryId}/books/${id}/bookmarks/${bookmarkId}`);
+    api._books.editBookmark = async (id, bookmarkId, data) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/bookmarks/${bookmarkId}`, data);
 
     // Notes endpoints
     api._books.getNotes = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/notes`);

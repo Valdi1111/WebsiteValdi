@@ -11,6 +11,11 @@ use App\BooksBundle\Exception\BookFileNotFoundException;
 use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Model\Api\BookAddInput;
+use App\BooksBundle\Model\Api\BookmarkInput;
+use App\BooksBundle\Model\Api\BookmarkUpdateInput;
+use App\BooksBundle\Model\Api\NoteInput;
+use App\BooksBundle\Model\Api\NoteUpdateInput;
+use App\BooksBundle\Model\Api\PositionInput;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookBookmarkRepository;
@@ -344,6 +349,7 @@ class ApiBooksController extends AbstractController
             $book->addBookProgress($progress);
         }
         $progress->setPosition(null)
+            ->setAnchor()
             ->setCurrent(0);
         if ($type === 'read') {
             $progress->setFraction(1);
@@ -365,30 +371,22 @@ class ApiBooksController extends AbstractController
     }
 
     #[Route('/books/{book}/position', name: 'books_id_position', requirements: ['book' => '\d+'], methods: ['PUT'])]
-    public function apiBooksIdPosition(Request $req, #[CurrentUser] ?User $user, #[MapEntity(message: "Book not found.")] Book $book): Response
-    {
+    public function apiBooksIdPosition(
+        #[MapRequestPayload] PositionInput            $input,
+        #[CurrentUser] ?User                          $user,
+        #[MapEntity(message: "Book not found.")] Book $book
+    ): Response {
         $progress = $book->getBookProgress($user);
         if (!$progress) {
             $progress = new BookProgress()->setUser($user);
             $book->addBookProgress($progress);
         }
-        if (!$req->getPayload()->has('position')) {
-            throw new BadRequestHttpException("Parameter 'position' not found.");
-        }
-        if (!$req->getPayload()->has('current')) {
-            throw new BadRequestHttpException("Parameter 'current' not found.");
-        }
-        if (!$req->getPayload()->has('total')) {
-            throw new BadRequestHttpException("Parameter 'total' not found.");
-        }
-        if (!$req->getPayload()->has('fraction')) {
-            throw new BadRequestHttpException("Parameter 'fraction' not found.");
-        }
-        $progress->setPosition($req->getPayload()->getString('position'))
-            ->setCurrent($req->getPayload()->getInt('current'))
-            ->setTotal($req->getPayload()->getInt('total'))
-            ->setFraction($req->getPayload()->get('fraction'));
-        if ($req->getPayload()->getBoolean('update', true)) {
+        $progress->setPosition($input->position)
+            ->setCurrent($input->current)
+            ->setTotal($input->total)
+            ->setFraction($input->fraction)
+            ->setAnchor($input->text, $input->prefix, $input->sectionHref);
+        if ($input->update) {
             $progress->updateLastRead();
         }
         $this->entityManager->flush();
@@ -408,22 +406,59 @@ class ApiBooksController extends AbstractController
 
     #[Route('/books/{book}/bookmarks', name: 'books_id_bookmarks_add', requirements: ['book' => '\d+'], methods: ['POST'])]
     public function apiBooksIdBookmarksAdd(
-        Request $req,
-        #[CurrentUser] ?User $user,
+        #[MapRequestPayload] BookmarkInput            $input,
+        #[CurrentUser] ?User                          $user,
         #[MapEntity(message: "Book not found.")] Book $book
     ): Response {
-        if (!$req->getPayload()->has('cfi')) {
-            throw new BadRequestHttpException("Parameter 'cfi' not found.");
-        }
-
         $bookmark = new BookBookmark()
             ->setUser($user)
-            ->setCfi($req->getPayload()->getString('cfi'))
-            ->setLabel($req->getPayload()->get('label'))
-            ->setChapter($req->getPayload()->get('chapter'))
-            ->setFraction((float) $req->getPayload()->get('fraction', 0));
+            ->setCfi($input->cfi)
+            ->setLabel($input->label)
+            ->setChapter($input->chapter)
+            ->setFraction($input->fraction)
+            ->setText($input->text)
+            ->setPrefix($input->prefix)
+            ->setSuffix($input->suffix)
+            ->setSectionHref($input->sectionHref);
         $book->addBookBookmark($bookmark);
 
+        $this->entityManager->flush();
+
+        return $this->json($bookmark, context: ['groups' => ['book:bookmark']]);
+    }
+
+    /**
+     * The reader moves a bookmark whose text it found elsewhere, or completes its anchor.
+     */
+    #[Route('/books/{book}/bookmarks/{bookmark}', name: 'books_id_bookmarks_edit', requirements: ['book' => '\d+', 'bookmark' => '\d+'], methods: ['PUT'])]
+    public function apiBooksIdBookmarksEdit(
+        #[MapRequestPayload] BookmarkUpdateInput                      $input,
+        #[CurrentUser] ?User                                          $user,
+        #[MapEntity(message: "Book not found.")] Book                 $book,
+        #[MapEntity(message: "Bookmark not found.")] BookBookmark     $bookmark
+    ): Response {
+        if ($bookmark->getBook()->getId() !== $book->getId() || $bookmark->getUser()->getId() !== $user->getId()) {
+            throw $this->createAccessDeniedException();
+        }
+
+        if ($input->cfi !== null) {
+            $bookmark->setCfi($input->cfi);
+        }
+        if ($input->fraction !== null) {
+            $bookmark->setFraction($input->fraction);
+        }
+        if ($input->text !== null) {
+            $bookmark->setText($input->text);
+        }
+        if ($input->prefix !== null) {
+            $bookmark->setPrefix($input->prefix);
+        }
+        if ($input->suffix !== null) {
+            $bookmark->setSuffix($input->suffix);
+        }
+        if ($input->sectionHref !== null) {
+            $bookmark->setSectionHref($input->sectionHref);
+        }
         $this->entityManager->flush();
 
         return $this->json($bookmark, context: ['groups' => ['book:bookmark']]);
@@ -459,22 +494,20 @@ class ApiBooksController extends AbstractController
 
     #[Route('/books/{book}/notes', name: 'books_id_notes_add', requirements: ['book' => '\d+'], methods: ['POST'])]
     public function apiBooksIdNotesAdd(
-        Request $req,
-        #[CurrentUser] ?User $user,
+        #[MapRequestPayload] NoteInput                $input,
+        #[CurrentUser] ?User                          $user,
         #[MapEntity(message: "Book not found.")] Book $book
     ): Response {
-        if (!$req->getPayload()->has('cfi')) {
-            throw new BadRequestHttpException("Parameter 'cfi' not found.");
-        }
-
         $note = new BookNote()
             ->setUser($user)
-            ->setCfi($req->getPayload()->getString('cfi'))
-            ->setText($req->getPayload()->get('text'))
-            ->setNote($req->getPayload()->get('note'))
-            ->setColor($req->getPayload()->getString('color', '#ffeb3b'))
-            ->setChapter($req->getPayload()->get('chapter'))
-            ->setSectionIndex($req->getPayload()->get('sectionIndex') !== null ? $req->getPayload()->getInt('sectionIndex') : null);
+            ->setCfi($input->cfi)
+            ->setText($input->text)
+            ->setNote($input->note)
+            ->setColor($input->color)
+            ->setChapter($input->chapter)
+            ->setPrefix($input->prefix)
+            ->setSuffix($input->suffix)
+            ->setSectionHref($input->sectionHref);
         $book->addBookNote($note);
 
         $this->entityManager->flush();
@@ -482,24 +515,39 @@ class ApiBooksController extends AbstractController
         return $this->json($note, context: ['groups' => ['book:note']]);
     }
 
+    /**
+     * The user changes the comment or the colour; the reader moves a note whose text it found elsewhere, or completes
+     * its anchor.
+     */
     #[Route('/books/{book}/notes/{note}', name: 'books_id_notes_edit', requirements: ['book' => '\d+', 'note' => '\d+'], methods: ['PUT'])]
     public function apiBooksIdNotesEdit(
-        Request $req,
-        #[CurrentUser] ?User $user,
-        #[MapEntity(message: "Book not found.")] Book $book,
-        #[MapEntity(message: "Note not found.")] BookNote $note
+        #[MapRequestPayload] NoteUpdateInput                  $input,
+        #[CurrentUser] ?User                                  $user,
+        #[MapEntity(message: "Book not found.")] Book         $book,
+        #[MapEntity(message: "Note not found.")] BookNote     $note
     ): Response {
         if ($note->getBook()->getId() !== $book->getId() || $note->getUser()->getId() !== $user->getId()) {
             throw $this->createAccessDeniedException();
         }
 
-        if ($req->getPayload()->has('note')) {
-            $note->setNote($req->getPayload()->get('note'));
+        if ($input->note !== null) {
+            $note->setNote($input->note === '' ? null : $input->note);
         }
-        if ($req->getPayload()->has('color')) {
-            $note->setColor($req->getPayload()->getString('color'));
+        if ($input->color !== null) {
+            $note->setColor($input->color);
         }
-
+        if ($input->cfi !== null) {
+            $note->setCfi($input->cfi);
+        }
+        if ($input->prefix !== null) {
+            $note->setPrefix($input->prefix);
+        }
+        if ($input->suffix !== null) {
+            $note->setSuffix($input->suffix);
+        }
+        if ($input->sectionHref !== null) {
+            $note->setSectionHref($input->sectionHref);
+        }
         $this->entityManager->flush();
 
         return $this->json($note, context: ['groups' => ['book:note']]);

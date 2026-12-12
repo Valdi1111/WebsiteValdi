@@ -49,6 +49,26 @@ class SeasonFolderOperation
     #[ORM\Column(type: Types::JSON)]
     private array $moves = [];
 
+    /**
+     * Folders the operation creates, top-down (the series folder before the season folder), each with the inode it
+     * got: written before they are created (inode null), the inode saved right after each mkdir(). An undo removes a
+     * folder only when it still has that inode, so a folder the operation did not create (a failed or never reached
+     * mkdir(), a folder made by hand meanwhile) is never removed. Null for operations older than this column.
+     *
+     * @var list<array{folder: string, ino: ?int}>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $createdFolders = null;
+
+    /**
+     * The ".plexmatch" the operation creates in a series folder it creates too: its folder and content. Removed again
+     * if the operation is undone (only when the content is still the one written), so the folder can go.
+     *
+     * @var array{folder: string, content: string}|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $createdPlexmatch = null;
+
     /** Association before the operation (null when it did not exist). Not named "before": a reserved word in MySQL */
     #[ORM\Column(name: 'association_before', type: Types::JSON, nullable: true)]
     private ?array $before = null;
@@ -122,6 +142,77 @@ class SeasonFolderOperation
     public function setMoves(array $moves): static
     {
         $this->moves = $moves;
+
+        return $this;
+    }
+
+    /**
+     * The folders the operation creates, top-down
+     *
+     * @return list<string>
+     */
+    public function getCreatedFolders(): array
+    {
+        return array_map(static fn(array $entry): string => $entry['folder'], $this->createdFolders ?? []);
+    }
+
+    /**
+     * @param list<string> $createdFolders top-down, none created yet
+     */
+    public function setCreatedFolders(array $createdFolders): static
+    {
+        $this->createdFolders = $createdFolders === []
+            ? null
+            : array_map(static fn(string $folder): array => ['folder' => $folder, 'ino' => null], array_values($createdFolders));
+
+        return $this;
+    }
+
+    /**
+     * Record that the operation created $folder, with its inode
+     */
+    public function markFolderCreated(string $folder, int $ino): static
+    {
+        $entries = $this->createdFolders ?? [];
+        foreach ($entries as $i => $entry) {
+            if ($entry['folder'] === $folder) {
+                $entries[$i]['ino'] = $ino;
+            }
+        }
+        // A new array: Doctrine compares JSON values to detect the change
+        $this->createdFolders = array_values($entries);
+
+        return $this;
+    }
+
+    /**
+     * The inode $folder got when the operation created it, or null when it was not (or not yet known to be) created
+     */
+    public function getCreatedFolderInode(string $folder): ?int
+    {
+        foreach ($this->createdFolders ?? [] as $entry) {
+            if ($entry['folder'] === $folder) {
+                return $entry['ino'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{folder: string, content: string}|null
+     */
+    public function getCreatedPlexmatch(): ?array
+    {
+        return $this->createdPlexmatch;
+    }
+
+    /**
+     * @param array{folder: string, content: string}|null $createdPlexmatch
+     */
+    public function setCreatedPlexmatch(?array $createdPlexmatch): static
+    {
+        $this->createdPlexmatch = $createdPlexmatch;
 
         return $this;
     }

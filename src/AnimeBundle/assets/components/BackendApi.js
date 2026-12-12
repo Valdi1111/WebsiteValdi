@@ -146,9 +146,14 @@ import axios from "axios";
  * @property {string} fingerprint sent back to execute exactly this preview
  * @property {boolean} can_apply false while there is any blocking error
  * @property {{downloads: number, files: number, errors: number, warnings: number, none: number, move: number, rename: number, move_rename: number, db_only: number}} summary
- * @property {ReorganizationIssue[]} errors errors not tied to one download
- * @property {ReorganizationIssue[]} warnings warnings not tied to one download
+ * @property {ReorganizationIssue[]} errors errors not tied to one download (e.g. folder_not_allowed, also for a bad
+ *           name of a folder to create; library_unreachable: the disk is not mounted, nothing is created)
+ * @property {ReorganizationIssue[]} warnings warnings not tied to one download (e.g. folder_created: "Will be
+ *           created: …"; series_folder_created: the series folder itself is new; folder_case: a new folder differs
+ *           only by case from an existing one)
  * @property {ReorganizationRow[]} rows one per download of the anime
+ * @property {string[]} folders_to_create folders the operation creates, top-down ("/Show" before "/Show/Stagione 1");
+ *           [] when the target folder exists, and for deletes
  * @property {?{folder: string, path: string, action: 'create'|'keep'|'replace'|'skip'|'unavailable', existing: ?string, proposed: ?string, reason: ?string}} plexmatch
  *           the ".plexmatch" of the series folder (null for deletes)
  * @property {?{tracker: string, chain: {id: number, title: string, format: ?string, start_date: ?string, url: string}[], chosen_id: ?number, title: ?string, source: 'association'|'chain'|'none', error: ?string}} [season_one]

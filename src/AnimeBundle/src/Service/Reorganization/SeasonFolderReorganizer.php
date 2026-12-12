@@ -25,6 +25,7 @@ use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
+use App\AnimeBundle\Service\Library\LibraryScanner;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -40,13 +41,15 @@ use Symfony\Component\Filesystem\Path;
  * and runs it only when its fingerprint equals the previewed one and it has no blocking error.
  *
  * Execution, holding the guard:
- * 1. the journal (season_folder_operation) is written with every file to move, its temporary name and its inode;
- * 2. every file goes to a unique temporary name in its target folder (".reorg-<token>-<n>");
+ * 1. the journal (season_folder_operation) is written with every file to move, its temporary name and its inode, and
+ *    the folders the operation creates (with the .plexmatch it creates in them);
+ * 2. the missing folders are created, one by one from the top; then every file goes to a unique temporary name in its
+ *    target folder (".reorg-<token>-<n>");
  * 3. every temporary name becomes the target name with link() + unlink(): link() never overwrites; then the disk
  *    journal is committed (fsync), so the records never point to names a power loss could undo;
  * 4. records, association and journal state ("db_saved") are saved in one transaction;
  * 5. the journal is closed ("done").
- * A file error in 2–3 undoes the moves at once. If the process dies, or the database fails, the operation stays
+ * A file error in 2–3 undoes the moves at once, and removes the folders it created (when empty). If the process dies, or the database fails, the operation stays
  * pending and blocks the library until SeasonFolderRecovery runs.
  *
  * Not a readonly class: services using locks may become lazy.
@@ -63,6 +66,7 @@ class SeasonFolderReorganizer
         private readonly EpisodeNumberCalculator   $calculator,
         private readonly EpisodeDownloadManager    $downloadManager,
         private readonly LibraryFiles              $files,
+        private readonly LibraryScanner            $scanner,
         private readonly AnimeLibraryGuard         $guard,
         private readonly SeasonFolderRecovery      $recovery,
         private readonly EntityManagerInterface    $entityManager,
@@ -141,6 +145,7 @@ class SeasonFolderReorganizer
             $operation = $this->prepare($plan);
 
             try {
+                $this->createFolders($operation);
                 $this->moveFiles($operation);
                 $this->writePlexmatch($plan->getPlexmatch(), $operation);
                 $this->syncFiles($operation, $plan->getPlexmatch());
@@ -149,8 +154,8 @@ class SeasonFolderReorganizer
                 $problems = $this->recovery->recover($operation);
                 $this->auditLogger->error('Season folder operation #{id} failed: {error}', ['id' => $operation->getId(), 'error' => $e->getMessage(), 'problems' => $problems]);
                 throw new ReorganizationFailedException($problems === []
-                    ? 'A file could not be moved, so the operation was undone: ' . $e->getMessage()
-                    : 'A file could not be moved and the operation could not be fully undone: ' . implode(' ', $problems));
+                    ? 'A folder could not be created or a file could not be moved, so the operation was undone: ' . $e->getMessage()
+                    : 'A folder could not be created or a file could not be moved, and the operation could not be fully undone: ' . implode(' ', $problems));
             }
 
             try {
@@ -185,6 +190,7 @@ class SeasonFolderReorganizer
 
         $errors = [];
         $warnings = [];
+        $foldersToCreate = [];
 
         // Where the files go
         [$targetFolder, $offset] = match ($kind) {
@@ -200,7 +206,9 @@ class SeasonFolderReorganizer
             $errors[] = new ReorganizationIssue(ReorganizationIssue::ASSOCIATION_MISSING, 'This anime has no season folder.');
         }
         if ($targetFolder !== null) {
-            array_push($errors, ...$this->folderErrors($kind, $targetFolder));
+            [$folderErrors, $folderWarnings, $foldersToCreate] = $this->folderIssues($kind, $targetFolder);
+            array_push($errors, ...$folderErrors);
+            array_push($warnings, ...$folderWarnings);
             if (!$kind->isDelete()) {
                 $warnings = [...$warnings, ...$this->sharedFolderWarnings($request, $targetFolder)];
             }
@@ -244,7 +252,8 @@ class SeasonFolderReorganizer
             }
         }
 
-        return new ReorganizationPlan($request, $current, $rows, $errors, $warnings, $this->fingerprint($request, $current, $rows, $errors, $warnings, $plexmatch), $plexmatch);
+        return new ReorganizationPlan($request, $current, $rows, $errors, $warnings,
+            $this->fingerprint($request, $current, $rows, $errors, $warnings, $plexmatch, $foldersToCreate), $plexmatch, $foldersToCreate);
     }
 
     /**
@@ -470,26 +479,105 @@ class SeasonFolderReorganizer
     }
 
     /**
-     * @return list<ReorganizationIssue>
+     * Errors and warnings about the target folder, and the folders the operation creates.
+     *
+     * A create or edit may target a folder that does not exist yet: it is created, with every missing parent (see the
+     * README, "Season folders"). Since a typo no longer fails with "does not exist", the folders to create are always
+     * shown as a warning, and a new series folder gets a warning of its own. A deletion to the temp folder needs it.
+     *
+     * @return array{0: list<ReorganizationIssue>, 1: list<ReorganizationIssue>, 2: list<string>} errors, warnings, folders to create
      */
-    private function folderErrors(ReorganizationKind $kind, string $folder): array
+    private function folderIssues(ReorganizationKind $kind, string $folder): array
     {
-        if (!$kind->isDelete()) {
-            if (mb_strlen($folder) > 255) {
-                return [new ReorganizationIssue(ReorganizationIssue::FOLDER_NOT_ALLOWED, 'The folder path is longer than 255 characters.')];
-            }
-            if ($folder === '/' || $folder === '') {
-                return [new ReorganizationIssue(ReorganizationIssue::FOLDER_NOT_ALLOWED, 'The library root cannot be a season folder.')];
-            }
-            if (Path::isBasePath($this->tempFolder, $folder)) {
-                return [new ReorganizationIssue(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('The temp folder %s (or a folder inside it) cannot be a season folder.', $this->tempFolder))];
-            }
-        }
-        if (!$this->files->isDirectory($folder)) {
-            return [new ReorganizationIssue(ReorganizationIssue::FOLDER_MISSING, sprintf('The folder %s does not exist: create it first.', $folder))];
+        $error = static fn(string $code, string $message): array => [[new ReorganizationIssue($code, $message)], [], []];
+
+        if ($kind->isDelete()) {
+            return $this->files->isDirectory($folder)
+                ? [[], [], []]
+                : $error(ReorganizationIssue::FOLDER_MISSING, sprintf('The folder %s does not exist.', $folder));
         }
 
-        return [];
+        if (mb_strlen($folder) > 255) {
+            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, 'The folder path is longer than 255 characters.');
+        }
+        if ($folder === '/' || $folder === '') {
+            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, 'The library root cannot be a season folder.');
+        }
+        if (Path::isBasePath($this->tempFolder, $folder)) {
+            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('The temp folder %s (or a folder inside it) cannot be a season folder.', $this->tempFolder));
+        }
+        // An unmounted disk leaves an empty mount point: never create the library again inside it, nor rewrite the
+        // records of files that only seem missing
+        $unreachable = $this->scanner->unreachableReason();
+        if ($unreachable !== null) {
+            return $error(ReorganizationIssue::LIBRARY_UNREACHABLE, $unreachable . ' No folder is created and nothing moves.');
+        }
+        if ($this->files->isDirectory($folder)) {
+            return [[], [], []];
+        }
+        $blocking = $this->files->blockingComponent($folder);
+        if ($blocking !== null) {
+            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('%s exists and is not a folder.', $blocking));
+        }
+
+        $missing = $this->files->missingFolders($folder);
+        $errors = [];
+        foreach ($missing as $new) {
+            $segment = substr($new, strrpos($new, '/') + 1);
+            $why = self::folderNameError($segment);
+            if ($why !== null) {
+                $errors[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('The folder name "%s" %s.', $segment, $why));
+            }
+        }
+        // The deepest existing folder, once links are resolved, must be inside the library
+        $existing = Path::getDirectory($missing[0]);
+        if (!$this->files->isInsideLibrary($existing === '' ? '/' : $existing)) {
+            $errors[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('%s leads outside the library (a symbolic link): no folder is created there.', $existing));
+        }
+        if ($errors !== []) {
+            return [$errors, [], []];
+        }
+
+        $warnings = [];
+        foreach ($missing as $new) {
+            $variant = $this->files->caseVariantOf($new);
+            if ($variant !== null) {
+                $warnings[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_CASE, sprintf(
+                    '%s does not exist, but %s does: the names differ only by case, and on disk they are two different folders.',
+                    $new,
+                    $variant,
+                ));
+            }
+        }
+        $seriesFolder = PlexmatchPlan::seriesFolderOf($folder, $this->tempFolder);
+        if ($seriesFolder !== null && in_array($seriesFolder, $missing, true)) {
+            $warnings[] = new ReorganizationIssue(ReorganizationIssue::SERIES_FOLDER_CREATED, sprintf(
+                'The series folder %s does not exist: it is created. If the series already has a folder (with another spelling), choose that one instead.',
+                $seriesFolder,
+            ));
+        }
+        $warnings[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_CREATED, sprintf('Will be created: %s.', implode(', ', $missing)));
+
+        return [[], $warnings, $missing];
+    }
+
+    /**
+     * Why a new folder name is refused, or null: names the library would hide (the library check skips hidden
+     * folders), names whose end is easy to miss or is dropped by some systems (a trailing space or dot), and names with
+     * control characters or a backslash. Other characters (":", "?"...) are allowed: they are valid on the library's
+     * filesystem.
+     */
+    public static function folderNameError(string $segment): ?string
+    {
+        return match (true) {
+            $segment === '' => 'is empty',
+            !mb_check_encoding($segment, 'UTF-8') => 'is not valid UTF-8',
+            str_starts_with($segment, '.') => 'starts with a dot (a hidden folder)',
+            (bool) preg_match('/[\x00-\x1F\x7F\\\\]/', $segment) => 'contains a control character or a backslash',
+            (bool) preg_match('/[ .]$/', $segment) => 'ends with a space or a dot',
+            strlen($segment) > 255 => 'is longer than 255 bytes',
+            default => null,
+        };
     }
 
     /**
@@ -567,6 +655,13 @@ class SeasonFolderReorganizer
             }
         }
 
+        // Before any folder is created: an undo removes them again (and the .plexmatch written in a new series folder)
+        $plexmatch = $plan->getPlexmatch();
+        $operation->setCreatedFolders($plan->getFoldersToCreate())
+            ->setCreatedPlexmatch($plexmatch?->getAction() === PlexmatchPlan::ACTION_CREATE && in_array($plexmatch->getFolder(), $plan->getFoldersToCreate(), true)
+                ? ['folder' => $plexmatch->getFolder(), 'content' => (string) $plexmatch->getProposed()]
+                : null);
+
         $operation->setMoves($moves)
             ->setBefore($plan->getCurrent())
             ->setAfter($request->getKind()->isDelete() ? null : ['folder' => $this->normalizeFolder((string) $request->getFolder()), 'offset' => $request->getOffset()]);
@@ -581,9 +676,29 @@ class SeasonFolderReorganizer
             'before' => $operation->getBefore(),
             'after' => $operation->getAfter(),
             'moves' => $moves,
+            'created_folders' => $plan->getFoldersToCreate(),
         ]);
 
         return $operation;
+    }
+
+    /**
+     * The folders the target needs, top-down, each with LibraryFiles::FOLDER_MODE.
+     *
+     * @throws ReorganizationFileException
+     */
+    private function createFolders(SeasonFolderOperation $operation): void
+    {
+        foreach ($operation->getCreatedFolders() as $folder) {
+            $this->files->createFolder($folder);
+            // Saved at once: an undo removes only the folders whose inode it knows (never one it did not create)
+            $ino = $this->files->folderInode($folder);
+            if ($ino !== null) {
+                $operation->markFolderCreated($folder, $ino);
+                $this->entityManager->flush();
+            }
+            $this->auditLogger->notice('Season folder operation #{id}: folder {folder} created', ['id' => $operation->getId(), 'folder' => $folder]);
+        }
     }
 
     /**
@@ -609,10 +724,14 @@ class SeasonFolderReorganizer
     private function syncFiles(SeasonFolderOperation $operation, ?PlexmatchPlan $plexmatch = null): void
     {
         $move = $operation->getMoves()[0] ?? null;
+        $createdFolders = $operation->getCreatedFolders();
         if ($move !== null) {
             $this->files->sync($move['target_folder'], $move['target_name']);
         } elseif ($plexmatch?->writes()) {
             $this->files->sync($plexmatch->getFolder(), PlexmatchPlan::FILE_NAME);
+        } elseif ($createdFolders !== []) {
+            // Only folders were created (a series with no download yet)
+            $this->files->syncFolder($createdFolders[array_key_last($createdFolders)]);
         }
     }
 
@@ -697,9 +816,11 @@ class SeasonFolderReorganizer
      * @param list<ReorganizationIssue> $errors
      * @param list<ReorganizationIssue> $warnings
      */
-    private function fingerprint(ReorganizationRequest $request, ?array $current, array $rows, array $errors, array $warnings, ?PlexmatchPlan $plexmatch = null): string
+    private function fingerprint(ReorganizationRequest $request, ?array $current, array $rows, array $errors, array $warnings, ?PlexmatchPlan $plexmatch = null, array $foldersToCreate = []): string
     {
         $data = [
+            // A folder created by hand between the preview and "Apply" changes what the operation does
+            'folders_to_create' => $foldersToCreate,
             'plexmatch' => $plexmatch?->toArray(),
             'request' => $request->toArray(),
             'current' => $current,

@@ -22,7 +22,19 @@ readonly class ReorganizationPlan
         private array                 $warnings,
         private string                $fingerprint,
         private ?PlexmatchPlan        $plexmatch = null,
+        /** @var list<string> folders the operation creates, top-down */
+        private array                 $foldersToCreate = [],
     ) {
+    }
+
+    /**
+     * Folders that do not exist and that the operation creates, top-down ("/Show" before "/Show/Stagione 2")
+     *
+     * @return list<string>
+     */
+    public function getFoldersToCreate(): array
+    {
+        return $this->foldersToCreate;
     }
 
     /**
@@ -140,6 +152,7 @@ readonly class ReorganizationPlan
             'warnings' => array_map(static fn(ReorganizationIssue $issue) => $issue->toArray(), $this->warnings),
             'rows' => array_map(static fn(ReorganizationRow $row) => $row->toArray(), $this->rows),
             'plexmatch' => $this->plexmatch?->toArray(),
+            'folders_to_create' => $this->foldersToCreate,
         ];
     }
 }

@@ -10,6 +10,7 @@ import {
     ExclamationCircleFilled,
     ExclamationCircleOutlined,
     ExportOutlined,
+    FolderAddOutlined,
     FolderOutlined,
     HourglassOutlined,
     MinusCircleOutlined,
@@ -23,9 +24,10 @@ import React from "react";
 const { Text } = Typography;
 
 /**
- * Shared pieces of the season folder dialogs (create/edit and delete): catalogs, the preview hook, the apply flow
- * and the preview panel. A season folder operation moves and renames real files, so the dialogs show the server
- * plan as it is and execute exactly that plan (its fingerprint), never something computed on the page.
+ * Shared pieces of the season folder dialogs (create/edit and delete): catalogs, the folder helpers, the preview
+ * hook, the apply flow and the preview panel. A season folder operation moves and renames real files (and creates
+ * the folders it needs), so the dialogs show the server plan as it is and execute exactly that plan (its
+ * fingerprint), never something computed on the page.
  */
 
 /**
@@ -140,11 +142,61 @@ export function errorDetail(err, fallback = "The request failed.") {
 }
 
 /**
- * Folder as the server stores it: "Show/Stagione 1/" -> "/Show/Stagione 1" (SeasonFolderReorganizer::normalizeFolder)
+ * Folder as the server stores it (SeasonFolderReorganizer::normalizeFolder: Path::canonicalize of "/" + the trimmed
+ * folder): "Show/Stagione 1/" -> "/Show/Stagione 1", "" -> "/". Like the server on Linux, "." segments are dropped and
+ * ".." goes up ("/Show/../Other" -> "/Other", never above the root); a backslash stays part of the name (the server
+ * refuses it in a folder to create); the segments are not trimmed.
  */
 export function normalizeFolder(folder) {
-    const normalized = `/${String(folder ?? "").trim()}`.replace(/\/+/g, "/").replace(/\/$/, "");
-    return normalized === "" ? "/" : normalized;
+    const segments = [];
+    // PHP's trim(): only ASCII whitespace and NUL (String.trim() would also drop non-breaking and other spaces)
+    for (const segment of String(folder ?? "").replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, "").split("/")) {
+        if (segment === "" || segment === ".") {
+            continue;
+        }
+        if (segment === "..") {
+            segments.pop();
+        } else {
+            segments.push(segment);
+        }
+    }
+    return `/${segments.join("/")}`;
+}
+
+/**
+ * Parent of the season folder, where the ".plexmatch" goes: "/Show/Stagione 2" -> "/Show", "/Show" -> "/"
+ */
+export function seriesFolderOf(folder) {
+    const normalized = normalizeFolder(folder);
+    const slash = normalized.lastIndexOf("/");
+    return slash <= 0 ? "/" : normalized.slice(0, slash);
+}
+
+/**
+ * Plan warnings about the folders a create/edit creates (ReorganizationIssue on the server). "folder_case" (a new
+ * folder differs only by case from an existing one) stays in the generic list of warnings; the two below are shown
+ * by the "Will be created" block instead.
+ */
+const FOLDER_CREATED = "folder_created";
+const SERIES_FOLDER_CREATED = "series_folder_created";
+
+/**
+ * The folders a create/edit plan creates, and the new series folder among them.
+ *
+ * - folders: plan.folders_to_create, top-down ("/Show" before "/Show/Stagione 1"); [] when the target folder exists,
+ *   for deletions, and for answers without the key;
+ * - seriesWarning: the "series_folder_created" warning, or null. The series folder itself is new: it may be a typo,
+ *   or another spelling of a series that already has a folder;
+ * - seriesFolder: that new series folder (the parent of the season folder), when it is in the list, otherwise null.
+ *
+ * @param {ReorganizationPlan} plan
+ * @return {{folders: string[], seriesWarning: ?ReorganizationIssue, seriesFolder: ?string}}
+ */
+export function plannedFolders(plan) {
+    const folders = plan.folders_to_create ?? [];
+    const seriesWarning = plan.warnings.find(issue => issue.code === SERIES_FOLDER_CREATED) ?? null;
+    const parent = seriesWarning && plan.request?.folder ? seriesFolderOf(plan.request.folder) : null;
+    return { folders, seriesWarning, seriesFolder: parent !== null && folders.includes(parent) ? parent : null };
 }
 
 // Null-safe comparisons of a row's current and target values (a value may be null, e.g. no file name yet)
@@ -255,10 +307,11 @@ export function useReorganizationPreview(request, scope, fetchPreview, delay = 4
  * @param preview the useReorganizationPreview() result
  * @param {(body: Object) => Promise} execute the execution call (with a loading message), body = previewed inputs + fingerprint
  * @param {Object} options confirmTitle, okText, okDanger, onApplied(plan), onFailed(err), and messageKey/successText:
- *        the success message of the execution (same key as its loading message), completed with what was moved
- *        (season folder plans only: leave messageKey null for other plans). confirmContent(plan) renders the summary
- *        of the confirmation; by default the summary of a season folder plan. The hook works for any plan with a
- *        "fingerprint" and "can_apply" (the library check fixes use it with their own summary).
+ *        the success message of the execution (same key as its loading message), completed with what was moved, the
+ *        number of folders created and the .plexmatch written (season folder plans only: leave messageKey null for
+ *        other plans). confirmContent(plan) renders the summary of the confirmation; by default the summary of a
+ *        season folder plan. The hook works for any plan with a "fingerprint" and "can_apply" (the library check
+ *        fixes use it with their own summary).
  */
 export function useReorganizationApply(preview, execute, {
     confirmTitle,
@@ -296,11 +349,13 @@ export function useReorganizationApply(preview, execute, {
                     .then(res => {
                         if (messageKey) {
                             const files = res.data?.summary?.files ?? 0;
+                            const folders = res.data?.folders_to_create?.length ?? 0;
+                            const created = folders > 0 ? ` ${folders} folder(s) created.` : "";
                             const plexmatch = PLEXMATCH_DONE_TEXT[res.data?.plexmatch?.action] ?? "";
                             message.open({
                                 key: messageKey,
                                 type: "success",
-                                content: `${successText}: ${files === 0 ? "no file was moved" : `${files} file(s) moved or renamed`}.${plexmatch}`,
+                                content: `${successText}: ${files === 0 ? "no file was moved" : `${files} file(s) moved or renamed`}.${created}${plexmatch}`,
                                 duration: 5,
                             });
                         }
@@ -382,7 +437,8 @@ const PLEXMATCH_DONE_TEXT = {
 };
 
 /**
- * Summary shown in the confirmation before executing
+ * Summary shown in the confirmation before executing: the operation, the counters, the folders it creates (a new
+ * series folder in red: the last chance to notice a typo), the ".plexmatch" written, and the warnings count.
  */
 function PlanConfirmSummary({ plan }) {
     const s = plan.summary;
@@ -390,6 +446,7 @@ function PlanConfirmSummary({ plan }) {
     // Null for deletions: they never touch the ".plexmatch"
     const plexmatch = plan.plexmatch ?? null;
     const replacesPlexmatch = plexmatch?.action === "replace";
+    const created = plannedFolders(plan);
     return (
         <Space orientation="vertical" size={4} style={{ width: "100%" }}>
             <Text>{describeOperation(plan)}</Text>
@@ -401,6 +458,27 @@ function PlanConfirmSummary({ plan }) {
             <Text strong>
                 {s.files === 0 ? "No file is moved or renamed on disk." : `${s.files} file(s) are moved or renamed on disk.`}
             </Text>
+            {created.folders.length > 0 && (
+                <div>
+                    <Text>
+                        {created.folders.length === 1
+                            ? "This folder is created:"
+                            : `These ${created.folders.length} folders are created:`}
+                    </Text>
+                    {created.folders.map(folder => (
+                        <div key={folder} style={{ ...breakAll, paddingInlineStart: 8 }}>
+                            {folder === created.seriesFolder ? (
+                                <Text strong type="danger">
+                                    <Text code>{folder}</Text> is a new series folder: if the series already has a
+                                    folder (with another spelling), cancel and choose that one.
+                                </Text>
+                            ) : (
+                                <Text code>{folder}</Text>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
             {plexmatch?.action === "create" && (
                 <Text>
                     The .plexmatch of the series is created: <Text code>{plexmatch.path}</Text> with{" "}
@@ -631,7 +709,48 @@ export function ReorganizationRowsTable({ rows }) {
 }
 
 /**
- * The preview panel of a dialog: what the operation does, the counters, the errors and warnings, and the rows.
+ * The folders a create/edit creates (plan.folders_to_create), above the rows: a path that does not exist is created
+ * with every missing parent, so a typo becomes a new folder instead of an error. Each folder is listed top-down; a
+ * new series folder is tagged "New series folder", with the server warning about it, since it may be another
+ * spelling of a series that already has a folder. Nothing is rendered when the plan creates no folder.
+ *
+ * @param {ReorganizationPlan} plan
+ */
+function FoldersToCreateAlert({ plan }) {
+    const { folders, seriesWarning, seriesFolder } = plannedFolders(plan);
+    if (folders.length === 0) {
+        return null;
+    }
+    return (
+        <Alert
+            type="warning"
+            showIcon
+            icon={<FolderAddOutlined />}
+            title={folders.length === 1 ? "Will be created: 1 folder" : `Will be created: ${folders.length} folders`}
+            description={
+                <>
+                    {folders.map(folder => (
+                        <div key={folder} style={breakAll}>
+                            <Text code type={folder === seriesFolder ? "danger" : undefined}>{folder}</Text>
+                            {folder === seriesFolder && <Tag color="error" style={{ marginInlineStart: 4 }}>New series folder</Tag>}
+                        </div>
+                    ))}
+                    {seriesWarning && (
+                        <div style={{ marginTop: 4 }}>
+                            <Text type="danger">{seriesWarning.message}</Text>
+                        </div>
+                    )}
+                </>
+            }
+        />
+    );
+}
+
+/**
+ * The preview panel of a dialog: what the operation does, the counters, the errors, the folders the operation
+ * creates (FoldersToCreateAlert), the other warnings, and the rows. The "folder_created" and
+ * "series_folder_created" warnings are shown by the folders block only, not repeated in the list of warnings (they
+ * still count in the "Warnings" tag).
  *
  * @param preview the useReorganizationPreview() result
  * @param {string|null} applyError message of the last failed execution of these inputs
@@ -676,6 +795,9 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
     const s = plan.summary;
     const rowErrors = s.errors - plan.errors.length;
     const rowWarnings = s.warnings - plan.warnings.length;
+    // Shown by FoldersToCreateAlert when the plan creates folders: not repeated below
+    const shownApart = (plan.folders_to_create ?? []).length > 0 ? [FOLDER_CREATED, SERIES_FOLDER_CREATED] : [];
+    const listedWarnings = plan.warnings.filter(issue => !shownApart.includes(issue.code));
 
     return (
         <Spin spinning={loading || !fresh} description="Updating the preview...">
@@ -711,14 +833,16 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
                     />
                 )}
 
-                {(plan.warnings.length > 0 || rowWarnings > 0) && (
+                <FoldersToCreateAlert plan={plan} />
+
+                {(listedWarnings.length > 0 || rowWarnings > 0) && (
                     <Alert
                         type="warning"
                         showIcon
                         title="Warnings"
                         description={
                             <>
-                                {plan.warnings.map((issue, index) => <div key={index}>{issue.message}</div>)}
+                                {listedWarnings.map((issue, index) => <div key={index}>{issue.message}</div>)}
                                 {rowWarnings > 0 && <div>{rowWarnings} warning(s) on single downloads: see the Issues column below.</div>}
                             </>
                         }

@@ -264,6 +264,8 @@ A `season_folder` row (an *association*) maps a tracker entry (`id` + `tracker`)
 | **Delete, keep files** (`delete_keep`, the default) | Nothing moves; future downloads go to the temp folder |
 | **Delete, back to temp** (`delete_temp`) | Moved to `ANIME_TEMP_FOLDER` with the provider names (offset 0) |
 
+**A folder that does not exist yet** (create and edit): the operation creates it, with every missing parent, so a new series needs no folder made by hand first (§6.3). A deletion to the temp folder needs it to exist.
+
 Names are always computed from the provider originals (§5), so any sequence of edits ends on the same names as a single one. Two associations may share a folder (an anime split in two parts on the tracker, with different offsets): the preview warns about it (`shared_folder`).
 
 ### 6.2 Preview (`plan()`)
@@ -280,7 +282,9 @@ One row per download:
 | Code | Meaning |
 | :--- | :--- |
 | `association_exists`, `association_missing` | Create on an anime that already has a season folder, or edit/delete on one that has none |
-| `folder_missing`, `folder_not_allowed` | The folder does not exist, or is the library root, the temp folder or inside it, or is longer than 255 characters (folders are never created) |
+| `folder_not_allowed` | The folder is the library root, the temp folder or inside it, or is longer than 255 characters; or a folder to create has a name that is refused (it starts with a dot, which the library check would skip as hidden; it ends with a space or a dot; it holds a control character or a backslash; a segment longer than 255 bytes); or a component of the path is a file; or the deepest existing folder of the path leads outside the library once links are resolved |
+| `library_unreachable` | Create or edit while the library cannot be read (an unmounted disk leaves an empty mount point): nothing is created inside the mount point, and no record is rewritten for files that only look missing |
+| `folder_missing` | Delete back to temp only: the temp folder does not exist |
 | `running` | A download of the series is running |
 | `negative_episode` | The offset makes an episode negative |
 | `target_exists` | A file already exists at a target name and the plan does not move it away |
@@ -289,22 +293,24 @@ One row per download:
 | `duplicate_target`, `duplicate_source` | Two downloads would get one name, or two records point to one file (also a record of another anime) |
 | `fragments` | A half-downloaded fragmented file (`.part-Frag*`, also of a redownload) is next to a download: retry it first; fragments at a target name are `foreign_partial` |
 
-**Warnings:** `missing_marker`, `file_number_mismatch`, `unparsed_episode` (§5), `source_missing` (completed but not on disk), `shared_folder`, `misaligned`.
+**Warnings:** `missing_marker`, `file_number_mismatch`, `unparsed_episode` (§5), `source_missing` (completed but not on disk), `shared_folder`, `misaligned`, and for a folder that does not exist: `folder_created` ("Will be created: …", always, since a typo no longer fails), `series_folder_created` (the series folder itself is new: another spelling of an existing series?) and `folder_case` (a new folder differs only by case from an existing one: two folders on disk).
+
+**Folders to create** (`folders_to_create`, top-down): the folders missing on the way to the target, e.g. `["/Show", "/Show/Stagione 2"]`.
 
 A file moving onto a name another file of the plan is leaving (a chain, e.g. offset +1: `Ep_15` → `Ep_16` while `Ep_16` → `Ep_17`) is not a conflict.
 
-The preview has a **fingerprint**: a hash of the request, the association, every row (records, numbering, errors, warnings) and of each file's device, inode, size and modification time. Names are compared byte for byte (ext4 is case-sensitive, the database collation is not).
+The preview has a **fingerprint**: a hash of the request, the association, the folders to create (one made by hand before "Apply" changes the plan), every row (records, numbering, errors, warnings) and of each file's device, inode, size and modification time. Names are compared byte for byte (ext4 is case-sensitive, the database collation is not).
 
 ### 6.3 Execution (`execute()`)
 
 Holding the library guard, the plan is computed again. It runs only if the fingerprint equals the previewed one and there is no error; otherwise the API answers 409 with the new preview. Then:
 
-1. **Journal.** A `season_folder_operation` row is written (state `prepared`) with every file to move: source, unique temporary name (`.reorg-<token>-<n>` in the target folder), target, device and inode.
-2. Every file goes to its temporary name, then every temporary name becomes its target name. Each move is `link()` + `unlink()` (`LibraryFiles`): `link()` fails when the destination exists, so **nothing is ever overwritten**. Flysystem's `move()` (a silent `rename()`) is not used. Then one moved file is `fsync()`ed: on ext4 this commits the journal transaction holding the renames, so a power loss right after the operation cannot leave the records pointing at names the disk never stored.
+1. **Journal.** A `season_folder_operation` row is written (state `prepared`) with every file to move: source, unique temporary name (`.reorg-<token>-<n>` in the target folder), target, device and inode; with the folders to create (`created_folders`, each with an inode still unknown) and, when the `.plexmatch` is created in a new series folder, its folder and content (`created_plexmatch`).
+2. The folders to create are made one by one from the top (`mkdir`, then mode `02775` like Flysystem, whatever the umask); the inode of each one is saved in the journal right after its `mkdir`. Every file goes to its temporary name, then every temporary name becomes its target name. Each move is `link()` + `unlink()` (`LibraryFiles`): `link()` fails when the destination exists, so **nothing is ever overwritten**. Flysystem's `move()` (a silent `rename()`) is not used. Then one moved file is `fsync()`ed: on ext4 this commits the journal transaction holding the renames, so a power loss right after the operation cannot leave the records pointing at names the disk never stored.
 3. In one transaction: the records (folder, file, episode, numbers), the association (created, updated or removed) and the journal state `db_saved`.
 4. The journal is closed (`done`).
 
-If a file cannot be moved in step 2, the moves done so far are undone at once (journal `rolled_back`) and the API answers 500 with the reason. If the transaction fails, or the process dies, the operation stays pending. Folders are never deleted, not even when they end up empty.
+If a folder cannot be created or a file cannot be moved in step 2, what was done so far is undone at once (journal `rolled_back`) and the API answers 500 with the reason. If the transaction fails, or the process dies, the operation stays pending. An operation that creates only folders (a series with no download yet) `fsync()`s the last folder it created. Folders that existed before are never deleted, not even when they end up empty.
 
 ### 6.4 Journal and recovery (`SeasonFolderRecovery`)
 
@@ -314,8 +320,10 @@ If several operations are pending, the oldest one (lowest id) is the one named i
 
 The recovery runs from the banner of the Downloads, Season folders and Library check pages (`POST /api/season-folder-operations/pending/recover`, §4.12) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
 
-- `db_saved`: the records point to the targets, so every file is brought to its target name (`done`);
-- `prepared`: the records still point to the sources, so every file is brought back (`rolled_back`), in two passes so that chains unwind.
+- `db_saved`: the records point to the targets, so every file is brought to its target name (`done`); the folders the operation created are created again first if one is missing;
+- `prepared`: the records still point to the sources, so every file is brought back (`rolled_back`), in two passes so that chains unwind. Then what the operation created is removed: the `.plexmatch` it wrote in a new series folder (only while its content is still the one written), and the folders it created, deepest first, only when empty. **Only a folder that still has the inode recorded after its `mkdir` is removed**: one the operation did not create (its `mkdir` failed or never ran, or someone made it by hand meanwhile) is never touched. Whatever is left (a folder with other files, a changed `.plexmatch`) is a warning, never a problem. A `.plexmatch` created in a series folder that already existed is not removed.
+
+**The recovery does nothing while the library cannot be read** (`LibraryScanner::unreachableReason()`: an unmounted disk leaves an empty mount point, where every file would look missing and the folders would be created again): it answers that reason as a problem and the operation stays pending until it runs with the library back.
 
 Both directions go through the temporary names in two passes, so chains unwind whatever their state. Each file is found by its inode (and size) under its source, temporary or target name, also when it has two of them (a crash between `link()` and `unlink()`); the device number is not compared, because a disk can get another one after a reboot and the library is one filesystem. A second name is removed only when the link count says it is not the last one. A name taken by another file is never overwritten: it is a **problem**, and the operation stays pending until the user fixes it and runs the recovery again. A file found under none of its names (deleted by hand meanwhile) is only a **warning**: its record points to a missing file either way. Running the recovery twice is harmless.
 
@@ -330,15 +338,18 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 - The file manager (`/api/files`) is outside the guard: moving or renaming files of a series by hand while an operation runs is at the user's risk.
 - A republished episode keeps its old file name (§4.4); the next edit of the association aligns it.
 - With `fs.protected_hardlinks=1` (the Linux default), `link()` needs write access to the file: a file the web server cannot write makes the operation fail and undo itself, which the preview cannot predict. The shared folder setup gives the group write access, so this should not happen.
-- The journal table is created by a migration: during the deploy, code that runs before it simply sees no pending operation.
+- The journal table is created by a migration: during the deploy, code that runs before it simply sees no pending operation. The `created_folders` and `created_plexmatch` columns come with another migration; older operations created no folder.
+- A folder created at the same moment through the file manager, between the plan and the execution, makes the creation fail and the operation undo itself; that folder is kept (it is not the operation's).
+- The library check does not follow links: a folder created through a link that stays inside the library is found under its real path, not under the linked one.
 
 ### 6.7 In the site (Season folders tab)
 
 - **Table:** an Offset column; a red banner while an operation waits for its recovery, with what it was doing, whether the recovery will undo or complete it, and a "Run recovery" button for admins (confirmation first, then the result: done, undone, or the problems left). The same banner is on the Downloads and Library check pages (§4.12).
-- **Create / Edit** (one large drawer opening from the right, `season-folders/SeasonFolderModal.jsx`; `ReorganizationDrawer` of `season-folders/reorganizationPreview.jsx`, shared with Delete and with the Library check actions: 70% of the screen and at least 1300 px wide, the whole width on a phone, resizable from its edge, each opening starting again at that width; the sizes come from the CoreBundle `useDrawerSize`): anime (create only: searched by title in the cached list of the selected tracker, anime that already have a season folder are marked; a tracker URL or id can still be pasted for anime that are not in the list), folder and offset ("provider episode N becomes episode N + offset"). The preview reloads 400 ms after the inputs stop changing, and a late answer never replaces a newer one. "Apply" is enabled only when the shown preview is the one of the current inputs, nothing is loading and the plan has no error; it asks for confirmation with the summary. A 409 with a new preview replaces the shown one.
+- **Create / Edit** (one large drawer opening from the right, `season-folders/SeasonFolderModal.jsx`; `ReorganizationDrawer` of `season-folders/reorganizationPreview.jsx`, shared with Delete and with the Library check actions: 70% of the screen and at least 1300 px wide, the whole width on a phone, resizable from its edge, each opening starting again at that width; the sizes come from the CoreBundle `useDrawerSize`): anime (create only: searched by title in the cached list of the selected tracker, anime that already have a season folder are marked; a tracker URL or id can still be pasted for anime that are not in the list), folder (`SeasonFolderPathInput`: "Choose" picks an existing folder in the library tree, which shows the full path; "Type a path" takes a folder that may not exist yet, e.g. `/NewShow/Stagione 1`, normalized like the server; switching keeps the value) and offset ("provider episode N becomes episode N + offset"). The preview reloads 400 ms after the inputs stop changing, and a late answer never replaces a newer one. "Apply" is enabled only when the shown preview is the one of the current inputs, nothing is loading and the plan has no error; it asks for confirmation with the summary. A 409 with a new preview replaces the shown one.
 - **From a download** (Downloads tab) **or an anime** (List anime tab): the detail shows "Associate folder" when the anime of its trigger tracker has no season folder, "Edit association" when it has one; each table row has a "Season folder…" button that looks the folder up on click and opens the right one. The drawer opens on that tracker and anime, whatever tracker the page shows. Downloads without trigger tracker have no button.
 - **Pre-filled from the library check:** the drawer can open with a folder and an offset given by the caller (`initialFolder`, `initialOffset`); only the "Library check" page passes them (§8.5). The normal create and edit flows are unchanged.
 - **Delete** (from the season folder detail, §4.12, in the same kind of drawer): "Leave the files where they are" (default) or "Move the files back to the temp folder", with the preview of the chosen mode.
+- **Folders to create:** the preview shows a "Will be created" block with every folder the operation creates; a new series folder is red, tagged "New series folder", with the reason to check it (a typo, or another spelling of a series that already has a folder). The "Apply" confirmation lists them too, the new series folder in red, and the success message says how many folders were created.
 - **Preview panel** (`season-folders/reorganizationPreview.jsx`): what the operation does, counters, global errors and warnings, then one row per download (episode before → after, current file with its status, target with the changed parts highlighted, action, problems). Rows with errors are red, rows that move are blue; expanding a row lists every file that moves with it. Unchanged downloads are hidden unless "Show unchanged downloads" is on.
 
 ### 6.8 API
@@ -356,7 +367,7 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 | `GET /{tracker}/season-folders/table`, `GET /{tracker}/season-folders/{id}` | Table (with `episode_offset`) and one association. The second is also the lookup of the season folder buttons (404 = the anime has none): it stays a plain read |
 | `GET /{tracker}/season-folders/{id}/details` | What the season folder detail shows (§4.12): `{season, title, shared, plexmatch, downloads}`; 404 when the anime has no season folder |
 
-All need `ROLE_ADMIN_ANIME` except the `GET` routes (table, association, details, pending operation). Execution answers: the executed plan; 409 `{detail, preview}` when the preview changed or has errors; 409 when the library is busy or blocked; 500 when moving failed; 400 without fingerprint; 422 for invalid input.
+All need `ROLE_ADMIN_ANIME` except the `GET` routes (table, association, details, pending operation). Previews and executions answer the plan: `{request, current, fingerprint, can_apply, summary, errors, warnings, rows, plexmatch, folders_to_create}`. Execution answers: the executed plan; 409 `{detail, preview}` when the preview changed or has errors; 409 when the library is busy or blocked; 500 when moving failed; 400 without fingerprint; 422 for invalid input.
 
 ---
 

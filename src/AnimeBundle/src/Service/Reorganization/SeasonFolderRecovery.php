@@ -4,6 +4,8 @@ namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ReorganizationFileException;
+use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
+use App\AnimeBundle\Service\Library\LibraryScanner;
 use App\AnimeBundle\Model\Reorganization\SeasonFolderOperationState;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -25,12 +27,22 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * A file found under none of its names (deleted by hand meanwhile) is only a warning: its record points to a
  * missing file either way.
  *
+ * Folders created by the operation: completing it creates again the ones that are missing (the moves need them);
+ * undoing it removes them, deepest first, after the files went back, together with the ".plexmatch" it wrote in a new
+ * series folder (only while its content is the one written). Only a folder that still has the inode the operation
+ * recorded after creating it is removed: never one it did not create. A folder that is not empty is left, with a
+ * warning.
+ *
+ * Nothing runs while the library cannot be read (an unmounted disk leaves an empty mount point): every file would look
+ * missing and the folders would be created inside the mount point. The operation stays pending.
+ *
  * Must run holding the library guard (with the pending-operation check off).
  */
 readonly class SeasonFolderRecovery
 {
     public function __construct(
         private LibraryFiles           $files,
+        private LibraryScanner         $scanner,
         private EntityManagerInterface $entityManager,
         #[Target('anime.library')]
         private LoggerInterface        $auditLogger,
@@ -42,6 +54,16 @@ readonly class SeasonFolderRecovery
      */
     public function recover(SeasonFolderOperation $operation): array
     {
+        $unreachable = $this->scanner->unreachableReason();
+        if ($unreachable !== null) {
+            $problem = $unreachable . ' The recovery did nothing: run it again once the library is back.';
+            $operation->setError($problem);
+            $this->entityManager->flush();
+            $this->auditLogger->warning('Season folder operation #{id} recovery skipped: {reason}', ['id' => $operation->getId(), 'reason' => $unreachable]);
+
+            return [$problem];
+        }
+
         $forward = $operation->getState() === SeasonFolderOperationState::db_saved;
         $warnings = [];
         $problems = $forward ? $this->complete($operation, $warnings) : $this->undo($operation, $warnings);
@@ -88,6 +110,16 @@ readonly class SeasonFolderRecovery
     {
         $problems = [];
         $moves = $operation->getMoves();
+
+        // The targets need their folders (a crash cannot remove them, but a hand can)
+        foreach ($operation->getCreatedFolders() as $folder) {
+            $this->attempt($problems, function () use ($folder, $operation): void {
+                if (!$this->files->isDirectory($folder)) {
+                    $this->files->createFolder($folder);
+                    $this->auditLogger->notice('Season folder operation #{id} recovery: folder {folder} created again', ['id' => $operation->getId(), 'folder' => $folder]);
+                }
+            });
+        }
 
         foreach ($moves as $move) {
             $this->attempt($problems, function () use ($move): void {
@@ -170,7 +202,49 @@ readonly class SeasonFolderRecovery
             });
         }
 
+        $this->removeCreated($operation, $warnings);
+
         return $problems;
+    }
+
+    /**
+     * Remove what the undone operation created, when it is still as the operation left it: the ".plexmatch" written
+     * in a new series folder, then the new folders, deepest first. Never an error: whatever is left gets a warning.
+     *
+     * @param list<string> $warnings
+     */
+    private function removeCreated(SeasonFolderOperation $operation, array &$warnings): void
+    {
+        // Folders the operation really created: their recorded inode is still theirs
+        $own = array_values(array_filter($operation->getCreatedFolders(), function (string $folder) use ($operation): bool {
+            $ino = $operation->getCreatedFolderInode($folder);
+
+            return $ino !== null && $this->files->folderInode($folder) === $ino;
+        }));
+
+        $plexmatch = $operation->getCreatedPlexmatch();
+        if ($plexmatch !== null && in_array($plexmatch['folder'], $own, true)) {
+            $content = $this->files->read($plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+            if ($content !== null && $content === $plexmatch['content']) {
+                try {
+                    $this->files->unlink($plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+                    $this->auditLogger->notice('Season folder operation #{id} undone: {folder}/.plexmatch removed', ['id' => $operation->getId(), 'folder' => $plexmatch['folder']]);
+                } catch (ReorganizationFileException $e) {
+                    $warnings[] = $e->getMessage();
+                }
+            } elseif ($content !== null) {
+                $warnings[] = sprintf('%s/%s was changed after the operation wrote it: it was left.', $plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+            }
+        }
+
+        foreach (array_reverse($own) as $folder) {
+            $left = $this->files->removeEmptyFolder($folder);
+            if ($left !== null) {
+                $warnings[] = $left;
+            } else {
+                $this->auditLogger->notice('Season folder operation #{id} undone: folder {folder} removed', ['id' => $operation->getId(), 'folder' => $folder]);
+            }
+        }
     }
 
     /**

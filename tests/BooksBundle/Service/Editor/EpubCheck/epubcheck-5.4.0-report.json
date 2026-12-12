@@ -1,0 +1,172 @@
+{
+  "customMessageFileName" : null,
+  "checker" : {
+    "path" : "book.epub",
+    "filename" : "book.epub",
+    "checkerVersion" : "5.4.0",
+    "checkDate" : "12-12-2026 21:40:12",
+    "elapsedTime" : 4210,
+    "nFatal" : 1,
+    "nError" : 3,
+    "nWarning" : 2,
+    "nUsage" : 0
+  },
+  "publication" : {
+    "publisher" : null,
+    "title" : "Original title",
+    "creator" : [ "Jane Writer" ],
+    "date" : null,
+    "subject" : [ ],
+    "description" : null,
+    "rights" : null,
+    "identifier" : "urn:uuid:12345678-1234-1234-1234-123456789abc",
+    "language" : "en",
+    "nSpines" : 3,
+    "checkSum" : 1042,
+    "renditionLayout" : "reflowable",
+    "renditionOrientation" : "auto",
+    "renditionSpread" : "auto",
+    "ePubVersion" : "3.3",
+    "isScripted" : false,
+    "hasFixedFormat" : false,
+    "isBackwardCompatible" : false,
+    "hasAudio" : false,
+    "hasVideo" : false,
+    "charsCount" : 39,
+    "embeddedFonts" : [ ],
+    "refFonts" : [ ],
+    "hasEncryption" : false,
+    "hasSignatures" : false,
+    "contributors" : [ ]
+  },
+  "items" : [ {
+    "id" : "ch1",
+    "fileName" : "OEBPS/Text/chapter1.xhtml",
+    "media_type" : "application/xhtml+xml",
+    "compressedSize" : 171,
+    "uncompressedSize" : 233,
+    "compressionMethod" : "Deflated",
+    "checkSum" : "4d1c1a3f6b0e2c7f9a8b5d6e3f2a1c0b9e8d7f6a5b4c3d2e1f0a9b8c7d6e5f4a",
+    "isSpineItem" : true,
+    "spineIndex" : 2,
+    "isLinear" : true,
+    "isFixedFormat" : false,
+    "isScripted" : false,
+    "renditionLayout" : "reflowable",
+    "renditionOrientation" : "auto",
+    "renditionSpread" : "auto",
+    "referencedItems" : [ "OEBPS/Images/cover.png", "OEBPS/Styles/style.css" ]
+  }, {
+    "id" : "css",
+    "fileName" : "OEBPS/Styles/style.css",
+    "media_type" : "text/css",
+    "compressedSize" : 19,
+    "uncompressedSize" : 17,
+    "compressionMethod" : "Deflated",
+    "checkSum" : "9b2a7c4e1d0f3a6b8c5e2d9f0a1b4c7e6d3f8a2b5c9e0d1f4a7b3c6e8d2f5a9b",
+    "isSpineItem" : false,
+    "spineIndex" : null,
+    "isLinear" : false,
+    "isFixedFormat" : null,
+    "isScripted" : false,
+    "renditionLayout" : null,
+    "renditionOrientation" : null,
+    "renditionSpread" : null,
+    "referencedItems" : [ ]
+  } ],
+  "messages" : [ {
+    "ID" : "CSS-008",
+    "severity" : "ERROR",
+    "message" : "An error occurred while parsing the CSS: Token '}' not allowed here, expecting a property value.",
+    "additionalLocations" : 0,
+    "locations" : [ {
+      "path" : "OEBPS/Styles/style.css",
+      "line" : 1,
+      "column" : 13,
+      "context" : null
+    } ],
+    "suggestion" : null
+  }, {
+    "ID" : "OPF-003",
+    "severity" : "WARNING",
+    "message" : "Item \"OEBPS/notes.txt\" exists in the EPUB, but is not declared in the OPF manifest.",
+    "additionalLocations" : 0,
+    "locations" : [ {
+      "path" : "OEBPS/notes.txt",
+      "line" : -1,
+      "column" : -1,
+      "context" : null
+    } ],
+    "suggestion" : null
+  }, {
+    "ID" : "PKG-024",
+    "severity" : "INFO",
+    "message" : "Uncommon EPUB file extension.",
+    "additionalLocations" : 0,
+    "locations" : [ {
+      "path" : "book.epub",
+      "line" : -1,
+      "column" : -1,
+      "context" : null
+    } ],
+    "suggestion" : "For maximum compatibility, use \".epub\"."
+  }, {
+    "ID" : "RSC-005",
+    "severity" : "ERROR",
+    "message" : "Error while parsing file: element \"bogus\" not allowed here; expected the element end-tag or element \"a\", \"abbr\", \"address\", \"area\", \"article\", \"aside\", \"audio\", \"b\", \"bdi\", \"bdo\", \"blockquote\", \"br\", \"button\", \"canvas\", \"cite\", \"code\", \"data\", \"datalist\", \"del\", \"details\", \"dfn\", \"dialog\", \"div\", \"dl\", \"em\", \"embed\", \"fieldset\", \"figure\", \"footer\", \"form\", \"h1\", \"h2\", \"h3\", \"h4\", \"h5\", \"h6\", \"header\", \"hgroup\", \"hr\", \"i\", \"iframe\", \"img\", \"input\", \"ins\", \"kbd\", \"label\", \"link\", \"main\", \"map\", \"mark\", \"menu\", \"meta\", \"meter\", \"nav\", \"noscript\", \"object\", \"ol\", \"output\", \"p\", \"picture\", \"pre\", \"progress\", \"q\", \"ruby\", \"s\", \"samp\", \"script\", \"search\", \"section\", \"select\", \"slot\", \"small\", \"span\", \"strong\", \"style\", \"sub\", \"sup\", \"svg\", \"table\", \"template\", \"textarea\", \"time\", \"u\", \"ul\", \"var\", \"video\", \"wbr\" or element \"epub:switch\" or \"epub:trigger\" (with xmlns:epub=\"http://www.idpf.org/2007/ops\")",
+    "additionalLocations" : 0,
+    "locations" : [ {
+      "path" : "OEBPS/Text/chapter1.xhtml",
+      "line" : 3,
+      "column" : 27,
+      "context" : null
+    }, {
+      "path" : "OEBPS/Text/chapter2.xhtml",
+      "line" : 3,
+      "column" : 27,
+      "context" : null
+    } ],
+    "suggestion" : null
+  }, {
+    "ID" : "RSC-007",
+    "severity" : "ERROR",
+    "message" : "Referenced resource \"OEBPS/Images/missing.png\" could not be found in the EPUB.",
+    "additionalLocations" : 0,
+    "locations" : [ {
+      "path" : "OEBPS/Text/Chapter%20ü%203.xhtml",
+      "line" : 3,
+      "column" : 110,
+      "context" : "../Images/missing.png"
+    } ],
+    "suggestion" : null
+  }, {
+    "ID" : "RSC-016",
+    "severity" : "FATAL",
+    "message" : "Fatal Error while parsing file: The element type \"p\" must be terminated by the matching end-tag \"</p>\".",
+    "additionalLocations" : 0,
+    "locations" : [ {
+      "path" : "OEBPS/nav.xhtml",
+      "line" : 2,
+      "column" : 120,
+      "context" : null
+    } ],
+    "suggestion" : null
+  }, {
+    "ID" : "RSC-017",
+    "severity" : "WARNING",
+    "message" : "Warning while parsing file: The \"head\" element should have a \"title\" element.",
+    "additionalLocations" : 3,
+    "locations" : [ {
+      "path" : "OEBPS/Text/chapter1.xhtml",
+      "line" : 2,
+      "column" : 53,
+      "context" : null
+    }, {
+      "path" : "OEBPS/Text/chapter2.xhtml",
+      "line" : 2,
+      "column" : 53,
+      "context" : null
+    } ],
+    "suggestion" : null
+  } ]
+}

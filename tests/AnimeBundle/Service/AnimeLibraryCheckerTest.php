@@ -76,6 +76,7 @@ class AnimeLibraryCheckerTest extends TestCase
         self::assertSame([['films', self::FILM, 'SuzumeNoTojimari_Movie_SUB_ITA.mp4', 0]],
             array_map(static fn(array $c): array => [$c['library'], $c['folder'], $c['file'], $c['offset']], $candidates));
         self::assertSame(2, $this->check()->toArray()['library']['unowned_videos'], 'both libraries are read');
+        self::assertSame(['series', 'films'], $this->check()->toArray()['libraries']);
     }
 
     public function testARelinkedFilmProposesItsFolderInTheFilmsLibrary(): void

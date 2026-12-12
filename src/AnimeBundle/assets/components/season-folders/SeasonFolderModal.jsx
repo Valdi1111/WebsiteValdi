@@ -13,7 +13,8 @@ import {
     useReorganizationApply,
     useReorganizationPreview,
 } from "@AnimeBundle/components/season-folders/reorganizationPreview";
-import { Col, Divider, Form, InputNumber, Row } from "antd";
+import { FILMS_LIBRARY, LIBRARY_CATALOG, SERIES_LIBRARY } from "@AnimeBundle/components/libraryPaths";
+import { Checkbox, Col, Divider, Form, InputNumber, Radio, Row } from "antd";
 import React from "react";
 
 const MAX_OFFSET = 10000;
@@ -50,9 +51,17 @@ const PLEXMATCH_DEFAULTS = { write: true, title: "" };
  * The replace tick belongs to one anime and one series folder: changing either, or turning writing off, clears it.
  * A title typed or picked for one anime is cleared when another anime is entered (create only).
  *
+ * Two libraries (when the films library exists, ANIME_FILM_FOLDER): "Series library" (the folders above, with the
+ * temp folder) or "Films library" (one "Title (Year)" folder per film). The choice is shown when the suggestions say
+ * there is a films library, or when the season folder is already in it. In the films library there is no offset (0)
+ * and no ".plexmatch" (Plex finds a film by its folder name), the folder is chosen in the films library tree, the
+ * suggestion is the "Title (Year)" folder of the anime, and "Film in parts" names the files "<name>_part<N>" so that
+ * Plex joins them. A new season folder starts on the library the suggestions give (a movie on the tracker: films),
+ * unless the user or the caller picked one already; the folder is then filled with the film folder when empty.
+ *
  * The dialog can open pre-filled with a proposed folder and offset (the library check proposes the season folder
- * that explains the files on disk): `initialFolder` and `initialOffset` replace the initial values of the form, in
- * create and in edit mode alike. They are only a starting point: the preview is loaded for them as for any input,
+ * that explains the files on disk): `initialFolder`, `initialOffset`, `initialLibrary` and `initialParts` replace the
+ * initial values of the form, in create and in edit mode alike. They are only a starting point: the preview is loaded for them as for any input,
  * nothing is applied without "Apply", and both can still be changed. Without them the dialog opens as always (edit:
  * the folder and offset of the season folder; create: no folder, offset 0).
  *
@@ -64,6 +73,8 @@ const PLEXMATCH_DEFAULTS = { write: true, title: "" };
  * @param {?string} initialFolder the folder the dialog opens with instead of the default (null: the default)
  * @param {?number} initialOffset the episode offset the dialog opens with instead of the default (null: the default;
  *        0 is a value, not "none")
+ * @param {?string} initialLibrary the library the dialog opens with ("series" or "films"; null: the default)
+ * @param {?boolean} initialParts whether it opens as a film in parts (null: the default)
  * @param {() => void} onApplied after a successful execution (the modal closes itself)
  * @param {() => void} onFailed after a failed execution (an operation may be left waiting for its recovery)
  */
@@ -75,6 +86,8 @@ export default function SeasonFolderModal({
     initialAnimeId = null,
     initialFolder = null,
     initialOffset = null,
+    initialLibrary = null,
+    initialParts = null,
     onApplied,
     onFailed,
 }) {
@@ -89,7 +102,31 @@ export default function SeasonFolderModal({
     const anime = Form.useWatch("anime", form);
     const folder = Form.useWatch("folder", form);
     const offset = Form.useWatch("episode_offset", form);
+    const library = Form.useWatch("library", form) ?? SERIES_LIBRARY;
+    const parts = Form.useWatch("parts", form) ?? false;
+    const isFilm = library === FILMS_LIBRARY;
     const animeId = isEdit ? season.id : (Number.isInteger(anime) && anime > 0 ? anime : null);
+
+    // The suggestions of the current anime: they say whether there is a films library and where a new one starts
+    const [suggestions, setSuggestions] = React.useState(null);
+    const filmsEnabled = Boolean(suggestions?.films_enabled) || isFilm || season?.library === FILMS_LIBRARY;
+    // The library chosen by the user or the caller: the suggestions never override it
+    const [libraryChosen, setLibraryChosen] = React.useState(false);
+    const onSuggestionsLoaded = React.useCallback(data => {
+        setSuggestions(data);
+        if (isEdit || libraryChosen || (initialLibrary !== null && initialLibrary !== undefined) || !data) {
+            return;
+        }
+        const startOnFilms = data.films_enabled && data.library === FILMS_LIBRARY;
+        const fields = [
+            { name: "library", value: startOnFilms ? FILMS_LIBRARY : SERIES_LIBRARY },
+            { name: "parts", value: startOnFilms ? Boolean(data.film?.parts) : false },
+        ];
+        if (startOnFilms && data.film && !form.getFieldValue("folder")) {
+            fields.push({ name: "folder", value: data.film.folder, errors: [] }, { name: "episode_offset", value: 0 });
+        }
+        form.setFields(fields);
+    }, [form, isEdit, libraryChosen, initialLibrary]);
 
     const [plexmatch, setPlexmatch] = React.useState(PLEXMATCH_DEFAULTS);
     // The last anime the title was kept for: a title typed before the anime is chosen is kept, one typed for
@@ -112,19 +149,23 @@ export default function SeasonFolderModal({
 
     // Body of the preview and of the execution; null while the inputs are incomplete or out of range
     const request = React.useMemo(() => {
-        if (!open || !animeId || !folder || !Number.isInteger(offset) || Math.abs(offset) > MAX_OFFSET) {
+        // A film has no offset
+        const sentOffset = isFilm ? 0 : offset;
+        if (!open || !animeId || !folder || !Number.isInteger(sentOffset) || Math.abs(sentOffset) > MAX_OFFSET) {
             return null;
         }
-        // Sent in the preview and in the execution alike, so the fingerprint covers them
-        const plexmatchFields = {
-            plexmatch_write: plexmatch.write,
-            plexmatch_title: plexmatch.title.trim() || null,
-            plexmatch_replace: plexmatchReplace,
+        // Sent in the preview and in the execution alike, so the fingerprint covers them; films have no .plexmatch
+        const fields = {
+            library,
+            parts: isFilm && parts,
+            plexmatch_write: !isFilm && plexmatch.write,
+            plexmatch_title: isFilm ? null : (plexmatch.title.trim() || null),
+            plexmatch_replace: !isFilm && plexmatchReplace,
         };
         return isEdit
-            ? { folder, episode_offset: offset, ...plexmatchFields }
-            : { id: animeId, folder, episode_offset: offset, ...plexmatchFields };
-    }, [open, isEdit, animeId, folder, offset, plexmatch, plexmatchReplace]);
+            ? { folder, episode_offset: sentOffset, ...fields }
+            : { id: animeId, folder, episode_offset: sentOffset, ...fields };
+    }, [open, isEdit, animeId, folder, offset, library, isFilm, parts, plexmatch, plexmatchReplace]);
 
     const fetchPreview = React.useCallback(data => isEdit
         ? api.seasonFolders().editPreview(tracker, season.id, data)
@@ -160,16 +201,22 @@ export default function SeasonFolderModal({
     const initialValues = React.useMemo(() => {
         // Without a pre-fill the values are exactly the usual ones; with one, only the given fields change
         const values = isEdit
-            ? { folder: season.folder, episode_offset: season.episode_offset ?? 0 }
-            : { anime: initialAnimeId ?? undefined, episode_offset: 0 };
+            ? { folder: season.folder, episode_offset: season.episode_offset ?? 0, library: season.library ?? SERIES_LIBRARY, parts: Boolean(season.parts) }
+            : { anime: initialAnimeId ?? undefined, episode_offset: 0, library: SERIES_LIBRARY, parts: false };
         if (initialFolder !== null && initialFolder !== undefined && initialFolder !== "") {
             values.folder = initialFolder;
         }
         if (Number.isInteger(initialOffset)) {
             values.episode_offset = initialOffset;
         }
+        if (initialLibrary === SERIES_LIBRARY || initialLibrary === FILMS_LIBRARY) {
+            values.library = initialLibrary;
+        }
+        if (typeof initialParts === "boolean") {
+            values.parts = initialParts;
+        }
         return values;
-    }, [isEdit, season, initialAnimeId, initialFolder, initialOffset]);
+    }, [isEdit, season, initialAnimeId, initialFolder, initialOffset, initialLibrary, initialParts]);
 
     return (
         <ReorganizationDrawer
@@ -185,6 +232,8 @@ export default function SeasonFolderModal({
                 setPlexmatch(PLEXMATCH_DEFAULTS);
                 setReplaceFor(null);
                 setTitleAnimeId(null);
+                setSuggestions(null);
+                setLibraryChosen(false);
             }}
             okText="Apply"
             onOk={apply}
@@ -228,24 +277,55 @@ export default function SeasonFolderModal({
                         />
                     </Form.Item>
                 )}
+                <Form.Item
+                    label="Library"
+                    name="library"
+                    hidden={!filmsEnabled}
+                    extra={isFilm
+                        ? "One \"Title (Year)\" folder per film: Plex finds the film by the folder name. No offset, no .plexmatch."
+                        : undefined}
+                >
+                    <Radio.Group
+                        optionType="button"
+                        options={[SERIES_LIBRARY, FILMS_LIBRARY].map(value => ({ value, label: LIBRARY_CATALOG[value].label }))}
+                        onChange={event => {
+                            setLibraryChosen(true);
+                            // The film folder the suggestions give, when switching to films with no folder chosen
+                            if (event.target.value === FILMS_LIBRARY && suggestions?.film && !form.getFieldValue("folder")) {
+                                form.setFields([{ name: "folder", value: suggestions.film.folder, errors: [] }]);
+                            }
+                        }}
+                    />
+                </Form.Item>
                 <Row gutter={16}>
                     <Col xs={24} md={16}>
                         <Form.Item
-                            label="Folder"
+                            label={isFilm ? "Film folder" : "Folder"}
                             name="folder"
-                            rules={[{ required: true, message: "Please input season folder." }]}
+                            rules={[{ required: true, message: isFilm ? "Please input the film folder." : "Please input season folder." }]}
                         >
-                            <SeasonFolderPathInput apiUrl={api.fmUrl()} />
+                            {/* Another library is another tree: the picker starts again */}
+                            <SeasonFolderPathInput key={library} apiUrl={isFilm ? api.fmFilmUrl() : api.fmUrl()} />
                         </Form.Item>
                     </Col>
                     <Col xs={24} md={8}>
                         <Form.Item
                             label="Episode offset"
                             name="episode_offset"
+                            hidden={isFilm}
                             extra="Provider episode N becomes episode N + offset."
-                            rules={[{ required: true, message: "Please input the episode offset (0 for none)." }]}
+                            rules={[{ required: !isFilm, message: "Please input the episode offset (0 for none)." }]}
                         >
                             <InputNumber precision={0} min={-MAX_OFFSET} max={MAX_OFFSET} style={{ width: "100%" }} />
+                        </Form.Item>
+                        <Form.Item
+                            label="Parts"
+                            name="parts"
+                            valuePropName="checked"
+                            hidden={!isFilm}
+                            extra='The provider split the film in several episodes: each file is named "<name>_part<N>" so that Plex joins them.'
+                        >
+                            <Checkbox>Film in parts</Checkbox>
                         </Form.Item>
                     </Col>
                 </Row>
@@ -254,8 +334,10 @@ export default function SeasonFolderModal({
                         open={open}
                         tracker={tracker}
                         animeId={animeId}
+                        library={library}
+                        onLoaded={onSuggestionsLoaded}
                         folder={folder}
-                        offset={offset}
+                        offset={isFilm ? 0 : offset}
                         // Both fields at once, as one input change; a "required" error shown before is cleared
                         onPick={(pickedFolder, pickedOffset) => form.setFields([
                             { name: "folder", value: pickedFolder, errors: [] },
@@ -263,7 +345,7 @@ export default function SeasonFolderModal({
                         ])}
                     />
                 )}
-                <PlexmatchSection
+                {!isFilm && <PlexmatchSection
                     preview={preview}
                     animeId={animeId}
                     value={{ write: plexmatch.write, title: plexmatch.title, replace: plexmatchReplace }}
@@ -275,16 +357,20 @@ export default function SeasonFolderModal({
                     }}
                     onTitleChange={title => setPlexmatch(current => ({ ...current, title }))}
                     onReplaceChange={replace => setReplaceFor(replace ? replaceKey : null)}
-                />
+                />}
             </Form>
             <Divider titlePlacement="start" style={{ marginTop: 0 }}>Preview</Divider>
             <ReorganizationPreview
                 preview={preview}
                 applyError={applyError}
                 onDismissApplyError={clearApplyError}
-                incompleteText={isEdit
-                    ? "Choose the folder and the offset to see what happens to the downloads of the anime."
-                    : "Choose the anime, the folder and the offset to see what happens to the downloads of the anime."}
+                incompleteText={isFilm
+                    ? (isEdit
+                        ? "Choose the film folder to see what happens to the downloads of the anime."
+                        : "Choose the anime and the film folder to see what happens to the downloads of the anime.")
+                    : (isEdit
+                        ? "Choose the folder and the offset to see what happens to the downloads of the anime."
+                        : "Choose the anime, the folder and the offset to see what happens to the downloads of the anime.")}
             />
         </ReorganizationDrawer>
     );

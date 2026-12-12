@@ -9,6 +9,7 @@ import { joinPath, LibraryCheckClassTag } from "@AnimeBundle/components/library-
 import { formatBytes, formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { CheckOutlined, FolderOutlined } from "@ant-design/icons";
 import { Button, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { libraryPath, placeDiffers } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
 
 const { Text } = Typography;
@@ -58,7 +59,7 @@ function CurrentCell({ record }) {
                 {record.file ?? <Text type="secondary">No file name</Text>}
             </div>
             <div style={breakAll}>
-                <Text type="secondary" style={small}><FolderOutlined /> {record.folder ?? "-"}</Text>
+                <Text type="secondary" style={small}><FolderOutlined /> {record.folder ? libraryPath(record.library, record.folder) : "-"}</Text>
             </div>
             <Space size={[4, 4]} wrap style={{ marginTop: 2 }}>
                 {record.file_status && <CatalogTag catalog={DOWNLOAD_FILE_STATUS_CATALOG} value={record.file_status} />}
@@ -125,7 +126,7 @@ function IssuesCell({ record, onOpenDownload }) {
                     <Text type="secondary">
                         File in the way ({BLOCKING_ASSOCIATION_TEXT[blocking.association] ?? blocking.association}):{" "}
                     </Text>
-                    <Text code>{joinPath(blocking.folder, blocking.file)}</Text>
+                    <Text code>{libraryPath(blocking.library, blocking.folder, blocking.file)}</Text>
                 </div>
             )}
         </Space>
@@ -148,8 +149,8 @@ function ExpectedCell({ record }) {
                     : <Text type="secondary">No file name</Text>}
             </div>
             <div style={breakAll}>
-                <Text type="secondary" mark={differs(record.folder, expected.folder)} style={small}>
-                    <FolderOutlined /> {expected.folder ?? "-"}
+                <Text type="secondary" mark={placeDiffers(record.library, record.folder, expected.library, expected.folder)} style={small}>
+                    <FolderOutlined /> {expected.folder ? libraryPath(expected.library, expected.folder) : "-"}
                 </Text>
             </div>
             <div>
@@ -173,12 +174,18 @@ function CandidatesCell({ candidates }) {
             {candidates.map((candidate, index) => (
                 <div key={index}>
                     <div style={breakAll}>
-                        <Text code>{joinPath(candidate.folder, candidate.file)}</Text>
+                        <Text code>{libraryPath(candidate.library, candidate.folder, candidate.file)}</Text>
                     </div>
                     <Space size={[6, 2]} wrap style={small}>
-                        <Tooltip title="Offset that turns the provider name of the record into this file name">
-                            <Text type="secondary">offset {formatOffset(candidate.offset)}</Text>
-                        </Tooltip>
+                        {candidate.parts ? (
+                            <Tooltip title="Named as a part of a film in parts (&quot;<name>_part<N>&quot;)">
+                                <Text type="secondary">film part</Text>
+                            </Tooltip>
+                        ) : (
+                            <Tooltip title="Offset that turns the provider name of the record into this file name">
+                                <Text type="secondary">offset {formatOffset(candidate.offset)}</Text>
+                            </Tooltip>
+                        )}
                         <Text type="secondary">{formatBytes(candidate.size) ?? "-"}</Text>
                         <Text type="secondary">{formatDateTimeFromIso(candidate.mtime, "-")}</Text>
                         {candidate.proposed && (

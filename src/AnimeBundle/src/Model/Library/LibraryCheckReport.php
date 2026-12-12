@@ -9,6 +9,7 @@ readonly class LibraryCheckReport
 {
     /**
      * @param list<LibraryCheckSeries> $series the reported series (with an issue or a note), sorted by title
+     * @param list<Library> $libraries the libraries read (the films one only when it is configured)
      */
     public function __construct(
         public LibraryCheckStatus $status,
@@ -21,6 +22,7 @@ readonly class LibraryCheckReport
         public int                $downloads = 0,
         public int                $seriesTotal = 0,
         public array              $series = [],
+        public array              $libraries = [Library::series],
     ) {
     }
 
@@ -65,6 +67,7 @@ readonly class LibraryCheckReport
             'checked_at' => $this->checkedAt->format(\DATE_ATOM),
             'duration_ms' => $this->durationMs,
             'library' => ['folders' => $this->folders, 'files' => $this->files, 'unowned_videos' => $this->unownedVideos],
+            'libraries' => array_map(static fn(Library $library): string => $library->value, $this->libraries),
             'downloads' => $this->downloads,
             'series_total' => $this->seriesTotal,
             'counts' => $this->counts(),

@@ -97,9 +97,9 @@ export function useSeasonFolderLookup(tracker, animeId, reloadToken = 0) {
  *   dialog in the right mode. `checking` is the `ref` of the lookup running (default "tracker:id"), to show a loading
  *   state on the button that asked for it; a failed lookup is shown as an error message and opens nothing.
  *
- * `prefill` is optional ({folder, offset}, either may be null): the dialog opens with that folder and offset instead
- * of its usual initial values (see initialFolder/initialOffset of SeasonFolderModal), in whichever mode the season
- * folder calls for. Without it the dialog opens exactly as before.
+ * `prefill` is optional ({folder, offset, library, parts}, any may be null): the dialog opens with them instead of
+ * its usual initial values (see initialFolder/initialOffset/initialLibrary/initialParts of SeasonFolderModal), in
+ * whichever mode the season folder calls for. Without it the dialog opens exactly as before.
  *
  * `dialog` must be rendered by the caller outside any table row: React events bubble through portals, so a click in
  * the dialog would also reach the row's onClick. For the same reason of nesting it is never rendered inside the
@@ -153,6 +153,8 @@ export function useSeasonFolderDialog({ onApplied, onFailed } = {}) {
             initialAnimeId={target.season ? null : target.animeId}
             initialFolder={target.prefill?.folder ?? null}
             initialOffset={target.prefill?.offset ?? null}
+            initialLibrary={target.prefill?.library ?? null}
+            initialParts={target.prefill?.parts ?? null}
             onApplied={onApplied}
             onFailed={onFailed}
         />

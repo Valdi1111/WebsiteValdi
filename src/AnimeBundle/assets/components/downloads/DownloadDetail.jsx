@@ -29,6 +29,7 @@ import {
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { DownloadOutlined, ExclamationCircleFilled, PauseCircleOutlined, SwapOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Collapse, Table, Tag, Tooltip, Typography } from "antd";
+import { FILMS_LIBRARY } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
 
 const { Text } = Typography;
@@ -433,7 +434,8 @@ export default function DownloadDetail({ id }) {
         const pathItems = [
             {
                 key: 'folder',
-                label: 'Folder',
+                // The same path in the series library is another folder
+                label: download.library === FILMS_LIBRARY ? 'Folder (films library)' : 'Folder',
                 children: <CopyableValue value={download.folder} />,
             },
             {

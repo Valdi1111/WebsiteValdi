@@ -153,6 +153,7 @@ class AnimeLibraryChecker
             array_sum(array_map('count', $groups)),
             count($groups),
             $reported,
+            $listing->libraries(),
         );
     }
 

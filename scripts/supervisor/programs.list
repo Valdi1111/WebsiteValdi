@@ -3,8 +3,9 @@
 #   node             -> website-<name>            (node.conf.tpl, Express/Playwright node-services)
 #   messenger        -> website-messenger-<name>  (messenger.conf.tpl, one worker)
 #   messenger-multi  -> website-messenger-<name>  (messenger-multi.conf.tpl, <numprocs> workers)
-#   messenger-download -> website-messenger-<name> (messenger-download.conf.tpl, <numprocs> long-running download
-#                       workers: a stop waits for the running download; a final kill reaches the whole process group)
+#   messenger-download -> website-messenger-<name> (messenger-download.conf.tpl, <numprocs> workers of long jobs
+#                       (downloads, EPUBCheck runs): a stop waits for the running job; a final kill reaches the whole
+#                       process group)
 #   scheduler        -> website-scheduler-<name>  (scheduler.conf.tpl)
 # After editing, run: sudo scripts/setup-supervisor.sh
 
@@ -22,8 +23,9 @@ messenger|gryphline-pulls|gryphline_pulls|--limit=100 --time-limit=3600|
 messenger|perfectworld|perfectworld|--limit=100 --time-limit=3600|
 messenger|perfectworld-pulls|perfectworld_pulls|--limit=100 --time-limit=3600|
 messenger-download|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|12
-# EPUB editor jobs (EPUBCheck): one worker, so one Java at a time on the Raspberry Pi
-messenger|books-editor|books_editor|--limit=100 --time-limit=3600|
+# EPUB editor jobs (EPUBCheck): one worker, so one Java at a time on the Raspberry Pi; "messenger-download" so that a
+# stop or restart waits for the running check (10 minutes at most) and never leaves its Java running alone
+messenger-download|books-editor|books_editor|--limit=100 --time-limit=3600|1
 
 # Schedulers
 scheduler|default|scheduler_default|--time-limit=86400|

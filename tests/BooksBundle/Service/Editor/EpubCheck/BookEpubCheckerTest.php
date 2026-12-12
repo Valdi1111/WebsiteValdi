@@ -5,10 +5,10 @@ namespace App\Tests\BooksBundle\Service\Editor\EpubCheck;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\BookEditSession;
 use App\BooksBundle\Entity\Library;
-use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorNotFoundException;
 use App\BooksBundle\Exception\EpubCheckException;
 use App\BooksBundle\Exception\EpubCheckTimeoutException;
+use App\BooksBundle\Exception\EpubCheckUnavailableException;
 use App\BooksBundle\Message\RunEpubCheckMessage;
 use App\BooksBundle\MessageHandler\RunEpubCheckMessageHandler;
 use App\BooksBundle\Model\EpubCheck\EpubCheckReport;
@@ -32,6 +32,7 @@ use App\Tests\BooksBundle\Service\Editor\EditorBook;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
@@ -67,6 +68,8 @@ class BookEpubCheckerTest extends TestCase
     private ?\Throwable $busFailure = null;
     /** @var list<RunEpubCheckMessage> */
     private array $dispatched = [];
+    /** @var list<array{string, string}> level and message of each log record */
+    private array $logs = [];
 
     protected function setUp(): void
     {
@@ -110,7 +113,7 @@ class BookEpubCheckerTest extends TestCase
         try {
             $this->checker->start($this->book);
             $this->fail('A run started without EPUBCheck.');
-        } catch (EditorException $e) {
+        } catch (EpubCheckUnavailableException $e) {
             $this->assertSame('EPUBCheck is not installed on the server.', $e->getMessage());
         }
         $this->assertSame([], $this->dispatched);
@@ -331,6 +334,64 @@ class BookEpubCheckerTest extends TestCase
         $this->assertSame('EPUBCheck could not be run: No space left on device.', $this->checker->status($this->book)['error']);
     }
 
+    public function testARunFolderThatCannotBeCreatedIsAFailedRunAndLogged(): void
+    {
+        $this->checker->start($this->book);
+        // Something in the way of the run's folder (permissions, a full disk would fail the same way)
+        file_put_contents(sprintf('%s/epubcheck-%s', dirname($this->statusFile()), $this->dispatched[0]->runId), '');
+
+        $this->handle();
+
+        $status = $this->checker->status($this->book);
+        $this->assertSame('failed', $status['status']);
+        $this->assertStringStartsWith('EPUBCheck could not be run: the folder of the run cannot be created', $status['error']);
+        $this->assertSame([], $this->runner->checked);
+        $this->assertSame('error', $this->logs[0][0] ?? null);
+    }
+
+    public function testARunThatCannotBeStoredIsNotQueued(): void
+    {
+        $bookDir = dirname($this->statusFile());
+        chmod($bookDir, 0555);
+        try {
+            $this->checker->start($this->book);
+            $this->fail('A run that cannot be stored is refused.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('The EPUBCheck run could not be stored.', $e->getMessage());
+        } finally {
+            chmod($bookDir, 0775);
+        }
+
+        $this->assertSame([], $this->dispatched);
+        $this->assertFileDoesNotExist($this->statusFile());
+    }
+
+    public function testAnEarlierRunFolderThatCannotBeRemovedFailsTheRun(): void
+    {
+        $this->checker->start($this->book);
+        // The folder of an earlier run that cannot be removed (a Java of a killed worker still holding it)
+        $stuck = dirname($this->statusFile()) . '/epubcheck-earlier/inner';
+        mkdir($stuck, 0775, true);
+        touch($stuck . '/book.epub');
+        chmod($stuck, 0555);
+        try {
+            $this->handle();
+        } finally {
+            // Wherever it is now: Filesystem::remove() renames a folder before removing it
+            $folders = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname($this->statusFile()), \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+            foreach ($folders as $folder) {
+                if ($folder->isDir()) {
+                    chmod($folder->getPathname(), 0775);
+                }
+            }
+        }
+
+        $status = $this->checker->status($this->book);
+        $this->assertSame('failed', $status['status']);
+        $this->assertStringStartsWith('EPUBCheck could not be run: ', $status['error']);
+        $this->assertSame([], $this->runner->checked);
+    }
+
     public function testEpubCheckMissingOnTheWorkerIsAFailedRun(): void
     {
         $this->checker->start($this->book);
@@ -444,6 +505,16 @@ class BookEpubCheckerTest extends TestCase
             $bus,
             new LockFactory($this->locks),
             $this->clock,
+            new class ($this->logs) extends AbstractLogger {
+                public function __construct(private array &$logs)
+                {
+                }
+
+                public function log($level, \Stringable|string $message, array $context = []): void
+                {
+                    $this->logs[] = [(string) $level, (string) $message];
+                }
+            },
         );
     }
 

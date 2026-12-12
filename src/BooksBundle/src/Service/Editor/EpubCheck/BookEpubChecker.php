@@ -3,9 +3,9 @@
 namespace App\BooksBundle\Service\Editor\EpubCheck;
 
 use App\BooksBundle\Entity\Book;
-use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorNotFoundException;
 use App\BooksBundle\Exception\EpubCheckException;
+use App\BooksBundle\Exception\EpubCheckUnavailableException;
 use App\BooksBundle\Message\RunEpubCheckMessage;
 use App\BooksBundle\Model\Epub\EpubWorkingCopy;
 use App\BooksBundle\Repository\BookRepository;
@@ -69,14 +69,15 @@ class BookEpubChecker
     /**
      * Queues a run on the working copy of a book, or answers the one already queued or running.
      *
-     * @throws EditorNotFoundException when the book is not open in the editor
-     * @throws EditorException         when EPUBCheck is not installed on the server
+     * @throws EditorNotFoundException       when the book is not open in the editor
+     * @throws EpubCheckUnavailableException when EPUBCheck is not installed on the server
+     * @throws \RuntimeException             when the run cannot be stored (nothing is queued then)
      */
     public function start(Book $book): array
     {
         return $this->editor->inspect($book, function (EpubWorkingCopy $copy) use ($book): array {
             if (!$this->runner->isAvailable()) {
-                throw new EditorException('EPUBCheck is not installed on the server.');
+                throw new EpubCheckUnavailableException('EPUBCheck is not installed on the server.');
             }
             $bookId = (int) $book->getId();
             $now = $this->clock->now();
@@ -102,6 +103,11 @@ class BookEpubChecker
                 ];
             });
 
+            // The run is queued only once it is stored: a write that failed (the book's folder not writable, a full
+            // disk) dispatches nothing, and the request fails
+            if ($queued && $run === null) {
+                throw new \RuntimeException('The EPUBCheck run could not be stored.');
+            }
             if ($queued) {
                 try {
                     $this->bus->dispatch(new RunEpubCheckMessage($bookId, $runId));
@@ -142,7 +148,7 @@ class BookEpubChecker
         $lock->acquire(true);
         try {
             $claimed = false;
-            $this->jobs->update($bookId, function (?array $current) use ($runId, &$claimed): ?array {
+            $stored = $this->jobs->update($bookId, function (?array $current) use ($runId, &$claimed): ?array {
                 if (($current['run_id'] ?? null) !== $runId || $current['status'] !== self::QUEUED) {
                     return null;
                 }
@@ -150,7 +156,8 @@ class BookEpubChecker
 
                 return ['status' => self::RUNNING, 'started_at' => $this->clock->now()->format(\DATE_ATOM)] + $current;
             });
-            if (!$claimed) {
+            // Not claimed when the "running" state could not be stored either (the working copy discarded meanwhile)
+            if (!$claimed || $stored === null) {
                 return;
             }
             $this->check($book, $runId);
@@ -166,8 +173,10 @@ class BookEpubChecker
         // A folder per run: a run whose worker was killed may have left its Java running on its own files
         $workDir = sprintf('%s/epubcheck-%s', $bookDir, $runId);
         $filesystem = new Filesystem();
-        $filesystem->remove(glob($bookDir . '/epubcheck-*', \GLOB_ONLYDIR) ?: []);
         try {
+            // Inside the try: a folder that cannot be removed (a Java left running on it) fails this run, it never
+            // leaves it "running"
+            $filesystem->remove(glob($bookDir . '/epubcheck-*', \GLOB_ONLYDIR) ?: []);
             $copy = null;
             $snapshot = null;
             $epubPath = $this->editor->inspect($book, function (EpubWorkingCopy $workingCopy) use ($workDir, &$copy, &$snapshot): string {
@@ -211,12 +220,17 @@ class BookEpubChecker
      * Packs the working copy into the run's folder, as Save would write it, under the name EPUBCheck sees.
      *
      * @throws EditorNotFoundException when the book's folder is gone (the working copy was discarded)
+     * @throws \RuntimeException       when the run's folder cannot be created otherwise (disk full, permissions)
      */
     private function pack(EpubWorkingCopy $copy, string $workDir): string
     {
         // Never "mkdir -p": a book folder that is gone must stay gone
         if (!@mkdir($workDir, 0775) && !is_dir($workDir)) {
-            throw new EditorNotFoundException('The working copy of the book is gone.');
+            if (!is_dir(dirname($workDir))) {
+                throw new EditorNotFoundException('The working copy of the book is gone.');
+            }
+            // Not a Discard: a failed run the editor shows, and the log tells
+            throw new \RuntimeException(sprintf('the folder of the run cannot be created (%s).', error_get_last()['message'] ?? 'unknown error'));
         }
         $epubPath = $workDir . '/' . self::EPUB_NAME;
         $temporary = $this->packer->pack($copy, $epubPath);

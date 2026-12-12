@@ -1,4 +1,5 @@
 import { DOWNLOAD_STATE_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { formatBytes } from "@CoreBundle/format-utils";
 import {
     CheckCircleOutlined,
@@ -731,22 +732,25 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
 }
 
 /**
- * Large drawer on the right used by the season folder dialogs: the preview is a wide table, so it gets the whole
- * height and 70% of the width (at least 1300px, at most 95% of the screen); it can be resized from its edge.
- * Cancel and the action are in the footer.
+ * Large drawer on the right used by the season folder dialogs and the library check actions: the preview is a wide
+ * table, so it gets the whole height and 70% of the width (at least 1300px, at most 95% of the screen; the whole width
+ * on phones). It can be resized from its edge; the dragged width is kept until the drawer is unmounted. Cancel and the
+ * action are in the footer.
  *
  * @param {() => void} onClosed called once the drawer has finished closing (reset the dialog state there)
  * @param {?React.ReactNode} footer replaces Cancel and the action (e.g. a single "Close" once a result is shown);
  *        null (default) for the usual footer
  */
 export function ReorganizationDrawer({ open, title, onClose, onClosed, okText, onOk, okDisabled, okDanger = false, loading, footer = null, children }) {
+    const { size, resizable } = useDrawerSize("min(95vw, max(1300px, 70vw))");
+
     return (
         <Drawer
             open={open}
             title={title}
             placement="right"
-            size="min(95vw, max(1300px, 70vw))"
-            resizable
+            size={size}
+            resizable={resizable}
             destroyOnHidden
             onClose={onClose}
             afterOpenChange={opened => {

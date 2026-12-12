@@ -5,6 +5,7 @@ import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerCont
 import { DOWNLOAD_OUTCOME_CATALOG, PROVIDER_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { CatalogTag, errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { triggerTrackerOf, useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
+import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import {
     DownloadOutlined,
     ExclamationCircleFilled,
@@ -24,7 +25,6 @@ import {
     Drawer,
     Empty,
     Form,
-    Grid,
     Input,
     Row,
     Space,
@@ -38,7 +38,6 @@ import {
 import React from "react";
 
 const { Text, Link } = Typography;
-const { useBreakpoint } = Grid;
 
 // The server takes at most this many chosen episodes per request (episode_urls)
 const MAX_CHOSEN = 500;
@@ -495,8 +494,9 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
     const api = useBackendApi();
     const { modal } = App.useApp();
     const { openDetail, libraryVersion, downloadsVersion, notifyLibraryChanged, requestPendingCheck } = useDetailDrawer();
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
+    // As the season folder drawers: the table is wide. The table builds a new drawer at each opening, so each one
+    // starts again at this width
+    const { size, resizable } = useDrawerSize("min(95vw, max(1300px, 70vw))");
     const [form] = Form.useForm();
 
     // The current inputs, compared with the ones of the shown preview
@@ -892,9 +892,8 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                 open={open}
                 title="Add download"
                 placement="right"
-                // As the season folder drawers: the table is wide (whole width on phones)
-                size={isMobile ? "100%" : "min(95vw, max(1300px, 70vw))"}
-                resizable={!isMobile}
+                size={size}
+                resizable={resizable}
                 destroyOnHidden
                 onClose={close}
                 footer={

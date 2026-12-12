@@ -1,14 +1,13 @@
+import { useBookDetail } from "@BooksBundle/components/library/detail/BookDetailContext";
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
 import ItemProgress from "@BooksBundle/components/library/item/ItemProgress";
-import ItemInfo from "@BooksBundle/components/library/item/ItemInfo";
-import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import useBookActions from "@BooksBundle/components/library/item/useBookActions";
 import { useNavigate } from "react-router";
-import { App, Card, Dropdown } from "antd";
+import { Card, Dropdown } from "antd";
 import React from "react";
 import {
     DeleteOutlined,
     EllipsisOutlined,
-    ExclamationCircleFilled,
     ExportOutlined,
     InfoCircleOutlined,
     RedoOutlined
@@ -24,57 +23,18 @@ import {
  * @constructor
  */
 export default function LibraryItem(props) {
-    const [infoOpen, setInfoOpen] = React.useState(false);
     const hide_shelf = props.hide_shelf | false;
     const { id, shelf_id } = props.book;
     const { cover, cover_url, title, creator } = props.book.book_metadata;
     const [fraction, setFraction] = React.useState(props.book.book_progress?.fraction ?? 0);
 
-    const { modal } = App.useApp();
     const navigate = useNavigate();
-    const api = useBackendApi();
+    const { openBookDetail } = useBookDetail();
+    const { confirmRecreate, confirmDelete } = useBookActions();
 
     function setRead(val) {
         setFraction(val ? 1.0 : 0.0);
     }
-
-    const onRecreateOpen = React.useCallback(() => {
-        modal.confirm({
-            icon: <ExclamationCircleFilled/>,
-            title: 'Are you sure you want to recreate the cache for this book?',
-            content: title,
-            onOk: () => api
-                .withLoadingMessage({
-                    key: 'book-recreate-loader',
-                    loadingContent: 'Recreating book...',
-                    successContent: 'Book recreated successfully',
-                })
-                .books()
-                .recreate(id)
-                .then(res => {
-                    console.debug("Book", res.data.id, "metadata read again");
-                }),
-        });
-    }, [id]);
-
-    const onDeleteOpen = React.useCallback(() => {
-        modal.confirm({
-            icon: <ExclamationCircleFilled/>,
-            title: 'Are you sure you want to delete this book?',
-            content: title,
-            onOk: () => api
-                .withLoadingMessage({
-                    key: 'book-delete-loader',
-                    loadingContent: 'Deleting book...',
-                    successContent: 'Book deleted successfully',
-                })
-                .books()
-                .delete(id)
-                .then(res => {
-                    console.debug("Book", id, "Deleted successfully!");
-                }),
-        });
-    }, [id]);
 
     const dropdownItems = React.useMemo(() => {
         const items = [];
@@ -91,38 +51,35 @@ export default function LibraryItem(props) {
                 key: 'recreate',
                 label: 'Recreate',
                 icon: <RedoOutlined/>,
-                onClick: () => onRecreateOpen(),
+                onClick: () => confirmRecreate(id, title),
             },
             {
                 key: 'delete',
                 label: 'Delete',
                 icon: <DeleteOutlined/>,
                 danger: true,
-                onClick: () => onDeleteOpen(),
+                onClick: () => confirmDelete(id, title),
             }
         );
         return items;
-    }, [hide_shelf, shelf_id, onRecreateOpen, onDeleteOpen]);
+    }, [hide_shelf, shelf_id, id, title, confirmRecreate, confirmDelete]);
 
-    return <>
-        <ItemInfo id={id} open={infoOpen} setOpen={setInfoOpen}/>
-        <Card
-            styles={{ body: { display: 'none' } }}
-            cover={<ItemCover
-                id={id}
-                hasCover={cover}
-                coverUrl={cover_url}
-                title={title}
-                creator={creator}
-            />}
-            actions={[
-                <ItemProgress id={id} fraction={fraction} setRead={setRead}/>,
-                <InfoCircleOutlined key="info" onClick={() => setInfoOpen(true)}/>,
-                <Dropdown destroyOnHidden menu={{ items: dropdownItems }}>
-                    <EllipsisOutlined key="ellipsis"/>
-                </Dropdown>,
-            ]}
-            hoverable
-        />
-    </>;
+    return <Card
+        styles={{ body: { display: 'none' } }}
+        cover={<ItemCover
+            id={id}
+            hasCover={cover}
+            coverUrl={cover_url}
+            title={title}
+            creator={creator}
+        />}
+        actions={[
+            <ItemProgress id={id} fraction={fraction} setRead={setRead}/>,
+            <InfoCircleOutlined key="info" onClick={() => openBookDetail(id)}/>,
+            <Dropdown destroyOnHidden menu={{ items: dropdownItems }}>
+                <EllipsisOutlined key="ellipsis"/>
+            </Dropdown>,
+        ]}
+        hoverable
+    />;
 }

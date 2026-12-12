@@ -2,11 +2,6 @@ import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
-import {
-    DetailDescriptions,
-    DetailLayout,
-    DetailSection,
-} from "@AnimeBundle/components/detail/DetailDrawer";
 import { useDetailDrawer, useDetailHost } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import DownloadsSummary from "@AnimeBundle/components/detail/DownloadsSummary";
 import {
@@ -21,6 +16,11 @@ import {
     SeasonFolderLink,
     useSeasonFolderLookup,
 } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
+import {
+    DetailDescriptions,
+    DetailLayout,
+    DetailSection,
+} from "@CoreBundle/components/detail/DetailDrawer";
 import { Alert, Spin, Tooltip, Typography } from "antd";
 import React from "react";
 

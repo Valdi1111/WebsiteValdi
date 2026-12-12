@@ -2,12 +2,6 @@ import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
-import {
-    CopyableValue,
-    DetailDescriptions,
-    DetailLayout,
-    DetailSection,
-} from "@AnimeBundle/components/detail/DetailDrawer";
 import { useDetailDrawer, useDetailHost } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import {
     DOWNLOAD_FILE_STATUS_CATALOG,
@@ -24,6 +18,12 @@ import {
     triggerTrackerOf,
     useSeasonFolderLookup,
 } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
+import {
+    CopyableValue,
+    DetailDescriptions,
+    DetailLayout,
+    DetailSection,
+} from "@CoreBundle/components/detail/DetailDrawer";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { DownloadOutlined, ExclamationCircleFilled, PauseCircleOutlined, SwapOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Collapse, Table, Tag, Tooltip, Typography } from "antd";

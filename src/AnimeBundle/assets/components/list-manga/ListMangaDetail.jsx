@@ -1,10 +1,10 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
-import { DetailDescriptions, DetailLayout } from "@AnimeBundle/components/detail/DetailDrawer";
 import { MEDIA_TYPE_TAG_COLOR, NSFW_CATALOG } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { MANGA_MEDIA_TYPE_CATALOG, MANGA_STATUS_CATALOG } from "@AnimeBundle/components/list-manga/listMangaCatalogs";
 import { CatalogTag, errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { DetailDescriptions, DetailLayout } from "@CoreBundle/components/detail/DetailDrawer";
 import { Typography } from "antd";
 import React from "react";
 

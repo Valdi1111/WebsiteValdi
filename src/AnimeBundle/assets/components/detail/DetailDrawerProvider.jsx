@@ -1,4 +1,3 @@
-import DetailDrawer from "@AnimeBundle/components/detail/DetailDrawer";
 import { DetailDrawerContext, DetailHostContext } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import DownloadDetail from "@AnimeBundle/components/downloads/DownloadDetail";
 import ListAnimeDetail from "@AnimeBundle/components/list-anime/ListAnimeDetail";
@@ -6,6 +5,7 @@ import ListMangaDetail from "@AnimeBundle/components/list-manga/ListMangaDetail"
 import SeasonFolderDeleteModal from "@AnimeBundle/components/season-folders/SeasonFolderDeleteModal";
 import SeasonFolderDetail from "@AnimeBundle/components/season-folders/SeasonFolderDetail";
 import { useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
+import DetailDrawer from "@CoreBundle/components/detail/DetailDrawer";
 import { Result } from "antd";
 import React from "react";
 import { useLocation } from "react-router";
@@ -37,7 +37,9 @@ function DetailContent({ entry }) {
 
 /**
  * The one detail host of the anime app, mounted in App inside the router and above the routes: every page opens its
- * details here with openDetail({type, tracker, id}) (see DetailDrawerContext), instead of a modal of its own.
+ * details here with openDetail({type, tracker, id}) (see DetailDrawerContext), instead of a modal of its own. The
+ * drawer and the layout of the details are the shared ones of the CoreBundle (DetailDrawer, DetailLayout); this
+ * provider keeps the stack and gives the drawer Back and Close.
  *
  * - The drawer closes when the page changes (pathname).
  * - One drawer at a time: a detail opened from a page starts a new drawer; a detail opened from inside another
@@ -164,17 +166,14 @@ export default function DetailDrawerProvider({ children }) {
     // passed down
     const { openDialog, checkAndOpen, checking } = seasonFolderDialog;
     const host = React.useMemo(() => ({
-        canGoBack,
-        back,
-        close,
         seasonFolderDialog: { openDialog, checkAndOpen, checking },
         openSeasonFolderDelete,
-    }), [canGoBack, back, close, openDialog, checkAndOpen, checking, openSeasonFolderDelete]);
+    }), [openDialog, checkAndOpen, checking, openSeasonFolderDelete]);
 
     return (
         <DetailDrawerContext value={value}>
             {children}
-            <DetailDrawer open={open} onClose={close} afterOpenChange={afterOpenChange}>
+            <DetailDrawer open={open} onClose={close} afterOpenChange={afterOpenChange} canGoBack={canGoBack} onBack={back}>
                 <DetailHostContext value={host}>
                     {/* Keyed by the stack entry: each detail starts from scratch, also when Back shows it again */}
                     {current && <DetailContent key={current.key} entry={current} />}

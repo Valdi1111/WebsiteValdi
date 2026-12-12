@@ -1,49 +1,53 @@
-import { useNavigate } from "react-router";
 import { Flex, theme as antdTheme, Typography } from "antd";
 import React from "react";
 
-export default function ItemCover({ id, hasCover, coverUrl, title, creator }) {
-    const { token: { lineWidth, lineType, colorBorderSecondary } } = antdTheme.useToken();
-    const navigate = useNavigate();
+/**
+ * The cover of a book in a card: its thumbnail, or a text cover with the title and the authors when the book has no
+ * cover or its thumbnail fails to load. It fills its box (the card gives the 2:3 ratio) and does nothing on click:
+ * the card wraps it in the link to the reader.
+ *
+ * @param {?string} coverUrl the books_thumb thumbnail, null without a cover
+ * @param {?string} title
+ * @param {?string} creator
+ */
+export default function ItemCover({ coverUrl, title, creator }) {
+    const { token } = antdTheme.useToken();
+    const [failed, setFailed] = React.useState(false);
 
-    if (hasCover) {
-        return <img
-            onClick={() => navigate(`/books/${id}`)}
-            style={{ width: '100%', height: '100%', objectFit: 'cover', aspectRatio: '2 / 3' }}
-            src={coverUrl}
-            alt="Book cover"
-        />;
+    // Another cover (a list reloaded after Recreate) gets its own chance to load
+    React.useEffect(() => setFailed(false), [coverUrl]);
+
+    if (coverUrl && !failed) {
+        return <img src={coverUrl} alt={title ?? "Book cover"} loading="lazy" onError={() => setFailed(true)}/>;
     }
 
     return <Flex
-        onClick={() => navigate(`/books/${id}`)}
-        style={{ display: 'flex', width: '100%', height: '100%', aspectRatio: '2 / 3', padding: '16px 0' }}
-        justify='center'
-        align='center'
+        style={{
+            width: '100%',
+            height: '100%',
+            padding: '12px 0',
+            background: token.colorFillTertiary,
+        }}
+        justify="center"
+        align="center"
         vertical
     >
         <div style={{
-            borderTop: `${lineWidth}px ${lineType} ${colorBorderSecondary}`,
-            borderBottom: `${lineWidth}px ${lineType} ${colorBorderSecondary}`,
+            borderTop: `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`,
+            borderBottom: `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`,
             width: '100%',
             padding: 8,
         }}>
-            <Typography.Paragraph
-                style={{ marginBottom: 0 }}
-                ellipsis={{ tooltip: true, rows: 6 }}
-                strong
-            >
-                {title}
+            <Typography.Paragraph style={{ marginBottom: 0 }} ellipsis={{ rows: 5 }} strong>
+                {title || "Untitled"}
             </Typography.Paragraph>
         </div>
-        <div style={{ width: '100%', marginTop: 4, textAlign: 'right' }}>
-            <Typography.Text
-                style={{ fontSize: '90%', padding: '0 8px' }}
-                ellipsis={{ tooltip: true }}
-                type="secondary"
-            >
-                {creator}
-            </Typography.Text>
-        </div>
+        {creator && <Typography.Text
+            style={{ width: '100%', marginTop: 4, padding: '0 8px', fontSize: '90%', textAlign: 'right' }}
+            ellipsis
+            type="secondary"
+        >
+            {creator}
+        </Typography.Text>}
     </Flex>;
 }

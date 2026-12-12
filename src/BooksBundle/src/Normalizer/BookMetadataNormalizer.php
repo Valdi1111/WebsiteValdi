@@ -3,8 +3,8 @@
 namespace App\BooksBundle\Normalizer;
 
 use App\BooksBundle\Entity\BookMetadata;
+use App\BooksBundle\Service\BookCoverUrlGenerator;
 use InvalidArgumentException;
-use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
@@ -16,8 +16,8 @@ class BookMetadataNormalizer implements NormalizerInterface
 
     public function __construct(
         #[Autowire(service: 'serializer.normalizer.object')]
-        private readonly NormalizerInterface $normalizer,
-        private readonly CacheManager        $cacheManager)
+        private readonly NormalizerInterface   $normalizer,
+        private readonly BookCoverUrlGenerator $coverUrlGenerator)
     {
     }
 
@@ -31,23 +31,9 @@ class BookMetadataNormalizer implements NormalizerInterface
         }
         $json = $this->normalizer->normalize($data, $format, $context);
         if (isset($context[self::FILTER_TYPE])) {
-            $json['cover_url'] = $data->hasCover() ? $this->coverUrl($data, $context[self::FILTER_TYPE]) : null;
+            $json['cover_url'] = $data->hasCover() ? $this->coverUrlGenerator->url($data->getBookId(), $data->getCoverVersion(), $context[self::FILTER_TYPE]) : null;
         }
         return $json;
-    }
-
-    /**
-     * Thumbnail URL of the cover. The cache is keyed by book id, so the cover version is appended: a cover that
-     * changed gets a new URL and the browser does not show its cached copy of the old one.
-     */
-    private function coverUrl(BookMetadata $metadata, string $filter): string
-    {
-        $url = $this->cacheManager->getBrowserPath((string) $metadata->getBookId(), $filter);
-        if ($metadata->getCoverVersion() === null) {
-            return $url;
-        }
-
-        return $url . (str_contains($url, '?') ? '&' : '?') . 'v=' . rawurlencode($metadata->getCoverVersion());
     }
 
     /**

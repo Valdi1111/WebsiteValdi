@@ -1,0 +1,56 @@
+/* The title of a node takes the width left in its row and never more: long names end with an ellipsis, so a row
+   keeps its height whatever the width of the drawer (the virtual list counts on it) */
+.book-add-tree .ant-tree-node-content-wrapper {
+    display: flex;
+    min-width: 0;
+}
+
+.book-add-tree .ant-tree-node-content-wrapper .ant-tree-iconEle {
+    flex: none;
+}
+
+.book-add-tree .ant-tree-title {
+    flex: 1;
+    min-width: 0;
+}
+
+/* A folder or day: name, count and (first-level folders) the shelf, on one line */
+.book-add-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.book-add-row > * {
+    flex: none;
+}
+
+.book-add-row > .book-add-name {
+    flex: 0 1 auto;
+}
+
+.book-add-row > .book-add-shelf {
+    flex: 0 1 auto;
+    max-width: 50%;
+    margin-inline-end: 0;
+}
+
+/* A file: its name, then a smaller line with the details */
+.book-add-file {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.book-add-details {
+    font-size: 12px;
+    line-height: 20px;
+}
+
+.book-add-ellipsis {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

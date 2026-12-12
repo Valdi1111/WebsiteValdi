@@ -1,0 +1,179 @@
+import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useBookDetail } from "@BooksBundle/components/library/detail/BookDetailContext";
+import ItemCover from "@BooksBundle/components/library/item/ItemCover";
+import useBookActions from "@BooksBundle/components/library/item/useBookActions";
+import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import {
+    CheckOutlined,
+    DeleteOutlined,
+    DownloadOutlined,
+    ExportOutlined,
+    InfoCircleOutlined,
+    MoreOutlined,
+    ReadOutlined,
+    RedoOutlined,
+    UndoOutlined,
+} from "@ant-design/icons";
+import { Button, Dropdown, theme as antdTheme, Typography } from "antd";
+import { Link, useNavigate } from "react-router";
+import React from "react";
+import "./BookCard.css";
+
+/**
+ * @typedef {Object} BookListItem a book as the library lists give it (serializer group book:list)
+ * @property {number} id
+ * @property {string} url
+ * @property {string} created
+ * @property {?number} shelf_id
+ * @property {{title: ?string, creator: ?string, series: ?string, series_index: ?string, cover: boolean, cover_url: ?string}} book_metadata
+ * @property {?{fraction: number, last_read: string}} book_progress the current user's progress
+ */
+
+/**
+ * Volume number of a book in its series ("1.00" from the database shows as "1"), or null
+ * @param {BookListItem} book
+ * @returns {?string}
+ */
+export function volumeLabel(book) {
+    const index = book.book_metadata?.series_index;
+    return index != null && index !== '' ? `Vol. ${Number(index)}` : null;
+}
+
+/**
+ * A book in a library grid, after Plex's posters: the cover (a click opens the reader) with the reading progress as
+ * a bar at its bottom, or a check once read; the title (two lines at most) and one secondary line under it.
+ *
+ * - With a mouse, hovering the cover dims it and shows the "read" sign, the detail button (bottom left) and the
+ *   menu (bottom right). On touch devices the menu button sits next to the title instead.
+ * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Recreate and Delete for the admins.
+ *
+ * @param {BookListItem} book
+ * @param {'author'|'volume'} [subtitle] what the line under the title shows: the authors (the default), or the volume
+ *        number when the book has one (inside a shelf, where the authors are all the same)
+ * @param {boolean} [hideShelf] hides "Go to shelf" (inside a shelf)
+ */
+export default function BookCard({ book, subtitle = 'author', hideShelf = false }) {
+    const { id, shelf_id } = book;
+    const { cover, cover_url, title, creator } = book.book_metadata ?? {};
+    const propFraction = book.book_progress?.fraction ?? 0;
+    // Mark as read / unread change it here: nothing is published for them
+    const [fraction, setFraction] = React.useState(propFraction);
+    React.useEffect(() => setFraction(propFraction), [propFraction]);
+    const [menuOpen, setMenuOpen] = React.useState(false);
+
+    const { token } = antdTheme.useToken();
+    const api = useBackendApi();
+    const navigate = useNavigate();
+    const isAdmin = useIsBooksAdmin();
+    const { openBookDetail } = useBookDetail();
+    const { confirmRecreate, confirmDelete, markRead, markUnread } = useBookActions();
+
+    const secondary = subtitle === 'volume'
+        ? volumeLabel(book) ?? creator
+        : creator || book.book_metadata?.series;
+    const read = fraction >= 1;
+
+    const menu = React.useMemo(() => {
+        const items = [
+            { key: 'read', label: 'Read', icon: <ReadOutlined/>, onClick: () => navigate(`/books/${id}`) },
+            { key: 'details', label: 'Details', icon: <InfoCircleOutlined/>, onClick: () => openBookDetail(id) },
+            read
+                ? { key: 'unread', label: 'Mark as unread', icon: <UndoOutlined/>, onClick: () => markUnread(id, () => setFraction(0)) }
+                : { key: 'markRead', label: 'Mark as read', icon: <CheckOutlined/>, onClick: () => markRead(id, () => setFraction(1)) },
+        ];
+        if (!hideShelf && shelf_id) {
+            items.push({
+                key: 'shelf',
+                label: 'Go to shelf',
+                icon: <ExportOutlined/>,
+                onClick: () => navigate(`/library/shelves/${shelf_id}`),
+            });
+        }
+        items.push({
+            key: 'download',
+            label: <a href={api.books().epubUrl(id)} target="_blank" rel="noreferrer">Download</a>,
+            icon: <DownloadOutlined/>,
+        });
+        if (isAdmin) {
+            items.push(
+                { type: 'divider' },
+                { key: 'recreate', label: 'Recreate', icon: <RedoOutlined/>, onClick: () => confirmRecreate(id, title) },
+                { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => confirmDelete(id, title) },
+            );
+        }
+        return { items };
+    }, [id, title, read, hideShelf, shelf_id, isAdmin, api, navigate, openBookDetail, markRead, markUnread, confirmRecreate, confirmDelete]);
+
+    const menuButton = (className, extra = {}) => <Dropdown
+        menu={menu}
+        trigger={['click']}
+        destroyOnHidden
+        onOpenChange={setMenuOpen}
+    >
+        <Button
+            className={className}
+            type="text"
+            size="small"
+            icon={<MoreOutlined/>}
+            aria-label="More actions"
+            {...extra}
+        />
+    </Dropdown>;
+
+    return <div className="books-card">
+        <div className={`books-card-cover${menuOpen ? ' is-menu-open' : ''}`} style={{ background: token.colorFillQuaternary }}>
+            <Link to={`/books/${id}`} aria-label={`Read ${title ?? 'this book'}`}>
+                <ItemCover coverUrl={cover ? cover_url : null} title={title} creator={creator}/>
+            </Link>
+            {read && <span
+                title="Read"
+                style={{
+                    position: 'absolute',
+                    top: 6,
+                    right: 6,
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 12,
+                    color: '#fff',
+                    background: token.colorSuccess,
+                    boxShadow: '0 0 0 2px rgba(0, 0, 0, 0.35)',
+                }}
+            >
+                <CheckOutlined/>
+            </span>}
+            {fraction > 0 && fraction < 1 && <div
+                title={`${Math.round(fraction * 100)}% read`}
+                style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, background: 'rgba(0, 0, 0, 0.55)' }}
+            >
+                <div style={{ width: `${Math.max(fraction * 100, 2)}%`, height: '100%', background: token.colorPrimary }}/>
+            </div>}
+            <div className="books-card-overlay">
+                <span className="books-card-overlay-read" aria-hidden="true"><ReadOutlined/></span>
+                <Button
+                    className="books-card-overlay-button is-start"
+                    type="text"
+                    size="small"
+                    icon={<InfoCircleOutlined/>}
+                    aria-label="Details"
+                    onClick={() => openBookDetail(id)}
+                />
+                {menuButton("books-card-overlay-button is-end")}
+            </div>
+        </div>
+        <div className="books-card-meta">
+            <div className="books-card-text">
+                <Typography.Text className="books-card-title" title={title ?? undefined}>
+                    {title || "Untitled"}
+                </Typography.Text>
+                <Typography.Text className="books-card-subtitle" type="secondary" title={secondary ?? undefined}>
+                    {secondary || ' '}
+                </Typography.Text>
+            </div>
+            {menuButton("books-card-menu-touch")}
+        </div>
+    </div>;
+}

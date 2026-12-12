@@ -9,10 +9,10 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | Feature | Details |
 | :--- | :--- |
 | **Libraries** | Folders on disk registered in the `library` table. The frontend always works on library `1` |
-| **Book registration** | The admin picks `.epub` files found on disk that are not registered yet. The server reads the metadata (every creator and contributor with its role, series, dates) and finds the cover in the file itself; the browser only sends the path |
+| **Book registration** | The admin picks `.epub` files found on disk that are not registered yet, in a folder tree or newest first. The server reads the metadata (every creator and contributor with its role, series, dates) and finds the cover in the file itself; the browser only sends the path |
 | **Metadata refresh** | `books:metadata:refresh` reads every registered book again from its file and shows what changes, with a dry run (§4.7) |
-| **Shelves** | A shelf is a folder of the library with a name. Books are attached by path; the sub-folders of a shelf become tabs |
-| **Library views** | All books (recently read first), Shelves, Not in shelves; pages of 20 with "load more"; live refresh through Mercure |
+| **Shelves** | A shelf is a folder of the library with a name. Books are attached by path; the sub-folders of a shelf become sections of its page. The books in no shelf are a pseudo-shelf, "Not in shelves" |
+| **Library views** | All books (search, sort, reading-status and shelf filters on the server, infinite scroll), the shelves index, one page per shelf; Plex-like cards whose size a slider sets; live refresh through Mercure |
 | **Covers** | Found in the EPUB package (four rules, raster images only), checked by their bytes, resized to WebP and cached by LiipImagine; the URL changes when the cover changes |
 | **Reader** | foliate-js in the browser. The file is read with HTTP `Range` requests, never downloaded whole. Paginated (one or two columns) or continuous scroll |
 | **Reading settings** | Font, size, line spacing, justification, width, column gap, layout, forced colours. Stored per browser (localStorage) |
@@ -20,23 +20,24 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Bookmarks and notes** | Per user and CFI-based: bookmarks with a ribbon in the page, highlights in five colours with an optional comment |
 | **Search and TOC** | Full-text search with matches outlined in the page; table of contents as a tree |
 | **File manager** | `/files`: the CoreBundle file manager on the library folder (this is where EPUB files are uploaded) |
-| **PWA** | Web App Manifest with shortcuts to the three library views |
+| **PWA** | Web App Manifest with shortcuts to All books, Shelves and Not in shelves |
 
 ### Site map
 
 | URL | Page | What it shows |
 | :--- | :--- | :--- |
 | `/` | — | Redirects to `/library/all` |
-| `/library/all` | `pages/LibraryAll.jsx` | Every book of the library, the ones read most recently first (§4.6) |
-| `/library/not-in-shelves` | `pages/LibraryNotInShelves.jsx` | Books without a shelf, by path (§4.6) |
-| `/library/shelves/:shelfId?` | `pages/LibraryShelvesId.jsx` | Shelf list on the left, the selected shelf's books in tabs (§4.6) |
+| `/library/all` | `pages/LibraryAll.jsx` | Every book of the library, searched, filtered and sorted; the ones read most recently first by default (§4.6) |
+| `/library/shelves` | `pages/LibraryShelves.jsx` | The shelves index, "Not in shelves" first (§4.6) |
+| `/library/shelves/:shelfId` | `pages/LibraryShelf.jsx` | One shelf, its books in one section per sub-folder; `none` for the books in no shelf, by folder (§4.6) |
+| `/library/not-in-shelves` | — | Redirects to `/library/shelves/none` (the former page, kept for bookmarks) |
 | `/books/:bookId` | `pages/BookId.jsx` | The reader (§5) |
 | `/files` | CoreBundle `FileManager` | File manager of library 1 (§6) |
 | anything else | `NotFoundComponent` | "Back Home" to `/library/all` |
 
-The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Not in shelves**, **Files**, and an avatar menu with Profile, Users (only `ROLE_ADMIN`), **Add book**, the dark/light theme switch and Sign out. The reader uses `BookLayout`, a full-height page without navbar.
+The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Files**, and an avatar menu with Profile, Users (only `ROLE_ADMIN`), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The reader uses `BookLayout`, a full-height page without navbar.
 
-The UI is **not role-aware**: "Add book", "Recreate", "Delete" (in the "…" menu and in the book detail drawer) and the shelf buttons are shown to every user, and a user without `ROLE_ADMIN_BOOKS` gets the backend's error toast.
+The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from the roles of `GET /api/me`, inherited ones included): **Add books**, **Recreate** and **Delete** of a book (card menu and detail drawer), **Add shelf**, **Create shelf**, **Edit** and **Delete** of a shelf. The server checks the role on every action anyway.
 
 ---
 
@@ -73,11 +74,11 @@ Migration `Version20261212160000` adds the new columns and turns the old text da
 
 Serializer groups:
 
-- `book:list` (library lists): id, url, created, shelf_id, library_id, the metadata title/creator/cover and the **current user's** progress only. `CollectionBookProgressNormalizer` picks it from the collection indexed by `user_id`.
+- `book:list` (library lists): id, url, created, shelf_id, library_id, the metadata title/creator/series/series_index/cover and the **current user's** progress only. `CollectionBookProgressNormalizer` picks it from the collection indexed by `user_id`.
 - `book:metadata`: every metadata field. `publication` is a day (`"Y-m-d"`, so no time zone can move it), `modified` an RFC 3339 date-time in UTC and `series_index` a string such as `"1.00"`. `cover_path` and `cover_version` are not serialized.
 - `book:bookmark` and `book:note`.
 
-`BookMetadataNormalizer` adds `cover_url` when the context carries `BookMetadataNormalizer::FILTER_TYPE`. It is a LiipImagine URL of the `books_thumb` or `books_cover` filter, followed by `?v=<cover_version>` when the version is known, or `null` without a cover.
+`BookMetadataNormalizer` adds `cover_url` when the context carries `BookMetadataNormalizer::FILTER_TYPE`. It is a LiipImagine URL of the `books_thumb` or `books_cover` filter, followed by `?v=<cover_version>` when the version is known, or `null` without a cover. `BookCoverUrlGenerator` builds it, for the shelves index too.
 
 ---
 
@@ -91,7 +92,7 @@ Serializer groups:
 
 Books are **not** discovered automatically: the admin registers them one by one.
 
-1. `GET /books/find-new` (admin) walks the whole library with Flysystem (`LIST_DEEP`), keeps the `*.epub` files and removes the `url`s already registered in this library. The result is grouped by **first-level folder** (`/` for files at the root): `{ "/": [...], "Overlord": [{path, file}, ...] }`, sorted by path.
+1. `GET /books/find-new` (admin) walks the whole library with Flysystem (`LIST_DEEP`), keeps the `*.epub` files (any letter case of the extension) and removes the `url`s already registered in this library. It answers a flat list sorted by path, `{files: [{path, folder, file, size, modified, shelf}]}`: `folder` is the file's folder (`/` at the root), `size` its size in bytes, `modified` its modification time (the file's mtime, RFC 3339 in UTC: for a downloaded file, usually when it was downloaded), and `shelf` (`{id, name}` or `null`) the shelf it will join, the one of its first-level folder as below. The drawer builds the folder tree and the "Recent" list from it (§4.6).
 2. The browser sends `POST /books` (admin) with only `{url}` for each chosen file (§4.6). The body is bound to `BookAddInput` with `#[MapRequestPayload]`: `url` is required, at most 255 characters long and must end in `.epub` (any letter case), else the answer is `422` with the validation errors. Then the controller:
    - normalizes the path with `BookFileLocator` (§5.1) and checks that the file exists in the library: `400` for a path that could leave the library, `404` for a missing file;
    - answers `409` when this library already has a book with that `url`;
@@ -130,11 +131,13 @@ A shelf is a **folder** of the library with a display name. Shelves are managed 
 
 | Route | Behaviour |
 | :--- | :--- |
-| `GET /shelves` | Shelves of the library, ordered by name |
-| `POST /shelves` `{path, name}` | Creates the shelf and immediately attaches every book of the library whose `url` starts with `path/` |
-| `PUT /shelves/{shelf}` `{name}` | Renames it (the path cannot change) |
+| `GET /shelves` | The shelves index: `{shelves: [...], not_in_shelves: {...}}`, the shelves by name, each a `ShelfSummary` `{id, name, path, books_count, read_count, reading_count, folders_count, last_read, last_added, cover_url}`, and the same summary for the books in no shelf (`id`, `name`, `path` null). Counts and progress are the current user's (`read`: fraction 1, `reading`: between 0 and 1); `last_read` ignores a progress at the very start (the row "Add book" creates for the admin); `cover_url` is the thumbnail of the first book, by path, that has a cover; `folders_count` counts the sub-folders that hold books (below the library root for the books in no shelf). One query reads one row per book, without hydrating them (`BookRepository::shelfStatistics()`), and `ShelfSummaryBuilder` aggregates them |
+| `POST /shelves` `{path, name}` (`ShelfInput`) | Creates the shelf and immediately attaches every book of the library whose `url` starts with `path/` (`%` and `_` escaped). The folder must be at the root of the library, since new books get the shelf of their first-level folder (a shelf on `/A/B` would never get them, and would take its books from the shelf of `/A`). The path is normalized like a book path; `400` for one that could leave the library or a deeper folder, `404` for a folder that does not exist, `409` when the folder or the name already has a shelf, `422` for an empty path or name |
+| `PUT /shelves/{shelf}` `{name}` (`ShelfEditInput`) | Renames it (the path cannot change); `409` when another shelf has the name |
 | `DELETE /shelves/{shelf}` | Deletes it; its books go back to "not in shelves" (`shelf_id` `SET NULL`) |
-| `GET /shelves/{shelf}/books?withSubShelves=1` | Books of the shelf. With `withSubShelves` (default `true`) they are grouped by the **first folder below the shelf path**: `{sub_shelves: [{name, folder, books}], books_count}` — the first group is the shelf root itself |
+| `GET /shelves/{shelf}/books?withSubShelves=1` | Books of the shelf by path, with their metadata in the same query. With `withSubShelves` (default `true`) they are grouped by the **first folder below the shelf path** (`BookFolderGrouper`): `{shelf: {id, name, path}, groups: [{name, folder, books}], books_count}`. The books right in the shelf folder make the first group, named after the shelf; the sub-folders follow in natural order ("Part 2" before "Part 10"); empty groups are left out |
+
+The edit, delete and books routes answer `404` for a shelf of another library.
 
 New books are attached to a shelf only when they are added (§4.2); moving a file on disk does not update `url` or `shelf`.
 
@@ -142,9 +145,22 @@ New books are attached to a shelf only when they are added (§4.2); moving a fil
 
 | Route | Order | Notes |
 | :--- | :--- | :--- |
-| `GET /books/all?limit=&offset=` | `COALESCE(progress.last_read, book.created)` descending, then id descending: the books read most recently first, then the newest | Returns `{books, books_count}` |
-| `GET /books/not-in-shelves?limit=&offset=` | `url` ascending | Books without a shelf |
+| `GET /books/all` | See below; by default the books read most recently first | One page: `{books, books_count, total_count}` |
+| `GET /books/not-in-shelves` | `url` ascending | Every book without a shelf, grouped by first-level folder like a shelf (the books at the library root first, group name `null`, folder `/`): `{groups, books_count}` |
 | `GET /shelves/{shelf}/books` | `url` ascending | §4.3 |
+
+`GET /books/all` binds its query string to `BookListQuery` (`#[MapQueryString]`; `400` for an invalid value):
+
+| Parameter | Values (default) | Effect |
+| :--- | :--- | :--- |
+| `limit`, `offset` | 1–100 (20), ≥ 0 (0) | The page |
+| `q` | up to 255 characters | Words (at most 8) searched in the title, the authors, the series and the path; every word must match one of them (`LIKE`, so the column collation decides about letter case and accents) |
+| `sort` | `recent` (default), `added`, `title`, `author`, `series`, `progress`, `path` | `recent`: `COALESCE(progress.last_read, book.created)`, the books read most recently first, then the newest. `title`, `author` and `series` put the books without one last, then order by series and volume. `progress` orders by the fraction, then as `recent` |
+| `order` | `asc`, `desc` | The direction of the main key; without it, `desc` for `recent`, `added` and `progress`, `asc` for the others. The book id breaks ties, so pages never overlap |
+| `status` | `unread`, `reading`, `read` | The current user's fraction: none or 0, between 0 and 1, 1 |
+| `shelf` | a shelf id, or `none` (not empty) | The books of that shelf, or the books in no shelf |
+
+`books_count` counts the matching books and `total_count` the whole library. The progress is joined on the current user in the join condition (`WITH bp.user = :user`), so every user sees every book; the metadata is fetched in the same query.
 
 Every list route also calls `Mercure\Authorization::setCookie()` for its topic, so the page can subscribe to private updates:
 
@@ -153,7 +169,7 @@ Every list route also calls `Mercure\Authorization::setCookie()` for its topic, 
 | `…/library/all` | every `book:add`, `book:recreate`, `book:remove` |
 | `…/library/not-in-shelves` | the same, for books without a shelf |
 | `…/library/shelves/{id}` | the same, for books of that shelf |
-| `…/library/shelves` | cookie set by `GET /shelves`, but nothing publishes on it |
+| `…/library/shelves` | cookie set by `GET /shelves` (with `…/library/all`, which the index listens to), but nothing publishes on it |
 
 The updates are sent by `BookUpdatePublisher` (`Service/BookUpdatePublisher.php`) for add, "Recreate", delete and `books:metadata:refresh`. Each one goes to "All books" plus the book's shelf topic, or "Not in shelves" when it has no shelf. The payload is `{action, book}` with the book normalized as in the lists (`book:remove` carries only `{id}`). `IndexController` adds the Mercure discovery `Link` header to the SPA page.
 
@@ -173,33 +189,56 @@ The updates are sent by `BookUpdatePublisher` (`Service/BookUpdatePublisher.php`
 
 ### 4.6 In the site (library pages)
 
-**All books / Not in shelves** (two near-identical pages): a grid of 165 px cards. The first request loads 20 books; the last cell of the grid is a "…" card that loads the next 20 (`hasMore = books_count > 20 × page`). There is no filter, sort or search. Each page opens an `EventSource` on the Mercure hub (`MERCURE_HUB_URL` from `base.html.twig`) for its topic and, on any `book:*` event, reloads every page loaded so far.
+The library pages put their header in `BooksToolbar` (`components/library/list/`), in the style of the site's table toolbars: the title with its count tag (`Total` or `Filtered: x / y`), the admin buttons on the right (icon only on a phone), and below them the controls of the list, which wrap on a phone. The pages scroll inside the layout, with 24 px of padding on a desktop and 10 px on a phone.
 
-**Book card** (`components/library/item/*`):
+**Grids and card size.** The book grids (`CardGrid`) fill the page width with as many columns as fit, each at least as wide as the **cover size slider** sets (90–240 px; 240 because the thumbnails are 300 px wide), so the cards grow a little and leave no gap at the right. The value is kept per browser (localStorage `books.cardSize`) once the slider has moved, and every grid of the page follows it; until then 105 px on a phone (three columns) and 150 px on larger screens. The slider is in the toolbar on a desktop, and in the "Filters" popover on a phone.
 
-| Element | Action |
+**All books** (`pages/LibraryAll.jsx`, `useBookList`):
+
+- The toolbar has the search box (title, authors, series, path; sent 300 ms after the last key), the sort (Recently read, Recently added, Title, Author, Series, Progress, File path) with a button that reverses its direction, and **Filters**: the reading status (All, Unread, Reading, Read) and the shelf (any shelf, "Not in shelves" or one shelf, searchable). Everything is applied by the server (§4.4) and kept in the URL (`?q=&sort=&order=&status=&shelf=`), so the back button and a reload keep it. The active filters show as closable tags under the toolbar, with "Clear all"; clearing keeps the sort.
+- The books load 20 at a time with **infinite scroll**: an `IntersectionObserver` on a marker after the grid loads the next page 600 px before the end, and a "Load more" button stays as a fallback. One request runs at a time. A change of search, sort or filter starts over from the first page, and nothing more loads until it has answered, so the books of two searches never mix; an answer to older parameters is ignored, and if the first page fails the list is emptied and the error shown. A page that fails stops the automatic loading, with a warning above the grid and "Try again" below it, so an error never turns into a loop of requests.
+- Values of the URL that the server would refuse (a hand-edited `?sort=foo`) are ignored, as the controls show.
+- Empty states: "The library has no books yet" (with **Add books** for the admins), or "No book matches the search and filters" with a button that clears them.
+- Admins get **Add books** in the toolbar.
+- The page listens to the `…/library/all` topic once the first page has loaded; the `book:*` updates reload every page loaded so far with the current parameters, once they stop for half a second (adding ten books reloads once). Beyond 100 books the reload is split into requests of 100, the largest page the server accepts.
+- The search boxes (here and in the shelves index) keep their own text and send it after a pause: the URL, which react-router updates in a transition, never rewrites what is being typed.
+
+**Book card** (`components/library/item/BookCard.jsx`), after Plex's posters:
+
+| Element | Behaviour |
 | :--- | :--- |
-| Cover (or a text cover with title and author when the book has none) | Opens the reader `/books/{id}` |
-| Percentage (from `book_progress.fraction`) | Click → `PUT …/mark-read` (fraction 1, position cleared); the card shows a check |
-| Check icon (fraction = 1) | Click → `PUT …/mark-unread` (fraction 0, position cleared) |
-| Info icon | Opens the book's detail drawer (`GET …/metadata`), described below |
-| "…" menu | **Go to shelf** (hidden inside a shelf, disabled without one), **Recreate** (confirm → `PUT …/books/{id}` without a body: the server reads the file again, §4.2), **Delete** (confirm → `DELETE`, §4.2). The list updates through Mercure, not locally. Recreate and Delete are shared with the detail drawer (`useBookActions`) |
+| Cover (or a text cover with title and author when the book has none, or its thumbnail fails) | A link to the reader `/books/{id}`; thumbnails load lazily |
+| Bar at the bottom of the cover | The reading progress, while the book is started and not finished |
+| Green check at the top right | The book is read (fraction 1) |
+| Hover (devices with a mouse) | Dims the cover and shows an open-book "read" sign, the **info** button (bottom left: the detail drawer) and the **⋮** menu (bottom right) |
+| Title and secondary line | The title on two lines at most; the authors (or the series), or inside a shelf the volume number ("Vol. 3") when the book has one |
+| ⋮ menu | **Read**, **Details**, **Mark as read** / **Mark as unread** (`PUT …/mark-read` / `mark-unread`: the progress goes to the end or the start, the saved position is cleared; the card updates at once), **Go to shelf** (not inside a shelf, only when the book has one), **Download**, then for the admins **Recreate** and **Delete** (confirmations shared with the detail drawer, `useBookActions`). On touch devices the ⋮ button sits next to the title, since there is no hover |
 
-**Book detail drawer** (`components/library/detail/`): one drawer on the right for the whole page (`BookDetailProvider`, mounted by `MainLayout` around each library page; the cards open it with `openBookDetail(id)`). It is the CoreBundle detail drawer shared with the anime pages (`@CoreBundle/components/detail/DetailDrawer`): about 900 px wide on a desktop and resizable from its edge, the whole width on a phone. One book at a time: opening another book replaces the shown one; moving to another page (the browser's back and forward buttons) closes it. After Recreate, a failed reload keeps the detail shown, with a warning above it.
+Marking a book read no longer happens by tapping its percentage: it is a menu entry, since it clears the saved position.
 
-- **Header** (`BookDetail`): the book icon and the title ("About this book" until it has loaded), then the actions as small buttons with icon and text: **Read** (opens the reader), **Download** (the `.epub` in a new tab), **Recreate** and **Delete** (the same confirmations as the "…" menu). After Recreate the detail loads again (the cover URL changes when the cover changed); after Delete the drawer closes. On a phone the buttons go on a row under the title. A skeleton shows while the book loads, and an error box when it cannot be loaded.
+**Book detail drawer** (`components/library/detail/`): one drawer on the right for the whole page (`BookDetailProvider`, mounted by `MainLayout` around each library page; the cards open it with `openBookDetail(id)`, from the info button on the cover or **Details** in their menu). It is the CoreBundle detail drawer shared with the anime pages (`@CoreBundle/components/detail/DetailDrawer`): about 900 px wide on a desktop and resizable from its edge, the whole width on a phone. One book at a time: opening another book replaces the shown one; moving to another page (the browser's back and forward buttons) closes it. After Recreate, a failed reload keeps the detail shown, with a warning above it.
+
+- **Header** (`BookDetail`): the book icon and the title ("About this book" until it has loaded), then the actions as small buttons with icon and text: **Read** (opens the reader), **Download** (the `.epub` in a new tab), and for the admins **Recreate** and **Delete** (the same confirmations as the card menu). After Recreate the detail loads again (the cover URL changes when the cover changed); after Delete the drawer closes. On a phone the buttons go on a row under the title. A skeleton shows while the book loads, and an error box when it cannot be loaded.
 - **Cover**: a 2:3 box on the left (centred above the rest on a phone). Until the thumbnail (`books_cover`, 600×900 at most) has loaded, a spinner with "Loading cover…" covers the box: the first request of a thumbnail that is not cached yet makes LiipImagine read the EPUB and resize the cover, which can take a second or two. A click opens the original image (`GET …/cover`) in a full-screen preview with zoom and rotation. A book without a cover (`cover_url` is null) shows the "missing cover" picture, without a preview. A thumbnail that fails to load is replaced by the same picture; a click still opens the preview of the original image.
 - **Descriptions**: the authors (`creator`), the series with the volume number when the book has one (`"1.00"` shows as "Overlord #1"); one row each for **Illustration**, **Translation** and **Editing** (MARC roles `ill`, `trl`, `edt`), and **Other contributors** for everybody else, each name with its role code in brackets when it has one (the `dc:creator`s with the `aut` role or without a role are the authors, not repeated); publisher and language; the publication date as a day ("25 Mar 2021") and the modified date with the time ("25 Mar 2021 14:30", in the browser's time zone). A value the book does not have shows "-".
 - **File** section: the path and the identifier (one line, copyable) and the rights.
 
-**Add book** (`BookAddDrawer`, from the avatar menu): a drawer on the right (720 px on a desktop, resizable from its edge, the dragged width kept while the page stays open; the whole width on a phone). At each opening `GET …/find-new` lists the unregistered files in one collapsible panel per first-level folder, with the number of files beside the folder and a checkbox per file; a skeleton shows while it loads, an error box when it fails, and "Every EPUB file of the library is already registered" when there is none. The footer shows how many files are checked, **Cancel** and **Add** (disabled until a file is checked). On **Add**, the browser sends `POST …/books` `{url}` for every checked file at once (`Promise.all`). The server reads each file (§4.2): the browser downloads nothing. After an error, the backend's message is shown as a toast and the **Add** button stops spinning. The books added before the error stay added, and the drawer keeps its list and selection (see §8); closing it clears them. There is no upload here: new files are uploaded with the file manager (`/files`) first.
+**Add books** (`components/library/add/BookAddDrawer.jsx`, admins): the **Add books** button of All books, or of a shelf page, opens a drawer on the right (720 px on a desktop, resizable from its edge; the whole width on a phone). From a shelf it shows only the new files below the shelf's folder, with a closable tag that shows the whole library again. At each opening `GET …/find-new` lists the unregistered files (§4.2); a skeleton shows while it loads, an error box when it fails, and an empty state when every file is registered.
 
-**Shelves** (`LibraryShelvesId` + `components/library/shelves/*`):
+- **Folders**: an antd `Tree`, checkable and virtual, of the folders at every depth, each with the number of new files below it; the first-level folders also show the shelf their files will join, or "No shelf". Folders and files are in natural order ("Vol 2" before "Vol 10"). Checking a folder checks every file shown below it.
+- **Recent**: the files newest first, by modification time, grouped by day (Today, Yesterday, then the date), each with its folder, time and size; checking a day checks its files. This is the view for "the files I just downloaded".
+- One search box filters both views (every word must appear in the path), and one selection is shared by both: changing view or search keeps it.
+- The footer shows how many files are checked (with "Clear"), **Cancel** and **Add**. The browser sends `POST …/books` `{url}` three files at a time, with the progress in the footer; the server reads each file (§4.2), the browser downloads nothing. The added files leave the list and the selection. When all succeed the drawer closes with a toast; otherwise it stays open with the failed files still checked and a box listing each one with the server's reason, so **Add** retries only them. There is no upload here: new files are uploaded with the file manager (`/files`) first.
 
-- A collapsible sider lists the shelves (links to `/library/shelves/{id}`) with an **Add shelf** floating button: a modal with a **Path** picked from the library folder tree (CoreBundle `FileManagerTreeSelect`) and a **Name**; after `POST …/shelves` it navigates to the new shelf.
-- The selected shelf shows one **tab per sub-folder group** returned by `GET …/shelves/{id}/books` (the shelf root first), each with a count badge and a grid of book cards. Without a shelf in the URL the content area is empty.
-- Tab-bar buttons: collapse the sider, **Edit shelf** (only the name; the path is read-only), **Delete shelf** (confirm, then back to `/library/shelves`).
-- The page subscribes to the shelf's Mercure topic and reloads its content on `book:*` events.
+**Shelves index** (`pages/LibraryShelves.jsx`): one row per shelf (`ShelfRow`) in as many columns as fit (one on a phone), each a link to its page with the cover of its first book, the name, "12 books · 2 folders", and a bar with what the user has read ("3 read · 1 reading", or "Not started"). **Not in shelves** comes first, with an inbox icon, while some books have no shelf. The toolbar has a search on the name and folder, the order (Name, Recently read, Recently added, Most books), both applied in the browser and kept in the URL (`?q=&sort=`), and **Add shelf** for the admins: a modal with the folder (CoreBundle `FileManagerTreeSelect`, only the folders at the root of the library) and a name that follows the folder's name until it is edited; after `POST …/shelves` it opens the new shelf. The page listens to `…/library/all` and reloads the counts after the book updates.
+
+**Shelf page** (`pages/LibraryShelf.jsx`, `/library/shelves/{id}` or `/library/shelves/none`):
+
+- The header has a back button to the index, the shelf name with its book count and folder, and for the admins **Add books** (the new files of the shelf's folder), **Edit** (only the name; the folder is read-only) and **Delete** (confirmation, then back to the index; the books go to "Not in shelves"). On a phone **Add books** keeps only its icon and Edit and Delete go to a ⋮ menu.
+- The books are shown in **one section per folder** (`BookGroupSections`): the shelf folder first, then its sub-folders. With one folder there is no header; with more, a row of chips at the top jumps to a section and each header folds its section. The order inside the folders (Volume: the series numbers, else the file names in natural order; Title; Recently read; Recently added) is applied in the browser and kept in `?sort=`; the cover size slider is the shared one. The cards show the volume number and no "Go to shelf".
+- **Not in shelves** (`none`) shows the books in no shelf by first-level folder ("Library root" for the files at the root), with a header for each folder even when there is only one. Each folder offers **Create shelf** to the admins: the "Add shelf" modal with that folder and its name filled in; the page reloads after it, and the books of the new shelf leave it.
+- A shelf that does not exist (or was deleted) shows a "Shelf not found" page with a way back.
+- The page listens to the Mercure topic of its shelf, or of "Not in shelves", and reloads on `book:*` updates.
 - Books cannot be moved between shelves from the UI: membership follows the path (§4.3).
 
 ### 4.7 Refreshing the metadata (`books:metadata:refresh`)
@@ -355,7 +394,7 @@ Rows saved before anchors existed get theirs the first time they are found in pl
 ## 7. App Shell and PWA
 
 - `IndexController::index` (`/{path}`, lowest priority, everything except `api/`) renders `templates/index.html.twig`: the `books` Encore entry in an empty `#root`, plus the manifest link.
-- `GET /manifest` returns the Web App Manifest: name "Books Valdi", standalone display, portrait, `web+booksvaldi` protocol handler, and three shortcuts (All books, Shelves, Not in shelves).
+- `GET /manifest` returns the Web App Manifest: name "Books Valdi", standalone display, portrait, `web+booksvaldi` protocol handler, and three shortcuts (All books, Shelves, Not in shelves at `/library/shelves/none`).
 
 ---
 
@@ -366,8 +405,7 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 **Backend**
 
 - Libraries have no API or admin page, and the frontend hard-wires library `1` (`App.jsx`); `GET /api/libraries` has no caller.
-- Only the file routes (`/books/{book}/book.epub`, `/books/{book}/epub`), "Recreate" and delete check that the book belongs to the `{library}` of the URL. The other book routes (`GET /books/{book}`, `/metadata`, `/cover`, mark read/unread, position, bookmarks, notes) and the shelf routes do not.
-- **Lists are effectively single-user**: `BookRepository::books()` joins progress with `bp.user = :user OR bp.user IS NULL`, so a book that has progress rows only for *other* users (e.g. the admin, who gets one when adding it) is missing from "All books" and "Not in shelves" of everyone else. Shelf lists do not have this filter.
+- Only the file routes (`/books/{book}/book.epub`, `/books/{book}/epub`), "Recreate", delete and the shelf edit, delete and books routes check that the book or shelf belongs to the `{library}` of the URL. The other book routes (`GET /books/{book}`, `/metadata`, `/cover`, mark read/unread, position, bookmarks, notes) do not.
 - Shelf `name` and `path` are unique across all libraries, so two libraries cannot both have a shelf with the same name or the same folder path.
 - The `409` of `POST /books` comes from a query, not from a unique index on (`library_id`, `url`): two requests for the same file at the same moment can both register it.
 - Renaming or moving a file on disk breaks its book (`url` is not updated, there is no rescan); the old row keeps working only if the file comes back.
@@ -381,7 +419,10 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - No cover is found for 20 of the 1781 `.epub` files on the dev disk (§4.5). A last rule such as "the first image of the first page of the spine" would cover them, but it would pick a logo in some books, so it is not used.
 - Covers are raster images only: a book whose only cover is an SVG has no cover. The `cover` flag follows the media type the manifest declares, and the real bytes are checked only when the cover is served. A cover declared as an image whose bytes are not JPEG, PNG, GIF or WebP is flagged, but its thumbnail and `GET /books/{book}/cover` answer `404`.
 - `GET /epub/{path}` (admin) has no caller in the UI any more, and it serves any file of the library, not only `.epub` files.
-- Mercure topic IRIs hard-code `https://books.valdi.ovh/…` (they are identifiers, so they also work on dev); `GET /shelves` sets a cookie for a topic nobody publishes on.
+- Mercure topic IRIs hard-code `https://books.valdi.ovh/…` (they are identifiers, so they also work on dev); `GET /shelves` also sets a cookie for `…/library/shelves`, a topic nobody publishes on: creating, renaming or deleting a shelf refreshes only the page that did it.
+- The search of "All books" uses `LIKE` on four columns: fine for a personal library of a few thousand books, not indexed. Search, sort and filters of the shelves index and of a shelf page run in the browser, on the whole list.
+- "Mark as read" / "Mark as unread" publish nothing: a list sorted or filtered by progress keeps the card where it was until it reloads.
+- The "Recent" view of "Add books" sorts by the file's mtime: a file copied with its original date (`cp -p`, `rsync -a`, some unzip tools) shows at its original date, not when it arrived.
 - `Book::getBookBookmark()` / `getBookNote()` call `get($userId)` on collections not indexed by user (unused); `Library::addBook()` / `removeBook()` actually handle shelves.
 - Changing the content of an EPUB can invalidate the CFIs stored for progress, bookmarks and notes. Its stored metadata, cover version and cached thumbnails also stay as they were until "Recreate" or `books:metadata:refresh`; the cover loader reads the cover again on its own only when the stored entry is gone from the file.
 
@@ -391,9 +432,6 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - Defaults differ between `BookLayout` and the controls (gap 4 vs 6, width 1700 vs 1400, font size 19 vs 18).
 - Search "Current chapter" still searches the whole book (only capped at 50 results); the radio re-runs the search with the previous option.
 - The TOC never highlights the current chapter (it selects by `chapter.id`, which is never set).
-- **The first shelf cannot be created**: `ShelfAddModal` returns silently when no shelf is selected.
-- The shelf page's Mercure handler keeps the first shelf it was opened with.
-- After an error in "Add book", the drawer keeps its list and selection: pressing **Add** again also sends the books that were added, which answer `409`, so the whole retry reports an error. Closing and reopening the drawer gives a fresh list.
 - Range reader: the cache is FIFO although its comment says LRU; a `200` answer is accepted as a chunk; the top-level object has no `arrayBuffer()` (latent issue for small zips with a comment).
 - A bookmark and a highlight on the exact same selection share the overlay key, so one hides the other.
 - Anchors (§5.9) find text that moved, not text that changed: a fixed typo inside a highlight makes it lost. A Current View bookmark on a page without text (an illustration) has no text to check.
@@ -411,9 +449,9 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | Method | Path | Role | Purpose |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/libraries` | user | All libraries (unused by the UI) |
-| `GET` | `/books/all?limit&offset` | user | Library list, recently read first (§4.4) |
-| `GET` | `/books/not-in-shelves?limit&offset` | user | Books without a shelf |
-| `GET` | `/books/find-new` | admin | Unregistered `.epub` files by folder (§4.2) |
+| `GET` | `/books/all?limit&offset&q&sort&order&status&shelf` | user | One page of the library, searched, filtered and sorted (`BookListQuery`, §4.4): `{books, books_count, total_count}` |
+| `GET` | `/books/not-in-shelves` | user | Books without a shelf, grouped by first-level folder: `{groups, books_count}` |
+| `GET` | `/books/find-new` | admin | Unregistered `.epub` files, a flat list with folder, size, mtime and the shelf they will join (§4.2) |
 | `POST` | `/books` | admin | Register a book `{url}`: the server reads its metadata and cover (§4.2). `400` bad path, `404` missing file, `409` already registered, `422` invalid body or unreadable EPUB |
 | `GET` | `/books/{book}` | user | Book with metadata (cover URL `books_cover`) and progress |
 | `PUT` | `/books/{book}` | admin | "Recreate": read metadata and cover from the file again, no body. `404` for a book of another library; `400`/`404`/`422` from the file as for `POST` |
@@ -428,10 +466,10 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | `PUT`/`DELETE` | `/books/{book}/bookmarks/{bookmark}` | user | Move own bookmark or complete its anchor (`BookmarkUpdateInput`, null fields unchanged) / delete it |
 | `GET`/`POST` | `/books/{book}/notes` | user | List / add the user's notes (`NoteInput`, with the anchor) |
 | `PUT`/`DELETE` | `/books/{book}/notes/{note}` | user | Edit own note: comment, colour, or new CFI and anchor (`NoteUpdateInput`, null fields unchanged) / delete it |
-| `GET` | `/shelves` | user | Shelves of the library |
-| `POST` | `/shelves` | admin | Create `{path, name}` and attach the books under it |
-| `PUT`/`DELETE` | `/shelves/{shelf}` | admin | Rename / delete |
-| `GET` | `/shelves/{shelf}/books?withSubShelves` | user | Books grouped by sub-folder |
+| `GET` | `/shelves` | user | The shelves index with counts, progress and covers, plus "not in shelves" (§4.3) |
+| `POST` | `/shelves` | admin | Create `{path, name}` and attach the books under it; `400`, `404`, `409`, `422` (§4.3) |
+| `PUT`/`DELETE` | `/shelves/{shelf}` | admin | Rename (`409` for a name in use) / delete; `404` for a shelf of another library |
+| `GET` | `/shelves/{shelf}/books?withSubShelves` | user | Books grouped by sub-folder: `{shelf, groups, books_count}` |
 | various | `/files/*` | user | CoreBundle file manager on the library folder (§6) |
 | `GET` | `/manifest` | user | PWA manifest |
 
@@ -458,5 +496,11 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Model/Api/AnnotationInputValidationTest` | The five DTOs of bookmarks, notes and position: boundaries, colours, fractions, lengths |
 | `Entity/TextAnchorTest` | Anchor fields and their serialization (`section_href`, no `section_index`), snake_case input |
 | `Repository/BookProgressRepositoryTest`, `BookNoteRepositoryTest`, `BookBookmarkRepositoryTest` | The progress lookup's and the note and bookmark lists' DQL compile against the mapping |
+| `Repository/BookRepositoryTest` | The "All books" query for every sort and direction, with every status, shelf and search filter: the three queries (page, filtered count, library count), the ORDER BY with the id tie-break, the user in the join condition and never in the WHERE (also in the compiled SQL), the bound parameters, escaped `%` / `_` / `\` in the search, the 8-word cap, no Doctrine deprecation; the shelf, "not in shelves" and shelf-statistics queries compile. The repository keeps string literals out of its DQL, since compiling one would need a database connection |
+| `Model/Api/BookListQueryTest` | `BookListQuery` validation (limits, order, shelf id or `none`, no trailing line break), `terms()`, `direction()`, `isFiltered()`; binding through the real `RequestPayloadValueResolver` with the attribute of the controller: defaults on an empty query string, strings to ints and enums, `400` for invalid values |
+| `Service/BookFolderGrouperTest` | Groups of a shelf and of the library root: root group first, natural order, no empty group, deeper paths, books outside the base folder |
+| `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one, folder counts, empty shelves, order kept; `BookCoverUrlGenerator` |
+| `Controller/ApiBooksFindNewTest` | `find-new` on a temporary library: the flat list, registered and non-EPUB files left out, `.EPUB` kept, folders, the shelf of the first-level folder, size and mtime in RFC 3339 UTC |
+| `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, the Mercure topics, and the JSON of the real serializer |
 
 `tests/CoreBundle/Doctrine/MigrationsTransactionalModeTest` checks that migration `Version20261212160000` (DDL plus row updates) is not transactional.

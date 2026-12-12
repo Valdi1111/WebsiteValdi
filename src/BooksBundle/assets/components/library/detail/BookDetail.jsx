@@ -1,5 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
+import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import missingCoverUrl from "@BooksBundle/images/books-missing-cover.png";
 import {
     CopyableValue,
@@ -113,7 +114,8 @@ function BookDetailCover({ coverUrl, fullUrl }) {
 /**
  * Detail of one book in the drawer of the library pages ("About this book", opened from the info icon of a card):
  * the cover, the authors and the other people with their role, series, publisher, language, dates, then the file
- * (path, identifier, rights). The header carries the actions: Read, Download (the .epub file), Recreate and Delete.
+ * (path, identifier, rights). The header carries the actions: Read, Download (the .epub file), and for the admins
+ * Recreate and Delete.
  *
  * @param {number} id
  * @param {() => void} onClose closes the drawer (after Delete)
@@ -127,6 +129,7 @@ export default function BookDetail({ id, onClose }) {
     const api = useBackendApi();
     const navigate = useNavigate();
     const { confirmRecreate, confirmDelete } = useBookActions();
+    const isAdmin = useIsBooksAdmin();
 
     React.useEffect(() => {
         let active = true;
@@ -159,12 +162,14 @@ export default function BookDetail({ id, onClose }) {
         <Button size="small" icon={<DownloadOutlined/>} href={api.books().epubUrl(id)} target="_blank">
             Download
         </Button>
-        <Button size="small" icon={<RedoOutlined/>} onClick={() => confirmRecreate(id, title, () => setVersion(v => v + 1))}>
-            Recreate
-        </Button>
-        <Button size="small" danger icon={<DeleteOutlined/>} onClick={() => confirmDelete(id, title, onClose)}>
-            Delete
-        </Button>
+        {isAdmin && <>
+            <Button size="small" icon={<RedoOutlined/>} onClick={() => confirmRecreate(id, title, () => setVersion(v => v + 1))}>
+                Recreate
+            </Button>
+            <Button size="small" danger icon={<DeleteOutlined/>} onClick={() => confirmDelete(id, title, onClose)}>
+                Delete
+            </Button>
+        </>}
     </> : null;
 
     const bookItems = [

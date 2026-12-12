@@ -1,0 +1,542 @@
+<?php
+
+namespace App\Tests\BooksBundle\Controller;
+
+use App\BooksBundle\Controller\ApiShelvesController;
+use App\BooksBundle\Entity\Book;
+use App\BooksBundle\Entity\BookMetadata;
+use App\BooksBundle\Entity\Library;
+use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\Api\ShelfEditInput;
+use App\BooksBundle\Model\Api\ShelfInput;
+use App\BooksBundle\Model\Channel;
+use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Repository\ShelfRepository;
+use App\BooksBundle\Service\BookCoverUrlGenerator;
+use App\BooksBundle\Service\BookFileLocator;
+use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\ShelfSummaryBuilder;
+use App\CoreBundle\Entity\User;
+use App\Tests\BooksBundle\Epub\EpubFixture;
+use Doctrine\ORM\EntityManagerInterface;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DependencyInjection\Container;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\Mercure\Authorization;
+use Symfony\Component\Mercure\HubInterface;
+use Symfony\Component\Mercure\HubRegistry;
+use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
+
+/**
+ * The shelf routes (ApiShelvesController) on a temporary library, the actions called directly like the other
+ * controller tests (a WebTestCase would need a database for #[ResolveEntityFromRoute] and #[MapEntity]):
+ * - add: 400 for a path that could leave the library, 404 for a folder missing on disk, 409 when the folder or the
+ *   name already has a shelf, and nothing saved then; on success the shelf is saved with the normalized path, the
+ *   trimmed name and this library, with every book below its folder;
+ * - edit: 409 when another shelf has the name, its own name is fine, 404 for a shelf of another library;
+ * - delete: 404 for a shelf of another library;
+ * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves`; the
+ *   Mercure cookie of the shelf; 404 for a shelf of another library;
+ * - index: the summaries of ShelfSummaryBuilder.
+ *
+ * With an empty container, AbstractController::json() falls back to json_encode(), which writes an entity (private
+ * properties only) as {}: the structure, the groups and the counts are checked that way, and three tests put the
+ * application serializer in the container to check what the browser really gets for a new shelf, the books and the
+ * index.
+ */
+class ApiShelvesControllerTest extends KernelTestCase
+{
+    private const int LIBRARY_ID = 3;
+
+    private EpubFixture $fixture;
+    private Library $library;
+
+    /** @var array<string, Shelf> shelves ShelfRepository::findOneBy() finds, by "path:..." or "name:..." */
+    private array $existing = [];
+
+    /** @var list<array<string, mixed>> criteria of ShelfRepository::findOneBy() */
+    private array $shelfLookups = [];
+
+    /** @var list<array{Library, string}> arguments of BookRepository::getWithPath() */
+    private array $pathLookups = [];
+
+    /** @var list<Shelf> shelves given to BookRepository::findByShelf() */
+    private array $shelfBookLookups = [];
+
+    /** @var list<Book> books BookRepository::getWithPath() and findByShelf() return */
+    private array $books = [];
+
+    /** @var list<object> */
+    private array $persisted = [];
+
+    /** @var list<object> */
+    private array $removed = [];
+
+    private int $flushes = 0;
+
+    /** @var list<list<string>|null> topics of each Mercure cookie */
+    private array $subscriptions = [];
+
+    protected function setUp(): void
+    {
+        $this->fixture = new EpubFixture();
+        $this->fixture->createFile('library/Overlord/Part 2/Vol 1.epub', 'book');
+        $this->fixture->createFile('library/Root.epub', 'book');
+        mkdir($this->fixture->path('library/Empty folder'));
+        $this->library = (new Library())->setName('Test library')->setBasePath($this->fixture->path('library'));
+        (new \ReflectionProperty(Library::class, 'id'))->setValue($this->library, self::LIBRARY_ID);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->fixture->cleanup();
+        parent::tearDown();
+    }
+
+    private function controller(?Container $container = null): ApiShelvesController
+    {
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('persist')->willReturnCallback(function (object $entity): void {
+            $this->persisted[] = $entity;
+        });
+        $entityManager->method('remove')->willReturnCallback(function (object $entity): void {
+            $this->removed[] = $entity;
+        });
+        $entityManager->method('flush')->willReturnCallback(function (): void {
+            ++$this->flushes;
+        });
+        $controller = new ApiShelvesController($entityManager, new BookFileLocator());
+        $controller->setLibrary($this->library);
+        $controller->setContainer($container ?? new Container());
+
+        return $controller;
+    }
+
+    private function shelfRepository(): ShelfRepository
+    {
+        $repository = $this->createStub(ShelfRepository::class);
+        $repository->method('findOneBy')->willReturnCallback(function (array $criteria): ?Shelf {
+            $this->shelfLookups[] = $criteria;
+            $key = array_key_first($criteria) . ':' . $criteria[array_key_first($criteria)];
+
+            return $this->existing[$key] ?? null;
+        });
+
+        return $repository;
+    }
+
+    private function bookRepository(): BookRepository
+    {
+        $repository = $this->createStub(BookRepository::class);
+        $repository->method('getWithPath')->willReturnCallback(function (Library $library, string $path): array {
+            $this->pathLookups[] = [$library, $path];
+
+            return $this->books;
+        });
+        $repository->method('findByShelf')->willReturnCallback(function (Shelf $shelf): array {
+            $this->shelfBookLookups[] = $shelf;
+
+            return $this->books;
+        });
+
+        return $repository;
+    }
+
+    private function authorization(): Authorization
+    {
+        $tokenFactory = $this->createStub(TokenFactoryInterface::class);
+        $tokenFactory->method('create')->willReturnCallback(function (?array $subscribe = []): string {
+            $this->subscriptions[] = $subscribe;
+
+            return 'test-jwt-token';
+        });
+        $hub = $this->createStub(HubInterface::class);
+        $hub->method('getFactory')->willReturn($tokenFactory);
+        $hub->method('getPublicUrl')->willReturn('https://books.test/.well-known/mercure');
+
+        return new Authorization(new HubRegistry($hub));
+    }
+
+    private function shelf(int $id, string $name, string $path, ?Library $library = null): Shelf
+    {
+        $shelf = (new Shelf())->setName($name)->setPath($path)->setLibrary($library ?? $this->library);
+        (new \ReflectionProperty(Shelf::class, 'id'))->setValue($shelf, $id);
+
+        return $shelf;
+    }
+
+    private function otherLibrary(): Library
+    {
+        $library = (new Library())->setName('Other library')->setBasePath($this->fixture->getDir());
+        (new \ReflectionProperty(Library::class, 'id'))->setValue($library, self::LIBRARY_ID + 1);
+
+        return $library;
+    }
+
+    private function book(int $id, string $url, ?string $title = null): Book
+    {
+        $book = (new Book())->setUrl($url)->setLibrary($this->library);
+        (new \ReflectionProperty(Book::class, 'id'))->setValue($book, $id);
+        (new \ReflectionProperty(Book::class, 'created'))->setValue($book, new \DateTimeImmutable('2026-01-02T03:04:05+00:00'));
+        if ($title !== null) {
+            $book->setBookMetadata((new BookMetadata())->setTitle($title));
+        }
+
+        return $book;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private static function decode(Response $response): array
+    {
+        return json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    private function assertNothingSaved(): void
+    {
+        $this->assertSame([], $this->persisted, 'Nothing is saved');
+        $this->assertSame([], $this->removed, 'Nothing is removed');
+        $this->assertSame(0, $this->flushes);
+    }
+
+    /**
+     * @param callable(): mixed $action
+     */
+    private function assertFails(int $status, callable $action, ?string $message = null): void
+    {
+        try {
+            $action();
+        } catch (HttpExceptionInterface $e) {
+            $this->assertSame($status, $e->getStatusCode(), $e->getMessage());
+            if ($message !== null) {
+                $this->assertSame($message, $e->getMessage());
+            }
+            $this->assertNothingSaved();
+
+            return;
+        }
+        $this->fail(sprintf('The request must fail with status %d.', $status));
+    }
+
+    private function add(string $path, string $name, ?Container $container = null): Response
+    {
+        return $this->controller($container)->apiShelvesAdd(new ShelfInput($path, $name), $this->bookRepository(), $this->shelfRepository());
+    }
+
+    /**
+     * A container with the application serializer, for the JSON the browser really gets
+     */
+    private function serializerContainer(): Container
+    {
+        self::bootKernel();
+        $container = new Container();
+        $container->set('serializer', static::getContainer()->get('serializer'));
+
+        return $container;
+    }
+
+    public function testAddsAShelfWithTheBooksOfItsFolder(): void
+    {
+        $this->books = [$this->book(11, '/Overlord/Vol 1.epub'), $this->book(12, '/Overlord/Part 2/Vol 1.epub')];
+
+        $response = $this->add('Overlord//', "  Overlord \t");
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertCount(1, $this->persisted);
+        $shelf = $this->persisted[0];
+        $this->assertInstanceOf(Shelf::class, $shelf);
+        $this->assertSame(1, $this->flushes);
+        $this->assertSame('/Overlord', $shelf->getPath(), 'The path in the form of the book urls');
+        $this->assertSame('Overlord', $shelf->getName(), 'The name trimmed');
+        $this->assertSame($this->library, $shelf->getLibrary());
+        $this->assertSame($this->books, array_values($shelf->getBooks()->toArray()));
+        foreach ($this->books as $book) {
+            $this->assertSame($shelf, $book->getShelf());
+        }
+        $this->assertSame([[$this->library, '/Overlord']], $this->pathLookups, 'The books below the folder, in this library');
+        $this->assertSame([['path' => '/Overlord'], ['name' => 'Overlord']], $this->shelfLookups, 'Both checks use the stored forms');
+    }
+
+    public function testTheNewShelfAsTheBrowserGetsIt(): void
+    {
+        $this->books = [$this->book(11, '/Overlord/Vol 1.epub')];
+
+        $response = $this->add('/Overlord', 'Overlord', $this->serializerContainer());
+
+        // Not flushed for real: no id, and no creation date, which the database sets and Doctrine does not read back
+        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
+    }
+
+    public function testAnEmptyFolderMakesAShelfWithoutBooks(): void
+    {
+        $this->add('/Empty folder', 'Empty');
+
+        $this->assertCount(1, $this->persisted);
+        $this->assertSame('/Empty folder', $this->persisted[0]->getPath());
+        $this->assertSame(0, $this->persisted[0]->getBooksCount());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function traversals(): iterable
+    {
+        yield 'parent folder' => ['/../x'];
+        yield 'parent folder in the middle' => ['/Overlord/../../x'];
+        yield 'current folder' => ['/./Overlord'];
+        yield 'backslash' => ['Overlord\\Part 2'];
+        yield 'NUL byte' => ["/Overlord\0"];
+        yield 'root only' => ['/'];
+    }
+
+    #[DataProvider('traversals')]
+    public function testAPathThatCouldLeaveTheLibraryIsABadRequest(string $path): void
+    {
+        $this->assertFails(Response::HTTP_BAD_REQUEST, fn () => $this->add($path, 'Name'), 'Invalid shelf path.');
+        $this->assertSame([], $this->shelfLookups);
+        $this->assertSame([], $this->pathLookups);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function missingFolders(): iterable
+    {
+        yield 'missing folder' => ['/Missing'];
+        yield 'a file' => ['/Root.epub'];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function deeperFolders(): iterable
+    {
+        yield 'existing sub-folder' => ['/Overlord/Part 2'];
+        yield 'missing sub-folder' => ['/Overlord/Part 9'];
+        yield 'without the leading slash' => ['Overlord/Part 2'];
+    }
+
+    /**
+     * New books join the shelf of their first-level folder ("Add books", "find new"): a shelf on a deeper folder
+     * would never get them, and would take its books away from the shelf of the folder above.
+     */
+    #[DataProvider('deeperFolders')]
+    public function testAShelfOnAFolderBelowTheRootIsABadRequest(string $path): void
+    {
+        $this->assertFails(Response::HTTP_BAD_REQUEST, fn () => $this->add($path, 'Name'), 'A shelf must be a folder at the root of the library.');
+        $this->assertSame([], $this->shelfLookups);
+        $this->assertSame([], $this->pathLookups);
+    }
+
+    #[DataProvider('missingFolders')]
+    public function testAFolderMissingOnDiskIsNotFound(string $path): void
+    {
+        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->add($path, 'Name'), 'This folder does not exist in the library.');
+        $this->assertSame([], $this->shelfLookups);
+    }
+
+    public function testAFolderThatAlreadyHasAShelfIsAConflict(): void
+    {
+        $this->existing['path:/Overlord'] = $this->shelf(5, 'Overlord', '/Overlord');
+
+        $this->assertFails(Response::HTTP_CONFLICT, fn () => $this->add('/Overlord', 'Another name'), 'This folder already has a shelf.');
+        $this->assertSame([['path' => '/Overlord']], $this->shelfLookups);
+        $this->assertSame([], $this->pathLookups);
+    }
+
+    public function testANameThatAnotherShelfHasIsAConflict(): void
+    {
+        $this->existing['name:Saga'] = $this->shelf(6, 'Saga', '/Saga');
+
+        $this->assertFails(Response::HTTP_CONFLICT, fn () => $this->add('/Overlord', ' Saga '), 'Another shelf already has this name.');
+        $this->assertSame([['path' => '/Overlord'], ['name' => 'Saga']], $this->shelfLookups, 'The trimmed name is looked up');
+        $this->assertSame([], $this->pathLookups);
+    }
+
+    private function edit(Shelf $shelf, string $name): Response
+    {
+        return $this->controller()->apiShelvesEdit($shelf, new ShelfEditInput($name), $this->shelfRepository());
+    }
+
+    public function testRenamesAShelf(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+
+        $response = $this->edit($shelf, '  The Overlord  ');
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertSame('The Overlord', $shelf->getName());
+        $this->assertSame('/Overlord', $shelf->getPath(), 'The folder never changes');
+        $this->assertSame(1, $this->flushes);
+        $this->assertSame([['name' => 'The Overlord']], $this->shelfLookups);
+    }
+
+    public function testRenamingAShelfToItsOwnNameIsFine(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+        $this->existing['name:Overlord'] = $shelf;
+
+        $response = $this->edit($shelf, 'Overlord ');
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertSame('Overlord', $shelf->getName());
+        $this->assertSame(1, $this->flushes);
+        $this->assertSame([['name' => 'Overlord']], $this->shelfLookups);
+    }
+
+    public function testRenamingAShelfToTheNameOfAnotherIsAConflict(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+        $this->existing['name:Saga'] = $this->shelf(6, 'Saga', '/Saga');
+
+        $this->assertFails(Response::HTTP_CONFLICT, fn () => $this->edit($shelf, ' Saga'), 'Another shelf already has this name.');
+        $this->assertSame('Overlord', $shelf->getName(), 'The name does not change');
+    }
+
+    public function testEditingAShelfOfAnotherLibraryIsNotFound(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord', $this->otherLibrary());
+
+        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->edit($shelf, 'Renamed'), 'Shelf not found.');
+        $this->assertSame('Overlord', $shelf->getName());
+        $this->assertSame([], $this->shelfLookups);
+    }
+
+    public function testDeletesAShelf(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+
+        $response = $this->controller()->apiShelvesDelete($shelf);
+
+        $this->assertSame([], self::decode($response));
+        $this->assertSame([$shelf], $this->removed);
+        $this->assertSame(1, $this->flushes);
+    }
+
+    public function testDeletingAShelfOfAnotherLibraryIsNotFound(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord', $this->otherLibrary());
+
+        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->controller()->apiShelvesDelete($shelf), 'Shelf not found.');
+    }
+
+    private function shelfBooks(Shelf $shelf, string $query = '', ?Container $container = null): Response
+    {
+        $request = Request::create('https://books.test/api/libraries/3/shelves/' . $shelf->getId() . '/books' . $query);
+
+        return $this->controller($container)->apiShelvesIdBooks($request, $shelf, $this->bookRepository(), new BookFolderGrouper(), $this->authorization());
+    }
+
+    /**
+     * The books of a shelf as BookRepository::findByShelf() gives them, by path
+     */
+    private function overlordBooks(): void
+    {
+        $this->books = [
+            $this->book(11, '/Overlord/Overlord 01.epub'),
+            $this->book(13, '/Overlord/Part 10/Vol 1.epub', 'Part ten'),
+            $this->book(12, '/Overlord/Part 2/Vol 1.epub', 'Part two'),
+            $this->book(14, '/Overlord/Part 2/Side/Extra.epub'),
+        ];
+    }
+
+    public function testTheBooksOfAShelfGroupedByFolder(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+        $this->overlordBooks();
+
+        $data = self::decode($this->shelfBooks($shelf));
+
+        $this->assertSame(['shelf', 'groups', 'books_count'], array_keys($data));
+        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord'], $data['shelf']);
+        $this->assertSame(4, $data['books_count']);
+        // json_encode() writes each Book as {}: the groups are checked by their names, folders and sizes
+        $this->assertSame([
+            ['name' => 'Overlord', 'folder' => '/Overlord', 'books' => 1],
+            ['name' => 'Part 2', 'folder' => '/Overlord/Part 2', 'books' => 2],
+            ['name' => 'Part 10', 'folder' => '/Overlord/Part 10', 'books' => 1],
+        ], array_map(static fn (array $group): array => ['name' => $group['name'], 'folder' => $group['folder'], 'books' => count($group['books'])], $data['groups']));
+        $this->assertSame([$shelf], $this->shelfBookLookups);
+        $this->assertSame([[sprintf(Channel::LIBRARY_SHELVES_ID, 5)]], $this->subscriptions, 'The page listens to its shelf');
+    }
+
+    public function testTheBooksOfAShelfAsTheBrowserGetsThem(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+        $this->overlordBooks();
+        $data = self::decode($this->shelfBooks($shelf, '', $this->serializerContainer()));
+
+        $this->assertSame(['shelf', 'groups', 'books_count'], array_keys($data));
+        $this->assertSame([
+            ['Overlord', '/Overlord', [[11, '/Overlord/Overlord 01.epub', null]]],
+            ['Part 2', '/Overlord/Part 2', [[12, '/Overlord/Part 2/Vol 1.epub', 'Part two'], [14, '/Overlord/Part 2/Side/Extra.epub', null]]],
+            ['Part 10', '/Overlord/Part 10', [[13, '/Overlord/Part 10/Vol 1.epub', 'Part ten']]],
+        ], array_map(static fn (array $group): array => [
+            $group['name'],
+            $group['folder'],
+            array_map(static fn (array $book): array => [$book['id'], $book['url'], $book['book_metadata']['title'] ?? null], $group['books']),
+        ], $data['groups']));
+        $book = $data['groups'][1]['books'][0];
+        $this->assertSame(self::LIBRARY_ID, $book['library_id']);
+        $this->assertArrayHasKey('cover_url', $book['book_metadata'], 'The thumbnail filter of the list is applied');
+        $this->assertNull($book['book_metadata']['cover_url']);
+    }
+
+    public function testTheBooksOfAShelfWithoutSubShelvesAreAPlainList(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+        $this->overlordBooks();
+
+        $data = self::decode($this->shelfBooks($shelf, '?withSubShelves=0'));
+
+        $this->assertTrue(array_is_list($data));
+        $this->assertCount(4, $data);
+    }
+
+    public function testTheBooksOfAShelfOfAnotherLibraryAreNotFound(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord', $this->otherLibrary());
+
+        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->shelfBooks($shelf), 'Shelf not found.');
+        $this->assertSame([], $this->shelfBookLookups);
+        $this->assertSame([], $this->subscriptions);
+    }
+
+    public function testTheIndexOfTheShelves(): void
+    {
+        $this->library->addBook($this->shelf(6, 'Alpha', '/Alpha'));
+        $this->library->addBook($this->shelf(5, 'Overlord', '/Overlord'));
+        $user = new User();
+        (new \ReflectionProperty(User::class, 'id'))->setValue($user, 1);
+        $statisticsLookups = [];
+        $bookRepository = $this->createStub(BookRepository::class);
+        $bookRepository->method('shelfStatistics')->willReturnCallback(static function (Library $library, User $forUser) use (&$statisticsLookups): array {
+            $statisticsLookups[] = [$library, $forUser];
+
+            return [
+                ['shelfId' => 5, 'id' => 12, 'url' => '/Overlord/Part 1/Vol 1.epub', 'created' => new \DateTimeImmutable('2026-03-01T00:00:00+00:00'), 'cover' => true, 'coverVersion' => 'abc', 'fraction' => 0.5, 'lastRead' => new \DateTimeImmutable('2026-05-01T10:00:00+00:00')],
+                ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'cover' => false, 'coverVersion' => null, 'fraction' => null, 'lastRead' => null],
+            ];
+        });
+        $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "https://books.test/media/cache/resolve/$filter/$path");
+        $request = Request::create('https://books.test/api/libraries/3/shelves');
+
+        $response = $this->controller($this->serializerContainer())->apiShelves($request, $user, $bookRepository, new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager)), $this->authorization());
+
+        $this->assertSame([
+            'shelves' => [
+                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_url' => null],
+                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc'],
+            ],
+            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_url' => null],
+        ], self::decode($response));
+        $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');
+        $this->assertSame([[Channel::LIBRARY_SHELVES, Channel::LIBRARY_ALL]], $this->subscriptions);
+    }
+}

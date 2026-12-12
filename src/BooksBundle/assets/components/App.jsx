@@ -2,8 +2,8 @@ import FileManager from "@CoreBundle/components/file-manager/FileManager";
 import MainLayout from "@BooksBundle/components/library/MainLayout";
 import BookLayout from "@BooksBundle/components/books/BookLayout";
 import LibraryAll from "@BooksBundle/pages/LibraryAll";
-import LibraryShelvesId from "@BooksBundle/pages/LibraryShelvesId";
-import LibraryNotInShelves from "@BooksBundle/pages/LibraryNotInShelves";
+import LibraryShelves from "@BooksBundle/pages/LibraryShelves";
+import LibraryShelf from "@BooksBundle/pages/LibraryShelf";
 import BookId from "@BooksBundle/pages/BookId";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import BackendApiContext from "@BooksBundle/components/BackendApiContext";
@@ -27,14 +27,16 @@ export default function App() {
                         <LibraryAll/>
                     </MainLayout>
                 }/>
-                <Route path="/library/not-in-shelves" element={
+                {/* The old page of the books in no shelf, kept for bookmarks: now a pseudo-shelf */}
+                <Route path="/library/not-in-shelves" element={<Navigate to="/library/shelves/none" replace/>}/>
+                <Route path="/library/shelves" element={
                     <MainLayout>
-                        <LibraryNotInShelves/>
+                        <LibraryShelves/>
                     </MainLayout>
                 }/>
-                <Route path="/library/shelves/:shelfId?" element={
+                <Route path="/library/shelves/:shelfId" element={
                     <MainLayout>
-                        <LibraryShelvesId/>
+                        <LibraryShelf/>
                     </MainLayout>
                 }/>
                 <Route path="/books/:bookId" element={

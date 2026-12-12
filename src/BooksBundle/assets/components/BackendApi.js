@@ -7,8 +7,8 @@ import axios from "axios";
 
 /**
  * @typedef {Object} ShelvesAPI
- * @property {() => Promise<axios.AxiosResponse<any>>} get
- * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks
+ * @property {() => Promise<axios.AxiosResponse<any>>} get {shelves: ShelfSummary[], not_in_shelves: ShelfSummary}
+ * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks {shelf, groups, books_count}
  * @property {(path:string, name: string) => Promise<axios.AxiosResponse<any>>} add
  * @property {(id: string|number, name: string) => Promise<axios.AxiosResponse<any>>} edit
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
@@ -16,9 +16,11 @@ import axios from "axios";
 
 /**
  * @typedef {Object} BooksAPI
- * @property {(limit: number, offset: number) => Promise<axios.AxiosResponse<any>>} getAll
- * @property {(limit: number, offset: number) => Promise<axios.AxiosResponse<any>>} getNotInShelf
- * @property {() => Promise<axios.AxiosResponse<any>>} findNew
+ * @property {(params: {limit: number, offset: number, q?: string, sort?: string, order?: string, status?: string, shelf?: string}) => Promise<axios.AxiosResponse<any>>} getAll
+ *           one page of the library, searched, filtered and sorted on the server: {books, books_count, total_count}
+ * @property {() => Promise<axios.AxiosResponse<any>>} getNotInShelf every book in no shelf, by first-level folder:
+ *           {groups, books_count}
+ * @property {() => Promise<axios.AxiosResponse<any>>} findNew {files: [{path, folder, file, size, modified, shelf}]}
  * @property {(id: string|number) => string} epubUrl
  * @property {(id: string|number) => string} coverUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} markUnread
@@ -72,8 +74,8 @@ export default function (apiUrl, libraryId, { message }) {
     api._shelves.delete = async (id) => axiosInstance.delete(`/libraries/${libraryId}/shelves/${id}`);
 
     api._books = {};
-    api._books.getAll = async (limit, offset) => axiosInstance.get(`/libraries/${libraryId}/books/all`, { params: { limit, offset } });
-    api._books.getNotInShelf = async (limit, offset) => axiosInstance.get(`/libraries/${libraryId}/books/not-in-shelves`, { params: { limit, offset } });
+    api._books.getAll = async (params) => axiosInstance.get(`/libraries/${libraryId}/books/all`, { params });
+    api._books.getNotInShelf = async () => axiosInstance.get(`/libraries/${libraryId}/books/not-in-shelves`);
     api._books.findNew = async () => axiosInstance.get(`/libraries/${libraryId}/books/find-new`)
     api._books.epubUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/book.epub` });
     api._books.coverUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/cover` });

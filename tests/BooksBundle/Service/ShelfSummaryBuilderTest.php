@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Tests\BooksBundle\Service;
+
+use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\ShelfSummary;
+use App\BooksBundle\Normalizer\BookMetadataNormalizer;
+use App\BooksBundle\Service\BookCoverUrlGenerator;
+use App\BooksBundle\Service\ShelfSummaryBuilder;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The shelves index (ShelfSummaryBuilder) from the rows of BookRepository::shelfStatistics():
+ * - per shelf and for the books in no shelf: the books, the finished ones (fraction 1), the started ones (between
+ *   0 and 1), the sub-folders holding books, the last reading (only a progress beyond the start counts), the last
+ *   book added, the thumbnail of the first book that has a cover with its cover version;
+ * - the shelves in the order given, a shelf without books with zeros and no dates, a shelf id as the string the
+ *   database may give;
+ * - BookCoverUrlGenerator: the version appended with "?" or "&", encoded, and no version for a cover without one.
+ */
+class ShelfSummaryBuilderTest extends TestCase
+{
+    /** @var list<array{string, string}> path and filter of each thumbnail URL asked for */
+    private array $thumbnails = [];
+
+    private function builder(string $query = ''): ShelfSummaryBuilder
+    {
+        $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('getBrowserPath')->willReturnCallback(function (string $path, string $filter) use ($query): string {
+            $this->thumbnails[] = [$path, $filter];
+
+            return "https://books.test/media/cache/resolve/$filter/$path$query";
+        });
+
+        return new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager));
+    }
+
+    private function shelf(int $id, string $name, string $path): Shelf
+    {
+        $shelf = (new Shelf())->setName($name)->setPath($path);
+        (new \ReflectionProperty(Shelf::class, 'id'))->setValue($shelf, $id);
+
+        return $shelf;
+    }
+
+    /**
+     * @return array{shelfId: int|string|null, id: int, url: string, created: \DateTimeImmutable, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeImmutable}
+     */
+    private static function row(int|string|null $shelfId, int $id, string $url, string $created, ?bool $cover = false, ?string $coverVersion = null, ?float $fraction = null, ?string $lastRead = null): array
+    {
+        return [
+            'shelfId' => $shelfId,
+            'id' => $id,
+            'url' => $url,
+            'created' => new \DateTimeImmutable($created),
+            'cover' => $cover,
+            'coverVersion' => $coverVersion,
+            'fraction' => $fraction,
+            'lastRead' => $lastRead === null ? null : new \DateTimeImmutable($lastRead),
+        ];
+    }
+
+    public function testTheSummaryOfEveryShelfAndOfTheBooksInNoShelf(): void
+    {
+        $overlord = $this->shelf(5, 'Overlord', '/Overlord');
+        $saga = $this->shelf(7, 'Saga', '/Saga');
+        $alpha = $this->shelf(3, 'Alpha', '/Alpha');
+        $rows = [
+            self::row(3, 21, '/Alpha/Book.epub', '2026-02-02', true, '0000beef', 1.0, '2026-02-03'),
+            // An id as a string, as a scalar result may give it; outside the shelf folder (moved): no sub-folder
+            self::row('5', 10, '/Elsewhere/Moved.epub', '2026-01-10'),
+            // Never opened, no cover
+            self::row(5, 11, '/Overlord/Overlord 01.epub', '2026-01-01', false, null, null, null),
+            // The first book with a cover, finished
+            self::row(5, 12, '/Overlord/Part 1/Vol 1.epub', '2026-03-01', true, 'abc', 1.0, '2026-05-01'),
+            // Another cover, started: the most recent real reading
+            self::row(5, 13, '/Overlord/Part 1/Vol 2.epub', '2026-02-01', true, 'def', 0.5, '2026-06-01'),
+            // The progress "Add book" creates (fraction 0) is the newest one, and must not count as a reading
+            self::row(5, 14, '/Overlord/Part 2/Vol 1.epub', '2026-01-15', null, null, 0.0, '2026-12-01'),
+            // Deeper: counted in the sub-folder "Part 2"
+            self::row(5, 15, '/Overlord/Part 2/Side/Vol 2.epub', '2026-01-20', false, null, 0.99, '2026-04-01'),
+            self::row(null, 31, '/Alone.epub', '2026-07-01'),
+            self::row(null, 32, '/Loose/Book.epub', '2026-06-15', true, 'v 1/2', 0.2, '2026-08-01'),
+            self::row(null, 33, '/Loose/Deeper/Book.epub', '2026-09-01', true, 'later', 1.0, '2026-07-01'),
+            self::row(null, 34, '/Other/Book.epub', '2026-05-05'),
+        ];
+
+        $result = $this->builder()->build([$overlord, $saga, $alpha], $rows);
+
+        $this->assertSame(['shelves', 'not_in_shelves'], array_keys($result));
+        $this->assertEquals([
+            new ShelfSummary(
+                id: 5,
+                name: 'Overlord',
+                path: '/Overlord',
+                booksCount: 6,
+                readCount: 1,
+                readingCount: 2,
+                foldersCount: 2,
+                lastRead: new \DateTimeImmutable('2026-06-01'),
+                lastAdded: new \DateTimeImmutable('2026-03-01'),
+                coverUrl: 'https://books.test/media/cache/resolve/books_thumb/12?v=abc',
+            ),
+            new ShelfSummary(id: 7, name: 'Saga', path: '/Saga'),
+            new ShelfSummary(
+                id: 3,
+                name: 'Alpha',
+                path: '/Alpha',
+                booksCount: 1,
+                readCount: 1,
+                readingCount: 0,
+                foldersCount: 0,
+                lastRead: new \DateTimeImmutable('2026-02-03'),
+                lastAdded: new \DateTimeImmutable('2026-02-02'),
+                coverUrl: 'https://books.test/media/cache/resolve/books_thumb/21?v=0000beef',
+            ),
+        ], $result['shelves'], 'The shelves in the order given');
+
+        $this->assertEquals(new ShelfSummary(
+            id: null,
+            name: null,
+            path: null,
+            booksCount: 4,
+            readCount: 1,
+            readingCount: 1,
+            // "Loose" and "Other" below the library root; "/Alone.epub" is in no folder
+            foldersCount: 2,
+            lastRead: new \DateTimeImmutable('2026-08-01'),
+            lastAdded: new \DateTimeImmutable('2026-09-01'),
+            coverUrl: 'https://books.test/media/cache/resolve/books_thumb/32?v=v%201%2F2',
+        ), $result['not_in_shelves']);
+
+        $this->assertSame([['12', 'books_thumb'], ['21', 'books_thumb'], ['32', 'books_thumb']], $this->thumbnails, 'One thumbnail per summary, of the first book with a cover, in the order of the summaries');
+    }
+
+    public function testAShelfWithoutBooks(): void
+    {
+        $result = $this->builder()->build([$this->shelf(7, 'Saga', '/Saga')], []);
+
+        $summary = $result['shelves'][0];
+        $this->assertSame(7, $summary->id);
+        $this->assertSame('Saga', $summary->name);
+        $this->assertSame('/Saga', $summary->path);
+        $this->assertSame(0, $summary->booksCount);
+        $this->assertSame(0, $summary->readCount);
+        $this->assertSame(0, $summary->readingCount);
+        $this->assertSame(0, $summary->foldersCount);
+        $this->assertNull($summary->lastRead);
+        $this->assertNull($summary->lastAdded);
+        $this->assertNull($summary->coverUrl);
+        $this->assertEquals(new ShelfSummary(null, null, null), $result['not_in_shelves']);
+        $this->assertSame([], $this->thumbnails);
+    }
+
+    public function testBooksWithoutAnyCoverHaveNoCover(): void
+    {
+        $result = $this->builder()->build([], [
+            self::row(null, 1, '/A.epub', '2026-01-01', false),
+            self::row(null, 2, '/B.epub', '2026-01-02', null),
+        ]);
+
+        $this->assertNull($result['not_in_shelves']->coverUrl);
+        $this->assertSame([], $result['shelves']);
+    }
+
+    public function testTheRowsOfAShelfThatIsNotListedAreLeftOut(): void
+    {
+        $result = $this->builder()->build([$this->shelf(5, 'Overlord', '/Overlord')], [
+            self::row(9, 1, '/Gone/A.epub', '2026-01-01'),
+            self::row(5, 2, '/Overlord/A.epub', '2026-01-02'),
+        ]);
+
+        $this->assertSame(1, $result['shelves'][0]->booksCount);
+        $this->assertSame(0, $result['not_in_shelves']->booksCount, 'A book of another shelf is not "in no shelf"');
+    }
+
+    public function testTheCoverVersionIsAppendedToTheThumbnailUrl(): void
+    {
+        $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => match ($path) {
+            '1' => "https://books.test/media/cache/resolve/$filter/1",
+            default => "https://books.test/media/cache/resolve/$filter/$path?hash=x",
+        });
+        $generator = new BookCoverUrlGenerator($cacheManager);
+
+        $this->assertSame('https://books.test/media/cache/resolve/books_cover/1?v=0a1b2c3d', $generator->url(1, '0a1b2c3d', BookMetadataNormalizer::FILTER_COVER));
+        $this->assertSame('https://books.test/media/cache/resolve/books_thumb/2?hash=x&v=a%26b%3Dc', $generator->url(2, 'a&b=c', BookMetadataNormalizer::FILTER_THUMB), 'After a query string, encoded');
+        $this->assertSame('https://books.test/media/cache/resolve/books_thumb/1', $generator->url(1, null, BookMetadataNormalizer::FILTER_THUMB), 'No version, nothing appended');
+    }
+}

@@ -220,7 +220,7 @@ class BookMetadata
         return $this;
     }
 
-    #[Groups(['book:metadata'])]
+    #[Groups(['book:list', 'book:metadata'])]
     public function getSeries(): ?string
     {
         return $this->series;
@@ -233,7 +233,7 @@ class BookMetadata
         return $this;
     }
 
-    #[Groups(['book:metadata'])]
+    #[Groups(['book:list', 'book:metadata'])]
     public function getSeriesIndex(): ?string
     {
         return $this->seriesIndex;

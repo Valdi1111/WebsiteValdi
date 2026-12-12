@@ -52,6 +52,15 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
         $this->handleProfile($message);
     }
 
+    /**
+     * Page 1 purges the month before fetching it, and the batch runs once a month: a skipped page would leave the month
+     * empty, so the failed message is kept to be retried by hand.
+     */
+    protected function skipsDuringMaintenance(): bool
+    {
+        return false;
+    }
+
     protected function processProfile(
         GameInterface $gameService,
         RuntimeAccountData $accountData,

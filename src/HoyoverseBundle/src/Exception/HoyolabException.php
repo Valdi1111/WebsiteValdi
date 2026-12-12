@@ -4,6 +4,13 @@ namespace App\HoyoverseBundle\Exception;
 
 class HoyolabException extends \RuntimeException
 {
+    /**
+     * Retcodes HoYoLAB answered, with an empty message, while a game was in maintenance for a version update (Genshin
+     * Impact, Wednesday 06:00 UTC+8). genshin.py names 10307 an internal database error: the meaning is observed, not
+     * documented. The request may succeed later, and the account is fine.
+     */
+    public const array MAINTENANCE_RETCODES = [10307];
+
     private ?int $hoyolabStatusCode = 200;
     private ?int $hoyolabRetcode = null;
     private ?string $hoyolabMessage = null;
@@ -28,6 +35,14 @@ class HoyolabException extends \RuntimeException
     public function getHoyolabRetcode(): ?int
     {
         return $this->hoyolabRetcode;
+    }
+
+    /**
+     * Whether HoYoLAB answered as it does during a game maintenance (MAINTENANCE_RETCODES).
+     */
+    public function isMaintenance(): bool
+    {
+        return \in_array($this->hoyolabRetcode, self::MAINTENANCE_RETCODES, true);
     }
 
     public function setHoyolabRetcode(?int $hoyolabRetcode): static

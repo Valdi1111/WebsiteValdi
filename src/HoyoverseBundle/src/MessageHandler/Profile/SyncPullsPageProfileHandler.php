@@ -95,6 +95,15 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
         $this->handleProfile($message);
     }
 
+    /**
+     * A failed page is retried by Messenger so that the pagination does not stop early (SyncPullsPageRetryTest): a
+     * skipped page would end the sync of the banner halfway.
+     */
+    protected function skipsDuringMaintenance(): bool
+    {
+        return false;
+    }
+
     protected function processProfile(
         GameInterface $gameService,
         RuntimeAccountData $accountData,

@@ -142,8 +142,9 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             }
 
             // Cooldown: no notification, Messenger retries the message and, if every attempt fails, the next batch run
-            // queues the code again (it is not marked as processed)
-            if ($retcode === self::COOLDOWN_RETCODE) {
+            // queues the code again (it is not marked as processed). Game maintenance: no notification either, the base
+            // handler ends the task and the next batch run queues the code again
+            if ($retcode === self::COOLDOWN_RETCODE || $e->isMaintenance()) {
                 $this->getCache()->deleteItem($pendingKey);
                 throw $e;
             }

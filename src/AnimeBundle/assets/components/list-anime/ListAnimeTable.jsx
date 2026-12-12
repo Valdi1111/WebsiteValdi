@@ -1,63 +1,32 @@
-import React, { useState } from "react";
+import React from "react";
 import { App, Button, Grid } from "antd";
+import { CloudSyncOutlined } from "@ant-design/icons";
 import {
-    CheckCircleOutlined, ClockCircleOutlined,
-    CloseCircleOutlined,
-    CloudSyncOutlined,
-    ExclamationCircleOutlined,
-    SyncOutlined
-} from "@ant-design/icons";
-import ListAnimeDetailModal from "@AnimeBundle/components/list-anime/ListAnimeDetailModal";
+    ANIME_MEDIA_TYPE_CATALOG,
+    ANIME_STATUS_CATALOG,
+    MEDIA_TYPE_TAG_COLOR,
+    NSFW_CATALOG,
+} from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
+import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { useTracker } from "@AnimeBundle/components/TrackerContext";
+import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
 import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
 
 const { useBreakpoint } = Grid;
 
 /**
- * Unified catalog for anime consumption progress statuses (tags & filters)
+ * The cached anime list of the tracker selected in the page. A row opens the anime detail in the detail drawer (for
+ * this tracker); "Sync" (admins only) refreshes the cached list from the tracker.
  */
-const STATUS_CATALOG = {
-    watching: { text: "Watching", color: "processing", icon: <SyncOutlined spin /> },
-    completed: { text: "Completed", color: "success", icon: <CheckCircleOutlined /> },
-    on_hold: { text: "On Hold", color: "warning", icon: <ExclamationCircleOutlined /> },
-    dropped: { text: "Dropped", color: "error", icon: <CloseCircleOutlined /> },
-    plan_to_watch: { text: "Plan To Watch", color: "default", icon: <ClockCircleOutlined /> },
-};
-
-/**
- * Catalog for nsfw
- */
-const NSFW_CATALOG = {
-    white: { text: "White (SFW)", color: "green" },
-    gray: { text: "Gray (Questionable)", color: "orange" },
-    black: { text: "Black (NSFW)", color: "red" },
-};
-
-/**
- * Catalog for anime media types
- */
-const MEDIA_TYPE_CATALOG = {
-    tv: { text: "TV" },
-    ova: { text: "OVA" },
-    movie: { text: "Movie" },
-    special: { text: "Special" },
-    ona: { text: "ONA" },
-    music: { text: "Music" },
-    cm: { text: "CM" },
-    pv: { text: "PV" },
-    tv_special: { text: "TV Special" },
-    unknown: { text: "Unknown" },
-};
-
 export default function ListAnimeTable() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
 
-    const { tracker, setTracker } = useTracker();
-    const [detailModalOpen, setDetailModalOpen] = useState(false);
-    const [selectedId, setSelectedId] = useState(null);
+    const { tracker } = useTracker();
+    const { openDetail } = useDetailDrawer();
+    const isAdmin = useIsAnimeAdmin();
     const { message } = App.useApp();
     const api = useBackendApi();
 
@@ -93,15 +62,15 @@ export default function ListAnimeTable() {
             dataIndex: "media_type",
             valueType: "tags",
             filterType: "tags",
-            tagColor: "cyan",
-            tagCatalog: MEDIA_TYPE_CATALOG,
+            tagColor: MEDIA_TYPE_TAG_COLOR,
+            tagCatalog: ANIME_MEDIA_TYPE_CATALOG,
         },
         {
             title: "Status",
             dataIndex: "status",
             valueType: "tags",
             filterType: "tags",
-            tagCatalog: STATUS_CATALOG,
+            tagCatalog: ANIME_STATUS_CATALOG,
         },
         {
             title: "NSFW",
@@ -136,13 +105,6 @@ export default function ListAnimeTable() {
                 boxSizing: "border-box",
             }}
         >
-            <ListAnimeDetailModal
-                open={detailModalOpen}
-                setOpen={setDetailModalOpen}
-                selectedId={selectedId}
-                tracker={tracker}
-            />
-
             <RemoteTable
                 key={tracker}
                 title="Anime Library"
@@ -152,16 +114,15 @@ export default function ListAnimeTable() {
                 extraToolbarActions={
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <TrackerSelector />
-                        <Button type="primary" icon={<CloudSyncOutlined />} onClick={handleRefreshCache}>
-                            Sync
-                        </Button>
+                        {isAdmin && (
+                            <Button type="primary" icon={<CloudSyncOutlined />} onClick={handleRefreshCache}>
+                                Sync
+                            </Button>
+                        )}
                     </div>
                 }
                 onRow={(record) => ({
-                    onClick: () => {
-                        setSelectedId(record.id);
-                        setDetailModalOpen(true);
-                    },
+                    onClick: () => openDetail({ type: "list_anime", tracker, id: record.id }),
                 })}
             />
         </div>

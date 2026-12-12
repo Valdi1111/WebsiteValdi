@@ -2,9 +2,33 @@ import { createProxy, withErrorHandling, withLoadingMessage } from "@CoreBundle/
 import axios from "axios";
 
 /**
+ * @typedef {Object} DownloadsSummaryRow one of the latest downloads of a series
+ * @property {number} id
+ * @property {string} provider
+ * @property {?string} episode
+ * @property {string} state download state
+ * @property {?string} folder
+ * @property {?string} file
+ * @property {?string} created ISO date
+ * @property {?string} completed ISO date
+ * @property {?string} removed_at ISO date of the "removed" mark, null when not marked
+ */
+
+/**
+ * @typedef {Object} DownloadsSummary the downloads of a series, for the detail drawer
+ * @property {number} total
+ * @property {Object<string, number>} by_state downloads per state (only the states that have some)
+ * @property {DownloadsSummaryRow[]} recent the latest ones, highest id first (at most "limit")
+ * @property {number} limit
+ */
+
+/**
  * @typedef {Object} TrackerMediaAPI
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} animeTitle
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} mangaTitle
+ * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<DownloadsSummary>>} animeDownloads
+ *           every download that has a tracker row for the anime (also the ones triggered by another tracker); the
+ *           anime does not need to be in the cached list; 404 for an unknown tracker
  */
 
 /**
@@ -106,13 +130,29 @@ import axios from "axios";
  * @typedef {Object} SeasonFoldersAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
- *           the season folder of an anime ({id, tracker, folder, episode_offset, created}); 404 when it has none
+ *           the season folder of an anime ({id, tracker, folder, episode_offset, created}); 404 when it has none.
+ *           It is also the lookup of the season folder buttons (findSeasonFolder): keep it cheap
+ * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<SeasonFolderDetails>>} details
+ *           what the season folder detail shows; 404 when the anime has no season folder
  * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} preview
  * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} add
  * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} editPreview
  * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} edit
  * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} deletePreview
  * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} delete
+ */
+
+/**
+ * @typedef {Object} SeasonFolderDetails the season folder detail
+ * @property {{id: number, tracker: string, folder: string, episode_offset: number, created: string}} season
+ * @property {?string} title from the cached list, null when the anime is not in the list any more
+ * @property {{id: number, title: ?string, episode_offset: number}[]} shared the other season folders of the same
+ *           tracker with exactly the same folder, by offset then id
+ * @property {{folder: ?string, status: 'present'|'missing'|'unavailable'|'unreachable', content: ?string}} plexmatch
+ *           the ".plexmatch" of the series folder (the parent of the season folder; null when there is none):
+ *           unavailable when the season folder is at the library root or in the temp folder, unreachable when the
+ *           library cannot be read; content only when present (at most 64 KB)
+ * @property {DownloadsSummary} downloads the downloads whose trigger tracker is this anime
  */
 
 /**
@@ -363,6 +403,7 @@ export default function (apiUrl, { message }) {
     api._tracker = {};
     api._tracker.animeTitle = async (tracker, id) => axiosInstance.get(`/${tracker}/anime-title/${id}`);
     api._tracker.mangaTitle = async (tracker, id) => axiosInstance.get(`/${tracker}/manga-title/${id}`);
+    api._tracker.animeDownloads = async (tracker, id) => axiosInstance.get(`/${tracker}/anime/${id}/downloads`);
 
     api._downloads = {};
     api._downloads.table = async (params) => axiosInstance.get(`/downloads/table`, { params });
@@ -385,6 +426,7 @@ export default function (apiUrl, { message }) {
     api._seasonFolders = {};
     api._seasonFolders.table = async (tracker, params) => axiosInstance.get(`/${tracker}/season-folders/table`, { params });
     api._seasonFolders.getId = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}`);
+    api._seasonFolders.details = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}/details`);
     api._seasonFolders.preview = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders/preview`, data);
     api._seasonFolders.add = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders`, data);
     api._seasonFolders.editPreview = async (tracker, id, data) => axiosInstance.post(`/${tracker}/season-folders/${id}/preview`, data);

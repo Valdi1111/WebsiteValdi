@@ -2,6 +2,8 @@
 
 namespace App\AnimeBundle\Model\Reorganization;
 
+use Symfony\Component\Filesystem\Path;
+
 /**
  * The ".plexmatch" of the series folder (the parent of the season folder) in a season folder operation.
  */
@@ -19,6 +21,20 @@ readonly class PlexmatchPlan
     public const string ACTION_UNAVAILABLE = 'unavailable';
 
     public const string FILE_NAME = '.plexmatch';
+
+    /**
+     * The series folder whose ".plexmatch" belongs to the season folder (its parent), or null when there is none: the
+     * season folder is at the library root, or inside the temp folder.
+     */
+    public static function seriesFolderOf(string $seasonFolder, string $tempFolder): ?string
+    {
+        $seriesFolder = Path::getDirectory($seasonFolder);
+        if ($seriesFolder === '' || $seriesFolder === '/' || Path::isBasePath($tempFolder, $seriesFolder)) {
+            return null;
+        }
+
+        return $seriesFolder;
+    }
 
     public function __construct(
         private string  $folder,

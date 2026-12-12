@@ -1,0 +1,275 @@
+import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
+import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
+import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
+import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
+import {
+    CopyableValue,
+    DetailDescriptions,
+    DetailLayout,
+    DetailSection,
+} from "@AnimeBundle/components/detail/DetailDrawer";
+import { useDetailDrawer, useDetailHost } from "@AnimeBundle/components/detail/DetailDrawerContext";
+import DownloadsSummary from "@AnimeBundle/components/detail/DownloadsSummary";
+import { TRACKER_TAG_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import { joinPath } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
+import { ContentBlock } from "@AnimeBundle/components/season-folders/PlexmatchSection";
+import { CatalogTag, errorDetail, formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
+import {
+    CheckCircleOutlined,
+    DeleteOutlined,
+    DisconnectOutlined,
+    EditOutlined,
+    ExclamationCircleOutlined,
+    StopOutlined,
+} from "@ant-design/icons";
+import { Alert, Button, Space, Table, Tag, Tooltip, Typography } from "antd";
+import React from "react";
+
+const { Text, Link } = Typography;
+
+const noMargin = { marginInlineEnd: 0 };
+
+/**
+ * What the season folder detail knows about the ".plexmatch" of the series folder (its "plexmatch.status")
+ */
+const PLEXMATCH_STATUS_CATALOG = {
+    present: {
+        text: "Present",
+        color: "success",
+        icon: <CheckCircleOutlined />,
+        description: "The series folder has a .plexmatch: its content is below.",
+    },
+    missing: {
+        text: "Missing",
+        color: "warning",
+        icon: <ExclamationCircleOutlined />,
+        description: "The series folder has no .plexmatch: Plex matches the series by its folder name. Editing the season folder can write one.",
+    },
+    unavailable: {
+        text: "Unavailable",
+        color: "default",
+        icon: <StopOutlined />,
+        description: "The season folder has no series folder above it (it is at the library root or in the temp folder): there is no place for a .plexmatch.",
+    },
+    unreachable: {
+        text: "Library unreachable",
+        color: "default",
+        icon: <DisconnectOutlined />,
+        description: "The library could not be read: it is unknown whether the .plexmatch exists.",
+    },
+};
+
+/**
+ * The other season folders of the same tracker with exactly the same folder (e.g. the parts of a season split on
+ * the tracker, told apart by their offsets): each one opens its own detail
+ */
+function SharedFolders({ tracker, shared }) {
+    const { openDetail } = useDetailDrawer();
+    const trackerLabel = TRACKER_CATALOG[tracker]?.label ?? tracker;
+    return (
+        <Space orientation="vertical" size={4} style={{ width: "100%" }}>
+            <Text type="secondary">
+                Other {trackerLabel} anime use exactly this folder; their episodes are told apart by the offsets.
+            </Text>
+            <Table
+                size="small"
+                rowKey="id"
+                dataSource={shared}
+                pagination={false}
+                columns={[
+                    {
+                        title: "Anime",
+                        dataIndex: "title",
+                        ellipsis: true,
+                        render: (title, other) => <Link>{title ?? `${trackerLabel} anime ${other.id}`}</Link>,
+                    },
+                    {
+                        title: <Tooltip title="Provider episode N becomes episode N + offset">Offset</Tooltip>,
+                        dataIndex: "episode_offset",
+                        width: 90,
+                        align: "center",
+                        render: offset => formatOffset(offset),
+                    },
+                ]}
+                onRow={other => ({
+                    onClick: () => openDetail({ type: "season_folder", tracker, id: other.id }),
+                    style: { cursor: "pointer" },
+                })}
+            />
+        </Space>
+    );
+}
+
+/**
+ * The ".plexmatch" of the series folder (the parent of the season folder): its status with what it means, its path
+ * (copyable) and, when present, its content
+ */
+function PlexmatchInfo({ plexmatch }) {
+    const config = PLEXMATCH_STATUS_CATALOG[plexmatch.status];
+    return (
+        <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <Tag color={config?.color} icon={config?.icon} style={noMargin}>{config?.text ?? plexmatch.status}</Tag>
+                {config?.description && <Text type="secondary">{config.description}</Text>}
+            </div>
+            {plexmatch.folder && (
+                <DetailDescriptions
+                    column={1}
+                    items={[{ key: "path", label: "Path", children: <CopyableValue value={joinPath(plexmatch.folder, ".plexmatch")} /> }]}
+                />
+            )}
+            {plexmatch.status === "present" && plexmatch.content !== null && <ContentBlock content={plexmatch.content} />}
+        </Space>
+    );
+}
+
+/**
+ * The detail of a season folder, in the detail drawer, for an explicit tracker (a season folder opened from a
+ * download is the one of its trigger tracker, whatever the page shows). It loads
+ * GET /{tracker}/season-folders/{id}/details when it opens and after every library change.
+ *
+ * - Header: the title of the anime (from the cached list; the tracker and id when it is not in the list any more)
+ *   and the tracker tag. Admin actions: Edit (the season folder dialog, in edit mode) and Delete (the delete drawer):
+ *   both open above the detail; after an edit the detail reloads, after a delete it leaves the stack.
+ * - The tracker link, the creation date, the episode offset and the folder (copyable).
+ * - "Same folder": the other season folders of the tracker with exactly this folder, each opening its own detail.
+ * - ".plexmatch": present, missing, unavailable (no series folder) or unreachable (library not readable), with its
+ *   path and content.
+ * - Downloads: the downloads whose trigger tracker is this anime (the ones the season folder applies to), counted
+ *   per state, with the latest ones opening their own detail.
+ *
+ * @param {string} tracker
+ * @param {number} id the anime
+ */
+export default function SeasonFolderDetail({ tracker, id }) {
+    const api = useBackendApi();
+    const { libraryVersion } = useDetailDrawer();
+    const { seasonFolderDialog, openSeasonFolderDelete } = useDetailHost();
+    const isAdmin = useIsAnimeAdmin();
+    const trackerConfig = TRACKER_CATALOG[tracker];
+    const trackerLabel = trackerConfig?.label ?? tracker;
+
+    const [data, setData] = React.useState(null);
+    const [error, setError] = React.useState(null);
+
+    React.useEffect(() => {
+        let active = true;
+        api.seasonFolders()
+            .details(tracker, id)
+            .then(res => {
+                if (active) {
+                    setData(res.data);
+                    setError(null);
+                }
+            }, err => {
+                if (active) {
+                    // A failed reload keeps the last details, with the reason; a 404 after a reload is the season
+                    // folder deleted from here, while the drawer closes or leaves it: no warning for that one
+                    setError({
+                        message: errorDetail(err, "The season folder could not be loaded."),
+                        notFound: err?.response?.status === 404,
+                    });
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [api, tracker, id, libraryVersion]);
+
+    const season = data?.season ?? null;
+
+    const items = React.useMemo(() => {
+        if (!data) {
+            return [];
+        }
+        return [
+            {
+                key: "tracker",
+                label: trackerLabel,
+                children: trackerConfig ? (
+                    <ExternalTitleLink
+                        id={id}
+                        url={trackerConfig.buildAnimeUrl(id)}
+                        initialTitle={data.title}
+                        // Not in the cached list any more: the tracker may still know the title
+                        fetchTitle={data.title ? null : () => api.tracker().animeTitle(tracker, id)}
+                    />
+                ) : id,
+            },
+            {
+                key: "created",
+                label: "Created",
+                children: formatDateTimeFromIso(data.season.created, "-"),
+            },
+            {
+                key: "offset",
+                label: <Tooltip title="Provider episode N becomes episode N + offset">Episode offset</Tooltip>,
+                children: formatOffset(data.season.episode_offset ?? 0),
+            },
+        ];
+    }, [data, api, tracker, id, trackerConfig, trackerLabel]);
+
+    const actions = isAdmin && season ? (
+        <>
+            <Tooltip title="Edit folder and offset">
+                <Button
+                    size="small"
+                    type="primary"
+                    icon={<EditOutlined />}
+                    onClick={() => seasonFolderDialog.openDialog(tracker, id, season)}
+                >
+                    Edit
+                </Button>
+            </Tooltip>
+            <Tooltip title="Delete season folder">
+                <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() => openSeasonFolderDelete(tracker, season)}
+                >
+                    Delete
+                </Button>
+            </Tooltip>
+        </>
+    ) : null;
+
+    return (
+        <DetailLayout
+            title={data?.title ?? `${trackerLabel} anime ${id}`}
+            tags={<CatalogTag catalog={TRACKER_TAG_CATALOG} value={tracker} style={noMargin} />}
+            actions={actions}
+            loading={!data && !error}
+            error={data ? null : error?.message}
+        >
+            {data && error && !error.notFound && (
+                <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="The details could not be reloaded" description={error.message} />
+            )}
+            {data && (
+                <>
+                    <DetailDescriptions items={items} />
+                    <div style={{ height: 16 }} />
+                    <DetailDescriptions
+                        column={1}
+                        items={[{ key: "folder", label: "Folder", children: <CopyableValue value={data.season.folder} /> }]}
+                    />
+                    {data.shared?.length > 0 && (
+                        <DetailSection title={`Same folder (${data.shared.length})`}>
+                            <SharedFolders tracker={tracker} shared={data.shared} />
+                        </DetailSection>
+                    )}
+                    <DetailSection title=".plexmatch">
+                        <PlexmatchInfo plexmatch={data.plexmatch} />
+                    </DetailSection>
+                    <DetailSection title="Downloads">
+                        <DownloadsSummary
+                            summary={data.downloads}
+                            emptyText="No download of this anime yet: the season folder applies to its future downloads."
+                        />
+                    </DetailSection>
+                </>
+            )}
+        </DetailLayout>
+    );
+}

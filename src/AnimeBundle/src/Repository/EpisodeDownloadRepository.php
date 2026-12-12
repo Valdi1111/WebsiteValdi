@@ -9,6 +9,7 @@ use App\AnimeBundle\Model\Library\LibraryRecord;
 use App\CoreBundle\Model\StandardTable\TableRepositoryInterface;
 use App\CoreBundle\Model\StandardTable\TableRepositoryTrait;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -44,6 +45,62 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
             ->orderBy('e.id', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * How many downloads of an anime are in each state, in one aggregate query.
+     *
+     * @param bool $triggerOnly true: only the downloads whose trigger tracker is the anime (the ones its season folder
+     *                          applies to); false: every download with a tracker row for it
+     * @return array<string, int> by state value, only the states that have downloads
+     */
+    public function countSeriesDownloadsByState(string $tracker, int $trackerId, bool $triggerOnly): array
+    {
+        $rows = $this->seriesQuery($tracker, $trackerId, $triggerOnly)
+            ->select('e.state AS state, COUNT(DISTINCT e.id) AS total')
+            ->groupBy('e.state')
+            ->getQuery()
+            ->getArrayResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $state = $row['state'] instanceof EpisodeDownloadState ? $row['state']->value : (string) $row['state'];
+            $counts[$state] = (int) $row['total'];
+        }
+
+        return $counts;
+    }
+
+    /**
+     * The latest downloads of an anime (highest id first), as plain rows: no entity is loaded.
+     *
+     * @param bool $triggerOnly see countSeriesDownloadsByState()
+     * @return list<array{id: int, provider: string, episode: ?string, state: EpisodeDownloadState|string, folder: ?string, file: ?string, created: ?\DateTimeInterface, completed: ?\DateTimeInterface, removed_at: ?\DateTimeInterface}>
+     */
+    public function findRecentSeriesDownloads(string $tracker, int $trackerId, bool $triggerOnly, int $limit): array
+    {
+        return $this->seriesQuery($tracker, $trackerId, $triggerOnly)
+            ->select('DISTINCT e.id, e.provider, e.episode, e.state, e.folder, e.file, e.created, e.completed, e.removedAt AS removed_at')
+            ->orderBy('e.id', \SortDirection::Descending)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    private function seriesQuery(string $tracker, int $trackerId, bool $triggerOnly): QueryBuilder
+    {
+        $qb = $this->createQueryBuilder('e');
+        if ($triggerOnly) {
+            $qb->innerJoin('e.trackers', 't', 'WITH', 't.isTrigger = true');
+        } else {
+            $qb->innerJoin('e.trackers', 't');
+        }
+
+        return $qb
+            ->andWhere('t.tracker = :tracker')
+            ->andWhere('t.trackerId = :trackerId')
+            ->setParameter('tracker', $tracker)
+            ->setParameter('trackerId', $trackerId);
     }
 
     /**

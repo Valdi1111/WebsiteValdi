@@ -1,6 +1,7 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
-import DownloadDetailModal from "@AnimeBundle/components/downloads/DownloadDetailModal";
+import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
 import { useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
 import {
     formatDuration,
@@ -34,7 +35,6 @@ import {
     Tooltip,
     Typography,
 } from "antd";
-import { Link } from "react-router";
 import React from "react";
 
 const { Text } = Typography;
@@ -68,7 +68,8 @@ function RunInfo({ report }) {
 }
 
 /**
- * Why the check stopped before checking anything, with the way out
+ * Why the check stopped before checking anything, with the way out. For a season folder operation waiting for its
+ * recovery, the banner of the page shows it and runs the recovery, after which the check runs again.
  */
 function StatusAlert({ report }) {
     const config = LIBRARY_CHECK_STATUS_CATALOG[report.status] ?? { type: "error", title: `The check stopped (${report.status})` };
@@ -82,8 +83,8 @@ function StatusAlert({ report }) {
                     {report.message && <div>{report.message}</div>}
                     {report.status === "operation_pending" && (
                         <div>
-                            The <Link to="/season-folders">Season Folders</Link> page shows the interrupted operation
-                            and runs its recovery; then run the check again.
+                            The banner above shows the interrupted operation: "Run recovery" completes or undoes it,
+                            then the check runs again.
                         </div>
                     )}
                     {report.status === "library_unreachable" && (
@@ -296,7 +297,10 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
  * - Nothing runs on load: "Run check" walks the whole library (GET /library-check), the report stays on the page
  *   until the next run. A failed request is shown inline, with the server reason (403 for non-admins).
  * - A report that stopped early (library unreachable, a season folder operation waiting for its recovery) shows only
- *   the reason; for a pending operation it links to the Season Folders page, where the recovery banner is.
+ *   the reason; for a pending operation it points to the recovery banner on top of the page.
+ * - The recovery banner (usePendingOperation) is checked when the page opens, after every library change and when an
+ *   operation fails; "Run recovery" runs the recovery, and once it succeeded the check runs again by itself when a
+ *   report is shown (a page where the check never ran stays as it is).
  * - Otherwise: when it ran and what it read, one counter per class (records per class, colored by severity, the
  *   meaning in the tooltip; clicking one filters the series), "Everything is aligned" when no series is listed, and
  *   one collapsible panel per series (all closed), filtered by class and by a search on title and folder.
@@ -304,14 +308,15 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
  *   and offset that would relink missing files, the season folder that explains the files with an "Open season
  *   folder" button (the normal drawer pre-filled with it, after looking the season folder up, so it opens in create or
  *   edit mode as the anime is now), the informative notes, and a table of the records with issues (see
- *   LibraryCheckRecordsTable), whose ids open the download details.
+ *   LibraryCheckRecordsTable), whose ids open the download detail in the detail drawer.
  * - The fixes open a drawer at page level, built again for each opening from the series as the report shows it:
  *   "Relink..." (RelinkDrawer: point records to files found on disk or picked by hand; its result offers the season
  *   folder that fits now), "Mark as removed...", "Unmark..." and "Redownload..." (RemovedActionDrawer: the "removed"
  *   mark of downloads whose file is gone on purpose). Each one shows the server preview of exactly what it does, asks
  *   for a confirmation with a summary, executes that preview only, and shows the result.
- * - After a season folder is applied from here (or from the download details), or after a fix, the report may be out
- *   of date: a warning says why and asks to run the check again. Nothing runs again by itself.
+ * - After a season folder is applied from here or from a detail (any library change after the report: the
+ *   libraryVersion of the detail drawer, read when the check started, differs), or after a fix, the report may be out of
+ *   date: a warning says why and asks to run the check again. Nothing runs again by itself, except after a recovery.
  */
 export default function LibraryCheckPage() {
     const screens = useBreakpoint();
@@ -323,16 +328,15 @@ export default function LibraryCheckPage() {
     const [error, setError] = React.useState(null);
     // Why the report shown may be out of date, null when it is not
     const [stale, setStale] = React.useState(null);
-    const [detailOpen, setDetailOpen] = React.useState(false);
-    const [selectedId, setSelectedId] = React.useState(null);
+    const { openDetail, libraryVersion, notifyLibraryChanged } = useDetailDrawer();
+    // The libraryVersion when the report shown was received: any later library change makes it out of date
+    const [reportVersion, setReportVersion] = React.useState(null);
+    const libraryVersionRef = React.useRef(libraryVersion);
+    libraryVersionRef.current = libraryVersion;
 
-    const markApplied = React.useCallback(() => setStale(
-        "A season folder was changed after this check: files and records may have moved. Run the check again to see the library as it is now."
-    ), []);
     const markFailed = React.useCallback(() => setStale(
         "A season folder operation failed after this check: some files may have moved, or the operation waits for its recovery. Run the check again to see the library as it is now."
     ), []);
-    const seasonFolderDialog = useSeasonFolderDialog({ onApplied: markApplied, onFailed: markFailed });
 
     // The fix drawer: {key, kind: 'relink'|'mark'|'unmark'|'redownload', series}; a new key builds a new drawer, so
     // each opening starts from the series as the report shows it
@@ -353,7 +357,30 @@ export default function LibraryCheckPage() {
     const markRemovedApplied = React.useCallback(() => setStale(removedAction?.staleText ?? null), [removedAction]);
     const markRemovedFailed = React.useCallback(() => setStale(removedAction?.failedText ?? null), [removedAction]);
 
+    // The recovery banner: after a successful recovery the check runs again by itself, only when a report is shown
+    // (nothing runs by itself on a page where the user never ran the check). The run waits for the render that follows
+    // the library change of the recovery, so it reads the new libraryVersion
+    const runRef = React.useRef(null);
+    const reportRef = React.useRef(report);
+    reportRef.current = report;
+    const [rerunRequest, setRerunRequest] = React.useState(0);
+    const pendingOperation = usePendingOperation({
+        onRecovered: () => {
+            if (reportRef.current) {
+                setRerunRequest(request => request + 1);
+            }
+        },
+    });
+    const reloadPending = pendingOperation.reload;
+    React.useEffect(() => {
+        if (rerunRequest > 0) {
+            runRef.current?.();
+        }
+    }, [rerunRequest]);
+
     const run = React.useCallback(() => {
+        // The libraryVersion when the check starts: a library change while it runs leaves the report out of date
+        const startVersion = libraryVersionRef.current;
         setRunning(true);
         setError(null);
         api.libraryCheck()
@@ -362,14 +389,27 @@ export default function LibraryCheckPage() {
             .then(res => {
                 setReport(res.data);
                 setStale(null);
+                setReportVersion(startVersion);
+                if (res.data.status === "operation_pending") {
+                    // The banner shows the operation the check stopped for
+                    reloadPending();
+                }
             }, err => setError(errorDetail(err, "The check could not be run.")))
             .finally(() => setRunning(false));
-    }, [api]);
+    }, [api, reloadPending]);
+    runRef.current = run;
+    const onSeasonFolderFailed = React.useCallback(() => {
+        markFailed();
+        reloadPending();
+    }, [markFailed, reloadPending]);
+    // A season folder change counts as a library change: the report becomes out of date (see staleText)
+    const seasonFolderDialog = useSeasonFolderDialog({ onApplied: notifyLibraryChanged, onFailed: onSeasonFolderFailed });
 
-    const openDownload = React.useCallback(id => {
-        setSelectedId(id);
-        setDetailOpen(true);
-    }, []);
+    const staleText = stale ?? (report && reportVersion !== null && reportVersion !== libraryVersion
+        ? "A season folder was changed after this check: files and records may have moved. Run the check again to see the library as it is now."
+        : null);
+
+    const openDownload = React.useCallback(id => openDetail({ type: "download", id }), [openDetail]);
 
     return (
         <div
@@ -381,12 +421,6 @@ export default function LibraryCheckPage() {
             }}
         >
             {/* At page level, never inside a panel or a row: clicks in the dialogs would bubble (React portals) */}
-            <DownloadDetailModal
-                open={detailOpen}
-                setOpen={setDetailOpen}
-                selectedId={selectedId}
-                onChanged={markApplied}
-            />
             {seasonFolderDialog.dialog}
             {fix?.kind === "relink" && (
                 <RelinkDrawer
@@ -410,6 +444,8 @@ export default function LibraryCheckPage() {
                     onFailed={markRemovedFailed}
                 />
             )}
+
+            <PendingOperationBanner pendingOperation={pendingOperation} />
 
             <Space orientation="vertical" size={16} style={{ width: "100%" }}>
                 <Card
@@ -452,7 +488,7 @@ export default function LibraryCheckPage() {
                 {report && report.status === "ok" && (
                     <ReportContent
                         report={report}
-                        stale={stale}
+                        stale={staleText}
                         onRun={run}
                         running={running}
                         onOpenDownload={openDownload}

@@ -1,62 +1,28 @@
-import React, { useState } from "react";
+import React from "react";
 import { App, Button, Grid } from "antd";
-import {
-    CheckCircleOutlined, ClockCircleOutlined,
-    CloseCircleOutlined,
-    CloudSyncOutlined,
-    ExclamationCircleOutlined,
-    SyncOutlined
-} from "@ant-design/icons";
-import ListMangaDetailModal from "@AnimeBundle/components/list-manga/ListMangaDetailModal";
+import { CloudSyncOutlined } from "@ant-design/icons";
+import { MEDIA_TYPE_TAG_COLOR, NSFW_CATALOG } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
+import { MANGA_MEDIA_TYPE_CATALOG, MANGA_STATUS_CATALOG } from "@AnimeBundle/components/list-manga/listMangaCatalogs";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
+import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { useTracker } from "@AnimeBundle/components/TrackerContext";
+import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
 import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
 
 const { useBreakpoint } = Grid;
 
 /**
- * Unified catalog for manga reading progress statuses (tags & filters)
+ * The cached manga list of the tracker selected in the page. A row opens the manga detail in the detail drawer (for
+ * this tracker); "Sync" (admins only) refreshes the cached list from the tracker.
  */
-const STATUS_CATALOG = {
-    reading: { text: "Reading", color: "processing", icon: <SyncOutlined spin /> },
-    completed: { text: "Completed", color: "success", icon: <CheckCircleOutlined /> },
-    on_hold: { text: "On Hold", color: "warning", icon: <ExclamationCircleOutlined /> },
-    dropped: { text: "Dropped", color: "error", icon: <CloseCircleOutlined /> },
-    plan_to_read: { text: "Plan To Read", color: "default", icon: <ClockCircleOutlined /> },
-};
-
-/**
- * Catalog for nsfw
- */
-const NSFW_CATALOG = {
-    white: { text: "White (SFW)", color: "green" },
-    gray: { text: "Gray (Questionable)", color: "orange" },
-    black: { text: "Black (NSFW)", color: "red" },
-};
-
-/**
- * Catalog for manga media types
- */
-const MEDIA_TYPE_CATALOG = {
-    manga: { text: "Manga" },
-    one_shot: { text: "One-shot" },
-    doujinshi: { text: "Doujinshi" },
-    light_novel: { text: "Light Novel" },
-    novel: { text: "Novel" },
-    manhwa: { text: "Manhwa" },
-    manhua: { text: "Manhua" },
-    oel: { text: "OEL" },
-    unknown: { text: "Unknown" },
-};
-
 export default function ListMangaTable() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
 
-    const { tracker, setTracker } = useTracker();
-    const [detailModalOpen, setDetailModalOpen] = useState(false);
-    const [selectedId, setSelectedId] = useState(null);
+    const { tracker } = useTracker();
+    const { openDetail } = useDetailDrawer();
+    const isAdmin = useIsAnimeAdmin();
     const { message } = App.useApp();
     const api = useBackendApi();
 
@@ -98,15 +64,15 @@ export default function ListMangaTable() {
             dataIndex: "media_type",
             valueType: "tags",
             filterType: "tags",
-            tagColor: "cyan",
-            tagCatalog: MEDIA_TYPE_CATALOG,
+            tagColor: MEDIA_TYPE_TAG_COLOR,
+            tagCatalog: MANGA_MEDIA_TYPE_CATALOG,
         },
         {
             title: "Status",
             dataIndex: "status",
             valueType: "tags",
             filterType: "tags",
-            tagCatalog: STATUS_CATALOG,
+            tagCatalog: MANGA_STATUS_CATALOG,
         },
         {
             title: "NSFW",
@@ -141,13 +107,6 @@ export default function ListMangaTable() {
                 boxSizing: "border-box",
             }}
         >
-            <ListMangaDetailModal
-                open={detailModalOpen}
-                setOpen={setDetailModalOpen}
-                selectedId={selectedId}
-                tracker={tracker}
-            />
-
             <RemoteTable
                 key={tracker}
                 title="Manga Library"
@@ -157,16 +116,15 @@ export default function ListMangaTable() {
                 extraToolbarActions={
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <TrackerSelector />
-                        <Button type="primary" icon={<CloudSyncOutlined />} onClick={handleRefreshCache}>
-                            Sync
-                        </Button>
+                        {isAdmin && (
+                            <Button type="primary" icon={<CloudSyncOutlined />} onClick={handleRefreshCache}>
+                                Sync
+                            </Button>
+                        )}
                     </div>
                 }
                 onRow={(record) => ({
-                    onClick: () => {
-                        setSelectedId(record.id);
-                        setDetailModalOpen(true);
-                    },
+                    onClick: () => openDetail({ type: "list_manga", tracker, id: record.id }),
                 })}
             />
         </div>

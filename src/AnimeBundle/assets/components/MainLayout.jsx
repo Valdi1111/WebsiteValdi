@@ -1,4 +1,5 @@
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
+import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import {
     DownloadOutlined,
     FileSearchOutlined,
@@ -9,7 +10,12 @@ import {
 import { Link } from "react-router";
 import React from "react";
 
+/**
+ * The layout of the anime pages, with their menu. "Library Check" is listed only for anime admins (its API is admin
+ * only; the route redirects the other users to Downloads), and only once the user is loaded.
+ */
 export default function MainLayout({ children }) {
+    const isAdmin = useIsAnimeAdmin();
 
     return <PageLayout
         navbarItems={[
@@ -25,7 +31,7 @@ export default function MainLayout({ children }) {
                 pathname_regex: /^\/season-folders$/,
                 icon: <FolderOutlined/>
             },
-            {
+            isAdmin && {
                 key: 3,
                 label: <Link to="/library-check">Library Check</Link>,
                 pathname_regex: /^\/library-check$/,
@@ -49,7 +55,7 @@ export default function MainLayout({ children }) {
                 pathname_regex: /^\/files$/,
                 icon: <FolderOpenOutlined/>
             },
-        ]}
+        ].filter(Boolean)}
         children={children}
     />;
 

@@ -71,10 +71,11 @@ class EpubTreeBuilder
      * @return list<array{
      *     path: string, media_type: string, size: int, group: string, manifest_id: ?string, spine_index: ?int,
      *     linear: ?bool, text: bool, modified: bool, added: bool, original: ?string, obfuscated: bool,
-     *     in_manifest: bool
+     *     in_manifest: bool, nav: bool, cover: bool
      * }> in display order: the groups in the order above, the spine order inside Text, else the zip order.
      *   modified: the file differs from the last save in any way (content, added, renamed); added: it was added
-     *   since; original: its name at the last save when it was renamed or moved since; size: as it is now
+     *   since; original: its name at the last save when it was renamed or moved since; size: as it is now; nav: the
+     *   navigation document of an EPUB 3; cover: the cover image (cover-image, or EPUB 2's <meta name="cover">)
      */
     public function build(EpubWorkingCopy $copy, ?EpubPackage $package, EpubEncryption $encryption, array $modified): array
     {
@@ -83,6 +84,14 @@ class EpubTreeBuilder
         if ($package !== null) {
             foreach ($package->spine as $index => $itemref) {
                 $spineIndexes[$itemref['idref']] ??= ['index' => $index, 'linear' => $itemref['linear']];
+            }
+        }
+
+        $coverIds = [];
+        if ($package?->metadata !== null) {
+            foreach ($package->xpath->query('.//*[local-name()="meta"][@name="cover"]', $package->metadata) ?: [] as $meta) {
+                /** @var \DOMElement $meta */
+                $coverIds[trim($meta->getAttribute('content'))] = true;
             }
         }
 
@@ -109,6 +118,8 @@ class EpubTreeBuilder
                 'original' => $entry['original'] ?? null,
                 'obfuscated' => $encryption->getObfuscation($name) !== null,
                 'in_manifest' => $item !== null || $isPackage,
+                'nav' => in_array('nav', $item['properties'] ?? [], true),
+                'cover' => $item !== null && (in_array('cover-image', $item['properties'], true) || isset($coverIds[$item['id']])),
                 'position' => $position,
             ];
         }

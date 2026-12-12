@@ -111,6 +111,59 @@ class XhtmlMenderTest extends TestCase
         $this->assertStringEndsWith("</div>\n</body>\n</html>", $mended);
     }
 
+    public function testACalibrePageComesBackAsItWasButWhereItIsRepaired(): void
+    {
+        $lines = [
+            "<?xml version='1.0' encoding='utf-8'?>",
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">',
+            '',
+            '<html xmlns="http://www.w3.org/1999/xhtml">',
+            '<head>',
+            '<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />',
+            '<title>Unknown</title>',
+            '<link href="../Styles/stylesheet.css" rel="stylesheet" type="text/css" />',
+            '</head>',
+            '',
+            '<body class="calibre">',
+        ];
+        for ($i = 0; $i < 200; ++$i) {
+            $lines[] = "<p class=\"calibre2\">Line&nbsp;{$i} &#8212; a > b &#xE9;<br class=\"calibre1\" />more\u{A0}text &mdash;</p>";
+        }
+        $lines[] = '</body>';
+        $lines[] = '</html>';
+        $lines[] = '';
+        // Two errors: a bare "&", a <br> not closed
+        $lines[60] = '<p class="calibre2">Fish & chips</p>';
+        $lines[140] = '<p class="calibre2">One<br class="calibre1">two</p>';
+        $page = implode("\n", $lines);
+
+        $mended = explode("\n", $this->mender->mend($page));
+
+        $this->assertWellFormed(implode("\n", $mended));
+        $this->assertSame('<p class="calibre2">Fish &amp; chips</p>', $mended[60]);
+        $this->assertSame('<p class="calibre2">One<br class="calibre1"/>two</p>', $mended[140]);
+        $expected = $lines;
+        $expected[60] = $mended[60];
+        $expected[140] = $mended[140];
+        $this->assertSame($expected, $mended, '" />", "&nbsp;", character references, a raw ">" and U+00A0 as they were');
+    }
+
+    public function testWithoutAnXhtmlDoctypeNamedEntitiesBecomeReferences(): void
+    {
+        $page = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n"
+            . "<link href=\"style.css\" rel=\"stylesheet\" type=\"text/css\" />\n</head>\n<body>\n"
+            . "<p>a&nbsp;b &#160; c\u{A0}d<br />e</p>\n<p>f&nbsp;g</p>\n</body>\n</html>\n";
+
+        $mended = $this->mender->mend($page);
+
+        $this->assertWellFormed($mended);
+        $this->assertSame(
+            str_replace(["<p>a&nbsp;b &#160; c\u{A0}d<br />e</p>", '<p>f&nbsp;g</p>'], ['<p>a&#160;b &#160; c&#160;d<br/>e</p>', '<p>f&#160;g</p>'], $page),
+            $mended,
+            'XML does not know &nbsp; under <!DOCTYPE html>: those lines are written again, the others are kept',
+        );
+    }
+
     public function testSelfClosingElementsThatAreNotVoidStayEmpty(): void
     {
         $mended = $this->mender->mend("<html><body><p>Page <a id=\"page5\"/> five<br>\n<span class='x'/></p><div/>end</body></html>");
@@ -203,11 +256,142 @@ class XhtmlMenderTest extends TestCase
         $this->assertSame("<html xmlns=\"http://www.w3.org/1999/xhtml\"><head></head><body><p>a <i>b</i></p><i>\n<p>c</p></i></body></html>", $mended);
     }
 
+    public function testPrefixedElementsAreRefused(): void
+    {
+        $svg = '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>x<br><svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/></p></body></html>';
+        $math = '<html><body><p><m:math xmlns:m="http://www.w3.org/1998/Math/MathML"><m:mi>x</m:mi></m:math></body></html>';
+
+        $this->assertStringContainsString('<svg:svg', (string) $this->mender->unsupported($svg));
+        $this->assertStringContainsString('<m:math', (string) $this->mender->unsupported($math));
+        $this->assertNull($this->mender->unsupported('<html><body><epub:switch id="s"><epub:default><p>x</epub:default></epub:switch></body></html>'));
+        $this->assertNull($this->mender->unsupported('<html><body><p xml:lang="en" epub:type="x">a: b<br></body></html>'));
+        // What it would do: still well-formed, but the SVG broken
+        $this->assertStringContainsString('viewbox=', $this->mender->mend($svg));
+    }
+
     public function testAnUnknownPrefixIsNotRepaired(): void
     {
         $mended = $this->mender->mend('<html><body><p ibooks:x="y">x</body></html>');
 
         $this->assertFalse($this->checker->check($mended)['well_formed'], 'the caller checks the result again and leaves the file');
+    }
+
+    /**
+     * What is valid XML but HTML reads otherwise, on lines Mend has nothing to repair: "</br>" is a second <br> for
+     * HTML, a processing instruction a comment, the line break after <pre> and <textarea> is dropped, and a <tr> or
+     * a <col> directly in a <table> gets a <tbody> or a <colgroup>.
+     */
+    public function testValidMarkupElsewhereInTheFileComesOutAsItWent(): void
+    {
+        $page = <<<'XHTML'
+            <?xml version="1.0" encoding="utf-8"?>
+            <!DOCTYPE html>
+            <html xmlns="http://www.w3.org/1999/xhtml">
+            <head>
+              <title>Chapter</title>
+            </head>
+            <body>
+              <p>a<br></br>b<BR class="x"></BR>c</p>
+              <p><img src="a.png" alt=""></img></p>
+              <hr></hr>
+              <?dp n="12" folio="3" ?>
+              <pre>
+            code</pre>
+              <textarea>
+            text</textarea>
+              <table>
+                <col width="1"/>
+                <tr><td>a</td></tr>
+              </table>
+              <p>Unclosed paragraph
+              <p>End</p>
+            </body>
+            </html>
+
+            XHTML;
+
+        $mended = $this->mender->mend($page);
+
+        $this->assertWellFormed($mended);
+        $this->assertSame(
+            str_replace(
+                ['<br></br>b<BR class="x"></BR>', '<img src="a.png" alt=""></img>', '<hr></hr>', "Unclosed paragraph\n  <p>"],
+                ['<br/>b<br class="x"/>', '<img src="a.png" alt=""/>', '<hr/>', "Unclosed paragraph\n  </p><p>"],
+                $page,
+            ),
+            $mended,
+        );
+    }
+
+    public function testATbodyOfTheFileIsKept(): void
+    {
+        $mended = $this->mender->mend("<html><body><table><tbody><tr><td>a</td></tr></tbody></table>\n<p>open</body></html>");
+
+        $this->assertWellFormed($mended);
+        $this->assertSame("<html xmlns=\"http://www.w3.org/1999/xhtml\"><head></head><body><table><tbody><tr><td>a</td></tr></tbody></table>\n<p>open</p></body></html>", $mended);
+    }
+
+    /**
+     * Only a processing instruction HTML made a comment of comes back: one that is not XML (no "?" before ">", the
+     * "xml" target) stays a comment, and in <title>, <textarea> or an attribute value it was text for HTML.
+     */
+    public function testProcessingInstructionsComeBackWithoutAPlaceholderLeft(): void
+    {
+        $mended = $this->mender->mend(
+            "<html><head><title>a<?pi x?>b</title><?pi head?></head>\n"
+            . "<body><p title=\"<?pi y?>\">c<?pi z?></p><textarea><?pi t?></textarea><?dp n=\"1\"><?xml version=\"1.0\"?>\n"
+            . "<svg xmlns=\"http://www.w3.org/2000/svg\"><?pi svg?></svg><p>open</body></html>",
+        );
+
+        $this->assertWellFormed($mended);
+        $this->assertSame(
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>a&lt;?pi x?&gt;b</title><?pi head?></head>\n"
+            . "<body><p title=\"&lt;?pi y?&gt;\">c<?pi z?></p><textarea>&lt;?pi t?&gt;</textarea><!--?dp n=\"1\"--><!--?xml version=\"1.0\"?-->\n"
+            . "<svg xmlns=\"http://www.w3.org/2000/svg\"><?pi svg?></svg><p>open</p></body></html>",
+            $mended,
+        );
+    }
+
+    /**
+     * "<b" followed by thousands of attributes exhausts PCRE's JIT stack in the preparation: it is made again
+     * without JIT, and the "<a/>" before it is still expanded (parsed unprepared, the rest of the page would end up
+     * inside the <a>).
+     */
+    public function testATextPastPcreJitStackIsPreparedWithoutJit(): void
+    {
+        $page = "<html><body><p><a id=\"x\"/>after</p>\n<p><b " . implode(' ', array_fill(0, 8000, 'word')) . ">bold</b></p></body></html>";
+
+        $this->assertNull($this->mender->unsupported($page));
+        $this->assertSame("<html xmlns=\"http://www.w3.org/1999/xhtml\"><head></head><body><p><a id=\"x\"></a>after</p>\n<p><b word=\"\">bold</b></p></body></html>", $this->mender->mend($page));
+    }
+
+    public function testATextPcreStopsOnIsRefused(): void
+    {
+        $page = "<html><body><p><a id=\"x\"/>after</p>\n<p><b " . implode(' ', array_fill(0, 8000, 'word')) . ">bold</b></p></body></html>";
+        $limit = (string) ini_get('pcre.recursion_limit');
+        // Without JIT too, PCRE stops on it
+        ini_set('pcre.recursion_limit', '100');
+        try {
+            $this->assertSame('Mend cannot read this file: PCRE stopped on it (Recursion limit exhausted).', $this->mender->unsupported($page));
+            $this->assertSame($page, $this->mender->mend($page), 'never parsed unprepared: the check that follows refuses it');
+        } finally {
+            ini_set('pcre.recursion_limit', $limit);
+        }
+    }
+
+    /**
+     * Tens of thousands of nested elements exhaust PHP's stack in the serializer ("Maximum call stack size
+     * reached", here from about 30 000; it depends on the stack's size): no error comes out of Mend, and its text is
+     * one the check that follows refuses (libxml stops at a depth of 256 anyway).
+     */
+    public function testNestingTooDeepForTheSerializerIsNotAnError(): void
+    {
+        $page = '<html><body>' . str_repeat('<div>', 40000) . 'x</body></html>';
+
+        $result = $this->checker->check($this->mender->mend($page));
+
+        $this->assertFalse($result['well_formed']);
+        $this->assertStringContainsString('Excessive depth in document: 256', $result['problems'][0]['message']);
     }
 
     private function assertWellFormed(string $text): void

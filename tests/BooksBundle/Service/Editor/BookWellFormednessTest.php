@@ -126,7 +126,12 @@ class BookWellFormednessTest extends TestCase
         $this->assertSame(sha1(self::BROKEN_CHAPTER), $file['etag']);
         $this->assertSame(EpubText::decode(self::BROKEN_CHAPTER)->text, $file['original'], 'as the editor shows it');
         $this->assertStringNotContainsString("\r", $file['mended']);
-        $this->assertStringContainsString("<p>Perché 😀 <br/>due</p>\n<p>Tre&#160;quattro</p>\n</body>\n</html>\n", $file['mended']);
+        // Only the line Mend repairs changes: "&nbsp;" is kept under the XHTML 1.1 DOCTYPE
+        $original = explode("\n", $file['original']);
+        $mended = explode("\n", $file['mended']);
+        $this->assertSame('<p>Perché 😀 <br/>due</p>', $mended[5]);
+        $original[5] = $mended[5];
+        $this->assertSame($original, $mended);
         $this->assertTrue((new XmlWellFormednessChecker())->check($file['mended'])['well_formed']);
         $this->assertSame(sha1(self::BROKEN_CHAPTER), sha1_file($this->pathOf(self::CH2)));
         $this->assertFalse($this->session->isDirty());
@@ -165,6 +170,9 @@ class BookWellFormednessTest extends TestCase
         $this->assertStringStartsWith("\u{FEFF}<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<!DOCTYPE html PUBLIC", $bytes, 'the byte order mark and the prolog kept');
         $this->assertSame(substr_count($bytes, "\n"), substr_count($bytes, "\r\n"), 'CRLF line breaks kept');
         $this->assertSame(EpubText::decode($bytes)->text, $preview['mended'], 'what the preview showed');
+        $lines = explode("\r\n", self::BROKEN_CHAPTER);
+        $lines[5] = '<p>Perché 😀 <br/>due</p>';
+        $this->assertSame(implode("\r\n", $lines), $bytes, 'every other line byte for byte as it was');
         $this->assertSame([self::CH2], $change['result']['mended']);
         $this->assertSame([['path' => self::CH1, 'reason' => 'The file is well-formed: Mend leaves it as it is.']], $change['result']['skipped']);
         $this->assertSame([['path' => self::CH2, 'etag' => sha1($bytes)]], $change['changed']);
@@ -208,6 +216,19 @@ class BookWellFormednessTest extends TestCase
         $this->assertStringStartsWith('Mend cannot make it well-formed: ', $preview['skipped'][0]['reason']);
         $this->assertSame($preview['skipped'], $change['result']['skipped']);
         $this->assertSame($broken, file_get_contents($this->pathOf(self::CH3)));
+    }
+
+    public function testAFileWithPrefixedElementsIsNotMended(): void
+    {
+        [$editor, $wellFormedness] = $this->services();
+        $editor->open($this->book, new User());
+        $broken = '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>x<br><svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/></p></body></html>';
+        file_put_contents($this->pathOf(self::CH3), $broken);
+
+        $preview = $wellFormedness->mendPreview($this->book, [self::CH3]);
+
+        $this->assertSame([], $preview['files']);
+        $this->assertStringContainsString('namespace prefix', $preview['skipped'][0]['reason']);
     }
 
     public function testWithoutASessionThereIsNothingToCheck(): void

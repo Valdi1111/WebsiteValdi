@@ -127,6 +127,20 @@ class XmlWellFormednessCheckerTest extends TestCase
         }
     }
 
+    /**
+     * libxml's depth limit without LIBXML_PARSEHUGE (which would also lift its guard against entity amplification):
+     * a file nested deeper than 256 levels is not well-formed for the check (README §9).
+     */
+    public function testNestingDeeperThanLibxmlsLimitIsNotWellFormed(): void
+    {
+        $this->assertTrue($this->checker->check(str_repeat('<a>', 200) . str_repeat('</a>', 200))['well_formed']);
+
+        $result = $this->checker->check(str_repeat('<a>', 300) . str_repeat('</a>', 300));
+
+        $this->assertFalse($result['well_formed']);
+        $this->assertStringContainsString('Excessive depth in document: 256', $result['problems'][0]['message']);
+    }
+
     public function testAnUndeclaredPrefixIsNotWellFormed(): void
     {
         // libxml builds the document, but the readers' XML parsers refuse it
@@ -163,6 +177,73 @@ class XmlWellFormednessCheckerTest extends TestCase
         $unknown = $this->checker->check(str_replace('&hellip;', '&notanentity;', $epub2));
         $this->assertFalse($unknown['well_formed'], 'a name XHTML does not declare either');
         $this->assertStringContainsString("'notanentity'", $unknown['problems'][0]['message']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function otherDoctypes(): iterable
+    {
+        yield 'EPUB 3 legacy-compat' => ['<!DOCTYPE html SYSTEM "about:legacy-compat">'];
+        yield 'NCX' => ['<!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">'];
+        yield 'SVG' => ['<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'];
+        yield 'XHTML only in a comment' => ['<!-- <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "x"> --><!DOCTYPE html SYSTEM "x.dtd">'];
+    }
+
+    #[DataProvider('otherDoctypes')]
+    public function testOnlyAnXhtmlDoctypeBringsXhtmlEntities(string $doctype): void
+    {
+        $result = $this->checker->check($doctype . "\n<root><p>a&nbsp;b</p></root>");
+
+        $this->assertFalse($result['well_formed'], 'an external DTD that is not XHTML\'s: the browsers do not know &nbsp; there');
+        $this->assertSame(2, $result['problems'][0]['line']);
+        $this->assertStringContainsString("'nbsp'", $result['problems'][0]['message']);
+        $this->assertStringContainsString('XHTML DOCTYPE', $result['problems'][0]['message']);
+    }
+
+    public function testXhtml10AndMathmlDoctypesBringXhtmlEntities(): void
+    {
+        foreach ([
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">',
+            "<?xml version='1.0'?>\n<!-- note -->\n<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN' 'http://www.w3.org/Math/DTD/mathml2/xhtml-math11-f.dtd'>",
+        ] as $doctype) {
+            $this->assertSame(['well_formed' => true, 'problems' => []], $this->checker->check($doctype . "\n<html><p>a&nbsp;&copy;b</p></html>"), $doctype);
+        }
+    }
+
+    /**
+     * libxml 2.9 (Ubuntu 24.04) reports an undeclared entity in a file with an external DTD as an error, newer
+     * versions (Ubuntu 26.04) as a warning: the checker judges it the same on both. The errors of the newer versions
+     * are made here from the ones of the libxml at hand.
+     */
+    public function testUndeclaredEntitiesAreJudgedTheSameWhenLibxmlCallsThemWarnings(): void
+    {
+        $checker = new class extends XmlWellFormednessChecker {
+            protected function parse(string $text): array
+            {
+                return array_map(static function (\LibXMLError $error): \LibXMLError {
+                    if ($error->code === 27) {
+                        $error->level = LIBXML_ERR_WARNING;
+                    }
+
+                    return $error;
+                }, parent::parse($text));
+            }
+        };
+        $epub2 = "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">\n"
+            . '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>a&nbsp;b&mdash;c</p></body></html>';
+
+        $this->assertSame(['well_formed' => true, 'problems' => []], $checker->check($epub2));
+
+        $unknown = $checker->check(str_replace('&mdash;', '&notanentity;', $epub2));
+        $this->assertFalse($unknown['well_formed']);
+        $this->assertSame('error', $unknown['problems'][0]['severity']);
+        $this->assertStringContainsString("'notanentity'", $unknown['problems'][0]['message']);
+
+        $ncx = $checker->check('<!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">' . "\n<ncx>a&nbsp;b</ncx>");
+        $this->assertFalse($ncx['well_formed']);
+        $this->assertSame('error', $ncx['problems'][0]['severity']);
+        $this->assertStringContainsString('XHTML DOCTYPE', $ncx['problems'][0]['message']);
     }
 
     public function testNothingIsLoadedFromOutsideTheText(): void

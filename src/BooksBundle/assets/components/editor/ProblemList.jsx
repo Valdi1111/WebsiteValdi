@@ -19,6 +19,8 @@ const { Text } = Typography;
 export default function ProblemList({ problems, loading = false, emptyText = "No problems found" }) {
     const { openAt } = useEditor();
     const { token } = theme.useToken();
+    // Two problems may share a place and a message: the position in the list tells the rows apart
+    const rows = React.useMemo(() => problems.map((problem, index) => ({ ...problem, key: index })), [problems]);
 
     const icons = {
         error: <CloseCircleFilled style={{ color: token.colorError }}/>,
@@ -59,9 +61,9 @@ export default function ProblemList({ problems, loading = false, emptyText = "No
     return <Table
         className="book-editor-problems"
         size="small"
-        rowKey={(problem, index) => `${problem.path}:${problem.line}:${problem.column}:${index}`}
+        rowKey="key"
         columns={columns}
-        dataSource={problems}
+        dataSource={rows}
         loading={loading}
         pagination={false}
         sticky

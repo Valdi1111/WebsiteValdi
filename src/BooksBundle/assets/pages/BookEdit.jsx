@@ -215,11 +215,15 @@ export default function BookEdit() {
 
     const closePanel = React.useCallback(() => setPanel(null), []);
 
-    // Opens the problems panel with something to do (a new object each time, so the same request runs again)
+    // Opens the problems panel with something to do (a new object each time, so the same request runs again). The
+    // pending tabs are written first: opening the panel on a large screen moves the tabs in the layout, which mounts
+    // them again (and reloads them from the working copy)
     const requestProblems = React.useCallback(request => {
-        setProblemsRequest({ ...request });
-        setPanel("problems");
-    }, []);
+        flushAll().catch(() => {}).finally(() => {
+            setProblemsRequest({ ...request });
+            setPanel("problems");
+        });
+    }, [flushAll]);
 
     const editorContext = React.useMemo(() => ({
         bookId,

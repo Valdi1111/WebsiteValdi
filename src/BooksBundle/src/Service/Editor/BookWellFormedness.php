@@ -167,6 +167,10 @@ class BookWellFormedness
         if ($this->checker->check($file['text']->text)['well_formed']) {
             return $quiet ? null : 'The file is well-formed: Mend leaves it as it is.';
         }
+        $unsupported = $this->mender->unsupported($file['text']->text);
+        if ($unsupported !== null) {
+            return $unsupported;
+        }
         $mended = $this->mender->mend($file['text']->text);
         $check = $this->checker->check($mended);
         if (!$check['well_formed']) {

@@ -15,11 +15,11 @@ use App\BooksBundle\Model\Epub\EpubPackage;
  * - Not well-formed: libxml's fatal errors (only the first one: the next ones usually follow from it, and the
  *   browsers show the first one too), and its other errors, mostly namespaces (a prefix without its xmlns:...),
  *   which the readers' XML parsers refuse as well. Its warnings are reported, but leave the file well-formed.
- * - Named entities such as &nbsp;: XML knows only &amp; &lt; &gt; &quot; &apos;. In a file whose DOCTYPE names an
- *   external DTD (EPUB 2's XHTML 1.1 and 1.0 DOCTYPEs), an entity the file does not declare itself is declared by
- *   that DTD as far as XML can tell (the DTD is not read): libxml only reports it, and the readers know the XHTML
- *   entities. Those of XHTML are accepted there, any other name is an error. Without such a DOCTYPE (EPUB 3's
- *   <!DOCTYPE html>, no DOCTYPE) every named entity but the five is an error, as for the browsers.
+ * - Named entities such as &nbsp;: XML knows only &amp; &lt; &gt; &quot; &apos;. A file whose DOCTYPE has an XHTML
+ *   public identifier (EPUB 2's "-//W3C//DTD XHTML 1.1//EN", XHTML 1.0...) may use XHTML's: the browsers know them
+ *   for those DOCTYPEs, and XML cannot tell they are undeclared since the DTD is not read (libxml only reports
+ *   them). Any other name is an error there. Anywhere else (EPUB 3's <!DOCTYPE html>, its "about:legacy-compat"
+ *   one, the NCX's DOCTYPE, no DOCTYPE) every named entity but the five is an error, as in a browser.
  *
  * libxml counts columns in characters (code points) from 1, at the place where it stopped; the editor counts them
  * in UTF-16 units (CodeMirror, JavaScript strings), which differ after a character outside the BMP (an emoji, a
@@ -36,8 +36,19 @@ class XmlWellFormednessChecker
     /** At most this many problems per file */
     private const int MAX_PROBLEMS = 20;
 
-    /** libxml's XML_WAR_UNDECLARED_ENTITY: an entity the file does not declare, in a file with an external DTD */
+    /**
+     * libxml's XML_WAR_UNDECLARED_ENTITY: an entity the file does not declare, in a file with an external DTD (or
+     * parameter entities). libxml 2.9 (Ubuntu 24.04) reports it as an error, newer versions (Ubuntu 26.04) as a
+     * warning: it is judged here by its code, the same on both (without an external DTD, libxml raises the fatal
+     * XML_ERR_UNDECLARED_ENTITY instead)
+     */
     private const int UNDECLARED_ENTITY_WITH_DTD = 27;
+
+    /**
+     * A DOCTYPE with an XHTML (or XHTML and MathML) public identifier, before the root element: the browsers resolve
+     * XHTML's named entities for these, without reading the DTD
+     */
+    private const string XHTML_DOCTYPE = '~\A(?:\s+|<\?[^<>]*\?>|<!--.*?-->)*<!DOCTYPE\s+[^\s>\[]+\s+PUBLIC\s+(["\'])-//(?:W3C//DTD (?:XHTML|MathML)|WAPFORUM//DTD XHTML)\b~s';
 
     /** @var array<string, true>|null names of XHTML's named entities ("nbsp"...) */
     private static ?array $xhtmlEntities = null;
@@ -89,18 +100,21 @@ class XmlWellFormednessChecker
         }
 
         $lines = explode("\n", $text);
+        $xhtmlDoctype = null;
         $problems = [];
         $wellFormed = true;
         foreach ($this->parse($text) as $error) {
             $message = trim($error->message);
-            if ($error->level === LIBXML_ERR_WARNING) {
+            if ($error->level === LIBXML_ERR_WARNING && $error->code !== self::UNDECLARED_ENTITY_WITH_DTD) {
                 $severity = 'warning';
             } else {
-                if ($error->level === LIBXML_ERR_ERROR && $error->code === self::UNDECLARED_ENTITY_WITH_DTD && preg_match("/^Entity '([^']+)' not defined/", $message, $match)) {
-                    if (isset(self::xhtmlEntities()[$match[1]])) {
+                if (preg_match("/^Entity '([^']+)' not defined/", $message, $match) && isset(self::xhtmlEntities()[$match[1]])) {
+                    $xhtmlDoctype ??= self::hasXhtmlDoctype($text);
+                    // Declared by the external DTD as far as XML can tell, and known to the browsers
+                    if ($xhtmlDoctype && $error->code === self::UNDECLARED_ENTITY_WITH_DTD) {
                         continue;
                     }
-                    $message = sprintf("Entity '%s' not defined: neither the file nor XHTML declares it", $match[1]);
+                    $message = sprintf("Entity '%s' not defined: XML knows only &amp; &lt; &gt; &quot; &apos;, XHTML's named entities need an XHTML DOCTYPE", $match[1]);
                 }
                 $wellFormed = false;
                 $severity = 'error';
@@ -117,11 +131,21 @@ class XmlWellFormednessChecker
     }
 
     /**
-     * Parses the text and gives libxml's errors, leaving libxml's settings as they were.
+     * Whether the text's DOCTYPE has an XHTML (or XHTML and MathML) public identifier: where XHTML's named entities
+     * (&nbsp;...) are accepted.
+     */
+    public static function hasXhtmlDoctype(string $text): bool
+    {
+        return preg_match(self::XHTML_DOCTYPE, $text) === 1;
+    }
+
+    /**
+     * Parses the text and gives libxml's errors, leaving libxml's settings as they were. Protected for the tests,
+     * which give the errors of another libxml version.
      *
      * @return list<\LibXMLError>
      */
-    private function parse(string $text): array
+    protected function parse(string $text): array
     {
         $internalErrors = libxml_use_internal_errors(true);
         $entityLoader = libxml_get_external_entity_loader();

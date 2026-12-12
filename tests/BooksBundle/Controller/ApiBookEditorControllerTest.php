@@ -21,9 +21,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * The editor routes on top of BookEditor (replaced here; BookEditorTest covers it): a book of another library is
- * "not found", the editor's exceptions become 400/404/409/422 (409 with its reason), a write needs If-Match, and
- * the files are served with their media type, the CSP, nosniff, no-cache and their ETag (304 while unchanged).
+ * The editor routes on top of BookEditor (replaced here, BookEditorTest covers it; the real one for a 422 that must
+ * not show the server's folders): a book of another library is "not found", the editor's exceptions become
+ * 400/404/409/422 (409 with its reason), a write needs If-Match, and the files are served with their media type,
+ * the CSP, nosniff, no-cache and their ETag (304 while unchanged).
  *
  * The actions are called directly, like the other controller tests: a WebTestCase would need a database.
  */
@@ -96,6 +97,20 @@ class ApiBookEditorControllerTest extends TestCase
 
         $this->assertSame($status, $response->getStatusCode());
         $this->assertSame(['title' => $title, 'status' => $status, 'detail' => $detail], json_decode($response->getContent(), true));
+    }
+
+    /**
+     * EpubArchive names the book's file by its absolute path (for the logs of the library scan and the reader): the
+     * answer names it by its file name, without the folders of the server.
+     */
+    public function testA422DoesNotShowTheFoldersOfTheServer(): void
+    {
+        $exception = new EpubReadException('EPUB file "/tmp/Book.epub" is not a readable zip archive (code 19).');
+
+        $response = $this->controller(throw: $exception)->open(null, $this->book);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('EPUB file "Book.epub" is not a readable zip archive (code 19).', json_decode($response->getContent(), true)['detail']);
     }
 
     public function testSaveWithoutBodyDoesNotOverwrite(): void

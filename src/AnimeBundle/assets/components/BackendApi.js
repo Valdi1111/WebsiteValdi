@@ -32,10 +32,45 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} DownloadRequestBody body of POST /downloads (admin)
+ * @property {string} url absolute URL of a provider episode page
+ * @property {boolean} [all] every episode of the page (else only the episode of the URL)
+ * @property {boolean} [filter] only anime that are in a cached tracker list ("Only anime in my lists")
+ * @property {boolean} [save] false: a preview, nothing is saved or queued; true: the download is done
+ * @property {string[]} [episode_urls] only these episodes (the `episode_url` of preview rows, exact match); every
+ *           episode of the page is then looked at (`all` is ignored). At least 1, at most 500
+ */
+
+/**
+ * @typedef {Object} DownloadRequestRow what the request does (or would do, in a preview) to one episode of the page
+ * @property {?string} episode_url the page episode (relative path): the key of a row; null only for a retry or switch
+ * @property {?string} provider_episode episode number on the page ("3", "12.5", "01-02")
+ * @property {string} outcome see DOWNLOAD_OUTCOME_CATALOG
+ * @property {?string} message the reason, in English, when there is one
+ * @property {boolean} selectable whether the row can be chosen for the download
+ * @property {boolean} default_selected whether the row starts chosen
+ * @property {?boolean} no_season_folder true: the anime of the trigger tracker has no season folder (the file goes
+ *           to the temp folder); null: the episode has no trigger tracker
+ * @property {{id: number, provider: string, episode: ?string}[]} retired downloads of the provider the series left
+ *           that this episode refuses
+ * @property {Object} download the download as GET /downloads/{id} gives it (id null when not saved). In a preview its
+ *           state is simulated: the row's result is the outcome, never this state
+ */
+
+/**
+ * @typedef {Object} DownloadRequestAnswer answer of POST /downloads
+ * @property {DownloadRequestRow[]} results one row per episode of the page that was looked at
+ * @property {string[]} missing chosen episode_urls the page does not have (any more): the preview is out of date.
+ *           Always empty without episode_urls
+ */
+
+/**
  * @typedef {Object} DownloadsAPI
  * @property {(params: Object) => Promise<axios.AxiosResponse<any>>} table
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId
- * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} add
+ * @property {(data: DownloadRequestBody) => Promise<axios.AxiosResponse<DownloadRequestAnswer>>} add
+ *           previews (save false) or does a download request; 400 unsupported URL, anime not in the lists or
+ *           negative episode, 409 library busy, 422 invalid body, 502 provider page unreadable
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} retry
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} switchProvider
  */

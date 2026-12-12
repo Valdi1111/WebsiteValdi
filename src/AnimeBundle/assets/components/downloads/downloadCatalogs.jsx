@@ -88,18 +88,65 @@ export const TRACKER_TAG_CATALOG = {
 };
 
 /**
- * What a download request, a retry or a provider switch did to one episode (the "outcome" of each result)
+ * What a download request, a retry or a provider switch did to one episode (the "outcome" of each result): "type" is
+ * the message type of describeDownloadResult; "color" and "description" make the tag (and its tooltip) of the rows of
+ * the "Add download" drawer, where a preview shows what the download would do
  */
 export const DOWNLOAD_OUTCOME_CATALOG = {
-    created: { text: "Queued", type: "success" },
-    waiting_link: { text: "Waiting for link", type: "warning" },
-    retried: { text: "Queued again", type: "success" },
-    redownload: { text: "Downloading again (file replaced)", type: "success" },
-    already_queued: { text: "Already queued", type: "info" },
-    already_downloaded: { text: "Already downloaded", type: "info" },
-    in_progress: { text: "Downloading right now", type: "info" },
-    rejected_provider: { text: "Rejected (other provider)", type: "warning" },
-    rejected_collision: { text: "Rejected (file name taken)", type: "warning" },
+    created: {
+        text: "Queued",
+        type: "success",
+        color: "blue",
+        description: "A new download is queued.",
+    },
+    waiting_link: {
+        text: "Waiting for link",
+        type: "warning",
+        color: "gold",
+        description: "The page has no download link yet: the download is saved and an automatic retry looks for the link hourly for 24 h.",
+    },
+    retried: {
+        text: "Queued again",
+        type: "success",
+        color: "geekblue",
+        description: "The existing download (failed, interrupted, queued with an older page, or with its file missing) is queued again.",
+    },
+    redownload: {
+        text: "Downloading again (file replaced)",
+        type: "success",
+        color: "volcano",
+        description: "The provider republished the episode: the completed download is queued again and its file on disk is replaced.",
+    },
+    already_queued: {
+        text: "Already queued",
+        type: "info",
+        color: "default",
+        description: "Already queued with the same page: nothing to do.",
+    },
+    already_downloaded: {
+        text: "Already downloaded",
+        type: "info",
+        color: "green",
+        description: "Already downloaded with the same page: nothing to do.",
+    },
+    in_progress: {
+        text: "Downloading right now",
+        type: "info",
+        color: "cyan",
+        description: "A worker is downloading it right now: nothing to do.",
+    },
+    rejected_provider: {
+        text: "Rejected (other provider)",
+        type: "warning",
+        color: "magenta",
+        description: "Refused: the series follows another provider. Saving records the refusal; \"Switch provider and download\" in its details then starts it.",
+    },
+    rejected_collision: {
+        text: "Rejected (file name taken)",
+        type: "warning",
+        color: "magenta",
+        description: "Refused: the computed file name belongs to another download. Saving records the refusal.",
+    },
 };
 
 /**

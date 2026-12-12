@@ -138,17 +138,21 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
     public function scrapeEpisodes(EpisodeDownloadRequest $downloadReq): array
     {
         // TODO add option to download missed episodes
-        // TODO add option to download specific episodes
         $globalCrawler = $this->fetchPage($downloadReq->getUrlPath());
         $malId = $this->scrapeIdFromButton($globalCrawler, 'mal-button');
         $alId = $this->scrapeIdFromButton($globalCrawler, 'anilist-button');
 
         $episodes = [];
-        $items = $globalCrawler->filter("div.server.active ul.episodes.range li.episode a" . ($downloadReq->isAll() ? "" : ".active"));
+        // Only the episode of the URL, unless every episode or a choice of episodes is asked
+        $items = $globalCrawler->filter("div.server.active ul.episodes.range li.episode a" . ($downloadReq->looksAtAllEpisodes() ? "" : ".active"));
 
         foreach ($items as $item) {
             $itemCrawler = new Crawler($item);
             $episodeUrl = $itemCrawler->attr("href");
+            // Not chosen: skipped before resolving its link (one request to the node service per episode)
+            if (!$downloadReq->wantsEpisode((string) $episodeUrl)) {
+                continue;
+            }
 
             $episode = new ScrapedEpisode()
                 ->setProvider(self::PROVIDER_NAME)

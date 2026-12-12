@@ -476,7 +476,9 @@ class ApiController extends AbstractController
     }
 
     /**
-     * Scrape a page and queue its episodes. Answers one result per episode: {outcome, message, download}.
+     * Scrape a page and queue its episodes (or only preview them, with "save": false). Answers {results, missing}: one
+     * row per episode of the page (see resultPayload()), and the chosen "episode_urls" the page does not have. The
+     * "Add download" drawer previews first, then saves the chosen episodes (see the README, "Add download").
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/downloads', name: 'downloads_add', methods: ['POST'])]
@@ -498,7 +500,17 @@ class ApiController extends AbstractController
             throw AnimeUserFacingException::badGateway('The provider page could not be read: ' . $e->getMessage(), $e);
         }
 
-        return $this->json(array_map($this->resultPayload(...), $results));
+        // Chosen episodes the page does not have (any more): the preview they came from is out of date
+        $missing = [];
+        if ($downloadReq->getEpisodeUrls() !== null) {
+            $found = array_map(static fn(EpisodeDownloadResult $r): ?string => $r->getEpisodeUrl(), $results);
+            $missing = array_values(array_diff($downloadReq->getEpisodeUrls(), $found));
+        }
+
+        return $this->json([
+            'results' => array_map($this->resultPayload(...), $results),
+            'missing' => $missing,
+        ]);
     }
 
     /**
@@ -676,13 +688,24 @@ class ApiController extends AbstractController
     }
 
     /**
-     * @return array{outcome: string, message: ?string, download: EpisodeDownload}
+     * @return array{episode_url: ?string, provider_episode: ?string, outcome: string, message: ?string, selectable: bool, default_selected: bool, no_season_folder: ?bool, retired: list<array{id: ?int, provider: ?string, episode: ?string}>, download: EpisodeDownload}
      */
     private function resultPayload(EpisodeDownloadResult $result): array
     {
         return [
+            // The page episode (the key of a preview row): null for a retry or a provider switch
+            'episode_url' => $result->getEpisodeUrl(),
+            'provider_episode' => $result->getProviderEpisode(),
             'outcome' => $result->getOutcome()->value,
             'message' => $result->getMessage(),
+            'selectable' => $result->getOutcome()->isSelectable(),
+            'default_selected' => $result->getOutcome()->isSelectedByDefault(),
+            'no_season_folder' => $result->hasNoSeasonFolder(),
+            'retired' => array_map(static fn(EpisodeDownload $d): array => [
+                'id' => $d->getId(),
+                'provider' => $d->getProvider(),
+                'episode' => $d->getEpisode() ?? $d->getOriginalEpisode(),
+            ], $result->getRetired()),
             'download' => $result->getDownload(),
         ];
     }

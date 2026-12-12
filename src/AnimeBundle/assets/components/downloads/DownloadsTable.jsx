@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Button, Grid, Space, Tag, Tooltip } from "antd";
 import { FolderOpenOutlined, PlusOutlined } from "@ant-design/icons";
-import DownloadAddModal from "@AnimeBundle/components/downloads/DownloadAddModal";
+import DownloadAddDrawer from "@AnimeBundle/components/downloads/DownloadAddDrawer";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
@@ -88,22 +88,33 @@ function StateCell({ record }) {
  * The downloads. A row opens the download detail in the detail drawer. For a download with a trigger tracker, the
  * "Season folder..." row action (admins only) looks up the season folder of the anime of that tracker on click, then
  * opens SeasonFolderModal to associate a folder (none yet, the anime prefilled) or to edit the association.
- * "Add Download" is for admins only too.
+ * "Add Download" is for admins only too: it opens DownloadAddDrawer (preview, choice of the episodes, download), a new
+ * drawer for each opening; closing it after a download was sent reloads the table.
  *
  * The State column also tells whether the file of a completed download is on disk (the row "file_status"): a tag
  * "File missing", "Partial" or "Library unreachable" when it is not, nothing when it is or when the download is not
  * completed. A download marked as removed in the library check (the row "removed_at") gets a "Removed" tag too.
  *
  * The table reloads after every library change (a season folder created, edited or deleted here or in a detail, a
- * recovery): files and episodes moved. It does not reload after a retry or a provider switch, which keep its page and
- * filters. Above it, the banner of a season folder operation waiting for its recovery: checked when the page opens,
- * after a refused (409) retry or switch in the download detail, and when a season folder operation fails.
+ * recovery): files and episodes moved; and when the "Add Download" drawer closes after a download was sent (only this
+ * table). It does not reload after a retry or a provider switch, which keep its page and filters. Above it, the
+ * banner of a season folder operation waiting for its recovery: checked when the page opens, after a refused (409)
+ * retry or switch in the download detail, and when a season folder operation fails.
  */
 export default function DownloadsTable() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
 
-    const [addModalOpen, setAddModalOpen] = useState(false);
+    // The "Add Download" drawer: {key}; a new key builds a new drawer, so each opening starts empty
+    const [addDrawer, setAddDrawer] = useState(null);
+    const [addDrawerOpen, setAddDrawerOpen] = useState(false);
+    const addSequence = useRef(0);
+    const openAddDrawer = () => {
+        setAddDrawer({ key: ++addSequence.current });
+        setAddDrawerOpen(true);
+    };
+    // Bumped when the drawer closes after a download was sent: part of the table key, it reloads the table
+    const [savedVersion, setSavedVersion] = useState(0);
     const api = useBackendApi();
     const isAdmin = useIsAnimeAdmin();
     const { openDetail, libraryVersion, notifyLibraryChanged } = useDetailDrawer();
@@ -226,23 +237,30 @@ export default function DownloadsTable() {
                 boxSizing: "border-box",
             }}
         >
-            <DownloadAddModal open={addModalOpen} setOpen={setAddModalOpen} />
+            {addDrawer && (
+                <DownloadAddDrawer
+                    key={addDrawer.key}
+                    open={addDrawerOpen}
+                    setOpen={setAddDrawerOpen}
+                    onSaved={() => setSavedVersion(version => version + 1)}
+                />
+            )}
             {/* At page level, never inside a row: clicks in the dialog would bubble to the row (React portals) */}
             {seasonFolderDialog.dialog}
 
             <PendingOperationBanner pendingOperation={pendingOperation} />
 
             <RemoteTable
-                // RemoteTable has no reload handle: a new key remounts it (pagination and filters start over). The
-                // admin flag is part of it because the columns are read when the table mounts, and the user (with
-                // the "Season Folder" column) may be loaded after it
-                key={`${libraryVersion}-${isAdmin}`}
+                // RemoteTable has no reload handle: a new key remounts it (pagination and filters start over), after
+                // a library change or a download added here. The admin flag is part of it because the columns are
+                // read when the table mounts, and the user (with the "Season Folder" column) may be loaded after it
+                key={`${libraryVersion}-${savedVersion}-${isAdmin}`}
                 title="Episode Downloads"
                 subtitle="Monitor automated queue status, download jobs, and completion logs"
                 columns={columns}
                 fetchData={(params) => api.withErrorHandling().downloads().table(params)}
                 extraToolbarActions={isAdmin ? (
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => setAddModalOpen(true)}>
+                    <Button type="primary" icon={<PlusOutlined />} onClick={openAddDrawer}>
                         Add Download
                     </Button>
                 ) : null}

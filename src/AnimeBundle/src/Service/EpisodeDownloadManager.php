@@ -52,6 +52,9 @@ class EpisodeDownloadManager
     /** The current batch is not saved (dry run): nothing is deleted on disk either */
     private bool $dryRun = false;
 
+    /** @var list<EpisodeDownload> downloads retired by the episode being processed (see processScraped()) */
+    private array $retiredByEpisode = [];
+
     public function __construct(
         private readonly EntityManagerInterface    $entityManager,
         private readonly MessageBusInterface       $bus,
@@ -474,16 +477,31 @@ class EpisodeDownloadManager
         $this->dryRun = !$downloadReq->isSave();
         $results = [];
         $toDispatch = [];
+        $noSeasonFolderByAnime = [];
 
         try {
             foreach ($scrapedDtos as $dto) {
+                // A choice of episodes is applied by the providers before resolving links; checked again here for any
+                // provider that would return more
+                if (!$downloadReq->wantsEpisode((string) $dto->getEpisodeUrl())) {
+                    continue;
+                }
+
                 // Trigger tracker: the first id found in a cached list, or simply the first one without the filter
                 $trigger = $downloadReq->isFilter()
                     ? $this->trackerLocator->ensureAnimeInList($dto)
                     : $dto->getFirstTracker();
 
+                $this->retiredByEpisode = [];
                 [$result, $dispatch] = $this->processEpisode($dto, $trigger);
-                $results[] = $result;
+                // Which page episode the result is about, what it retired and whether its file goes to the temp folder
+                // (one season folder lookup per anime of the page)
+                $noSeasonFolder = null;
+                if ($trigger !== null) {
+                    $noSeasonFolder = $noSeasonFolderByAnime[$trigger->getTracker() . ':' . $trigger->getTrackerId()]
+                        ??= $this->folderResolver->resolveSeasonFolder($trigger) === null;
+                }
+                $results[] = $result->withEpisode($dto, $this->retiredByEpisode, $noSeasonFolder);
                 if ($dispatch !== null) {
                     $toDispatch[] = $dispatch;
                 }
@@ -497,6 +515,7 @@ class EpisodeDownloadManager
         } finally {
             $this->batch = [];
             $this->dryRun = false;
+            $this->retiredByEpisode = [];
         }
 
         foreach ($toDispatch as [$attempt, $delay]) {
@@ -625,6 +644,7 @@ class EpisodeDownloadManager
      */
     private function retire(EpisodeDownload $download, string $newProvider): void
     {
+        $this->retiredByEpisode[] = $download;
         $this->discardPartials($download);
         // Like every refused download, it takes no part in file operations any more
         $download->setState(EpisodeDownloadState::rejected_provider)->setAcceptedAt(null)->setFolder(null)->setFile(null);

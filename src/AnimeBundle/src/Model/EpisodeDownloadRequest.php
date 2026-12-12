@@ -19,6 +19,19 @@ class EpisodeDownloadRequest
     private int $delay = 0;
 
     /**
+     * Only these episodes of the page (their episode URLs, relative paths as the providers give them, e.g. the
+     * "episode_url" of the rows of a preview); null for every episode the request selects. An empty list is refused:
+     * it would select nothing, or everything if it were taken for null.
+     *
+     * @var list<string>|null
+     */
+    #[Assert\Count(min: 1, max: self::MAX_EPISODE_URLS, minMessage: 'Choose at least one episode.', maxMessage: 'At most {{ limit }} episodes per request.')]
+    #[Assert\All([new Assert\Type('string'), new Assert\NotBlank(), new Assert\Length(max: 255)])]
+    private ?array $episodeUrls = null;
+
+    public const int MAX_EPISODE_URLS = 500;
+
+    /**
      * Episode url without hostname
      * @return string
      */
@@ -88,6 +101,41 @@ class EpisodeDownloadRequest
     {
         $this->save = $save;
         return $this;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function getEpisodeUrls(): ?array
+    {
+        return $this->episodeUrls;
+    }
+
+    /**
+     * @param list<string>|null $episodeUrls
+     */
+    public function setEpisodeUrls(?array $episodeUrls): static
+    {
+        $this->episodeUrls = $episodeUrls === null ? null : array_values($episodeUrls);
+        return $this;
+    }
+
+    /**
+     * Whether the provider must look at every episode of the page: "all", or a choice of episodes (which may be
+     * anywhere on the page)
+     */
+    public function looksAtAllEpisodes(): bool
+    {
+        return $this->all || $this->episodeUrls !== null;
+    }
+
+    /**
+     * Whether the episode at $episodeUrl is wanted: always without a choice of episodes, else only when chosen (exact
+     * comparison). The providers skip the others before resolving their download link.
+     */
+    public function wantsEpisode(string $episodeUrl): bool
+    {
+        return $this->episodeUrls === null || in_array($episodeUrl, $this->episodeUrls, true);
     }
 
     public function getDelay(): int

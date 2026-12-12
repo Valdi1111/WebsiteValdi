@@ -93,7 +93,11 @@ The file manager (`/api/files`) is outside the guard: moving or renaming files o
 
 ### 4.4 Creating downloads (`EpisodeDownloadManager::processDownloadRequest`)
 
-The page is scraped first, outside the guard. Then, holding the guard, for each scraped episode:
+The page is scraped first, outside the guard: only the episode of the URL, or every episode of the page with `all`.
+
+**A choice of episodes** (`episode_urls`, the "Add download" preview, §4.10): only those episodes of the page, given by their episode URL (relative, as the provider gives it, compared exactly). Every episode of the page is looked at (`all` does not matter), and the providers skip the others **before resolving their download link** (one node service request per AnimeWorld episode); the manager checks the choice again for any provider that would return more. An empty list is refused (422). The command, the 5-minute check and the socket never send a choice.
+
+Then, holding the guard, for each scraped episode:
 
 1. **Trigger tracker.** With `filter` (the default), it is the first scraped tracker id found in the list cache; if none is, `CacheAnimeNotFoundException` is raised (the API answers 400). Without `filter`, it is simply the first scraped tracker. Every scraped tracker is stored in `episode_download_tracker`; the trigger one has `is_trigger = 1`. A **series** is a trigger tracker + id: only the trigger tracker counts, everywhere.
 2. **One provider per series.** The series follows the provider of its most recently *accepted* download (`accepted_at`, or the creation time for downloads recorded before it existed). An episode from another provider is recorded as `rejected_provider` (no folder, no file, the reason on its attempt), logged as a warning, and not queued; the same refused page is never recorded twice. "Switch provider and download" accepts it (§4.7).
@@ -118,6 +122,15 @@ The page is scraped first, outside the guard. Then, holding the guard, for each 
 6. **Queue.** With `save` (the default), everything is flushed and the queued attempts are dispatched as `EpisodeDownloadMessage(attemptId)` on `anime_episode_download` (new downloads delayed by `delay` seconds, automatic retries by their own delay). `original_episode` and `original_file` always keep the provider values.
 
 **Outcomes** (`EpisodeDownloadOutcome`): `created`, `waiting_link`, `retried`, `redownload`, `already_queued`, `already_downloaded`, `in_progress`, `rejected_provider`, `rejected_collision`.
+
+**Results** (`EpisodeDownloadResult`): the outcome, the download it concerns, the message and, for the episodes of a request:
+- the scraped episode URL and number, which are the key of a row of the "Add download" preview (a new download has no id yet, and the download of a result may be another record, e.g. "Already handled with …");
+- the downloads of the old provider that this episode retired (step 4);
+- whether the anime has no season folder, so the file goes to the temp folder (null without a trigger tracker).
+
+**Which outcomes can be chosen in the preview** (`isSelectable()`, `isSelectedByDefault()`): `created`, `retried` and `waiting_link` start chosen. `redownload` (it replaces a complete file) and the two refusals (saving records the refusal, which "Switch provider and download" starts from) can be chosen but do not start chosen. `already_queued`, `already_downloaded` and `in_progress` cannot be chosen: nothing would happen.
+
+**A preview** (`save: false`) computes the outcomes under the guard but never flushes, dispatches or deletes anything. The `download` it answers shows the simulated state (an existing failed download appears queued again): the outcome is what counts.
 
 **The 5-minute check** (`checkNewEpisodes()`) reads the home, skips entries already in `episode_release` (unique on page URL + provider) and handles each new entry on its own: scrape, then the steps above. An entry is recorded in `episode_release` once handled, also when the anime is not in the lists or its offset is invalid (logged as an error). It is **not** recorded, so the next run tries it again, when its page cannot be reached or parsed, or when the same episode is being downloaded right now.
 
@@ -176,7 +189,7 @@ The 12 `anime_episode_download` workers (`--limit=1 --time-limit=3600`) use the 
 ### 4.10 In the site (Downloads tab)
 
 - **Table:** one tag per state (`error_starting` reads "Waiting for Link", the two rejections "Rejected (Provider)" / "Rejected (Collision)"); the state tooltip shows the last error and the pending automatic retry, and a "Next Retry" column shows when it is due.
-- **Add download:** after the request, a notification counts the episodes per outcome and lists the reason of the ones waiting for a link or rejected.
+- **Add download** (a drawer, `downloads/DownloadAddDrawer.jsx`, admins only): the URL, "All episodes of the page" and "Only anime in my lists". "Preview" is mandatory: it reads the page without saving and lists one row per episode (page episode, episode, folder, file, outcome and reason; a redownload warns that it replaces the file; retired downloads are named). Rows that can be chosen have a checkbox (initially the ones that would be queued); when the anime has no season folder an alert says the files go to the temp folder, with "Associate folder", after which the preview runs again. "Download (N)" asks for a confirmation with the summary, then saves only the chosen episodes (`episode_urls`) and shows the real outcomes; chosen episodes the page no longer has are listed (`missing`). Changing the URL or a switch makes the preview out of date until it runs again. A preview resolves the link of every episode it reads: with all the episodes of a long series it can take a while.
 - **Removed:** a "Removed" tag when the download is marked as removed in the library check (`removed_at`, §8.8).
 - **File on disk:** for completed downloads, the table and the detail show "File missing", "Partial" (only pieces of a download) or "Library unreachable" (`file_status`, §8.6); nothing when the file is there.
 - **Detail:** a drawer (§4.12) with the state (or "Interrupted" when `interrupted`), the provider episode and file when they differ, the attempts, the next automatic retry, the worker and the last error. "Retry" ("Redownload" for a completed download) is disabled while the download runs and for rejected downloads; "Switch provider and download" appears for `rejected_provider` only. Both show the outcome and reload the detail; errors (409) show the server message and make the recovery banner check again.
@@ -489,9 +502,9 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | `GET /{tracker}/anime-title/{id}`, `GET /{tracker}/manga-title/{id}` | Title read from the tracker page |
 | `GET /{tracker}/anime/{id}/downloads` | Downloads of an anime, whatever tracker triggered them (§4.12): `{total, by_state, recent, limit}`; 404 for an unknown tracker |
 | `GET /downloads/table` | Downloads with trigger tracker, last error, attempt count, `next_retry_at`, `retry_index` and `file_status` (§8.6) |
-| `POST /downloads` (admin) | Scrape a page and handle its episodes (§4.4): `[{outcome, message, download}]`; 400 (unsupported URL, anime not listed, negative episode), 409 (library busy), 502 (provider page unreadable) |
+| `POST /downloads` (admin) | Scrape a page and handle its episodes (§4.4). Body `{url, all, filter, save, episode_urls?}`; answers `{results: [{episode_url, provider_episode, outcome, message, selectable, default_selected, no_season_folder, retired, download}], missing}`; 400 (unsupported URL, anime not listed, negative episode), 409 (library busy), 422 (invalid body, empty `episode_urls`), 502 (provider page unreadable) |
 | `GET /downloads/{id}` | One download with its attempts, `running`, `interrupted` and `file_status` |
-| `POST /downloads/{id}/retry` (admin) | Manual retry (§4.6): `{outcome, message, download}`; 409 while running or rejected |
+| `POST /downloads/{id}/retry` (admin) | Manual retry (§4.6): one result row as above (no page episode); 409 while running or rejected |
 | `POST /downloads/{id}/switch-provider` (admin) | Switch provider and download (§4.7) |
 | Season folder routes | See §6.8 |
 | `GET /library-check` (admin) | Read-only library check (§8) |

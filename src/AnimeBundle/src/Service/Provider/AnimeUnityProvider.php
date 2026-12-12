@@ -188,7 +188,7 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
     private function buildScrapedEpisode(array $pageData, int $episodeKey): ScrapedEpisode
     {
         $episodeData = &$pageData['episodes'][$episodeKey];
-        $episodeUrl = "/anime/{$pageData['anime']['id']}-{$pageData['anime']['slug']}/{$episodeData['id']}";
+        $episodeUrl = $this->episodeUrlOf($pageData, $episodeKey);
 
         $episode = new ScrapedEpisode()
             ->setProvider(self::PROVIDER_NAME)
@@ -235,10 +235,22 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
         // TODO return every episode only when $downloadReq->isAll()
         $episodes = [];
         foreach ($pageData['episodes'] as $episodeKey => $episodeData) {
+            // Not chosen: skipped before resolving its link
+            if (!$downloadReq->wantsEpisode($this->episodeUrlOf($pageData, $episodeKey))) {
+                continue;
+            }
             $episodes[] = $this->buildScrapedEpisode($pageData, $episodeKey);
         }
 
         return $episodes;
+    }
+
+    /**
+     * Relative URL of an episode page: "/anime/<anime id>-<slug>/<episode id>"
+     */
+    private function episodeUrlOf(array $pageData, int|string $episodeKey): string
+    {
+        return "/anime/{$pageData['anime']['id']}-{$pageData['anime']['slug']}/{$pageData['episodes'][$episodeKey]['id']}";
     }
 
     /**

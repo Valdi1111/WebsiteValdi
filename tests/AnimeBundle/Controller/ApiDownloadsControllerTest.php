@@ -7,8 +7,10 @@ use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadOutcome;
+use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\EpisodeDownloadResult;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
@@ -16,7 +18,8 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * Download API through the whole stack: results payload, and the user-facing status and message of each error.
+ * Download API through the whole stack: the {results, missing} payload of "Add download" and its choice of episodes,
+ * and the user-facing status and message of each error.
  */
 class ApiDownloadsControllerTest extends WebTestCase
 {
@@ -24,7 +27,7 @@ class ApiDownloadsControllerTest extends WebTestCase
 
     private EpisodeDownloadManager $manager;
 
-    public function testAddAnswersOneResultPerEpisode(): void
+    public function testAddAnswersOneRowPerEpisode(): void
     {
         $client = $this->client();
         $download = new EpisodeDownload()->setProvider('animeworld')->setEpisodeUrl('/play/show.abc/3')->setEpisode('3')
@@ -37,10 +40,76 @@ class ApiDownloadsControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $json = self::jsonResponse($client);
-        self::assertSame('rejected_provider', $json[0]['outcome']);
-        self::assertSame('The series follows animeunity.', $json[0]['message']);
-        self::assertSame('rejected_provider', $json[0]['download']['state']);
-        self::assertSame('Show_Ep_03_SUB_ITA.mp4', $json[0]['download']['file']);
+        self::assertSame([], $json['missing']);
+        $row = $json['results'][0];
+        self::assertSame('rejected_provider', $row['outcome']);
+        self::assertSame('The series follows animeunity.', $row['message']);
+        self::assertSame('rejected_provider', $row['download']['state']);
+        self::assertSame('Show_Ep_03_SUB_ITA.mp4', $row['download']['file']);
+        // A refusal can be chosen (it records the refusal) but does not start chosen
+        self::assertTrue($row['selectable']);
+        self::assertFalse($row['default_selected']);
+    }
+
+    public function testARowSaysItsPageEpisodeWhatItRetiredAndWhetherItGoesToTemp(): void
+    {
+        $client = $this->client();
+        $new = new EpisodeDownload()->setProvider('animeunity')->setEpisodeUrl('/anime/1-show/10')->setEpisode('3')->setState(EpisodeDownloadState::created);
+        $old = new EpisodeDownload()->setProvider('animeworld')->setEpisodeUrl('/play/show.abc/3')->setEpisode('3')->setState(EpisodeDownloadState::rejected_provider);
+        $page = new ScrapedEpisode()->setProvider('animeunity')->setEpisodeUrl('/anime/1-show/10')->setEpisodeNumber('3');
+        $this->manager->method('processDownloadRequest')->willReturn([
+            new EpisodeDownloadResult(EpisodeDownloadOutcome::created, $new)->withEpisode($page, [$old], true),
+        ]);
+
+        $this->add($client);
+
+        $row = self::jsonResponse($client)['results'][0];
+        self::assertSame('/anime/1-show/10', $row['episode_url']);
+        self::assertSame('3', $row['provider_episode']);
+        self::assertTrue($row['selectable']);
+        self::assertTrue($row['default_selected']);
+        self::assertTrue($row['no_season_folder']);
+        self::assertSame([['id' => null, 'provider' => 'animeworld', 'episode' => '3']], $row['retired']);
+    }
+
+    public function testChosenEpisodesThePageDoesNotHaveAreMissing(): void
+    {
+        $client = $this->client();
+        $received = null;
+        $page = new ScrapedEpisode()->setProvider('animeworld')->setEpisodeUrl('/play/show.abc/3')->setEpisodeNumber('3');
+        $download = new EpisodeDownload()->setProvider('animeworld')->setEpisodeUrl('/play/show.abc/3')->setEpisode('3');
+        $this->manager->method('processDownloadRequest')->willReturnCallback(function (EpisodeDownloadRequest $request) use (&$received, $page, $download): array {
+            $received = $request;
+
+            return [new EpisodeDownloadResult(EpisodeDownloadOutcome::created, $download)->withEpisode($page, [], false)];
+        });
+
+        $this->add($client, ['episode_urls' => ['/play/show.abc/3', '/play/show.abc/4'], 'save' => false]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['/play/show.abc/3', '/play/show.abc/4'], $received->getEpisodeUrls());
+        self::assertFalse($received->isSave());
+        self::assertSame(['/play/show.abc/4'], self::jsonResponse($client)['missing']);
+    }
+
+    public function testAnEmptyChoiceOfEpisodesIsRefused(): void
+    {
+        $client = $this->client();
+
+        $this->add($client, ['episode_urls' => []]);
+        self::assertResponseStatusCodeSame(422);
+
+        $this->add($client, ['episode_urls' => ['']]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testOnlyAdminsAddDownloads(): void
+    {
+        $client = $this->client(['ROLE_USER_ANIME']);
+
+        $this->add($client);
+
+        self::assertResponseStatusCodeSame(403);
     }
 
     /**
@@ -65,25 +134,28 @@ class ApiDownloadsControllerTest extends WebTestCase
         self::assertStringContainsString($message, self::jsonResponse($client)['detail']);
     }
 
-    private function client(): KernelBrowser
+    /**
+     * @param list<string> $roles
+     */
+    private function client(array $roles = ['ROLE_USER_ANIME', 'ROLE_ADMIN_ANIME']): KernelBrowser
     {
         $client = $this->createClientWithoutDatabase();
         $this->manager = $this->createStub(EpisodeDownloadManager::class);
         static::getContainer()->set(EpisodeDownloadManager::class, $this->manager);
         // The test environment has no library folder
         static::getContainer()->set(AnimeStorage::class, new AnimeStorage(sys_get_temp_dir() . '/anime-api-test'));
-        $this->logIn($client, $this->createUser(['ROLE_USER_ANIME', 'ROLE_ADMIN_ANIME']));
+        $this->logIn($client, $this->createUser($roles));
 
         return $client;
     }
 
-    private function add(KernelBrowser $client): void
+    private function add(KernelBrowser $client, array $body = []): void
     {
         $client->request(
             'POST',
             self::url('anime.domain_name', '/api/downloads'),
             server: ['CONTENT_TYPE' => 'application/json'],
-            content: json_encode(['url' => 'https://www.animeworld.ac/play/show.abc/3']),
+            content: json_encode(['url' => 'https://www.animeworld.ac/play/show.abc/3'] + $body),
         );
     }
 }

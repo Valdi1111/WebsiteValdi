@@ -135,6 +135,43 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         self::assertSame([], $this->dispatched);
     }
 
+    public function testAChoiceOfEpisodesKeepsOnlyThoseAndEachRowSaysItsPageEpisode(): void
+    {
+        // A provider that returns more than asked: the manager checks the choice again
+        $request = $this->request()->setEpisodeUrls(['/play/show.abc/ep2']);
+        $results = $this->manager()->processDownloadRequest($request, $this->provider([$this->scraped('1'), $this->scraped('2'), $this->scraped('3')]));
+
+        self::assertCount(1, $results);
+        self::assertSame('/play/show.abc/ep2', $results[0]->getEpisodeUrl());
+        self::assertSame('2', $results[0]->getProviderEpisode());
+        self::assertSame('Show_Ep_02_SUB_ITA.mp4', $results[0]->getDownload()->getFile());
+    }
+
+    public function testAPreviewSavesAndQueuesNothing(): void
+    {
+        $request = $this->request()->setSave(false);
+        $results = $this->manager()->processDownloadRequest($request, $this->provider([$this->scraped('3')]));
+
+        self::assertSame(EpisodeDownloadOutcome::created, $results[0]->getOutcome());
+        self::assertSame(0, $this->flushes);
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testARowSaysWhetherTheFileGoesToTheTempFolder(): void
+    {
+        self::assertFalse($this->process([$this->scraped('3')])[0]->hasNoSeasonFolder());
+
+        $this->season = null;
+        $result = $this->process([$this->scraped('4')])[0];
+        self::assertTrue($result->hasNoSeasonFolder());
+        self::assertSame('/0000-temp', $result->getDownload()->getFolder());
+
+        // Without a trigger tracker no season folder can apply: nothing to say
+        $page = new ScrapedEpisode()->setProvider('animeworld')->setEpisodeUrl('/play/show.abc/ep5')->setEpisodeNumber('5')
+            ->setDownloadUrl('https://cdn.example/Show_Ep_05_SUB_ITA.mp4')->setFilename('Show_Ep_05_SUB_ITA.mp4');
+        self::assertNull($this->process([$page])[0]->hasNoSeasonFolder());
+    }
+
     public function testTheSameRefusedPageIsNotRecordedTwice(): void
     {
         $accepted = $this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::completed, provider: 'animeworld');
@@ -345,6 +382,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $results = $this->process([$this->scraped('1', provider: 'animeunity', url: '/anime/1-show/1', file: 'Show_Ep_01_ITA.mp4')]);
 
         self::assertSame(EpisodeDownloadOutcome::created, $results[0]->getOutcome());
+        self::assertSame([$failed], $results[0]->getRetired(), 'the row says which download it retired');
         self::assertSame(EpisodeDownloadState::rejected_provider, $failed->getState(), 'its pending retry becomes stale');
         self::assertNull($this->readFile('/Show/Stagione 1', 'Show_Ep_01_SUB_ITA.mp4.part'));
         self::assertNull($failed->getFolder(), 'a refused download takes no part in file operations');

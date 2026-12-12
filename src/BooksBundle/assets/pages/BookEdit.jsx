@@ -203,8 +203,17 @@ export default function BookEdit() {
     // A change made on the server over several files (Mend, Replace all, a rename...): the tabs are written first,
     // so the server works on what the user sees; then the tabs of the files renamed or moved follow them, those of
     // the files deleted close without writing anything, the tabs of the changed files take the new text, and the
-    // state and the preview are refreshed. Resolves to the answer's data ({result, changed, renamed, deleted, state})
-    const runChange = React.useCallback(request => flushAll().then(request).then(res => {
+    // state and the preview are refreshed. Resolves to the answer's data ({result, changed, renamed, deleted, state}).
+    // When the request fails, the server may have written some files before it stopped (a disk error halfway through
+    // Mend), and an error does not say which: the tabs with nothing pending take the server's text again, those typed
+    // in meanwhile are written now (with their ETag, so a file the server changed shows the conflict banner), and the
+    // state and the preview are refreshed. Rejects as the request did. A failing flushAll() sent nothing
+    const runChange = React.useCallback(request => flushAll().then(() => request().catch(err => {
+        buffersRef.current.forEach(buffer => buffer.hasPending() ? buffer.flush().catch(() => {}) : buffer.reload());
+        refreshState();
+        setReloadToken(token => token + 1);
+        throw err;
+    })).then(res => {
         const data = res.data;
         const deleted = new Set(data.deleted ?? []);
         const renamed = new Map((data.renamed ?? []).map(({ from, to }) => [from, to]));
@@ -216,7 +225,8 @@ export default function BookEdit() {
             setActivePath(current => current === null ? null : follow(current));
             setStatuses(current => Object.fromEntries(Object.entries(current).filter(([path]) => !deleted.has(path) && !renamed.has(path))));
             setPreviewPath(current => current === null || deleted.has(current) ? null : follow(current));
-            setJump(current => current && !deleted.has(current.path) ? { ...current, path: follow(current.path) } : null);
+            // A jump belongs to the tab it was made for: a renamed tab opens again at the top
+            setJump(current => current && (deleted.has(current.path) || renamed.has(current.path)) ? null : current);
         }
         (data.changed ?? []).forEach(({ path }) => buffersRef.current.get(path)?.reload());
         if (data.state) {
@@ -224,7 +234,7 @@ export default function BookEdit() {
         }
         setReloadToken(token => token + 1);
         return data;
-    }), [flushAll]);
+    }), [flushAll, refreshState]);
 
     const closePanel = React.useCallback(() => setPanel(null), []);
 

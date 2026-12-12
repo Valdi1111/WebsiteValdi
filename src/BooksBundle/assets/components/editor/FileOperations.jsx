@@ -14,6 +14,12 @@ const MAX_UPLOAD_FILES = 20;
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
 /**
+ * Largest upload, all files together: under PHP's post_max_size (260 MB on the servers), beyond which the request
+ * arrives empty
+ */
+const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
+
+/**
  * The group of the Book Browser a new file goes into, from its extension, as the server decides it
  * (EpubTreeBuilder::groupOfName()): its default folder is the state's default_folders[group]
  */
@@ -155,17 +161,19 @@ function AddFilesDialog({ open, onClose, after, request }) {
     // [{uid, file, path}]
     const [files, setFiles] = React.useState([]);
     const [busy, setBusy] = React.useState(false);
-    // How many files are chosen, also between the calls of beforeUpload for the files of one drop
-    const countRef = React.useRef(0);
-    countRef.current = files.length;
+    // How many files and bytes are chosen, also between the calls of beforeUpload for the files of one drop
+    const countRef = React.useRef({ files: 0, bytes: 0 });
+    countRef.current = { files: files.length, bytes: files.reduce((total, item) => total + item.file.size, 0) };
 
     const add = file => {
-        if (countRef.current >= MAX_UPLOAD_FILES) {
+        if (countRef.current.files >= MAX_UPLOAD_FILES) {
             message.warning(`At most ${MAX_UPLOAD_FILES} files at once.`);
         } else if (file.size > MAX_FILE_BYTES) {
             message.warning(`"${file.name}" is too large (${formatBytes(MAX_FILE_BYTES)} at most).`);
+        } else if (countRef.current.bytes + file.size > MAX_UPLOAD_BYTES) {
+            message.warning(`At most ${formatBytes(MAX_UPLOAD_BYTES)} at once: add "${file.name}" in another upload.`);
         } else {
-            countRef.current += 1;
+            countRef.current = { files: countRef.current.files + 1, bytes: countRef.current.bytes + file.size };
             setFiles(current => [...current, { uid: file.uid, file, path: defaultPath(state, file.name) }]);
         }
         // Kept here, sent with the others by "Add"
@@ -204,7 +212,7 @@ function AddFilesDialog({ open, onClose, after, request }) {
             <Upload.Dragger multiple showUploadList={false} beforeUpload={add} fileList={[]}>
                 <p className="ant-upload-drag-icon"><CloudUploadOutlined/></p>
                 <p className="ant-upload-text">Click or drag files here</p>
-                <p className="ant-upload-hint">Pages (.xhtml), style sheets, images, fonts, audio, video: at most {MAX_UPLOAD_FILES} files of {formatBytes(MAX_FILE_BYTES)} each.</p>
+                <p className="ant-upload-hint">Pages (.xhtml), style sheets, images, fonts, audio, video: at most {MAX_UPLOAD_FILES} files and {formatBytes(MAX_UPLOAD_BYTES)} at once, {formatBytes(MAX_FILE_BYTES)} each.</p>
             </Upload.Dragger>
             {files.map(({ uid, file, path }) => <Flex key={uid} gap={8} align="center">
                 <Input
@@ -252,7 +260,7 @@ function NewPageDialog({ open, onClose, after, request, onOpen }) {
 
     return <Modal open={open} title="New XHTML file" okText="Add" okButtonProps={{ disabled: path.trim() === "" }} confirmLoading={busy} onOk={submit} onCancel={onClose} destroyOnHidden>
         <Flex vertical gap={8}>
-            <Input value={path} onChange={event => setPath(event.target.value)} onPressEnter={submit} autoFocus aria-label="Path of the new page"/>
+            <Input value={path} onChange={event => setPath(event.target.value)} onPressEnter={() => !busy && path.trim() !== "" && submit()} autoFocus aria-label="Path of the new page"/>
             <Text type="secondary">
                 An empty page {String(state.version ?? "").startsWith("3") ? "(EPUB 3, HTML5)" : "(EPUB 2, XHTML 1.1)"} in the manifest and the spine, {after ? <>after <Text code>{after.split("/").pop()}</Text></> : "at the end"}.
             </Text>
@@ -268,13 +276,16 @@ function NewPageDialog({ open, onClose, after, request, onOpen }) {
 function FileRows({ rows, onClose }) {
     const { openAt } = useEditor();
     const { token } = theme.useToken();
+    // A key of each row's own: two references on one line share path and line. antd deprecates the index
+    // parameter of a rowKey function
+    const keyed = rows.map((row, index) => ({ ...row, key: `${row.path}:${row.line}:${index}` }));
     return <Table
         size="small"
         pagination={false}
         showHeader={false}
         scroll={{ y: 240 }}
-        rowKey={(row, index) => `${row.path}:${row.line}:${index}`}
-        dataSource={rows}
+        rowKey="key"
+        dataSource={keyed}
         columns={[
             {
                 key: "file",
@@ -296,50 +307,61 @@ function FileRows({ rows, onClose }) {
  * are updated, and those that are not well-formed (the rename waits for them to be fixed)
  */
 function RenameDialog({ file, onClose, request }) {
-    const { runChange } = useEditor();
+    const { flushAll, runChange } = useEditor();
     const { message } = App.useApp();
     const [path, setPath] = React.useState("");
-    // {loading} | {preview} | {error}
+    // The last dry run and the path it was made for: {path, preview} | {path, error}
     const [check, setCheck] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
+    // The pending tabs, written once per opening: the dry run reads the working copy
+    const flushedRef = React.useRef(Promise.resolve());
 
     React.useEffect(() => {
         setPath(file?.path ?? "");
         setCheck(null);
-    }, [file]);
+        if (file) {
+            flushedRef.current = flushAll().catch(() => {});
+        }
+    }, [file, flushAll]);
 
-    // The dry run, 0.4 s after the typing stops
+    const target = path.trim();
+    const unchanged = !file || target === "" || target === file.path;
+
+    // The dry run, 0.4 s after the typing stops. The state only changes when its answer comes: a state set in the
+    // effect itself, at every key, adds a render to each one, and fast typing then goes past React's limit of
+    // nested updates (the page went blank)
     React.useEffect(() => {
-        if (!file || path.trim() === "" || path.trim() === file.path) {
-            setCheck(null);
+        if (unchanged) {
             return;
         }
         let active = true;
-        setCheck({ loading: true });
         const timer = setTimeout(() => {
-            request("POST", "/rename/preview", { renames: [{ from: file.path, to: path.trim() }] })().then(
-                res => active && setCheck({ preview: res.data }),
-                err => active && setCheck({ error: errorText(err, "The new name cannot be checked.") }),
+            flushedRef.current.then(request("POST", "/rename/preview", { renames: [{ from: file.path, to: target }] })).then(
+                res => active && setCheck({ path: target, preview: res.data }),
+                err => active && setCheck({ path: target, error: errorText(err, "The new name cannot be checked.") }),
             );
         }, 400);
         return () => {
             active = false;
             clearTimeout(timer);
         };
-    }, [file, path, request]);
+    }, [file, target, unchanged, request]);
 
-    const preview = check?.preview;
+    // The dry run of the path typed now; none yet while it runs
+    const current = !unchanged && check?.path === target ? check : null;
+    const loading = !unchanged && current === null;
+    const preview = current?.preview;
     const notWellFormed = preview?.not_well_formed ?? [];
 
     const submit = () => {
         setBusy(true);
-        runChange(request("POST", "/rename", { renames: [{ from: file.path, to: path.trim() }] })).then(data => {
+        runChange(request("POST", "/rename", { renames: [{ from: file.path, to: target }] })).then(data => {
             const count = data.result.files.length;
             message.success(count > 0 ? `Renamed; references updated in ${count} file(s)` : "Renamed");
             onClose();
         }, err => {
             if (err.response?.data?.not_well_formed) {
-                setCheck({ preview: { ...(preview ?? { files: [], skipped: [] }), not_well_formed: err.response.data.not_well_formed } });
+                setCheck({ path: target, preview: { ...(preview ?? { files: [], skipped: [] }), not_well_formed: err.response.data.not_well_formed } });
             } else {
                 message.error(errorText(err, "The file could not be renamed."), 8);
             }
@@ -361,14 +383,14 @@ function RenameDialog({ file, onClose, request }) {
             <Input
                 value={path}
                 onChange={event => setPath(event.target.value)}
-                onPressEnter={() => preview && notWellFormed.length === 0 && submit()}
-                status={check?.error ? "error" : undefined}
+                onPressEnter={() => !busy && preview && notWellFormed.length === 0 && submit()}
+                status={current?.error ? "error" : undefined}
                 autoFocus
                 aria-label="New path in the book"
             />
             <Text type="secondary">The full path in the book: change the folder to move the file. Its links, and the links to it, are updated.</Text>
-            {check?.loading && <Spin size="small"/>}
-            {check?.error && <Text type="danger">{check.error}</Text>}
+            {loading && <Spin size="small"/>}
+            {current?.error && <Text type="danger">{current.error}</Text>}
             {notWellFormed.length > 0 && <>
                 <Alert type="error" showIcon title={`${notWellFormed.length} file(s) to update are not well-formed: fix them first (Tools → Check well-formedness, Mend).`}/>
                 <FileRows rows={notWellFormed.map(item => ({ path: item.path, line: item.line, text: item.message, error: true }))} onClose={onClose}/>
@@ -391,7 +413,7 @@ function RenameDialog({ file, onClose, request }) {
  * table of contents), which the delete leaves as they are
  */
 function DeleteDialog({ paths, onClose, request }) {
-    const { runChange } = useEditor();
+    const { flushAll, runChange } = useEditor();
     const { message } = App.useApp();
     // {loading} | {preview} | {error}
     const [check, setCheck] = React.useState(null);
@@ -404,14 +426,15 @@ function DeleteDialog({ paths, onClose, request }) {
         }
         let active = true;
         setCheck({ loading: true });
-        request("POST", "/delete/preview", { paths })().then(
+        // The pending tabs first: the references are read in the working copy
+        flushAll().catch(() => {}).then(request("POST", "/delete/preview", { paths })).then(
             res => active && setCheck({ preview: res.data }),
             err => active && setCheck({ error: errorText(err, "The files cannot be deleted.") }),
         );
         return () => {
             active = false;
         };
-    }, [paths, request]);
+    }, [paths, request, flushAll]);
 
     const preview = check?.preview;
     const references = preview?.references ?? [];

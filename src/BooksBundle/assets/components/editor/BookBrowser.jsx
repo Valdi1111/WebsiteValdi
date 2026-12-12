@@ -67,14 +67,14 @@ function FileTitle({ file, menu }) {
             {file.modified && <Tooltip title="Changed since it was opened or last saved into the .epub">
                 <Badge color={token.colorWarning}/>
             </Tooltip>}
-            {file.added && <Tag color="green" bordered={false} style={{ marginInlineEnd: 0 }}>new</Tag>}
+            {file.added && <Tag color="green" variant="filled" style={{ marginInlineEnd: 0 }}>new</Tag>}
             {file.original && <Tooltip title={`Renamed from ${file.original}`}>
-                <Tag color="blue" bordered={false} style={{ marginInlineEnd: 0 }}>renamed</Tag>
+                <Tag color="blue" variant="filled" style={{ marginInlineEnd: 0 }}>renamed</Tag>
             </Tooltip>}
             {file.cover && <Tooltip title="The cover of the book"><PictureOutlined/></Tooltip>}
             {file.obfuscated && <Tooltip title="Obfuscated font (META-INF/encryption.xml)"><LockOutlined/></Tooltip>}
             {!file.in_manifest && <Tooltip title="Not in the manifest: readers ignore it"><WarningOutlined style={{ color: token.colorWarning }}/></Tooltip>}
-            {file.linear === false && <Tag bordered={false} style={{ marginInlineEnd: 0 }}>non-linear</Tag>}
+            {file.linear === false && <Tag variant="filled" style={{ marginInlineEnd: 0 }}>non-linear</Tag>}
             {menu && <Dropdown trigger={["click"]} menu={menu}>
                 <Button
                     type="text"

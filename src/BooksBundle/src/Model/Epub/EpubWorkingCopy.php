@@ -13,7 +13,8 @@ use App\BooksBundle\Service\Editor\EpubWorkspace;
  * - each entry has the sha1 and size of its content at the last save (or extraction): its "baseline";
  * - an entry renamed (or moved) since then has its name at the last save in "original";
  * - an entry added since then has no baseline (ADDED_SHA1, ADDED_SIZE): it is always "modified";
- * - the names of the last save that are no longer in the book (deleted, not renamed) are the "removed" ones.
+ * - the names of the last save whose file was deleted (not renamed) are the "removed" ones, even when another file
+ *   took the name since: the .epub still has the deleted one until a Save.
  *
  * Every name asked from outside is looked up in that list (resolve()): a path is never built from what the browser
  * sent, so nothing outside the folder, nor a file the EPUB does not have, can be read or written. The new names
@@ -85,7 +86,7 @@ final class EpubWorkingCopy implements EpubEntryReader
     }
 
     /**
-     * The names of the last save that are no longer in the book (deleted, not renamed).
+     * The names of the last save whose file was deleted (not renamed), whether or not another file has the name now.
      *
      * @return list<string>
      */
@@ -363,8 +364,10 @@ final class EpubWorkingCopy implements EpubEntryReader
      *   forbids in file names (control characters, " * : < > ? \ |, a name ending with ".");
      * - not "mimetype" nor in META-INF/ (the files of the container, at fixed places);
      * - no entry with the same name by resolve()'s rules (exact, NFC, other letter case: the hrefs of the book could
-     *   designate either), and no file and folder with one name. $renaming is the entry being renamed: it may take
-     *   its own name in another letter case.
+     *   designate either), and no file and folder with one name, in any letter case (one name on a case-insensitive
+     *   file system). $renaming is the entry being renamed: it may take its own name in another letter case, but
+     *   its name cannot become a folder of the new one, nor the new name one of its folders: it is still there
+     *   when the file is moved.
      *
      * @throws EditorException with the reason, for the user
      */
@@ -379,7 +382,8 @@ final class EpubWorkingCopy implements EpubEntryReader
                 default => sprintf('"%s" is not a valid path inside the book: no "/" at the start or twice in a row, no "." or ".." folder, no backslash.', $name),
             });
         }
-        if (preg_match('/[\x00-\x1F\x7F]/', $name) || strpbrk($name, self::FORBIDDEN_CHARACTERS) !== false) {
+        // The C0 and C1 control characters (U+0080 to U+009F, such as U+0085): OCF forbids both
+        if (preg_match('/[\x{00}-\x{1F}\x{7F}-\x{9F}]/u', $name) || strpbrk($name, self::FORBIDDEN_CHARACTERS) !== false) {
             throw new EditorException(sprintf('"%s": file names in an EPUB cannot have control characters nor any of %s.', $name, implode(' ', str_split(self::FORBIDDEN_CHARACTERS))));
         }
         foreach (explode('/', $name) as $segment) {
@@ -397,28 +401,63 @@ final class EpubWorkingCopy implements EpubEntryReader
                 ? sprintf('The book already has a file "%s".', $name)
                 : sprintf('The book already has "%s": the links of the book could not tell the two apart.', $existing));
         }
+        // Without letter case: a file "a.jpg" and a folder "A.JPG" are one name on a case-insensitive file system
         $names = [];
         $folders = [];
         foreach ($this->entries as $entry) {
-            if ($entry['name'] === $renaming) {
-                continue;
+            $folded = mb_strtolower(self::nfc($entry['name']));
+            if ($entry['name'] !== $renaming) {
+                $names[$folded] = true;
+            } elseif (str_starts_with(mb_strtolower($name), $folded . '/')) {
+                throw new EditorException(sprintf('"%s" would be both a file and a folder.', $entry['name']));
             }
-            $names[$entry['name']] = true;
-            foreach (EpubWorkspace::foldersOf($entry['name']) as $folder) {
+            foreach (EpubWorkspace::foldersOf($folded) as $folder) {
                 $folders[$folder] = true;
             }
         }
-        $clash = EpubWorkspace::clash($name, $names, $folders);
-        if ($clash !== null) {
-            throw new EditorException(sprintf('"%s" would be both a file and a folder.', $clash));
+        if (isset($names[mb_strtolower($name)]) || isset($folders[mb_strtolower($name)])) {
+            throw new EditorException(sprintf('"%s" would be both a file and a folder.', $name));
+        }
+        foreach (EpubWorkspace::foldersOf($name) as $folder) {
+            if (isset($names[mb_strtolower($folder)])) {
+                throw new EditorException(sprintf('"%s" would be both a file and a folder.', $folder));
+            }
         }
 
         return $name;
     }
 
     /**
+     * Checks on disk, changing nothing, that an entry can take a new name that went through checkNewName(): nothing
+     * is at the new name (but the entry itself in another letter case), and no file is where one of its folders
+     * must go. A second guard, for what the list does not show (a file or folder left in the working copy's folder):
+     * a rename writes the references first, and must not then fail on disk.
+     *
+     * @throws EditorNotFoundException when the name is not an entry of the list
+     * @throws EditorException         when the new name is taken on disk
+     */
+    public function checkRenameOnDisk(string $from, string $to): void
+    {
+        $this->pathOf($from);
+        if ($from === $to) {
+            return;
+        }
+        $path = $this->dir . '/' . $to;
+        clearstatcache();
+        // As rename(): another letter case of the same name is the same file on a case-insensitive file system
+        if (file_exists($path) && strcasecmp($from, $to) !== 0) {
+            throw new EditorException(sprintf('"%s" is already in the folder of the working copy.', $to));
+        }
+        foreach (EpubWorkspace::foldersOf($to) as $folder) {
+            if (file_exists($this->dir . '/' . $folder) && !is_dir($this->dir . '/' . $folder)) {
+                throw new EditorException(sprintf('The folder of "%s" cannot be created in the working copy: "%s" is a file.', $to, $folder));
+            }
+        }
+    }
+
+    /**
      * Adds an entry with its content, at the end of the list (after the entries the book had). Its name must have
-     * gone through checkNewName(). A removed name that comes back leaves the removed names.
+     * gone through checkNewName(). A removed name stays removed: the new file is another one.
      *
      * @throws EditorException when something is already there on disk
      */
@@ -435,7 +474,6 @@ final class EpubWorkingCopy implements EpubEntryReader
         }
         $this->writeFile($path, $content, $name);
         $this->entries[] = ['name' => $name, 'sha1' => self::ADDED_SHA1, 'size' => self::ADDED_SIZE];
-        $this->removed = array_values(array_diff($this->removed, [$name]));
         $this->index();
         $this->addedHere[$name] = true;
     }
@@ -457,7 +495,7 @@ final class EpubWorkingCopy implements EpubEntryReader
 
         unset($this->entries[$this->byName[$entryName]], $this->written[$entryName]);
         $this->entries = array_values($this->entries);
-        if ($entry['size'] !== self::ADDED_SIZE) {
+        if ($entry['size'] !== self::ADDED_SIZE && !in_array($entry['original'] ?? $entryName, $this->removed, true)) {
             $this->removed[] = $entry['original'] ?? $entryName;
         }
         $this->index();
@@ -506,7 +544,6 @@ final class EpubWorkingCopy implements EpubEntryReader
         }
         $entry['name'] = $to;
         $this->entries[$position] = $entry;
-        $this->removed = array_values(array_diff($this->removed, [$to]));
         $this->index();
 
         // The written names follow, in their order

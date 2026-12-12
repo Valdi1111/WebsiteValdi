@@ -84,6 +84,33 @@ class BookEditSessionRepositoryTest extends KernelTestCase
         $this->assertSame(4, substr_count($this->recordedDql[0], 'WHEN'));
     }
 
+    public function testANewNameTooLongForTheAnchorsIsLeftOutAndNamed(): void
+    {
+        $repository = new BookEditSessionRepository($this->recordingRegistry(BookEditSession::class));
+        // 256 characters (and more bytes): longer than the column, which one value would fail as a whole
+        $long = 'OEBPS/Text/' . str_repeat('é', 239) . '.xhtml';
+        $fits = 'OEBPS/Text/' . str_repeat('é', 238) . '.xhtml';
+
+        try {
+            $repository->renameSectionHrefs(self::book(), ['OEBPS/a.xhtml' => $long, 'OEBPS/b.xhtml' => $fits]);
+            $this->fail('The name left out was not told.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(sprintf('the new path of "%s" is longer than the 255 characters an anchor can store (the anchors of the other renamed files followed).', $long), $e->getMessage());
+        }
+
+        $this->assertCount(3, $this->recordedDql, 'the others renamed');
+        $this->assertSame(1, substr_count($this->recordedDql[0], 'WHEN'));
+        $this->recordedDql = [];
+
+        try {
+            $repository->renameSectionHrefs(self::book(), ['OEBPS/a.xhtml' => $long, 'OEBPS/b.xhtml' => $long . '2']);
+            $this->fail('The names left out were not told.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(sprintf('the new paths of "%s", "%s2" are longer than the 255 characters an anchor can store.', $long, $long), $e->getMessage());
+        }
+        $this->assertSame([], $this->recordedDql, 'nothing to rename');
+    }
+
     public function testNoRenameNoQuery(): void
     {
         $repository = new BookEditSessionRepository($this->recordingRegistry(BookEditSession::class));

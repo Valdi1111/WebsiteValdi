@@ -124,16 +124,26 @@ class EpubWorkingCopyListTest extends TestCase
         $this->assertSame(['added' => [], 'renamed' => [], 'deleted' => ['OEBPS/css/main.css']], $copy->getListChangesHere(), 'the name the page knows');
     }
 
-    public function testANameThatComesBackLeavesTheRemovedNames(): void
+    public function testANameTakenByAnotherFileStaysRemoved(): void
     {
         $copy = $this->extract();
-        $copy->remove(EditorBook::STYLE);
+        $copy->remove(EditorBook::EXTRA);
+        $copy->add(EditorBook::EXTRA, 'another file');
 
-        $copy->add(EditorBook::STYLE, 'p {}');
+        $this->assertSame([EditorBook::EXTRA], $copy->getRemovedNames());
+        $this->assertTrue($copy->isAdded(EditorBook::EXTRA));
+        $this->assertSame(2, $copy->getChangeCount(), 'the old file deleted, a new one added');
 
-        $this->assertSame([], $copy->getRemovedNames());
-        $this->assertTrue($copy->isAdded(EditorBook::STYLE));
-        $this->assertSame(1, $copy->getChangeCount());
+        // Deleted again: the .epub still has the old file, so there is still something to save
+        $copy->remove(EditorBook::EXTRA);
+        $this->assertSame([EditorBook::EXTRA], $copy->getRemovedNames());
+        $this->assertTrue($copy->hasChanges());
+
+        // Another file renamed to a deleted name, then deleted: both names are removed
+        $copy->remove(EditorBook::CHAPTER_3);
+        $copy->rename(EditorBook::STYLE, EditorBook::CHAPTER_3);
+        $copy->remove(EditorBook::CHAPTER_3);
+        $this->assertSame([EditorBook::EXTRA, EditorBook::CHAPTER_3, EditorBook::STYLE], $copy->getRemovedNames());
     }
 
     public function testAnAddedEntryRenamedStaysAddedWithoutOriginalName(): void
@@ -198,6 +208,7 @@ class EpubWorkingCopyListTest extends TestCase
         yield 'forbidden character' => ['OEBPS/what?.css', 'cannot have control characters'];
         yield 'colon' => ['OEBPS/a:b.css', 'cannot have control characters'];
         yield 'control character' => ["OEBPS/a\tb.css", 'cannot have control characters'];
+        yield 'C1 control character' => ["OEBPS/a\u{0085}b.css", 'cannot have control characters'];
         yield 'ending with a dot' => ['OEBPS/Text./a.css', 'cannot end with "."'];
         yield 'mimetype' => ['mimetype', 'container'];
         yield 'META-INF' => ['META-INF/other.xml', 'container'];
@@ -207,6 +218,8 @@ class EpubWorkingCopyListTest extends TestCase
         yield 'an existing file in another Unicode form' => ["OEBPS/Text/Chapter u\u{0308} 3.xhtml", 'already has'];
         yield 'a folder' => ['OEBPS/Text', 'both a file and a folder'];
         yield 'inside a file' => [EditorBook::STYLE . '/inside.css', 'both a file and a folder'];
+        yield 'a folder in another case' => ['OEBPS/text', 'both a file and a folder'];
+        yield 'inside a file in another case' => ['OEBPS/Images/COVER.PNG/x.png', 'both a file and a folder'];
     }
 
     #[DataProvider('refusedNames')]
@@ -229,6 +242,57 @@ class EpubWorkingCopyListTest extends TestCase
         $this->assertSame("OEBPS/Text/\u{00FC}ber.xhtml", $copy->checkNewName("OEBPS/Text/u\u{0308}ber.xhtml"));
         $this->assertSame('OEBPS/Styles/Style.css', $copy->checkNewName('OEBPS/Styles/Style.css', EditorBook::STYLE));
         $this->assertSame('OEBPS/Text/a & b (1).xhtml', $copy->checkNewName(' OEBPS/Text/a & b (1).xhtml '));
+        // Letters beyond ASCII are no control characters (the C1 range is code points, not UTF-8 bytes)
+        $this->assertSame('OEBPS/Text/École 第一章.xhtml', $copy->checkNewName('OEBPS/Text/École 第一章.xhtml'));
+        // A new folder in another letter case than an existing one is one folder on a case-insensitive file
+        // system: harmless, the files in it keep names of their own
+        $this->assertSame('oebps/Text/new.xhtml', $copy->checkNewName('oebps/Text/new.xhtml'));
+    }
+
+    public function testARenamedFileCannotBecomeAFolderOfItsNewNameNorTakeTheNameOfItsFolder(): void
+    {
+        $copy = $this->extract();
+        $copy->add('OEBPS/d.xhtml/c.xhtml', '<html/>');
+
+        foreach ([
+            [EditorBook::CHAPTER_1, EditorBook::CHAPTER_1 . '/x.xhtml', EditorBook::CHAPTER_1],
+            [EditorBook::CHAPTER_1, 'OEBPS/Text/CHAPTER1.XHTML/x.xhtml', EditorBook::CHAPTER_1],
+            ['OEBPS/d.xhtml/c.xhtml', 'OEBPS/d.xhtml', 'OEBPS/d.xhtml'],
+            ['OEBPS/d.xhtml/c.xhtml', 'OEBPS/D.xhtml', 'OEBPS/D.xhtml'],
+        ] as [$from, $to, $clash]) {
+            try {
+                $copy->checkNewName($to, $from);
+                $this->fail(sprintf('"%s" was accepted for "%s".', $to, $from));
+            } catch (EditorException $e) {
+                $this->assertSame(sprintf('"%s" would be both a file and a folder.', $clash), $e->getMessage());
+            }
+        }
+        $this->assertSame('OEBPS/Text/chapter1/x.xhtml', $copy->checkNewName('OEBPS/Text/chapter1/x.xhtml', EditorBook::CHAPTER_1));
+    }
+
+    public function testTheDiskIsCheckedBeforeARename(): void
+    {
+        $copy = $this->extract();
+        // What the list does not show: a folder and a file left in the working copy's folder
+        mkdir($copy->getDir() . '/OEBPS/Text/stray.xhtml');
+        file_put_contents($copy->getDir() . '/OEBPS/Stray', 'x');
+
+        foreach ([
+            'OEBPS/Text/stray.xhtml' => 'is already in the folder of the working copy',
+            'OEBPS/Stray/a.xhtml' => '"OEBPS/Stray" is a file',
+        ] as $to => $reason) {
+            $this->assertSame($to, $copy->checkNewName($to, EditorBook::CHAPTER_1), 'the list has no such name');
+            try {
+                $copy->checkRenameOnDisk(EditorBook::CHAPTER_1, $to);
+                $this->fail(sprintf('"%s" was accepted.', $to));
+            } catch (EditorException $e) {
+                $this->assertStringContainsString($reason, $e->getMessage());
+            }
+        }
+        $copy->checkRenameOnDisk(EditorBook::CHAPTER_1, 'OEBPS/Text/Chapter1.xhtml');
+        $copy->checkRenameOnDisk(EditorBook::CHAPTER_1, 'OEBPS/New/chapter1.xhtml');
+        $this->assertFileExists($copy->getDir() . '/' . EditorBook::CHAPTER_1, 'nothing changed');
+        $this->assertDirectoryDoesNotExist($copy->getDir() . '/OEBPS/New');
     }
 
     public function testTheBookBrowserShowsAddedRenamedAndChangedFilesWithTheirSize(): void

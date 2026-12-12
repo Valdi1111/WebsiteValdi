@@ -105,7 +105,8 @@ class BookFileOperations
      * left in the other files stay as they are (deletePreview() lists them).
      *
      * Refused: mimetype, META-INF/container.xml and encryption.xml, the package document, the navigation document
-     * of an EPUB 3 book (required) and the NCX of an EPUB 2 book (its table of contents).
+     * of an EPUB 3 book (required) and the NCX of an EPUB 2 book (its table of contents); a delete that would leave
+     * no page in the spine.
      *
      * @param list<string> $paths
      *
@@ -264,7 +265,8 @@ class BookFileOperations
     /**
      * The spine as given, in its order: the files of the manifest that are read in the book, each one linear or
      * not. The itemrefs of the files already there are moved (they keep their id and properties), the others are
-     * made; a file left out leaves the spine. Itemrefs that name no manifest item stay, at the end.
+     * made; a file left out leaves the spine. Itemrefs that name no manifest item, or a manifest item without a
+     * file, stay where they were (after the itemref before them that stays), since the page cannot send them.
      *
      * @param list<array{path: string, linear: bool}> $spine
      *
@@ -274,11 +276,14 @@ class BookFileOperations
     {
         return $this->editor->change($book, 'spine', function (EpubWorkingCopy $copy, ?EpubPackage $package) use ($spine): array {
             $package = self::requirePackage($package);
+            // The page sends the whole spine: a page already there stays whatever its media type (a cover page
+            // declared "text/x-oeb1-document"), or no page of such a book could move
+            $inSpine = array_flip(array_column($package->spine, 'idref'));
             $wanted = [];
             foreach ($spine as ['path' => $path, 'linear' => $linear]) {
                 $name = $copy->resolve($path) ?? throw new EditorNotFoundException(sprintf('The book has no file "%s".', $path));
                 $item = $package->findItemByPath($name) ?? throw new EditorException(sprintf('"%s" is not in the manifest: it cannot be in the spine.', $name));
-                if (!in_array($item['media_type'], self::SPINE_MEDIA_TYPES, true)) {
+                if (!isset($inSpine[$item['id']]) && !in_array($item['media_type'], self::SPINE_MEDIA_TYPES, true)) {
                     throw new EditorException(sprintf('"%s" is not a page (XHTML or SVG): it cannot be in the spine.', $name));
                 }
                 if (isset($wanted[$item['id']])) {
@@ -291,16 +296,26 @@ class BookFileOperations
             $spineElement = self::query($opf, '/*[local-name()="package"]/*[local-name()="spine"]')[0]
                 ?? throw new EditorException('The package document has no spine.');
             $existing = [];
-            $broken = [];
+            // The itemrefs the page does not show, so cannot send (no manifest item, or a manifest item without a
+            // file), stay where they are: after the itemref before them that stays in the spine, else first
+            $first = [];
+            $following = [];
+            $previous = null;
             foreach (self::query($opf, '*[local-name()="itemref"]', $spineElement) as $itemref) {
                 $idref = trim($itemref->getAttribute('idref'));
-                if (isset($package->manifest[$idref])) {
+                $item = $package->manifest[$idref] ?? null;
+                if ($item !== null && $copy->resolve($item['path']) !== null) {
                     $existing[$idref][] = $itemref;
+                    if (isset($wanted[$idref])) {
+                        $previous = $idref;
+                    }
+                } elseif ($previous === null) {
+                    $first[] = $itemref;
                 } else {
-                    $broken[] = $itemref;
+                    $following[$previous][] = $itemref;
                 }
             }
-            $ordered = [];
+            $ordered = $first;
             foreach ($wanted as $id => ['linear' => $linear]) {
                 $itemref = ($existing[$id] ?? []) !== [] ? array_shift($existing[$id]) : self::newElement($spineElement, 'itemref', ['idref' => (string) $id]);
                 if (!$linear) {
@@ -309,8 +324,9 @@ class BookFileOperations
                     $itemref->removeAttribute('linear');
                 }
                 $ordered[] = $itemref;
+                array_push($ordered, ...($following[$id] ?? []));
             }
-            self::reorderChildren($spineElement, 'itemref', [...$ordered, ...$broken]);
+            self::reorderChildren($spineElement, 'itemref', $ordered);
             $opf->save($copy);
 
             return ['spine' => array_column(array_values($wanted), 'name')];
@@ -384,16 +400,23 @@ class BookFileOperations
 
         $names = [];
         $taken = [];
+        $takenFolders = [];
         foreach ($files as ['name' => $path, 'content' => $content]) {
             $name = $copy->checkNewName($path);
             $key = mb_strtolower($name);
             if (isset($taken[$key])) {
                 throw new EditorException(sprintf('"%s" is given twice.', $name));
             }
+            // A file and a folder with one name, whichever comes first: an earlier file as a folder of this one, or
+            // this one as a folder of an earlier file
+            if (isset($takenFolders[$key])) {
+                throw new EditorException(sprintf('"%s" would be both a file and a folder.', $name));
+            }
             foreach (EpubWorkspace::foldersOf($name) as $folder) {
                 if (isset($taken[mb_strtolower($folder)])) {
                     throw new EditorException(sprintf('"%s" would be both a file and a folder.', $folder));
                 }
+                $takenFolders[mb_strtolower($folder)] = true;
             }
             $taken[$key] = true;
             $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
@@ -455,7 +478,7 @@ class BookFileOperations
     }
 
     /**
-     * The entries to delete, checked: each one exists, and may be deleted.
+     * The entries to delete, checked: each one exists and may be deleted, and the spine keeps a page.
      *
      * @param list<string> $paths
      *
@@ -474,6 +497,21 @@ class BookFileOperations
                 throw new EditorException($reason);
             }
             $names[$name] = true;
+        }
+        // The spine keeps a page: Save would write a spine with nothing to read. Itemrefs of pages without a file
+        // count for neither side
+        $removed = 0;
+        $left = 0;
+        foreach ($package->spine as ['idref' => $idref]) {
+            $page = isset($package->manifest[$idref]) ? $copy->resolve($package->manifest[$idref]['path']) : null;
+            if ($page !== null && isset($names[$page])) {
+                ++$removed;
+            } elseif ($page !== null) {
+                ++$left;
+            }
+        }
+        if ($removed > 0 && $left === 0) {
+            throw new EditorException('The spine would have no page left: a book needs at least one to read. Add another page to the spine first.');
         }
 
         return array_keys($names);
@@ -497,7 +535,7 @@ class BookFileOperations
 
     /**
      * The renames, checked: each file exists and may be renamed, its new name is valid, keeps the kind of the file
-     * and is free, and no two files get the same name.
+     * and is free, in the list and on disk, and no two files get the same name.
      *
      * @param list<array{from: string, to: string}> $renames
      *
@@ -539,6 +577,10 @@ class BookFileOperations
         }
         if ($map === []) {
             throw new EditorException('Nothing to rename: the names are the same.');
+        }
+        // A rename writes the references first: the files must then be able to take their names on disk
+        foreach ($map as $name => $newName) {
+            $copy->checkRenameOnDisk((string) $name, $newName);
         }
 
         return $map;

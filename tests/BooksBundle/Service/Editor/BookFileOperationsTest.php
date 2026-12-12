@@ -6,6 +6,7 @@ use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorFilesNotWellFormedException;
 use App\BooksBundle\Exception\EditorNotFoundException;
 use App\BooksBundle\Model\Epub\EpubEncryption;
+use App\BooksBundle\Model\Epub\EpubWorkingCopy;
 use App\BooksBundle\Service\Editor\EpubWorkspace;
 use App\BooksBundle\Service\Editor\XmlWellFormednessChecker;
 use App\Tests\BooksBundle\Epub\EpubFixture;
@@ -126,6 +127,26 @@ class BookFileOperationsTest extends TestCase
         $this->assertStringStartsWith("@import 'base/fonts.css';\n", $this->workingFile(FileOperationsBook::STYLE));
     }
 
+    public function testAStyleSheetProcessingInstructionAndCssEscapesFollowARename(): void
+    {
+        $this->setUpBook(FileOperationsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        // A "/*" in a string starts no comment; "\." and "\ \(1\)" are CSS escapes of the names
+        $style = "p::before { content: \"/*\" }\nbody { background: url(../Images/cover\\.jpg) }\nh1 { background: url(../Images/a&b\\ \\(1\\).png) }\n/* end */\n";
+        $editor->writeFile($this->book, FileOperationsBook::STYLE, $style, sha1(FileOperationsBook::style()));
+        $page = str_replace("?>\n", "?>\n<?xml-stylesheet type=\"text/css\" href=\"../Styles/style.css\"?>\n", FileOperationsBook::coverPage());
+        $editor->writeFile($this->book, FileOperationsBook::COVER_PAGE, $page, sha1(FileOperationsBook::coverPage()));
+
+        $this->operations($editor)->rename($this->book, [
+            ['from' => FileOperationsBook::COVER, 'to' => 'OEBPS/Images/front.jpg'],
+            ['from' => FileOperationsBook::STYLE, 'to' => 'OEBPS/main.css'],
+        ]);
+
+        $this->assertSame("p::before { content: \"/*\" }\nbody { background: url(Images/front.jpg) }\nh1 { background: url(Images/a&b%20%281%29.png) }\n/* end */\n", $this->workingFile('OEBPS/main.css'));
+        $this->assertSame(str_replace(['href="../Styles/style.css"', '../Images/cover.jpg'], ['href="../main.css"', '../Images/front.jpg'], $page), $this->workingFile(FileOperationsBook::COVER_PAGE));
+    }
+
     public function testTheRenamePreviewTellsWhatChangesAndWritesNothing(): void
     {
         $this->setUpBook(FileOperationsBook::create(...));
@@ -176,6 +197,53 @@ class BookFileOperationsTest extends TestCase
         $this->assertStringContainsString('url(../Fonts/other.ttf)', $this->workingFile(FileOperationsBook::FONTS_STYLE));
     }
 
+    public function testABrokenTagThatHidesAReferenceStopsTheRename(): void
+    {
+        $this->setUpBook(FileOperationsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        // An unquoted href: the patterns see no reference, the file still names chapter1.xhtml
+        $broken = str_replace('<a href="chapter1.xhtml#start">', '<a href=chapter1.xhtml#start>', FileOperationsBook::chapterU());
+        $editor->writeFile($this->book, FileOperationsBook::CHAPTER_U, $broken, sha1(FileOperationsBook::chapterU()));
+        $operations = $this->operations($editor);
+
+        $preview = $operations->renamePreview($this->book, [['from' => FileOperationsBook::CHAPTER_1, 'to' => 'OEBPS/Text/one.xhtml']]);
+
+        $this->assertSame([FileOperationsBook::CHAPTER_U], array_column($preview['not_well_formed'], 'path'));
+        $this->assertNotContains(FileOperationsBook::CHAPTER_U, array_column($preview['files'], 'path'), 'no reference found in it');
+        $this->expectException(EditorFilesNotWellFormedException::class);
+        $operations->rename($this->book, [['from' => FileOperationsBook::CHAPTER_1, 'to' => 'OEBPS/Text/one.xhtml']]);
+    }
+
+    public function testANameWithAColonIsFoundInAFileThatIsNotWellFormed(): void
+    {
+        // A file of the zip may have a ":" in its name (a new name may not). relativeHref() writes it "./ch:%201.xhtml"
+        // from its own folder; the NCX names it from another one, unquoted: the patterns see no reference there
+        $colon = 'OEBPS/Text/ch: 1.xhtml';
+        $this->setUpBook(static fn (EpubFixture $fixture): string => $fixture->create(FileOperationsBook::opf(), FileOperationsBook::entries() + [$colon => FileOperationsBook::chapter1()], 'library/Series/Book.epub', FileOperationsBook::OPF_PATH));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $broken = str_replace('<content src="Text/chapter1.xhtml#start"/>', '<content src=Text/ch:%201.xhtml />', FileOperationsBook::ncx());
+        $editor->writeFile($this->book, FileOperationsBook::NCX, $broken, sha1(FileOperationsBook::ncx()));
+
+        $preview = $this->operations($editor)->renamePreview($this->book, [['from' => $colon, 'to' => 'OEBPS/Text/ch1.xhtml']]);
+
+        $this->assertSame([FileOperationsBook::NCX], array_column($preview['not_well_formed'], 'path'));
+    }
+
+    public function testAPageThatMovesMustBeWellFormed(): void
+    {
+        $this->setUpBook(FileOperationsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $broken = str_replace('<a href="chapter1.xhtml#start">', '<a href=chapter1.xhtml#start>', FileOperationsBook::chapterU());
+        $editor->writeFile($this->book, FileOperationsBook::CHAPTER_U, $broken, sha1(FileOperationsBook::chapterU()));
+
+        $preview = $this->operations($editor)->renamePreview($this->book, [['from' => FileOperationsBook::CHAPTER_U, 'to' => 'OEBPS/chapter2.xhtml']]);
+
+        $this->assertSame([FileOperationsBook::CHAPTER_U], array_column($preview['not_well_formed'], 'path'), 'its own links may be hidden');
+    }
+
     public function testRenamesThatCannotBeMadeAreRefusedBeforeAnythingChanges(): void
     {
         $this->setUpBook(FileOperationsBook::create(...));
@@ -217,6 +285,38 @@ class BookFileOperationsTest extends TestCase
         $operations->rename($this->book, [['from' => 'OEBPS/none.jpg', 'to' => 'OEBPS/a.jpg']]);
     }
 
+    public function testARenameThatWouldFailOnDiskIsRefusedBeforeAnyReferenceIsWritten(): void
+    {
+        $this->setUpBook(FileOperationsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $operations = $this->operations($editor);
+        $operations->add($this->book, [['name' => 'OEBPS/d.xhtml/c.xhtml', 'content' => EditorBook::chapter('C')]]);
+        $opf = $this->workingFile(FileOperationsBook::OPF_PATH);
+        $dir = $this->workspace->getContentDir(self::BOOK_ID);
+        // What the list does not show: a folder left in the working copy's folder
+        mkdir($dir . '/OEBPS/Text/stray.xhtml');
+
+        foreach ([
+            'its own name as a folder' => [FileOperationsBook::CHAPTER_1, FileOperationsBook::CHAPTER_1 . '/x.xhtml', 'both a file and a folder'],
+            'the name of its own folder' => ['OEBPS/d.xhtml/c.xhtml', 'OEBPS/d.xhtml', 'both a file and a folder'],
+            'a name taken on disk' => [FileOperationsBook::CHAPTER_1, 'OEBPS/Text/stray.xhtml', 'already in the folder of the working copy'],
+        ] as $case => [$from, $to, $reason]) {
+            foreach (['renamePreview', 'rename'] as $method) {
+                try {
+                    $operations->{$method}($this->book, [['from' => $from, 'to' => $to]]);
+                    $this->fail(sprintf('%s: %s was accepted.', $method, $case));
+                } catch (EditorException $e) {
+                    $this->assertStringContainsString($reason, $e->getMessage(), $case);
+                }
+            }
+        }
+        $this->assertSame($opf, $this->workingFile(FileOperationsBook::OPF_PATH), 'no reference written');
+        $this->assertSame(FileOperationsBook::ncx(), $this->workingFile(FileOperationsBook::NCX));
+        $this->assertSame(FileOperationsBook::chapterU(), $this->workingFile(FileOperationsBook::CHAPTER_U));
+        $this->assertSame([], $this->workspace->open(self::BOOK_ID, $this->session->getEntries())->getRenames());
+    }
+
     public function testARenameInAnotherLetterCaseOfItsOwnName(): void
     {
         $this->setUpBook(FileOperationsBook::create(...));
@@ -244,6 +344,9 @@ class BookFileOperationsTest extends TestCase
 
         $this->assertStringContainsString('URI="OEBPS/Fonts/Serif%20Book.ttf"', $this->workingFile(EpubEncryption::PATH), 'relative to the root of the book');
         $this->assertTrue(self::filesOf($answer['state'])['OEBPS/Fonts/Serif Book.ttf']['obfuscated']);
+
+        $preview = $operations->deletePreview($this->book, ['OEBPS/Fonts/Serif Book.ttf']);
+        $this->assertSame([FileOperationsBook::FONTS_STYLE], array_column($preview['references'], 'path'), 'not encryption.xml, whose entry goes with the font');
 
         $answer = $operations->delete($this->book, ['OEBPS/Fonts/Serif Book.ttf']);
 
@@ -316,6 +419,36 @@ class BookFileOperationsTest extends TestCase
         }
         $this->assertSame(FileOperationsBook::style(), $this->workingFile(FileOperationsBook::STYLE), 'nothing deleted');
         $this->assertFalse($this->session->isDirty());
+    }
+
+    public function testADeleteMustLeaveAPageInTheSpine(): void
+    {
+        $this->setUpBook(FileOperationsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $operations = $this->operations($editor);
+        $pages = [FileOperationsBook::COVER_PAGE, FileOperationsBook::CHAPTER_1, FileOperationsBook::CHAPTER_U];
+
+        foreach (['deletePreview', 'delete'] as $method) {
+            try {
+                $operations->{$method}($this->book, [...$pages, FileOperationsBook::STYLE]);
+                $this->fail(sprintf('%s accepted a spine without pages.', $method));
+            } catch (EditorException $e) {
+                $this->assertStringContainsString('The spine would have no page left', $e->getMessage());
+            }
+        }
+        $this->assertSame(FileOperationsBook::opf(), $this->workingFile(FileOperationsBook::OPF_PATH));
+        $this->assertFalse($this->session->isDirty());
+
+        $answer = $operations->delete($this->book, [FileOperationsBook::CHAPTER_1, FileOperationsBook::CHAPTER_U]);
+        $this->assertSame([FileOperationsBook::CHAPTER_1, FileOperationsBook::CHAPTER_U], $answer['result']['deleted'], 'one page left');
+        $this->fixture->cleanup();
+
+        // A spine already without pages does not stop the delete of other files
+        $this->setUpBook(fn (EpubFixture $fixture): string => $fixture->create(preg_replace('~<spine toc="ncx">.*</spine>~s', '<spine toc="ncx"></spine>', FileOperationsBook::opf()), FileOperationsBook::entries(), 'library/Series/Book.epub', FileOperationsBook::OPF_PATH));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $this->assertSame([FileOperationsBook::STYLE], $this->operations($editor)->delete($this->book, [FileOperationsBook::STYLE])['result']['deleted']);
     }
 
     public function testDeletingInAnEpub3RemovesTheLandmarksAndTheNcxButNotTheNav(): void
@@ -397,6 +530,8 @@ class BookFileOperationsTest extends TestCase
         $refused = [
             'an existing name' => [[['name' => EditorBook::STYLE, 'content' => 'p {}']], 'already has'],
             'twice' => [[['name' => 'OEBPS/a.css', 'content' => ''], ['name' => 'OEBPS/A.css', 'content' => '']], 'given twice'],
+            'a file, then its folder' => [[['name' => 'OEBPS/a.png', 'content' => EpubFixture::PNG], ['name' => 'OEBPS/A.png/b.png', 'content' => EpubFixture::PNG]], 'both a file and a folder'],
+            'a folder, then a file of its name' => [[['name' => 'OEBPS/a.png/b.png', 'content' => EpubFixture::PNG], ['name' => 'OEBPS/a.png', 'content' => EpubFixture::PNG]], 'both a file and a folder'],
             'an unknown kind' => [[['name' => 'OEBPS/a.exe', 'content' => '']], 'not ".exe" files'],
             'a second package document' => [[['name' => 'OEBPS/b.opf', 'content' => '']], 'not ".opf" files'],
             'too many files' => [array_map(static fn (int $i): array => ['name' => "OEBPS/$i.css", 'content' => ''], range(1, 5)), 'at most 14 files'],
@@ -412,6 +547,7 @@ class BookFileOperationsTest extends TestCase
         }
         $this->assertFalse($this->session->isDirty(), 'nothing was added');
         $this->assertSame(EditorBook::opf(), $this->workingFile(EditorBook::OPF_PATH));
+        $this->assertSame(array_keys(EditorBook::entries()), array_slice(array_column($this->session->getEntries(), 'name'), 3), 'the list as it was');
     }
 
     public function testANewXhtmlFileForEachVersion(): void
@@ -480,6 +616,37 @@ class BookFileOperationsTest extends TestCase
                 $this->assertStringContainsString($reason, $e->getMessage());
             }
         }
+    }
+
+    public function testTheSpineKeepsItsPagesOfAnotherMediaTypeAndTheItemrefsThePageCannotSend(): void
+    {
+        $opf = str_replace(
+            ['href="Text/cover.xhtml" media-type="application/xhtml+xml"', '<item id="css"', '<spine toc="ncx">', '<itemref idref="ch1"/>'],
+            ['href="Text/cover.xhtml" media-type="text/x-oeb1-document"', "<item id=\"gone\" href=\"Text/gone.xhtml\" media-type=\"application/xhtml+xml\"/>\n    <item id=\"css\"", "<spine toc=\"ncx\">\n    <itemref idref=\"nothing\"/>", "<itemref idref=\"ch1\"/>\n    <itemref idref=\"gone\"/>"],
+            FileOperationsBook::opf(),
+        );
+        $this->setUpBook(fn (EpubFixture $fixture): string => $fixture->create($opf, FileOperationsBook::entries(), 'library/Series/Book.epub', FileOperationsBook::OPF_PATH));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $operations = $this->operations($editor);
+
+        // The cover page, declared as an OEB 1 document, is in the spine: the spine sent with it is accepted
+        $operations->setSpine($this->book, [
+            ['path' => FileOperationsBook::CHAPTER_U, 'linear' => true],
+            ['path' => FileOperationsBook::CHAPTER_1, 'linear' => true],
+            ['path' => FileOperationsBook::COVER_PAGE, 'linear' => false],
+        ]);
+
+        $this->assertStringContainsString("<spine toc=\"ncx\">\n    <itemref idref=\"nothing\"/>\n    <itemref idref=\"chu\" properties=\"page-spread-left\"/>\n    <itemref idref=\"ch1\"/>\n    <itemref idref=\"gone\"/>\n    <itemref idref=\"cover-page\" linear=\"no\"/>\n  </spine>", $this->workingFile(FileOperationsBook::OPF_PATH), 'the itemrefs without a page stay after the itemref before them');
+
+        $operations->setSpine($this->book, [['path' => FileOperationsBook::CHAPTER_U, 'linear' => true], ['path' => FileOperationsBook::COVER_PAGE, 'linear' => false]]);
+
+        $this->assertStringContainsString("<spine toc=\"ncx\">\n    <itemref idref=\"nothing\"/>\n    <itemref idref=\"chu\" properties=\"page-spread-left\"/>\n    <itemref idref=\"gone\"/>\n    <itemref idref=\"cover-page\" linear=\"no\"/>\n  </spine>", $this->workingFile(FileOperationsBook::OPF_PATH), 'after the one before it that stays');
+
+        // A file of another media type that is not in the spine still cannot go there
+        $this->expectException(EditorException::class);
+        $this->expectExceptionMessage('not a page');
+        $operations->setSpine($this->book, [['path' => FileOperationsBook::CHAPTER_U, 'linear' => true], ['path' => FileOperationsBook::STYLE, 'linear' => true]]);
     }
 
     public function testTheCoverOfAnEpub2AndOfAnEpub3(): void
@@ -622,6 +789,33 @@ class BookFileOperationsTest extends TestCase
         $this->assertSame([], $this->session->getRemoved());
         $this->assertSame(0, $answer['state']['modified_count']);
         $this->assertTrue($editor->close($this->book));
+    }
+
+    public function testTheListIsStoredEvenWhenAChangeFailsHalfway(): void
+    {
+        $this->setUpBook(EditorBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+
+        try {
+            $editor->change($this->book, 'test', function (EpubWorkingCopy $copy): void {
+                $copy->add('OEBPS/Images/new.png', EpubFixture::PNG);
+                $copy->remove(EditorBook::FONT);
+                throw new \RuntimeException('Something went wrong after.');
+            });
+            $this->fail('The exception was lost.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Something went wrong after.', $e->getMessage());
+        }
+
+        // The session knows what is on disk: the next state and the Save see the same files
+        $this->assertContains('OEBPS/Images/new.png', array_column($this->session->getEntries(), 'name'));
+        $this->assertNotContains(EditorBook::FONT, array_column($this->session->getEntries(), 'name'));
+        $this->assertSame([EditorBook::FONT], $this->session->getRemoved());
+        $this->assertTrue($this->session->isDirty());
+        $this->assertSame(['recreate'], $this->published);
+        $this->assertTrue($editor->save($this->book, false)['saved']);
+        $this->assertArrayHasKey('OEBPS/Images/new.png', $this->zipEntries());
     }
 
     public function testTheOperationsNeedAPackageThatParses(): void

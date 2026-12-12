@@ -20,6 +20,9 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class BookEditSessionRepository extends ServiceEntityRepository
 {
+    /** Length of the section_href column of the anchors (TextAnchorTrait), in characters */
+    public const int MAX_SECTION_HREF_LENGTH = 255;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, BookEditSession::class);
@@ -67,16 +70,27 @@ class BookEditSessionRepository extends ServiceEntityRepository
      * were renamed one after the other (a to b, b to c), each get the right one; one UPDATE per rename would move
      * them twice.
      *
+     * A new name longer than the column (MAX_SECTION_HREF_LENGTH characters; a path may have 1024 bytes) is left
+     * out, so that its value does not fail the whole UPDATE under MySQL's strict mode: its anchors keep the old
+     * name. The others are renamed, then the exception names the files left out (Save shows it as a warning).
+     *
      * @param array<string, string> $renames name at the last save => new name (EpubWorkingCopy::getRenames())
      *
      * @return int how many rows changed
+     *
+     * @throws \RuntimeException after the others, when new names were too long for the anchors
      */
     public function renameSectionHrefs(Book $book, array $renames): int
     {
         $cases = [];
         $parameters = ['book' => $book->getId()];
         $index = 0;
+        $tooLong = [];
         foreach ($renames as $from => $to) {
+            if (mb_strlen(self::sectionHrefOf($to)) > self::MAX_SECTION_HREF_LENGTH) {
+                $tooLong[] = $to;
+                continue;
+            }
             foreach (array_unique([(string) $from, self::sectionHrefOf((string) $from)]) as $old) {
                 $cases[] = sprintf('WHEN x.sectionHref = :old%1$d THEN :new%1$d', $index);
                 $parameters['old' . $index] = $old;
@@ -84,23 +98,29 @@ class BookEditSessionRepository extends ServiceEntityRepository
                 ++$index;
             }
         }
-        if ($cases === []) {
-            return 0;
-        }
-        $olds = array_values(array_filter($parameters, static fn (string $key): bool => str_starts_with($key, 'old'), ARRAY_FILTER_USE_KEY));
-
         $updated = 0;
-        foreach ([BookBookmark::class, BookNote::class, BookProgress::class] as $class) {
-            $query = $this->getEntityManager()->createQuery(sprintf(
-                'UPDATE %s x SET x.sectionHref = CASE %s ELSE x.sectionHref END WHERE x.book = :book AND x.sectionHref IN (:olds)',
-                $class,
-                implode(' ', $cases),
-            ));
-            foreach ($parameters as $name => $value) {
-                $query->setParameter($name, $value);
+        if ($cases !== []) {
+            $olds = array_values(array_filter($parameters, static fn (string $key): bool => str_starts_with($key, 'old'), ARRAY_FILTER_USE_KEY));
+            foreach ([BookBookmark::class, BookNote::class, BookProgress::class] as $class) {
+                $query = $this->getEntityManager()->createQuery(sprintf(
+                    'UPDATE %s x SET x.sectionHref = CASE %s ELSE x.sectionHref END WHERE x.book = :book AND x.sectionHref IN (:olds)',
+                    $class,
+                    implode(' ', $cases),
+                ));
+                foreach ($parameters as $name => $value) {
+                    $query->setParameter($name, $value);
+                }
+                $query->setParameter('olds', $olds);
+                $updated += (int) $query->execute();
             }
-            $query->setParameter('olds', $olds);
-            $updated += (int) $query->execute();
+        }
+        if ($tooLong !== []) {
+            throw new \RuntimeException(sprintf(
+                '%s longer than the %d characters an anchor can store%s.',
+                count($tooLong) === 1 ? sprintf('the new path of "%s" is', $tooLong[0]) : sprintf('the new paths of "%s" are', implode('", "', $tooLong)),
+                self::MAX_SECTION_HREF_LENGTH,
+                $cases !== [] ? ' (the anchors of the other renamed files followed)' : '',
+            ));
         }
 
         return $updated;

@@ -494,7 +494,7 @@ class EpisodeDownloadManager
 
                 $this->retiredByEpisode = [];
                 [$result, $dispatch] = $this->processEpisode($dto, $trigger);
-                // Which page episode the result is about, what it retired and whether its file goes to the temp folder
+                // Which provider episode the result is about, what it retired and whether its file goes to the temp folder
                 // (one season folder lookup per anime of the page)
                 $noSeasonFolder = null;
                 if ($trigger !== null) {
@@ -893,7 +893,7 @@ class EpisodeDownloadManager
     }
 
     /**
-     * Same page episode: same normalized numbers ("07" = "7", "7-8" = "7_8"), or the same raw text when unparsable.
+     * Same provider episode: same normalized numbers ("07" = "7", "7-8" = "7_8"), or the same raw text when unparsable.
      *
      * @param list<int|float> $pageNumbers parsed $originalEpisode
      */

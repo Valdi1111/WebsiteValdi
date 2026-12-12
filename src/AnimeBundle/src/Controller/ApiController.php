@@ -693,7 +693,7 @@ class ApiController extends AbstractController
     private function resultPayload(EpisodeDownloadResult $result): array
     {
         return [
-            // The page episode (the key of a preview row): null for a retry or a provider switch
+            // The provider episode page and number (the key of a preview row): null for a retry or a provider switch
             'episode_url' => $result->getEpisodeUrl(),
             'provider_episode' => $result->getProviderEpisode(),
             'outcome' => $result->getOutcome()->value,

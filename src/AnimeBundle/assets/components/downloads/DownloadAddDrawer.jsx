@@ -71,7 +71,7 @@ function sameRequest(a, b) {
 }
 
 /**
- * The rows of an answer with their key: the page episode URL. A result without one (only a retry or a switch has
+ * The rows of an answer with their key: the URL of the provider episode page. A result without one (only a retry or a switch has
  * none, never a page request) gets a placeholder key and cannot be chosen.
  *
  * @param {DownloadRequestRow[]} results
@@ -81,7 +81,7 @@ function rowsOf(results) {
 }
 
 /**
- * Whether a row can be ticked: the server says so ("selectable") and it has a page episode to send back
+ * Whether a row can be ticked: the server says so ("selectable") and it has an episode page URL to send back
  */
 const canChoose = row => row.selectable === true && !!row.episode_url;
 
@@ -230,7 +230,7 @@ function RowNotes({ row, onOpenDownload }) {
 }
 
 /**
- * The episodes of a request, one row per page episode: its download (an existing one opens its details; "New" when
+ * The episodes of a request, one row per provider episode: its download (an existing one opens its details; "New" when
  * the preview would create it), the episode number on the page, the episode after the offset (with the original when
  * it differs), the folder and file on one line, the outcome and the notes. The outcome is the result of a row, never
  * the download state, which a preview only simulates.
@@ -270,27 +270,17 @@ function EpisodeRowsTable({ rows, selection = null, onOpenDownload, saved = fals
             },
         },
         {
-            title: <Tooltip title="Episode number on the provider page">Page episode</Tooltip>,
+            title: <Tooltip title="The episode number on the provider page, before the season folder offset">Provider episode</Tooltip>,
             dataIndex: "provider_episode",
             width: 110,
             render: episode => episode ?? <Text type="secondary">-</Text>,
         },
         {
-            title: <Tooltip title="Episode after the offset of the season folder, with the original when it differs">Episode</Tooltip>,
+            // The provider episode is in its own column: only the number after the offset here
+            title: <Tooltip title="The episode number after the season folder offset">Episode</Tooltip>,
             key: "episode",
-            width: 140,
-            render: (_, row) => {
-                const episode = row.download?.episode ?? null;
-                const original = row.download?.original_episode ?? null;
-                return (
-                    <>
-                        <Text strong>{episode ?? original ?? "-"}</Text>
-                        {episode !== null && original !== null && original !== episode && (
-                            <Text type="secondary" style={small}> (original {original})</Text>
-                        )}
-                    </>
-                );
-            },
+            width: 110,
+            render: (_, row) => <Text strong>{row.download?.episode ?? row.download?.original_episode ?? "-"}</Text>,
         },
         {
             title: "Folder and file",
@@ -468,7 +458,7 @@ function DownloadConfirmSummary({ rows }) {
  *
  * - Inputs: the URL of an episode page, "All episodes of the page" (off: only the episode of the URL) and "Only anime
  *   in my lists" (on: the anime must be in a cached tracker list).
- * - "Preview" is mandatory: POST /downloads with save false lists what the download would do to each page episode,
+ * - "Preview" is mandatory: POST /downloads with save false lists what the download would do to each provider episode,
  *   one row per episode (its "episode_url" is the key), with its outcome (never the simulated download state).
  *   Changing the URL or a switch afterwards makes the preview out of date: "Download" stays disabled until "Preview"
  *   runs again (nothing is previewed while typing).

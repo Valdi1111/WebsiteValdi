@@ -43,7 +43,7 @@ import axios from "axios";
 
 /**
  * @typedef {Object} DownloadRequestRow what the request does (or would do, in a preview) to one episode of the page
- * @property {?string} episode_url the page episode (relative path): the key of a row; null only for a retry or switch
+ * @property {?string} episode_url the provider episode page (relative path): the key of a row; null only for a retry or switch
  * @property {?string} provider_episode episode number on the page ("3", "12.5", "01-02")
  * @property {string} outcome see DOWNLOAD_OUTCOME_CATALOG
  * @property {?string} message the reason, in English, when there is one

@@ -1,0 +1,5 @@
+# EPUBCheck in the EPUB editor (README §6.13): where scripts/install-epubcheck.sh puts it, and the Java that runs it.
+# Defaults only: an installation elsewhere sets BOOKS_EPUBCHECK_JAR / BOOKS_EPUBCHECK_JAVA in .env.local
+parameters:
+    env(BOOKS_EPUBCHECK_JAR): '/opt/epubcheck/epubcheck.jar'
+    env(BOOKS_EPUBCHECK_JAVA): '/usr/bin/java'

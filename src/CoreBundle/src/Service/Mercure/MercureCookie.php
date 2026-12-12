@@ -19,7 +19,7 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * with only the topics of one page would take the access of the pages open in other tabs away at their next
  * reconnection. Every bundle therefore declares its topics (MercureTopicProviderInterface) and every place that sets
  * the cookie sets all of them: the pages when they load, the refresh route (POST /api/mercure/refresh) and the game
- * pull routes (a profile created a moment ago needs its topic at once).
+ * pull routes (a role granted a moment ago needs its topic at once).
  *
  * - The JWT and the cookie expire together, LIFETIME seconds after they are set: the pages renew them before.
  * - Its size does not depend on what the user owns: the providers give a few topics each (templates, or one topic per

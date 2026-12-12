@@ -70,7 +70,35 @@ class PullOperationTrackerTopicTest extends TestCase
         $this->assertSame($operation['id'], $tracker->getOperation($operation['id'])['id']);
     }
 
-    private function tracker(int $profileId, ?int $ownerId): GryphlinePullOperationTracker
+    public function testAnOperationStartedBeforeTheOwnerWasRecordedGoesToWhoStartedIt(): void
+    {
+        // Cached by the previous version (up to an hour): no owner_id
+        $cache = new ArrayAdapter();
+        $tracker = $this->tracker(profileId: 12, ownerId: 5, cache: $cache);
+        $operation = $tracker->startSyncOperation(12, 9, PullOperationKind::STOKEN_SYNC, ['char' => 'Character']);
+        $item = $cache->getItem('pull_op_' . $operation['id']);
+        $old = $item->get();
+        unset($old['owner_id']);
+        $cache->save($item->set($old));
+        $this->published = [];
+
+        $tracker->recordSyncBannerPage($operation['id'], 'char', 3, 0, true, 'Character');
+
+        $this->assertSame(['https://games.test/gryphline/users/9/pulls/progress'], $this->published[0]->getTopics());
+    }
+
+    public function testAnOwnerThatCannotBeReadNeverStopsTheOperation(): void
+    {
+        $profiles = $this->createStub(GryphlineGameProfileRepository::class);
+        $profiles->method('find')->willThrowException(new \RuntimeException('The EntityManager is closed.'));
+        $tracker = new GryphlinePullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test', null, $profiles);
+
+        $operation = $tracker->startSyncOperation(12, 9, PullOperationKind::STOKEN_SYNC, ['char' => 'Character']);
+
+        $this->assertSame(9, $operation['owner_id'], 'who started it stands for the owner');
+    }
+
+    private function tracker(int $profileId, ?int $ownerId, ?ArrayAdapter $cache = null): GryphlinePullOperationTracker
     {
         $hub = $this->createStub(HubInterface::class);
         $hub->method('publish')->willReturnCallback(function (Update $update): string {
@@ -88,6 +116,6 @@ class PullOperationTrackerTopicTest extends TestCase
         $profiles = $this->createStub(GryphlineGameProfileRepository::class);
         $profiles->method('find')->willReturnCallback(static fn(mixed $id): ?GryphlineGameProfile => (int) $id === $profileId ? $profile : null);
 
-        return new GryphlinePullOperationTracker(new ArrayAdapter(), $hub, 'games.test', null, $profiles);
+        return new GryphlinePullOperationTracker($cache ?? new ArrayAdapter(), $hub, 'games.test', null, $profiles);
     }
 }

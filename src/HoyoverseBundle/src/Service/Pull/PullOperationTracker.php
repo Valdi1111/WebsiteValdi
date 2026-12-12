@@ -30,7 +30,12 @@ class PullOperationTracker extends AbstractPullOperationTracker
 
     protected function getProfileOwnerId(int $profileId): ?int
     {
-        return $this->profileRepository?->find($profileId)?->getAccount()?->getUser()?->getId();
+        try {
+            return $this->profileRepository?->find($profileId)?->getAccount()?->getUser()?->getId();
+        } catch (\Throwable) {
+            // No owner: the operation is tracked all the same, and its pages read it when they poll
+            return null;
+        }
     }
 
     protected function getProviderKey(): string

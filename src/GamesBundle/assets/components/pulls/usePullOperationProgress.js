@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * - **Reconnection:** when the stream opens again after a drop or a refusal, the status of the operation shown is
  *   fetched once, if it is still queued or running: its updates may have been missed meanwhile.
  * - **Silence:** while an operation is queued or running and the stream is open, its status is fetched once whenever
- *   no update came for SILENCE_MS: a stream can be open and silent (a later cookie without this profile's topic, or
+ *   no update came for SILENCE_MS: a stream can be open and silent (a later cookie without the user's topic, or
  *   updates lost), and nothing else would notice.
  * - Every fetched status (polling, reconnection, silence) is applied only if the same operation is still shown and
  *   still unfinished: an update that finished it while the request ran is newer, and nothing would correct it.

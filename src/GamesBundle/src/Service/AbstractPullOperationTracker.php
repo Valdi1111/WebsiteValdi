@@ -54,7 +54,8 @@ abstract class AbstractPullOperationTracker
 
     /**
      * The user owning a game profile (its account's user), or null when unknown: its updates go to that user's topic.
-     * Read once, when an operation starts (owner_id); the provider bundles read their profile repository.
+     * Read once, when an operation starts (owner_id); the provider bundles read their profile repository. Must never
+     * throw: tracking an operation never breaks the work it tracks.
      */
     protected function getProfileOwnerId(int $profileId): ?int
     {
@@ -532,7 +533,8 @@ abstract class AbstractPullOperationTracker
         $profileItem->expiresAfter(self::TTL_SECONDS);
         $this->cachePool->save($profileItem);
 
-        $ownerId = $operation['owner_id'] ?? null;
+        // An operation started before owner_id existed (cached up to an hour) falls back to who started it
+        $ownerId = $operation['owner_id'] ?? $operation['user_id'] ?? null;
         if ($ownerId === null) {
             // Nobody to tell: the pages read the operation when they poll
             return;

@@ -476,8 +476,11 @@ function NextStep({ next, seasonFolderDialog }) {
             showIcon
             title={
                 <span style={breakAll}>
-                    {title}: the files fit season folder <Text code>{association.folder}</Text> with offset{" "}
-                    {formatOffset(association.offset)} ({association.records} episode(s))
+                    {title}: the files fit season folder <Text code>{libraryPath(association.library, association.folder)}</Text>{" "}
+                    {association.library === FILMS_LIBRARY
+                        ? (association.parts ? "as a film in parts" : "as a film")
+                        : `with offset ${formatOffset(association.offset)}`}{" "}
+                    ({association.records} episode(s))
                 </span>
             }
             description={
@@ -486,7 +489,7 @@ function NextStep({ next, seasonFolderDialog }) {
                     <div style={breakAll}>
                         {files === 0
                             ? "No file would be moved: only the records change."
-                            : `${files} file(s) would be moved into ${association.folder}.`}
+                            : `${files} file(s) would be moved into ${libraryPath(association.library, association.folder)}.`}
                     </div>
                     <div>
                         {hasTracker

@@ -486,7 +486,7 @@ function PlanConfirmSummary({ plan }) {
                                     folder (with another spelling), cancel and choose that one.
                                 </Text>
                             ) : (
-                                <Text code>{folder}</Text>
+                                <Text code>{libraryPath(plan.request?.library, folder)}</Text>
                             )}
                         </div>
                     ))}

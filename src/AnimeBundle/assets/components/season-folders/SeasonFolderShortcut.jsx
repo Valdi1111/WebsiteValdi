@@ -7,6 +7,7 @@ import { errorDetail, formatOffset } from "@AnimeBundle/components/season-folder
 import { OneLine } from "@CoreBundle/components/detail/DetailDrawer";
 import { EditOutlined, FolderAddOutlined, FolderOpenOutlined } from "@ant-design/icons";
 import { App, Button, Spin, Tooltip, Typography } from "antd";
+import { FILMS_LIBRARY, LibraryTag, libraryPath } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
 
 const { Text, Link } = Typography;
@@ -228,7 +229,8 @@ export function SeasonFolderLink({ tracker, animeId, lookup }) {
                 <OneLine>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         {/* Link only takes a boolean ellipsis: the tooltip is around it */}
-                        <Tooltip title={`Open the season folder ${lookup.season.folder}`}>
+                        <LibraryTag library={lookup.season.library} />
+                        <Tooltip title={`Open the season folder ${libraryPath(lookup.season.library, lookup.season.folder)}`}>
                             <Link
                                 ellipsis
                                 style={{ minWidth: 0 }}
@@ -238,7 +240,10 @@ export function SeasonFolderLink({ tracker, animeId, lookup }) {
                             </Link>
                         </Tooltip>
                         <Text type="secondary" style={{ flex: "none", whiteSpace: "nowrap" }}>
-                            offset {formatOffset(lookup.season.episode_offset ?? 0)}
+                            {/* A film has no offset */}
+                            {lookup.season.library === FILMS_LIBRARY
+                                ? (lookup.season.parts ? "film in parts" : "film")
+                                : `offset ${formatOffset(lookup.season.episode_offset ?? 0)}`}
                         </Text>
                     </div>
                 </OneLine>

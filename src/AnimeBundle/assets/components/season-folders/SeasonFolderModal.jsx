@@ -290,9 +290,17 @@ export default function SeasonFolderModal({
                         options={[SERIES_LIBRARY, FILMS_LIBRARY].map(value => ({ value, label: LIBRARY_CATALOG[value].label }))}
                         onChange={event => {
                             setLibraryChosen(true);
-                            // The film folder the suggestions give, when switching to films with no folder chosen
-                            if (event.target.value === FILMS_LIBRARY && suggestions?.film && !form.getFieldValue("folder")) {
-                                form.setFields([{ name: "folder", value: suggestions.film.folder, errors: [] }]);
+                            // Switching to films: the film folder the suggestions give when no folder is chosen, and
+                            // "Film in parts" as they suggest it (a film with several downloads), unless already ticked
+                            if (event.target.value === FILMS_LIBRARY && suggestions?.film) {
+                                const fields = [];
+                                if (!form.getFieldValue("folder")) {
+                                    fields.push({ name: "folder", value: suggestions.film.folder, errors: [] });
+                                }
+                                if (!form.getFieldValue("parts") && suggestions.film.parts) {
+                                    fields.push({ name: "parts", value: true });
+                                }
+                                form.setFields(fields);
                             }
                         }}
                     />

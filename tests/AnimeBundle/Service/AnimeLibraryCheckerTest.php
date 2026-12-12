@@ -72,6 +72,8 @@ class AnimeLibraryCheckerTest extends TestCase
         $series = $this->onlySeries($this->check());
 
         self::assertSame(['moved'], $this->classes($series));
+        // A single download (a film) with a single candidate is enough for a proposal: the relink row starts ticked
+        self::assertSame(['library' => 'films', 'folder' => self::FILM, 'offset' => 0, 'parts' => false, 'explained' => 1, 'missing' => 1], $series->relink['proposal']);
         $candidates = $this->recordOf($series, 1)['candidates'];
         self::assertSame([['films', self::FILM, 'SuzumeNoTojimari_Movie_SUB_ITA.mp4', 0]],
             array_map(static fn(array $c): array => [$c['library'], $c['folder'], $c['file'], $c['offset']], $candidates));

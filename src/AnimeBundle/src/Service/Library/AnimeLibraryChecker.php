@@ -322,7 +322,10 @@ class AnimeLibraryChecker
         $proposal = null;
         $alternatives = [];
         $best = $ranked[0] ?? null;
-        if ($best !== null && count($best['explained']) >= 2) {
+        // At least 2 downloads explained. An anime with a single download (a film) needs only its own file, when it has
+        // exactly the provider name or its part name (offset 0): a single file renamed with an offset proves nothing
+        $minimum = count($entries) === 1 && ($ranked[0]['offset'] ?? null) === 0 ? 1 : 2;
+        if ($best !== null && count($best['explained']) >= $minimum) {
             $tied = array_values(array_filter($ranked, static fn(array $pair): bool => count($pair['explained']) === count($best['explained'])));
             if (count($tied) === 1) {
                 $proposal = $best;

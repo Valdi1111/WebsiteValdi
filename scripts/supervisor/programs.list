@@ -22,6 +22,8 @@ messenger|gryphline-pulls|gryphline_pulls|--limit=100 --time-limit=3600|
 messenger|perfectworld|perfectworld|--limit=100 --time-limit=3600|
 messenger|perfectworld-pulls|perfectworld_pulls|--limit=100 --time-limit=3600|
 messenger-download|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|12
+# EPUB editor jobs (EPUBCheck): one worker, so one Java at a time on the Raspberry Pi
+messenger|books-editor|books_editor|--limit=100 --time-limit=3600|
 
 # Schedulers
 scheduler|default|scheduler_default|--time-limit=86400|

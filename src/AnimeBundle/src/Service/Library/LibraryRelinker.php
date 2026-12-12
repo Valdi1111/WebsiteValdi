@@ -371,11 +371,15 @@ class LibraryRelinker
 
     /**
      * The integer offset whose name, computed from the download's provider originals, is exactly $file; null if none.
+     * The name of its part in a film in parts ("<name>_part<N>", N its position among the parts) is offset 0 too.
      */
     private function offsetOf(EpisodeDownload $download, string $file): ?int
     {
         // Moved without renaming: offset 0 keeps the provider name byte for byte (also names without a number)
         if ($download->getOriginalFile() === $file) {
+            return 0;
+        }
+        if (str_contains($file, '_part') && $this->partNameOf($download) === $file) {
             return 0;
         }
         $pages = $this->calculator->parseEpisodes($download->getOriginalEpisode());
@@ -395,6 +399,27 @@ class LibraryRelinker
         }
 
         return $computed === $file ? (int) $difference : null;
+    }
+
+    /**
+     * The name the download would have as a part of a film in parts: N is its position among the accepted downloads of
+     * its series not marked as removed (EpisodeNumberCalculator::partNumbers()); null when it cannot be numbered.
+     */
+    private function partNameOf(EpisodeDownload $download): ?string
+    {
+        $trigger = $download->getTriggerTracker();
+        if ($trigger === null) {
+            return null;
+        }
+        $episodes = [];
+        foreach ($this->downloadRepository->findSeriesDownloads($trigger->getTracker(), $trigger->getTrackerId()) as $other) {
+            if (!$other->getState()?->isRejected() && ($other->getRemovedAt() === null || $other === $download)) {
+                $episodes[(int) $other->getId()] = $other->getOriginalEpisode();
+            }
+        }
+        $part = $this->calculator->partNumbers($episodes)[(int) $download->getId()] ?? null;
+
+        return $part === null ? null : $this->calculator->partFileName($download->getOriginalFile(), $part);
     }
 
     /**

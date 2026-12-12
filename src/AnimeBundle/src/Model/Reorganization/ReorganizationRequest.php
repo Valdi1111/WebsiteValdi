@@ -9,12 +9,15 @@ use App\AnimeBundle\Model\Library\Library;
  */
 readonly class ReorganizationRequest
 {
+    private bool $parts;
+
     /**
      * @param string|null $folder target folder (create and edit; ignored by deletes)
      * @param int|null $offset target episode offset (create and edit; ignored by deletes)
      * @param string|null $plexmatchTitle title to write in the series ".plexmatch" (null: write nothing)
      * @param bool $plexmatchReplace replace an existing ".plexmatch" with another title
      * @param Library $library the library of the target folder (create and edit; ignored by deletes)
+     * @param bool $parts a film in parts (films library only: false in the series one)
      */
     public function __construct(
         private ReorganizationKind $kind,
@@ -25,7 +28,9 @@ readonly class ReorganizationRequest
         private ?string            $plexmatchTitle = null,
         private bool               $plexmatchReplace = false,
         private Library            $library = Library::series,
+        bool                       $parts = false,
     ) {
+        $this->parts = $parts && $library === Library::films;
     }
 
     public function getPlexmatchTitle(): ?string
@@ -68,8 +73,13 @@ readonly class ReorganizationRequest
         return $this->library;
     }
 
+    public function isParts(): bool
+    {
+        return $this->parts;
+    }
+
     /**
-     * @return array{kind: string, tracker: string, tracker_id: int, library: string, folder: ?string, offset: ?int, plexmatch_title: ?string, plexmatch_replace: bool}
+     * @return array{kind: string, tracker: string, tracker_id: int, library: string, folder: ?string, offset: ?int, parts: bool, plexmatch_title: ?string, plexmatch_replace: bool}
      */
     public function toArray(): array
     {
@@ -80,6 +90,7 @@ readonly class ReorganizationRequest
             'library' => $this->library->value,
             'folder' => $this->folder,
             'offset' => $this->offset,
+            'parts' => $this->parts,
             'plexmatch_title' => $this->plexmatchTitle,
             'plexmatch_replace' => $this->plexmatchReplace,
         ];

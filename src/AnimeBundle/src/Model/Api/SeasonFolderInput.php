@@ -46,6 +46,9 @@ readonly class SeasonFolderInput
         /** The library of the folder: "series" (with the temp folder) or "films" (one "Title (Year)" folder per film) */
         #[Assert\Choice(choices: ['series', 'films'])]
         public string  $library = 'series',
+
+        /** A film in parts: each file named "<name>_part<N>" (films library only, ignored in the series one) */
+        public bool    $parts = false,
     ) {
     }
 }

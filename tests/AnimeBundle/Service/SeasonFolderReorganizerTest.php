@@ -121,7 +121,51 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $operation = $this->persistedOf(SeasonFolderOperation::class)[0];
         self::assertSame(Library::films, $operation->getLibrary());
         self::assertSame('series', $operation->getMoves()[0]['source_library']);
-        self::assertSame(['library' => 'films', 'folder' => self::FILM, 'offset' => 0], $operation->getAfter());
+        self::assertSame(['library' => 'films', 'folder' => self::FILM, 'offset' => 0, 'parts' => false], $operation->getAfter());
+    }
+
+    public function testTheFilesOfAFilmInPartsAreNumberedByTheirPosition(): void
+    {
+        // Provider episodes 2 and 3 of the page: parts 1 and 2 (the removed episode 1 does not count)
+        $removed = $this->episode('1', 'Kaguya_Ep_01_SUB_ITA.mp4', self::TEMP, onDisk: false)->setRemovedAt(new \DateTime());
+        $this->series = [
+            $removed,
+            $this->episode('3', 'Kaguya_Ep_03_SUB_ITA.mp4', self::TEMP),
+            $this->episode('2', 'Kaguya_Ep_02_SUB_ITA.mp4', self::TEMP),
+        ];
+
+        $plan = $this->filmPreview(ReorganizationKind::create, self::FILM, parts: true);
+
+        self::assertFalse($plan->hasErrors(), implode(' ', $plan->errorMessages()));
+        self::assertSame([null, 'Kaguya_SUB_ITA_part2.mp4', 'Kaguya_SUB_ITA_part1.mp4'], array_map(
+            static fn($row) => $row->getDownload()->getRemovedAt() === null ? $row->getTargetFile() : null, $plan->getRows()));
+        self::assertSame([ReorganizationIssue::FOLDER_CREATED], $this->warningCodes($plan), 'no parts warning');
+
+        $this->execute($plan);
+
+        self::assertSame('video', $this->readFilm(self::FILM, 'Kaguya_SUB_ITA_part1.mp4'));
+        self::assertSame('Kaguya_SUB_ITA_part2.mp4', $this->series[1]->getFile());
+        self::assertSame('3', $this->series[1]->getEpisode(), 'the episode stays the provider\'s');
+        self::assertTrue($this->persistedOf(SeasonFolder::class)[0]->isParts());
+    }
+
+    public function testAFilmWithSeveralDownloadsIsAskedToBeInParts(): void
+    {
+        $this->series = [
+            $this->episode('1', 'Kaguya_Ep_01_SUB_ITA.mp4', self::TEMP),
+            $this->episode('2', 'Kaguya_Ep_02_SUB_ITA.mp4', self::TEMP),
+        ];
+
+        self::assertSame([ReorganizationIssue::FOLDER_CREATED, ReorganizationIssue::PARTS_SUGGESTED], $this->warningCodes($this->filmPreview(ReorganizationKind::create, self::FILM)));
+
+        // Names that differ by more than the part are said; episodes that are not numbers block
+        $this->series[] = $this->episode('3', 'Kaguya_Ep_03_FHD_SUB_ITA.mp4', self::TEMP);
+        self::assertContains(ReorganizationIssue::PARTS_DIFFER, $this->warningCodes($this->filmPreview(ReorganizationKind::create, self::FILM, parts: true)));
+        $this->series[] = $this->episode('Special', 'Kaguya_Special_SUB_ITA.mp4', self::TEMP);
+        self::assertContains(ReorganizationIssue::PART_NUMBER, $this->errorCodes($this->filmPreview(ReorganizationKind::create, self::FILM, parts: true)));
+
+        // In the series library there are no parts
+        self::assertFalse(new ReorganizationRequest(ReorganizationKind::create, 'myanimelist', 1, '/X', 0, null, false, Library::series, true)->isParts());
     }
 
     public function testTheSameFolderInTheOtherLibraryIsAnotherPlace(): void
@@ -1188,9 +1232,9 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         return $this->reorganizer()->preview(new ReorganizationRequest($kind, 'myanimelist', self::MAL_ID, $folder, $offset, $plexmatchTitle, $replace));
     }
 
-    private function filmPreview(ReorganizationKind $kind, string $folder, int $offset = 0, ?string $plexmatchTitle = null): ReorganizationPlan
+    private function filmPreview(ReorganizationKind $kind, string $folder, int $offset = 0, ?string $plexmatchTitle = null, bool $parts = false): ReorganizationPlan
     {
-        return $this->reorganizer()->preview(new ReorganizationRequest($kind, 'myanimelist', self::MAL_ID, $folder, $offset, $plexmatchTitle, false, Library::films));
+        return $this->reorganizer()->preview(new ReorganizationRequest($kind, 'myanimelist', self::MAL_ID, $folder, $offset, $plexmatchTitle, false, Library::films, $parts));
     }
 
     private function readFilm(string $folder, string $file): ?string

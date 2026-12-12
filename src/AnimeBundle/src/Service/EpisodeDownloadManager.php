@@ -300,7 +300,8 @@ class EpisodeDownloadManager
         // Without season folder: the temp folder, in the series library
         $library = $seasonFolder?->getLibrary() ?? Library::series;
         $folder = $seasonFolder?->getFolder() ?? $this->folderResolver->getFallbackFolder();
-        $numbering = $this->episodeCalculator->compute($download->getOriginalEpisode(), $originalFile, $seasonFolder?->getEpisodeOffset() ?? 0);
+        $part = $seasonFolder !== null && $trigger !== null && $seasonFolder->namesParts() ? $this->partOf($download, $trigger) : null;
+        $numbering = $this->episodeCalculator->compute($download->getOriginalEpisode(), $originalFile, $seasonFolder?->getEpisodeOffset() ?? 0, $part);
 
         if ($numbering->getFile() !== null) {
             $owner = $this->findFileOwner($library, $folder, $numbering->getFile(), $download);
@@ -317,6 +318,32 @@ class EpisodeDownloadManager
             ->setEpisodes($numbering->getNumbers());
 
         return null;
+    }
+
+    /**
+     * The part number of a download of a film in parts: its position among the accepted downloads of the series (the
+     * ones of this batch included, the ones marked as removed left out) by provider episode number. A download whose
+     * provider episode is not a number gets none (it keeps the provider name), and so do the others of the series that
+     * are not numbers: they are left out of the count. The preview of the season folder says when the names need fixing.
+     */
+    private function partOf(EpisodeDownload $download, TrackerIdentifier $trigger): ?int
+    {
+        $key = 'self';
+        $episodes = [$key => $download->getOriginalEpisode()];
+        $series = [
+            ...$this->downloadRepository->findSeriesDownloads($trigger->getTracker(), $trigger->getTrackerId()),
+            ...($this->batch[$this->seriesKey($download->getProvider(), $download->getEpisodeUrl(), $trigger)] ?? []),
+        ];
+        foreach ($series as $other) {
+            if ($other === $download || $other->getState()?->isRejected() || $other->getRemovedAt() !== null
+                || ($download->getId() !== null && $other->getId() === $download->getId())
+                || $this->episodeCalculator->parseEpisodes($other->getOriginalEpisode()) === []) {
+                continue;
+            }
+            $episodes['id' . spl_object_id($other)] = $other->getOriginalEpisode();
+        }
+
+        return $this->episodeCalculator->partNumbers($episodes)[$key] ?? null;
     }
 
     /**

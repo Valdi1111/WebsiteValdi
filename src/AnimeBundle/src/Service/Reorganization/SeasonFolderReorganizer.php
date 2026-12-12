@@ -194,7 +194,7 @@ class SeasonFolderReorganizer
     {
         $kind = $request->getKind();
         $association = $this->seasonFolderRepository->findFresh($request->getTracker(), $request->getTrackerId());
-        $current = $association ? ['library' => $association->getLibrary()->value, 'folder' => $association->getFolder(), 'offset' => $association->getEpisodeOffset()] : null;
+        $current = $association ? ['library' => $association->getLibrary()->value, 'folder' => $association->getFolder(), 'offset' => $association->getEpisodeOffset(), 'parts' => $association->isParts()] : null;
 
         $errors = [];
         $warnings = [];
@@ -244,11 +244,24 @@ class SeasonFolderReorganizer
             }
         }
 
+        // A film in parts: each download is numbered by its position among the parts (see EpisodeNumberCalculator)
+        $parts = [];
+        if ($targetFolder !== null && $request->isParts() && !$kind->isDelete()) {
+            $parts = $this->partNumbers($downloads);
+            if ($parts === null) {
+                $errors[] = new ReorganizationIssue(ReorganizationIssue::PART_NUMBER, 'Every provider episode of a film in parts must be a number, to number the parts in order.');
+                $parts = [];
+            }
+        }
+
         $rows = [];
         foreach ($downloads as $download) {
             $rows[] = $targetFolder === null
                 ? $this->keepRow($download)
-                : $this->row($download, $targetLibrary, $targetFolder, $offset);
+                : $this->row($download, $targetLibrary, $targetFolder, $offset, $parts[(int) $download->getId()] ?? null);
+        }
+        if ($targetLibrary === Library::films && !$kind->isDelete()) {
+            $warnings = [...$warnings, ...$this->partsWarnings($rows, $request->isParts())];
         }
 
         // A deletion that keeps the files moves nothing
@@ -337,7 +350,50 @@ class SeasonFolderReorganizer
         );
     }
 
-    private function row(EpisodeDownload $download, Library $targetLibrary, string $targetFolder, int $offset): ReorganizationRow
+    /**
+     * The part number of each download of a film in parts (by id): the downloads marked as removed do not count. Null
+     * when a provider episode is not a number.
+     *
+     * @param list<EpisodeDownload> $downloads the accepted downloads of the series
+     * @return array<int, int>|null
+     */
+    private function partNumbers(array $downloads): ?array
+    {
+        $episodes = [];
+        foreach ($downloads as $download) {
+            if ($download->getRemovedAt() === null) {
+                $episodes[(int) $download->getId()] = $download->getOriginalEpisode();
+            }
+        }
+
+        return $this->calculator->partNumbers($episodes);
+    }
+
+    /**
+     * The warnings of a film: parts whose names differ by more than "part<N>" (Plex would not join them), or several
+     * downloads of a film that is not marked as a film in parts.
+     *
+     * @param list<ReorganizationRow> $rows
+     * @return list<ReorganizationIssue>
+     */
+    private function partsWarnings(array $rows, bool $parts): array
+    {
+        $counted = array_values(array_filter($rows, static fn(ReorganizationRow $row): bool => $row->getDownload()->getRemovedAt() === null && $row->getTargetFile() !== null));
+        if (!$parts) {
+            return count($counted) > 1 ? [new ReorganizationIssue(ReorganizationIssue::PARTS_SUGGESTED, sprintf(
+                'This film has %d downloads: if the provider split it in parts, mark it as a film in parts, so that Plex joins them.',
+                count($counted),
+            ))] : [];
+        }
+        $names = array_unique(array_map(static fn(ReorganizationRow $row): string => (string) preg_replace('/_part\d+(?=\.[^.]*$|$)/', '', (string) $row->getTargetFile()), $counted));
+
+        return count($names) > 1 ? [new ReorganizationIssue(ReorganizationIssue::PARTS_DIFFER, sprintf(
+            'The parts do not have the same name apart from "part<N>" (%s): Plex joins only parts whose names differ by that alone.',
+            implode(', ', $names),
+        ))] : [];
+    }
+
+    private function row(EpisodeDownload $download, Library $targetLibrary, string $targetFolder, int $offset, ?int $part = null): ReorganizationRow
     {
         $currentLibrary = $download->getLibrary();
         $currentFolder = (string) $download->getFolder();
@@ -346,7 +402,7 @@ class SeasonFolderReorganizer
 
         // Target numbering, always from the provider originals
         try {
-            $numbering = $this->calculator->compute($download->getOriginalEpisode(), $download->getOriginalFile(), $offset);
+            $numbering = $this->calculator->compute($download->getOriginalEpisode(), $download->getOriginalFile(), $offset, $part);
             $targetFile = $download->getOriginalFile() === null ? $currentFile : $numbering->getFile();
             $targetEpisode = $numbering->getEpisode();
             $targetNumbers = $numbering->getNumbers();
@@ -795,10 +851,11 @@ class SeasonFolderReorganizer
      */
     private function countMisaligned(array $downloads, SeasonFolder $association): int
     {
+        $parts = $association->namesParts() ? $this->partNumbers($downloads) ?? [] : [];
         $count = 0;
         foreach ($downloads as $download) {
             try {
-                $numbering = $this->calculator->compute($download->getOriginalEpisode(), $download->getOriginalFile(), (int) $association->getEpisodeOffset());
+                $numbering = $this->calculator->compute($download->getOriginalEpisode(), $download->getOriginalFile(), (int) $association->getEpisodeOffset(), $parts[(int) $download->getId()] ?? null);
             } catch (InvalidEpisodeNumberException) {
                 $count++;
                 continue;
@@ -854,7 +911,7 @@ class SeasonFolderReorganizer
         $operation->setLibrary($request->getKind() === ReorganizationKind::delete_temp ? Library::series : $request->getLibrary());
         $operation->setMoves($moves)
             ->setBefore($plan->getCurrent())
-            ->setAfter($request->getKind()->isDelete() ? null : ['library' => $request->getLibrary()->value, 'folder' => $this->normalizeFolder((string) $request->getFolder()), 'offset' => self::offsetOf($request)]);
+            ->setAfter($request->getKind()->isDelete() ? null : ['library' => $request->getLibrary()->value, 'folder' => $this->normalizeFolder((string) $request->getFolder()), 'offset' => self::offsetOf($request), 'parts' => $request->isParts()]);
         $this->entityManager->persist($operation);
         $this->entityManager->flush();
 
@@ -985,11 +1042,13 @@ class SeasonFolderReorganizer
                     ->setTracker($request->getTracker())
                     ->setLibrary($request->getLibrary())
                     ->setFolder($this->normalizeFolder((string) $request->getFolder()))
-                    ->setEpisodeOffset(self::offsetOf($request))),
+                    ->setEpisodeOffset(self::offsetOf($request))
+                    ->setParts($request->isParts())),
                 ReorganizationKind::edit => $association
                     ?->setLibrary($request->getLibrary())
                     ->setFolder($this->normalizeFolder((string) $request->getFolder()))
-                    ->setEpisodeOffset(self::offsetOf($request)),
+                    ->setEpisodeOffset(self::offsetOf($request))
+                    ->setParts($request->isParts()),
                 ReorganizationKind::delete_keep, ReorganizationKind::delete_temp => $association !== null ? $this->entityManager->remove($association) : null,
             };
 

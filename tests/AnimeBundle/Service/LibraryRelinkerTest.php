@@ -68,6 +68,19 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
         self::assertSame('film', file_get_contents($this->filmDir . '/Suzume (2022)/Suzume_Movie_SUB_ITA.mp4'), 'no file moves');
     }
 
+    public function testAPartNamedByHandFitsWithoutWarning(): void
+    {
+        $part1 = $this->missing(1, self::TEMP, 'Kaguya_Ep_01_SUB_ITA.mp4');
+        $part2 = $this->missing(2, self::TEMP, 'Kaguya_Ep_02_SUB_ITA.mp4');
+        new Filesystem()->dumpFile($this->filmDir . '/Kaguya (2022)/Kaguya_SUB_ITA_part2.mp4', 'x');
+
+        $plan = $this->relinker()->preview([['download_id' => $part2->getId(), 'library' => 'films', 'folder' => '/Kaguya (2022)', 'file' => 'Kaguya_SUB_ITA_part2.mp4']]);
+
+        self::assertSame(0, $plan->rows[0]->offset);
+        self::assertSame([], $this->codes($plan->rows[0]->warnings));
+        self::assertNotNull($part1);
+    }
+
     public function testTheSameFileInTheOtherLibraryIsNotTheChosenOne(): void
     {
         $download = $this->missing(1, self::TEMP, 'Suzume_Movie_SUB_ITA.mp4');
@@ -362,6 +375,7 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
     {
         $repository = $this->createStub(EpisodeDownloadRepository::class);
         $repository->method('find')->willReturnCallback(fn(int $id): ?EpisodeDownload => array_find($this->downloads, static fn(EpisodeDownload $d) => $d->getId() === $id));
+        $repository->method('findSeriesDownloads')->willReturnCallback(fn(): array => $this->downloads);
         $repository->method('findByFolderAndFile')->willReturnCallback(fn(Library $library, string $folder, string $file): array => array_values(array_filter(
             $this->downloads, static fn(EpisodeDownload $d) => $d->getLibrary() === $library && $d->getFolder() === $folder && $d->getFile() === $file)));
         $repository->method('findBy')->willReturnCallback(fn(array $criteria): array => array_values(array_filter(

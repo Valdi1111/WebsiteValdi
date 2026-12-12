@@ -146,6 +146,31 @@ class EpisodeNumberCalculatorTest extends TestCase
         self::assertNull($calculator->parseFileName(null));
     }
 
+    /**
+     * The name of a part of a film in parts, as Plex joins them (the format the user already used for Psycho-Pass 3).
+     */
+    public function testPartFileNamesLoseTheEpisodeTokenAndEndWithThePart(): void
+    {
+        self::assertSame('Psycho-Pass3FirstInspector_SUB_ITA_part2.mp4', $this->calculator->partFileName('Psycho-Pass3FirstInspector_Ep_02_SUB_ITA.mp4', 2));
+        self::assertSame('Name_SUB_ITA_part1.mp4', $this->calculator->partFileName('Name_Movie_01_SUB_ITA.mp4', 1));
+        self::assertSame('Name_part3.mp4', $this->calculator->partFileName('Name_Ep_07.mp4', 3), 'no separator left before the part');
+        self::assertSame('SUB_ITA_part1.mp4', $this->calculator->partFileName('Ep_01_SUB_ITA.mp4', 1));
+        self::assertSame('Name_SUB_ITA_part1.mp4', $this->calculator->partFileName('Name_SUB_ITA.mp4', 1), 'a name without marker only gets the part');
+        self::assertSame('Name FHD_part2.mkv', $this->calculator->partFileName('Name Ep 3 - FHD.mkv', 2));
+        self::assertNull($this->calculator->partFileName(null, 1));
+    }
+
+    public function testPartsAreNumberedByProviderEpisode(): void
+    {
+        self::assertSame([11 => 1, 10 => 2, 12 => 3], $this->calculator->partNumbers([10 => '2', 11 => '1', 12 => '3']));
+        self::assertSame([], $this->calculator->partNumbers([]));
+        self::assertNull($this->calculator->partNumbers([1 => '1', 2 => 'Special']), 'parts that are not numbers cannot be ordered');
+
+        // The episode stays the provider's, whatever the offset; the name is the part's
+        $numbering = $this->calculator->compute('2', 'Name_Ep_02_SUB_ITA.mp4', 5, 2);
+        self::assertSame(['2', [2], 'Name_SUB_ITA_part2.mp4'], [$numbering->getEpisode(), $numbering->getNumbers(), $numbering->getFile()]);
+    }
+
     public function testFormatEpisodeString(): void
     {
         self::assertSame('', $this->calculator->formatEpisodeString([]));

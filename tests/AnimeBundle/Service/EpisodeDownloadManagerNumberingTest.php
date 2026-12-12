@@ -86,6 +86,22 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
         self::assertSame([Library::films, '/Suzume no Tojimari (2022)', 'SuzumeNoTojimari_Movie_SUB_ITA.mp4'], [$download->getLibrary(), $download->getFolder(), $download->getFile()]);
     }
 
+    public function testThePartsOfAFilmInPartsGetTheirPartNames(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [
+                $this->scraped('1', 'Kaguya_Ep_01_SUB_ITA.mp4'),
+                $this->scraped('2', 'Kaguya_Ep_02_SUB_ITA.mp4'),
+            ],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Kaguya (2022)')->setParts(true),
+        );
+
+        $downloads = array_map(fn($result) => $result->getDownload(), $manager->processDownloadRequest($this->request(), $provider));
+
+        self::assertSame(['Kaguya_SUB_ITA_part1.mp4', 'Kaguya_SUB_ITA_part2.mp4'], array_map(fn($d) => $d->getFile(), $downloads));
+        self::assertSame(['1', '2'], array_map(fn($d) => $d->getEpisode(), $downloads));
+    }
+
     /**
      * @param list<ScrapedEpisode> $scraped
      * @return array{0: EpisodeDownloadManager, 1: AnimeProviderInterface}

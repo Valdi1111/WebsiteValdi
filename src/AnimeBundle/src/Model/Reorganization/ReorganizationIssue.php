@@ -16,6 +16,12 @@ readonly class ReorganizationIssue
     public const string LIBRARY_UNREACHABLE = 'library_unreachable';
     /** Files would move between the series and the films library, which are not on one filesystem (or one cannot be read) */
     public const string CROSS_DEVICE = 'cross_device';
+    /** A film in parts whose provider episodes are not all numbers: the parts cannot be numbered */
+    public const string PART_NUMBER = 'part_number';
+    /** Warning: the names of the parts differ by more than "part<N>", so Plex will not join them */
+    public const string PARTS_DIFFER = 'parts_differ';
+    /** Warning: a film with several downloads that is not marked as a film in parts */
+    public const string PARTS_SUGGESTED = 'parts_suggested';
     public const string RUNNING = 'running';
     public const string NEGATIVE_EPISODE = 'negative_episode';
     public const string TARGET_EXISTS = 'target_exists';

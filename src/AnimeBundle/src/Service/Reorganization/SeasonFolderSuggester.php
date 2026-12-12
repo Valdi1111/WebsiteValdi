@@ -57,7 +57,8 @@ use Symfony\Component\Filesystem\Path;
  * anime's season folder; else "films" for a movie on the tracker or in the cached list; else "series"), and "film" is
  * the "Title (Year)" folder of the anime in the films library: the title of the cached list (the tracker's when the
  * anime is not in it) without the characters a file name cannot hold, and the year the tracker gives (none: the title
- * alone, to be completed by hand). See filmFolderName().
+ * alone, to be completed by hand), with "parts": whether it starts as a film in parts (the season folder's choice, else
+ * more than one download not marked as removed). See filmFolderName().
  */
 readonly class SeasonFolderSuggester
 {
@@ -113,7 +114,7 @@ readonly class SeasonFolderSuggester
      *     unreachable: ?string,
      *     films_enabled: bool,
      *     library: string,
-     *     film: ?array{folder: string, title: string, year: ?string, exists: bool},
+     *     film: ?array{folder: string, title: string, year: ?string, exists: bool, parts: bool},
      * }
      */
     public function suggest(string $tracker, int $id): array
@@ -152,6 +153,11 @@ readonly class SeasonFolderSuggester
             $movie = $type === ListAnimeType::movie || $node?->getFormat() === ListAnimeType::movie->value;
             $payload['library'] = $own?->getLibrary()->value ?? ($movie ? Library::films->value : Library::series->value);
             $payload['film'] = $this->film($listAnime?->getTitle() ?: $node?->getTitle(), $node?->getStartDate());
+            if ($payload['film'] !== null) {
+                // A film in parts: the one of its season folder, else when more than one of its downloads counts
+                $counted = array_filter($accepted, static fn(EpisodeDownload $d): bool => $d->getRemovedAt() === null);
+                $payload['film']['parts'] = $own?->getLibrary() === Library::films ? $own->isParts() : count($counted) > 1;
+            }
         } elseif ($own !== null) {
             $payload['library'] = $own->getLibrary()->value;
         }

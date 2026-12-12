@@ -67,7 +67,7 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
 
         self::assertTrue($result['films_enabled']);
         self::assertSame('films', $result['library']);
-        self::assertSame(['folder' => '/Kaguya-sama wa Kokurasetai First Kiss wa Owaranai (2022)', 'title' => 'Kaguya-sama wa Kokurasetai: First Kiss wa Owaranai', 'year' => '2022', 'exists' => false], $result['film']);
+        self::assertSame(['folder' => '/Kaguya-sama wa Kokurasetai First Kiss wa Owaranai (2022)', 'title' => 'Kaguya-sama wa Kokurasetai: First Kiss wa Owaranai', 'year' => '2022', 'exists' => false, 'parts' => false], $result['film']);
 
         // An existing folder is said; a tracker that gives no date leaves the year to the user
         new Filesystem()->mkdir($this->filmDir . '/Kaguya-sama wa Kokurasetai First Kiss wa Owaranai');

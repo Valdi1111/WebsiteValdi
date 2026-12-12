@@ -329,8 +329,8 @@ class SeasonFolderReorganizer
         foreach ($numberingWarnings as $warning) {
             $row->addWarning($warning->value, match ($warning) {
                 EpisodeNumberingWarning::missingMarker => 'No episode marker with a number in the file name: the name is kept.',
-                EpisodeNumberingWarning::fileNumberMismatch => sprintf('The file number differs from the page number (%s): the page number is used.', $download->getOriginalEpisode()),
-                EpisodeNumberingWarning::unparsedEpisode => sprintf('The page number "%s" is not a number: nothing is offset.', $download->getOriginalEpisode()),
+                EpisodeNumberingWarning::fileNumberMismatch => sprintf('The file name says episode %s, the provider says episode %s: the provider\'s number is used.', $this->calculator->parseFileName($download->getOriginalFile())?->number ?? '?', $download->getOriginalEpisode()),
+                EpisodeNumberingWarning::unparsedEpisode => sprintf('The provider\'s episode number "%s" is not a number: nothing is offset.', $download->getOriginalEpisode()),
             });
         }
 

@@ -10,7 +10,7 @@ use App\AnimeBundle\Model\EpisodeNumberingWarning;
 /**
  * Computes the episode numbers and the file name of a provider episode for a season offset.
  *
- * Everything is derived from the provider originals (page number and file name), never from
+ * Everything is derived from the provider originals (provider episode number and file name), never from
  * previously computed values: creating a download and renumbering an existing one give the same result.
  * See the "Episode numbering" section of the bundle README for the rules.
  */
@@ -25,10 +25,10 @@ readonly class EpisodeNumberCalculator
     private const string FILE_TOKEN_REGEX = '/^(?<head>(?:.*[_.\- ])?)(?<marker>Episodio|Episode|Special|Movie|OVA|Ep)(?<separator>[_.\- ]?)(?<number>\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?)(?<tail>(?![0-9]).*)$/is';
 
     /**
-     * Number the episode $originalEpisode (provider page number) with the season $offset.
+     * Number the episode $originalEpisode (provider episode number) with the season $offset.
      *
-     * - The page number always wins: with a non-zero offset, the number after the last marker of the file name
-     *   is replaced with page number + offset, whatever it was (a mismatch is reported as a warning).
+     * - The provider episode number always wins: with a non-zero offset, the number after the last marker of the
+     *   file name is replaced with provider episode number + offset, whatever it was (a mismatch is reported as a warning).
      * - With offset 0 the file name is kept byte for byte.
      * - Zero padding is kept: the integer part keeps at least the width it had in the file name.
      * - Ranges are written first-last ("19-21").

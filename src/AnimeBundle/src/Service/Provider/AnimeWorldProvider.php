@@ -93,9 +93,24 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
 
         $dlUrl = $data['url'];
         $cleanDownloadUrl = str_replace("download-file.php?id=", "", $dlUrl);
-        $filename = substr($dlUrl, strrpos($dlUrl, '/') + 1);
+        $filename = self::filenameFromUrl($cleanDownloadUrl);
+        if ($filename === '') {
+            throw new ScrapeParsingException(self::PROVIDER_NAME, "No file name in the download URL: {$dlUrl}");
+        }
 
         return new EpisodeFileLink($cleanDownloadUrl, $filename);
+    }
+
+    /**
+     * The file name of a download URL: its last segment, without query string nor fragment. Taking everything after
+     * the last "/" once left a trailing "?" in some file names (and in their records).
+     */
+    public static function filenameFromUrl(string $url): string
+    {
+        $path = (string) preg_replace('/[?#].*$/s', '', $url);
+        $slash = strrpos($path, '/');
+
+        return $slash === false ? $path : substr($path, $slash + 1);
     }
 
     /**

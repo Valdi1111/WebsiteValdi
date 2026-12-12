@@ -14,9 +14,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
  *   stopped for good) or there is no topic. The overview gives a `null` topic when the site's cookie could not include
  *   this profile (too many topics, or no cookie at all), and nothing is subscribed then.
  * - **Reconnection:** when the stream opens again after a drop or a refusal, the status of the operation shown is
- *   fetched once, if it is still queued or running: its updates may have been missed meanwhile. The answer is applied
- *   only if the same operation is still shown and still unfinished (not dismissed, replaced, or finished by an update
- *   that arrived while the request ran).
+ *   fetched once, if it is still queued or running: its updates may have been missed meanwhile.
+ * - **Silence:** while an operation is queued or running and the stream is open, its status is fetched once whenever
+ *   no update came for SILENCE_MS: a stream can be open and silent (a later cookie without this profile's topic, or
+ *   updates lost), and nothing else would notice.
+ * - Every fetched status (polling, reconnection, silence) is applied only if the same operation is still shown and
+ *   still unfinished: an update that finished it while the request ran is newer, and nothing would correct it.
  *
  * @param {{
  *     mercureTopic: ?string,
@@ -30,6 +33,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
  *     dismissOperation: () => void,
  * }}
  */
+/** An operation that got no update for this long while the stream is open is read once (ms) */
+export const SILENCE_MS = 15000;
+
 export default function usePullOperationProgress({
     mercureTopic,
     fetchOperationStatus,
@@ -41,12 +47,25 @@ export default function usePullOperationProgress({
     const activeOperationRef = useRef(null);
     activeOperationRef.current = activeOperation;
 
+    // When the last update of the operation came (stream, fetch or initial state)
+    const lastUpdateAtRef = useRef(Date.now());
+
     const applyOperationUpdate = useCallback((nextOp) => {
         if (!nextOp || !nextOp.id) {
             return;
         }
+        lastUpdateAtRef.current = Date.now();
         setActiveOperation(nextOp);
     }, []);
+
+    // A fetched status, applied only while the same operation is shown and unfinished
+    const applyFetchedOperation = useCallback((res) => {
+        const operation = res?.data?.operation;
+        const shown = activeOperationRef.current;
+        if (operation && shown?.id === operation.id && (shown.status === "queued" || shown.status === "running")) {
+            applyOperationUpdate(operation);
+        }
+    }, [applyOperationUpdate]);
 
     const mergeInitialOperation = useCallback((initialOp) => {
         if (!initialOp || !initialOp.id) {
@@ -80,14 +99,7 @@ export default function usePullOperationProgress({
             return;
         }
         Promise.resolve(fetchOperationStatus(current.id))
-            .then((res) => {
-                const operation = res?.data?.operation;
-                const shown = activeOperationRef.current;
-                // An update that finished the operation meanwhile is newer than this answer: nothing would correct it
-                if (operation && shown?.id === operation.id && (shown.status === "queued" || shown.status === "running")) {
-                    applyOperationUpdate(operation);
-                }
-            })
+            .then(applyFetchedOperation)
             .catch(() => {
                 // The polling or the next update catches up
             });
@@ -118,18 +130,36 @@ export default function usePullOperationProgress({
 
         const intervalId = setInterval(() => {
             Promise.resolve(fetchOperationStatus(activeOperationId))
-                .then((res) => {
-                    if (res?.data?.operation) {
-                        applyOperationUpdate(res.data.operation);
-                    }
-                })
+                .then(applyFetchedOperation)
                 .catch(() => {
                     // Keep polling silently on transient failures
                 });
         }, 1000);
 
         return () => clearInterval(intervalId);
-    }, [shouldPoll, isOperationRunning, activeOperationId, fetchOperationStatus, applyOperationUpdate]);
+    }, [shouldPoll, isOperationRunning, activeOperationId, fetchOperationStatus, applyFetchedOperation]);
+
+    // The stream is open but the operation has been silent for too long: read it once
+    useEffect(() => {
+        if (shouldPoll || !isOperationRunning || !activeOperationId || !fetchOperationStatus) {
+            return;
+        }
+        lastUpdateAtRef.current = Date.now();
+        const intervalId = setInterval(() => {
+            if (Date.now() - lastUpdateAtRef.current < SILENCE_MS) {
+                return;
+            }
+            // Counts as an update, so a hub that stays silent is read every SILENCE_MS, not every check
+            lastUpdateAtRef.current = Date.now();
+            Promise.resolve(fetchOperationStatus(activeOperationId))
+                .then(applyFetchedOperation)
+                .catch(() => {
+                    // The next check tries again
+                });
+        }, 5000);
+
+        return () => clearInterval(intervalId);
+    }, [shouldPoll, isOperationRunning, activeOperationId, fetchOperationStatus, applyFetchedOperation]);
 
     return {
         activeOperation,

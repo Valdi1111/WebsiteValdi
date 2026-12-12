@@ -6,6 +6,7 @@ use App\BooksBundle\Entity\Book;
 use App\CoreBundle\Service\Mercure\QuickHub;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
@@ -14,6 +15,9 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * Tells the open library pages that a book was added, re-read or removed (private Mercure updates on the topics of
  * Model\Channel): "All books", plus its shelf or "Not in shelves".
+ *
+ * Called after the change is saved: a hub that is down or slow (QuickHub gives up after a few seconds) is logged and
+ * never fails the request or the command, whose change is already in the database.
  */
 class BookUpdatePublisher
 {
@@ -26,6 +30,7 @@ class BookUpdatePublisher
         #[Autowire(service: QuickHub::class)]
         private readonly HubInterface        $hub,
         private readonly NormalizerInterface $normalizer,
+        private readonly ?LoggerInterface    $logger = null,
     ) {
     }
 
@@ -41,13 +46,21 @@ class BookUpdatePublisher
                 'groups' => ['book:list'],
             ]);
 
-        $this->hub->publish(new Update(
-            [
-                $book->getShelfId() ? sprintf(Channel::LIBRARY_SHELVES_ID, $book->getShelfId()) : Channel::LIBRARY_NOT_IN_SHELVES,
-                Channel::LIBRARY_ALL,
-            ],
-            json_encode(['action' => $action, 'book' => $data], JSON_THROW_ON_ERROR),
-            true,
-        ));
+        try {
+            $this->hub->publish(new Update(
+                [
+                    $book->getShelfId() ? sprintf(Channel::LIBRARY_SHELVES_ID, $book->getShelfId()) : Channel::LIBRARY_NOT_IN_SHELVES,
+                    Channel::LIBRARY_ALL,
+                ],
+                json_encode(['action' => $action, 'book' => $data], JSON_THROW_ON_ERROR),
+                true,
+            ));
+        } catch (\Throwable $e) {
+            $this->logger?->warning('The Mercure update {action} of book #{book} could not be published: {error}', [
+                'action' => $action,
+                'book' => $bookId ?? $book->getId(),
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

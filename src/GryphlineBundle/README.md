@@ -162,7 +162,7 @@ All asynchronous pull operations — manual **Auto Sync**, nightly **Scheduled S
   - `GET .../pulls/overview` sets the site's one Mercure cookie (with the topics of every profile of the user, see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)) and returns `mercure_topic` (null when the cookie could not include it: the page polls), `available_backup_importers`, and any currently running `active_operation`. The tracker publishes through the CoreBundle `QuickHub` (short timeouts).
 - **Shared Live UI (`@GamesBundle/components/pulls/*` on `PullsPage`)**:
   - `PullsPage` uses the shared `usePullOperationProgress` hook and `PullOperationProgressBanner` component to open an authenticated `EventSource` against `MERCURE_HUB_URL`, displaying real-time progress bars, counters (`processed / total`, `imported`, `skipped`, `promoted/linked`), and per-banner status.
-  - If Mercure is unreachable or the overview gave no topic, the hook automatically falls back to **1-second HTTP polling** against `GET .../pulls/operations/{operationId}` while the operation is active; after a reconnection it reads a still running operation once.
+  - If Mercure is unreachable or the overview gave no topic, the hook automatically falls back to **1-second HTTP polling** against `GET .../pulls/operations/{operationId}` while the operation is active; after a reconnection, or when a running operation got no update for 15 s, it reads the operation once.
   - Upon transitioning to `completed`, the page automatically refreshes the overview and selected banner view.
 
 ### 5.5 Extensible Third-Party Backup Import Architecture (Plug & Play)

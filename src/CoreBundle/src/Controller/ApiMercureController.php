@@ -2,6 +2,7 @@
 
 namespace App\CoreBundle\Controller;
 
+use App\CoreBundle\Security\BearerTokenRequestMatcher;
 use App\CoreBundle\Service\Mercure\MercureCookie;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -24,11 +25,15 @@ class ApiMercureController extends AbstractController
 {
     /**
      * Sets the cookie with every topic of the user: {count} topic selectors (0: the user has none, the cookie is
-     * cleared and the page stops subscribing). 503 when the cookie could not be set (the page tries again later).
+     * cleared and the page stops subscribing). 503 when the cookie could not be set (the page tries again later); 400
+     * with an API token (no browser, no cookie).
      */
     #[Route('/refresh', name: 'refresh', methods: ['POST'])]
     public function apiMercureRefresh(Request $request, MercureCookie $cookie): JsonResponse
     {
+        if (new BearerTokenRequestMatcher()->matches($request)) {
+            return $this->json(['detail' => 'The Mercure cookie is for the pages of the site, not for API tokens.'], Response::HTTP_BAD_REQUEST);
+        }
         $topics = $cookie->set($request);
         if ($topics === null) {
             return $this->json(['detail' => 'The Mercure authorization could not be renewed.'], Response::HTTP_SERVICE_UNAVAILABLE);

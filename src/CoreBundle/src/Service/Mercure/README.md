@@ -2,8 +2,9 @@
 
 The pages receive live updates through **private** Mercure updates (Server-Sent Events from the hub on `mercure.<domain>`):
 - the Books library lists;
-- the pull imports of the game providers;
-- the Anime downloads.
+- the pull imports of the game providers.
+
+The Anime pages load the cookie too, but declare no topic yet.
 
 To receive a private update, the browser sends the hub a JWT listing the topics it may receive: the `mercureAuthorization` cookie. This guide explains how the site builds that cookie, how the pages keep it valid, and what the hub must support.
 
@@ -54,7 +55,7 @@ Topics are identifiers for the hub only. Books keeps the production host on dev 
 | :--- | :--- |
 | `IndexController` of Anime, Books, Games and Videos | Every page load |
 | `GET …/pulls/overview` of the three game providers | Before the pulls page subscribes: a profile created a moment ago needs its topic at once. When its topic is not in the cookie (dropped, or no cookie), the route answers `mercure_topic: null` and the page polls |
-| `POST /api/mercure/refresh` (`ApiMercureController`) | By the pages, before the cookie expires and when the hub refuses a connection (§5). On every host. JSON route: `{count}` (0: no topic, the cookie is cleared, the page stops subscribing), 401 without session (never a redirect to the login page), 503 when the cookie could not be set |
+| `POST /api/mercure/refresh` (`ApiMercureController`) | By the pages, before the cookie expires and when the hub refuses a connection (§5). On every host. JSON route: `{count}` (0: no topic, the cookie is cleared, the page stops subscribing), 401 without session (never a redirect to the login page), 503 when the cookie could not be set, 400 with an API token |
 | `MercureLogoutListener` (`LogoutEvent`) | Clears the cookie at logout |
 
 The Books list routes no longer set it: the page load and the renewals are enough.
@@ -86,12 +87,11 @@ The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` co
 
 **Renewals:** while the browser retries on its own, the cookie is renewed once per disconnection, not at every failed retry. A hub rotation therefore costs one renewal, plus one resync of the page.
 
-**Polling:** the hook returns `connected`. Pages with a polling fallback (the game pulls) poll while it is false, or when they got no topic.
+**Polling:** the hook returns `connected`. Pages with a polling fallback (the game pulls) poll while it is false, or when they got no topic. An open stream can still be silent (§7), so the game pulls also read a running operation that got no update for 15 s.
 
 **Users:**
 - Books: `useMercureTopic`;
 - the games: `usePullOperationProgress`;
-- Anime: the downloads, see its README.
 
 ## 6. Publishing (`QuickHub`)
 
@@ -101,11 +101,15 @@ The publishers inject it with `#[Autowire(service: QuickHub::class)] HubInterfac
 - `BookUpdatePublisher`;
 - the three pull operation trackers.
 
-They still catch the errors: a failed publish never fails the operation.
+Both catch and log the errors: a failed publish never fails the operation, whose change is already saved.
 
 ## 7. Limits
 
-- **Silence, not an error:** a cookie without a topic does not make the hub refuse the connection. That topic simply never arrives, which is why the game overview tells the page when its topic is missing.
+- **Silence, not an error:** a cookie without a topic does not make the hub refuse the connection. That topic simply never arrives:
+  - the game overview tells the page when its topic is missing, and the page polls;
+  - a later cookie can still lose it (a removed role, a cookie grown too big): the game pulls notice the silence of a running operation (§5).
+- **A failing provider:** its topics are left out of that cookie (logged). When it was the user's only provider, no cookie is set at all, so a working cookie is never cleared on a guess.
+- **Log levels:** a cookie that cannot be set, or that grew too big, is a warning: a misconfigured hub would otherwise log an error on every page load.
 - **After logout:**
   - a JWT already given stays valid until it expires, at most one hour;
   - an open connection lasts until the hub closes it.
@@ -122,4 +126,7 @@ They still catch the errors: a failed publish never fails the operation.
 | `tests/CoreBundle/Controller/ApiMercureControllerTest` | The refresh route through the whole stack (topics in the JWT, cleared cookie, 401 JSON) and the logout |
 | `tests/BooksBundle/Service/BooksTopicProviderTest` | The two templates, the role, and that they cover every topic the pages listen to |
 | `tests/GamesBundle/Service/PullTopicProviderTest` | One topic per profile of the user's accounts, the role, the query |
-| The pull controller tests of the three providers | The overview sets the cookie, and answers `mercure_topic: null` when the cookie left it out |
+| The pull controller tests of Gryphline and Hoyoverse | The overview sets the cookie; Gryphline also answers `mercure_topic: null` when the cookie left it out |
+| `tests/BooksBundle/Service/BookUpdatePublisherTest` | A hub that fails never fails the change |
+
+The `IndexController`s are not tested (their pages need the built assets): the live check is a page load that sets the cookie.

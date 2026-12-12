@@ -100,7 +100,7 @@ class MercureCookieTest extends TestCase
 
         self::assertSame(['https://books.valdi.ovh/library/{list}'], $granted);
         self::assertSame($granted, self::claims($this->issued($request))['mercure']['subscribe']);
-        self::assertStringContainsString('are left out', $this->loggedErrors()[0]);
+        self::assertStringContainsString('are left out', $this->logged('warning')[0]);
     }
 
     public function testAFailingProviderIsLeftOut(): void
@@ -113,7 +113,19 @@ class MercureCookieTest extends TestCase
         $granted = $this->cookie($failing, $this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS'))->set($request);
 
         self::assertSame(['https://books.valdi.ovh/library/{list}'], $granted);
-        self::assertStringContainsString('could not be read', $this->loggedErrors()[0]);
+        self::assertStringContainsString('could not be read', $this->logged('error')[0]);
+    }
+
+    public function testAFailedProviderNeverClearsTheCookie(): void
+    {
+        // The only provider of the user failed: it may have had topics, so the cookie in the browser is kept
+        $this->grant('ROLE_USER_GRYPHLINE');
+        $failing = $this->createStub(MercureTopicProviderInterface::class);
+        $failing->method('topicsFor')->willThrowException(new \RuntimeException('database down'));
+        $request = $this->request();
+
+        self::assertNull($this->cookie($failing)->set($request));
+        self::assertNull($this->issued($request));
     }
 
     public function testTheCookieIsSetOncePerRequest(): void
@@ -126,7 +138,7 @@ class MercureCookieTest extends TestCase
         $first = $cookie->set($request);
 
         self::assertSame($first, $cookie->set($request));
-        self::assertSame([], $this->loggedErrors());
+        self::assertSame([], $this->logged('error'));
     }
 
     public function testAHubThatCannotGiveTheCookieNeverBreaksThePage(): void
@@ -137,10 +149,11 @@ class MercureCookieTest extends TestCase
         // A hub on another domain cannot get a cookie from this host; a hub without JWT factory cannot sign one
         self::assertNull($this->cookieWith([$provider], hubPublicUrl: 'https://mercure.example.com/.well-known/mercure')->set($this->request()));
         self::assertNull($this->cookieWith([$provider], withFactory: false)->set($this->request()));
-        self::assertCount(2, $this->loggedErrors());
+        // Warnings: a misconfigured hub would log one per page load
+        self::assertCount(2, $this->logged('warning'));
 
         $this->cookieWith([$provider], hubPublicUrl: 'https://mercure.example.com/.well-known/mercure')->clear($this->request());
-        self::assertCount(1, array_filter($this->logger->cleanLogs(), static fn(array $log): bool => $log[0] === 'warning'), 'the logout goes on');
+        self::assertCount(1, $this->logged('warning'), 'the logout goes on');
     }
 
     public function testClearRemovesTheCookie(): void
@@ -221,17 +234,19 @@ class MercureCookieTest extends TestCase
     }
 
     /**
+     * The messages logged at $level since the last call (the buffer is emptied)
+     *
      * @return list<string>
      */
-    private function loggedErrors(): array
+    private function logged(string $level): array
     {
-        $errors = [];
-        foreach ($this->logger->cleanLogs() as [$level, $message]) {
-            if ($level === 'error') {
-                $errors[] = $message;
+        $messages = [];
+        foreach ($this->logger->cleanLogs() as [$logLevel, $message]) {
+            if ($logLevel === $level) {
+                $messages[] = $message;
             }
         }
 
-        return $errors;
+        return $messages;
     }
 }

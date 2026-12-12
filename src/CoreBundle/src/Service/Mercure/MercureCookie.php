@@ -24,7 +24,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * - The JWT and the cookie expire together, LIFETIME seconds after they are set: the pages renew them before.
  * - A cookie too big for the browser (MAX_TOKEN_BYTES) loses the topics of the providers that can be dropped; set()
  *   says which topics were granted, so that their pages poll instead.
- * - A user with no topic gets the cookie cleared.
+ * - A user with no topic gets the cookie cleared; not when a provider failed (it might have had some): no cookie then.
+ * - Failures to set it are warnings (a misconfigured hub would log one per page load); a failing provider is an error.
  * - Never set twice in one request (Authorization throws), never on a request authenticated by an API token (no
  *   browser), and never breaks the page: any error is logged and the page goes on without the cookie.
  */
@@ -70,7 +71,11 @@ class MercureCookie
         }
 
         try {
-            [$topics, $droppable] = $this->topics($user);
+            [$topics, $droppable, $failed] = $this->topics($user);
+            // A provider that failed may have had topics: never clear the cookie on a guess (the page tries later)
+            if ($topics === [] && $failed) {
+                return null;
+            }
             if ($topics === []) {
                 $this->authorization->clearCookie($request);
                 $request->attributes->set(self::ATTRIBUTE, []);
@@ -82,7 +87,7 @@ class MercureCookie
             $size = strlen((string) $this->authorization->createCookie($request, $topics, [], $claims)->getValue());
             if ($size > self::MAX_TOKEN_BYTES && $droppable !== []) {
                 $kept = array_values(array_diff($topics, $droppable));
-                $this->logger->error('The Mercure cookie of user #{user} is {size} bytes: the topics of {count} game profile(s) and the like are left out (their pages poll).', [
+                $this->logger->warning('The Mercure cookie of user #{user} is {size} bytes: the topics of {count} game profile(s) and the like are left out (their pages poll).', [
                     'user' => $user->getId(),
                     'size' => $size,
                     'count' => count($topics) - count($kept),
@@ -95,7 +100,8 @@ class MercureCookie
 
             return $topics;
         } catch (\Throwable $e) {
-            $this->logger->error('The Mercure cookie could not be set: {error}', ['error' => $e->getMessage(), 'exception' => $e]);
+            // A warning: a misconfigured hub would otherwise flood the log with errors, one per page load
+            $this->logger->warning('The Mercure cookie could not be set: {error}', ['error' => $e->getMessage(), 'exception' => $e]);
 
             return null;
         }
@@ -115,20 +121,22 @@ class MercureCookie
     }
 
     /**
-     * Every topic of the user, and the ones that can be dropped. A provider that fails is left out (logged).
+     * Every topic of the user, the ones that can be dropped, and whether a provider failed (it is left out, logged).
      *
-     * @return array{0: list<string>, 1: list<string>}
+     * @return array{0: list<string>, 1: list<string>, 2: bool}
      */
     private function topics(User $user): array
     {
         $roles = $this->roleHierarchy->getReachableRoleNames($user->getRoles());
         $topics = [];
         $droppable = [];
+        $failed = false;
         foreach ($this->providers as $provider) {
             try {
                 $given = array_values(array_unique($provider->topicsFor($user, $roles)));
             } catch (\Throwable $e) {
                 $this->logger->error('The Mercure topics of {provider} could not be read: {error}', ['provider' => $provider::class, 'error' => $e->getMessage(), 'exception' => $e]);
+                $failed = true;
                 continue;
             }
             array_push($topics, ...$given);
@@ -137,6 +145,6 @@ class MercureCookie
             }
         }
 
-        return [array_values(array_unique($topics)), array_values(array_unique($droppable))];
+        return [array_values(array_unique($topics)), array_values(array_unique($droppable)), $failed];
     }
 }

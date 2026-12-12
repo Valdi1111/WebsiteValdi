@@ -9,6 +9,8 @@ use App\BooksBundle\Exception\EditorConflictException;
 use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorNotFoundException;
 use App\BooksBundle\Model\Epub\EpubEncryption;
+use App\BooksBundle\Model\Epub\EpubPackage;
+use App\BooksBundle\Model\Epub\EpubWorkingCopy;
 use App\BooksBundle\Repository\BookEditSessionRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
@@ -418,6 +420,73 @@ class BookEditorTest extends TestCase
 
         $this->assertTrue($editor->close($this->book));
         $this->assertNull($this->session);
+    }
+
+    public function testAChangeOnTheServerReportsTheFilesItWroteAndMarksTheSession(): void
+    {
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+
+        $change = $editor->change($this->book, 'test', function (EpubWorkingCopy $copy, ?EpubPackage $package): string {
+            $this->assertNotNull($package);
+            $copy->write(EditorBook::STYLE, 'p { margin: 0; }');
+            $copy->write(EditorBook::CHAPTER_1, '<html/>');
+
+            return 'done';
+        });
+
+        $this->assertSame('done', $change['result']);
+        $this->assertSame([
+            ['path' => EditorBook::STYLE, 'etag' => sha1('p { margin: 0; }')],
+            ['path' => EditorBook::CHAPTER_1, 'etag' => sha1('<html/>')],
+        ], $change['changed']);
+        $this->assertTrue($change['state']['dirty']);
+        $this->assertSame(2, $change['state']['modified_count']);
+        $this->assertSame(['recreate'], $this->published, 'the library shows "unsaved changes"');
+        $this->assertSame('p { margin: 0; }', $editor->readFile($this->book, EditorBook::STYLE)['content']);
+    }
+
+    public function testAChangeThatWritesNothingLeavesTheSessionAsItWas(): void
+    {
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+
+        $change = $editor->change($this->book, 'test', fn (): array => ['matches' => 0]);
+
+        $this->assertSame(['matches' => 0], $change['result']);
+        $this->assertSame([], $change['changed']);
+        $this->assertFalse($this->session->isDirty());
+        $this->assertSame([], $this->published);
+    }
+
+    public function testInspectReadsTheWorkingCopyWithoutChangingIt(): void
+    {
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+
+        $names = $editor->inspect($this->book, fn (EpubWorkingCopy $copy, ?EpubPackage $package): array => array_values(array_filter(
+            array_column($copy->getEntries(), 'name'),
+            fn (string $name): bool => EpubTreeBuilder::isTextEntry($name, $package),
+        )));
+
+        $this->assertContains(EditorBook::CHAPTER_1, $names);
+        $this->assertContains(EditorBook::OPF_PATH, $names);
+        $this->assertNotContains(EditorBook::COVER, $names);
+        $this->assertNotContains('mimetype', $names);
+        $this->assertFalse($this->session->isDirty());
+    }
+
+    public function testAChangeOrAnInspectionNeedsASession(): void
+    {
+        $editor = $this->editor();
+
+        try {
+            $editor->change($this->book, 'test', fn (): null => null);
+            $this->fail('A change without a session was run.');
+        } catch (EditorNotFoundException) {
+        }
+        $this->expectException(EditorNotFoundException::class);
+        $editor->inspect($this->book, fn (): null => null);
     }
 
     private function editor(): BookEditor

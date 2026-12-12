@@ -1,6 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
 import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer";
+import EditorContext from "@BooksBundle/components/editor/EditorContext";
 import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
 import PreviewPane, { isPreviewable } from "@BooksBundle/components/editor/PreviewPane";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
@@ -12,14 +13,16 @@ import {
     CloseOutlined,
     BookOutlined,
     DeleteOutlined,
+    DownOutlined,
     ExclamationCircleFilled,
     EyeInvisibleOutlined,
     EyeOutlined,
     FolderOpenOutlined,
     LoadingOutlined,
     SaveOutlined,
+    ToolOutlined,
 } from "@ant-design/icons";
-import { Alert, App, Badge, Button, Drawer, Empty, Flex, Grid, Layout, Result, Space, Spin, Splitter, Tabs, Tooltip, Typography, theme } from "antd";
+import { Alert, App, Badge, Button, Drawer, Dropdown, Empty, Flex, Grid, Layout, Result, Space, Spin, Splitter, Tabs, Tooltip, Typography, theme } from "antd";
 import React from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 
@@ -55,7 +58,9 @@ function saveSummary(state) {
  *   foliate in a drawer ("Book preview");
  * - Save rebuilds the .epub from the working copy (after the pending writes; with a confirmation, and a choice when
  *   the file changed on disk), Discard changes drops the working copy, Close leaves (the session stays when it has
- *   changes to save).
+ *   changes to save);
+ * - the tools built on the editor (README §6.8) get what they need from EditorContext, open from the Tools menu,
+ *   and show their results in the panel under the tabs (panels) or in a drawer of their own.
  */
 export default function BookEdit() {
     const { bookId } = useParams();
@@ -83,7 +88,11 @@ export default function BookEdit() {
     const [previewVisible, setPreviewVisible] = React.useState(() => window.matchMedia("(min-width: 768px)").matches);
     const [reloadToken, setReloadToken] = React.useState(0);
     const [bookPreviewOpen, setBookPreviewOpen] = React.useState(false);
-    // path => {flush, hasPending} of every open text file
+    // Where the cursor goes in a tab (openAt): {path, line, column, nonce}
+    const [jump, setJump] = React.useState(null);
+    // The key of the panel shown under the tabs (see panels), null when none
+    const [panel, setPanel] = React.useState(null);
+    // path => {flush, hasPending, drop, reload} of every open text file
     const buffersRef = React.useRef(new Map());
     const refreshTimer = React.useRef(null);
 
@@ -140,6 +149,18 @@ export default function BookEdit() {
         }
     }, [activePath, filesByPath]);
 
+    const openAt = React.useCallback((path, position = {}) => {
+        const file = filesByPath.get(path);
+        if (!file) {
+            message.warning(`The book has no file "${path}".`);
+            return;
+        }
+        openFile(file);
+        if (file.text) {
+            setJump({ path, line: position.line ?? 1, column: position.column ?? 1, nonce: Date.now() });
+        }
+    }, [filesByPath, openFile, message]);
+
     const refreshState = React.useCallback(() => {
         clearTimeout(refreshTimer.current);
         refreshTimer.current = setTimeout(() => {
@@ -172,6 +193,33 @@ export default function BookEdit() {
         () => Promise.all([...buffersRef.current.values()].map(buffer => buffer.flush())),
         [],
     );
+
+    // A change made on the server over several files (Mend, Replace all, a rename...): the tabs are written first,
+    // so the server works on what the user sees; then the tabs of the changed files take the new text, and the
+    // state and the preview are refreshed. Resolves to the answer's data ({result, changed, state})
+    const runChange = React.useCallback(request => flushAll().then(request).then(res => {
+        const data = res.data;
+        (data.changed ?? []).forEach(({ path }) => buffersRef.current.get(path)?.reload());
+        if (data.state) {
+            setState(data.state);
+        }
+        setReloadToken(token => token + 1);
+        return data;
+    }), [flushAll]);
+
+    const closePanel = React.useCallback(() => setPanel(null), []);
+
+    const editorContext = React.useMemo(() => ({
+        bookId,
+        state,
+        filesByPath,
+        flushAll,
+        runChange,
+        refreshState,
+        openAt,
+        openPanel: setPanel,
+        closePanel,
+    }), [bookId, state, filesByPath, flushAll, runChange, refreshState, openAt, closePanel]);
 
     // The browser asks before leaving the page while a buffer is not written yet. When the page is left anyway, or
     // with nothing pending, the server is told: it removes the session if nothing is left to save (§6.4)
@@ -301,6 +349,12 @@ export default function BookEdit() {
         return <Spin fullscreen description="Opening the book…"/>;
     }
 
+    // The tools of the editor (README §6.8), in the Tools menu: {key, label, icon, onClick}
+    const tools = [];
+    // The panels under the tabs, by key (openPanel): {title, content}
+    const panels = {};
+    const shownPanel = panel ? panels[panel] ?? null : null;
+
     const pendingCount = Object.values(statuses).filter(status => status === "pending" || status === "saving").length;
     const browser = <BookBrowser files={state.files} selected={activePath} onOpen={openFile}/>;
     const preview = <PreviewPane bookId={bookId} file={filesByPath.get(previewPath) ?? null} reloadToken={reloadToken}/>;
@@ -320,12 +374,22 @@ export default function BookEdit() {
                 </Space>
             </Tooltip>,
             children: file.text
-                ? <TextFileEditor bookId={bookId} file={file} registerBuffer={registerBuffer} onStatus={onStatus} onWritten={onWritten}/>
+                ? <TextFileEditor
+                    bookId={bookId}
+                    file={file}
+                    registerBuffer={registerBuffer}
+                    onStatus={onStatus}
+                    onWritten={onWritten}
+                    jump={jump?.path === tab.path ? jump : null}
+                />
                 : <MediaFileView bookId={bookId} file={file}/>,
         };
     });
 
-    return <Layout style={{ height: "100vh" }}>
+    const editorTabs = <EditorTabs items={tabItems} activePath={activePath} setActivePath={setActivePath} closeTab={closeTab}/>;
+    const panelView = shownPanel && <EditorPanel title={shownPanel.title} onClose={closePanel}>{shownPanel.content}</EditorPanel>;
+
+    return <EditorContext.Provider value={editorContext}><Layout style={{ height: "100vh" }}>
         <Layout.Header style={{
             height: "auto",
             padding: "8px 12px",
@@ -349,6 +413,12 @@ export default function BookEdit() {
                         <Button icon={previewVisible ? <EyeInvisibleOutlined/> : <EyeOutlined/>} onClick={() => setPreviewVisible(visible => !visible)}>Preview</Button>
                     </Tooltip>
                     <Button icon={<BookOutlined/>} onClick={() => flushAll().catch(() => {}).finally(() => setBookPreviewOpen(true))}>Book preview</Button>
+                    {tools.length > 0 && <Dropdown
+                        trigger={["click"]}
+                        menu={{ items: tools.map(({ key, label, icon }) => ({ key, label, icon })), onClick: ({ key }) => tools.find(tool => tool.key === key)?.onClick() }}
+                    >
+                        <Button icon={<ToolOutlined/>}>Tools <DownOutlined/></Button>
+                    </Dropdown>}
                     <Button
                         type="primary"
                         icon={<SaveOutlined/>}
@@ -378,13 +448,19 @@ export default function BookEdit() {
         />}
         <Layout.Content style={{ flex: 1, minHeight: 0, background: token.colorBgContainer }}>
             {isSmall
-                ? <EditorTabs items={tabItems} activePath={activePath} setActivePath={setActivePath} closeTab={closeTab}/>
+                ? editorTabs
                 : <Splitter style={{ height: "100%" }}>
                     <Splitter.Panel defaultSize={280} min={180} max="40%" collapsible style={{ overflow: "auto" }}>
                         {browser}
                     </Splitter.Panel>
                     <Splitter.Panel min={300} style={{ minWidth: 0 }}>
-                        <EditorTabs items={tabItems} activePath={activePath} setActivePath={setActivePath} closeTab={closeTab}/>
+                        {/* Always the same splitter, the panel added or removed after the tabs: opening or closing it
+                            must not remount the tabs (their editors would lose their cursor and undo history, and
+                            reload while a write may still be on its way) */}
+                        <Splitter orientation="vertical" style={{ height: "100%" }}>
+                            <Splitter.Panel min={120}>{editorTabs}</Splitter.Panel>
+                            {panelView && <Splitter.Panel defaultSize="35%" min={80} style={{ minHeight: 0 }}>{panelView}</Splitter.Panel>}
+                        </Splitter>
                     </Splitter.Panel>
                     {previewVisible && <Splitter.Panel defaultSize="38%" min={240} style={{ minWidth: 0 }}>
                         {preview}
@@ -407,6 +483,17 @@ export default function BookEdit() {
         >
             {preview}
         </Drawer>
+        {/* On phones the panel under the tabs is a drawer from the bottom */}
+        <Drawer
+            open={isSmall && shownPanel !== null}
+            onClose={closePanel}
+            placement="bottom"
+            size="50%"
+            title={shownPanel?.title}
+            styles={{ body: { padding: 0 } }}
+        >
+            {shownPanel?.content}
+        </Drawer>
         <BookPreviewDrawer
             open={bookPreviewOpen}
             onClose={() => setBookPreviewOpen(false)}
@@ -414,7 +501,25 @@ export default function BookEdit() {
             files={state.files}
             startPath={previewPath}
         />
-    </Layout>;
+    </Layout></EditorContext.Provider>;
+}
+
+/**
+ * The panel under the tabs (large screens): a title bar with a close button, and the tool's content, which scrolls
+ */
+function EditorPanel({ title, onClose, children }) {
+    const { token } = theme.useToken();
+    return <Flex vertical style={{ height: "100%" }}>
+        <Flex
+            align="center"
+            justify="space-between"
+            style={{ padding: "2px 8px", borderBottom: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}` }}
+        >
+            <Text strong>{title}</Text>
+            <Button type="text" size="small" icon={<CloseOutlined/>} onClick={onClose} aria-label="Close the panel"/>
+        </Flex>
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>{children}</div>
+    </Flex>;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import CodeEditor from "@CoreBundle/components/code-editor/CodeEditor";
+import { EditorView } from "@uiw/react-codemirror";
 import { Alert, App, Button, Flex, Skeleton, Space } from "antd";
 import React from "react";
 
@@ -56,18 +57,23 @@ function encode(text, format) {
  * - Windows line breaks ("\r\n") and a byte order mark are kept: CodeMirror works with "\n", the write puts
  *   them back;
  * - a tab closed, or the page left inside the site, writes what was not written yet (drop() first, after a
- *   Discard).
+ *   Discard);
+ * - reload() takes the server's version again (after a change made on the server, see runChange in BookEdit);
+ * - jump puts the cursor on a line and column (the problems panel, a search result: openAt in BookEdit).
  *
- * The page registers flush() and hasPending() of every open file (registerBuffer), and gets each write status
- * (onStatus: "saved", "pending", "saving", "conflict", "error") and each successful write (onWritten).
+ * The page registers flush(), hasPending(), drop() and reload() of every open file (registerBuffer), and gets each
+ * write status (onStatus: "saved", "pending", "saving", "conflict", "error") and each successful write (onWritten).
  *
  * @param {number|string} bookId
  * @param {{path: string, media_type: string}} file
- * @param {(path: string, buffer: ?{flush: () => Promise<void>, hasPending: () => boolean, drop: () => void}) => void} registerBuffer
+ * @param {(path: string, buffer: ?{flush: () => Promise<void>, hasPending: () => boolean, drop: () => void, reload: () => Promise<void>}) => void} registerBuffer
  * @param {(path: string, status: string) => void} onStatus
  * @param {(path: string) => void} onWritten
+ * @param {?{line?: number, column?: number, nonce: number}} [jump] where to put the cursor (lines and columns from 1,
+ *   the column in characters); a new nonce jumps again to the same place
+ * @param {Array} [extensions] more CodeMirror extensions (one array for every render)
  */
-export default function TextFileEditor({ bookId, file, registerBuffer, onStatus, onWritten }) {
+export default function TextFileEditor({ bookId, file, registerBuffer, onStatus, onWritten, jump = null, extensions }) {
     const api = useBackendApi();
     const { message } = App.useApp();
     const [loaded, setLoaded] = React.useState(null);
@@ -86,6 +92,8 @@ export default function TextFileEditor({ bookId, file, registerBuffer, onStatus,
     const formatRef = React.useRef({ bom: false, crlf: false });
     // After a Discard nothing is written any more
     const droppedRef = React.useRef(false);
+    // The CodeMirror view of this version of the text (a reload makes a new one)
+    const [view, setView] = React.useState(null);
 
     const changeStatus = React.useCallback(next => {
         statusRef.current = next;
@@ -160,9 +168,21 @@ export default function TextFileEditor({ bookId, file, registerBuffer, onStatus,
     }, []);
 
     React.useEffect(() => {
-        registerBuffer(file.path, { flush, hasPending, drop });
+        registerBuffer(file.path, { flush, hasPending, drop, reload: load });
         return () => registerBuffer(file.path, null);
-    }, [file.path, flush, hasPending, drop, registerBuffer]);
+    }, [file.path, flush, hasPending, drop, load, registerBuffer]);
+
+    // The cursor on the line and column asked, once the text is there (again after a reload)
+    React.useEffect(() => {
+        if (!view || !jump) {
+            return;
+        }
+        const doc = view.state.doc;
+        const line = doc.line(Math.min(Math.max(jump.line ?? 1, 1), doc.lines));
+        const position = Math.min(line.from + Math.max((jump.column ?? 1) - 1, 0), line.to);
+        view.dispatch({ selection: { anchor: position }, effects: EditorView.scrollIntoView(position, { y: "center" }) });
+        view.focus();
+    }, [view, jump]);
 
     // Unmounted (tab closed, page left inside the site): what was typed in the last second is written
     const flushRef = React.useRef(flush);
@@ -225,6 +245,8 @@ export default function TextFileEditor({ bookId, file, registerBuffer, onStatus,
                 lineWrapping
                 onChange={onChange}
                 onSave={() => flush().catch(() => {})}
+                onCreateEditor={setView}
+                extensions={extensions}
             />
         </div>
     </Flex>;

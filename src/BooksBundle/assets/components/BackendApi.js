@@ -138,6 +138,10 @@ export default function (apiUrl, libraryId, { message }) {
     api._editor.fileUrl = (id, path) => axiosInstance.getUri({ url: `${editorUrl(id)}/files/${encodePath(path)}` });
     api._editor.closeUrl = (id) => axiosInstance.getUri({ url: `${editorUrl(id)}/close` });
     api._editor.previewUrl = (id, path) => axiosInstance.getUri({ url: `${editorUrl(id)}/preview/${encodePath(path)}` });
+    // The tools of the editor (README §6.8) call their own routes under /editor through this one: path is what
+    // follows /editor ("/problems"), already encoded (encodePath() for a file's path)
+    api._editor.request = async (id, method, path, data = undefined, config = {}) => axiosInstance.request({ ...config, method, url: `${editorUrl(id)}${path}`, data });
+    api._editor.encodePath = encodePath;
 
     return {
         ...api,

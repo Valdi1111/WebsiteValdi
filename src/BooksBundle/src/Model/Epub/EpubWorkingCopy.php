@@ -17,6 +17,9 @@ final class EpubWorkingCopy implements EpubEntryReader
     /** @var array<string, array{name: string, sha1: string, size: int}> entries by exact name */
     private readonly array $byName;
 
+    /** @var array<string, true> entries written through this object (write()), by exact name */
+    private array $written = [];
+
     /**
      * @param list<array{name: string, sha1: string, size: int}> $entries
      */
@@ -195,6 +198,18 @@ final class EpubWorkingCopy implements EpubEntryReader
             throw new \RuntimeException(sprintf('The file "%s" of the working copy cannot be written.', $entryName));
         }
         clearstatcache(true, $path);
+        $this->written[$entryName] = true;
+    }
+
+    /**
+     * The entries written through this object (write()), in the order of their first write: what a change made on
+     * the server (BookEditor::change()) reports to the open tabs.
+     *
+     * @return list<string>
+     */
+    public function getWrittenNames(): array
+    {
+        return array_keys($this->written);
     }
 
     private static function nfc(string $name): string

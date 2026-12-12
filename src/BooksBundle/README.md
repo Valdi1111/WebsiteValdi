@@ -533,6 +533,24 @@ The library cards of a book open in the editor with changes to save show an **Un
   - It is built again at each opening (pending writes first), at the section of the page shown in the preview: after an edit a CFI points elsewhere, a section does not.
   - As in the reader, foliate shows each section in an iframe that allows scripts: a book's own scripts run here, unlike in the page preview.
 
+### 6.8 Tools built on the editor
+
+The tools of the following sections (well-formedness and Mend, file operations, find and replace, metadata and table of contents, EPUBCheck) share these pieces, so each one adds files of its own rather than growing the editor's:
+
+- **Server**:
+  - one controller per tool, extending `AbstractBookEditorController` (the library check and the mapping of the editor's exceptions to HTTP answers, `handle()`: a JSON body `{title, status, detail}` with the exception's message, answered by the controller because Symfony's error page replaces the message by the status text without debug, so in production), under the same `/api/libraries/{library}/books/{book}/editor` prefix with a route name prefix of its own (attributes are not inherited: each controller repeats them);
+  - `BookEditor::change($book, $operation, $change)`: a change made on the server over several files, under the book's lock. `$change` gets the working copy and its package, and writes through `EpubWorkingCopy::write()`. The answer is `{result, changed: [{path, etag}], state}`: what `$change` returned, the files it wrote with their new ETag, and the state. When something was written, the session is dirty and the library pages are told once, as for a write (§6.2);
+  - `BookEditor::inspect($book, $read)`: reads the working copy without changing it (the problems of the whole book, the matches of a search), without the lock, as a read;
+  - `EpubText`: the text of a file as the editor page shows it (`\n` line breaks, no byte order mark), and `encode()` to write it back with the file's byte order mark and line breaks. Bytes that are not UTF-8 have no text: a tool leaves such a file as it is, as the page shows it read-only;
+  - `EpubTreeBuilder::isTextEntry()`: the files a tool may rewrite (text files, never `mimetype`).
+- **Page** (`pages/BookEdit.jsx`):
+  - the tools read `EditorContext` (`useEditor()`): the state, `flushAll()`, `runChange()`, `openAt()`, `openPanel()`;
+  - `runChange(request)` writes the pending tabs first, so the server works on what the user sees, then sends the request. The open tabs of the changed files then reload (`reload()` of their buffer), and the state and the preview are refreshed;
+  - `openAt(path, {line, column})` opens a file and puts the cursor there. Lines and columns count from 1, the column in characters of the line as the editor shows it (a tool that gets byte offsets converts them);
+  - a tool opens from the **Tools** menu of the header, and shows its results either in the panel under the tabs (`panels`, one at a time, closable; a drawer from the bottom on phones) or in a drawer of its own;
+  - `ProblemList` (`components/editor/ProblemList.jsx`) lists problems (severity, file, line, message): a click opens the file at that line;
+  - the tools call their routes through `api.editor().request(bookId, method, path, data)`.
+
 ---
 
 ## 7. File Manager
@@ -664,6 +682,7 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Service/Editor/BookEditorTest` | Open (taken up again, row or folder set right, DRM refused), read with ETag and NFC names, writes (`etag_mismatch`, text only, `mimetype` never, one Mercure update for the first change), Save (rebuilt file, first `.bak` only, metadata read again, `source_changed` unless overwrite, a broken package leaving the book untouched, a failing hub), Discard, Close, a change written back |
 | `Model/Epub/EpubFontObfuscationTest` | IDPF and Adobe de-obfuscation (key from the unique identifier without white space, or the first UUID identifier; only the first 1040 / 1024 bytes), nothing changed without a key or for another algorithm |
 | `Controller/ApiBookEditorControllerTest` | Another library's book, the exceptions as `400`/`404`/`409` (with its reason)/`422`, `428` without `If-Match`, ETag parsing, file headers (media type, CSP, `nosniff`, `no-cache`, `ETag`) and `304` |
+| `Model/Epub/EpubTextTest`, `Service/Editor/BookEditorTest` (`change()`, `inspect()`) | The text of a file for the changes made on the server (§6.8): `\n` and no byte order mark, both put back by `encode()`, no text for bytes that are not UTF-8; a change over several files answers the files written with their ETags, marks the session and tells the library once, a change that writes nothing leaves the session as it was, and both need a session |
 | `Normalizer/BookNormalizerTest`, `Repository/BookEditSessionRepositoryTest` | `edit_dirty` in `book:list` only, one query per list; the session DQL (flag-only update, dirty ids, annotations without anchor per kind) compiling without deprecation |
 | `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, and the JSON of the real serializer (with `edit_dirty`) |
 

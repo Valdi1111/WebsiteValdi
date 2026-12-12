@@ -4,8 +4,13 @@ namespace App\BooksBundle\Repository;
 
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
+use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\Api\BookListQuery;
+use App\BooksBundle\Model\BookListSort;
+use App\BooksBundle\Model\BookReadStatus;
 use App\CoreBundle\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -19,90 +24,178 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class BookRepository extends ServiceEntityRepository
 {
-    const int SHELF_FILTER_NO_FILTER = 0;
-    const int SHELF_FILTER_NOT_IN_SHELVES = -1;
-
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Book::class);
     }
 
     /**
-     * @param Library $library
-     * @param User $user
-     * @param null|int $limit
-     * @param null|int $offset
-     * @param int $shelfId
-     * @return QueryBuilder
+     * Books of the library with their metadata and the progress of one user. The progress is joined with the user in
+     * the join condition, so a book that only other users have read is still listed, without their progress.
      */
-    private function books(Library $library, User $user, ?int $limit = null, ?int $offset = null, int $shelfId = self::SHELF_FILTER_NO_FILTER): QueryBuilder
+    private function libraryBooks(Library $library, User $user): QueryBuilder
     {
-        $qb = $this->createQueryBuilder('b')
-            ->select('b AS book')
-            ->leftJoin('b.bookProgresses', 'bp')
+        return $this->createQueryBuilder('b')
+            ->leftJoin('b.bookMetadata', 'bm')
+            ->leftJoin('b.bookProgresses', 'bp', Join::WITH, 'bp.user = :user')
             ->andWhere('b.library = :library')
-            ->andWhere('bp.user = :user OR bp.user IS NULL')
             ->setParameter('library', $library)
             ->setParameter('user', $user);
-        if ($shelfId === self::SHELF_FILTER_NOT_IN_SHELVES) {
-            $qb->andWhere("b.shelf IS NULL");
-        } else if ($shelfId != self::SHELF_FILTER_NO_FILTER) {
-            $qb->andWhere("b.shelf = :shelfId")
-                ->setParameter("shelfId", $shelfId);
-        }
-        if ($limit) {
-            $qb->setMaxResults($limit);
-        }
-        if ($offset) {
-            $qb->setFirstResult($offset);
-        }
-        return $qb;
     }
 
     /**
-     * @param Library $library
-     * @param User $user
-     * @param int $limit
-     * @param int $offset
-     * @return array{books: Book[], books_count: int}
+     * One page of the "All books" list: searched, filtered and sorted as the query asks.
+     *
+     * @return array{books: Book[], books_count: int, total_count: int} `books_count` counts the books that match,
+     *         `total_count` every book of the library
      */
-    public function getAll(Library $library, User $user, int $limit, int $offset): array
+    public function search(Library $library, User $user, BookListQuery $query): array
     {
-        $results = $this->books($library, $user, $limit, $offset)
-            ->addSelect('COALESCE(bp.lastRead, b.created) AS orderColumn')
-            ->addOrderBy('orderColumn', \SortDirection::Descending)
-            ->addOrderBy('b.id', \SortDirection::Descending)
-            ->getQuery()
-            ->getResult();
+        $filtered = $this->libraryBooks($library, $user);
+        $this->applyFilters($filtered, $query);
+
+        $page = (clone $filtered)
+            // The metadata is the inverse side of a one-to-one: without the fetch join it is loaded book by book
+            ->addSelect('bm')
+            ->setFirstResult($query->offset)
+            ->setMaxResults($query->limit);
+        $this->applySort($page, $query->sort, $query->direction());
+
         return [
-            "books" => array_column($results, 'book'),
-            "books_count" => $this->books($library, $user)
-                ->select('COUNT(b)')
+            'books' => $page->getQuery()->getResult(),
+            'books_count' => (int) (clone $filtered)
+                ->select('COUNT(DISTINCT b.id)')
+                ->getQuery()
+                ->getSingleScalarResult(),
+            'total_count' => (int) $this->createQueryBuilder('b')
+                ->select('COUNT(b.id)')
+                ->andWhere('b.library = :library')
+                ->setParameter('library', $library)
                 ->getQuery()
                 ->getSingleScalarResult(),
         ];
     }
 
-    /**
-     * @param Library $library
-     * @param User $user
-     * @param int $limit
-     * @param int $offset
-     * @return array{books: Book[], books_count: int}
-     */
-    public function getNotInShelves(Library $library, User $user, int $limit, int $offset): array
+    private function applyFilters(QueryBuilder $qb, BookListQuery $query): void
     {
-        $results = $this->books($library, $user, $limit, $offset, self::SHELF_FILTER_NOT_IN_SHELVES)
+        foreach ($query->terms() as $i => $term) {
+            $qb->andWhere("(bm.title LIKE :term$i OR bm.creator LIKE :term$i OR bm.series LIKE :term$i OR b.url LIKE :term$i)")
+                ->setParameter("term$i", '%' . addcslashes($term, '%_\\') . '%');
+        }
+
+        match ($query->status) {
+            BookReadStatus::Unread => $qb->andWhere('bp.fraction IS NULL OR bp.fraction <= 0'),
+            BookReadStatus::Reading => $qb->andWhere('bp.fraction > 0 AND bp.fraction < 1'),
+            BookReadStatus::Read => $qb->andWhere('bp.fraction >= 1'),
+            null => null,
+        };
+
+        if ($query->shelf === BookListQuery::SHELF_NONE) {
+            $qb->andWhere('b.shelf IS NULL');
+        } elseif ($query->shelf !== null) {
+            $qb->andWhere('IDENTITY(b.shelf) = :shelf')
+                ->setParameter('shelf', (int) $query->shelf);
+        }
+    }
+
+    /**
+     * No string literal in the DQL (LENGTH() = 0 for an empty text): compiling a literal quotes it through the
+     * database connection, which the DQL tests do not have.
+     *
+     * The direction applies to the main key; books without the value (no author, no series) stay last either way,
+     * and the book id breaks the ties so that pages never overlap.
+     */
+    private function applySort(QueryBuilder $qb, BookListSort $sort, \SortDirection $direction): void
+    {
+        $asc = \SortDirection::Ascending;
+        switch ($sort) {
+            case BookListSort::Recent:
+                $qb->addSelect('COALESCE(bp.lastRead, b.created) AS HIDDEN sortRecent')
+                    ->addOrderBy('sortRecent', $direction);
+                break;
+            case BookListSort::Added:
+                $qb->addOrderBy('b.created', $direction);
+                break;
+            case BookListSort::Title:
+                $qb->addOrderBy('bm.title', $direction)
+                    ->addOrderBy('b.url', $direction);
+                break;
+            case BookListSort::Author:
+                $qb->addSelect("CASE WHEN bm.creator IS NULL OR LENGTH(bm.creator) = 0 THEN 1 ELSE 0 END AS HIDDEN sortNoAuthor")
+                    ->addOrderBy('sortNoAuthor', $asc)
+                    ->addOrderBy('bm.creator', $direction)
+                    ->addOrderBy('bm.series', $direction)
+                    ->addOrderBy('bm.seriesIndex', $direction)
+                    ->addOrderBy('bm.title', $direction);
+                break;
+            case BookListSort::Series:
+                $qb->addSelect("CASE WHEN bm.series IS NULL OR LENGTH(bm.series) = 0 THEN 1 ELSE 0 END AS HIDDEN sortNoSeries")
+                    ->addOrderBy('sortNoSeries', $asc)
+                    ->addOrderBy('bm.series', $direction)
+                    ->addOrderBy('bm.seriesIndex', $direction)
+                    ->addOrderBy('bm.title', $direction);
+                break;
+            case BookListSort::Progress:
+                $qb->addSelect('COALESCE(bp.fraction, 0) AS HIDDEN sortProgress')
+                    ->addSelect('COALESCE(bp.lastRead, b.created) AS HIDDEN sortRecent')
+                    ->addOrderBy('sortProgress', $direction)
+                    ->addOrderBy('sortRecent', $direction);
+                break;
+            case BookListSort::Path:
+                $qb->addOrderBy('b.url', $direction);
+                break;
+        }
+        $qb->addOrderBy('b.id', $direction);
+    }
+
+    /**
+     * Books of a shelf with their metadata, by path
+     *
+     * @return Book[]
+     */
+    public function findByShelf(Shelf $shelf): array
+    {
+        return $this->createQueryBuilder('b')
+            ->addSelect('bm')
+            ->leftJoin('b.bookMetadata', 'bm')
+            ->andWhere('b.shelf = :shelf')
+            ->setParameter('shelf', $shelf)
             ->addOrderBy('b.url', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
-        return [
-            "books" => array_column($results, 'book'),
-            "books_count" => $this->books($library, $user, shelfId: self::SHELF_FILTER_NOT_IN_SHELVES)
-                ->select('COUNT(b)')
-                ->getQuery()
-                ->getSingleScalarResult(),
-        ];
+    }
+
+    /**
+     * Books of the library that are in no shelf, with their metadata, by path
+     *
+     * @return Book[]
+     */
+    public function findNotInShelves(Library $library): array
+    {
+        return $this->createQueryBuilder('b')
+            ->addSelect('bm')
+            ->leftJoin('b.bookMetadata', 'bm')
+            ->andWhere('b.library = :library')
+            ->andWhere('b.shelf IS NULL')
+            ->setParameter('library', $library)
+            ->addOrderBy('b.url', \SortDirection::Ascending)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * One row per book of the library, without hydrating the books, for the shelf summaries: the shelf, the path,
+     * the date it was added, its cover and the progress of the user. Ordered by path.
+     *
+     * @return list<array{shelfId: ?int, id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}>
+     */
+    public function shelfStatistics(Library $library, User $user): array
+    {
+        return $this->libraryBooks($library, $user)
+            ->select('IDENTITY(b.shelf) AS shelfId', 'b.id', 'b.url', 'b.created', 'bm.cover', 'bm.coverVersion', 'bp.fraction', 'bp.lastRead')
+            ->addOrderBy('b.url', \SortDirection::Ascending)
+            ->getQuery()
+            ->getArrayResult();
     }
 
     /**

@@ -94,7 +94,7 @@ class IndexController extends AbstractController
                     "name" => "Not in shelves",
                     "short_name" => "Not in shelves",
                     "description" => "Not in shelves",
-                    "url" => "/library/not-in-shelves",
+                    "url" => "/library/shelves/none",
                     "icons" => [
                         [
                             "src" => "/bundles/books/icon.svg",

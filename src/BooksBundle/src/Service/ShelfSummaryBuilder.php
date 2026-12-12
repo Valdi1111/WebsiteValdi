@@ -1,0 +1,92 @@
+<?php
+
+namespace App\BooksBundle\Service;
+
+use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\ShelfSummary;
+use App\BooksBundle\Normalizer\BookMetadataNormalizer;
+
+/**
+ * Builds the shelves index from one row per book (BookRepository::shelfStatistics()), so that no shelf loads its
+ * books: the counts, the progress of the user, the dates and the cover of every shelf, plus the same summary for the
+ * books in no shelf.
+ */
+class ShelfSummaryBuilder
+{
+    public function __construct(private readonly BookCoverUrlGenerator $coverUrlGenerator)
+    {
+    }
+
+    /**
+     * @param iterable<Shelf> $shelves in the order to return them
+     * @param list<array{shelfId: int|string|null, id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows ordered by path
+     * @return array{shelves: list<ShelfSummary>, not_in_shelves: ShelfSummary}
+     */
+    public function build(iterable $shelves, array $rows): array
+    {
+        $buckets = [];
+        foreach ($rows as $row) {
+            $key = $row['shelfId'] === null ? 'none' : (int) $row['shelfId'];
+            $buckets[$key][] = $row;
+        }
+
+        $summaries = [];
+        foreach ($shelves as $shelf) {
+            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $buckets[$shelf->getId()] ?? []);
+        }
+
+        return [
+            'shelves' => $summaries,
+            'not_in_shelves' => $this->summary(null, null, null, $buckets['none'] ?? []),
+        ];
+    }
+
+    /**
+     * @param list<array{id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows
+     */
+    private function summary(?int $id, ?string $name, ?string $path, array $rows): ShelfSummary
+    {
+        $read = $reading = 0;
+        $lastRead = $lastAdded = $coverUrl = null;
+        $folders = [];
+        // The books in no shelf are counted in the folders of the library root
+        $base = rtrim($path ?? '', '/') . '/';
+        foreach ($rows as $row) {
+            $fraction = (float) ($row['fraction'] ?? 0);
+            if ($fraction >= 1) {
+                ++$read;
+            } elseif ($fraction > 0) {
+                ++$reading;
+            }
+            // A progress at the very start is only the row "Add book" creates for the admin
+            if ($fraction > 0 && $row['lastRead'] !== null && ($lastRead === null || $row['lastRead'] > $lastRead)) {
+                $lastRead = $row['lastRead'];
+            }
+            if ($lastAdded === null || $row['created'] > $lastAdded) {
+                $lastAdded = $row['created'];
+            }
+            if ($coverUrl === null && $row['cover']) {
+                $coverUrl = $this->coverUrlGenerator->url($row['id'], $row['coverVersion'], BookMetadataNormalizer::FILTER_THUMB);
+            }
+            if (str_starts_with($row['url'], $base)) {
+                $parts = explode('/', substr($row['url'], strlen($base)), 2);
+                if (count($parts) === 2) {
+                    $folders[$parts[0]] = true;
+                }
+            }
+        }
+
+        return new ShelfSummary(
+            id: $id,
+            name: $name,
+            path: $path,
+            booksCount: count($rows),
+            readCount: $read,
+            readingCount: $reading,
+            foldersCount: count($folders),
+            lastRead: $lastRead,
+            lastAdded: $lastAdded,
+            coverUrl: $coverUrl,
+        );
+    }
+}

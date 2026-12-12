@@ -11,6 +11,7 @@ use App\BooksBundle\Exception\BookFileNotFoundException;
 use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Model\Api\BookAddInput;
+use App\BooksBundle\Model\Api\BookListQuery;
 use App\BooksBundle\Model\Api\BookmarkInput;
 use App\BooksBundle\Model\Api\BookmarkUpdateInput;
 use App\BooksBundle\Model\Api\NoteInput;
@@ -24,6 +25,7 @@ use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverLoader;
 use App\BooksBundle\Service\BookFileLocator;
+use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
@@ -40,7 +42,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
-use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -141,74 +143,97 @@ class ApiBooksController extends AbstractController
         }
     }
 
+    /**
+     * One page of the library, searched, filtered and sorted on the server (BookListQuery). Answers
+     * {books, books_count, total_count}: the books of the page, how many match, how many the library has.
+     */
     #[Route('/books/all', name: 'books_all', methods: ['GET'])]
     public function apiBooksAll(
         Request $req,
         #[CurrentUser] ?User $user,
-        #[MapQueryParameter(filter: \FILTER_VALIDATE_INT, options: ['min_range' => 0])] int $limit,
-        #[MapQueryParameter(filter: \FILTER_VALIDATE_INT, options: ['min_range' => 0])] int $offset,
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] BookListQuery $query,
         BookRepository $bookRepo,
         Authorization $authorization
     ): Response
     {
         $authorization->setCookie($req, [Channel::LIBRARY_ALL]);
-        return $this->json($bookRepo->getAll($this->getLibrary(), $user, $limit, $offset), context: [
+        return $this->json($bookRepo->search($this->getLibrary(), $user, $query), context: [
             BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
             'groups' => ['book:list']
         ]);
     }
 
+    /**
+     * Every book in no shelf, grouped by its first-level folder (the books at the library root first): each group is
+     * a folder that could become a shelf. Answers {groups: [{name, folder, books}], books_count}.
+     */
     #[Route('/books/not-in-shelves', name: 'books_not_in_shelves', methods: ['GET'])]
     public function apiBooksNotInShelves(
         Request $req,
-        #[CurrentUser] ?User $user,
-        #[MapQueryParameter(filter: \FILTER_VALIDATE_INT, options: ['min_range' => 0])] int $limit,
-        #[MapQueryParameter(filter: \FILTER_VALIDATE_INT, options: ['min_range' => 0])] int $offset,
         BookRepository $bookRepo,
+        BookFolderGrouper $grouper,
         Authorization $authorization
     ): Response
     {
         $authorization->setCookie($req, [Channel::LIBRARY_NOT_IN_SHELVES]);
-        return $this->json($bookRepo->getNotInShelves($this->getLibrary(), $user, $limit, $offset), context: [
+        $books = $bookRepo->findNotInShelves($this->getLibrary());
+        return $this->json([
+            'groups' => $grouper->group($books, '/', null),
+            'books_count' => count($books),
+        ], context: [
             BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
             'groups' => ['book:list']
         ]);
     }
 
+    /**
+     * The .epub files of the library (any letter case of the extension), with their size and modification time
+     *
+     * @return list<FileAttributes>
+     */
     protected function searchFiles(): array
     {
-        /** @var FileAttributes[] $items */
-        $items = $this->getFilesystem()
+        return $this->getFilesystem()
             ->listContents("/", FilesystemReader::LIST_DEEP)
-            ->filter(function (StorageAttributes $item) {
-                return $item->isFile() && pathinfo($item->path(), PATHINFO_EXTENSION) === 'epub';
-            })
+            ->filter(fn (StorageAttributes $item): bool => $item->isFile() && strtolower(pathinfo($item->path(), PATHINFO_EXTENSION)) === 'epub')
             ->toArray();
-        $files = [];
-        foreach ($items as $item) {
-            $files[] = "/{$item->path()}";
-        }
-        return $files;
     }
 
+    /**
+     * The .epub files of the library that are not registered yet, by path. Each comes with its folder ("/" at the
+     * root), size, modification time (RFC 3339, UTC) and the shelf it will join when it is added: the shelf of its
+     * first-level folder, as POST /books picks it.
+     */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/books/find-new', name: 'books_find_new', methods: ['GET'])]
     public function apiBooksFindNew(BookRepository $bookRepo): Response
     {
-        $items = array_diff($this->searchFiles(), $bookRepo->getRegisteredPaths($this->getLibrary()));
-        sort($items);
-        $res = [];
-        foreach ($items as $item) {
-            $list = explode('/', $item, 3);
-            $folder = '/';
-            $file = $list[1];
-            if (count($list) === 3) {
-                $folder = $list[1];
-                $file = $list[2];
-            }
-            $res[$folder][] = ['path' => $item, 'file' => $file];
+        $registered = array_flip($bookRepo->getRegisteredPaths($this->getLibrary()));
+        $shelves = [];
+        foreach ($this->getLibrary()->getShelves() as $shelf) {
+            $shelves[$shelf->getPath()] = ['id' => $shelf->getId(), 'name' => $shelf->getName()];
         }
-        return $this->json($res);
+
+        $files = [];
+        foreach ($this->searchFiles() as $item) {
+            $path = '/' . ltrim($item->path(), '/');
+            if (isset($registered[$path])) {
+                continue;
+            }
+            $segments = explode('/', $path);
+            $modified = $item->lastModified();
+            $files[] = [
+                'path' => $path,
+                'folder' => count($segments) > 2 ? implode('/', array_slice($segments, 0, -1)) : '/',
+                'file' => end($segments),
+                'size' => $item->fileSize(),
+                'modified' => $modified === null ? null : (new \DateTimeImmutable('@' . $modified))->format(\DateTimeInterface::RFC3339),
+                'shelf' => count($segments) > 2 ? ($shelves['/' . $segments[1]] ?? null) : null,
+            ];
+        }
+        usort($files, static fn (array $a, array $b): int => strcmp($a['path'], $b['path']));
+
+        return $this->json(['files' => $files]);
     }
 
     /**

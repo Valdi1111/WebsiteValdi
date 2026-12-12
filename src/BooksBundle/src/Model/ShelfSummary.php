@@ -1,0 +1,30 @@
+<?php
+
+namespace App\BooksBundle\Model;
+
+/**
+ * One row of the shelves index (GET /shelves): a shelf, or the books in no shelf (`id`, `name` and `path` null), with
+ * what the current user has read of it and the cover of its first book that has one.
+ */
+readonly class ShelfSummary
+{
+    public function __construct(
+        public ?int                $id,
+        public ?string             $name,
+        public ?string             $path,
+        public int                 $booksCount = 0,
+        /** Books the user has finished (fraction 1) */
+        public int                 $readCount = 0,
+        /** Books the user has started and not finished */
+        public int                 $readingCount = 0,
+        /** Sub-folders holding books: below the shelf path, or below the library root for the books in no shelf */
+        public int                 $foldersCount = 0,
+        /** When the user last read one of its books (a progress beyond the start) */
+        public ?\DateTimeInterface $lastRead = null,
+        /** When its newest book was registered */
+        public ?\DateTimeInterface $lastAdded = null,
+        /** Thumbnail of the first book, by path, that has a cover */
+        public ?string             $coverUrl = null,
+    ) {
+    }
+}

@@ -7,8 +7,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 class EpisodeDownloadRequest
 {
 
+    #[Assert\NotBlank(message: 'The URL of an episode page is required.')]
     #[Assert\Url]
-    private string $url;
+    private string $url = '';
 
     private bool $all = false;
 

@@ -37,6 +37,13 @@ class EpisodeDownloadOutcomeTest extends TestCase
         self::assertSame($selected, $outcome->isSelectedByDefault());
     }
 
+    public function testOnlyQueuedEpisodesGetAFile(): void
+    {
+        $writing = array_filter(EpisodeDownloadOutcome::cases(), static fn(EpisodeDownloadOutcome $o): bool => $o->writesFile());
+
+        self::assertSame([EpisodeDownloadOutcome::created, EpisodeDownloadOutcome::waiting_link, EpisodeDownloadOutcome::retried, EpisodeDownloadOutcome::redownload], array_values($writing));
+    }
+
     public function testEveryOutcomeIsCovered(): void
     {
         self::assertCount(count(EpisodeDownloadOutcome::cases()), iterator_to_array(self::outcomes()));

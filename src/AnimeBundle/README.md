@@ -126,7 +126,9 @@ Then, holding the guard, for each scraped episode:
 **Results** (`EpisodeDownloadResult`): the outcome, the download it concerns, the message and, for the episodes of a request:
 - the scraped episode URL and number, which are the key of a row of the "Add download" preview (a new download has no id yet, and the download of a result may be another record, e.g. "Already handled with …");
 - the downloads of the old provider that this episode retired (step 4);
-- whether the anime has no season folder, so the file goes to the temp folder (null without a trigger tracker).
+- for an episode that gets a file (`created`, `waiting_link`, `retried`, `redownload`: `EpisodeDownloadOutcome::writesFile()`), whether the anime has no season folder, so the file goes to the temp folder (null for the other outcomes and without a trigger tracker).
+
+A provider switch (§4.7) answers the same kind of result, with the downloads it retired and no page episode.
 
 **Which outcomes can be chosen in the preview** (`isSelectable()`, `isSelectedByDefault()`): `created`, `retried` and `waiting_link` start chosen. `redownload` (it replaces a complete file) and the two refusals (saving records the refusal, which "Switch provider and download" starts from) can be chosen but do not start chosen. `already_queued`, `already_downloaded` and `in_progress` cannot be chosen: nothing would happen.
 

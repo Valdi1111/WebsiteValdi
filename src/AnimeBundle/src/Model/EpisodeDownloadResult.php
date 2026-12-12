@@ -10,14 +10,15 @@ use App\AnimeBundle\Entity\EpisodeDownload;
  * The results of a download request also say which episode of the page they are about (the scraped episode URL and
  * number: the key of a row of the "Add download" preview, since a new download has no id yet and the download of the
  * result may be another record), the downloads of another provider that this episode retired, and whether the anime
- * has no season folder (the file goes to the temp folder). A retry or a provider switch reads no page: those stay
- * empty.
+ * has no season folder (the file goes to the temp folder). A retry or a provider switch reads no page: no episode
+ * URL nor number; a provider switch still says which downloads of the old provider it retired.
  */
 readonly class EpisodeDownloadResult
 {
     /**
      * @param list<EpisodeDownload> $retired
-     * @param ?bool $noSeasonFolder null when the episode has no trigger tracker (no season folder can apply)
+     * @param ?bool $noSeasonFolder null when the episode gets no file (refused, already handled) or has no trigger
+     *                              tracker (no season folder can apply)
      */
     public function __construct(
         private EpisodeDownloadOutcome $outcome,
@@ -82,8 +83,9 @@ readonly class EpisodeDownloadResult
     }
 
     /**
-     * True when the anime of the trigger tracker has no season folder (the file goes to the temp folder), false when it
-     * has one, null without a trigger tracker
+     * For an episode that gets a file (EpisodeDownloadOutcome::writesFile()): true when the anime of the trigger tracker
+     * has no season folder (the file goes to the temp folder), false when it has one. Null for the other outcomes and
+     * without a trigger tracker.
      */
     public function hasNoSeasonFolder(): ?bool
     {

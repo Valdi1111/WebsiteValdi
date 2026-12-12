@@ -172,6 +172,66 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         self::assertNull($this->process([$page])[0]->hasNoSeasonFolder());
     }
 
+    public function testOnlyEpisodesThatGetAFileSayWhetherItGoesToTheTempFolder(): void
+    {
+        $this->season = null;
+        $completed = $this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::completed, episodeUrl: '/play/show.abc/ep1');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_01_SUB_ITA.mp4');
+        $this->series = [$completed];
+
+        $results = $this->process([$this->scraped('1'), $this->scraped('2')]);
+
+        self::assertSame(EpisodeDownloadOutcome::already_downloaded, $results[0]->getOutcome());
+        self::assertNull($results[0]->hasNoSeasonFolder(), 'nothing is written: nothing to say');
+        self::assertSame(EpisodeDownloadOutcome::created, $results[1]->getOutcome());
+        self::assertTrue($results[1]->hasNoSeasonFolder());
+    }
+
+    public function testTheSeasonFolderIsLookedUpOncePerAnimeOfThePage(): void
+    {
+        $this->season = null;
+
+        $this->process([$this->scraped('1'), $this->scraped('2'), $this->scraped('3')]);
+
+        // One lookup per new download (its folder and file), plus one for the flag of the whole page
+        self::assertSame(3 + 1, $this->seasonLookups);
+    }
+
+    public function testRetiredDownloadsBelongToTheEpisodeThatRetiredThem(): void
+    {
+        $failed = $this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::error_downloading, provider: 'animeworld');
+        $switched = $this->storedDownload(self::MAL_ID, '5', EpisodeDownloadState::completed, provider: 'animeunity', episodeUrl: '/anime/1-show/5');
+        $switched->setAcceptedAt(new \DateTime('+1 minute'));
+        $this->series = [$failed, $switched];
+
+        $results = $this->process([
+            $this->scraped('1', provider: 'animeunity', url: '/anime/1-show/1', file: 'Show_Ep_01_ITA.mp4'),
+            $this->scraped('2', provider: 'animeunity', url: '/anime/1-show/2', file: 'Show_Ep_02_ITA.mp4'),
+        ]);
+
+        self::assertSame([$failed], $results[0]->getRetired());
+        self::assertSame([], $results[1]->getRetired(), 'the next episode does not inherit them');
+    }
+
+    public function testAPreviewThatRetiresADownloadDeletesAndSavesNothing(): void
+    {
+        $failed = $this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::error_downloading, provider: 'animeworld');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_01_SUB_ITA.mp4.part', 'half');
+        $switched = $this->storedDownload(self::MAL_ID, '5', EpisodeDownloadState::completed, provider: 'animeunity', episodeUrl: '/anime/1-show/5');
+        $switched->setAcceptedAt(new \DateTime('+1 minute'));
+        $this->series = [$failed, $switched];
+
+        $request = $this->request()->setSave(false);
+        $results = $this->manager(...$this->series)->processDownloadRequest($request, $this->provider([
+            $this->scraped('1', provider: 'animeunity', url: '/anime/1-show/1', file: 'Show_Ep_01_ITA.mp4'),
+        ]));
+
+        self::assertSame([$failed], $results[0]->getRetired(), 'the preview says it would retire it');
+        self::assertSame('half', $this->readFile('/Show/Stagione 1', 'Show_Ep_01_SUB_ITA.mp4.part'));
+        self::assertSame(0, $this->flushes);
+        self::assertSame([], $this->dispatched);
+    }
+
     public function testTheSameRefusedPageIsNotRecordedTwice(): void
     {
         $accepted = $this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::completed, provider: 'animeworld');
@@ -600,8 +660,9 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $refused->setFolder(null)->setFile(null);
         $this->series = [$failed, $refused];
 
-        $this->manager($refused)->switchProvider($refused);
+        $result = $this->manager($refused)->switchProvider($refused);
 
+        self::assertSame([$failed], $result->getRetired(), 'the switch says what it retired');
         self::assertSame(EpisodeDownloadState::rejected_provider, $failed->getState());
         self::assertSame(EpisodeDownloadState::rejected_provider, $failed->getLastAttempt()->getState(), 'the scheduled retry is no longer the latest attempt');
         self::assertSame(EpisodeDownloadState::created, $refused->getState());
@@ -688,6 +749,9 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
     /** @var list<EpisodeDownload> */
     private array $fileOwners = [];
 
+    /** Season folder reads (findFresh) */
+    private int $seasonLookups = 0;
+
     private function manager(EpisodeDownload ...$known): EpisodeDownloadManager
     {
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
@@ -699,7 +763,11 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         )));
 
         $seasons = $this->createStub(SeasonFolderRepository::class);
-        $seasons->method('findFresh')->willReturnCallback(fn() => $this->season);
+        $seasons->method('findFresh')->willReturnCallback(function () {
+            $this->seasonLookups++;
+
+            return $this->season;
+        });
 
         $releases = $this->createStub(EpisodeReleaseRepository::class);
         $releases->method('findOneBy')->willReturnCallback(fn(array $criteria) => in_array($criteria['episodeUrl'], $this->released, true) ? new EpisodeRelease() : null);

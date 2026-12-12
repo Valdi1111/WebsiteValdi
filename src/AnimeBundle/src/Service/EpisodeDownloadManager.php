@@ -272,13 +272,15 @@ class EpisodeDownloadManager
             foreach ($toRetire as $other) {
                 $this->retire($other, $download->getProvider());
             }
+            // Reported on the result below, not through the per-episode list of processScraped()
+            $this->retiredByEpisode = [];
 
             $download->setAcceptedAt(new \DateTime());
             $attempt = $this->requeue($download);
             $this->entityManager->flush();
             $this->dispatch($attempt);
 
-            return new EpisodeDownloadResult(EpisodeDownloadOutcome::created, $download);
+            return new EpisodeDownloadResult(EpisodeDownloadOutcome::created, $download, retired: $toRetire);
         };
 
         return $wait ? $this->guard->run($operation) : $this->guard->runOrFail($operation);
@@ -494,10 +496,10 @@ class EpisodeDownloadManager
 
                 $this->retiredByEpisode = [];
                 [$result, $dispatch] = $this->processEpisode($dto, $trigger);
-                // Which provider episode the result is about, what it retired and whether its file goes to the temp folder
-                // (one season folder lookup per anime of the page)
+                // Which provider episode the result is about, what it retired and, for an episode that gets a file,
+                // whether that file goes to the temp folder (one season folder lookup per anime of the page)
                 $noSeasonFolder = null;
-                if ($trigger !== null) {
+                if ($trigger !== null && $result->getOutcome()->writesFile()) {
                     $noSeasonFolder = $noSeasonFolderByAnime[$trigger->getTracker() . ':' . $trigger->getTrackerId()]
                         ??= $this->folderResolver->resolveSeasonFolder($trigger) === null;
                 }

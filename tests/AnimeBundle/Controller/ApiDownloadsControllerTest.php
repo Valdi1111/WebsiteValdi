@@ -101,6 +101,32 @@ class ApiDownloadsControllerTest extends WebTestCase
 
         $this->add($client, ['episode_urls' => ['']]);
         self::assertResponseStatusCodeSame(422);
+
+        $this->add($client, ['episode_urls' => array_map(static fn(int $i): string => "/play/show.abc/$i", range(1, 501))]);
+        self::assertResponseStatusCodeSame(422);
+
+        $this->add($client, ['episode_urls' => [5]]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testTheUrlIsRequired(): void
+    {
+        $client = $this->client();
+
+        $client->request('POST', self::url('anime.domain_name', '/api/downloads'), server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['episode_urls' => ['/play/show.abc/3']]));
+
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testAnEpisodeChosenTwiceIsMissingOnce(): void
+    {
+        $client = $this->client();
+        $this->manager->method('processDownloadRequest')->willReturn([]);
+
+        $this->add($client, ['episode_urls' => ['/play/show.abc/4', '/play/show.abc/4']]);
+
+        self::assertSame(['/play/show.abc/4'], self::jsonResponse($client)['missing']);
     }
 
     public function testOnlyAdminsAddDownloads(): void

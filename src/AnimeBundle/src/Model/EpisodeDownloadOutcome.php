@@ -45,6 +45,15 @@ enum EpisodeDownloadOutcome: string
     }
 
     /**
+     * Whether the episode gets a file in the library: queued, waiting for its link, queued again or downloaded again.
+     * Only those say whether the file goes to the temp folder (EpisodeDownloadResult::hasNoSeasonFolder()).
+     */
+    public function writesFile(): bool
+    {
+        return in_array($this, [self::created, self::waiting_link, self::retried, self::redownload], true);
+    }
+
+    /**
      * Whether such a row starts chosen: the episodes that would be queued. A redownload (it replaces a complete file)
      * and a refusal are left to the user.
      */

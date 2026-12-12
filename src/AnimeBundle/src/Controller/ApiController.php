@@ -504,7 +504,7 @@ class ApiController extends AbstractController
         $missing = [];
         if ($downloadReq->getEpisodeUrls() !== null) {
             $found = array_map(static fn(EpisodeDownloadResult $r): ?string => $r->getEpisodeUrl(), $results);
-            $missing = array_values(array_diff($downloadReq->getEpisodeUrls(), $found));
+            $missing = array_values(array_diff(array_unique($downloadReq->getEpisodeUrls()), $found));
         }
 
         return $this->json([

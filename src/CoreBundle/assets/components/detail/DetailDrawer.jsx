@@ -1,3 +1,4 @@
+import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { ArrowLeftOutlined, CloseOutlined } from "@ant-design/icons";
 import { Alert, Button, Descriptions, Divider, Drawer, Grid, Skeleton, Tooltip, Typography, theme } from "antd";
 import React from "react";
@@ -14,7 +15,7 @@ const { useBreakpoint } = Grid;
  */
 
 // Width of the drawer on desktop until it is resized; never wider than the screen
-const DEFAULT_WIDTH = 900;
+const DEFAULT_SIZE = "min(900px, 95vw)";
 
 /**
  * Columns of the descriptions grid: 1 on phones, 2 or 3 on desktop
@@ -66,10 +67,8 @@ export function useDetailShell() {
  * @param {?() => void} onBack what "Back" does
  */
 export default function DetailDrawer({ open, onClose, afterOpenChange, canGoBack = false, onBack = null, children }) {
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
-    // Width dragged by the user (pixels), kept while the drawer is mounted; null until the first resize
-    const [width, setWidth] = React.useState(null);
+    // The dragged width is kept while the drawer is mounted (the provider of the bundle keeps it)
+    const { size, resizable } = useDrawerSize(DEFAULT_SIZE);
 
     const shell = React.useMemo(() => ({
         canGoBack: canGoBack && onBack !== null,
@@ -81,8 +80,8 @@ export default function DetailDrawer({ open, onClose, afterOpenChange, canGoBack
         <Drawer
             open={open}
             placement="right"
-            size={isMobile ? "100%" : `min(${width ?? DEFAULT_WIDTH}px, 95vw)`}
-            resizable={isMobile ? false : { onResize: setWidth }}
+            size={size}
+            resizable={resizable}
             closable={false}
             destroyOnHidden
             onClose={onClose}

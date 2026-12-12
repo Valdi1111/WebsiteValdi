@@ -1,10 +1,10 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { CaretRightOutlined, PlusOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Checkbox, Collapse, Drawer, Empty, Flex, Form, Grid, Skeleton, Space, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Collapse, Drawer, Empty, Flex, Form, Skeleton, Space, Typography } from "antd";
 import React from "react";
 
 const { Text } = Typography;
-const { useBreakpoint } = Grid;
 
 /**
  * Paths of the checked files, from the form values ({path: checked})
@@ -39,11 +39,8 @@ export default function BookAddDrawer({ open, setOpen }) {
     const [form] = Form.useForm();
     const { message } = App.useApp();
     const api = useBackendApi();
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
-    // Width dragged by the user (pixels), kept while the page stays open; null until the first resize. The size prop
-    // wins over the drawer's own dragged width, so the drag has to come back through it
-    const [width, setWidth] = React.useState(null);
+    // 720px until the edge is dragged; the dragged width is kept while the page stays open
+    const { size, resizable } = useDrawerSize("min(720px, 95vw)");
 
     React.useEffect(() => {
         if (!open) {
@@ -147,8 +144,8 @@ export default function BookAddDrawer({ open, setOpen }) {
         open={open}
         title="Add books to Library"
         placement="right"
-        size={isMobile ? "100%" : `min(${width ?? 720}px, 95vw)`}
-        resizable={isMobile ? false : { onResize: setWidth }}
+        size={size}
+        resizable={resizable}
         destroyOnHidden
         onClose={close}
         footer={

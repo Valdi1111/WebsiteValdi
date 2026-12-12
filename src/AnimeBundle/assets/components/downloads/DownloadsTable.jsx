@@ -3,6 +3,8 @@ import { Button, Grid, Space, Tag, Tooltip } from "antd";
 import { FolderOpenOutlined, PlusOutlined } from "@ant-design/icons";
 import DownloadAddDrawer from "@AnimeBundle/components/downloads/DownloadAddDrawer";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
+import { useDownloadsLive } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
+import { DownloadProgressInline } from "@AnimeBundle/components/downloads/live/DownloadProgressView";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
 import {
@@ -43,6 +45,9 @@ function stateTooltip(_, record) {
  * own tooltip; a download marked as removed in the library check (its "removed_at") also gets a "Removed" tag, with
  * the meaning and the date of the mark in its tooltip. Each tag has its own tooltip: a tooltip on the whole cell
  * would cover them all.
+ *
+ * A "downloading" row also shows its live progress under the tags (DownloadProgressInline, read from the progress
+ * store for this row only, so a progress update re-renders this cell and nothing else), once a first progress came.
  */
 function StateCell({ record }) {
     const state = DOWNLOAD_STATE_CATALOG[record.state];
@@ -55,32 +60,35 @@ function StateCell({ record }) {
     const fileStatus = FILE_STATUS_TAGGED.includes(record.file_status) ? DOWNLOAD_FILE_STATUS_CATALOG[record.file_status] : null;
 
     return (
-        <Space size={[6, 6]} wrap>
-            {tooltip ? (
-                <Tooltip title={tooltip}>
-                    <span style={{ display: "inline-block" }}>{stateTag}</span>
-                </Tooltip>
-            ) : stateTag}
-            {fileStatus && (
-                <Tooltip title={fileStatus.description}>
-                    <Tag color={fileStatus.color} icon={fileStatus.icon} style={{ marginInlineEnd: 0 }}>{fileStatus.text}</Tag>
-                </Tooltip>
-            )}
-            {record.removed_at && (
-                <Tooltip
-                    title={
-                        <>
-                            <div>{DOWNLOAD_REMOVED_TAG.description}</div>
-                            <div>Marked on {formatDateTimeFromIso(record.removed_at)}.</div>
-                        </>
-                    }
-                >
-                    <Tag color={DOWNLOAD_REMOVED_TAG.color} icon={DOWNLOAD_REMOVED_TAG.icon} style={{ marginInlineEnd: 0 }}>
-                        {DOWNLOAD_REMOVED_TAG.text}
-                    </Tag>
-                </Tooltip>
-            )}
-        </Space>
+        <>
+            <Space size={[6, 6]} wrap>
+                {tooltip ? (
+                    <Tooltip title={tooltip}>
+                        <span style={{ display: "inline-block" }}>{stateTag}</span>
+                    </Tooltip>
+                ) : stateTag}
+                {fileStatus && (
+                    <Tooltip title={fileStatus.description}>
+                        <Tag color={fileStatus.color} icon={fileStatus.icon} style={{ marginInlineEnd: 0 }}>{fileStatus.text}</Tag>
+                    </Tooltip>
+                )}
+                {record.removed_at && (
+                    <Tooltip
+                        title={
+                            <>
+                                <div>{DOWNLOAD_REMOVED_TAG.description}</div>
+                                <div>Marked on {formatDateTimeFromIso(record.removed_at)}.</div>
+                            </>
+                        }
+                    >
+                        <Tag color={DOWNLOAD_REMOVED_TAG.color} icon={DOWNLOAD_REMOVED_TAG.icon} style={{ marginInlineEnd: 0 }}>
+                            {DOWNLOAD_REMOVED_TAG.text}
+                        </Tag>
+                    </Tooltip>
+                )}
+            </Space>
+            {record.state === "downloading" && <DownloadProgressInline id={record.id} />}
+        </>
     );
 }
 
@@ -97,9 +105,16 @@ function StateCell({ record }) {
  *
  * The table reloads after every library change (a season folder created, edited or deleted here or in a detail, a
  * recovery): files and episodes moved; and when the "Add Download" drawer closes after a download was sent (only this
- * table). It does not reload after a retry or a provider switch, which keep its page and filters. Above it, the
- * banner of a season folder operation waiting for its recovery: checked when the page opens, after a refused (409)
- * retry or switch in the download detail, and when a season folder operation fails.
+ * table). These reloads remount it (page and filters start over). A retry or a provider switch does not remount it:
+ * it keeps its page and filters. Above it, the banner of a season folder operation waiting for its recovery:
+ * checked when the page opens, after a refused (409) retry or switch in the download detail, and when a season folder
+ * operation fails.
+ *
+ * Live (DownloadsLiveProvider): the rows also reload by themselves after the "changed" updates of the downloads and
+ * each time the live updates (re)connect (changesVersion, given to RemoteTable as its reloadSignal): a silent
+ * reload that keeps the page, the filters and the sorter, without spinner, and keeps the rows shown if it fails (the
+ * silent requests go without the API error toast). A retry or a provider switch therefore shows up here too, through
+ * its "changed" update. "Downloading" rows show their live progress in the State column (StateCell).
  */
 export default function DownloadsTable() {
     const screens = useBreakpoint();
@@ -118,6 +133,7 @@ export default function DownloadsTable() {
     const api = useBackendApi();
     const isAdmin = useIsAnimeAdmin();
     const { openDetail, libraryVersion, notifyLibraryChanged } = useDetailDrawer();
+    const { changesVersion } = useDownloadsLive();
     const pendingOperation = usePendingOperation();
 
     // A season folder change moves and renames the downloads of the anime: every view of the library reloads
@@ -251,14 +267,19 @@ export default function DownloadsTable() {
             <PendingOperationBanner pendingOperation={pendingOperation} />
 
             <RemoteTable
-                // RemoteTable has no reload handle: a new key remounts it (pagination and filters start over), after
-                // a library change or a download added here. The admin flag is part of it because the columns are
-                // read when the table mounts, and the user (with the "Season Folder" column) may be loaded after it
+                // A new key remounts it (pagination and filters start over), after a library change or a download
+                // added here. The admin flag is part of it because the columns are read when the table mounts, and
+                // the user (with the "Season Folder" column) may be loaded after it
                 key={`${libraryVersion}-${savedVersion}-${isAdmin}`}
+                // The live changes reload it silently instead, keeping its page, filters and sorter
+                reloadSignal={changesVersion}
                 title="Episode Downloads"
                 subtitle="Monitor automated queue status, download jobs, and completion logs"
                 columns={columns}
-                fetchData={(params) => api.withErrorHandling().downloads().table(params)}
+                // A silent reload (live change) shows no error toast: the rows shown stay
+                fetchData={(params, options) => options?.silent
+                    ? api.downloads().table(params)
+                    : api.withErrorHandling().downloads().table(params)}
                 extraToolbarActions={isAdmin ? (
                     <Button type="primary" icon={<PlusOutlined />} onClick={openAddDrawer}>
                         Add Download

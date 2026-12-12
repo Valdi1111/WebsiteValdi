@@ -9,6 +9,7 @@ use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Exception\ProviderFetchException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Message\EpisodeDownloadMessage;
+use App\AnimeBundle\Model\DownloadProgress;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\EpisodeFileLink;
 use App\AnimeBundle\Repository\EpisodeDownloadAttemptRepository;
@@ -17,6 +18,7 @@ use App\AnimeBundle\Service\AnimeProviderLocator;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\Downloader\EpisodeDownloaderInterface;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
+use App\AnimeBundle\Service\Live\DownloadEventPublisher;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -32,6 +34,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *    may start, take the download lock and mark it "downloading".
  * 3. Outside the guard: run yt-dlp, holding only the download lock (yt-dlp inherits it).
  * 4. Under the guard: record the result (and the next automatic retry), then release the download lock.
+ *
+ * Live downloads (see the bundle README): the yt-dlp progress is published during step 3, at most once per second
+ * (DownloadEventPublisher::publishProgress()), and logged at the same pace. A download that gives up (no automatic
+ * retry left, or refused for a file collision) is queued for the admins' notification once it is saved; the state
+ * changes themselves are collected from the flushes, and everything queued is published when the guard is released.
  *
  * Not a readonly class: services using locks may become lazy.
  */
@@ -60,6 +67,7 @@ class EpisodeDownloadMessageHandler
         private readonly AnimeLibraryGuard                $guard,
         private readonly AnimeProviderLocator             $providerLocator,
         private readonly AnimeStorage                     $animeStorage,
+        private readonly ?DownloadEventPublisher          $events = null,
     ) {
     }
 
@@ -107,7 +115,7 @@ class EpisodeDownloadMessageHandler
         // 3. Download, holding only the download lock
         $error = null;
         try {
-            $this->downloader->download($download, $this->progressLogger(), $outputFile);
+            $this->downloader->download($download, $this->progressLogger((int) $download->getId()), $outputFile);
         } catch (\Throwable $e) {
             $error = $e;
         }
@@ -201,6 +209,7 @@ class EpisodeDownloadMessageHandler
                     $download->setState(EpisodeDownloadState::rejected_collision)->setAcceptedAt(null);
                     $attempt->setState(EpisodeDownloadState::rejected_collision)->setErrorMessage($message)->setCompleted(new \DateTime());
                     $this->entityManager->flush();
+                    $this->events?->downloadFailed($download, $message);
                     return null;
                 }
             }
@@ -288,6 +297,10 @@ class EpisodeDownloadMessageHandler
 
         $retry = $retry ? $this->manager->scheduleAutomaticRetry($download, $state) : null;
         $this->entityManager->flush();
+        // Gave up: no automatic retry left (or none wanted). Only now that it is saved
+        if ($retry === null) {
+            $this->events?->downloadFailed($download, (string) $attempt->getErrorMessage());
+        }
 
         $this->logger->error("Failed episode download #{$download->getId()} (attempt #{$attempt->getId()}): " . $attempt->getErrorMessage(), [
             'exception' => $error instanceof \Throwable ? $error : null,
@@ -311,22 +324,29 @@ class EpisodeDownloadMessageHandler
     }
 
     /**
-     * Progress callback keeping the log updated during the download.
+     * Progress callback of a download: publishes it for the pages and logs it, at most once per second (the last line
+     * always). Never throws: a hub or a log that fails must not stop yt-dlp.
+     *
+     * @return callable(DownloadProgress): void
      */
-    private function progressLogger(): callable
+    private function progressLogger(int $downloadId): callable
     {
-        return function (?string $progressTarget, string $percentage, string $size, ?string $speed, ?string $eta, ?string $totalTime): void {
-            $context = ["Percentage" => $percentage, "Size" => $size];
-            if ($speed) {
-                $context["Speed"] = $speed;
+        $loggedAt = 0.0;
+
+        return function (DownloadProgress $progress) use ($downloadId, &$loggedAt): void {
+            try {
+                if ($this->events !== null) {
+                    if (!$this->events->publishProgress($downloadId, $progress)) {
+                        return;
+                    }
+                } elseif (!$progress->finished && microtime(true) - $loggedAt < DownloadEventPublisher::PROGRESS_INTERVAL) {
+                    return;
+                }
+                $loggedAt = microtime(true);
+                $this->logger->info("Downloading #$downloadId: " . $progress->describe(), $progress->toArray());
+            } catch (\Throwable) {
+                // The download goes on
             }
-            if ($eta) {
-                $context["ETA"] = $eta;
-            }
-            if ($totalTime !== null) {
-                $context["Downloaded in"] = $totalTime;
-            }
-            $this->logger->info("Downloading $progressTarget", $context);
         };
     }
 }

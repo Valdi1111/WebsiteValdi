@@ -2,9 +2,8 @@
 
 The pages receive live updates through **private** Mercure updates (Server-Sent Events from the hub on `mercure.<domain>`):
 - the Books library lists;
-- the pull imports of the game providers.
-
-The Anime pages load the cookie too, but declare no topic yet.
+- the pull imports of the game providers;
+- the Anime downloads (changes, progress, failures).
 
 To receive a private update, the browser sends the hub a JWT listing the topics it may receive: the `mercureAuthorization` cookie. This guide explains how the site builds that cookie, how the pages keep it valid, and what the hub must support.
 
@@ -29,6 +28,7 @@ Each bundle declares its topics in a service implementing `App\CoreBundle\Servic
 | Provider | Role | Topics |
 | :--- | :--- | :--- |
 | `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/library/{list}` and `https://books.valdi.ovh/library/shelves/{id}`: every list of every library (every reader may read every library) |
+| `AnimeBundle\Service\Live\AnimeTopicProvider` | `ROLE_USER_ANIME`, and `ROLE_ADMIN_ANIME` for the failures | `https://anime.valdi.ovh/downloads` (changes and progress of the downloads) and `https://anime.valdi.ovh/downloads/failures` (downloads that gave up) |
 | `GryphlineBundle`, `HoyoverseBundle`, `PerfectworldBundle` `Service\Pull\PullTopicProvider` (`GamesBundle\Service\AbstractPullTopicProvider`) | The provider's role (`games.providers`) | `https://<games domain>/<provider>/users/<user id>/pulls/progress`: one per user, whatever the number of profiles. The tracker publishes the operations of every profile on the topic of its owner, and the pulls page keeps those of its profile |
 
 Topics are identifiers for the hub only. Books keeps the production host on dev too (`Model/Channel`, repeated in its JS).
@@ -92,6 +92,7 @@ The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` co
 **Users:**
 - Books: `useMercureTopic`;
 - the games: `usePullOperationProgress`;
+- Anime: the live downloads (see its README, "Live downloads").
 
 ## 6. Publishing (`QuickHub`)
 
@@ -99,9 +100,10 @@ The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` co
 
 The publishers inject it with `#[Autowire(service: QuickHub::class)] HubInterface`:
 - `BookUpdatePublisher`;
-- the three pull operation trackers.
+- the three pull operation trackers;
+- the Anime `DownloadEventPublisher`.
 
-Both catch and log the errors: a failed publish never fails the operation, whose change is already saved.
+All of them catch and log the errors: a failed publish never fails the operation, whose change is already saved.
 
 ## 7. Limits
 

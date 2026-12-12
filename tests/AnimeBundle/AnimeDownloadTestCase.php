@@ -173,6 +173,9 @@ abstract class AnimeDownloadTestCase extends TestCase
      * An entity manager stub: persist() is recorded, flush() gives ids to the new downloads and attempts (of the
      * persisted downloads and of $known ones), refresh() and clear() do nothing.
      */
+    /** Called after every flush of entityManager(), like a Doctrine postFlush listener (e.g. the live events) */
+    protected ?\Closure $afterFlush = null;
+
     protected function entityManager(EpisodeDownload ...$known): EntityManagerInterface
     {
         $this->persisted = [];
@@ -191,6 +194,9 @@ abstract class AnimeDownloadTestCase extends TestCase
                     && new \ReflectionProperty($entity, 'id')->getValue($entity) === null) {
                     $this->setId($entity, $this->nextId++);
                 }
+            }
+            if ($this->afterFlush !== null) {
+                ($this->afterFlush)();
             }
         });
 

@@ -1,5 +1,8 @@
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
+import { useDownloadsLive } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
+import { SyncOutlined } from "@ant-design/icons";
+import { Tag, Tooltip } from "antd";
 import {
     DownloadOutlined,
     FileSearchOutlined,
@@ -11,17 +14,46 @@ import { Link } from "react-router";
 import React from "react";
 
 /**
+ * The label of the "Downloads" menu entry: the link, plus a small "in progress" tag (a spinning icon and the number of
+ * downloads running right now) when there is at least one; nothing when none, or while the number is unknown. A plain
+ * inline tag inside the label, so it shows the same in the horizontal menu and in its "···" overflow on a phone.
+ *
+ * @param {?number} running the running counter of DownloadsLiveProvider
+ */
+function DownloadsLabel({ running }) {
+    return (
+        <Link to="/downloads">
+            Downloads
+            {running > 0 && (
+                <Tooltip title={running === 1 ? "1 download running" : `${running} downloads running`}>
+                    <Tag
+                        bordered={false}
+                        color="processing"
+                        icon={<SyncOutlined spin />}
+                        style={{ marginInlineStart: 8, marginInlineEnd: 0, paddingInline: 6, lineHeight: "20px", verticalAlign: "middle" }}
+                    >
+                        {running}
+                    </Tag>
+                </Tooltip>
+            )}
+        </Link>
+    );
+}
+
+/**
  * The layout of the anime pages, with their menu. "Library Check" is listed only for anime admins (its API is admin
- * only; the route redirects the other users to Downloads), and only once the user is loaded.
+ * only; the route redirects the other users to Downloads), and only once the user is loaded. "Downloads" shows how
+ * many downloads are running right now (the live counter of DownloadsLiveProvider), when there are some.
  */
 export default function MainLayout({ children }) {
     const isAdmin = useIsAnimeAdmin();
+    const { running } = useDownloadsLive();
 
     return <PageLayout
         navbarItems={[
             {
                 key: 1,
-                label: <Link to="/downloads">Downloads</Link>,
+                label: <DownloadsLabel running={running}/>,
                 pathname_regex: /^\/downloads$/,
                 icon: <DownloadOutlined/>
             },

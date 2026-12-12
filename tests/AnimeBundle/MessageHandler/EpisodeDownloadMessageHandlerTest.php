@@ -27,6 +27,15 @@ use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use App\AnimeBundle\Service\Provider\AnimeProviderInterface;
+use App\AnimeBundle\Event\AnimeLibraryGuardReleasedEvent;
+use App\AnimeBundle\Repository\ListAnimeRepository;
+use App\AnimeBundle\Service\Downloader\YtDlpProgressParser;
+use App\AnimeBundle\Service\Live\AnimeTopics;
+use App\AnimeBundle\Service\Live\DownloadEventPublisher;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Mercure\HubInterface;
+use Symfony\Component\Mercure\Update;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ServiceLocator;
@@ -44,6 +53,11 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
     private ?\Throwable $downloadError = null;
     private EpisodeFileLink|\Throwable|null $link = null;
     private ?string $downloadContent = 'new video';
+    /** Progress lines the fake yt-dlp reports */
+    private array $progressLines = [];
+    /** Live updates sent to the hub: [topic, data] */
+    private array $live = [];
+    private ?DownloadEventPublisher $events = null;
 
     public function testQueuedDownloadRuns(): void
     {
@@ -122,6 +136,60 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         self::assertSame(EpisodeDownloadState::created, $retry->getState());
         self::assertSame(1, $retry->getRetryIndex());
         self::assertSame([['attemptId' => $retry->getId(), 'delayMs' => 300 * 1000]], $this->dispatched);
+    }
+
+    public function testTheProgressIsPublishedAndTheStateChangesAtTheRelease(): void
+    {
+        $this->liveEvents();
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $this->progressLines = [
+            '[download]  10.0% of ~ 350.00MiB at  2.00MiB/s ETA 02:30 (frag 8/80)',
+            '[download]  11.0% of ~ 350.00MiB at  2.00MiB/s ETA 02:28 (frag 9/80)',
+            '[download] 100% of  350.00MiB in 00:02:55 at 2.00MiB/s',
+        ];
+
+        $this->handle($download, $download->getLastAttempt());
+
+        $progress = array_values(array_filter($this->live, static fn(array $u) => $u[1]['type'] === 'progress'));
+        self::assertSame([10, 100], array_map(static fn(array $u) => $u[1]['percent'], $progress), 'at most once per second, the last line always');
+        self::assertTrue($progress[0][1]['estimated']);
+        self::assertSame(8, $progress[0][1]['fragment']);
+        $changed = array_values(array_filter($this->live, static fn(array $u) => $u[1]['type'] === 'changed'));
+        self::assertCount(2, $changed, 'claimed (downloading), then completed: each when the guard was released');
+        self::assertSame([$download->getId()], $changed[0][1]['ids']);
+        self::assertSame([], array_filter($this->live, static fn(array $u) => $u[0] === AnimeTopics::DOWNLOAD_FAILURES));
+    }
+
+    public function testADownloadThatGivesUpIsToldToTheAdmins(): void
+    {
+        $this->liveEvents();
+        // Third automatic retry: no fourth one
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::error_downloading);
+        $this->addStoredAttempt($download, EpisodeDownloadState::error_downloading, 1);
+        $this->addStoredAttempt($download, EpisodeDownloadState::error_downloading, 2);
+        $last = $this->addStoredAttempt($download, EpisodeDownloadState::created, 3);
+        $this->link = new EpisodeFileLink('https://cdn.example/fresh', 'Show_Ep_03_SUB_ITA.mp4');
+        $this->downloadError = new \RuntimeException('yt-dlp exited with 1');
+
+        $this->handle($download, $last);
+
+        self::assertSame([], $this->dispatched, 'no retry left');
+        $failures = array_values(array_filter($this->live, static fn(array $u) => $u[0] === AnimeTopics::DOWNLOAD_FAILURES));
+        self::assertCount(1, $failures);
+        self::assertSame($download->getId(), $failures[0][1]['id']);
+        self::assertSame('yt-dlp exited with 1', $failures[0][1]['error']);
+    }
+
+    public function testAFailureWithARetryLeftIsNotToldToTheAdmins(): void
+    {
+        $this->liveEvents();
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $this->downloadError = new \RuntimeException('yt-dlp exited with 1');
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertCount(1, $this->dispatched, 'retried in 5 minutes');
+        self::assertSame([], array_filter($this->live, static fn(array $u) => $u[0] === AnimeTopics::DOWNLOAD_FAILURES));
     }
 
     public function testScheduledRetryRunsWhileTheDownloadIsInError(): void
@@ -291,6 +359,23 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         self::assertSame(EpisodeDownloadState::error_downloading, $download->getState());
     }
 
+    /**
+     * Live events as in a worker: a publisher whose hub records the updates, published when the guard is released
+     */
+    private function liveEvents(): void
+    {
+        $hub = $this->createStub(HubInterface::class);
+        $hub->method('publish')->willReturnCallback(function (Update $update): string {
+            $this->live[] = [$update->getTopics()[0], json_decode($update->getData(), true)];
+
+            return 'urn:uuid:test';
+        });
+        $this->events = new DownloadEventPublisher($hub, $this->createStub(ListAnimeRepository::class), new RequestStack());
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(AnimeLibraryGuardReleasedEvent::class, fn() => $this->events->publishPendingUnlessInRequest());
+        $this->guard = new AnimeLibraryGuard(new LockFactory(new FlockStore($this->lockDir)), null, $dispatcher);
+    }
+
     private function handle(EpisodeDownload $download, EpisodeDownloadAttempt $attempt, int $offset = 0): void
     {
         $this->dispatched = [];
@@ -315,6 +400,8 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         $owners->method('findByFolderAndFile')->willReturn([]);
 
         $em = $this->entityManager($download);
+        // What DownloadChangeCollector does after a real flush
+        $this->afterFlush = $this->events === null ? null : fn() => $this->events->downloadsChanged([(int) $download->getId()]);
         $manager = new EpisodeDownloadManager(
             entityManager: $em,
             bus: $this->bus,
@@ -338,6 +425,9 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
                 'output' => $output,
                 'lockHeld' => !$this->guard->isHeld() && $this->guard->run(fn() => $this->guard->isDownloadRunning($d->getId())),
             ];
+            foreach ($progress === null ? [] : $this->progressLines as $line) {
+                $progress(YtDlpProgressParser::parseLine($line));
+            }
             if ($this->downloadError !== null) {
                 throw $this->downloadError;
             }
@@ -353,6 +443,7 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
             guard: $this->guard,
             providerLocator: $providers,
             animeStorage: $this->storage,
+            events: $this->events,
         );
 
         $handler(new EpisodeDownloadMessage($attempt->getId()));

@@ -2,6 +2,8 @@
 
 namespace App\AnimeBundle\Service;
 
+use App\AnimeBundle\Event\AnimeLibraryGuardReleasedEvent;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
 use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
@@ -25,6 +27,9 @@ use Symfony\Component\Lock\SharedLockInterface;
  * throws AnimeLibraryRecoveryNeededException, except for the callers that pass $checkPending = false (the recovery
  * itself, a worker recording the result of a run already started, read-only lock probes).
  *
+ * When this process releases the guard (the outermost run), AnimeLibraryGuardReleasedEvent is dispatched: the live
+ * download events collected holding it are published then, never holding it (see DownloadEventPublisher).
+ *
  * Not a readonly class: it keeps the guard state of the current process.
  */
 class AnimeLibraryGuard
@@ -40,6 +45,7 @@ class AnimeLibraryGuard
     public function __construct(
         private readonly LockFactory                      $lockFactory,
         private readonly ?SeasonFolderOperationRepository $operations = null,
+        private readonly ?EventDispatcherInterface        $dispatcher = null,
     ) {
     }
 
@@ -148,6 +154,20 @@ class AnimeLibraryGuard
         } finally {
             $this->depth = 0;
             $lock->release();
+            $this->released();
+        }
+    }
+
+    /**
+     * Tell the listeners the guard is free (AnimeLibraryGuardReleasedEvent). Never throws: it must not hide the result
+     * or the exception of the operation.
+     */
+    private function released(): void
+    {
+        try {
+            $this->dispatcher?->dispatch(new AnimeLibraryGuardReleasedEvent());
+        } catch (\Throwable) {
+            // A listener that fails changes nothing for the library
         }
     }
 

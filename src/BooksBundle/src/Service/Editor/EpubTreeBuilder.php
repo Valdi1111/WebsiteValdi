@@ -54,17 +54,31 @@ class EpubTreeBuilder
         'webm' => 'video/webm',
     ];
 
+    /** The folder of each group in a book that has no file of it yet, under the package document's (Sigil's names) */
+    private const array GROUP_FOLDERS = [
+        self::GROUP_TEXT => 'Text',
+        self::GROUP_STYLES => 'Styles',
+        self::GROUP_IMAGES => 'Images',
+        self::GROUP_FONTS => 'Fonts',
+        self::GROUP_AUDIO => 'Audio',
+        self::GROUP_VIDEO => 'Video',
+        self::GROUP_MISC => 'Misc',
+    ];
+
     /**
-     * @param list<string> $modified names of the modified entries
+     * @param list<string> $modified names of the entries whose content changed (or that were added)
      *
      * @return list<array{
      *     path: string, media_type: string, size: int, group: string, manifest_id: ?string, spine_index: ?int,
-     *     linear: ?bool, text: bool, modified: bool, obfuscated: bool, in_manifest: bool
-     * }> in display order: the groups in the order above, the spine order inside Text, else the zip order
+     *     linear: ?bool, text: bool, modified: bool, added: bool, original: ?string, obfuscated: bool,
+     *     in_manifest: bool
+     * }> in display order: the groups in the order above, the spine order inside Text, else the zip order.
+     *   modified: the file differs from the last save in any way (content, added, renamed); added: it was added
+     *   since; original: its name at the last save when it was renamed or moved since; size: as it is now
      */
     public function build(EpubWorkingCopy $copy, ?EpubPackage $package, EpubEncryption $encryption, array $modified): array
     {
-        $modified = array_flip($modified);
+        $modified = array_flip($copy->getChangedNames($modified));
         $spineIndexes = [];
         if ($package !== null) {
             foreach ($package->spine as $index => $itemref) {
@@ -79,16 +93,20 @@ class EpubTreeBuilder
             $isPackage = $package !== null && strcasecmp($name, $package->opfPath) === 0;
             $mediaType = $isPackage ? 'application/oebps-package+xml' : ($item['media_type'] ?? self::guessMediaType($name));
             $spine = $item !== null ? ($spineIndexes[$item['id']] ?? null) : null;
+            $path = $copy->getDir() . '/' . $name;
+            $size = is_file($path) ? filesize($path) : false;
             $files[] = [
                 'path' => $name,
                 'media_type' => $mediaType,
-                'size' => $entry['size'],
+                'size' => $size === false ? max($entry['size'], 0) : $size,
                 'group' => self::groupOf($name, $mediaType, $isPackage),
                 'manifest_id' => $item['id'] ?? null,
                 'spine_index' => $spine['index'] ?? null,
                 'linear' => $spine['linear'] ?? null,
                 'text' => self::isText($name, $mediaType),
                 'modified' => isset($modified[$name]),
+                'added' => $entry['size'] === EpubWorkingCopy::ADDED_SIZE,
+                'original' => $entry['original'] ?? null,
                 'obfuscated' => $encryption->getObfuscation($name) !== null,
                 'in_manifest' => $item !== null || $isPackage,
                 'position' => $position,
@@ -114,6 +132,44 @@ class EpubTreeBuilder
 
             return $file;
         }, $files);
+    }
+
+    /**
+     * Where a new file of each group goes by default (the editor's "Add files" and "New XHTML file"): the folder of
+     * the first file of that group in the manifest (in display order: the first page of the spine for Text), else
+     * a folder named after the group next to the package document ("OEBPS/Images"), as Sigil lays a book out.
+     *
+     * @param list<array{path: string, group: string, in_manifest: bool}> $files build()'s
+     *
+     * @return array<string, string> group => folder, without a trailing slash ("" for the root)
+     */
+    public static function defaultFolders(array $files, ?EpubPackage $package): array
+    {
+        $opfDir = $package?->getOpfDir() ?? '';
+        $folders = [];
+        foreach (self::GROUP_FOLDERS as $group => $folder) {
+            $folders[$group] = ltrim($opfDir . '/' . $folder, '/');
+        }
+        $found = [];
+        foreach ($files as $file) {
+            $group = $file['group'];
+            // A text file of the spine first: the nav often sits apart from the chapters
+            if (isset($found[$group]) || !isset(self::GROUP_FOLDERS[$group]) || !$file['in_manifest'] || ($group === self::GROUP_TEXT && ($file['spine_index'] ?? null) === null)) {
+                continue;
+            }
+            $folders[$group] = EpubPackage::dirname($file['path']);
+            $found[$group] = true;
+        }
+
+        return $folders;
+    }
+
+    /**
+     * The group a new file of that name goes into, from its extension (Misc when unknown).
+     */
+    public static function groupOfName(string $name): string
+    {
+        return self::groupOf($name, self::guessMediaType($name), false);
     }
 
     /**

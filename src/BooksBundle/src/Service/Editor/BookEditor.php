@@ -100,8 +100,8 @@ class BookEditor
         return $this->locked($book, function () use ($book): array {
             $session = $this->requireSession($book);
             $state = $this->state($book, $session);
-            // Every change was written back to its original content: nothing left to save, and the library cards
-            // lose their "unsaved changes" sign
+            // Every change was undone (contents written back, files renamed back, added files deleted): nothing left
+            // to save, and the library cards lose their "unsaved changes" sign
             if ($session->isDirty() && $state['modified_count'] === 0) {
                 $session->setDirty(false);
                 $this->entityManager->flush();
@@ -192,20 +192,27 @@ class BookEditor
      * its references, the table of contents...), under the book's lock like a write:
      * - $change gets the working copy and its package (null when the package does not parse), writes through
      *   EpubWorkingCopy::write() (text files only: EpubTreeBuilder::isTextEntry(); EpubText keeps their byte order
-     *   mark and line breaks), and returns what the caller answers;
+     *   mark and line breaks), may add, remove and rename entries (the file operations, README §6.10), and returns
+     *   what the caller answers;
      * - the files it wrote come back with their new ETag, so the editor can reload its open tabs (the page flushes
-     *   them before asking, see README §6.8);
-     * - when it wrote something the session is dirty, and the library pages are told once, as for a write.
+     *   them before asking, see README §6.8), and so do the entries it added, renamed and deleted, so the page can
+     *   move or close their tabs;
+     * - when it changed the list of entries, the session stores the new list; when it wrote or changed anything the
+     *   session is dirty, and the library pages are told once, as for a write.
      *
      * An exception thrown by $change goes through as it is: what was written before it stays written (each file is
-     * replaced whole, never half), and is reported by the next state.
+     * replaced whole, never half), and is reported by the next state. The list of entries is stored even then, so
+     * the session never disagrees with the folder.
      *
      * @template T
      *
      * @param string                                          $operation for the logs ("mend", "replace"...)
      * @param callable(EpubWorkingCopy, ?EpubPackage): T $change
      *
-     * @return array{result: T, changed: list<array{path: string, etag: string}>, state: array}
+     * @return array{
+     *     result: T, changed: list<array{path: string, etag: string}>, added: list<string>,
+     *     renamed: list<array{from: string, to: string}>, deleted: list<string>, state: array
+     * }
      *
      * @throws EditorNotFoundException when the book has no session
      */
@@ -215,22 +222,18 @@ class BookEditor
             $session = $this->requireSession($book);
             $copy = $this->workingCopy($book, $session);
             $wasDirty = $session->isDirty();
-            $result = $change($copy, $this->packageOrNull($copy));
+            try {
+                $result = $change($copy, $this->packageOrNull($copy));
+            } finally {
+                $this->storeChanges($book, $session, $copy, $wasDirty, $operation);
+            }
 
             $changed = [];
             foreach ($copy->getWrittenNames() as $name) {
                 $changed[] = ['path' => $name, 'etag' => (string) $copy->currentSha1($name)];
             }
-            if ($changed !== []) {
-                $this->sessions->markDirty($book);
-                // The query does not touch the entity already loaded: the state answered below must say dirty
-                $session->setDirty(true);
-                if (!$wasDirty) {
-                    $this->publishQuietly($book, $operation);
-                }
-            }
 
-            return ['result' => $result, 'changed' => $changed, 'state' => $this->state($book, $session)];
+            return ['result' => $result, 'changed' => $changed] + $copy->getListChangesHere() + ['state' => $this->state($book, $session)];
         });
     }
 
@@ -284,7 +287,7 @@ class BookEditor
             }
 
             $copy = $this->workingCopy($book, $session);
-            if (!$sourceChanged && $copy->getModifiedNames() === []) {
+            if (!$sourceChanged && !$copy->hasChanges()) {
                 return ['state' => $this->state($book, $session), 'warnings' => ['Nothing to save: the .epub already has every change.'], 'saved' => false];
             }
             try {
@@ -292,6 +295,8 @@ class BookEditor
             } catch (EpubReadException $e) {
                 throw new EditorException('The book cannot be saved, its package is broken: ' . $e->getMessage(), 0, $e);
             }
+            // Read before the session takes the snapshot, which has no original names any more
+            $renames = $copy->getRenames();
             $entries = $copy->snapshot();
             $temporary = $this->packer->pack($copy, $epubPath);
             $this->packer->replace($temporary, $epubPath, backup: $session->getLastSaved() === null || $sourceChanged);
@@ -299,11 +304,22 @@ class BookEditor
             $session
                 ->setSourceFingerprint(EpubWorkspace::fingerprint($epubPath))
                 ->setEntries($entries)
+                ->setRemoved([])
                 ->setDirty(false)
                 ->setLastSaved(new \DateTimeImmutable());
             $this->entityManager->flush();
 
             $warnings = [];
+            // The anchors of the readers follow the files renamed or moved, now that the book has them under their
+            // new names (not at the rename: a Discard must leave them as they were)
+            if ($renames !== []) {
+                try {
+                    $this->sessions->renameSectionHrefs($book, $renames);
+                } catch (\Throwable $e) {
+                    $warnings[] = 'The book was saved, but the bookmarks, notes and reading positions of the renamed files could not follow them: ' . $e->getMessage();
+                    $this->logger?->warning('Editor save of book {id}: anchors not renamed: {message}', ['id' => $book->getId(), 'message' => $e->getMessage()]);
+                }
+            }
             try {
                 $this->metadataUpdater->update($book);
                 $this->entityManager->flush();
@@ -348,7 +364,7 @@ class BookEditor
                 return true;
             }
             // The files tell, not the flag: a change written back to its original content is nothing to save
-            if ($this->workspace->exists((int) $book->getId()) && $this->workingCopy($book, $session)->getModifiedNames() !== []) {
+            if ($this->workspace->exists((int) $book->getId()) && $this->workingCopy($book, $session)->hasChanges()) {
                 return false;
             }
             $this->removeSession($book);
@@ -373,6 +389,29 @@ class BookEditor
         if ($session !== null) {
             $this->entityManager->remove($session);
             $this->entityManager->flush();
+        }
+    }
+
+    /**
+     * After a change made on the server: a new list of entries goes into the session, and anything written or
+     * changed makes it dirty (the library is told at the first change).
+     */
+    private function storeChanges(Book $book, BookEditSession $session, EpubWorkingCopy $copy, bool $wasDirty, string $operation): void
+    {
+        $listChanged = $copy->isListChanged();
+        if (!$listChanged && $copy->getWrittenNames() === []) {
+            return;
+        }
+        if ($listChanged) {
+            $session->setEntries($copy->getEntries())->setRemoved($copy->getRemovedNames())->setDirty(true);
+            $this->entityManager->flush();
+        } else {
+            $this->sessions->markDirty($book);
+            // The query does not touch the entity already loaded: the state answered must say dirty
+            $session->setDirty(true);
+        }
+        if (!$wasDirty) {
+            $this->publishQuietly($book, $operation);
         }
     }
 
@@ -418,12 +457,15 @@ class BookEditor
             'opened_by' => $session->getUser()?->getUserIdentifier(),
             'last_saved' => $session->getLastSaved()?->format(\DATE_ATOM),
             'dirty' => $session->isDirty(),
-            'modified_count' => count($modified),
+            // Every change a Save would write: files changed, added or renamed, and files deleted
+            'modified_count' => $copy->getChangeCount($modified),
+            'removed' => $copy->getRemovedNames(),
             'source_changed' => $sourceChanged,
             'opf_path' => $package?->opfPath,
             'version' => $package?->version,
             'package_error' => $packageError,
             'files' => $files,
+            'default_folders' => EpubTreeBuilder::defaultFolders($files, $package),
             'without_anchor' => $this->sessions->countWithoutAnchor($book),
         ];
     }
@@ -440,7 +482,7 @@ class BookEditor
 
     private function workingCopy(Book $book, BookEditSession $session): EpubWorkingCopy
     {
-        return $this->workspace->open((int) $book->getId(), $session->getEntries());
+        return $this->workspace->open((int) $book->getId(), $session->getEntries(), $session->getRemoved());
     }
 
     private function packageOrNull(EpubWorkingCopy $copy): ?EpubPackage

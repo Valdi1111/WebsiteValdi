@@ -61,6 +61,62 @@ class BookEditSessionRepository extends ServiceEntityRepository
     }
 
     /**
+     * After a Save that renamed (or moved) files: the bookmarks, notes and saved positions of every user whose anchor
+     * names one of those files as its section (section_href, README §5.9) name its new path. One UPDATE per table,
+     * whatever the number of renames: a CASE gives each old name its new one, so files that swapped their names, or
+     * were renamed one after the other (a to b, b to c), each get the right one; one UPDATE per rename would move
+     * them twice.
+     *
+     * @param array<string, string> $renames name at the last save => new name (EpubWorkingCopy::getRenames())
+     *
+     * @return int how many rows changed
+     */
+    public function renameSectionHrefs(Book $book, array $renames): int
+    {
+        $cases = [];
+        $parameters = ['book' => $book->getId()];
+        $index = 0;
+        foreach ($renames as $from => $to) {
+            foreach (array_unique([(string) $from, self::sectionHrefOf((string) $from)]) as $old) {
+                $cases[] = sprintf('WHEN x.sectionHref = :old%1$d THEN :new%1$d', $index);
+                $parameters['old' . $index] = $old;
+                $parameters['new' . $index] = self::sectionHrefOf($to);
+                ++$index;
+            }
+        }
+        if ($cases === []) {
+            return 0;
+        }
+        $olds = array_values(array_filter($parameters, static fn (string $key): bool => str_starts_with($key, 'old'), ARRAY_FILTER_USE_KEY));
+
+        $updated = 0;
+        foreach ([BookBookmark::class, BookNote::class, BookProgress::class] as $class) {
+            $query = $this->getEntityManager()->createQuery(sprintf(
+                'UPDATE %s x SET x.sectionHref = CASE %s ELSE x.sectionHref END WHERE x.book = :book AND x.sectionHref IN (:olds)',
+                $class,
+                implode(' ', $cases),
+            ));
+            foreach ($parameters as $name => $value) {
+                $query->setParameter($name, $value);
+            }
+            $query->setParameter('olds', $olds);
+            $updated += (int) $query->execute();
+        }
+
+        return $updated;
+    }
+
+    /**
+     * The section_href the reader stores for an entry of the book: foliate takes it from the manifest href resolved
+     * as a URL, then decodeURI(), which decodes every escape but those of reserved characters. The editor writes
+     * hrefs with relativeHref(), so of the characters a file name may have, only "#" and "?" stay encoded.
+     */
+    public static function sectionHrefOf(string $entryName): string
+    {
+        return strtr($entryName, ['#' => '%23', '?' => '%3F']);
+    }
+
+    /**
      * Bookmarks, notes and saved positions of the book, of every user, that have no text anchor: they were saved
      * before the anchors existed and their book was not opened since. A change of the text before them moves them,
      * and the reader cannot find them again.

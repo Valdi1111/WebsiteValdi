@@ -8,8 +8,8 @@ export default function SettingsFullJustification() {
 
     return (
         <Checkbox
-            onChange={e => setSetting(JUSTIFY, e.target.checked ? "true" : "false")}
-            checked={settings[JUSTIFY] === "true"}
+            onChange={e => setSetting(JUSTIFY, e.target.checked)}
+            checked={settings[JUSTIFY]}
         >
             Justify text
         </Checkbox>

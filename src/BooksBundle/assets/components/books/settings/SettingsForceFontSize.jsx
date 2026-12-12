@@ -8,8 +8,8 @@ export default function SettingsForceFontSize() {
 
     return (
         <Checkbox
-            onChange={e => setSetting(FORCE_FONT_SIZE, e.target.checked ? "true" : "false")}
-            checked={settings[FORCE_FONT_SIZE] === "true"}
+            onChange={e => setSetting(FORCE_FONT_SIZE, e.target.checked)}
+            checked={settings[FORCE_FONT_SIZE]}
         >
             Force font size
         </Checkbox>

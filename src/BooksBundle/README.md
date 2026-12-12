@@ -308,7 +308,7 @@ foliate chooses its renderer: `foliate-fxl` for fixed-layout (`pre-paginated`) b
 
 ### 5.3 Layout and settings
 
-The gear button opens the settings drawer. Values are stored in **localStorage** (un-namespaced keys, see `components/books/BookConstants.js`), so they are per browser, not per user or per book.
+The gear button opens the settings drawer. Values are stored in **localStorage** (un-namespaced keys, see `components/books/BookConstants.js`), so they are per browser, not per user or per book. `BookLayout` is the only reader and writer: `SETTING_DEFAULTS` (in `BookConstants.js`) gives every setting its default and its type, values are stored as plain strings (`true`/`false`, numbers, font and layout keys) and parsed back to that type on load, so the rest of the app only sees booleans, numbers and strings, identical on the first visit and after a reload. A missing or invalid stored value falls back to the default; a cleared number input is ignored.
 
 | Setting | Values (default) | Effect |
 | :--- | :--- | :--- |
@@ -551,8 +551,6 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 
 **Frontend**
 
-- First visit: default settings are stored as booleans/numbers but compared with `'true'`, so the "force" and "justify" options read as off until the page is reloaded, and `update` is sent as `false`.
-- Defaults differ between `BookLayout` and the controls (gap 4 vs 6, width 1700 vs 1400, font size 19 vs 18).
 - Search "Current chapter" still searches the whole book (only capped at 50 results); the radio re-runs the search with the previous option.
 - The TOC never highlights the current chapter (it selects by `chapter.id`, which is never set).
 - Range reader: the cache is FIFO although its comment says LRU; a `200` answer is accepted as a chunk; the top-level object has no `arrayBuffer()` (latent issue for small zips with a comment).

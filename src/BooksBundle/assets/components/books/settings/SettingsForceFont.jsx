@@ -8,8 +8,8 @@ export default function SettingsForceFont() {
 
     return (
         <Checkbox
-            onChange={e => setSetting(FORCE_FONT, e.target.checked ? "true" : "false")}
-            checked={settings[FORCE_FONT] === "true"}
+            onChange={e => setSetting(FORCE_FONT, e.target.checked)}
+            checked={settings[FORCE_FONT]}
         >
             Force font
         </Checkbox>

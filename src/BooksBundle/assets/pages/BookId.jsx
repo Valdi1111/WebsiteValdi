@@ -569,13 +569,10 @@ export default function BookId() {
         const maxColumnCount = layoutConfig.maxColumnCount ?? 2;
         const flow = layoutConfig.flow || 'paginated';
 
-        const gapVal = settingsRef.current[GAP] !== undefined && settingsRef.current[GAP] !== null
-            ? parseInt(settingsRef.current[GAP], 10)
-            : 6;
-        const gapPercent = isNaN(gapVal) ? 6 : Math.max(0, Math.min(gapVal, 30));
+        const gapPercent = Math.max(0, Math.min(Math.round(settingsRef.current[GAP]), 30));
         const gapAttr = `${gapPercent}%`;
 
-        const totalWidth = parseInt(settingsRef.current[WIDTH], 10) || 1400;
+        const totalWidth = settingsRef.current[WIDTH];
 
         // Constrain container and foliate-view elements
         if (viewerRef.current) {
@@ -1107,7 +1104,7 @@ export default function BookId() {
             return;
         }
 
-        const update = settingsRef.current[UPDATE_LAST_READ] === 'true';
+        const update = settingsRef.current[UPDATE_LAST_READ];
         console.debug("Flushing position update to backend:", pending);
 
         apiRef.current
@@ -1157,7 +1154,7 @@ export default function BookId() {
                 return;
             }
 
-            const update = settingsRef.current[UPDATE_LAST_READ] === 'true';
+            const update = settingsRef.current[UPDATE_LAST_READ];
             const payload = JSON.stringify({
                 position: pending.position,
                 current: pending.current,

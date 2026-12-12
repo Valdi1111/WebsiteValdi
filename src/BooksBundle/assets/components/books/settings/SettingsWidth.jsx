@@ -6,15 +6,13 @@ import React from "react";
 export default function SettingsWidth() {
     const { settings, setSetting } = useBookSettings();
 
-    const currentWidth = settings[WIDTH] ? Number(settings[WIDTH]) : 1400;
-
     return (
         <Flex justify="space-between" align="center">
             <Typography.Text>Width</Typography.Text>
             <InputNumber
                 style={{ width: 160 }}
                 onChange={val => setSetting(WIDTH, val)}
-                value={currentWidth}
+                value={settings[WIDTH]}
                 formatter={value => `${value}px`}
                 parser={value => value.replace('px', '')}
                 step={50}

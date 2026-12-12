@@ -51,8 +51,8 @@ export default function LibraryItem(props) {
                 })
                 .books()
                 .recreate(id)
-                .then(data => {
-                    console.debug("Book", data.id, "Cache recreated successfully!");
+                .then(res => {
+                    console.debug("Book", res.data.id, "metadata read again");
                 }),
         });
     }, [id]);

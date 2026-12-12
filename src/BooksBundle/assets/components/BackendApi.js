@@ -1,5 +1,4 @@
 import { createProxy, withErrorHandling, withLoadingMessage } from "@CoreBundle/api-utils";
-import { Book } from "epubjs";
 import axios from "axios";
 
 /**
@@ -96,42 +95,9 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.editNote = async (id, noteId, data) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/notes/${noteId}`, data);
     api._books.deleteNote = async (id, noteId) => axiosInstance.delete(`/libraries/${libraryId}/books/${id}/notes/${noteId}`);
 
-    api._books.create = async (url) => {
-        console.debug("Creating book from link...");
-        const epub = new Book(api.epubUrl(url));
-        const book = await epub.opened;
-        try {
-            // Save
-            const res = await axiosInstance.post(
-                `/libraries/${libraryId}/books`,
-                {
-                    url,
-                    book_metadata: generateMetadata(book.packaging.metadata)
-                },
-                {}
-            );
-            console.debug("Book", res.data.id, "Created successfully!");
-            return Promise.resolve(res.data);
-        } catch (e) {
-            return Promise.reject(e);
-        }
-    }
-    api._books.recreate = async (id) => {
-        console.debug("Book", id, "Recreating cache...");
-        const epub = new Book(api._books.epubUrl(id), { openAs: 'epub' });
-        const book = await epub.opened;
-        try {
-            // Save
-            const res = await axiosInstance.put(
-                `/libraries/${libraryId}/books/${id}`,
-                { book_metadata: generateMetadata(book.packaging.metadata) },
-                {}
-            );
-            return Promise.resolve(res.data);
-        } catch (e) {
-            return Promise.reject(e);
-        }
-    }
+    // The server reads the metadata and the cover from the file: nothing is downloaded here
+    api._books.create = async (url) => axiosInstance.post(`/libraries/${libraryId}/books`, { url });
+    api._books.recreate = async (id) => axiosInstance.put(`/libraries/${libraryId}/books/${id}`);
 
     return {
         ...api,
@@ -147,16 +113,3 @@ export default function (apiUrl, libraryId, { message }) {
         ),
     };
 };
-
-function generateMetadata(metadata) {
-    return {
-        identifier: metadata.identifier,
-        title: metadata.title,
-        creator: metadata.creator,
-        publisher: metadata.publisher,
-        language: metadata.language,
-        rights: metadata.rights,
-        publication: metadata.pubdate,
-        modified: metadata.modified_date,
-    };
-}

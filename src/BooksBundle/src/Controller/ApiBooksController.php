@@ -4,46 +4,47 @@ namespace App\BooksBundle\Controller;
 
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\BookBookmark;
-use App\BooksBundle\Entity\BookMetadata;
 use App\BooksBundle\Entity\BookNote;
 use App\BooksBundle\Entity\BookProgress;
 use App\BooksBundle\Entity\Library;
+use App\BooksBundle\Exception\BookFileNotFoundException;
+use App\BooksBundle\Exception\EpubReadException;
+use App\BooksBundle\Exception\InvalidBookPathException;
+use App\BooksBundle\Model\Api\BookAddInput;
 use App\BooksBundle\Model\Channel;
-use App\BooksBundle\Model\EbookLoader;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookBookmarkRepository;
 use App\BooksBundle\Repository\BookNoteRepository;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverLoader;
+use App\BooksBundle\Service\BookFileLocator;
+use App\BooksBundle\Service\BookMetadataUpdater;
+use App\BooksBundle\Service\BookUpdatePublisher;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemReader;
-use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\StorageAttributes;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Mercure\Authorization;
-use Symfony\Component\Mercure\HubInterface;
-use Symfony\Component\Mercure\Update;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
-use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
-use Symfony\Component\Serializer\Serializer;
 
 #[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_USER_BOOKS', null, 'Access Denied.')]
@@ -55,6 +56,7 @@ class ApiBooksController extends AbstractController
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly BookFileLocator        $locator,
     )
     {
     }
@@ -76,59 +78,31 @@ class ApiBooksController extends AbstractController
 
     #[Route('/books/{book}/book.epub', name: 'books_id_epub_extension', requirements: ['book' => '\d+'], methods: ['GET'], priority: 10)]
     #[Route('/books/{book}/epub', name: 'books_id_epub', requirements: ['book' => '\d+'], methods: ['GET'], priority: 10)]
-    public function apiEpubId(#[MapEntity(message: "Book not found.")] Book $book, Request $request): Response
+    public function apiEpubId(#[MapEntity(message: "Book not found.")] Book $book): Response
     {
-        return $this->serveEpub($book->getUrl(), $request);
+        $this->assertBookInLibrary($book);
+
+        return $this->serveEpub((string) $book->getUrl());
     }
 
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/epub/{path}', name: 'epub_path', requirements: ['path' => '.*'], methods: ['GET'])]
-    public function apiEpubPath(string $path, Request $request): Response
+    public function apiEpubPath(string $path): Response
     {
-        return $this->serveEpub($path, $request);
+        return $this->serveEpub(rawurldecode($path));
     }
 
     /**
-     * Unifies delivery for both Book ID and raw path with traversal protection and Range support.
+     * Serves a file of the library inline, confined to its folder (BookFileLocator), with Range support.
      */
-    private function serveEpub(string $rawPath, Request $request): Response
+    private function serveEpub(string $relativePath): Response
     {
-        // 1. Decode and sanitize incoming path
-        $path = ltrim(rawurldecode($rawPath), '/\\');
+        $fullPath = $this->locateOrFail($relativePath);
 
-        // 2. Traversal protection: reject explicit unsafe path sequences
-        if (str_contains($path, '..') || str_contains($path, '\\') || str_contains($path, "\0")) {
-            throw new BadRequestHttpException("Invalid path: directory traversal is forbidden.");
-        }
-
-        // 3. Check file existence via Flysystem
-        try {
-            if (!$this->getFilesystem()->fileExists($path)) {
-                throw new NotFoundHttpException("Epub file not found.");
-            }
-        } catch (PathTraversalDetected $e) {
-            throw new BadRequestHttpException("Path traversal attempt detected: " . $e->getMessage());
-        }
-
-        // 4. Resolve and enforce storage boundaries on the local filesystem
-        $baseDir = realpath($this->getLibrary()->getBasePath());
-        if ($baseDir === false) {
-            throw new \RuntimeException("Configured storage directory does not exist.");
-        }
-
-        $fullPath = realpath(Path::join($baseDir, $path));
-
-        // Ensure the physical file exists and stays confined within the base directory
-        if ($fullPath === false || !str_starts_with($fullPath, $baseDir . DIRECTORY_SEPARATOR)) {
-            throw new BadRequestHttpException("Access denied: path points outside allowed storage boundary.");
-        }
-
-        $filename = basename($fullPath);
-
-        // 5. BinaryFileResponse automatically handles Range headers (HTTP 206 Partial Content)
+        // BinaryFileResponse automatically handles Range headers (HTTP 206 Partial Content)
         $response = $this->file(
             $fullPath,
-            fileName: $filename,
+            fileName: basename($fullPath),
             disposition: ResponseHeaderBag::DISPOSITION_INLINE
         );
 
@@ -136,6 +110,30 @@ class ApiBooksController extends AbstractController
         $response->headers->set('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
 
         return $response;
+    }
+
+    /**
+     * Absolute path of a file of the current library: 400 for a path that could leave it, 404 when it does not exist.
+     */
+    private function locateOrFail(string $relativePath): string
+    {
+        try {
+            return $this->locator->locate($this->getLibrary(), $relativePath);
+        } catch (InvalidBookPathException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
+        } catch (BookFileNotFoundException $e) {
+            throw new NotFoundHttpException('Epub file not found.', $e);
+        }
+    }
+
+    /**
+     * The {book} of the URL must belong to its {library}.
+     */
+    private function assertBookInLibrary(Book $book): void
+    {
+        if ($book->getLibraryId() !== $this->getLibrary()->getId()) {
+            throw new NotFoundHttpException('Book not found.');
+        }
     }
 
     #[Route('/books/all', name: 'books_all', methods: ['GET'])]
@@ -208,55 +206,63 @@ class ApiBooksController extends AbstractController
         return $this->json($res);
     }
 
+    /**
+     * Registers an .epub file of the library: its metadata and cover are read from the file here, and it goes to the
+     * shelf of its first folder when there is one.
+     */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/books', name: 'books_add', methods: ['POST'])]
-    public function apiBooksAdd(Request $req, #[CurrentUser] ?User $user, ShelfRepository $shelfRepo, NormalizerInterface $normalizer, HubInterface $hub): Response
+    public function apiBooksAdd(
+        #[MapRequestPayload] BookAddInput $input,
+        #[CurrentUser] ?User              $user,
+        BookRepository                    $bookRepo,
+        ShelfRepository                   $shelfRepo,
+        BookMetadataUpdater               $metadataUpdater,
+        BookUpdatePublisher               $publisher,
+    ): Response
     {
-        if (!$req->getPayload()->has('url')) {
-            throw new BadRequestHttpException("Parameter 'url' not found.");
+        try {
+            $url = $this->locator->normalize($input->url);
+        } catch (InvalidBookPathException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
         }
-        if (!$req->getPayload()->has('book_metadata')) {
-            throw new BadRequestHttpException("Parameter 'book_metadata' not found.");
-        }
-        $book = new Book()
-            ->setUrl($req->getPayload()->getString('url'))
-            ->setLibrary($this->getLibrary());
-        $splits = explode('/', $book->getUrl());
-        if (count($splits) > 2) {
-            $shelf = $shelfRepo->findOneBy(['path' => '/' . $splits[1]]);
-            $book->setShelf($shelf);
+        $this->locateOrFail($url);
+        if ($bookRepo->findOneBy(['library' => $this->getLibrary(), 'url' => $url]) !== null) {
+            throw new ConflictHttpException('This file is already in the library.');
         }
 
-        $ebookLoader = new EbookLoader();
-        $ebookLoader->load($book);
-        $serializer = new Serializer([$normalizer]);
-        // Book metadata
-        $metadata = $serializer->denormalize($req->getPayload()->all('book_metadata'), BookMetadata::class);
-        $metadata->setCover($ebookLoader->hasCover());
-        $book->setBookMetadata($metadata);
-        // Book progress
-        $progress = new BookProgress()->setUser($user);
-        $book->addBookProgress($progress);
+        $book = new Book()
+            ->setUrl($url)
+            ->setLibrary($this->getLibrary());
+        $splits = explode('/', $url);
+        if (count($splits) > 2) {
+            $book->setShelf($shelfRepo->findOneBy(['library' => $this->getLibrary(), 'path' => '/' . $splits[1]]));
+        }
+        $this->readMetadata($metadataUpdater, $book);
+        $book->addBookProgress(new BookProgress()->setUser($user));
 
         $this->entityManager->persist($book);
         $this->entityManager->flush();
 
-        // TODO funzione per publish, publish anche su Channel::LIBRARY_NOT_IN_SHELVES se necessario
-        $hub->publish(new Update(
-            [
-                $book->getShelfId() ? sprintf(Channel::LIBRARY_SHELVES_ID, $book->getShelfId()) : Channel::LIBRARY_NOT_IN_SHELVES,
-                Channel::LIBRARY_ALL,
-            ],
-            json_encode([
-                'action' => 'book:add',
-                'book' => $normalizer->normalize($book, null, [
-                    BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
-                    'groups' => ['book:list']
-                ]),
-            ]),
-            true
-        ));
+        $publisher->publish($book, BookUpdatePublisher::ADD);
+
         return $this->json(['id' => $book->getId(), 'shelf_id' => $book->getShelfId()]);
+    }
+
+    /**
+     * Reads the metadata of the book from its file: 422 when it is not a readable EPUB.
+     */
+    private function readMetadata(BookMetadataUpdater $metadataUpdater, Book $book, bool $refreshCover = false): void
+    {
+        try {
+            $metadataUpdater->update($book, $refreshCover);
+        } catch (InvalidBookPathException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
+        } catch (BookFileNotFoundException $e) {
+            throw new NotFoundHttpException('Epub file not found.', $e);
+        } catch (EpubReadException $e) {
+            throw new UnprocessableEntityHttpException('The file is not a readable EPUB: ' . $e->getMessage(), $e);
+        }
     }
 
     #[Route('/books/{book}', name: 'books_id_get', requirements: ['book' => '\d+'], methods: ['GET'])]
@@ -267,75 +273,52 @@ class ApiBooksController extends AbstractController
         ]);
     }
 
+    /**
+     * "Recreate": reads the metadata and the cover of the book from its file again.
+     */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/books/{book}', name: 'books_id_edit', requirements: ['book' => '\d+'], methods: ['PUT'])]
-    public function apiBooksIdEdit(Request $req, #[MapEntity(message: "Book not found.")] Book $book, NormalizerInterface $normalizer, HubInterface $hub, CacheManager $cacheManager): Response
+    public function apiBooksIdEdit(
+        #[MapEntity(message: "Book not found.")] Book $book,
+        BookMetadataUpdater                           $metadataUpdater,
+        BookUpdatePublisher                           $publisher,
+    ): Response
     {
-        if (!$req->getPayload()->has('book_metadata')) {
-            throw new BadRequestHttpException("Parameter 'book_metadata' not found.");
-        }
-
-        if ($book->getBookMetadata()->hasCover()) {
-            $cacheManager->remove($book->getId());
-        }
-
-        $ebookLoader = new EbookLoader();
-        $ebookLoader->load($book);
-        $serializer = new Serializer([$normalizer]);
-        // Book metadata
-        $serializer->denormalize($req->getPayload()->all('book_metadata'), BookMetadata::class, null, [AbstractNormalizer::OBJECT_TO_POPULATE => $book->getBookMetadata()]);
-        $book->getBookMetadata()->setCover($ebookLoader->hasCover());
-
+        $this->assertBookInLibrary($book);
+        $this->readMetadata($metadataUpdater, $book, refreshCover: true);
         $this->entityManager->flush();
 
-        // TODO funzione per publish, publish anche su Channel::LIBRARY_NOT_IN_SHELVES se necessario
-        $hub->publish(new Update(
-            [
-                $book->getShelfId() ? sprintf(Channel::LIBRARY_SHELVES_ID, $book->getShelfId()) : Channel::LIBRARY_NOT_IN_SHELVES,
-                Channel::LIBRARY_ALL,
-            ],
-            json_encode([
-                'action' => 'book:recreate',
-                'book' => $normalizer->normalize($book, null, [
-                    BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
-                    'groups' => ['book:list']
-                ]),
-            ]),
-            true
-        ));
+        $publisher->publish($book, BookUpdatePublisher::RECREATE);
+
         return $this->json(['id' => $book->getId(), 'shelf_id' => $book->getShelfId()]);
     }
 
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/books/{book}', name: 'books_id_delete', requirements: ['book' => '\d+'], methods: ['DELETE'])]
-    public function apiBooksIdDelete(#[MapEntity(message: "Book not found.")] Book $book, HubInterface $hub, CacheManager $cacheManager): Response
+    public function apiBooksIdDelete(
+        #[MapEntity(message: "Book not found.")] Book $book,
+        BookUpdatePublisher                           $publisher,
+        CacheManager                                  $cacheManager,
+    ): Response
     {
+        $this->assertBookInLibrary($book);
         $id = $book->getId();
-        if ($book->getBookMetadata()->hasCover()) {
-            $cacheManager->remove($book->getId());
+        if ($book->getBookMetadata()?->hasCover()) {
+            $cacheManager->remove((string) $id);
         }
 
         $this->entityManager->remove($book);
         $this->entityManager->flush();
 
-        // TODO funzione per publish, publish anche su Channel::LIBRARY_NOT_IN_SHELVES se necessario
-        $hub->publish(new Update(
-            [
-                $book->getShelfId() ? sprintf(Channel::LIBRARY_SHELVES_ID, $book->getShelfId()) : Channel::LIBRARY_NOT_IN_SHELVES,
-                Channel::LIBRARY_ALL,
-            ],
-            json_encode([
-                'action' => 'book:remove',
-                'book' => ['id' => $id],
-            ]),
-            true
-        ));
+        $publisher->publish($book, BookUpdatePublisher::REMOVE, $id);
+
         return $this->json(['id' => $id]);
     }
 
     #[Route('/books/{book}/cover', name: 'books_id_cover_get', requirements: ['book' => '\d+'], methods: ['GET'])]
     public function apiBooksIdCoverGet(#[MapEntity(message: "Book not found.")] Book $book, BookCoverLoader $bookCoverLoader): Response
     {
+        $this->assertBookInLibrary($book);
         try {
             $binary = $bookCoverLoader->find($book->getId());
         } catch (NotLoadableException $e) {
@@ -347,6 +330,7 @@ class ApiBooksController extends AbstractController
         $bag = new ResponseHeaderBag();
         $bag->set('Content-Type', $binary->getMimeType());
         $bag->set('Content-Disposition', $bag->makeDisposition(ResponseHeaderBag::DISPOSITION_INLINE, "cover_{$book->getId()}.{$binary->getFormat()}"));
+        $bag->set('X-Content-Type-Options', 'nosniff');
 
         return new Response($binary->getContent(), 200, $bag);
     }

@@ -30,10 +30,24 @@ class BookMetadataNormalizer implements NormalizerInterface
             throw new InvalidArgumentException(sprintf("The object must be an instance of '%s'.", BookMetadata::class));
         }
         $json = $this->normalizer->normalize($data, $format, $context);
-        if(isset($context[self::FILTER_TYPE])) {
-            $json['cover_url'] = $data->hasCover() ? $this->cacheManager->getBrowserPath($data->getBookId(), $context[self::FILTER_TYPE]) : null;
+        if (isset($context[self::FILTER_TYPE])) {
+            $json['cover_url'] = $data->hasCover() ? $this->coverUrl($data, $context[self::FILTER_TYPE]) : null;
         }
         return $json;
+    }
+
+    /**
+     * Thumbnail URL of the cover. The cache is keyed by book id, so the cover version is appended: a cover that
+     * changed gets a new URL and the browser does not show its cached copy of the old one.
+     */
+    private function coverUrl(BookMetadata $metadata, string $filter): string
+    {
+        $url = $this->cacheManager->getBrowserPath((string) $metadata->getBookId(), $filter);
+        if ($metadata->getCoverVersion() === null) {
+            return $url;
+        }
+
+        return $url . (str_contains($url, '?') ? '&' : '?') . 'v=' . rawurlencode($metadata->getCoverVersion());
     }
 
     /**

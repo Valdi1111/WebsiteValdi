@@ -3,7 +3,55 @@ import missingCoverUrl from "@BooksBundle/images/books-missing-cover.png";
 import { DownloadOutlined, ExportOutlined } from "@ant-design/icons";
 import { Col, Descriptions, Modal, Row, Space, Typography } from "antd";
 import { Link } from "react-router";
+import dayjs from "dayjs";
 import React from "react";
+
+/** MARC relator codes shown in their own row; the other roles go to "Other contributors" */
+const ROLES = {
+    ill: 'Illustration',
+    trl: 'Translation',
+    edt: 'Editing',
+};
+
+/**
+ * Rows for the people of the book other than its authors (shown under the title), grouped by role.
+ * @param {Array<{name: string, role: ?string, kind: string}>|null} creators
+ * @returns {Array<Object>}
+ */
+function peopleItems(creators) {
+    const groups = {};
+    const others = [];
+    for (const person of creators ?? []) {
+        if (person.kind === 'creator' && (person.role === 'aut' || person.role === null)) {
+            continue;
+        }
+        if (ROLES[person.role]) {
+            (groups[person.role] ??= []).push(person.name);
+        } else {
+            others.push(person.role ? `${person.name} (${person.role})` : person.name);
+        }
+    }
+    const items = Object.keys(ROLES)
+        .filter(role => groups[role])
+        .map(role => ({ key: `role-${role}`, label: ROLES[role], children: groups[role].join(', ') }));
+    if (others.length) {
+        items.push({ key: 'role-others', label: 'Other contributors', children: others.join(', '), span: 2 });
+    }
+    return items;
+}
+
+/**
+ * Series name with the volume number ("1.00" from the database shows as "1")
+ * @param {?string} series
+ * @param {?string} index
+ * @returns {?string}
+ */
+function seriesLabel(series, index) {
+    if (!series) {
+        return null;
+    }
+    return index != null ? `${series} #${Number(index)}` : series;
+}
 
 /**
  * Dropdown menu - about
@@ -88,6 +136,13 @@ export default function ItemInfo({ id, open, setOpen }) {
                 children: data.path,
                 span: 2,
             },
+            ...(data.metadata.series ? [{
+                key: 'series',
+                label: 'Series',
+                children: seriesLabel(data.metadata.series, data.metadata.series_index),
+                span: 2,
+            }] : []),
+            ...peopleItems(data.metadata.creators),
             {
                 key: 2,
                 label: 'Publisher',
@@ -101,12 +156,13 @@ export default function ItemInfo({ id, open, setOpen }) {
             {
                 key: 3,
                 label: 'Publication Date',
-                children: data.metadata.publication,
+                // A day ("2021-03-25"): parsed as a local date, so no time zone moves it
+                children: data.metadata.publication ? dayjs(data.metadata.publication).format('D MMM YYYY') : null,
             },
             {
                 key: 4,
                 label: 'Modified Date',
-                children: data.metadata.modified,
+                children: data.metadata.modified ? dayjs(data.metadata.modified).format('D MMM YYYY HH:mm') : null,
             },
             {
                 key: 6,

@@ -20,7 +20,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | `videos.<domain>` | [`VideosBundle`](src/VideosBundle) | Personal video archive with web file manager & in-browser streaming player |
 | `mercure.<domain>` | **Caddy + Mercure** | Real-time SSE hub pushing live updates to React clients |
 
-- **Backend:** PHP 8.5, Symfony 8.1, Doctrine ORM 3, MySQL/MariaDB, League Flysystem, LiipImagine, `kiwilan/php-ebook`, `norkunas/youtube-dl-php`.
+- **Backend:** PHP 8.5, Symfony 8.1, Doctrine ORM 3, MySQL/MariaDB, League Flysystem, LiipImagine, `norkunas/youtube-dl-php`.
 - **Frontend:** React 19, React Router 7, Ant Design 6 (`cssVar`), SWR, Axios, CodeMirror, Plyr, `foliate-js`.
 - **Background & External Tools:** Caddy + Mercure, FFmpeg/FFprobe, `yt-dlp`, Supervisor (Messenger & Scheduler workers), and [`node-services/`](node-services/) (Express + Playwright Chromium).
 
@@ -53,9 +53,9 @@ Manages personal watch/read lists and automated episode downloading ([guide](src
 ---
 
 ### 3. [`BooksBundle`](src/BooksBundle) — E-Book Library & In-Browser EPUB Reader
-Digital book library manager with a built-in web reader:
+Digital book library manager with a built-in web reader ([guide](src/BooksBundle/README.md)):
 - **Libraries & Shelves:** manages multiple libraries (`Library` with isolated `basePath`), hierarchical shelves (`Shelf`), and an unassigned books view (`Not in Shelves`), with live updates via **Mercure**.
-- **Metadata & Covers:** extracts EPUB metadata via `kiwilan/php-ebook` (`EbookLoader`, `BookMetadata`) and generates/caches cover thumbnails with `LiipImagineBundle` (`BookCoverLoader`).
+- **Metadata & Covers:** reads the EPUB package document on the server with its own reader (`EpubPackageReader` on `ZipArchive` + DOM/XPath, `EpubMetadataExtractor`, written by `BookMetadataUpdater` into `BookMetadata`): every creator and contributor with its role, the series and volume, publication and modification dates, and the cover image (four fallback rules, raster only), so adding a book sends only its path. Cover thumbnails are generated and cached with `LiipImagineBundle` (`BookCoverLoader`, which checks the image bytes), and `books:metadata:refresh [--book=ID] [--dry-run]` reads the registered books again from their files.
 - **EPUB Reader (`foliate-js`):** in-browser reading powered by **HTTP Range** streaming (`httpRangeReader.js`), customizable themes/fonts/spacing/layouts, automatic reading progress sync (`BookProgress`), bookmarks (`BookBookmark`), and highlights/notes (`BookNote`).
 - **File Manager:** manages files and folders inside the active library using `FileManager`.
 

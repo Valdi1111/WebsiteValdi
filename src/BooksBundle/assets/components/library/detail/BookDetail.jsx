@@ -8,7 +8,7 @@ import {
     DetailLayout,
     DetailSection,
 } from "@CoreBundle/components/detail/DetailDrawer";
-import { BookOutlined, DeleteOutlined, DownloadOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
+import { BookOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
 import { Alert, Button, Col, Flex, Image, Row, Spin, Typography } from "antd";
 import dayjs from "dayjs";
 import React from "react";
@@ -115,7 +115,7 @@ function BookDetailCover({ coverUrl, fullUrl }) {
  * Detail of one book in the drawer of the library pages ("About this book", opened from the info icon of a card):
  * the cover, the authors and the other people with their role, series, publisher, language, dates, then the file
  * (path, identifier, rights). The header carries the actions: Read, Download (the .epub file), and for the admins
- * Recreate and Delete.
+ * Edit EPUB, Recreate and Delete.
  *
  * @param {number} id
  * @param {() => void} onClose closes the drawer (after Delete)
@@ -163,6 +163,9 @@ export default function BookDetail({ id, onClose }) {
             Download
         </Button>
         {isAdmin && <>
+            <Button size="small" icon={<EditOutlined/>} onClick={() => navigate(`/books/${id}/edit`)}>
+                Edit EPUB
+            </Button>
             <Button size="small" icon={<RedoOutlined/>} onClick={() => confirmRecreate(id, title, () => setVersion(v => v + 1))}>
                 Recreate
             </Button>

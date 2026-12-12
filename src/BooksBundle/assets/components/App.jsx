@@ -5,6 +5,7 @@ import LibraryAll from "@BooksBundle/pages/LibraryAll";
 import LibraryShelves from "@BooksBundle/pages/LibraryShelves";
 import LibraryShelf from "@BooksBundle/pages/LibraryShelf";
 import BookId from "@BooksBundle/pages/BookId";
+import BookEdit from "@BooksBundle/pages/BookEdit";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import BackendApiContext from "@BooksBundle/components/BackendApiContext";
 import createBackendApi from "@BooksBundle/components/BackendApi";
@@ -44,6 +45,8 @@ export default function App() {
                         <BookId/>
                     </BookLayout>
                 }/>
+                {/* The EPUB editor, books admins only (README §6.6) */}
+                <Route path="/books/:bookId/edit" element={<BookEdit/>}/>
                 <Route path="/files" element={
                     <MainLayout>
                         <FileManager apiUrl={api.fmUrl()}/>

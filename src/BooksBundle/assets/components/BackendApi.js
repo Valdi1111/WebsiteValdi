@@ -43,12 +43,29 @@ import axios from "axios";
  */
 
 /**
+ * The EPUB editor of a book (README §6). Paths are zip entry names ("OEBPS/Text/chapter1.xhtml"); each segment is
+ * URL-encoded in the URLs.
+ *
+ * @typedef {Object} EditorAPI
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} open opens the editor (extracts the book): the state
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} state {book_id, dirty, modified_count, source_changed, package_error, files, without_anchor, ...}
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} discard removes the working copy and the session
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} close {closed}: removed only when nothing is left to save
+ * @property {(id: string|number, overwrite?: boolean) => Promise<axios.AxiosResponse<any>>} save {state, warnings}; 409 reason source_changed
+ * @property {(id: string|number, path: string) => Promise<axios.AxiosResponse<ArrayBuffer>>} readFile the raw bytes; headers.etag
+ * @property {(id: string|number, path: string, content: string, etag: string) => Promise<axios.AxiosResponse<any>>} writeFile {etag}; 409 reason etag_mismatch
+ * @property {(id: string|number, path: string) => string} fileUrl URL of a file as it is
+ * @property {(id: string|number) => string} closeUrl URL of "close", for navigator.sendBeacon() when the page is left
+ */
+
+/**
  * @typedef {Object} BooksBundleAPI
  * @property {() => string} [fmUrl]
  * @property {(path: string) => string} [epubUrl]
  * @property {() => LibrariesAPI} [libraries]
  * @property {() => ShelvesAPI} [shelves]
  * @property {() => BooksAPI} [books]
+ * @property {() => EditorAPI} [editor]
  *
  * @property {() => BooksBundleAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => BooksBundleAPI} [withLoadingMessage]
@@ -104,10 +121,29 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.create = async (url) => axiosInstance.post(`/libraries/${libraryId}/books`, { url });
     api._books.recreate = async (id) => axiosInstance.put(`/libraries/${libraryId}/books/${id}`);
 
+    // EPUB editor: each segment of a path is encoded, the slashes stay
+    const editorUrl = (id) => `/libraries/${libraryId}/books/${id}/editor`;
+    const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
+    api._editor = {};
+    api._editor.open = async (id) => axiosInstance.post(editorUrl(id));
+    api._editor.state = async (id) => axiosInstance.get(editorUrl(id));
+    api._editor.discard = async (id) => axiosInstance.delete(editorUrl(id));
+    api._editor.close = async (id) => axiosInstance.post(`${editorUrl(id)}/close`);
+    api._editor.save = async (id, overwrite = false) => axiosInstance.post(`${editorUrl(id)}/save`, { overwrite });
+    api._editor.readFile = async (id, path) => axiosInstance.get(`${editorUrl(id)}/files/${encodePath(path)}`, { responseType: 'arraybuffer' });
+    api._editor.writeFile = async (id, path, content, etag) => axiosInstance.put(
+        `${editorUrl(id)}/files/${encodePath(path)}`,
+        { content },
+        { headers: { 'If-Match': `"${etag}"` } },
+    );
+    api._editor.fileUrl = (id, path) => axiosInstance.getUri({ url: `${editorUrl(id)}/files/${encodePath(path)}` });
+    api._editor.closeUrl = (id) => axiosInstance.getUri({ url: `${editorUrl(id)}/close` });
+
     return {
         ...api,
         shelves: () => api._shelves,
         books: () => api._books,
+        editor: () => api._editor,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

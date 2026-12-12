@@ -1,14 +1,12 @@
 import React from 'react';
-import CodeMirror from '@uiw/react-codemirror';
-import { oneDark } from '@codemirror/theme-one-dark';
-import { languages } from '@codemirror/language-data';
 import { App, Button, Modal, Spin, Space } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
+import CodeEditor from '@CoreBundle/components/code-editor/CodeEditor';
 import { useFileManager } from '@CoreBundle/components/file-manager/FileManagerContext';
-import { getLanguageName } from '@CoreBundle/components/file-manager/editor/codeEditorUtils';
 
 /**
- * Text and code editor modal with dynamic syntax highlighting.
+ * Text and code editor modal of the file manager, on the shared CodeEditor (grammar from the file name, theme of the
+ * site, Ctrl+S to save).
  *
  * @param {boolean} visible
  * @param {(visible: boolean) => void} setVisible
@@ -23,29 +21,8 @@ export default function CodeEditorModal({ visible, setVisible, file }) {
     const [initialContent, setInitialContent] = React.useState('');
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
-    const [extensions, setExtensions] = React.useState([]);
 
     const hasChanges = content !== initialContent;
-
-    // Dynamically load the language grammar based on extension/filename
-    React.useEffect(() => {
-        if (!file) return;
-
-        const langName = getLanguageName(file.extension, file.title);
-        if (!langName) {
-            setExtensions([]);
-            return;
-        }
-
-        const langDesc = languages.find(l => l.name.toLowerCase() === langName.toLowerCase());
-        if (langDesc) {
-            langDesc.load().then(support => {
-                setExtensions([support]);
-            });
-        } else {
-            setExtensions([]);
-        }
-    }, [file?.extension, file?.title]);
 
     // Fetch raw file text from backend (/text GET)
     React.useEffect(() => {
@@ -81,14 +58,6 @@ export default function CodeEditorModal({ visible, setVisible, file }) {
             })
             .finally(() => setSaving(false));
     }, [file?.id, content, saving, api, message]);
-
-    // Save shortcut: Ctrl+S / Cmd+S
-    const handleKeyDown = (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-            e.preventDefault();
-            handleSave();
-        }
-    };
 
     return (
         <Modal
@@ -129,7 +98,6 @@ export default function CodeEditorModal({ visible, setVisible, file }) {
             ]}
         >
             <div
-                onKeyDown={handleKeyDown}
                 style={{
                     minHeight: '60vh',
                     border: '1px solid #d9d9d9',
@@ -142,20 +110,13 @@ export default function CodeEditorModal({ visible, setVisible, file }) {
                         <Spin size="large" description="Loading file..." />
                     </div>
                 ) : (
-                    <CodeMirror
+                    <CodeEditor
                         value={content}
                         height="60vh"
-                        theme={oneDark}
-                        extensions={extensions}
+                        // The title is the file name; the extension is given apart, for names without one in the title
+                        fileName={file?.extension && !file.title?.toLowerCase().endsWith('.' + file.extension.toLowerCase()) ? `${file.title}.${file.extension}` : (file?.title ?? '')}
                         onChange={(value) => setContent(value)}
-                        basicSetup={{
-                            lineNumbers: true,
-                            highlightActiveLineGutter: true,
-                            bracketMatching: true,
-                            closeBrackets: true,
-                            autocompletion: true,
-                            foldGutter: true,
-                        }}
+                        onSave={handleSave}
                     />
                 )}
             </div>

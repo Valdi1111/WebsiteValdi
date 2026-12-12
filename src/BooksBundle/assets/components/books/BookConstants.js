@@ -15,6 +15,25 @@ export const JUSTIFY = 'justify';
 export const LAYOUT = 'layout';
 export const UPDATE_LAST_READ = 'update-last-read';
 
+/**
+ * Default value of every reader setting. The type of the default (boolean, number, string) is the type the setting
+ * has everywhere in the app: BookLayout parses what localStorage holds into it, so the components only see typed
+ * values.
+ */
+export const SETTING_DEFAULTS = {
+    [FORCE_TEXT_COLOR]: true,
+    [FONT]: 'serif',
+    [FONT_SIZE]: 19,
+    [FORCE_FONT]: true,
+    [FORCE_FONT_SIZE]: true,
+    [SPACING]: 1.4,
+    [GAP]: 4,
+    [WIDTH]: 1700,
+    [LAYOUT]: 'auto',
+    [JUSTIFY]: true,
+    [UPDATE_LAST_READ]: true
+};
+
 export const FONTS = {
     serif: 'Serif',
     sans_serif: 'Sans-serif',

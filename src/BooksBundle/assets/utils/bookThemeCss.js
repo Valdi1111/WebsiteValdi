@@ -15,14 +15,14 @@ import {
 export function buildBookThemeCss(settings, tokens) {
     const { colorBgElevated, colorText, colorLink, colorLinkHover, colorPrimary } = tokens;
 
-    const isForceText = settings[FORCE_TEXT_COLOR] === 'true';
-    const isForceFont = settings[FORCE_FONT] === 'true';
-    const isForceFontSize = settings[FORCE_FONT_SIZE] === 'true';
-    const isJustify = settings[JUSTIFY] === 'true';
+    const isForceText = settings[FORCE_TEXT_COLOR];
+    const isForceFont = settings[FORCE_FONT];
+    const isForceFontSize = settings[FORCE_FONT_SIZE];
+    const isJustify = settings[JUSTIFY];
 
     const fontFamily = FONTS[settings[FONT]] || 'inherit';
-    const fontSize = settings[FONT_SIZE] || '18';
-    const spacing = settings[SPACING] || '1.4';
+    const fontSize = settings[FONT_SIZE];
+    const spacing = settings[SPACING];
     const textAlign = isJustify ? 'justify' : 'left';
 
     let css = `

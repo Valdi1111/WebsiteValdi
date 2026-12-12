@@ -8,8 +8,8 @@ export default function SettingsForceTextColor() {
 
     return (
         <Checkbox
-            onChange={e => setSetting(FORCE_TEXT_COLOR, e.target.checked ? "true" : "false")}
-            checked={settings[FORCE_TEXT_COLOR] === "true"}
+            onChange={e => setSetting(FORCE_TEXT_COLOR, e.target.checked)}
+            checked={settings[FORCE_TEXT_COLOR]}
         >
             Force color
         </Checkbox>

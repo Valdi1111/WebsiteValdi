@@ -1,59 +1,59 @@
 import BookSettingsContext from "@BooksBundle/components/books/BookSettingsContext";
-import SpinComponent from "@CoreBundle/components/SpinComponent";
-import {
-    FORCE_TEXT_COLOR, FONT, FONTS, FONT_SIZE,
-    SPACING, GAP, WIDTH,
-    FORCE_FONT, FORCE_FONT_SIZE, JUSTIFY,
-    LAYOUT, LAYOUTS, UPDATE_LAST_READ
-} from "@BooksBundle/components/books/BookConstants";
+import { SETTING_DEFAULTS } from "@BooksBundle/components/books/BookConstants";
 import { Layout } from "antd";
 import React from "react";
 
+/**
+ * localStorage only holds strings (older versions also wrote booleans and numbers through String()), so every value is
+ * parsed back to the type of its default. A missing or unparsable value gives the default.
+ */
+function parseSetting(key, raw) {
+    const def = SETTING_DEFAULTS[key];
+    if (raw === null || raw === undefined) {
+        return def;
+    }
+    if (typeof def === 'boolean') {
+        if (raw === true || raw === 'true') {
+            return true;
+        }
+        return raw === false || raw === 'false' ? false : def;
+    }
+    if (typeof def === 'number') {
+        const n = Number(raw);
+        return raw === '' || !Number.isFinite(n) ? def : n;
+    }
+    return String(raw);
+}
+
+function loadSettings() {
+    const s = {};
+    for (const key of Object.keys(SETTING_DEFAULTS)) {
+        s[key] = parseSetting(key, localStorage.getItem(key));
+    }
+    return s;
+}
+
 export default function BookLayout({ children }) {
-    const [loading, setLoading] = React.useState(true);
-    const [settings, setSettings] = React.useState({});
+    // Read synchronously so the first render already has typed values, on the first visit and on later ones alike
+    const [settings, setSettings] = React.useState(loadSettings);
 
-    // Load settings or set default values
-    React.useEffect(() => {
-        const s = {};
-        loadSettingOrSave(s, FORCE_TEXT_COLOR, true);
-        loadSettingOrSave(s, FONT, Object.keys(FONTS)[0]);
-        loadSettingOrSave(s, FONT_SIZE, 19);
-        loadSettingOrSave(s, FORCE_FONT, true);
-        loadSettingOrSave(s, FORCE_FONT_SIZE, true);
-        loadSettingOrSave(s, SPACING, 1.4);
-        loadSettingOrSave(s, GAP, 4);
-        loadSettingOrSave(s, WIDTH, 1700);
-        loadSettingOrSave(s, LAYOUT, Object.keys(LAYOUTS)[0]);
-        loadSettingOrSave(s, JUSTIFY, true);
-        loadSettingOrSave(s, UPDATE_LAST_READ, true);
-        setSettings(s);
-        setLoading(false);
-    }, []);
-
-    const loadSettingOrSave = React.useCallback((s, key, def) => {
-        const value = localStorage.getItem(key);
-        if (value != null) {
-            s[key] = value;
+    // The only writer: the state and localStorage get the same value, which is the typed one
+    const setSetting = React.useCallback((key, value) => {
+        if (!(key in SETTING_DEFAULTS)) {
             return;
         }
-        localStorage.setItem(key, def);
-        s[key] = def;
+        // Cleared number inputs send null: keep the previous value instead of storing garbage
+        const parsed = parseSetting(key, value);
+        if ((value === null || value === undefined) && typeof SETTING_DEFAULTS[key] !== 'string') {
+            return;
+        }
+        localStorage.setItem(key, String(parsed));
+        setSettings(current => ({ ...current, [key]: parsed }));
     }, []);
 
-    const setSetting = React.useCallback((key, value) => {
-        localStorage.setItem(key, value);
-        const s = { ...settings };
-        s[key] = value;
-        setSettings(s);
-    }, [settings]);
-
-    // Wait for settings
-    return <BookSettingsContext value={{ settings, setSettings, setSetting }}>
+    return <BookSettingsContext value={{ settings, setSetting }}>
         <Layout style={{ height: '100vh' }}>
-            <SpinComponent loading={loading} size="large">
-                {children}
-            </SpinComponent>
+            {children}
         </Layout>
     </BookSettingsContext>;
 }

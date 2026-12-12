@@ -1,5 +1,5 @@
 import { LogoutOutlined, MoonOutlined, SunOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
-import { Dropdown, Layout, Menu, theme as antdTheme } from "antd";
+import { ConfigProvider, Dropdown, Grid, Layout, Menu, theme as antdTheme } from "antd";
 import { useThemes } from "@CoreBundle/components/theme/ThemeContext";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import UserAvatar from "@CoreBundle/components/user/UserAvatar";
@@ -11,8 +11,15 @@ const PROFILE_URL = '/profile';
 // Core admin page, outside of the bundle apps' routers like the profile
 const ADMIN_USERS_URL = '/admin/users';
 
+// On phones (below antd's `sm`) the header keeps only a thin edge instead of antd's 50px on each side, and the
+// navbar items are narrower, so that the horizontal menu shows its items instead of folding them into "···"
+const MOBILE_HEADER_PADDING = '0 8px';
+const MOBILE_MENU_THEME = { components: { Menu: { itemPaddingInline: 10, iconMarginInlineEnd: 6 } } };
+
 export default function PageLayout({ navbarItems = [], dropdownItems = [], childrenPre, children, childrenPost }) {
     const { token: { colorBgContainer } } = antdTheme.useToken();
+    const screens = Grid.useBreakpoint();
+    const isMobile = screens.sm === false;
     const location = useLocation();
     const [theme, setTheme] = useThemes();
     const { user } = useCurrentUser();
@@ -37,13 +44,21 @@ export default function PageLayout({ navbarItems = [], dropdownItems = [], child
 
     return <Layout style={{ height: '100vh' }}>
         {childrenPre}
-        <Layout.Header style={{ display: 'flex', alignItems: 'center', background: colorBgContainer }}>
-            <Menu
-                mode="horizontal"
-                selectedKeys={navbarSelectedKeys}
-                style={{ flex: 1, minWidth: 0 }}
-                items={navbarItems}
-            />
+        <Layout.Header style={{
+            display: 'flex',
+            alignItems: 'center',
+            background: colorBgContainer,
+            ...(isMobile ? { padding: MOBILE_HEADER_PADDING } : {}),
+        }}>
+            {/* A nested ConfigProvider adds the tokens to the app's theme, it does not replace it */}
+            <ConfigProvider theme={isMobile ? MOBILE_MENU_THEME : undefined}>
+                <Menu
+                    mode="horizontal"
+                    selectedKeys={navbarSelectedKeys}
+                    style={{ flex: 1, minWidth: 0 }}
+                    items={navbarItems}
+                />
+            </ConfigProvider>
             <Dropdown
                 arrow
                 menu={{

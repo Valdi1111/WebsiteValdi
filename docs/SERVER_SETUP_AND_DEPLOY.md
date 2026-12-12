@@ -331,7 +331,7 @@ What [`scripts/setup-shared-folder.sh`](../scripts/setup-shared-folder.sh) does:
    - Sets recursive ownership to `<real_user>:condivisi`.
    - Applies `u=rwX,g=rwX,o=rX`: directories receive `2775` (with **`setgid` `g+s`** so new subdirectories inherit the `condivisi` group) and regular files receive `0664`. The capital `X` keeps the execute bit of a file that already had one, so files that were executable (often everything, on a folder that was `0777`) become `0775`, not `0664`; this is left as it is on purpose. `.sh` scripts are always made executable (`ug+x`, `0775`).
 3. **Automatic inheritance (POSIX ACLs):** installs `acl` if missing and applies `setfacl -R -d -m u::rwx,g::rwx,o::rx` so any new files or folders created by PHP-FPM/Symfony, Messenger workers, Plex, or Samba automatically remain readable and writable by the `condivisi` group.
-4. **Service reload & Samba config:** restarts `php*-fpm` and `plexmediaserver` (if active) so group membership takes effect immediately, and if `smbd` is installed, offers to append the share block to `/etc/samba/smb.conf`:
+4. **Service reload & Samba config:** restarts every active PHP-FPM service (`php*-fpm`) and `plexmediaserver`, so their processes join the group right away, and prints each one (or asks to restart them by hand when none is active). Until 2026-12-12 the script looped over `php*-fpm` with `systemctl is-active`, which does not expand patterns, so nothing was restarted. The Messenger workers (supervisor) are not restarted here, since that would stop the downloads in progress: they join the group at their next restart, which every deploy does. Then, if `smbd` is installed, the script offers to append the share block to `/etc/samba/smb.conf`:
 
 ```ini
 [xyz]

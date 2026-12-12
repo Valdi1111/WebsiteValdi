@@ -101,12 +101,23 @@ find "$TARGET_DIR" -type f -name "*.sh" -exec chmod ug+x {} +
 setfacl -R -d -m u::rwx,g::rwx,o::rx "$TARGET_DIR" 2>/dev/null || true
 setfacl -R -m u::rwX,g::rwX,o::rX "$TARGET_DIR" 2>/dev/null || true
 
-# Restart services running as www-data / plex so the new group membership applies right away
-for svc in php*-fpm plexmediaserver; do
-  if systemctl is-active --quiet "$svc" 2>/dev/null; then
-    systemctl restart "$svc" 2>/dev/null || true
+# Restart services running as www-data / plex so the new group membership applies right away.
+# "php*-fpm" is a pattern of systemd unit names, not of files: list-units expands it (is-active does not, so a
+# loop over "php*-fpm" never matched anything and nothing was restarted)
+echo "==> Restarting the services that must see the '$SHARED_GROUP' group..."
+RESTARTED=0
+while read -r svc; do
+  [ -n "$svc" ] || continue
+  if systemctl restart "$svc"; then
+    echo " - Restarted $svc"
+    RESTARTED=$((RESTARTED + 1))
+  else
+    echo " - [WARNING] Could not restart $svc: restart it by hand"
   fi
-done
+done < <(systemctl list-units --type=service --state=active --plain --no-legend 'php*-fpm.service' 'plexmediaserver.service' 2>/dev/null | awk '{print $1}')
+if [ "$RESTARTED" -eq 0 ]; then
+  echo " - No active PHP-FPM or Plex service found: restart them by hand once they run, so they join '$SHARED_GROUP'"
+fi
 
 # 6. Optional Samba configuration (/etc/samba/smb.conf)
 SHARE_NAME="$(basename "$TARGET_DIR")"

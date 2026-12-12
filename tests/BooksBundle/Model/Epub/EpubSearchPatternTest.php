@@ -90,13 +90,30 @@ class EpubSearchPatternTest extends TestCase
         $this->assertSame(['ab', 'cd'], self::matched(EpubSearchPattern::compile('ab|cd', '', true, wholeWords: true), 'ab cd abc xcd'), 'an alternation stays inside the word edges');
     }
 
+    public function testWholeWordsKeepEveryValidExpression(): void
+    {
+        // A \Q left open and a start-of-pattern option would take in or displace the wrap
+        $this->assertSame(['a.b'], self::matched(EpubSearchPattern::compile('\Qa.b', '', true, wholeWords: true), 'a.b xa.b axb'));
+        $this->assertSame(['lorem'], self::matched(EpubSearchPattern::compile('(*ANYCRLF)lorem', '', true, wholeWords: true), 'lorem loremipsum'));
+        $this->assertSame(['ab', 'ab'], self::matched(EpubSearchPattern::compile('(?x) a b # the word', '', true), 'ab abc'), 'without Whole words, extended mode as typed');
+    }
+
+    public function testAnExpressionWholeWordsCannotWrapIsRefusedWithoutAnOffset(): void
+    {
+        // Extended mode's comment takes in the closing parenthesis: the offset would be one of the wrapped pattern
+        $this->expectException(EditorException::class);
+        $this->expectExceptionMessageMatches('/^The regular expression cannot be used with Whole words: missing closing parenthesis\.$/');
+        EpubSearchPattern::compile('(?x) a b # the word', '', true, wholeWords: true);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
     public static function invalidPatterns(): iterable
     {
         yield 'missing parenthesis' => ['(a', 'missing closing parenthesis at offset 2'];
-        yield 'nothing to repeat' => ['*a', 'quantifier does not follow a repeatable item at offset 0'];
+        // PCRE2 10.42 says "at offset 0" here, newer versions "at offset 1"
+        yield 'nothing to repeat' => ['*a', 'quantifier does not follow a repeatable item at offset '];
         yield 'lone backslash' => ['a\\', 'lone backslash'];
         yield 'unknown group name' => ['\\k<x>', 'reference to non-existent subpattern'];
     }
@@ -139,6 +156,16 @@ class EpubSearchPatternTest extends TestCase
         $this->expectException(EditorException::class);
         $this->expectExceptionMessage('Backtrack limit exhausted');
         self::replaceAll($pattern, str_repeat('x', 40) . '!y');
+    }
+
+    public function testARunThatStopsOnTheJitStackIsMadeAgainWithoutJit(): void
+    {
+        // As Sigil users write it, on a paragraph of 20 KB (a book in one line): JIT's stack ends long before that
+        $pattern = EpubSearchPattern::compile('<p>((?!</p>).)*</p>', '[$1]', regex: true);
+        $text = 'x <p>' . str_repeat('a', 20000) . 'z</p> y';
+
+        $this->assertSame('x [z] y', self::replaceAll($pattern, $text));
+        $this->assertCount(1, self::matched($pattern, $text), 'the matches before the failure are not given twice');
     }
 
     public function testEmptyMatchesAreMatchesToo(): void

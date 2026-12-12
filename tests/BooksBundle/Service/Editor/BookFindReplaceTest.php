@@ -34,7 +34,8 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 /**
  * Find and replace (README §6.11) on a book open in the editor, with the real workspace, tree builder and package
  * reader, the database replaced by an in-memory session (as in BookEditorTest):
- * - the dry run: the files of each scope in Book Browser order (the spine first), the line and column of each match
+ * - the dry run: the files of each scope in Book Browser order (the spine first; by extension and zip order without
+ *   a package that parses), the line and column of each match
  *   in UTF-16 units, the text around it cut on whole characters, the replacement, the ETag of each file, the cap;
  *   files that are not UTF-8 or too large skipped, a pattern PCRE stops on reported for its file only; nothing written;
  * - normal and regex mode, case, "dot matches newline", groups in the replacement;
@@ -351,6 +352,42 @@ class BookFindReplaceTest extends TestCase
             $this->assertStringContainsString('not UTF-8', $e->getMessage());
         }
         $this->assertSame($before, file_get_contents($this->contentPath(self::LATIN1)));
+    }
+
+    public function testAFileThatCannotBeReplacedStopsTheWholeReplace(): void
+    {
+        $this->createBook();
+        [, $findReplace] = $this->open();
+        $a = (string) file_get_contents($this->contentPath(self::A));
+        $latin1 = (string) file_get_contents($this->contentPath(self::LATIN1));
+
+        try {
+            // The good file first: it must not be written before the bad one is seen
+            $findReplace->replace($this->book, new EditorSearchInput(find: 'cat', replace: 'dog'), [
+                new EditorReplaceFileInput(self::A, sha1($a)),
+                new EditorReplaceFileInput(self::LATIN1, sha1($latin1)),
+            ]);
+            $this->fail('A Latin-1 file was replaced.');
+        } catch (EditorException) {
+        }
+        $this->assertSame($a, file_get_contents($this->contentPath(self::A)));
+        $this->assertFalse($this->session->isDirty());
+        $this->assertSame([], $this->published);
+    }
+
+    public function testTheScopesWithoutAPackageThatParses(): void
+    {
+        $this->createBook();
+        [, $findReplace] = $this->open();
+        file_put_contents($this->contentPath(self::OPF), '<package>cat, broken');
+        $paths = fn (EditorSearchScope $scope): array => array_column(
+            $findReplace->search($this->book, new EditorSearchInput(find: 'cat', scope: $scope))['files'],
+            'path',
+        );
+
+        $this->assertSame([self::OPF], $paths(EditorSearchScope::Opf), 'found by its extension');
+        $this->assertSame([self::NCX], $paths(EditorSearchScope::Ncx));
+        $this->assertSame([self::A, self::B, self::CRLF], $paths(EditorSearchScope::Html), 'without a spine, in zip order');
     }
 
     public function testAFileTooLargeForTheEditorIsSkipped(): void

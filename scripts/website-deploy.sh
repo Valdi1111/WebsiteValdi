@@ -23,6 +23,8 @@ NODE_SERVICES_DIR="${NODE_SERVICES_DIR:-node-services}"
 SUPERVISOR_NODE_SERVICE="${SUPERVISOR_NODE_SERVICE:-website-valdi:website-node-services}"
 PHP_FPM_SERVICE="${PHP_FPM_SERVICE:-php8.5-fpm}"
 GIT_BRANCH="${GIT_BRANCH:-main}"
+# Address of node-services, for the check after its restart (NODE_SERVICES_PORT of the application)
+NODE_SERVICES_URL="${NODE_SERVICES_URL:-http://127.0.0.1:3003}"
 
 # Stop before the backup and the git reset when the configuration is missing or wrong
 if [ ! -e "$APP_DIR/.git" ]; then
@@ -95,7 +97,34 @@ npx playwright install chromium
 cd "$APP_DIR"
 
 echo "12) Restart node services"
-sudo supervisorctl restart "$SUPERVISOR_NODE_SERVICE"
+# The new process must be the one answering: an old node left on the port answers /health too, so its startedAt must
+# be newer than this restart. A failure here does not stop the deploy (the workers still have to restart with the new
+# code): it is reported, and the script exits with an error at the end.
+# A failed start is retried by Supervisor, so the answer of /health decides, not the exit status of the restart.
+NODE_SERVICES_FAILED=""
+NODE_SERVICES_RESTARTED_AT=$(date +%s)
+if ! sudo supervisorctl restart "$SUPERVISOR_NODE_SERVICE"; then
+  echo " - [WARNING] supervisorctl reported a failed start of $SUPERVISOR_NODE_SERVICE: checking whether a retry succeeds." >&2
+fi
+NODE_SERVICES_STARTED_AT=""
+for _ in $(seq 1 30); do
+  NODE_SERVICES_STARTED_AT=$(curl -fsS --max-time 2 "$NODE_SERVICES_URL/health" 2>/dev/null \
+    | php -r '$h = json_decode(stream_get_contents(STDIN), true); echo is_int($h["startedAt"] ?? null) ? $h["startedAt"] : "";' || true)
+  if [ -n "$NODE_SERVICES_STARTED_AT" ] && [ "$NODE_SERVICES_STARTED_AT" -ge "$NODE_SERVICES_RESTARTED_AT" ]; then
+    break
+  fi
+  sleep 1
+done
+if [ -z "$NODE_SERVICES_STARTED_AT" ]; then
+  NODE_SERVICES_FAILED="$NODE_SERVICES_URL/health does not answer with a startedAt (no process listening, or one older than this version)"
+elif [ "$NODE_SERVICES_STARTED_AT" -lt "$NODE_SERVICES_RESTARTED_AT" ]; then
+  NODE_SERVICES_FAILED="$NODE_SERVICES_URL is answered by a process started before this restart (a stale node holding the port)"
+else
+  echo " - node-services restarted, answering on $NODE_SERVICES_URL."
+fi
+if [ -n "$NODE_SERVICES_FAILED" ]; then
+  echo " - [ERROR] node-services: $NODE_SERVICES_FAILED. The deploy goes on and fails at the end." >&2
+fi
 
 echo "13) Restart messenger workers"
 php bin/console messenger:stop-workers
@@ -125,6 +154,17 @@ else
   # The application is already deployed: report the problem without failing the whole deploy
   rm -f "$SELF.new"
   echo " - [WARNING] Could not update $SELF: its folder $(dirname "$SELF") must be writable by $(id -un) (e.g. /var/www/website-valdi-deploy/ owned by the deploy user). Copy $REPO_DEPLOY_SCRIPT there manually." >&2
+fi
+
+if [ -n "$NODE_SERVICES_FAILED" ]; then
+  echo "==============================" >&2
+  echo "DEPLOY COMPLETED, BUT node-services IS NOT RUNNING THIS VERSION" >&2
+  echo "==============================" >&2
+  echo "$NODE_SERVICES_FAILED. To fix it (docs/SERVER_SETUP_AND_DEPLOY.md, §2.7, \"node-services holding the port with an old process\"):" >&2
+  echo "  sudo supervisorctl stop $SUPERVISOR_NODE_SERVICE" >&2
+  echo "  sudo ss -ltnp 'sport = :${NODE_SERVICES_URL##*:}'   # must list nothing: otherwise kill the PID shown" >&2
+  echo "  sudo supervisorctl start $SUPERVISOR_NODE_SERVICE" >&2
+  exit 1
 fi
 
 echo "=============================="

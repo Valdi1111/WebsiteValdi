@@ -27,7 +27,7 @@ function DownloadsLabel({ running }) {
             {running > 0 && (
                 <Tooltip title={running === 1 ? "1 download running" : `${running} downloads running`}>
                     <Tag
-                        bordered={false}
+                        variant="filled"
                         color="processing"
                         icon={<SyncOutlined spin />}
                         style={{ marginInlineStart: 8, marginInlineEnd: 0, paddingInline: 6, lineHeight: "20px", verticalAlign: "middle" }}

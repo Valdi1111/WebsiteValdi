@@ -59,7 +59,7 @@ export function LibraryTag({ library, style }) {
     }
     return (
         <Tooltip title="In the films library (ANIME_FILM_FOLDER), not in the series one">
-            <Tag color="purple" bordered={false} style={{ marginInlineEnd: 4, ...style }}>{LIBRARY_CATALOG[FILMS_LIBRARY].short}</Tag>
+            <Tag color="purple" variant="filled" style={{ marginInlineEnd: 4, ...style }}>{LIBRARY_CATALOG[FILMS_LIBRARY].short}</Tag>
         </Tooltip>
     );
 }

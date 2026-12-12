@@ -1,0 +1,49 @@
+<?php
+
+namespace App\BooksBundle\Service;
+
+use App\BooksBundle\Entity\Book;
+use App\BooksBundle\Model\Channel;
+use App\BooksBundle\Normalizer\BookMetadataNormalizer;
+use Symfony\Component\Mercure\HubInterface;
+use Symfony\Component\Mercure\Update;
+use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
+
+/**
+ * Tells the open library pages that a book was added, re-read or removed (private Mercure updates on the topics of
+ * Model\Channel): "All books", plus its shelf or "Not in shelves".
+ */
+class BookUpdatePublisher
+{
+    public const string ADD = 'book:add';
+    public const string RECREATE = 'book:recreate';
+    public const string REMOVE = 'book:remove';
+
+    public function __construct(
+        private readonly HubInterface        $hub,
+        private readonly NormalizerInterface $normalizer,
+    ) {
+    }
+
+    /**
+     * @param int|null $bookId the id for a removed book, which the entity no longer has after the flush
+     */
+    public function publish(Book $book, string $action, ?int $bookId = null): void
+    {
+        $data = $action === self::REMOVE
+            ? ['id' => $bookId ?? $book->getId()]
+            : $this->normalizer->normalize($book, null, [
+                BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
+                'groups' => ['book:list'],
+            ]);
+
+        $this->hub->publish(new Update(
+            [
+                $book->getShelfId() ? sprintf(Channel::LIBRARY_SHELVES_ID, $book->getShelfId()) : Channel::LIBRARY_NOT_IN_SHELVES,
+                Channel::LIBRARY_ALL,
+            ],
+            json_encode(['action' => $action, 'book' => $data], JSON_THROW_ON_ERROR),
+            true,
+        ));
+    }
+}

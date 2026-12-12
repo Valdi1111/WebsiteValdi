@@ -86,6 +86,8 @@ export default function BookAddModal({ visible, setVisible }) {
                 },
                 err => {
                     message.destroy('books-add-loader')
+                    // The error toast comes from withErrorHandling; the books added before the error stay added
+                    setConfirmLoading(false);
                     console.error(err);
                 }
             );

@@ -31,8 +31,11 @@ class CollectionBookProgressNormalizer implements NormalizerInterface
         if (!$data instanceof Collection) {
             throw new InvalidArgumentException(sprintf("The object must be an instance of '%s'.", Collection::class));
         }
-        /** @var User $user */
         $user = $this->security->getUser();
+        // No user outside a request (e.g. books:metadata:refresh publishing to Mercure): no progress to show
+        if (!$user instanceof User) {
+            return null;
+        }
         $progress = $data->get($user->getId());
         if (!$progress) {
             return null;

@@ -8,6 +8,7 @@ use App\GamesBundle\Model\Pull\PullOperationKind;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Entity\HoyoversePull;
+use App\HoyoverseBundle\Exception\HoyolabException;
 use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\HoyoverseBundle\MessageHandler\Profile\SyncPullsPageProfileHandler;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
@@ -47,6 +48,8 @@ class SyncPullsPageRetryTest extends TestCase
         yield 'next page dispatch' => ['dispatch'];
         yield 'flush' => ['flush'];
         yield 'tracker write after the commit' => ['tracker'];
+        // The periodic tasks skip a maintenance answer, the pages must not
+        yield 'game maintenance on the fetch' => ['maintenance'];
     }
 
     #[DataProvider('failingStepProvider')]
@@ -127,7 +130,11 @@ class SyncPullsPageRetryTest extends TestCase
             string $endId,
             array $extraQueryParams,
             int $pageSize
-        ): array {
+        ) use ($state): array {
+            if ($state->failingStep === 'maintenance') {
+                $state->failingStep = null;
+                throw new HoyolabException('API returned error retcode [10307]: ')->setHoyolabRetcode(10307);
+            }
             $ids = array_values(array_filter(range(1040, 1016), static fn (int $id): bool => $endId === '0' || $id < (int) $endId));
 
             return array_map(static fn (int $id): HoyoversePull => (new HoyoversePull())

@@ -27,9 +27,12 @@ use Symfony\Component\Mercure\Update;
  * when the guard is released (DownloadLiveListener). The progress is published at once, by the worker, outside the
  * guard.
  *
- * A hub that is down or slow never fails anything: QuickHub gives up after a few seconds, every error is caught and
- * logged, and after FAILURES_BEFORE_PAUSE errors in a row the publisher stays quiet for PAUSE_SECONDS. The pages
- * resynchronize on their own (counter re-read, reconnections), so a lost event costs a delay, not a wrong state.
+ * A hub that is down or slow never fails anything: QuickHub gives up after a few seconds, and every error is caught
+ * and logged. Only the progress, published often from inside the yt-dlp run, is ever skipped on purpose:
+ * - after FAILURES_BEFORE_PAUSE progress errors in a row, no progress for PAUSE_SECONDS;
+ * - a progress publish slower than SLOW_PUBLISH_SECONDS (a hub that answers, but slowly) skips the progress for
+ *   SLOW_PAUSE_SECONDS, so the worker does not spend its time publishing while yt-dlp waits.
+ * "changed" and "failed" are always tried: they are few, and a lost one would leave a row or a notification wrong.
  *
  * Not a readonly class: it keeps the pending events and the pause of the current process.
  */
@@ -38,6 +41,8 @@ class DownloadEventPublisher
     public const float PROGRESS_INTERVAL = 1.0;
     public const int FAILURES_BEFORE_PAUSE = 3;
     public const int PAUSE_SECONDS = 60;
+    public const float SLOW_PUBLISH_SECONDS = 1.0;
+    public const int SLOW_PAUSE_SECONDS = 10;
 
     /** @var array<int, true> downloads changed since the last publish */
     private array $changed = [];
@@ -48,8 +53,9 @@ class DownloadEventPublisher
     /** @var array<int, float> when the progress of each download was last published (microtime) */
     private array $progressAt = [];
 
-    private int $errors = 0;
-    private float $pausedUntil = 0.0;
+    /** Progress errors in a row, and until when the progress is skipped */
+    private int $progressErrors = 0;
+    private float $progressPausedUntil = 0.0;
 
     public function __construct(
         // Short timeouts: a hub that hangs must not hold the request or the worker
@@ -110,7 +116,22 @@ class DownloadEventPublisher
             return false;
         }
         $this->progressAt[$downloadId] = $now;
-        $this->publish(AnimeTopics::DOWNLOADS, ['type' => 'progress', 'id' => $downloadId, ...$progress->toArray()]);
+        if ($now < $this->progressPausedUntil) {
+            // Not published, but the worker logs it all the same
+            return true;
+        }
+
+        $ok = $this->publish(AnimeTopics::DOWNLOADS, ['type' => 'progress', 'id' => $downloadId, ...$progress->toArray()]);
+        $took = microtime(true) - $now;
+        if ($ok) {
+            $this->progressErrors = 0;
+            if ($took > self::SLOW_PUBLISH_SECONDS) {
+                $this->progressPausedUntil = microtime(true) + self::SLOW_PAUSE_SECONDS;
+            }
+        } elseif (++$this->progressErrors >= self::FAILURES_BEFORE_PAUSE) {
+            $this->progressErrors = 0;
+            $this->progressPausedUntil = microtime(true) + self::PAUSE_SECONDS;
+        }
 
         return true;
     }
@@ -155,22 +176,18 @@ class DownloadEventPublisher
 
     /**
      * @param array<string, mixed> $data
+     * @return bool whether the hub took it
      */
-    private function publish(string $topic, array $data): void
+    private function publish(string $topic, array $data): bool
     {
-        if (microtime(true) < $this->pausedUntil) {
-            return;
-        }
         try {
             $this->hub->publish(new Update($topic, json_encode($data, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), true));
-            $this->errors = 0;
+
+            return true;
         } catch (\Throwable $e) {
-            $this->errors++;
-            if ($this->errors >= self::FAILURES_BEFORE_PAUSE) {
-                $this->pausedUntil = microtime(true) + self::PAUSE_SECONDS;
-                $this->errors = 0;
-            }
             $this->logger?->warning('A live download update could not be published: {error}', ['error' => $e->getMessage(), 'type' => $data['type'] ?? null]);
+
+            return false;
         }
     }
 }

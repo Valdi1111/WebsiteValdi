@@ -100,11 +100,20 @@ export default function DownloadsLiveProvider({ children }) {
                     return;
                 }
                 runningReads.current.applied = seq;
+                // A count that moved without an event (an update lost while the hub was down): anything may have changed
+                if (lastRunning.current !== null && lastRunning.current !== value) {
+                    pendingChanges.current.all = true;
+                    timingRef.current?.bumpChanges();
+                }
+                lastRunning.current = value;
                 setRunning(value);
             }, () => {
                 // Keep the previous value: the next read tries again
             });
     }, [api]);
+    // The last count applied, and the timing helpers (built below), for readRunning
+    const lastRunning = React.useRef(null);
+    const timingRef = React.useRef(null);
     const readRunningRef = React.useRef(readRunning);
     readRunningRef.current = readRunning;
 
@@ -122,6 +131,7 @@ export default function DownloadsLiveProvider({ children }) {
             }
         }, CHANGES_DEBOUNCE, CHANGES_MAX_WAIT),
     }));
+    timingRef.current = timing;
 
     React.useEffect(() => {
         mounted.current = true;

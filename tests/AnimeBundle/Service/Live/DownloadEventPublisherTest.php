@@ -111,17 +111,23 @@ class DownloadEventPublisherTest extends AnimeDownloadTestCase
             'speed' => null, 'eta' => null, 'fragment' => null, 'fragments' => null, 'finished' => false], $this->data(0));
     }
 
-    public function testAHubThatFailsNeverFailsAnythingAndIsLeftAloneForAWhile(): void
+    public function testAHubThatFailsNeverFailsAnythingAndOnlyTheProgressPauses(): void
     {
         $this->hubError = new \RuntimeException('Failed to send an update.');
         $publisher = $this->publisher();
 
-        for ($i = 1; $i <= DownloadEventPublisher::FAILURES_BEFORE_PAUSE + 2; $i++) {
+        // "changed" is always tried: a lost one would leave a row wrong
+        for ($i = 1; $i <= 5; $i++) {
             $publisher->downloadsChanged([$i]);
             $publisher->publishPending();
         }
+        self::assertCount(5, $this->logger->cleanLogs());
 
-        self::assertCount(DownloadEventPublisher::FAILURES_BEFORE_PAUSE, $this->logger->cleanLogs(), 'then it pauses: no more attempts');
+        // The progress stops trying after FAILURES_BEFORE_PAUSE errors in a row
+        for ($i = 1; $i <= DownloadEventPublisher::FAILURES_BEFORE_PAUSE + 2; $i++) {
+            self::assertTrue($publisher->publishProgress($i, new DownloadProgress(10.0)), 'the worker still logs it');
+        }
+        self::assertCount(DownloadEventPublisher::FAILURES_BEFORE_PAUSE, $this->logger->cleanLogs());
     }
 
     private function publisher(): DownloadEventPublisher

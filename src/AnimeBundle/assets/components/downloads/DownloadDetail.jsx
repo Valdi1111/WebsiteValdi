@@ -240,8 +240,10 @@ export default function DownloadDetail({ id }) {
         if (seenChangesVersion.current === changesVersion) {
             return;
         }
+        // Two bumps rendered at once: the ids of the first are gone, so reload anyway
+        const skipped = changesVersion - seenChangesVersion.current > 1;
         seenChangesVersion.current = changesVersion;
-        if (lastChangedIds === null || lastChangedIds.has(Number(id))) {
+        if (skipped || lastChangedIds === null || lastChangedIds.has(Number(id))) {
             setReloadToken(token => token + 1);
         }
     }, [changesVersion, lastChangedIds, id]);

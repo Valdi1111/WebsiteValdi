@@ -37,8 +37,12 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
         if ($onProgress !== null) {
             $parser = new YtDlpProgressParser();
             $yt->debug(static function (string $type, string $buffer) use ($parser, $onProgress): void {
-                foreach ($parser->feed($buffer) as $progress) {
-                    $onProgress($progress);
+                // Anything thrown here would fail the download: the progress is only shown
+                try {
+                    foreach ($parser->feed($buffer) as $progress) {
+                        $onProgress($progress);
+                    }
+                } catch (\Throwable) {
                 }
             });
         }

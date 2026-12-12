@@ -242,7 +242,7 @@ The worker queues it once the failure is saved. Downloads created already refuse
 - every error is caught and logged;
 - after 3 errors in a row it stays quiet for 60 s.
 
-The pages resynchronize by themselves, so a lost update costs a delay, not a wrong state.
+The pages resynchronize by themselves (a counter that moves without an update reloads the rows). Only the progress is ever skipped on purpose (after 3 errors in a row, for 60 s; after a publish slower than 1 s, for 10 s); "changed" and "failed" are always tried.
 
 ### 4.12 Known limitations
 

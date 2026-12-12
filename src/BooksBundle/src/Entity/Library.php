@@ -2,6 +2,7 @@
 
 namespace App\BooksBundle\Entity;
 
+use App\CoreBundle\Flysystem\SharedFolderAdapter;
 use App\BooksBundle\Repository\LibraryRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -10,7 +11,6 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Doctrine\ORM\Mapping\OneToMany;
 use League\Flysystem\Filesystem;
-use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
@@ -118,7 +118,8 @@ class Library
     public function getFilesystem(): Filesystem
     {
         if (!$this->filesystem) {
-            $adapter = new LocalFilesystemAdapter($this->getBasePath(), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
+            // A shared folder (group "condivisi"): see SharedFolderAdapter. Only read today (find-new, shelf folders)
+            $adapter = new SharedFolderAdapter($this->getBasePath(), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
             $this->filesystem = new Filesystem($adapter);
         }
         return $this->filesystem;

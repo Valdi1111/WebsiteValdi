@@ -60,7 +60,7 @@ The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from 
 
 | Entity (table) | Key | Content |
 | :--- | :--- | :--- |
-| `Library` (`library`) | `id` | `name`, `base_path`, `created`; `getFilesystem()` returns a Flysystem local adapter rooted at `base_path`. Shelves are ordered by name. |
+| `Library` (`library`) | `id` | `name`, `base_path`, `created`; `getFilesystem()` returns a Flysystem filesystem rooted at `base_path`, only read today (find-new, shelf folders), with the CoreBundle `SharedFolderAdapter` of the shared folders. Shelves are ordered by name. |
 | `Shelf` (`shelf`) | `id` | `name`, `path` (a folder of the library, e.g. `/Overlord`), `library`. `name` and `path` are unique **across all libraries**. Books ordered by `url`. |
 | `Book` (`book`) | `id` | `url` (path of the file relative to the library root, leading `/`), `created`, `shelf` (nullable, `SET NULL` when the shelf is deleted), `library` |
 | `BookMetadata` (`book_metadata`) | `book_id` (1:1) | Read **on the server** from the package document of the file (§4.2): `identifier`, `title`, `creator` (the authors as one text, for the lists), `creators` (JSON: every creator and contributor as `{name, role, file_as, kind}`), `publisher`, `language`, `rights`, `publication` (`DATE`), `modified` (`DATETIME`, UTC wall clock), `series`, `series_index` (`DECIMAL(6,2)`), `cover` (bool), `cover_path` (zip entry of the cover image), `cover_version` (CRC-32 of that entry, in hex). Every column but `cover` is nullable |

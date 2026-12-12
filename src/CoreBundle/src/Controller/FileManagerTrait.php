@@ -2,10 +2,10 @@
 
 namespace App\CoreBundle\Controller;
 
+use App\CoreBundle\Flysystem\SharedFolderAdapter;
 use League\Flysystem\Config;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemException;
-use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use SplFileInfo;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -48,7 +48,8 @@ trait FileManagerTrait
     public function getFilesystem(): Filesystem
     {
         if (!$this->filesystem) {
-            $adapter = new LocalFilesystemAdapter($this->getBaseFolder(), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
+            // The library folders are shared through a group: a file another user owns can be written, not chmod-ed
+            $adapter = new SharedFolderAdapter($this->getBaseFolder(), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
             $this->filesystem = new Filesystem($adapter, [
                 Config::OPTION_DIRECTORY_VISIBILITY => 'public',
                 Config::OPTION_VISIBILITY => 'public',

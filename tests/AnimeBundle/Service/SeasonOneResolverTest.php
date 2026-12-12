@@ -79,6 +79,23 @@ class SeasonOneResolverTest extends TestCase
         self::assertSame('Made in Abyss Movie 1: Tabidachi no Yoake', $suggestion->getTitle());
     }
 
+    /**
+     * Parts 1 and 2 both in "Stagione 1" (part 2 with offset 12): season 1 is the part that starts from episode 1,
+     * whatever order the database answers in.
+     */
+    public function testASharedSeasonOneFolderPicksTheLowestOffset(): void
+    {
+        $this->associations = [
+            new SeasonFolder()->setId(41084)->setTracker('myanimelist')->setFolder('/Made in Abyss/Stagione 1')->setEpisodeOffset(12),
+            new SeasonFolder()->setId(37514)->setTracker('myanimelist')->setFolder('/Made in Abyss/Stagione 1')->setEpisodeOffset(0),
+        ];
+
+        $suggestion = $this->resolver()->resolve('myanimelist', 41084, '/Made in Abyss/Stagione 2');
+
+        self::assertSame(37514, $suggestion->getChosenId());
+        self::assertSame(SeasonOneSuggestion::SOURCE_ASSOCIATION, $suggestion->getSource());
+    }
+
     public function testTheCachedListTitleIsPreferred(): void
     {
         $cached = new ListAnime()->setId(34599)->setTracker('myanimelist')->setTitle('Made in Abyss (list title)');

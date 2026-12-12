@@ -1,4 +1,9 @@
-import { DOWNLOAD_FILE_STATUS_CATALOG, DOWNLOAD_STATE_CATALOG, PROVIDER_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import {
+    DOWNLOAD_FILE_STATUS_CATALOG,
+    DOWNLOAD_REMOVED_TAG,
+    DOWNLOAD_STATE_CATALOG,
+    PROVIDER_CATALOG,
+} from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { joinPath, LibraryCheckClassTag } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
 import { formatBytes, formatDateTimeFromIso } from "@CoreBundle/format-utils";
@@ -41,7 +46,8 @@ function DownloadLink({ id, onOpen }) {
 }
 
 /**
- * The record as it is now: its file, its folder, whether they are on disk, and its episode numbers
+ * The record as it is now: its file, its folder, whether they are on disk, its "removed" mark with its date, and its
+ * episode numbers
  */
 function CurrentCell({ record }) {
     const episodeDiffers = differs(record.episode, record.original_episode);
@@ -61,7 +67,19 @@ function CurrentCell({ record }) {
                         <Tag color="red" style={{ marginInlineEnd: 0 }}>Folder missing</Tag>
                     </Tooltip>
                 )}
+                {record.removed_at && (
+                    <Tooltip title={DOWNLOAD_REMOVED_TAG.description}>
+                        <Tag color={DOWNLOAD_REMOVED_TAG.color} icon={DOWNLOAD_REMOVED_TAG.icon} style={{ marginInlineEnd: 0 }}>
+                            {DOWNLOAD_REMOVED_TAG.text}
+                        </Tag>
+                    </Tooltip>
+                )}
             </Space>
+            {record.removed_at && (
+                <div>
+                    <Text type="secondary" style={small}>Marked as removed on {formatDateTimeFromIso(record.removed_at)}</Text>
+                </div>
+            )}
             <div>
                 <Text type="secondary" style={small}>
                     Episode {record.episode ?? "-"}
@@ -177,8 +195,8 @@ function CandidatesCell({ candidates }) {
 
 /**
  * The records of one series that have at least one issue: the download (its id opens the details), where it is now
- * and whether its file and folder are on disk, every issue with its reason, where it should be (what differs from
- * now is highlighted) and the files that could be its file.
+ * and whether its file and folder are on disk (and its "removed" mark with its date), every issue with its reason,
+ * where it should be (what differs from now is highlighted) and the files that could be its file.
  *
  * @param {LibraryCheckRecord[]} records
  * @param {(id: number) => void} onOpenDownload opens the details of a download

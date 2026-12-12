@@ -21,6 +21,7 @@ import {
 import React from "react";
 import {
     DOWNLOAD_FILE_STATUS_CATALOG,
+    DOWNLOAD_REMOVED_TAG,
     DOWNLOAD_STATE_CATALOG,
     REJECTED_STATES,
     describeDownloadResult,
@@ -53,6 +54,23 @@ function FileStatusTag({ status }) {
         <Tooltip title={config?.description}>
             <Tag color={config?.color} icon={config?.icon}>{config?.text ?? status}</Tag>
         </Tooltip>
+    );
+}
+
+/**
+ * "Removed" with the date of the mark: the download was marked as removed in the library check, the meaning is in
+ * the tooltip
+ */
+function RemovedTag({ removedAt }) {
+    return (
+        <Space size={[6, 4]} wrap>
+            <Tooltip title={DOWNLOAD_REMOVED_TAG.description}>
+                <Tag color={DOWNLOAD_REMOVED_TAG.color} icon={DOWNLOAD_REMOVED_TAG.icon} style={{ marginInlineEnd: 0 }}>
+                    {DOWNLOAD_REMOVED_TAG.text}
+                </Tag>
+            </Tooltip>
+            <span>{formatDateTimeFromIso(removedAt)}</span>
+        </Space>
     );
 }
 
@@ -104,6 +122,8 @@ function SeasonFolderButton({ trigger, lookup, checking, onOpen, onCheckAndOpen 
  *
  * A completed download also shows "File on disk" (the top-level "file_status" of the answer): on disk, partial (Retry
  * resumes it), missing, or unknown when the library is unreachable. A download that is not completed has none.
+ * A download marked as removed in the library check ("download.removed_at") shows "Removed" with the date of the
+ * mark: its file is gone on purpose and the same episode is not downloaded again by itself.
  *
  * @param {() => void} [onChanged] after a season folder was created or edited from here (the downloads moved)
  */
@@ -277,6 +297,12 @@ export default function DownloadDetailModal({ open, setOpen, selectedId, onChang
                 key: 'file_status',
                 label: 'File on disk',
                 children: <FileStatusTag status={data.file_status} />,
+                span: 4,
+            },
+            data.download.removed_at && {
+                key: 'removed_at',
+                label: 'Removed',
+                children: <RemovedTag removedAt={data.download.removed_at} />,
                 span: 4,
             },
             {

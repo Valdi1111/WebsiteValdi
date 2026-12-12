@@ -82,7 +82,7 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     public function findLibraryRecords(): array
     {
         $rows = $this->createQueryBuilder('e')
-            ->select('e.id, e.state, e.provider, e.episodeUrl, e.folder, e.file, e.episode, e.originalEpisode, e.originalFile, t.tracker, t.trackerId')
+            ->select('e.id, e.state, e.provider, e.episodeUrl, e.folder, e.file, e.episode, e.originalEpisode, e.originalFile, e.removedAt, t.tracker, t.trackerId')
             ->addSelect('(SELECT COUNT(a.id) FROM ' . EpisodeDownloadAttempt::class . ' a WHERE a.episodeDownload = e AND a.state = :completed) AS completedAttempts')
             ->leftJoin('e.trackers', 't', 'WITH', 't.isTrigger = true')
             ->setParameter('completed', EpisodeDownloadState::completed)
@@ -106,6 +106,7 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
                 (int) $row['completedAttempts'] > 0,
                 $row['tracker'],
                 $row['trackerId'] !== null ? (int) $row['trackerId'] : null,
+                $row['removedAt'] instanceof \DateTimeInterface ? \DateTimeImmutable::createFromInterface($row['removedAt']) : null,
             );
         }
 

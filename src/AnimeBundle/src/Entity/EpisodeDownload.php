@@ -74,6 +74,14 @@ class EpisodeDownload
     #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTimeInterface $acceptedAt = null;
 
+    /**
+     * When the download was marked as removed in the library check: its file is gone on purpose. The state stays as
+     * it is; the same episode arriving again only refreshes its page (EpisodeDownloadManager::processExisting()), and
+     * the mark is cleared when a download of it completes again ("Redownload").
+     */
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $removedAt = null;
+
     /** @var Collection<int, EpisodeDownloadAttempt> */
     #[ORM\OneToMany(targetEntity: EpisodeDownloadAttempt::class, mappedBy: 'episodeDownload', cascade: ['persist', 'remove'])]
     #[ORM\OrderBy(['id' => \SortDirection::Ascending])]
@@ -257,6 +265,18 @@ class EpisodeDownload
     public function setAcceptedAt(?\DateTimeInterface $acceptedAt): static
     {
         $this->acceptedAt = $acceptedAt;
+
+        return $this;
+    }
+
+    public function getRemovedAt(): ?\DateTimeInterface
+    {
+        return $this->removedAt;
+    }
+
+    public function setRemovedAt(?\DateTimeInterface $removedAt): static
+    {
+        $this->removedAt = $removedAt;
 
         return $this;
     }

@@ -5,6 +5,7 @@ import DownloadAddModal from "@AnimeBundle/components/downloads/DownloadAddModal
 import DownloadDetailModal from "@AnimeBundle/components/downloads/DownloadDetailModal";
 import {
     DOWNLOAD_FILE_STATUS_CATALOG,
+    DOWNLOAD_REMOVED_TAG,
     DOWNLOAD_STATE_CATALOG,
     PROVIDER_CATALOG,
     TRACKER_TAG_CATALOG,
@@ -37,7 +38,9 @@ function stateTooltip(_, record) {
 /**
  * State cell: the state tag, with the error and the pending retry in its tooltip, and for a completed download whose
  * file is not on disk (missing, partial, or unknown because the library is unreachable) a file status tag with its
- * own tooltip. Each tag has its own tooltip: a tooltip on the whole cell would cover both.
+ * own tooltip; a download marked as removed in the library check (its "removed_at") also gets a "Removed" tag, with
+ * the meaning and the date of the mark in its tooltip. Each tag has its own tooltip: a tooltip on the whole cell
+ * would cover them all.
  */
 function StateCell({ record }) {
     const state = DOWNLOAD_STATE_CATALOG[record.state];
@@ -61,6 +64,20 @@ function StateCell({ record }) {
                     <Tag color={fileStatus.color} icon={fileStatus.icon} style={{ marginInlineEnd: 0 }}>{fileStatus.text}</Tag>
                 </Tooltip>
             )}
+            {record.removed_at && (
+                <Tooltip
+                    title={
+                        <>
+                            <div>{DOWNLOAD_REMOVED_TAG.description}</div>
+                            <div>Marked on {formatDateTimeFromIso(record.removed_at)}.</div>
+                        </>
+                    }
+                >
+                    <Tag color={DOWNLOAD_REMOVED_TAG.color} icon={DOWNLOAD_REMOVED_TAG.icon} style={{ marginInlineEnd: 0 }}>
+                        {DOWNLOAD_REMOVED_TAG.text}
+                    </Tag>
+                </Tooltip>
+            )}
         </Space>
     );
 }
@@ -72,7 +89,7 @@ function StateCell({ record }) {
  *
  * The State column also tells whether the file of a completed download is on disk (the row "file_status"): a tag
  * "File missing", "Partial" or "Library unreachable" when it is not, nothing when it is or when the download is not
- * completed.
+ * completed. A download marked as removed in the library check (the row "removed_at") gets a "Removed" tag too.
  */
 export default function DownloadsTable() {
     const screens = useBreakpoint();

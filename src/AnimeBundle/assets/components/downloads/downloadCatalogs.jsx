@@ -2,6 +2,7 @@ import {
     CheckCircleOutlined,
     ClockCircleOutlined,
     CloseCircleOutlined,
+    DeleteOutlined,
     DisconnectOutlined,
     HourglassOutlined,
     StopOutlined,
@@ -57,6 +58,17 @@ export const DOWNLOAD_FILE_STATUS_CATALOG = {
         icon: <DisconnectOutlined />,
         description: "The library could not be read, so it is unknown whether the file is on disk.",
     },
+};
+
+/**
+ * The "removed" mark of a download (its "removed_at" is set): the file is gone on purpose. Shown next to the file
+ * status in the downloads table, the download details and the library check.
+ */
+export const DOWNLOAD_REMOVED_TAG = {
+    text: "Removed",
+    color: "purple",
+    icon: <DeleteOutlined />,
+    description: "Marked as removed in the library check: the file is gone on purpose; the same episode is not downloaded again by itself. Redownload it from the library check.",
 };
 
 /**

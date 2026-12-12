@@ -188,6 +188,68 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         }
     }
 
+    /**
+     * A download marked as removed in the library check (its file is gone on purpose) is not downloaded again when
+     * the same episode arrives again: only its page is refreshed, for a later "Redownload".
+     */
+    public function testARemovedEpisodeIsNotQueuedAgainButKeepsTheNewestPage(): void
+    {
+        $existing = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::completed, episodeUrl: '/play/show.abc/old');
+        $existing->setRemovedAt(new \DateTime('-1 day'));
+        $this->series = [$existing];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part', 'old half');
+
+        $results = $this->process([$this->scraped('3', url: '/play/show.abc/new')]);
+
+        self::assertSame(EpisodeDownloadOutcome::already_downloaded, $results[0]->getOutcome());
+        self::assertStringContainsString('Marked as removed', (string) $results[0]->getMessage());
+        self::assertSame(EpisodeDownloadState::completed, $existing->getState());
+        self::assertNotNull($existing->getRemovedAt());
+        self::assertSame('/play/show.abc/new', $existing->getEpisodeUrl());
+        self::assertNull($this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part'), 'the pieces of the old page are discarded');
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testAFailedRemovedEpisodeIsNotRetriedWhenItComesAgain(): void
+    {
+        // A redownload that failed: still marked
+        $existing = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::error_downloading, episodeUrl: '/play/show.abc/old');
+        $existing->setRemovedAt(new \DateTime('-1 day'));
+        $this->series = [$existing];
+
+        $results = $this->process([$this->scraped('3', url: '/play/show.abc/new')]);
+
+        self::assertSame(EpisodeDownloadOutcome::already_downloaded, $results[0]->getOutcome());
+        self::assertSame(EpisodeDownloadState::error_downloading, $existing->getState());
+        self::assertSame('/play/show.abc/new', $existing->getEpisodeUrl());
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testAStaleRemovedMarkFollowsTheNormalRules(): void
+    {
+        // Marked as removed, but its file is back on disk: a republication replaces it as usual
+        $existing = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::completed, episodeUrl: '/play/show.abc/old');
+        $existing->setRemovedAt(new \DateTime('-1 day'));
+        $this->series = [$existing];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $results = $this->process([$this->scraped('3', url: '/play/show.abc/new')]);
+
+        self::assertSame(EpisodeDownloadOutcome::redownload, $results[0]->getOutcome());
+    }
+
+    public function testARemovedEpisodeBeingDownloadedAgainFollowsTheNormalRules(): void
+    {
+        // "Redownload" queued it: the mark stays until the download completes
+        $existing = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::created);
+        $existing->setRemovedAt(new \DateTime('-1 day'));
+        $this->series = [$existing];
+
+        $results = $this->process([$this->scraped('3', url: $existing->getEpisodeUrl())]);
+
+        self::assertSame(EpisodeDownloadOutcome::already_queued, $results[0]->getOutcome());
+    }
+
     public function testRepublicationDiscardsThePartialFilesOfTheOldPage(): void
     {
         $existing = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::error_downloading, episodeUrl: '/play/show.abc/old');

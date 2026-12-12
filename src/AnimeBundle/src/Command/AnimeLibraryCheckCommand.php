@@ -6,6 +6,7 @@ use App\AnimeBundle\Model\Library\LibraryCandidate;
 use App\AnimeBundle\Model\Library\LibraryCheckEntry;
 use App\AnimeBundle\Model\Library\LibraryCheckSeries;
 use App\AnimeBundle\Model\Library\LibraryCheckStatus;
+use App\AnimeBundle\Model\Library\LibraryIssueClass;
 use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -102,7 +103,7 @@ class AnimeLibraryCheckCommand extends Command
             return Command::SUCCESS;
         }
         $io->table(['Class', 'Downloads'], array_map(null, array_keys($counts), array_values($counts)));
-        $io->warning(sprintf('%d series with problems. Nothing was changed.', count(array_filter($report->series, static fn(LibraryCheckSeries $series): bool => $series->classes() !== []))));
+        $io->warning(sprintf('%d series with problems. Nothing was changed.', count(array_filter($report->series, static fn(LibraryCheckSeries $series): bool => array_filter($series->classes(), static fn(LibraryIssueClass $class): bool => $class->isProblem()) !== []))));
 
         return Command::FAILURE;
     }

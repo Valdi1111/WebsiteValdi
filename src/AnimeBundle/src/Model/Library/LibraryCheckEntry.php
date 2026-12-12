@@ -114,6 +114,7 @@ class LibraryCheckEntry
             'episode' => $this->record->episode,
             'original_episode' => $this->record->originalEpisode,
             'original_file' => $this->record->originalFile,
+            'removed_at' => $this->record->removedAt?->format(\DATE_ATOM),
             'file_status' => $this->fileStatus->value,
             'folder_exists' => $this->folderExists,
             'issues' => array_map(static fn(array $issue): array => ['class' => $issue['class']->value, 'message' => $issue['message']], $this->issues),

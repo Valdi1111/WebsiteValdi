@@ -6,8 +6,20 @@ import LibraryCheckRecordsTable from "@AnimeBundle/components/library-check/Libr
 import {
     libraryCheckClassConfig,
     LibraryCheckClassTag,
+    recordHasClass,
+    relinkRecords,
+    REMOVED_ACTION_CATALOG,
+    removedActionRecords,
 } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
-import { ExportOutlined, FolderOpenOutlined, FolderOutlined } from "@ant-design/icons";
+import {
+    DeleteOutlined,
+    DownloadOutlined,
+    ExportOutlined,
+    FolderOpenOutlined,
+    FolderOutlined,
+    LinkOutlined,
+    UndoOutlined,
+} from "@ant-design/icons";
 import { Alert, Button, Collapse, Space, Tag, Tooltip, Typography } from "antd";
 import React from "react";
 
@@ -99,8 +111,14 @@ export function LibraryCheckSeriesExtra({ series }) {
  * "Open season folder": looks the season folder of the anime up (it may have changed since the check) and opens
  * the normal season folder drawer, to create it or to edit it, pre-filled with the given folder and offset. The
  * drawer shows its full preview: nothing changes until "Apply". Nothing is shown for a series without a tracker.
+ * Also used by the result of a relink (RelinkDrawer), for the season folder that fits the relinked files.
+ *
+ * @param {{key: string, tracker: ?string, tracker_id: ?number}} series
+ * @param {{folder: ?string, offset: ?number}} prefill
+ * @param {string} refSuffix tells this button apart from the others of the series (its loading state)
+ * @param seasonFolderDialog the useSeasonFolderDialog() of the page
  */
-function OpenSeasonFolderButton({ series, prefill, refSuffix, seasonFolderDialog }) {
+export function OpenSeasonFolderButton({ series, prefill, refSuffix, seasonFolderDialog }) {
     const target = trackerTarget(series.tracker, series.tracker_id);
     if (!target) {
         return null;
@@ -160,12 +178,12 @@ function ClassExplanations({ series }) {
 
 /**
  * Missing files found elsewhere: the folder and offset that explain them (or the tied pairs, or why there is no
- * proposal). Relinking them comes in a later update: for now this is only a report.
+ * proposal). "Relink..." (see SeriesFixActions) points the records to those files, with a preview first.
  */
 function RelinkBlock({ relink }) {
     const proposal = relink.proposal ?? null;
     const alternatives = relink.alternatives ?? [];
-    const later = "Fixing them (Relink) will come in a later update: for now this is only a report.";
+    const later = "\"Relink...\" above shows, record by record, the file each one would point to: nothing changes until you confirm.";
     return (
         <>
             {proposal && (
@@ -207,7 +225,7 @@ function RelinkBlock({ relink }) {
                             </ul>
                             <div>
                                 They explain the same number of missing episodes: check the candidates of each record
-                                and choose by hand. {later}
+                                and choose by hand in "Relink...": no row starts ticked. {later}
                             </div>
                         </>
                     }
@@ -218,7 +236,7 @@ function RelinkBlock({ relink }) {
                     type="info"
                     showIcon
                     title="Some missing episodes have candidate files, but no folder and offset explains enough of them to propose one"
-                    description={`The candidates of each record are listed below, with the offset each one would need: check them by hand. ${later}`}
+                    description={`The candidates of each record are listed below, with the offset each one would need: check them by hand, and choose them in "Relink..." (no row starts ticked). ${later}`}
                 />
             )}
         </>
@@ -372,19 +390,89 @@ function NoteBlock({ series, note, index, seasonFolderDialog }) {
 }
 
 /**
- * Body of a series panel: why it is listed, the relink proposal, the season folder proposal, the notes and the
- * records with issues
+ * The fixes offered for a series, each opening its drawer (a preview first, nothing changes until it is confirmed):
+ * - "Relink..." when records are moved (candidates found) or missing with no candidate (a file picked by hand);
+ * - "Mark as removed..." when files or folders are missing;
+ * - "Unmark..." and "Redownload..." when records are marked as removed (and "Unmark..." is highlighted when the file
+ *   of a marked record is back on disk).
+ * Each button shows how many records it is offered for. Nothing is shown when no fix applies.
+ *
+ * @param {LibraryCheckSeries} series
+ * @param {(kind: 'relink'|'mark'|'unmark'|'redownload', series: LibraryCheckSeries) => void} onFix
+ */
+function SeriesFixActions({ series, onFix }) {
+    if (!onFix) {
+        return null;
+    }
+    const relinkable = relinkRecords(series);
+    const moved = relinkable.filter(record => recordHasClass(record, ["moved"])).length;
+    const toMark = removedActionRecords(series, "mark").length;
+    const marked = removedActionRecords(series, "unmark");
+    const markedBack = marked.filter(record => record.file_status === "present").length;
+    if (relinkable.length === 0 && toMark === 0 && marked.length === 0) {
+        return null;
+    }
+
+    const relinkTooltip = moved > 0
+        ? "Point the records to the files found on disk (or to files you pick by hand): only their folder and file change. A preview comes first."
+        : "No candidate was found for these missing files: point them to files you pick by hand (e.g. an OVA renamed in \"Stagione 0\"). A preview comes first.";
+
+    return (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <Text type="secondary">Fixes (each shows a preview first: nothing changes until you confirm):</Text>
+            {relinkable.length > 0 && (
+                <Tooltip title={relinkTooltip}>
+                    <Button size="small" type={moved > 0 ? "primary" : "default"} icon={<LinkOutlined />} onClick={() => onFix("relink", series)}>
+                        Relink... ({relinkable.length})
+                    </Button>
+                </Tooltip>
+            )}
+            {toMark > 0 && (
+                <Tooltip title={REMOVED_ACTION_CATALOG.mark.buttonTooltip}>
+                    <Button size="small" icon={<DeleteOutlined />} onClick={() => onFix("mark", series)}>
+                        {REMOVED_ACTION_CATALOG.mark.button} ({toMark})
+                    </Button>
+                </Tooltip>
+            )}
+            {marked.length > 0 && (
+                <Tooltip
+                    title={markedBack > 0
+                        ? `${REMOVED_ACTION_CATALOG.unmark.buttonTooltip} ${markedBack} marked file(s) are back on disk.`
+                        : REMOVED_ACTION_CATALOG.unmark.buttonTooltip}
+                >
+                    <Button size="small" type={markedBack > 0 ? "primary" : "default"} icon={<UndoOutlined />} onClick={() => onFix("unmark", series)}>
+                        {REMOVED_ACTION_CATALOG.unmark.button} ({marked.length})
+                    </Button>
+                </Tooltip>
+            )}
+            {marked.length > 0 && (
+                <Tooltip title={REMOVED_ACTION_CATALOG.redownload.buttonTooltip}>
+                    <Button size="small" icon={<DownloadOutlined />} onClick={() => onFix("redownload", series)}>
+                        {REMOVED_ACTION_CATALOG.redownload.button} ({marked.length})
+                    </Button>
+                </Tooltip>
+            )}
+        </div>
+    );
+}
+
+/**
+ * Body of a series panel: why it is listed, the fixes offered, the relink proposal, the season folder proposal, the
+ * notes and the records with issues
  *
  * @param {LibraryCheckSeries} series
  * @param {(id: number) => void} onOpenDownload opens the details of a download
  * @param seasonFolderDialog the useSeasonFolderDialog() of the page
+ * @param {(kind: 'relink'|'mark'|'unmark'|'redownload', series: LibraryCheckSeries) => void} [onFix] opens the drawer
+ *        of a fix for the series (the drawers live at page level)
  */
-export function LibraryCheckSeriesBody({ series, onOpenDownload, seasonFolderDialog }) {
+export function LibraryCheckSeriesBody({ series, onOpenDownload, seasonFolderDialog, onFix }) {
     const records = series.records ?? [];
     const notes = series.notes ?? [];
     return (
         <Space orientation="vertical" size={12} style={{ width: "100%" }}>
             <ClassExplanations series={series} />
+            <SeriesFixActions series={series} onFix={onFix} />
             {series.relink && <RelinkBlock relink={series.relink} />}
             {series.association && (
                 <AssociationBlock series={series} association={series.association} seasonFolderDialog={seasonFolderDialog} />

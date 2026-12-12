@@ -27,6 +27,8 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
     private array $list = [];
     /** @var list<array{tracker: string, id: int, triggerOnly: bool}> */
     private array $summaryCalls = [];
+    /** @var list<array> criteria of the season folder lookups by folder */
+    private array $findByCriteria = [];
 
     protected function setUp(): void
     {
@@ -48,6 +50,19 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
         $plexmatch = $this->details()->details('myanimelist', 52991)['plexmatch'];
 
         $this->assertSame(['folder' => '/SousouNoFrieren', 'status' => 'present', 'content' => "Title: Sousou no Frieren\n"], $plexmatch);
+    }
+
+    public function testAPlexmatchInAnotherEncodingIsStillShown(): void
+    {
+        $this->season(52991, '/SousouNoFrieren/Stagione 1');
+        // Written by hand in Latin-1: not valid UTF-8, which JSON refuses
+        $this->writeFile('/SousouNoFrieren', '.plexmatch', "Title: caf\xE9\n");
+
+        $plexmatch = $this->details()->details('myanimelist', 52991)['plexmatch'];
+
+        $this->assertSame('present', $plexmatch['status']);
+        $this->assertSame("Title: caf?\n", $plexmatch['content']);
+        $this->assertNotFalse(json_encode($plexmatch));
     }
 
     public function testAMissingPlexmatch(): void
@@ -96,6 +111,16 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
         $this->assertSame([['id' => 49858, 'title' => 'Shinigami Bocchan to Kuro Maid 2nd Season', 'episode_offset' => 12]], $details['shared']);
     }
 
+    public function testOnlyTheSameTrackerSharesTheFolder(): void
+    {
+        $this->season(56738, '/ShinigamiBocchanToKuroMaid/Stagione 1', 24);
+        // The same folder on the other tracker (the same series mapped twice): not another part of this one
+        $this->seasons[] = new SeasonFolder()->setId(160205)->setTracker('anilist')->setFolder('/ShinigamiBocchanToKuroMaid/Stagione 1')->setEpisodeOffset(0);
+
+        $this->assertSame([], $this->details()->details('myanimelist', 56738)['shared']);
+        $this->assertSame([['tracker' => 'myanimelist', 'folder' => '/ShinigamiBocchanToKuroMaid/Stagione 1']], $this->findByCriteria);
+    }
+
     public function testAnAnimeNoLongerInTheListHasNoTitle(): void
     {
         $this->season(52991, '/SousouNoFrieren/Stagione 1');
@@ -132,10 +157,14 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
             static fn(SeasonFolder $s): bool => $s->getTracker() === $criteria['tracker'] && $s->getId() === $criteria['id'],
         ));
         // Case-insensitive, as the database collation
-        $seasons->method('findBy')->willReturnCallback(fn(array $criteria): array => array_values(array_filter(
-            $this->seasons,
-            static fn(SeasonFolder $s): bool => $s->getTracker() === $criteria['tracker'] && strcasecmp((string) $s->getFolder(), $criteria['folder']) === 0,
-        )));
+        $seasons->method('findBy')->willReturnCallback(function (array $criteria): array {
+            $this->findByCriteria[] = $criteria;
+
+            return array_values(array_filter(
+                $this->seasons,
+                static fn(SeasonFolder $s): bool => $s->getTracker() === $criteria['tracker'] && strcasecmp((string) $s->getFolder(), $criteria['folder']) === 0,
+            ));
+        });
 
         $list = $this->createStub(ListAnimeRepository::class);
         $list->method('findBy')->willReturnCallback(fn(array $criteria): array => array_values(array_filter(

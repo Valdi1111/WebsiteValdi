@@ -299,7 +299,8 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
  * - A report that stopped early (library unreachable, a season folder operation waiting for its recovery) shows only
  *   the reason; for a pending operation it points to the recovery banner on top of the page.
  * - The recovery banner (usePendingOperation) is checked when the page opens, after every library change and when an
- *   operation fails; "Run recovery" runs the recovery, and once it succeeded the check runs again by itself.
+ *   operation fails; "Run recovery" runs the recovery, and once it succeeded the check runs again by itself when a
+ *   report is shown (a page where the check never ran stays as it is).
  * - Otherwise: when it ran and what it read, one counter per class (records per class, colored by severity, the
  *   meaning in the tooltip; clicking one filters the series), "Everything is aligned" when no series is listed, and
  *   one collapsible panel per series (all closed), filtered by class and by a search on title and folder.
@@ -314,7 +315,7 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
  *   mark of downloads whose file is gone on purpose). Each one shows the server preview of exactly what it does, asks
  *   for a confirmation with a summary, executes that preview only, and shows the result.
  * - After a season folder is applied from here or from a detail (any library change after the report: the
- *   libraryVersion of the detail drawer differs from the one of the report), or after a fix, the report may be out of
+ *   libraryVersion of the detail drawer, read when the check started, differs), or after a fix, the report may be out of
  *   date: a warning says why and asks to run the check again. Nothing runs again by itself, except after a recovery.
  */
 export default function LibraryCheckPage() {
@@ -356,12 +357,30 @@ export default function LibraryCheckPage() {
     const markRemovedApplied = React.useCallback(() => setStale(removedAction?.staleText ?? null), [removedAction]);
     const markRemovedFailed = React.useCallback(() => setStale(removedAction?.failedText ?? null), [removedAction]);
 
-    // The recovery banner: after a successful recovery the check runs again by itself
+    // The recovery banner: after a successful recovery the check runs again by itself, only when a report is shown
+    // (nothing runs by itself on a page where the user never ran the check). The run waits for the render that follows
+    // the library change of the recovery, so it reads the new libraryVersion
     const runRef = React.useRef(null);
-    const pendingOperation = usePendingOperation({ onRecovered: () => runRef.current?.() });
+    const reportRef = React.useRef(report);
+    reportRef.current = report;
+    const [rerunRequest, setRerunRequest] = React.useState(0);
+    const pendingOperation = usePendingOperation({
+        onRecovered: () => {
+            if (reportRef.current) {
+                setRerunRequest(request => request + 1);
+            }
+        },
+    });
     const reloadPending = pendingOperation.reload;
+    React.useEffect(() => {
+        if (rerunRequest > 0) {
+            runRef.current?.();
+        }
+    }, [rerunRequest]);
 
     const run = React.useCallback(() => {
+        // The libraryVersion when the check starts: a library change while it runs leaves the report out of date
+        const startVersion = libraryVersionRef.current;
         setRunning(true);
         setError(null);
         api.libraryCheck()
@@ -370,8 +389,7 @@ export default function LibraryCheckPage() {
             .then(res => {
                 setReport(res.data);
                 setStale(null);
-                // Read when the answer arrives: a recovery bumps the version just before running the check again
-                setReportVersion(libraryVersionRef.current);
+                setReportVersion(startVersion);
                 if (res.data.status === "operation_pending") {
                     // The banner shows the operation the check stopped for
                     reloadPending();

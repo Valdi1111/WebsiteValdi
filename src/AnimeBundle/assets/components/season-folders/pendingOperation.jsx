@@ -168,6 +168,8 @@ export function usePendingOperation({ onRecovered } = {}) {
             onOk: () => {
                 setRecovering(true);
                 let recovered = false;
+                // A 409 (library busy) means the recovery did not start: nothing moved
+                let refused = false;
                 return api
                     .withLoadingMessage({
                         key: "season-folder-recovery-loader",
@@ -186,10 +188,18 @@ export function usePendingOperation({ onRecovered } = {}) {
                         });
                     })
                     // withLoadingMessage already shows the error (409 while the library is busy)
-                    .catch(() => {})
+                    .catch(err => {
+                        refused = err?.response?.status === 409;
+                    })
                     .finally(() => {
                         setRecovering(false);
-                        // Files may have moved: tables, open details and every banner (this one too) reload
+                        if (refused) {
+                            // Nothing changed on disk: only the banner checks again (the tables keep their page)
+                            reload();
+                            return;
+                        }
+                        // Files may have moved (also when the recovery failed half way): tables, open details and
+                        // every banner (this one too) reload
                         notifyLibraryChanged();
                         if (recovered) {
                             onRecoveredRef.current?.();
@@ -197,7 +207,7 @@ export function usePendingOperation({ onRecovered } = {}) {
                     });
             },
         });
-    }, [pending, modal, api, notifyLibraryChanged]);
+    }, [pending, modal, api, notifyLibraryChanged, reload]);
 
     const clearResult = React.useCallback(() => setResult(null), []);
 

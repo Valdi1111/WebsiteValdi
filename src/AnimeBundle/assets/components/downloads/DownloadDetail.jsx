@@ -172,7 +172,7 @@ function AttemptsTable({ attempts }) {
 
 /**
  * The detail of a download, in the detail drawer. The title is the anime of its trigger tracker (the title of the
- * cached list, or the tracker link) and "Episode N"; the tags are its state ("Interrupted" when no worker runs a
+ * cached list, else the one read from the tracker page, else the tracker link) and "Episode N"; the tags are its state ("Interrupted" when no worker runs a
  * "downloading" one), whether the file of a completed download is on disk, and its "removed" mark.
  *
  * The body shows everything about it: provider, episode (and the episode and file on the provider page, when the
@@ -223,23 +223,27 @@ export default function DownloadDetail({ id }) {
         };
     }, [api, id, libraryVersion, reloadToken]);
 
-    // Primitives, not the download: a reload of the details (after a retry) must not look anything up again
-    const trigger = triggerTrackerOf(data?.download);
+    // One object per loaded download (stable for the memo below); the lookups use its primitives, so a reload of the
+    // details (after a retry) does not look anything up again
+    const trigger = React.useMemo(() => triggerTrackerOf(data?.download), [data]);
     const triggerTracker = trigger?.tracker ?? null;
     const triggerId = trigger?.tracker_id ?? null;
     const seasonLookup = useSeasonFolderLookup(triggerTracker, triggerId, libraryVersion);
 
-    // The title of the trigger anime, fetched once for the header and the tracker row
+    // The title of the trigger anime for the header and the tracker row: the cached list first (no request to the
+    // tracker), the tracker page only when the anime is not in the list (404) or the list cannot be read
     React.useEffect(() => {
         if (!triggerTracker || !triggerId) {
             return undefined;
         }
         let active = true;
-        api.tracker()
-            .animeTitle(triggerTracker, triggerId)
-            .then(res => {
+        api.listAnime()
+            .getId(triggerTracker, triggerId)
+            .then(res => res.data?.title || Promise.reject(new Error("No title in the list")))
+            .catch(() => api.tracker().animeTitle(triggerTracker, triggerId).then(titleOf))
+            .then(title => {
                 if (active) {
-                    setAnimeTitle(titleOf(res));
+                    setAnimeTitle(title);
                 }
             }, err => console.warn(`Could not fetch the title of ${triggerTracker} anime ${triggerId}`, err));
         return () => {

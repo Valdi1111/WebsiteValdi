@@ -78,7 +78,11 @@ readonly class LibraryFiles
     }
 
     /**
-     * Content of a small text file ($maxBytes at most), or null when it does not exist or is not a regular file.
+     * Content of a small text file ($maxBytes at most) as UTF-8, or null when it does not exist, is not a regular file
+     * or is a symbolic link.
+     *
+     * Bytes that are not UTF-8 (a file written in another encoding, or a cut in the middle of a character at $maxBytes)
+     * become "?": the content is shown in the pages and sent as JSON, which refuses invalid UTF-8.
      */
     public function read(string $folder, string $name, int $maxBytes = 65536): ?string
     {
@@ -87,8 +91,11 @@ readonly class LibraryFiles
             return null;
         }
         $content = @file_get_contents($path, false, null, 0, $maxBytes);
+        if ($content === false) {
+            return null;
+        }
 
-        return $content === false ? null : $content;
+        return mb_check_encoding($content, 'UTF-8') ? $content : mb_scrub($content, 'UTF-8');
     }
 
     /**

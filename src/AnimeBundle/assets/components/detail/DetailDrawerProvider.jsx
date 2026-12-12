@@ -8,6 +8,7 @@ import SeasonFolderDetail from "@AnimeBundle/components/season-folders/SeasonFol
 import { useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
 import { Result } from "antd";
 import React from "react";
+import { useLocation } from "react-router";
 
 /**
  * Whether two detail targets show the same thing
@@ -38,6 +39,7 @@ function DetailContent({ entry }) {
  * The one detail host of the anime app, mounted in App inside the router and above the routes: every page opens its
  * details here with openDetail({type, tracker, id}) (see DetailDrawerContext), instead of a modal of its own.
  *
+ * - The drawer closes when the page changes (pathname).
  * - One drawer at a time: a detail opened from a page starts a new drawer; a detail opened from inside another
  *   replaces it and keeps it on a stack, and "Back" returns to it (loaded again: it may have changed). Closing the
  *   drawer clears the stack (once it has finished closing, so the content does not vanish during the animation).
@@ -136,14 +138,30 @@ export default function DetailDrawerProvider({ children }) {
         requestPendingCheck,
     }), [openDetail, libraryVersion, notifyLibraryChanged, pendingCheckVersion, requestPendingCheck]);
 
+    // The drawer belongs to the page it was opened from: moving to another page (a menu entry, the browser's back or
+    // forward) closes it
+    const { pathname } = useLocation();
+    const shownPathname = React.useRef(pathname);
+    React.useEffect(() => {
+        if (shownPathname.current !== pathname) {
+            shownPathname.current = pathname;
+            close();
+        }
+    }, [pathname, close]);
+
     const current = stack.at(-1) ?? null;
-    const host = {
-        canGoBack: stack.length > 1,
+    const canGoBack = stack.length > 1;
+    // Memoized on stable values (the dialog object itself is new at every render, its functions are not): the version
+    // counters above change often, and every detail reads this context. The dialog element is rendered below, not
+    // passed down
+    const { openDialog, checkAndOpen, checking } = seasonFolderDialog;
+    const host = React.useMemo(() => ({
+        canGoBack,
         back,
         close,
-        seasonFolderDialog,
+        seasonFolderDialog: { openDialog, checkAndOpen, checking },
         openSeasonFolderDelete,
-    };
+    }), [canGoBack, back, close, openDialog, checkAndOpen, checking, openSeasonFolderDelete]);
 
     return (
         <DetailDrawerContext value={value}>

@@ -11,7 +11,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Anime season folder operations: the folders an operation creates (and the .plexmatch it creates in them), so that
  * undoing it removes them again. Existing operations created no folder: null.
  */
-final class Version20261212190000 extends AbstractMigration
+final class Version20261212210000 extends AbstractMigration
 {
     public function getDescription(): string
     {

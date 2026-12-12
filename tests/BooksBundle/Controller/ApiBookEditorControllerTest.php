@@ -131,6 +131,16 @@ class ApiBookEditorControllerTest extends TestCase
         $this->assertSame([['read', 'OEBPS/Text/a.xhtml']], $this->calls);
     }
 
+    public function testThePreviewAsksForDeobfuscatedFontsWithTheSameHeaders(): void
+    {
+        $response = $this->controller()->preview(new Request(), $this->book, 'OEBPS/Text/a.xhtml');
+
+        $this->assertSame([['preview', 'OEBPS/Text/a.xhtml']], $this->calls);
+        $this->assertSame('application/xhtml+xml', $response->headers->get('Content-Type'));
+        $this->assertSame(ApiBookEditorController::CONTENT_SECURITY_POLICY, $response->headers->get('Content-Security-Policy'));
+        $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+    }
+
     public function testAnUnchangedFileIsA304(): void
     {
         $request = new Request();
@@ -198,8 +208,8 @@ class ApiBookEditorControllerTest extends TestCase
 
             return $result($state);
         });
-        $editor->method('readFile')->willReturnCallback(function (Book $book, string $path) use ($result): array {
-            $this->calls[] = ['read', $path];
+        $editor->method('readFile')->willReturnCallback(function (Book $book, string $path, bool $deobfuscate = false) use ($result): array {
+            $this->calls[] = [$deobfuscate ? 'preview' : 'read', $path];
 
             return $result(['path' => $path, 'content' => '<html/>', 'media_type' => 'application/xhtml+xml', 'etag' => sha1('<html/>'), 'obfuscation' => null]);
         });

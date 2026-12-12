@@ -12,6 +12,7 @@ use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Model\Epub\EpubArchive;
 use App\BooksBundle\Model\Epub\EpubEncryption;
+use App\BooksBundle\Model\Epub\EpubFontObfuscation;
 use App\BooksBundle\Model\Epub\EpubPackage;
 use App\BooksBundle\Model\Epub\EpubWorkingCopy;
 use App\BooksBundle\Repository\BookEditSessionRepository;
@@ -113,13 +114,14 @@ class BookEditor
     }
 
     /**
-     * Content of a file of the working copy, as it is now.
+     * Content of a file of the working copy, as it is now. With $deobfuscate (the preview of a single file), an
+     * obfuscated font is given de-obfuscated: the browser can then use it; on disk it stays as it is.
      *
      * @return array{path: string, content: string, media_type: string, etag: string, obfuscation: ?string}
      *
      * @throws EditorNotFoundException when the book has no session or no such file
      */
-    public function readFile(Book $book, string $path): array
+    public function readFile(Book $book, string $path, bool $deobfuscate = false): array
     {
         $session = $this->requireSession($book);
         $copy = $this->workingCopy($book, $session);
@@ -133,13 +135,17 @@ class BookEditor
             throw new EditorNotFoundException(sprintf('The file "%s" of the working copy is missing.', $name));
         }
         $package = $this->packageOrNull($copy);
+        $obfuscation = $this->encryptionOrEmpty($copy)->getObfuscation($name);
+        if ($deobfuscate && $obfuscation !== null && $package !== null) {
+            $content = EpubFontObfuscation::deobfuscate($content, $obfuscation, $package);
+        }
 
         return [
             'path' => $name,
             'content' => $content,
             'media_type' => $this->mediaTypeOf($name, $package),
             'etag' => sha1($content),
-            'obfuscation' => $this->encryptionOrEmpty($copy)->getObfuscation($name),
+            'obfuscation' => $obfuscation,
         ];
     }
 

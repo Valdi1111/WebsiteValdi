@@ -1,6 +1,8 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
+import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer";
 import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
+import PreviewPane, { isPreviewable } from "@BooksBundle/components/editor/PreviewPane";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import "@BooksBundle/styles/editor.css";
@@ -8,8 +10,11 @@ import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import {
     ArrowLeftOutlined,
     CloseOutlined,
+    BookOutlined,
     DeleteOutlined,
     ExclamationCircleFilled,
+    EyeInvisibleOutlined,
+    EyeOutlined,
     FolderOpenOutlined,
     LoadingOutlined,
     SaveOutlined,
@@ -46,6 +51,8 @@ function saveSummary(state) {
  *   taken up again);
  * - the Book Browser on the left, the open files in tabs (text in CodeMirror, written back into the working copy by
  *   itself; images and other files shown with their information);
+ * - the preview of the last page shown on the right (README §6.7), reloaded after each write; the whole book with
+ *   foliate in a drawer ("Book preview");
  * - Save rebuilds the .epub from the working copy (after the pending writes; with a confirmation, and a choice when
  *   the file changed on disk), Discard changes drops the working copy, Close leaves (the session stays when it has
  *   changes to save).
@@ -70,6 +77,12 @@ export default function BookEdit() {
     const [statuses, setStatuses] = React.useState({});
     const [busy, setBusy] = React.useState(null);
     const [browserOpen, setBrowserOpen] = React.useState(false);
+    // The page in the preview: the last previewable file shown (a style sheet being edited keeps its page)
+    const [previewPath, setPreviewPath] = React.useState(null);
+    // Shown from the start on large screens; on phones it would cover the editor, the Preview button opens it
+    const [previewVisible, setPreviewVisible] = React.useState(() => window.matchMedia("(min-width: 768px)").matches);
+    const [reloadToken, setReloadToken] = React.useState(0);
+    const [bookPreviewOpen, setBookPreviewOpen] = React.useState(false);
     // path => {flush, hasPending} of every open text file
     const buffersRef = React.useRef(new Map());
     const refreshTimer = React.useRef(null);
@@ -121,6 +134,12 @@ export default function BookEdit() {
         };
     }, [api, bookId, isAdmin, openFile]);
 
+    React.useEffect(() => {
+        if (isPreviewable(filesByPath.get(activePath))) {
+            setPreviewPath(activePath);
+        }
+    }, [activePath, filesByPath]);
+
     const refreshState = React.useCallback(() => {
         clearTimeout(refreshTimer.current);
         refreshTimer.current = setTimeout(() => {
@@ -137,6 +156,12 @@ export default function BookEdit() {
             buffersRef.current.delete(path);
         }
     }, []);
+
+    // After a write: the preview reloads, the changed files of the state are read again
+    const onWritten = React.useCallback(() => {
+        setReloadToken(token => token + 1);
+        refreshState();
+    }, [refreshState]);
 
     const onStatus = React.useCallback((path, status) => {
         setStatuses(current => current[path] === status ? current : { ...current, [path]: status });
@@ -278,6 +303,7 @@ export default function BookEdit() {
 
     const pendingCount = Object.values(statuses).filter(status => status === "pending" || status === "saving").length;
     const browser = <BookBrowser files={state.files} selected={activePath} onOpen={openFile}/>;
+    const preview = <PreviewPane bookId={bookId} file={filesByPath.get(previewPath) ?? null} reloadToken={reloadToken}/>;
 
     const tabItems = tabs.map(tab => {
         const file = filesByPath.get(tab.path) ?? { path: tab.path, media_type: "application/octet-stream", text: false };
@@ -294,7 +320,7 @@ export default function BookEdit() {
                 </Space>
             </Tooltip>,
             children: file.text
-                ? <TextFileEditor bookId={bookId} file={file} registerBuffer={registerBuffer} onStatus={onStatus} onWritten={refreshState}/>
+                ? <TextFileEditor bookId={bookId} file={file} registerBuffer={registerBuffer} onStatus={onStatus} onWritten={onWritten}/>
                 : <MediaFileView bookId={bookId} file={file}/>,
         };
     });
@@ -319,6 +345,10 @@ export default function BookEdit() {
                     </Text>
                 </Flex>
                 <Space wrap>
+                    <Tooltip title={previewVisible ? "Hide the preview" : "Show the preview"}>
+                        <Button icon={previewVisible ? <EyeInvisibleOutlined/> : <EyeOutlined/>} onClick={() => setPreviewVisible(visible => !visible)}>Preview</Button>
+                    </Tooltip>
+                    <Button icon={<BookOutlined/>} onClick={() => flushAll().catch(() => {}).finally(() => setBookPreviewOpen(true))}>Book preview</Button>
                     <Button
                         type="primary"
                         icon={<SaveOutlined/>}
@@ -353,14 +383,37 @@ export default function BookEdit() {
                     <Splitter.Panel defaultSize={280} min={180} max="40%" collapsible style={{ overflow: "auto" }}>
                         {browser}
                     </Splitter.Panel>
-                    <Splitter.Panel style={{ minWidth: 0 }}>
+                    <Splitter.Panel min={300} style={{ minWidth: 0 }}>
                         <EditorTabs items={tabItems} activePath={activePath} setActivePath={setActivePath} closeTab={closeTab}/>
                     </Splitter.Panel>
+                    {previewVisible && <Splitter.Panel defaultSize="38%" min={240} style={{ minWidth: 0 }}>
+                        {preview}
+                    </Splitter.Panel>}
                 </Splitter>}
         </Layout.Content>
         <Drawer open={browserOpen} onClose={() => setBrowserOpen(false)} placement="left" title="Files" size="85%">
             {browser}
         </Drawer>
+        {/* On phones the preview is a drawer of its own, opened by the Preview button */}
+        <Drawer
+            open={isSmall && previewVisible && previewPath !== null && !browserOpen}
+            onClose={() => setPreviewVisible(false)}
+            placement="bottom"
+            size="60%"
+            mask={false}
+            title={null}
+            closable={false}
+            styles={{ body: { padding: 0 } }}
+        >
+            {preview}
+        </Drawer>
+        <BookPreviewDrawer
+            open={bookPreviewOpen}
+            onClose={() => setBookPreviewOpen(false)}
+            bookId={bookId}
+            files={state.files}
+            startPath={previewPath}
+        />
     </Layout>;
 }
 

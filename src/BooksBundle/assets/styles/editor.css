@@ -30,3 +30,11 @@
     flex: 1;
     min-width: 0;
 }
+
+/* Whole-book preview: the spinner's wrapper fills the drawer, so the foliate view has a height */
+.book-editor-preview-spin,
+.book-editor-preview-spin > .ant-spin-container {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+}

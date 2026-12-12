@@ -4,9 +4,11 @@ import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer"
 import EditorContext from "@BooksBundle/components/editor/EditorContext";
 import FindReplacePanel from "@BooksBundle/components/editor/FindReplacePanel";
 import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
+import MetadataDrawer from "@BooksBundle/components/editor/MetadataDrawer";
 import PreviewPane, { isPreviewable } from "@BooksBundle/components/editor/PreviewPane";
 import ProblemsPanel, { fetchProblems, NotWellFormedWarning } from "@BooksBundle/components/editor/ProblemsPanel";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
+import TocDrawer from "@BooksBundle/components/editor/TocDrawer";
 import { isXhtmlPath, xmlLintExtensions } from "@BooksBundle/components/editor/xmlLint";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import "@BooksBundle/styles/editor.css";
@@ -26,7 +28,9 @@ import {
     MedicineBoxOutlined,
     SaveOutlined,
     SearchOutlined,
+    TagsOutlined,
     ToolOutlined,
+    UnorderedListOutlined,
 } from "@ant-design/icons";
 import { Alert, App, Badge, Button, Drawer, Dropdown, Empty, Flex, Grid, Layout, Result, Space, Spin, Splitter, Tabs, Tooltip, Typography, theme } from "antd";
 import React from "react";
@@ -100,6 +104,9 @@ export default function BookEdit() {
     const [panel, setPanel] = React.useState(null);
     // What the problems panel is asked to do (ProblemsPanel, README §6.9): {action: "check"|"show"|"mend", result?, paths?}
     const [problemsRequest, setProblemsRequest] = React.useState(null);
+    // The drawers of the metadata and table of contents tools (README §6.12)
+    const [metadataOpen, setMetadataOpen] = React.useState(false);
+    const [tocOpen, setTocOpen] = React.useState(false);
     // path => {flush, hasPending, drop, reload} of every open text file
     const buffersRef = React.useRef(new Map());
     const refreshTimer = React.useRef(null);
@@ -434,6 +441,9 @@ export default function BookEdit() {
         }] : []),
         // Find and replace (README §6.11)
         { key: "search", label: "Find and replace (Ctrl+Shift+F)", icon: <SearchOutlined/>, onClick: () => setPanel("search") },
+        // Metadata and table of contents (README §6.12)
+        { key: "metadata", label: "Metadata…", icon: <TagsOutlined/>, onClick: () => setMetadataOpen(true) },
+        { key: "toc", label: "Table of contents…", icon: <UnorderedListOutlined/>, onClick: () => setTocOpen(true) },
     ];
     // The panels under the tabs, by key (openPanel): {title, content}
     const panels = {
@@ -589,6 +599,8 @@ export default function BookEdit() {
             files={state.files}
             startPath={previewPath}
         />
+        <MetadataDrawer open={metadataOpen} onClose={() => setMetadataOpen(false)} onSaved={metadata => setTitle(metadata.title)}/>
+        <TocDrawer open={tocOpen} onClose={() => setTocOpen(false)}/>
     </Layout></EditorContext.Provider>;
 }
 

@@ -265,6 +265,13 @@ else
 fi
 echo ""
 
+# 7d. Java and EPUBCheck, for the EPUB editor's EPUBCheck (BooksBundle README §6.13). A script of its own: an
+# existing server runs it alone (this script regenerates the Mercure keys), also to update the pinned version
+echo "==> Installing Java and EPUBCheck (EPUB editor)..."
+bash "$SCRIPT_DIR/install-epubcheck.sh" \
+  || echo " - [WARNING] EPUBCheck was not installed: run 'sudo scripts/install-epubcheck.sh' once fixed."
+echo ""
+
 # 8. Generate a secure shared JWT key (256-bit / 64 hex characters)
 # Symfony MercureBundle uses a single MERCURE_JWT_SECRET for both publishing and the subscribe cookie.
 MERCURE_JWT_KEY=$(openssl rand -hex 32)
@@ -636,6 +643,7 @@ echo "PHP socket in use:          $PHP_SOCK"
 echo "Custom PHP config:          /etc/php/${SELECTED_PHP_VER:-$DEFAULT_PHP_VERSION}/{fpm,cli}/conf.d/99-custom.ini"
 echo "Composer:                   $(/usr/local/bin/composer --version 2>/dev/null || echo 'Not installed')"
 echo "yt-dlp:                     $(/usr/local/bin/yt-dlp --version 2>/dev/null || echo 'Not installed')"
+echo "EPUBCheck:                  $(readlink -f /opt/epubcheck 2>/dev/null || echo 'Not installed')"
 echo "MERCURE_JWT_KEY (pub+sub):  $MERCURE_JWT_KEY"
 if [ "$IS_LOCAL_DOMAIN" = true ] && [ -f "$CADDY_DIR/caddy-root-ca.crt" ]; then
   echo "Local root CA:              $CADDY_DIR/caddy-root-ca.crt (installed in the Linux store)"

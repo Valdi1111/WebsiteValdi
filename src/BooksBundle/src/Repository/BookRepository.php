@@ -102,7 +102,7 @@ class BookRepository extends ServiceEntityRepository
      * No string literal in the DQL (LENGTH() = 0 for an empty text): compiling a literal quotes it through the
      * database connection, which the DQL tests do not have.
      *
-     * The direction applies to the main key; books without the value (no author, no series) stay last either way,
+     * The direction applies to the main key; books without the value (no title, author or series) stay last either way,
      * and the book id breaks the ties so that pages never overlap.
      */
     private function applySort(QueryBuilder $qb, BookListSort $sort, \SortDirection $direction): void
@@ -117,7 +117,9 @@ class BookRepository extends ServiceEntityRepository
                 $qb->addOrderBy('b.created', $direction);
                 break;
             case BookListSort::Title:
-                $qb->addOrderBy('bm.title', $direction)
+                $qb->addSelect('CASE WHEN bm.title IS NULL OR LENGTH(bm.title) = 0 THEN 1 ELSE 0 END AS HIDDEN sortNoTitle')
+                    ->addOrderBy('sortNoTitle', $asc)
+                    ->addOrderBy('bm.title', $direction)
                     ->addOrderBy('b.url', $direction);
                 break;
             case BookListSort::Author:
@@ -223,7 +225,7 @@ class BookRepository extends ServiceEntityRepository
             ->andWhere('b.library = :library')
             ->andWhere("b.url LIKE :path")
             ->setParameter('library', $library)
-            ->setParameter("path", "$path/%")
+            ->setParameter("path", addcslashes($path, '%_\\') . '/%')
             ->getQuery()
             ->getResult();
     }

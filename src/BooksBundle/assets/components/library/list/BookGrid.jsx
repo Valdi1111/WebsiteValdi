@@ -22,51 +22,72 @@ export function CardGrid({ children, gap = 12 }) {
 }
 
 /**
- * A grid of cards with infinite scroll: when its end comes near the viewport (an IntersectionObserver on a marker
- * after the cards, which also sees the scroll of the page's own scrolling element), the next page is loaded. A
- * "Load more" button stays as a fallback below the grid.
+ * The nearest ancestor that scrolls vertically, or null (the viewport)
+ * @param {?HTMLElement} element
+ * @returns {?HTMLElement}
+ */
+function scrollParent(element) {
+    for (let parent = element?.parentElement; parent; parent = parent.parentElement) {
+        if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) {
+            return parent;
+        }
+    }
+    return null;
+}
+
+/**
+ * A grid of cards with infinite scroll: when its end comes within 600 px of the visible area (an
+ * IntersectionObserver on a marker after the cards, rooted on the page's own scrolling element), the next page is
+ * loaded. A
+ * "Load more" button stays below the grid; after a failed page it is the only way on (`stalled`), so an error does
+ * not repeat by itself.
  *
  * @param {React.ReactNode} children the cards
+ * @param {number} itemCount how many cards are shown
  * @param {boolean} hasMore
  * @param {boolean} loadingMore
+ * @param {boolean} [stalled] the last page failed: no automatic loading
  * @param {() => void} loadMore
  */
-export default function BookGrid({ children, hasMore, loadingMore, loadMore }) {
+export default function BookGrid({ children, itemCount, hasMore, loadingMore, stalled = false, loadMore }) {
     const marker = React.useRef(null);
+    const autoLoad = hasMore && !stalled && !loadingMore;
     // The callback of the observer must see the latest state
-    const latest = React.useRef({ hasMore, loadingMore, loadMore });
-    latest.current = { hasMore, loadingMore, loadMore };
+    const latest = React.useRef({ autoLoad, loadMore });
+    latest.current = { autoLoad, loadMore };
 
     React.useEffect(() => {
         if (!marker.current || typeof IntersectionObserver === 'undefined') {
             return;
         }
+        // Rooted on the scrolling element: with the viewport as root, the margin would not reach inside its clip
         const observer = new IntersectionObserver(entries => {
-            const { hasMore, loadingMore, loadMore } = latest.current;
-            if (entries.some(entry => entry.isIntersecting) && hasMore && !loadingMore) {
-                loadMore();
+            if (entries.some(entry => entry.isIntersecting) && latest.current.autoLoad) {
+                latest.current.loadMore();
             }
-        }, { rootMargin: '600px 0px' });
+        }, { root: scrollParent(marker.current), rootMargin: '600px 0px' });
         observer.observe(marker.current);
         return () => observer.disconnect();
     }, []);
 
     // A page that does not fill the screen leaves the marker in view: no new intersection comes, so check again
+    // once the cards of the last page are shown
     React.useEffect(() => {
-        if (!hasMore || loadingMore || !marker.current) {
+        if (!autoLoad || !marker.current) {
             return;
         }
-        const rect = marker.current.getBoundingClientRect();
-        if (rect.top < window.innerHeight + 600) {
+        const root = scrollParent(marker.current);
+        const bottom = root ? root.getBoundingClientRect().bottom : window.innerHeight;
+        if (marker.current.getBoundingClientRect().top < bottom + 600) {
             loadMore();
         }
-    }, [hasMore, loadingMore, loadMore, children]);
+    }, [autoLoad, itemCount, loadMore]);
 
     return <>
         <CardGrid>{children}</CardGrid>
         <div ref={marker} style={{ height: 1 }}/>
         {(hasMore || loadingMore) && <Flex justify="center" style={{ padding: 16 }}>
-            {loadingMore ? <Spin/> : <Button onClick={loadMore}>Load more</Button>}
+            {loadingMore ? <Spin/> : <Button onClick={loadMore}>{stalled ? 'Try again' : 'Load more'}</Button>}
         </Flex>}
     </>;
 }

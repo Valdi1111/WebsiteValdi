@@ -85,7 +85,7 @@ export default function ShelfAddModal({ open, onClose, initialPath = null, onAdd
         <Form.Item
             label="Folder"
             name="path"
-            extra="Every book below this folder joins the shelf, and so do the books added to it later."
+            extra="A folder at the root of the library. Every book below it joins the shelf, and so do the books added to it later."
             rules={[{ required: true, message: 'Choose the folder of the shelf.' }]}
         >
             <FileManagerTreeSelect
@@ -95,6 +95,8 @@ export default function ShelfAddModal({ open, onClose, initialPath = null, onAdd
                 showSearch
                 treeLine
                 showAddButton={false}
+                // Only the folders at the root: new books join the shelf of their first-level folder
+                depth={0}
                 style={{ width: '100%' }}
                 styles={{ popup: { root: { maxHeight: 400, overflow: 'auto' } } }}
             />

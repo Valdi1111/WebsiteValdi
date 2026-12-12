@@ -20,8 +20,9 @@ import React from "react";
  * @param {(group: BookGroup) => string} label
  * @param {(group: BookGroup) => React.ReactNode} [extra] buttons at the end of a header (e.g. "Create shelf")
  * @param {Object} [cardProps] props of every BookCard
+ * @param {boolean} [alwaysShowHeaders] a header (with `extra`) even for a single group
  */
-export default function BookGroupSections({ groups, label, extra, cardProps = {} }) {
+export default function BookGroupSections({ groups, label, extra, cardProps = {}, alwaysShowHeaders = false }) {
     const { token } = antdTheme.useToken();
     const [folded, setFolded] = React.useState({});
     const sections = React.useRef({});
@@ -30,7 +31,7 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
         {group.books.map(book => <BookCard key={book.id} book={book} {...cardProps}/>)}
     </CardGrid>;
 
-    if (groups.length === 1) {
+    if (groups.length === 1 && !alwaysShowHeaders) {
         return grid(groups[0]);
     }
 
@@ -40,12 +41,12 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
     };
 
     return <Flex vertical gap={20}>
-        <Flex gap={6} wrap>
+        {groups.length > 1 && <Flex gap={6} wrap>
             {groups.map(group => <Button key={group.folder} size="small" shape="round" onClick={() => jump(group.folder)}>
                 {label(group)}
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>{group.books.length}</Typography.Text>
             </Button>)}
-        </Flex>
+        </Flex>}
         {groups.map(group => {
             const isFolded = folded[group.folder] === true;
             return <section key={group.folder} ref={element => { sections.current[group.folder] = element; }}

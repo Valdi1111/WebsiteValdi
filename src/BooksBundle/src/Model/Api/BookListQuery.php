@@ -34,6 +34,7 @@ readonly class BookListQuery
         public ?BookReadStatus $status = null,
 
         /** A shelf id, or `none` for the books without a shelf */
+        #[Assert\NotBlank(allowNull: true)]
         #[Assert\Regex(pattern: '/^(none|[1-9]\d{0,9})\z/', message: 'The shelf must be a shelf id or "none".')]
         public ?string         $shelf = null,
     ) {

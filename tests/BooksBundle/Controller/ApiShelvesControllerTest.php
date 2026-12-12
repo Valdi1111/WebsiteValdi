@@ -308,8 +308,29 @@ class ApiShelvesControllerTest extends KernelTestCase
     public static function missingFolders(): iterable
     {
         yield 'missing folder' => ['/Missing'];
-        yield 'missing sub-folder' => ['/Overlord/Part 9'];
         yield 'a file' => ['/Root.epub'];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function deeperFolders(): iterable
+    {
+        yield 'existing sub-folder' => ['/Overlord/Part 2'];
+        yield 'missing sub-folder' => ['/Overlord/Part 9'];
+        yield 'without the leading slash' => ['Overlord/Part 2'];
+    }
+
+    /**
+     * New books join the shelf of their first-level folder ("Add books", "find new"): a shelf on a deeper folder
+     * would never get them, and would take its books away from the shelf of the folder above.
+     */
+    #[DataProvider('deeperFolders')]
+    public function testAShelfOnAFolderBelowTheRootIsABadRequest(string $path): void
+    {
+        $this->assertFails(Response::HTTP_BAD_REQUEST, fn () => $this->add($path, 'Name'), 'A shelf must be a folder at the root of the library.');
+        $this->assertSame([], $this->shelfLookups);
+        $this->assertSame([], $this->pathLookups);
     }
 
     #[DataProvider('missingFolders')]

@@ -237,7 +237,7 @@ class BookRepositoryTest extends KernelTestCase
         $orderBy = match ($sort) {
             BookListSort::Recent => 'sortRecent D',
             BookListSort::Added => 'b.created D',
-            BookListSort::Title => 'bm.title D, b.url D',
+            BookListSort::Title => 'sortNoTitle ASC, bm.title D, b.url D',
             // The books without an author or a series stay last whatever the direction
             BookListSort::Author => 'sortNoAuthor ASC, bm.creator D, bm.series D, bm.seriesIndex D, bm.title D',
             BookListSort::Series => 'sortNoSeries ASC, bm.series D, bm.seriesIndex D, bm.title D',

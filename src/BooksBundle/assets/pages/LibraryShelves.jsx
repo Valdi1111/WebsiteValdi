@@ -1,11 +1,12 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import ShelfAddModal from "@BooksBundle/components/library/shelves/ShelfAddModal";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
-import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
-import { Alert, Button, Empty, Flex, Input, Select, Spin } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
+import { Alert, Button, Empty, Flex, Select, Spin } from "antd";
 import { useNavigate, useSearchParams } from "react-router";
 import React from "react";
 
@@ -79,11 +80,12 @@ export default function LibraryShelves() {
         }
     }, data !== null);
 
-    const setParam = (name, value) => setSearchParams(previous => {
+    const setParam = React.useCallback((name, value) => setSearchParams(previous => {
         const next = new URLSearchParams(previous);
         value ? next.set(name, value) : next.delete(name);
         return next;
-    }, { replace: true });
+    }, { replace: true }), [setSearchParams]);
+    const onSearch = React.useCallback(value => setParam('q', value), [setParam]);
 
     const shelves = React.useMemo(() => {
         const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -131,16 +133,15 @@ export default function LibraryShelves() {
                 compact={isMobile}
                 noun="shelves"
             />}
-            actions={isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => setAddOpen(true)}>
+            actions={isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => setAddOpen(true)} aria-label="Add shelf">
                 {isMobile ? null : 'Add shelf'}
             </Button>}
         >
-            <Input
-                allowClear
-                prefix={<SearchOutlined/>}
-                placeholder="Search shelves"
+            <SearchBox
                 value={q}
-                onChange={e => setParam('q', e.target.value)}
+                onSearch={onSearch}
+                placeholder="Search shelves"
+                delay={150}
                 style={{ flex: '1 1 200px', maxWidth: 360 }}
             />
             <Select

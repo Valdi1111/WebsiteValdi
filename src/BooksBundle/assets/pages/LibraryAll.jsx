@@ -2,6 +2,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
+import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useBookList from "@BooksBundle/components/library/list/useBookList";
@@ -9,11 +10,10 @@ import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import {
     FilterOutlined,
     PlusOutlined,
-    SearchOutlined,
     SortAscendingOutlined,
     SortDescendingOutlined,
 } from "@ant-design/icons";
-import { Alert, Badge, Button, Empty, Flex, Input, Popover, Segmented, Select, Spin, Tag, Tooltip, Typography } from "antd";
+import { Alert, Badge, Button, Empty, Flex, Popover, Segmented, Select, Spin, Tag, Tooltip, Typography } from "antd";
 import { useSearchParams } from "react-router";
 import React from "react";
 
@@ -36,35 +36,6 @@ const STATUSES = [
 ];
 
 /**
- * The search box: it keeps its own text while typing and sends it 300 ms after the last key
- *
- * @param {string} value the search in the URL
- * @param {(value: string) => void} onSearch
- */
-function SearchBox({ value, onSearch }) {
-    const [text, setText] = React.useState(value);
-    // The URL changed by itself (back button, a cleared tag)
-    React.useEffect(() => setText(value), [value]);
-    React.useEffect(() => {
-        if (text === value) {
-            return;
-        }
-        const timer = setTimeout(() => onSearch(text), 300);
-        return () => clearTimeout(timer);
-    }, [text]);
-
-    return <Input
-        allowClear
-        prefix={<SearchOutlined/>}
-        placeholder="Search title, author, series, path"
-        value={text}
-        onChange={e => setText(e.target.value)}
-        onPressEnter={() => onSearch(text)}
-        style={{ flex: '1 1 220px', maxWidth: 420 }}
-    />;
-}
-
-/**
  * Every book of the library, in a grid of cards loaded page by page (infinite scroll). The search, the sort, its
  * direction and the filters (reading status, shelf or no shelf) are applied by the server and kept in the URL
  * (?q=&sort=&order=&status=&shelf=), so the back button and a reload keep them. The default order is the books read
@@ -72,14 +43,21 @@ function SearchBox({ value, onSearch }) {
  */
 export default function LibraryAll() {
     const [searchParams, setSearchParams] = useSearchParams();
+    // A value the server would refuse (a hand-edited URL) is ignored, as the controls show it
+    const pick = (name, valid) => {
+        const value = searchParams.get(name) ?? '';
+        return valid(value) ? value : '';
+    };
     const params = {
         q: searchParams.get('q') ?? '',
-        sort: searchParams.get('sort') ?? 'recent',
-        order: searchParams.get('order') ?? '',
-        status: searchParams.get('status') ?? '',
-        shelf: searchParams.get('shelf') ?? '',
+        sort: pick('sort', value => SORTS.some(s => s.value === value)) || 'recent',
+        order: pick('order', value => value === 'asc' || value === 'desc'),
+        status: pick('status', value => STATUSES.some(s => s.value === value)),
+        shelf: pick('shelf', value => /^(none|[1-9]\d{0,9})$/.test(value)),
     };
-    const { books, booksCount, totalCount, loading, loadingMore, hasMore, loadMore, error } = useBookList(params);
+    const {
+        books, booksCount, totalCount, loading, loadingMore, hasMore, stalled, loadMore, error,
+    } = useBookList(params);
 
     const api = useBackendApi();
     const isMobile = useIsMobile();
@@ -107,6 +85,8 @@ export default function LibraryAll() {
             return next;
         }, { replace: true });
     }, [setSearchParams]);
+
+    const onSearch = React.useCallback(value => setParam('q', value), [setParam]);
 
     // The sort and its direction stay
     const clearFilters = React.useCallback(() => setSearchParams(previous => {
@@ -162,7 +142,7 @@ export default function LibraryAll() {
 
     let content;
     if (error && books.length === 0) {
-        content = <Alert type="error" showIcon title="The books could not be loaded" description={error}/>;
+        content = <Alert type="error" showIcon title="The books could not be loaded" description={error.message}/>;
     } else if (loading && books.length === 0) {
         content = <Flex justify="center" style={{ padding: 48 }}><Spin size="large"/></Flex>;
     } else if (books.length === 0) {
@@ -175,7 +155,21 @@ export default function LibraryAll() {
             </Empty>;
     } else {
         content = <Spin spinning={loading} delay={300}>
-            <BookGrid hasMore={hasMore} loadingMore={loadingMore} loadMore={loadMore}>
+            {error && <Alert
+                type="warning"
+                showIcon
+                closable
+                style={{ marginBottom: 12 }}
+                title={error.kind === 'more' ? 'The next books could not be loaded' : 'The list could not be refreshed'}
+                description={error.message}
+            />}
+            <BookGrid
+                itemCount={books.length}
+                hasMore={hasMore}
+                loadingMore={loadingMore}
+                stalled={stalled}
+                loadMore={loadMore}
+            >
                 {books.map(book => <BookCard key={book.id} book={book}/>)}
             </BookGrid>
         </Spin>;
@@ -191,11 +185,15 @@ export default function LibraryAll() {
                 compact={isMobile}
                 noun="books"
             />}
-            actions={isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()}>
+            actions={isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()} aria-label="Add books">
                 {isMobile ? null : 'Add books'}
             </Button>}
         >
-            <SearchBox value={params.q} onSearch={value => setParam('q', value.trim())}/>
+            <SearchBox
+                value={params.q}
+                onSearch={onSearch}
+                placeholder="Search title, author, series, path"
+            />
             <Flex gap={4}>
                 <Select
                     value={sort.value}

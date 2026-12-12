@@ -70,6 +70,8 @@ class BookListQueryTest extends KernelTestCase
         yield 'negative shelf' => [['shelf' => '-1'], ['shelf']];
         yield 'shelf None' => [['shelf' => 'None'], ['shelf']];
         yield 'shelf of eleven digits' => [['shelf' => '12345678901'], ['shelf']];
+        // ?shelf= with nothing after it: the Regex constraint lets an empty string through, NotBlank does not
+        yield 'empty shelf' => [['shelf' => ''], ['shelf']];
         yield 'search of 255 characters' => [['q' => str_repeat('a', 255)], []];
         yield 'search of 256 characters' => [['q' => str_repeat('a', 256)], ['q']];
     }

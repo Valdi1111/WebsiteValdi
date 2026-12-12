@@ -199,6 +199,8 @@ export default function LibraryShelf() {
                 </Button>
                 : undefined}
             cardProps={notInShelves ? {} : { subtitle: 'volume', hideShelf: true }}
+            // Each folder of "Not in shelves" is a shelf to create, even when it is the only one
+            alwaysShowHeaders={notInShelves}
         />;
     }
 
@@ -210,7 +212,8 @@ export default function LibraryShelf() {
             shelf={shelf}
             open={editOpen}
             onClose={() => setEditOpen(false)}
-            onSaved={saved => setData(previous => ({ ...previous, shelf: { ...previous.shelf, name: saved.name } }))}
+            // The name is also the one of the first section
+            onSaved={load}
         />}
         <ShelfAddModal
             open={createFolder !== null}

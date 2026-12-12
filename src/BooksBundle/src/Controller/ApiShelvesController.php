@@ -86,9 +86,12 @@ class ApiShelvesController extends AbstractController
     }
 
     /**
-     * Creates a shelf on a folder of the library and attaches every book below that folder. 400 for a path that
-     * could leave the library, 404 for a folder that does not exist, 409 when the name or the folder already has a
-     * shelf (both are unique across the libraries).
+     * Creates a shelf on a first-level folder of the library and attaches every book below that folder. 400 for a
+     * path that could leave the library or a deeper folder, 404 for a folder that does not exist, 409 when the name
+     * or the folder already has a shelf (both are unique across the libraries).
+     *
+     * Only first-level folders: "Add books" and "find new" give a new book the shelf of its first-level folder, so a
+     * shelf on "/A/B" would never get the books added later, and would take its books away from the shelf of "/A".
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves', name: 'shelves_add', methods: ['POST'])]
@@ -102,6 +105,9 @@ class ApiShelvesController extends AbstractController
             $path = $this->locator->normalize($input->path);
         } catch (InvalidBookPathException $e) {
             throw new BadRequestHttpException('Invalid shelf path.', $e);
+        }
+        if (substr_count($path, '/') !== 1) {
+            throw new BadRequestHttpException('A shelf must be a folder at the root of the library.');
         }
         if (!$this->getLibrary()->getFilesystem()->directoryExists($path)) {
             throw new NotFoundHttpException('This folder does not exist in the library.');

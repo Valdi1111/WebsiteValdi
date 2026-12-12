@@ -2,10 +2,15 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Event\AnimeLibraryGuardReleasedEvent;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
+use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
 
 /**
  * Library guard, download locks (real flock files) and automatic retry delays.
@@ -28,6 +33,41 @@ class AnimeLibraryGuardTest extends AnimeDownloadTestCase
         }
 
         self::assertSame('free', $this->guard->runOrFail(fn() => 'free', 0.1));
+    }
+
+    public function testTheReleaseIsToldOnceAfterTheOutermostRun(): void
+    {
+        // The live download events are published then, never holding the guard
+        $released = [];
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(AnimeLibraryGuardReleasedEvent::class, function () use (&$released, &$guard): void {
+            $released[] = $guard->isHeld();
+        });
+        $guard = new AnimeLibraryGuard(new LockFactory(new FlockStore($this->lockDir)), null, $dispatcher);
+
+        $guard->run(fn() => $guard->run(fn() => null));
+        self::assertSame([false], $released, 'once, with the guard free');
+
+        try {
+            $guard->run(fn() => throw new \RuntimeException('boom'));
+        } catch (\RuntimeException) {
+        }
+        self::assertSame([false, false], $released, 'also after an exception');
+    }
+
+    public function testAFailingListenerNeverHidesTheResult(): void
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(AnimeLibraryGuardReleasedEvent::class, fn() => throw new \RuntimeException('hub down'));
+        $guard = new AnimeLibraryGuard(new LockFactory(new FlockStore($this->lockDir)), null, $dispatcher);
+
+        self::assertSame('done', $guard->run(fn() => 'done'));
+        try {
+            $guard->run(fn() => throw new \DomainException('the operation failed'));
+            self::fail('The exception of the operation is thrown');
+        } catch (\DomainException $e) {
+            self::assertSame('the operation failed', $e->getMessage());
+        }
     }
 
     public function testWebCallersGiveUpWhenAnotherProcessHoldsTheGuard(): void

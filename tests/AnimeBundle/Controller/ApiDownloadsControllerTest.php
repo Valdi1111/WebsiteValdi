@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Service\AnimeLibraryGuard;
+use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
@@ -158,6 +160,40 @@ class ApiDownloadsControllerTest extends WebTestCase
 
         self::assertResponseStatusCodeSame($status);
         self::assertStringContainsString($message, self::jsonResponse($client)['detail']);
+    }
+
+    public function testLiveCountsTheRunningDownloadsForEveryReader(): void
+    {
+        // A "downloading" download whose lock nobody holds was interrupted: it does not count
+        $client = $this->client(['ROLE_USER_ANIME']);
+        $running = new EpisodeDownload();
+        $interrupted = new EpisodeDownload();
+        $downloads = $this->createStub(EpisodeDownloadRepository::class);
+        $downloads->method('findBy')->willReturn([$running, $interrupted]);
+        static::getContainer()->set(EpisodeDownloadRepository::class, $downloads);
+        $this->manager->method('isRunning')->willReturnCallback(static fn(EpisodeDownload $d): bool => $d === $running);
+
+        $client->request('GET', self::url('anime.domain_name', '/api/downloads/live'));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['running' => 1], self::jsonResponse($client));
+    }
+
+    public function testLiveIsUnknownWhileTheLibraryIsBusy(): void
+    {
+        // The page keeps the count it had
+        $client = $this->client(['ROLE_USER_ANIME']);
+        $downloads = $this->createStub(EpisodeDownloadRepository::class);
+        $downloads->method('findBy')->willReturn([new EpisodeDownload()]);
+        static::getContainer()->set(EpisodeDownloadRepository::class, $downloads);
+        $guard = $this->createStub(AnimeLibraryGuard::class);
+        $guard->method('runOrFail')->willThrowException(new AnimeLibraryBusyException());
+        static::getContainer()->set(AnimeLibraryGuard::class, $guard);
+
+        $client->request('GET', self::url('anime.domain_name', '/api/downloads/live'));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['running' => null], self::jsonResponse($client));
     }
 
     /**

@@ -1,13 +1,53 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import BaseTable from "@CoreBundle/components/standard-table/BaseTable";
 
 /**
+ * The query object given to fetchData
+ *
+ * @param {{current: number, pageSize: number}} pag
+ * @param {Object} filt
+ * @param {{field?: string, order?: string}} sort
+ */
+function buildParams(pag, filt, sort) {
+    return {
+        pagination: { current: pag.current, pageSize: pag.pageSize },
+        filters: filt,
+        sorter: sort?.field ? { field: sort.field, order: sort.order } : undefined,
+    };
+}
+
+/**
  * Remote table component fetching data from backend APIs with server-side pagination,
- * sorting, and multi-condition filtering.
+ * sorting, and multi-condition filtering (see the README of this folder for every prop).
+ *
+ * **Loads.** The rows are loaded when the table mounts, whenever the page, the page size, the filters or the sorter
+ * change, and from the toolbar's reload button: these loads show the table spinner, and a failure keeps the rows
+ * shown (the error toast, if any, is fetchData's own, e.g. a `withErrorHandling()` API).
+ *
+ * **Silent reloads (`reloadSignal`, optional).** When the value of `reloadSignal` changes after the first render
+ * (any value: a counter bumped by a live update, for example), the table reloads silently: the same page, filters and
+ * sorter, no spinner, and a failure keeps the rows shown without any message. fetchData is then called with a second
+ * argument, `{silent: true}`, so that it can skip its own error toast (e.g. call the API without
+ * `withErrorHandling()`); the other loads call it with the query only, as before. The first render never reloads (the
+ * mount already loads), and leaving the prop out changes nothing.
+ *
+ * **Request sequencing.** Every request (normal or silent) is numbered; only the answer of the newest one is applied
+ * and may stop the spinner. An older answer arriving late never overwrites newer rows, and never clears the spinner of
+ * a newer load (e.g. a page change while a reload ran). At most one silent reload runs at a time, plus one queued: the
+ * signals that arrive meanwhile are merged into the queued one. A silent reload also waits while a normal load runs,
+ * and runs once it is over (that load may have been sent before the change it would miss); a normal load started
+ * while a silent reload runs makes the silent answer obsolete. A silent reload reads the current page, filters,
+ * sorter and fetchData when it starts, never the ones of the render that queued it.
+ *
+ * @param {Object} props
+ * @param {(params: {pagination: Object, filters: Object, sorter: ?Object}, options?: {silent: boolean}) => Promise<{data: {rows: Object[], count: number, total_count?: number}}>} props.fetchData
+ *        loads one page; `options` is given only to the silent reloads, as `{silent: true}`
+ * @param {*} [props.reloadSignal] reloads the table silently each time it changes after the first render
  */
 export default function RemoteTable({
                                         columns: initialColumns = [],
                                         fetchData,
+                                        reloadSignal,
                                         rowKey = "id",
                                         styles = {},
                                         title,
@@ -43,21 +83,89 @@ export default function RemoteTable({
         return {};
     });
 
-    // Fetches table rows and total count from backend endpoint
+    // The number of the newest request (normal or silent): only its answer is applied
+    const requestSeq = useRef(0);
+    // Normal loads not settled yet: a silent reload waits for them
+    const loudPending = useRef(0);
+    // The silent reload running, and whether another one is queued behind it
+    const silentState = useRef({ running: false, queued: false });
+    // False once unmounted: late answers and queued reloads do nothing then
+    const mounted = useRef(false);
+    // What a silent reload reads when it starts (it may have been queued renders ago)
+    const latest = useRef(null);
+    latest.current = { pagination, filters, sorter, fetchData };
+
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+
+    const isNewest = (seq) => mounted.current && seq === requestSeq.current;
+
+    const applyResult = (res) => {
+        setData(res.data.rows || []);
+        setTotal(res.data.count ?? 0);
+        // Fall back to count if backend does not yet return total_count
+        setUnfilteredTotal(res.data.total_count ?? res.data.count ?? 0);
+    };
+
+    // Silent reload (reloadSignal): same page, filters and sorter, no spinner, failures ignored. One at a time plus
+    // one queued, and never while a normal load runs (see the component doc)
+    const silentReload = () => {
+        const state = silentState.current;
+        if (!mounted.current) {
+            return;
+        }
+        if (state.running || loudPending.current > 0) {
+            state.queued = true;
+            return;
+        }
+        state.running = true;
+        state.queued = false;
+        const { pagination: pag, filters: filt, sorter: sort, fetchData: fetchPage } = latest.current;
+        const seq = ++requestSeq.current;
+        Promise.resolve()
+            .then(() => fetchPage(buildParams(pag, filt, sort), { silent: true }))
+            .then(
+                (res) => {
+                    if (isNewest(seq)) {
+                        applyResult(res);
+                    }
+                },
+                () => {
+                    // Keep the rows shown: the next change or reload tries again
+                }
+            )
+            .finally(() => {
+                state.running = false;
+                if (state.queued) {
+                    silentReload();
+                }
+            });
+    };
+
+    // Fetches table rows and total count from backend endpoint (with the spinner)
     const loadData = async (pag = pagination, filt = filters, sort = sorter) => {
+        const seq = ++requestSeq.current;
+        loudPending.current++;
         setLoading(true);
         try {
-            const res = await fetchData({
-                pagination: { current: pag.current, pageSize: pag.pageSize },
-                filters: filt,
-                sorter: sort?.field ? { field: sort.field, order: sort.order } : undefined,
-            });
-            setData(res.data.rows || []);
-            setTotal(res.data.count ?? 0);
-            // Fall back to count if backend does not yet return total_count
-            setUnfilteredTotal(res.data.total_count ?? res.data.count ?? 0);
+            const res = await fetchData(buildParams(pag, filt, sort));
+            if (isNewest(seq)) {
+                applyResult(res);
+            }
         } finally {
-            setLoading(false);
+            loudPending.current--;
+            // A newer request owns the spinner now
+            if (isNewest(seq)) {
+                setLoading(false);
+            }
+            // A silent reload asked for while this load ran
+            if (loudPending.current === 0 && silentState.current.queued && !silentState.current.running) {
+                silentReload();
+            }
         }
     };
 
@@ -71,6 +179,16 @@ export default function RemoteTable({
         sorter?.field,
         sorter?.order,
     ]);
+
+    // Silent reload when reloadSignal changes; the value of the first render is only remembered (the mount loads)
+    const seenSignal = useRef(reloadSignal);
+    useEffect(() => {
+        if (Object.is(seenSignal.current, reloadSignal)) {
+            return;
+        }
+        seenSignal.current = reloadSignal;
+        silentReload();
+    }, [reloadSignal]);
 
     /**
      * Handles table change events emitted by Ant Design (pagination, filters, sorter).

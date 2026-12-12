@@ -3,6 +3,7 @@
 namespace App\AnimeBundle\Service\Downloader;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Model\DownloadProgress;
 
 interface EpisodeDownloaderInterface
 {
@@ -10,7 +11,7 @@ interface EpisodeDownloaderInterface
      * Download the episode into its folder, as its file name or as $outputFile (a temporary name, when an existing
      * file is being replaced).
      *
-     * @param callable(?string $target, string $percentage, string $size, ?string $speed, ?string $eta, ?string $totalTime): void|null $onProgress
+     * @param callable(DownloadProgress): void|null $onProgress called for every progress line of the download
      */
     public function download(EpisodeDownload $episode, ?callable $onProgress = null, ?string $outputFile = null): void;
 

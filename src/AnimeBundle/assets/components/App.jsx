@@ -13,6 +13,8 @@ import BackendApiContext from "@AnimeBundle/components/BackendApiContext";
 import createBackendApi from "@AnimeBundle/components/BackendApi";
 import { TrackerProvider } from "@AnimeBundle/components/TrackerContext";
 import DetailDrawerProvider from "@AnimeBundle/components/detail/DetailDrawerProvider";
+import DownloadFailureNotifier from "@AnimeBundle/components/downloads/live/DownloadFailureNotifier";
+import DownloadsLiveProvider from "@AnimeBundle/components/downloads/live/DownloadsLiveProvider";
 import { isAnimeAdmin } from "@AnimeBundle/components/useIsAnimeAdmin";
 import { API_URL, ROOT_URL } from "@AnimeBundle/constants";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
@@ -32,8 +34,15 @@ function AnimeAdminOnly({ children }) {
 }
 
 /**
- * The anime app: the backend API, the tracker selected in the pages, the router, and the detail drawer
- * (DetailDrawerProvider) above the routes, so that every page opens its details in the same drawer.
+ * The anime app: the backend API, the tracker selected in the pages, the router, the live downloads and the detail
+ * drawer above the routes.
+ *
+ * - DownloadsLiveProvider (the Mercure updates of the downloads: running counter of the menu, live progress, silent
+ *   reloads, failures) is ABOVE DetailDrawerProvider: the detail drawer is rendered next to the routes inside
+ *   DetailDrawerProvider, so the download detail in it reads the live state too.
+ * - DetailDrawerProvider: every page opens its details in the same drawer.
+ * - DownloadFailureNotifier (the admins' "Download gave up" notifications) is INSIDE DetailDrawerProvider, next to the
+ *   routes: its "Open" button needs openDetail.
  */
 export default function App() {
     const app = AntdApp.useApp();
@@ -43,51 +52,54 @@ export default function App() {
         <BackendApiContext value={api}>
             <TrackerProvider>
                 <BrowserRouter basename={ROOT_URL}>
-                    <DetailDrawerProvider>
-                        <Routes>
-                            <Route path="/" element={<Navigate to="/downloads"/>}/>
-                            <Route path="/downloads" element={
-                                <MainLayout>
-                                    <DownloadsTable/>
-                                </MainLayout>
-                            }/>
-                            <Route path="/season-folders" element={
-                                <MainLayout>
-                                    <SeasonFoldersTable/>
-                                </MainLayout>
-                            }/>
-                            <Route path="/library-check" element={
-                                <MainLayout>
-                                    <AnimeAdminOnly>
-                                        <LibraryCheckPage/>
-                                    </AnimeAdminOnly>
-                                </MainLayout>
-                            }/>
-                            <Route path="/list-anime" element={
-                                <MainLayout>
-                                    <ListAnimeTable/>
-                                </MainLayout>
-                            }/>
-                            <Route path="/list-manga" element={
-                                <MainLayout>
-                                    <ListMangaTable/>
-                                </MainLayout>
-                            }/>
-                            <Route path="/files" element={
-                                <MainLayout>
-                                    <FileManager apiUrl={api.fmUrl()}/>
-                                </MainLayout>
-                            }/>
-                            <Route path="/videos" element={
-                                <VideoPlayer apiUrl={api.fmDirectUrl}/>
-                            }/>
-                            <Route path="*" element={
-                                <MainLayout>
-                                    <NotFoundComponent redirectPath="/downloads" redirectText="Back Home"/>
-                                </MainLayout>
-                            }/>
-                        </Routes>
-                    </DetailDrawerProvider>
+                    <DownloadsLiveProvider>
+                        <DetailDrawerProvider>
+                            <DownloadFailureNotifier/>
+                            <Routes>
+                                <Route path="/" element={<Navigate to="/downloads"/>}/>
+                                <Route path="/downloads" element={
+                                    <MainLayout>
+                                        <DownloadsTable/>
+                                    </MainLayout>
+                                }/>
+                                <Route path="/season-folders" element={
+                                    <MainLayout>
+                                        <SeasonFoldersTable/>
+                                    </MainLayout>
+                                }/>
+                                <Route path="/library-check" element={
+                                    <MainLayout>
+                                        <AnimeAdminOnly>
+                                            <LibraryCheckPage/>
+                                        </AnimeAdminOnly>
+                                    </MainLayout>
+                                }/>
+                                <Route path="/list-anime" element={
+                                    <MainLayout>
+                                        <ListAnimeTable/>
+                                    </MainLayout>
+                                }/>
+                                <Route path="/list-manga" element={
+                                    <MainLayout>
+                                        <ListMangaTable/>
+                                    </MainLayout>
+                                }/>
+                                <Route path="/files" element={
+                                    <MainLayout>
+                                        <FileManager apiUrl={api.fmUrl()}/>
+                                    </MainLayout>
+                                }/>
+                                <Route path="/videos" element={
+                                    <VideoPlayer apiUrl={api.fmDirectUrl}/>
+                                }/>
+                                <Route path="*" element={
+                                    <MainLayout>
+                                        <NotFoundComponent redirectPath="/downloads" redirectText="Back Home"/>
+                                    </MainLayout>
+                                }/>
+                            </Routes>
+                        </DetailDrawerProvider>
+                    </DownloadsLiveProvider>
                 </BrowserRouter>
             </TrackerProvider>
         </BackendApiContext>

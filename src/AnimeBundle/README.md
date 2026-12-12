@@ -87,7 +87,9 @@ Two kinds of Symfony locks (`LOCK_DSN`, flock files in `/tmp`, shared by php-fpm
 
 **Running or interrupted.** A `downloading` download is *running* while some process holds its lock, and *interrupted* otherwise (its worker died). `EpisodeDownloadManager::isRunning()` adds one exception for the deploy that introduced the lock: an attempt without `worker` was started by an older worker that took no lock, and counts as running for 30 minutes after its start.
 
-**Pending operations.** While a season folder operation is left half done, taking the guard fails with `AnimeLibraryRecoveryNeededException` (a 409 for web requests) until its recovery runs (§6.4). Only the recovery itself, a worker recording the result of a run already started and the read-only lock probe of the download detail skip this check.
+**Pending operations.** While a season folder operation is left half done, taking the guard fails with `AnimeLibraryRecoveryNeededException` (a 409 for web requests) until its recovery runs (§6.4). Only the recovery itself, a worker recording the result of a run already started and the read-only lock probes (the download detail, the running counter) skip this check.
+
+**Release.** When a process releases the guard (its outermost run), `AnimeLibraryGuardReleasedEvent` is dispatched: the live download updates collected holding it go out then (§4.11). A listener that fails never hides the result or the exception of the operation.
 
 The file manager (`/api/files`) is outside the guard: moving or renaming files of a series by hand is at the user's risk.
 
@@ -146,7 +148,7 @@ A provider switch (§4.7) answers the same kind of result, with the downloads it
    - `created`, or `error_*` with this attempt being a scheduled automatic retry: it starts.
 
    A link failure records `error_starting` (no link on the page yet: hourly retries) or, when the provider or the node service could not answer, `error_downloading` (retries after 5, 15, 45 minutes). A download without a file name gets it now, from the fresh link (with the same collision check as §4.4). If the download lock is held by another process (a `yt-dlp` left running), the message is sent again in 60 seconds. Otherwise the worker takes the download lock, records `downloading`, the start time and its `host:pid` on the attempt, and releases the guard.
-3. **Download (without the guard).** `YoutubeDlDownloader` runs `yt-dlp` into `ANIME_BASE_FOLDER` + `folder`, with fragment retries and unavailable fragments skipped; progress is logged. When a completed download is downloaded again and its file exists, `yt-dlp` writes `.redownload-<id>-<file>` instead: the old file stays until the new one is complete.
+3. **Download (without the guard).** `YoutubeDlDownloader` runs `yt-dlp` into `ANIME_BASE_FOLDER` + `folder`, with fragment retries and unavailable fragments skipped. Its progress is read from the raw output by `YtDlpProgressParser` (§4.13), then published for the pages and logged, at most once per second. When a completed download is downloaded again and its file exists, `yt-dlp` writes `.redownload-<id>-<file>` instead: the old file stays until the new one is complete.
 4. **Result (holding the guard).** On success the temporary file (if any) replaces the old one and the download and attempt become `completed`; a removed mark (`removed_at`, §8.8) is cleared, the file is back (the same in `markCompleted()`, used when an interrupted download had already finished). On failure they become `error_downloading`, with the error message and trace on the attempt, and the next automatic retry is scheduled. Then the download lock is released. If the result cannot be recorded (the move fails, the database connection dropped), the attempt is checked again in 5 minutes through the resume path. A season offset that makes the episode negative, found when a link arrives, records `error_starting` without automatic retry.
 
 `yt-dlp` defaults matter: it **resumes** an existing `.part` file, and when the final file already exists it **skips the download**, which is then recorded as `completed`.
@@ -192,20 +194,80 @@ The 12 `anime_episode_download` workers (`--limit=1 --time-limit=3600`) use the 
 
 - **Table:** one tag per state (`error_starting` reads "Waiting for Link", the two rejections "Rejected (Provider)" / "Rejected (Collision)"); the state tooltip shows the last error and the pending automatic retry, and a "Next Retry" column shows when it is due.
 - **Add download** (a drawer on the right, `downloads/DownloadAddDrawer.jsx`, admins only; 70% of the screen and at least 1300 px wide, the whole width on a phone, resizable from its edge, each opening starting again at that width): the URL, "All episodes of the page" and "Only anime in my lists". "Preview" is mandatory: it reads the page without saving and lists one row per episode (provider episode, episode after the offset, folder, file, outcome and reason; a redownload warns that it replaces the file; retired downloads are named). Rows that can be chosen have a checkbox (initially the ones that would be queued); when the anime has no season folder an alert says the files go to the temp folder, with "Associate folder", after which the preview runs again. "Download (N)" asks for a confirmation with the summary, then saves only the chosen episodes (`episode_urls`) and shows the real outcomes; chosen episodes the page no longer has are listed (`missing`). The preview is out of date, and "Download" disabled until it runs again, when the URL or a switch changes, when the library changes (a season folder change or a recovery) or when a download is retried or switched to another provider from a detail. A new preview replaces one still running; at most 500 episodes per download. A preview resolves the link of every episode it reads: with all the episodes of a long series it can take a while. An AnimeUnity page always lists every episode, whatever "All episodes of the page" says.
+- **Live** (§4.11, `downloads/live/`):
+  - **Counter:** the "Downloads" menu item shows how many downloads run right now (a small badge, nothing at 0), on every Anime page.
+  - **Rows:** the table reloads its rows by itself when downloads change (a silent reload through the `reloadSignal` of the CoreBundle `RemoteTable`: same page, filters and sorter, no spinner).
+  - **Progress:** a `downloading` row shows a progress bar under its state, with the speed and the time left ("frag i/n" when only the fragments are known; "~" before an estimated total in the tooltip). A row has no bar until its first progress update: an interrupted download must not look alive. The detail shows a bigger bar, the total, the speed, the time left and the fragments, indeterminate while it waits for the first update, and reloads when its download changes.
+  - **Notifications:** for admins, a download that gives up shows a notification (the anime title, the episode, the state and the error) with "Open", which opens its detail.
 - **Removed:** a "Removed" tag when the download is marked as removed in the library check (`removed_at`, §8.8).
 - **File on disk:** for completed downloads, the table and the detail show "File missing", "Partial" (only pieces of a download) or "Library unreachable" (`file_status`, §8.6); nothing when the file is there.
-- **Detail:** a drawer (§4.12) with the state (or "Interrupted" when `interrupted`), the provider episode and file when they differ, the attempts, the next automatic retry, the worker and the last error. "Retry" ("Redownload" for a completed download) is disabled while the download runs and for rejected downloads; "Switch provider and download" appears for `rejected_provider` only. Both show the outcome and reload the detail; errors (409) show the server message and make the recovery banner check again.
+- **Detail:** a drawer (§4.14) with the state (or "Interrupted" when `interrupted`), the provider episode and file when they differ, the attempts, the next automatic retry, the worker and the last error. "Retry" ("Redownload" for a completed download) is disabled while the download runs and for rejected downloads; "Switch provider and download" appears for `rejected_provider` only. Both show the outcome and reload the detail; errors (409) show the server message and make the recovery banner check again.
 
-**Page and Mercure:** the page (`IndexController`) adds the Mercure discovery `Link` header and sets the site's one Mercure authorization cookie, with every topic the user may receive from every bundle (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)). The Anime declares no topic yet.
+**Page and Mercure:** the page (`IndexController`) adds the Mercure discovery `Link` header and sets the site's one Mercure authorization cookie, with every topic the user may receive from every bundle (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)), the live download topics included (§4.11).
 
 The catalogs of states and outcomes are in `assets/components/downloads/downloadCatalogs.jsx`. Every API error meant for the user is an `AnimeUserFacingException` (`UserFacingHttpExceptionInterface`), so its message reaches the page also in production.
 
-### 4.11 Known limitations
+### 4.11 Live downloads (Mercure)
+
+The Anime pages see the downloads change and progress without reloading. Everything goes through private Mercure updates on two topics (`Service/Live/AnimeTopics`), which `AnimeTopicProvider` puts in the site's one Mercure cookie (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)):
+
+| Topic | Who | Updates |
+| :--- | :--- | :--- |
+| `https://anime.valdi.ovh/downloads` | `ROLE_USER_ANIME` | `{type: "changed", ids}` and `{type: "progress", id, percent, total, estimated, downloaded, speed, eta, fragment, fragments, finished}` |
+| `https://anime.valdi.ovh/downloads/failures` | `ROLE_ADMIN_ANIME` | `{type: "failed", id, state, episode, file, title, error}` |
+
+**"changed": every change of a download, without calls in every place.**
+- `DownloadChangeCollector`, a Doctrine listener, collects the downloads that a flush inserts, updates or deletes, and the downloads of the attempts and tracker rows that change. Only a successful flush counts. This covers every place that changes a download: worker, manager, home check, socket, season folder operations and their recovery, Relink, removed marks.
+- `DownloadEventPublisher` sends **one** update per batch, with the ids sorted. It only means "read these downloads again", so a duplicate is harmless.
+
+**When the updates go out:** only once the work is committed and the library guard is free, so no network call is ever made holding the guard.
+- **Web request:** at `kernel.terminate`, after the response is sent.
+- **Console command or worker:** when the guard is released (the outermost run, through `AnimeLibraryGuardReleasedEvent` and `DownloadLiveListener`). A download claimed by the worker shows up as running at once, not when `yt-dlp` ends.
+- **Catch-alls:** `console.terminate` and the end of every Messenger message.
+
+**Progress:**
+- The worker publishes the `yt-dlp` progress of a running download at most once per second (the last line always), outside the guard, and logs it at the same pace.
+- Nothing is cached: a page that opens sees the progress at the next update, within a second.
+
+**Failure notifications.** A download that **gives up** is told to the admins:
+- no automatic retry left, or none wanted (a negative episode number);
+- refused for a file collision in the worker.
+
+The worker queues it once the failure is saved. Downloads created already refused by the home check or the socket send no notification: they show in the Downloads page (user decision).
+
+**Running counter.** `GET /api/downloads/live` → `{running}`: the downloads in state `downloading` whose lock a process holds, so an interrupted one does not count. It is `null` when the library guard stays busy for 2 s, and the page then keeps the value it had. It probes the locks only, so a pending season folder operation does not block it.
+
+**A hub that is down never fails anything:**
+- the publisher uses the CoreBundle `QuickHub` (2/3 s timeouts);
+- every error is caught and logged;
+- after 3 errors in a row it stays quiet for 60 s.
+
+The pages resynchronize by themselves, so a lost update costs a delay, not a wrong state.
+
+### 4.12 Known limitations
+
+- **Live updates:**
+  - A live "changed" update does not mark an open "Add download" preview out of date: only a retry or a switch from a detail does.
+  - A notification of a download that gave up stays until it is closed.
 
 - AnimeUnity has no home reader: its episodes are only added by hand.
 - The file manager is outside the guard (§4.3).
 
-### 4.12 Detail views (all tabs)
+### 4.13 Progress of `yt-dlp` (`YtDlpProgressParser`)
+
+The `yt-dlp` wrapper (`norkunas/youtube-dl-php`) has its own progress expression, which wants the size right after `~`. `yt-dlp` right-aligns an estimated size (`of ~ 350.00MiB … (frag 10/80)`), so the lines of fragmented (HLS) downloads never matched, and those downloads had no progress at all, not even in the log.
+
+`YoutubeDlDownloader` therefore reads the raw output through the wrapper's `debug` callback, and `YtDlpProgressParser` turns it into `Model/DownloadProgress`. It reads every format of `report_progress()` in `yt-dlp`:
+- direct downloads;
+- estimated sizes with fragments;
+- `N/A` and `Unknown` values;
+- the size downloaded only;
+- the percentage only;
+- the final `100% … in` line.
+
+Without a percentage but with fragments, the percentage is fragment / count. The output comes in chunks, and `yt-dlp` may separate its updates with `\r`, so the parser keeps the end of a chunk until its line is complete.
+
+### 4.14 Detail views (all tabs)
 
 Every detail of the anime pages opens in one drawer on the right, mounted once above the routes (`assets/components/detail/DetailDrawerProvider.jsx`): about 900 px on a desktop, resizable from its edge, the whole width on a phone. A page opens a detail with `openDetail({type, tracker, id})`, where `type` is `download`, `season_folder`, `list_anime` or `list_manga`.
 
@@ -219,7 +281,7 @@ Every detail of the anime pages opens in one drawer on the right, mounted once a
 - **Anime** (`list-anime/ListAnimeDetail.jsx`): status, type, titles, nsfw and episodes; "Associate folder" / "Edit association" (admins) and the season folder, which opens its detail; the downloads of the anime whatever tracker triggered them (`GET /{tracker}/anime/{id}/downloads`).
 - **Manga** (`list-manga/ListMangaDetail.jsx`): status, type, titles, nsfw, volumes and chapters.
 - **Season folder dialogs from a detail** (create/edit and delete) are drawers of their own, opened above the detail and never inside it (inside, the confirmations would open behind it); closing them shows the detail again.
-- **Library changed:** after a season folder is created, edited or deleted, and after a recovery, the open detail, the tables and the Library check page know the library changed (`libraryVersion`): they reload, and the library check report is marked out of date. A recovery refused because the library is busy (409) changes nothing: only the banner checks again. A retry or a provider switch does not reload the downloads table (it would lose its page and filters); it only bumps `downloadsVersion`, which marks an "Add download" preview out of date.
+- **Library changed:** after a season folder is created, edited or deleted, and after a recovery, the open detail, the tables and the Library check page know the library changed (`libraryVersion`): they reload, and the library check report is marked out of date. A recovery refused because the library is busy (409) changes nothing: only the banner checks again. A retry or a provider switch bumps `downloadsVersion`, which marks an "Add download" preview out of date; the downloads table reloads its rows silently through the live "changed" update (§4.11), keeping its page and filters.
 - **Recovery banner** (`season-folders/pendingOperation.jsx`, `usePendingOperation()`): the Downloads, Season folders and Library check pages show the operation left waiting for its recovery (§6.4), with "Run recovery" for admins only. It checks again when the page opens, after a failed season folder operation, after a 409 of a retry or a provider switch, and when the detail drawer closes. After a recovery the Library check runs again, when a report is shown.
 
 ---
@@ -322,7 +384,7 @@ An operation in state `prepared` or `db_saved` **blocks the library**: every gua
 
 If several operations are pending, the oldest one (lowest id) is the one named in that message, recovered or abandoned; each run handles one, so the next one blocks the library until it is recovered too. The pending operation is always read from the database, never from Doctrine's cache (`SeasonFolderOperationRepository::findPending()`).
 
-The recovery runs from the banner of the Downloads, Season folders and Library check pages (`POST /api/season-folder-operations/pending/recover`, §4.12) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
+The recovery runs from the banner of the Downloads, Season folders and Library check pages (`POST /api/season-folder-operations/pending/recover`, §4.14) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
 
 - `db_saved`: the records point to the targets, so every file is brought to its target name (`done`); the folders the operation created are created again first if one is missing;
 - `prepared`: the records still point to the sources, so every file is brought back (`rolled_back`), in two passes so that chains unwind. Then what the operation created is removed: the `.plexmatch` it wrote in a new series folder (only while its content is still the one written), and the folders it created, deepest first, only when empty. **Only a folder that still has the inode recorded after its `mkdir` is removed**: one the operation did not create (its `mkdir` failed or never ran, or someone made it by hand meanwhile) is never touched. Whatever is left (a folder with other files, a changed `.plexmatch`) is a warning, never a problem. A `.plexmatch` created in a series folder that already existed is not removed.
@@ -348,11 +410,11 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 
 ### 6.7 In the site (Season folders tab)
 
-- **Table:** an Offset column; a red banner while an operation waits for its recovery, with what it was doing, whether the recovery will undo or complete it, and a "Run recovery" button for admins (confirmation first, then the result: done, undone, or the problems left). The same banner is on the Downloads and Library check pages (§4.12).
+- **Table:** an Offset column; a red banner while an operation waits for its recovery, with what it was doing, whether the recovery will undo or complete it, and a "Run recovery" button for admins (confirmation first, then the result: done, undone, or the problems left). The same banner is on the Downloads and Library check pages (§4.14).
 - **Create / Edit** (one large drawer opening from the right, `season-folders/SeasonFolderModal.jsx`; `ReorganizationDrawer` of `season-folders/reorganizationPreview.jsx`, shared with Delete and with the Library check actions: 70% of the screen and at least 1300 px wide, the whole width on a phone, resizable from its edge, each opening starting again at that width; the sizes come from the CoreBundle `useDrawerSize`): anime (create only: searched by title in the cached list of the selected tracker, anime that already have a season folder are marked; a tracker URL or id can still be pasted for anime that are not in the list), folder (`SeasonFolderPathInput`: "Choose" picks an existing folder in the library tree, which shows the full path; "Type a path" takes a folder that may not exist yet, e.g. `/NewShow/Stagione 1`, normalized like the server; switching keeps the value) and offset ("provider episode N becomes episode N + offset"). Under them, the **suggestions** (`season-folders/SeasonFolderSuggestions.jsx`, §6.9): buttons grouped by series folder, each filling the folder and the offset, with a warning icon when the offset is only a guess. The preview reloads 400 ms after the inputs stop changing, and a late answer never replaces a newer one. "Apply" is enabled only when the shown preview is the one of the current inputs, nothing is loading and the plan has no error; it asks for confirmation with the summary. A 409 with a new preview replaces the shown one.
 - **From a download** (Downloads tab) **or an anime** (List anime tab): the detail shows "Associate folder" when the anime of its trigger tracker has no season folder, "Edit association" when it has one; each table row has a "Season folder…" button that looks the folder up on click and opens the right one. The drawer opens on that tracker and anime, whatever tracker the page shows. Downloads without trigger tracker have no button.
 - **Pre-filled from the library check:** the drawer can open with a folder and an offset given by the caller (`initialFolder`, `initialOffset`); only the "Library check" page passes them (§8.5). The normal create and edit flows are unchanged.
-- **Delete** (from the season folder detail, §4.12, in the same kind of drawer): "Leave the files where they are" (default) or "Move the files back to the temp folder", with the preview of the chosen mode.
+- **Delete** (from the season folder detail, §4.14, in the same kind of drawer): "Leave the files where they are" (default) or "Move the files back to the temp folder", with the preview of the chosen mode.
 - **Folders to create:** the preview shows a "Will be created" block with every folder the operation creates; a new series folder is red, tagged "New series folder", with the reason to check it (a typo, or another spelling of a series that already has a folder). The "Apply" confirmation lists them too, the new series folder in red, and the success message says how many folders were created.
 - **Preview panel** (`season-folders/reorganizationPreview.jsx`): what the operation does, counters, global errors and warnings, then one row per download (episode before → after, current file with its status, target with the changed parts highlighted, action, problems). Rows with errors are red, rows that move are blue; expanding a row lists every file that moves with it. Unchanged downloads are hidden unless "Show unchanged downloads" is on.
 
@@ -369,7 +431,7 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 | `GET /season-folder-operations/pending` | The operation left half done, if any (its error text, which holds library paths, only for admins) |
 | `POST /season-folder-operations/pending/recover` | Run its recovery: `{operation, problems}` |
 | `GET /{tracker}/season-folders/table`, `GET /{tracker}/season-folders/{id}` | Table (with `episode_offset`) and one association. The second is also the lookup of the season folder buttons (404 = the anime has none): it stays a plain read |
-| `GET /{tracker}/season-folders/{id}/details` | What the season folder detail shows (§4.12): `{season, title, shared, plexmatch, downloads}`; 404 when the anime has no season folder |
+| `GET /{tracker}/season-folders/{id}/details` | What the season folder detail shows (§4.14): `{season, title, shared, plexmatch, downloads}`; 404 when the anime has no season folder |
 | `GET /{tracker}/anime/{id}/season-folder-suggestions` | Folder and offset suggestions of the drawer (§6.9), for an anime with or without a season folder: `{first_episode, provider_name, series_folders, suggestions, tracker_error, unreachable}`; 404 for an unknown tracker |
 
 All need `ROLE_ADMIN_ANIME` except the `GET` routes of the table, association, details and pending operation (the suggestions are admin only, like the drawer). Previews and executions answer the plan: `{request, current, fingerprint, can_apply, summary, errors, warnings, rows, plexmatch, folders_to_create}`. Execution answers: the executed plan; 409 `{detail, preview}` when the preview changed or has errors; 409 when the library is busy or blocked; 500 when moving failed; 400 without fingerprint; 422 for invalid input.
@@ -552,10 +614,11 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | `POST /{tracker}/list-anime/refresh` (admin) | Refresh the anime list cache asynchronously |
 | `GET /{tracker}/list-manga/table`, `GET /{tracker}/list-manga/{id}`, `POST /{tracker}/list-manga/refresh` (admin) | Same for manga |
 | `GET /{tracker}/anime-title/{id}`, `GET /{tracker}/manga-title/{id}` | Title read from the tracker page |
-| `GET /{tracker}/anime/{id}/downloads` | Downloads of an anime, whatever tracker triggered them (§4.12): `{total, by_state, recent, limit}`; 404 for an unknown tracker |
+| `GET /{tracker}/anime/{id}/downloads` | Downloads of an anime, whatever tracker triggered them (§4.14): `{total, by_state, recent, limit}`; 404 for an unknown tracker |
 | `GET /downloads/table` | Downloads with trigger tracker, last error, attempt count, `next_retry_at`, `retry_index` and `file_status` (§8.6) |
 | `POST /downloads` (admin) | Scrape a page and handle its episodes (§4.4). Body `{url, all, filter, save, episode_urls?}`; answers `{results: [{episode_url, provider_episode, outcome, message, selectable, default_selected, no_season_folder, retired, download}], missing}`; 400 (unsupported URL, anime not listed, negative episode), 409 (library busy), 422 (invalid body, empty `episode_urls`), 502 (provider page unreadable) |
 | `GET /downloads/{id}` | One download with its attempts, `running`, `interrupted` and `file_status` |
+| `GET /downloads/live` | `{running}`: the downloads running right now (§4.11); `null` while the library is busy |
 | `POST /downloads/{id}/retry` (admin) | Manual retry (§4.6): one result row as above (no provider episode: `episode_url` and `provider_episode` are null); 409 while running or rejected |
 | `POST /downloads/{id}/switch-provider` (admin) | Switch provider and download (§4.7) |
 | Season folder routes | See §6.8 |

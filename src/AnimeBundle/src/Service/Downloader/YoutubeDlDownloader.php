@@ -8,6 +8,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use YoutubeDl\Options;
 use YoutubeDl\YoutubeDl;
 
+/**
+ * Downloads an episode with yt-dlp (through norkunas/youtube-dl-php). The progress is read from the raw output by
+ * YtDlpProgressParser: the wrapper's own progress callback misses the lines of fragmented downloads.
+ */
 readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
 {
     public function __construct(
@@ -31,7 +35,12 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
         }
 
         if ($onProgress !== null) {
-            $yt->onProgress($onProgress);
+            $parser = new YtDlpProgressParser();
+            $yt->debug(static function (string $type, string $buffer) use ($parser, $onProgress): void {
+                foreach ($parser->feed($buffer) as $progress) {
+                    $onProgress($progress);
+                }
+            });
         }
 
         $collection = $yt->download(

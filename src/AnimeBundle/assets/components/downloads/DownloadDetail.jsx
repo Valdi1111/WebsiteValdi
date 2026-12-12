@@ -11,6 +11,8 @@ import {
     REJECTED_STATES,
     describeDownloadResult,
 } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import { useDownloadsLive } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
+import { DownloadProgressPanel } from "@AnimeBundle/components/downloads/live/DownloadProgressView";
 import { CatalogTag, errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import {
     SeasonFolderButton,
@@ -188,12 +190,19 @@ function AttemptsTable({ attempts }) {
  * its page and filters); a successful one counts as a download change (notifyDownloadsChanged), which makes the "Add
  * download" preview out of date.
  *
+ * Live (DownloadsLiveProvider): the detail reloads by itself, without a spinner, when a "changed" update names this
+ * download (lastChangedIds) and each time the live updates (re)connect (lastChangedIds null: anything may have
+ * changed); the changes that happened before it opened do not reload it. While the download is "downloading" and not
+ * interrupted, a "Progress" section on top shows its live yt-dlp progress (DownloadProgressPanel: bar, size, total,
+ * speed, time left, fragments).
+ *
  * @param {number} id the download
  */
 export default function DownloadDetail({ id }) {
     const api = useBackendApi();
     const { message, modal } = App.useApp();
     const { libraryVersion, notifyDownloadsChanged, requestPendingCheck } = useDetailDrawer();
+    const { changesVersion, lastChangedIds } = useDownloadsLive();
     const { seasonFolderDialog } = useDetailHost();
     const isAdmin = useIsAnimeAdmin();
 
@@ -223,6 +232,19 @@ export default function DownloadDetail({ id }) {
             active = false;
         };
     }, [api, id, libraryVersion, reloadToken]);
+
+    // A live change of this download (or a (re)connection, lastChangedIds null) reloads it; the version seen when the
+    // detail opened is only remembered: the load above already reads the current state
+    const seenChangesVersion = React.useRef(changesVersion);
+    React.useEffect(() => {
+        if (seenChangesVersion.current === changesVersion) {
+            return;
+        }
+        seenChangesVersion.current = changesVersion;
+        if (lastChangedIds === null || lastChangedIds.has(Number(id))) {
+            setReloadToken(token => token + 1);
+        }
+    }, [changesVersion, lastChangedIds, id]);
 
     // One object per loaded download (stable for the memo below); the lookups use its primitives, so a reload of the
     // details (after a retry) does not look anything up again
@@ -303,6 +325,8 @@ export default function DownloadDetail({ id }) {
     }, [data, modal, runAction]);
 
     const state = data?.download.state;
+    // Running, or unknown (running null: library busy); an interrupted download has no worker and no progress
+    const showProgress = state === "downloading" && !data?.interrupted;
     const isRejected = REJECTED_STATES.includes(state);
     // Running (true) cannot be retried; null means unknown (library busy): the server decides
     const canRetry = Boolean(data) && data.running !== true && !isRejected;
@@ -516,6 +540,7 @@ export default function DownloadDetail({ id }) {
             {error && (
                 <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="The details could not be reloaded" description={error} />
             )}
+            {showProgress && <DownloadProgressPanel id={data.download.id} />}
             {sections}
         </DetailLayout>
     );

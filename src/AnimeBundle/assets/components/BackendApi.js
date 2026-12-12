@@ -74,6 +74,15 @@ import axios from "axios";
  *           negative episode, 409 library busy, 422 invalid body, 502 provider page unreadable
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} retry
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} switchProvider
+ * @property {() => Promise<axios.AxiosResponse<DownloadsLive>>} live
+ *           how many downloads run right now (GET /downloads/live, every reader of the downloads): the counter of the
+ *           menu (DownloadsLiveProvider)
+ */
+
+/**
+ * @typedef {Object} DownloadsLive answer of GET /downloads/live
+ * @property {?number} running the "downloading" downloads whose lock a worker holds right now (an interrupted one does
+ *           not count); null when the library was busy and could not be checked: keep the previous value
  */
 
 /**
@@ -497,6 +506,7 @@ export default function (apiUrl, { message }) {
     api._downloads.add = async (data) => axiosInstance.post(`/downloads`, data);
     api._downloads.retry = async (id) => axiosInstance.post(`/downloads/${id}/retry`);
     api._downloads.switchProvider = async (id) => axiosInstance.post(`/downloads/${id}/switch-provider`);
+    api._downloads.live = async () => axiosInstance.get(`/downloads/live`);
 
     api._listAnime = {};
     api._listAnime.table = async (tracker, params) => axiosInstance.get(`/${tracker}/list-anime/table`, { params });

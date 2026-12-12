@@ -532,6 +532,34 @@ class ApiController extends AbstractController
     }
 
     /**
+     * How many downloads are running right now, for the counter of the site menu (see the README, "Live downloads"):
+     * {running}, the "downloading" downloads whose lock a process holds (an interrupted one does not count). null when
+     * the library guard stays busy for 2 s: the page keeps the value it had. The page reads it again after every
+     * "changed" event, so it never needs more than this.
+     */
+    #[Route('/downloads/live', name: 'downloads_live', methods: ['GET'])]
+    public function apiDownloadsLive(
+        EpisodeDownloadRepository $downloadRepository,
+        AnimeLibraryGuard         $guard,
+        EpisodeDownloadManager    $downloadManager,
+    ): Response
+    {
+        $downloading = $downloadRepository->findBy(['state' => EpisodeDownloadState::downloading]);
+        try {
+            // Only probes the download locks: a pending season folder operation does not block it
+            $running = $guard->runOrFail(
+                static fn(): int => count(array_filter($downloading, $downloadManager->isRunning(...))),
+                2.0,
+                checkPending: false,
+            );
+        } catch (AnimeLibraryBusyException) {
+            $running = null;
+        }
+
+        return $this->json(['running' => $running]);
+    }
+
+    /**
      * One download with its attempts. "running" tells whether a process holds the download lock (null when the
      * library guard is busy); a "downloading" download that is not running was interrupted. "file_status" tells
      * whether the file of a completed download is on disk (null for the other states).

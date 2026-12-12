@@ -8,7 +8,7 @@ use App\AnimeBundle\Entity\EpisodeDownloadTracker;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
-use Symfony\Bridge\Doctrine\Attribute\AsDoctrineListener;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 
 /**
  * Collects the downloads that a flush changes, for the live download events (DownloadEventPublisher, see the bundle

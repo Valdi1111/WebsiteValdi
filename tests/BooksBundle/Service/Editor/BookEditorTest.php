@@ -163,6 +163,31 @@ class BookEditorTest extends TestCase
         $this->assertSame('text/plain', $editor->readFile($this->book, EditorBook::EXTRA)['media_type']);
     }
 
+    public function testThePreviewGetsObfuscatedFontsDeobfuscated(): void
+    {
+        $encryption = '<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">'
+            . '<enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.idpf.org/2008/embedding"/>'
+            . '<enc:CipherData><enc:CipherReference URI="OEBPS/Fonts/serif.woff2"/></enc:CipherData></enc:EncryptedData></encryption>';
+        $font = EditorBook::entries()[EditorBook::FONT];
+        $key = sha1('urn:uuid:12345678-1234-1234-1234-123456789abc', true);
+        $obfuscated = $font;
+        for ($i = 0; $i < min(1040, strlen($font)); $i++) {
+            $obfuscated[$i] = $font[$i] ^ $key[$i % 20];
+        }
+        $this->fixture->create(EditorBook::opf(), [EditorBook::FONT => $obfuscated] + EditorBook::entries() + [EpubEncryption::PATH => $encryption], 'library/Series/Book.epub', EditorBook::OPF_PATH);
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+
+        $raw = $editor->readFile($this->book, EditorBook::FONT);
+        $preview = $editor->readFile($this->book, EditorBook::FONT, deobfuscate: true);
+
+        $this->assertSame($obfuscated, $raw['content'], 'the editor and foliate get the font as it is');
+        $this->assertSame($font, $preview['content']);
+        $this->assertSame(EpubEncryption::IDPF_FONT_OBFUSCATION, $preview['obfuscation']);
+        $this->assertSame(sha1($font), $preview['etag']);
+        $this->assertSame(EditorBook::chapter('Chapter one'), $editor->readFile($this->book, EditorBook::CHAPTER_1, deobfuscate: true)['content']);
+    }
+
     public function testAnUnknownFileIsNotFound(): void
     {
         $editor = $this->editor();

@@ -56,6 +56,7 @@ import axios from "axios";
  * @property {(id: string|number, path: string, content: string, etag: string) => Promise<axios.AxiosResponse<any>>} writeFile {etag}; 409 reason etag_mismatch
  * @property {(id: string|number, path: string) => string} fileUrl URL of a file as it is
  * @property {(id: string|number) => string} closeUrl URL of "close", for navigator.sendBeacon() when the page is left
+ * @property {(id: string|number, path: string) => string} previewUrl URL of a file for the preview iframe (fonts de-obfuscated)
  */
 
 /**
@@ -138,6 +139,7 @@ export default function (apiUrl, libraryId, { message }) {
     );
     api._editor.fileUrl = (id, path) => axiosInstance.getUri({ url: `${editorUrl(id)}/files/${encodePath(path)}` });
     api._editor.closeUrl = (id) => axiosInstance.getUri({ url: `${editorUrl(id)}/close` });
+    api._editor.previewUrl = (id, path) => axiosInstance.getUri({ url: `${editorUrl(id)}/preview/${encodePath(path)}` });
 
     return {
         ...api,

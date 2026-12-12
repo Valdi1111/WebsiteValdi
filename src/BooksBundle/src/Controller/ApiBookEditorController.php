@@ -124,6 +124,17 @@ class ApiBookEditorController extends AbstractController
     }
 
     /**
+     * The same file for the preview iframe (README §6.7): an obfuscated font comes de-obfuscated, so the page can use
+     * it; everything else is the same as /files. A path prefix, not a parameter: the relative URLs of a page (its
+     * style sheets, images, fonts) resolve to this same route.
+     */
+    #[Route('/preview/{path}', name: 'preview', requirements: ['path' => '.+'], methods: ['GET'])]
+    public function preview(Request $request, #[MapEntity(message: "Book not found.")] Book $book, string $path): Response
+    {
+        return $this->handle($book, fn (): Response => $this->fileResponse($request, $this->editor->readFile($book, $path, deobfuscate: true)));
+    }
+
+    /**
      * Writes a text file of the working copy: {content}, with the ETag it was loaded with in If-Match. Answers
      * {etag}, the new one.
      */

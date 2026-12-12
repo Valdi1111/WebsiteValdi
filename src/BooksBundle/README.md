@@ -489,6 +489,20 @@ Saving changes text before the CFIs of the progress, bookmarks and notes of ever
 
 The library cards of a book open in the editor with changes to save show an **Unsaved changes** sign at the top left of the cover (`edit_dirty`, §6.5). Back in the library, the card updates through Mercure.
 
+### 6.7 Preview
+
+- **The page** (`components/editor/PreviewPane.jsx`), like Sigil's Preview: on the right of the editor, in a resizable panel (**Preview** hides or shows it; on phones it opens as a panel at the bottom). It shows the last XHTML, HTML or SVG file shown in a tab, so editing a style sheet keeps its page in view.
+  - An iframe loads `GET …/editor/preview/{path}`: the same as `/files/{path}` (§6.2), except that a font listed in `encryption.xml` comes **de-obfuscated** (`EpubFontObfuscation`, the algorithms of foliate and Sigil: IDPF with the SHA-1 of the unique identifier without white space over the first 1040 bytes, Adobe with the UUID of the first identifier ending with one over 1024 bytes). On disk the font stays obfuscated.
+  - The route is a path prefix, so the page's relative URLs (style sheets, images, fonts) resolve to it too.
+  - XHTML is served as `application/xhtml+xml`: a page that is not well-formed shows the browser's XML error, with its line and column.
+  - The iframe is sandboxed without scripts (`sandbox="allow-same-origin"`, so the editor can still read its scroll position), and the route's CSP forbids scripts and plugins anyway.
+  - It reloads after each write into the working copy, keeping its scroll position. `Cache-Control: no-cache` and the ETags make the browser ask again for the page and its style sheets, answered `304` while unchanged.
+  - Browser extensions that restyle pages (dark mode) also restyle the preview (an info icon says so).
+- **The whole book** (`components/editor/BookPreviewDrawer.jsx`, **Book preview**): the book in foliate, as the reader shows it, in a drawer on the right, with page buttons, the arrow keys, and the chapter, section and percentage at the bottom.
+  - Its loader reads the files as they are (`/files/{path}`): foliate reads `encryption.xml` and de-obfuscates the fonts itself, so it must not get them de-obfuscated twice.
+  - It is built again at each opening (pending writes first), at the section of the page shown in the preview: after an edit a CFI points elsewhere, a section does not.
+  - As in the reader, foliate shows each section in an iframe that allows scripts: a book's own scripts run here, unlike in the page preview.
+
 ---
 
 ## 7. File Manager
@@ -583,6 +597,7 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | `POST` | `/books/{book}/editor/close` | admin | Remove the session if it has nothing to save: `{closed}` |
 | `POST` | `/books/{book}/editor/save` | admin | Rebuild the `.epub` from the working copy `{overwrite}`: `{state, warnings, saved}`; `409` `source_changed`, `422` broken package (§6.3) |
 | `GET` | `/books/{book}/editor/files/{path}` | admin | A file of the working copy, its media type, CSP, `nosniff`, `no-cache`, `ETag` (§6.2) |
+| `GET` | `/books/{book}/editor/preview/{path}` | admin | The same for the preview iframe, obfuscated fonts de-obfuscated (§6.7) |
 | `PUT` | `/books/{book}/editor/files/{path}` | admin | Write a text file `{content}` with `If-Match`: `{etag}`; `428` without it, `409` `etag_mismatch`, `422` not a text file |
 | various | `/files/*` | user | CoreBundle file manager on the library folder (§7) |
 | `GET` | `/manifest` | user | PWA manifest |
@@ -619,6 +634,7 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Service/Editor/EpubPackerTest` | An unchanged copy rebuilt with the same entries, order and bytes; `mimetype` first, stored, exact, checked on the raw bytes (also from a bad original); stored versus deflated entries; `.bak` and `0664`; no temporary file left after a failure; the check refusing a deflated `mimetype` or other entries |
 | `Service/Editor/EpubTreeBuilderTest` | The spine read with `linear`; Sigil's groups and order; files outside the manifest; a copy without a readable package; obfuscated fonts and DRM in `encryption.xml` |
 | `Service/Editor/BookEditorTest` | Open (taken up again, row or folder set right, DRM refused), read with ETag and NFC names, writes (`etag_mismatch`, text only, `mimetype` never, one Mercure update for the first change), Save (rebuilt file, first `.bak` only, metadata read again, `source_changed` unless overwrite, a broken package leaving the book untouched, a failing hub), Discard, Close, a change written back |
+| `Model/Epub/EpubFontObfuscationTest` | IDPF and Adobe de-obfuscation (key from the unique identifier without white space, or the first UUID identifier; only the first 1040 / 1024 bytes), nothing changed without a key or for another algorithm |
 | `Controller/ApiBookEditorControllerTest` | Another library's book, the exceptions as `400`/`404`/`409` (with its reason)/`422`, `428` without `If-Match`, ETag parsing, file headers (media type, CSP, `nosniff`, `no-cache`, `ETag`) and `304` |
 | `Normalizer/BookNormalizerTest`, `Repository/BookEditSessionRepositoryTest` | `edit_dirty` in `book:list` only, one query per list; the session DQL (flag-only update, dirty ids, annotations without anchor per kind) compiling without deprecation |
 | `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, the Mercure topics, and the JSON of the real serializer (with `edit_dirty`) |

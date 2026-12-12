@@ -23,6 +23,15 @@ class HoyolabMissedCheckInProfileHandler extends AbstractProfileTaskMessageHandl
         $this->handleProfile($message);
     }
 
+    /**
+     * Last chance of the day: a skipped check-in would lose the reward of the day, so the failed message is kept to be
+     * retried.
+     */
+    protected function skipsDuringMaintenance(): bool
+    {
+        return false;
+    }
+
     protected function processProfile(
         GameInterface $gameService,
         RuntimeAccountData $accountData,

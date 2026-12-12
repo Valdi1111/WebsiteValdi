@@ -81,6 +81,23 @@ abstract class AbstractProfileTaskMessageHandler
         try {
             $this->processProfile($gameService, $accountData, $message);
         } catch (\Throwable $e) {
+            // Game maintenance: no retry and no failed message, the next scheduled run asks again
+            if ($e instanceof HoyolabException && $e->isMaintenance() && $this->skipsDuringMaintenance()) {
+                $this->logger->warning(sprintf(
+                    '[%s] HoYoLAB in maintenance for profile ID %d (retcode %d): skipped.',
+                    static::class,
+                    $profileId,
+                    $e->getHoyolabRetcode()
+                ), [
+                    'task'            => static::class,
+                    'game_profile_id' => $gameProfile->getId(),
+                    'uid'             => $gameProfile->getGameUid(),
+                    'game'            => $gameProfile->getGameName(),
+                ]);
+
+                return;
+            }
+
             $context = [
                 'task'            => static::class,
                 'game_profile_id' => $gameProfile->getId(),
@@ -104,6 +121,16 @@ abstract class AbstractProfileTaskMessageHandler
             // RE-THROW THE EXCEPTION to trigger Messenger retry for this single profile
             throw $e;
         }
+    }
+
+    /**
+     * Whether a game maintenance answer (HoyolabException::isMaintenance()) ends the task quietly. True for the periodic
+     * tasks, whose next scheduled run asks again. A task that would lose its run returns false: the exception then goes
+     * to the Messenger retries and the failed transport, from where it can be retried by hand.
+     */
+    protected function skipsDuringMaintenance(): bool
+    {
+        return true;
     }
 
     public function sendNotificationToAccountData(RuntimeAccountData $accountData, UniversalEmbed $notification): void

@@ -174,6 +174,16 @@ class CodeRedeemProfileHandlerTest extends TestCase
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
     }
 
+    public function testGameMaintenanceEndsQuietlyAndTheNextBatchQueuesTheCodeAgain(): void
+    {
+        // The base handler ends the task: no exception for Messenger, so no retry and no failed message
+        $this->redeem(10307);
+
+        $this->assertSame([], $this->notifications);
+        $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+
     public function testOtherErrorsAreNotifiedAndRetried(): void
     {
         try {

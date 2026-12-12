@@ -4,13 +4,18 @@ import { App } from "antd";
 import React from "react";
 
 /**
- * The admin actions on one book, shared by the "…" menu of its card and the header of its detail drawer. Each asks
- * for a confirmation first, then shows a loading message that becomes the success or the error toast. The library
- * pages learn the change from Mercure (book:recreate, book:remove), not from here.
+ * The actions on one book, shared by the "⋮" menu of its card and the header of its detail drawer.
+ *
+ * - Recreate and Delete (admin) ask for a confirmation first, then show a loading message that becomes the success
+ *   or the error toast. The library pages learn the change from Mercure (book:recreate, book:remove), not from here.
+ * - Mark as read / unread set the user's progress to the end or the start (the saved position is cleared). Nothing
+ *   is published for them: the caller updates its card with onDone.
  *
  * @returns {{
  *     confirmRecreate: (id: number, title: ?string, onDone?: () => void) => void,
  *     confirmDelete: (id: number, title: ?string, onDone?: () => void) => void,
+ *     markRead: (id: number, onDone?: () => void) => void,
+ *     markUnread: (id: number, onDone?: () => void) => void,
  * }} onDone runs after the action succeeded (not when it failed or was cancelled)
  */
 export default function useBookActions() {
@@ -58,5 +63,30 @@ export default function useBookActions() {
         });
     }, [modal, api]);
 
-    return { confirmRecreate, confirmDelete };
+    const markRead = React.useCallback((id, onDone = () => {}) => {
+        api
+            .withLoadingMessage({
+                key: 'book-read-toggle-loader',
+                loadingContent: 'Marking book as read...',
+                successContent: 'Book marked as read',
+            })
+            .books()
+            .markRead(id)
+            // The error toast is already shown
+            .then(() => onDone(), () => {});
+    }, [api]);
+
+    const markUnread = React.useCallback((id, onDone = () => {}) => {
+        api
+            .withLoadingMessage({
+                key: 'book-read-toggle-loader',
+                loadingContent: 'Marking book as unread...',
+                successContent: 'Book marked as unread',
+            })
+            .books()
+            .markUnread(id)
+            .then(() => onDone(), () => {});
+    }, [api]);
+
+    return { confirmRecreate, confirmDelete, markRead, markUnread };
 }

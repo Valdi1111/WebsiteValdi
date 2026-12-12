@@ -1,0 +1,132 @@
+/* Book card of the library grids: the cover opens the reader; on devices with a mouse, hovering the cover shows the
+   "read" sign, the detail button and the menu; on touch devices the menu sits next to the title instead. */
+.books-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.books-card-cover {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.books-card-cover > a {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.books-card-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.books-card-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transition: opacity 0.15s ease-in-out;
+    /* Clicks go through to the link below, except on the buttons */
+    pointer-events: none;
+}
+
+.books-card-overlay-read {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 20px;
+}
+
+.books-card-overlay-button {
+    position: absolute;
+    bottom: 6px;
+    pointer-events: auto;
+}
+
+.books-card-overlay-button.is-start {
+    left: 6px;
+}
+
+.books-card-overlay-button.is-end {
+    right: 6px;
+}
+
+.books-card-overlay-button.ant-btn,
+.books-card-overlay-button.ant-btn:not(:disabled):hover {
+    color: #fff;
+}
+
+.books-card-overlay-button.ant-btn:not(:disabled):hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.books-card-meta {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    padding-top: 6px;
+    min-width: 0;
+}
+
+.books-card-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.books-card-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-weight: 500;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.books-card-subtitle {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.books-card-menu-touch {
+    display: none;
+    flex: none;
+}
+
+@media (hover: hover) {
+    .books-card-cover:hover .books-card-overlay,
+    .books-card-cover:focus-within .books-card-overlay,
+    .books-card-cover.is-menu-open .books-card-overlay {
+        opacity: 1;
+    }
+}
+
+@media (hover: none) {
+    .books-card-overlay {
+        display: none;
+    }
+
+    .books-card-menu-touch {
+        display: block;
+    }
+}

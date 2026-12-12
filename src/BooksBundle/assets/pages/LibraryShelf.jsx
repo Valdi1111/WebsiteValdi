@@ -1,0 +1,239 @@
+import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
+import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
+import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
+import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
+import ShelfAddModal from "@BooksBundle/components/library/shelves/ShelfAddModal";
+import ShelfEditModal from "@BooksBundle/components/library/shelves/ShelfEditModal";
+import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import {
+    ArrowLeftOutlined,
+    DeleteOutlined,
+    EditOutlined,
+    ExclamationCircleFilled,
+    MoreOutlined,
+    PlusOutlined,
+} from "@ant-design/icons";
+import { Alert, App, Button, Dropdown, Empty, Flex, Result, Select, Spin, Tooltip } from "antd";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import React from "react";
+
+const natural = (a, b) => (a ?? '').localeCompare(b ?? '', undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * Orders inside each folder of a shelf, applied here (a shelf is loaded whole). "Volume" follows the volume numbers of
+ * the series when both books have one, else the file names in natural order ("LN 2" before "LN 10").
+ */
+const SORTS = {
+    volume: {
+        label: 'Volume',
+        compare: (a, b) => {
+            const ai = a.book_metadata?.series_index;
+            const bi = b.book_metadata?.series_index;
+            if (ai != null && bi != null && Number(ai) !== Number(bi)) {
+                return Number(ai) - Number(bi);
+            }
+            return natural(a.url, b.url);
+        },
+    },
+    title: { label: 'Title', compare: (a, b) => natural(a.book_metadata?.title, b.book_metadata?.title) },
+    recent: {
+        label: 'Recently read',
+        compare: (a, b) => {
+            const ar = a.book_progress?.fraction > 0 ? a.book_progress.last_read : '';
+            const br = b.book_progress?.fraction > 0 ? b.book_progress.last_read : '';
+            return ar === br ? natural(a.url, b.url) : (ar < br ? 1 : -1);
+        },
+    },
+    added: { label: 'Recently added', compare: (a, b) => (a.created === b.created ? natural(a.url, b.url) : (a.created < b.created ? 1 : -1)) },
+};
+
+/**
+ * A shelf (`/library/shelves/:shelfId`), or the books in no shelf (`/library/shelves/none`).
+ *
+ * - The books are shown in one section per folder (BookGroupSections): the sub-folders of the shelf, or the
+ *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
+ * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
+ * - Admins get "Add books" (the new files of the shelf's folder), "Edit" and "Delete" in the header; on a phone
+ *   "Edit" and "Delete" go to a menu.
+ * - The page follows the Mercure updates of its shelf (or of "Not in shelves").
+ */
+export default function LibraryShelf() {
+    const { shelfId } = useParams();
+    const notInShelves = shelfId === 'none';
+    const [data, setData] = React.useState(null);
+    const [error, setError] = React.useState(null);
+    const [notFound, setNotFound] = React.useState(false);
+    const [editOpen, setEditOpen] = React.useState(false);
+    // Folder of "Not in shelves" a shelf is being created for
+    const [createFolder, setCreateFolder] = React.useState(null);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const sort = SORTS[searchParams.get('sort')] ? searchParams.get('sort') : 'volume';
+
+    const api = useBackendApi();
+    const navigate = useNavigate();
+    const { modal } = App.useApp();
+    const isMobile = useIsMobile();
+    const isAdmin = useIsBooksAdmin();
+    const { openBookAdd } = useBookAdd();
+
+    // Each request gets a number: moving to another shelf ignores the answer for the previous one
+    const sequence = React.useRef(0);
+    const load = React.useCallback(() => {
+        const request = ++sequence.current;
+        const promise = notInShelves ? api.books().getNotInShelf() : api.shelves().getBooks(shelfId);
+        return promise.then(res => {
+            if (request === sequence.current) {
+                setData(res.data);
+                setError(null);
+            }
+        }, err => {
+            if (request !== sequence.current) {
+                return;
+            }
+            if (err.response?.status === 404) {
+                setNotFound(true);
+            } else {
+                setError(err.response?.data?.detail ?? err.message ?? 'The request failed.');
+            }
+        });
+    }, [api, shelfId, notInShelves]);
+
+    React.useEffect(() => {
+        setData(null);
+        setError(null);
+        setNotFound(false);
+        load();
+    }, [load]);
+
+    const reload = useDebouncedCallback(load, 500);
+    useMercureTopic(notInShelves ? TOPICS.notInShelves : TOPICS.shelf(shelfId), payload => {
+        if (BOOK_ACTIONS.includes(payload.action)) {
+            reload();
+        }
+    }, data !== null);
+
+    const shelf = data?.shelf ?? null;
+
+    const groups = React.useMemo(() => (data?.groups ?? []).map(group => ({
+        ...group,
+        books: [...group.books].sort(SORTS[sort].compare),
+    })), [data, sort]);
+
+    const confirmDelete = () => modal.confirm({
+        icon: <ExclamationCircleFilled/>,
+        title: 'Delete this shelf?',
+        content: <>
+            <div>{shelf.name}</div>
+            <div style={{ marginTop: 8 }}>Its books stay in the library, in "Not in shelves"; the files are not touched.</div>
+        </>,
+        okText: 'Delete',
+        okButtonProps: { danger: true },
+        onOk: () => api
+            .withLoadingMessage({
+                key: 'shelf-delete-loader',
+                loadingContent: 'Deleting shelf...',
+                successContent: 'Shelf deleted',
+            })
+            .shelves()
+            .delete(shelf.id)
+            .then(() => navigate('/library/shelves')),
+    });
+
+    const back = <Tooltip title="Shelves">
+        <Button type="text" icon={<ArrowLeftOutlined/>} onClick={() => navigate('/library/shelves')} aria-label="Back to the shelves"/>
+    </Tooltip>;
+
+    if (notFound) {
+        return <Flex style={{ width: '100%' }} justify="center" align="center">
+            <title>Shelf not found</title>
+            <Result
+                status="404"
+                title="Shelf not found"
+                subTitle="It may have been deleted."
+                extra={<Button type="primary" onClick={() => navigate('/library/shelves')}>Back to the shelves</Button>}
+            />
+        </Flex>;
+    }
+
+    let actions = null;
+    if (isAdmin && shelf) {
+        actions = isMobile
+            ? <>
+                <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)} aria-label="Add books"/>
+                <Dropdown trigger={['click']} menu={{
+                    items: [
+                        { key: 'edit', label: 'Edit shelf', icon: <EditOutlined/>, onClick: () => setEditOpen(true) },
+                        { key: 'delete', label: 'Delete shelf', icon: <DeleteOutlined/>, danger: true, onClick: confirmDelete },
+                    ],
+                }}>
+                    <Button icon={<MoreOutlined/>} aria-label="Shelf actions"/>
+                </Dropdown>
+            </>
+            : <>
+                <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)}>Add books</Button>
+                <Button icon={<EditOutlined/>} onClick={() => setEditOpen(true)}>Edit</Button>
+                <Button danger icon={<DeleteOutlined/>} onClick={confirmDelete}>Delete</Button>
+            </>;
+    }
+
+    let content;
+    if (error && !data) {
+        content = <Alert type="error" showIcon title="The books could not be loaded" description={error}/>;
+    } else if (!data) {
+        content = <Flex justify="center" style={{ padding: 48 }}><Spin size="large"/></Flex>;
+    } else if (groups.length === 0) {
+        content = notInShelves
+            ? <Empty description="Every book is in a shelf"/>
+            : <Empty description="No book in this shelf yet">
+                {isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)}>Add books</Button>}
+            </Empty>;
+    } else {
+        content = <BookGroupSections
+            groups={groups}
+            label={group => group.name ?? 'Library root'}
+            extra={notInShelves && isAdmin
+                ? group => group.folder !== '/' && <Button size="small" icon={<PlusOutlined/>} onClick={() => setCreateFolder(group.folder)}>
+                    {isMobile ? 'Shelf' : 'Create shelf'}
+                </Button>
+                : undefined}
+            cardProps={notInShelves ? {} : { subtitle: 'volume', hideShelf: true }}
+        />;
+    }
+
+    const title = notInShelves ? 'Not in shelves' : shelf?.name ?? 'Shelf';
+
+    return <div style={{ overflowY: 'auto', width: '100%', padding: isMobile ? '12px 10px' : '16px 24px' }}>
+        <title>{title}</title>
+        {shelf && <ShelfEditModal
+            shelf={shelf}
+            open={editOpen}
+            onClose={() => setEditOpen(false)}
+            onSaved={saved => setData(previous => ({ ...previous, shelf: { ...previous.shelf, name: saved.name } }))}
+        />}
+        <ShelfAddModal
+            open={createFolder !== null}
+            initialPath={createFolder}
+            onClose={() => setCreateFolder(null)}
+            onAdded={load}
+        />
+        <BooksToolbar
+            before={back}
+            title={title}
+            count={data && <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>}
+            subtitle={notInShelves ? 'Books whose folder has no shelf' : shelf?.path}
+            actions={actions}
+        >
+            <Select
+                value={sort}
+                onChange={value => setSearchParams(value === 'volume' ? {} : { sort: value }, { replace: true })}
+                options={Object.entries(SORTS).map(([value, { label }]) => ({ value, label }))}
+                style={{ width: 150 }}
+                aria-label="Sort by"
+            />
+            <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>
+        </BooksToolbar>
+        {content}
+    </div>;
+}

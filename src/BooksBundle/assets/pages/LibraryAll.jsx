@@ -1,104 +1,232 @@
-import LibraryItemAdder from "@BooksBundle/components/library/item/LibraryItemAdder";
-import LibraryItem from "@BooksBundle/components/library/item/LibraryItem";
-import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { BOOKS_PER_PAGE } from "@BooksBundle/constants";
-import { Col, Row } from "antd";
+import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
+import BookCard from "@BooksBundle/components/library/item/BookCard";
+import BookGrid from "@BooksBundle/components/library/list/BookGrid";
+import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
+import useBookList from "@BooksBundle/components/library/list/useBookList";
+import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import {
+    FilterOutlined,
+    PlusOutlined,
+    SearchOutlined,
+    SortAscendingOutlined,
+    SortDescendingOutlined,
+} from "@ant-design/icons";
+import { Alert, Badge, Button, Empty, Flex, Input, Popover, Segmented, Select, Spin, Tag, Tooltip, Typography } from "antd";
+import { useSearchParams } from "react-router";
 import React from "react";
 
-export default function LibraryAll() {
-    const [data, setData] = React.useState([]);
-    const [hasMore, setHasMore] = React.useState(false);
-    const [loading, setLoading] = React.useState(true);
-    const [loadingMore, setLoadingMore] = React.useState(false);
-    const page = React.useRef(1);
+/** The sorts of GET …/books/all, with the direction each takes when none is chosen */
+const SORTS = [
+    { value: 'recent', label: 'Recently read', descending: true },
+    { value: 'added', label: 'Recently added', descending: true },
+    { value: 'title', label: 'Title', descending: false },
+    { value: 'author', label: 'Author', descending: false },
+    { value: 'series', label: 'Series', descending: false },
+    { value: 'progress', label: 'Progress', descending: true },
+    { value: 'path', label: 'File path', descending: false },
+];
 
-    /** @type {MutableRefObject<EventSource>}*/
-    const ws = React.useRef(null);
-    const api = useBackendApi();
+const STATUSES = [
+    { value: '', label: 'All' },
+    { value: 'unread', label: 'Unread' },
+    { value: 'reading', label: 'Reading' },
+    { value: 'read', label: 'Read' },
+];
 
+/**
+ * The search box: it keeps its own text while typing and sends it 300 ms after the last key
+ *
+ * @param {string} value the search in the URL
+ * @param {(value: string) => void} onSearch
+ */
+function SearchBox({ value, onSearch }) {
+    const [text, setText] = React.useState(value);
+    // The URL changed by itself (back button, a cleared tag)
+    React.useEffect(() => setText(value), [value]);
     React.useEffect(() => {
-        // Append the topic(s) to subscribe as query parameter
-        const hub = new URL(MERCURE_HUB_URL, window.origin);
-        hub.searchParams.append('topic', `https://books.valdi.ovh/library/all`);
-        // Subscribe to updates
-        ws.current = new EventSource(hub, { withCredentials: true });
-        ws.current.addEventListener('message', handleWebsocket);
-        // Close connection on unmount
-        return () => {
-            if (ws.current) {
-                ws.current?.close();
-                ws.current = null;
-            }
-        };
-    }, []);
-
-    React.useEffect(() => {
-        refreshBooks();
-    }, []);
-
-    const refreshBooks = React.useCallback(() => {
-        setLoading(true);
-        return api
-            .withErrorHandling()
-            .books()
-            .getAll(BOOKS_PER_PAGE * page.current, 0)
-            .then(res => {
-                setData(res.data.books);
-                setHasMore(res.data.books_count > BOOKS_PER_PAGE * page.current);
-                setLoading(false);
-            });
-    }, []);
-
-    /**
-     * Will be called every time an update is published by the server
-     * @param event
-     */
-    const handleWebsocket = React.useCallback((event) => {
-        const json = JSON.parse(event.data);
-        switch (json.action) {
-            case 'book:add':
-            case 'book:recreate':
-            case 'book:remove':
-                refreshBooks();
-                break;
-        }
-    }, [data]);
-
-    function loadMore() {
-        if (loadingMore) {
+        if (text === value) {
             return;
         }
-        setLoadingMore(true);
-        api
-            .withErrorHandling()
-            .books()
-            .getAll(BOOKS_PER_PAGE, BOOKS_PER_PAGE * page.current)
-            .then(res => {
-                page.current++;
-                setData([...data, ...res.data.books]);
-                setHasMore(res.data.books_count > BOOKS_PER_PAGE * page.current);
-                setLoadingMore(false);
-            });
+        const timer = setTimeout(() => onSearch(text), 300);
+        return () => clearTimeout(timer);
+    }, [text]);
+
+    return <Input
+        allowClear
+        prefix={<SearchOutlined/>}
+        placeholder="Search title, author, series, path"
+        value={text}
+        onChange={e => setText(e.target.value)}
+        onPressEnter={() => onSearch(text)}
+        style={{ flex: '1 1 220px', maxWidth: 420 }}
+    />;
+}
+
+/**
+ * Every book of the library, in a grid of cards loaded page by page (infinite scroll). The search, the sort, its
+ * direction and the filters (reading status, shelf or no shelf) are applied by the server and kept in the URL
+ * (?q=&sort=&order=&status=&shelf=), so the back button and a reload keep them. The default order is the books read
+ * most recently first.
+ */
+export default function LibraryAll() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const params = {
+        q: searchParams.get('q') ?? '',
+        sort: searchParams.get('sort') ?? 'recent',
+        order: searchParams.get('order') ?? '',
+        status: searchParams.get('status') ?? '',
+        shelf: searchParams.get('shelf') ?? '',
+    };
+    const { books, booksCount, totalCount, loading, loadingMore, hasMore, loadMore, error } = useBookList(params);
+
+    const api = useBackendApi();
+    const isMobile = useIsMobile();
+    const isAdmin = useIsBooksAdmin();
+    const { openBookAdd } = useBookAdd();
+
+    // The shelves of the filter, loaded once
+    const [shelves, setShelves] = React.useState(null);
+    React.useEffect(() => {
+        api.shelves().get().then(res => setShelves(res.data.shelves), () => setShelves([]));
+    }, [api]);
+
+    const setParam = React.useCallback((name, value) => {
+        setSearchParams(previous => {
+            const next = new URLSearchParams(previous);
+            if (value === '' || value === null || value === undefined) {
+                next.delete(name);
+            } else {
+                next.set(name, value);
+            }
+            // A new sort starts with its own natural direction
+            if (name === 'sort') {
+                next.delete('order');
+            }
+            return next;
+        }, { replace: true });
+    }, [setSearchParams]);
+
+    // The sort and its direction stay
+    const clearFilters = React.useCallback(() => setSearchParams(previous => {
+        const next = new URLSearchParams(previous);
+        ['q', 'status', 'shelf'].forEach(name => next.delete(name));
+        return next;
+    }, { replace: true }), [setSearchParams]);
+
+    const sort = SORTS.find(s => s.value === params.sort) ?? SORTS[0];
+    const descending = params.order ? params.order === 'desc' : sort.descending;
+    const shelfName = id => id === 'none'
+        ? 'Not in shelves'
+        : shelves?.find(s => String(s.id) === id)?.name ?? `Shelf ${id}`;
+
+    const activeFilters = [
+        params.q && { key: 'q', label: `Search: ${params.q}` },
+        params.status && { key: 'status', label: `Status: ${STATUSES.find(s => s.value === params.status)?.label ?? params.status}` },
+        params.shelf && { key: 'shelf', label: `Shelf: ${shelfName(params.shelf)}` },
+    ].filter(Boolean);
+    const filterCount = (params.status ? 1 : 0) + (params.shelf ? 1 : 0);
+
+    const filters = <Flex vertical gap={12} style={{ width: isMobile ? 'min(300px, 80vw)' : 300 }}>
+        <div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>Reading status</Typography.Text>
+            <Segmented
+                block
+                options={STATUSES}
+                value={params.status}
+                onChange={value => setParam('status', value)}
+            />
+        </div>
+        <div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>Shelf</Typography.Text>
+            <Select
+                style={{ width: '100%' }}
+                allowClear
+                showSearch={{ optionFilterProp: 'label' }}
+                placeholder="Any shelf"
+                loading={shelves === null}
+                value={params.shelf || undefined}
+                onChange={value => setParam('shelf', value ?? '')}
+                options={[
+                    { value: 'none', label: 'Not in shelves' },
+                    ...(shelves ?? []).map(s => ({ value: String(s.id), label: s.name })),
+                ]}
+            />
+        </div>
+        {isMobile && <div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>Cover size</Typography.Text>
+            <CardSizeSlider width="100%"/>
+        </div>}
+    </Flex>;
+
+    let content;
+    if (error && books.length === 0) {
+        content = <Alert type="error" showIcon title="The books could not be loaded" description={error}/>;
+    } else if (loading && books.length === 0) {
+        content = <Flex justify="center" style={{ padding: 48 }}><Spin size="large"/></Flex>;
+    } else if (books.length === 0) {
+        content = totalCount === 0
+            ? <Empty description="The library has no books yet">
+                {isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()}>Add books</Button>}
+            </Empty>
+            : <Empty description="No book matches the search and filters">
+                <Button onClick={clearFilters}>Clear search and filters</Button>
+            </Empty>;
+    } else {
+        content = <Spin spinning={loading} delay={300}>
+            <BookGrid hasMore={hasMore} loadingMore={loadingMore} loadMore={loadMore}>
+                {books.map(book => <BookCard key={book.id} book={book}/>)}
+            </BookGrid>
+        </Spin>;
     }
 
-    return <>
+    return <div style={{ overflowY: 'auto', width: '100%', padding: isMobile ? '12px 10px' : '16px 24px' }}>
         <title>All books</title>
-        <div style={{ overflowY: 'scroll', width: '100%' }}>
-            <SpinComponent loading={loading} size="large">
-                <Row style={{ padding: 8, marginRight: 0, marginLeft: 0 }}
-                     gutter={[8, 8]}>
-                    {data.map(book =>
-                        <Col key={book.id} style={{ width: 165 }}>
-                            <LibraryItem key={book.id} book={book}/>
-                        </Col>
-                    )}
-                    <Col style={{ width: 165 }}>
-                        <LibraryItemAdder hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore}/>
-                    </Col>
-                </Row>
-            </SpinComponent>
-        </div>
-    </>;
-
+        <BooksToolbar
+            title="All books"
+            count={totalCount > 0 && <CountTag
+                total={totalCount}
+                filtered={activeFilters.length ? booksCount : null}
+                compact={isMobile}
+                noun="books"
+            />}
+            actions={isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()}>
+                {isMobile ? null : 'Add books'}
+            </Button>}
+        >
+            <SearchBox value={params.q} onSearch={value => setParam('q', value.trim())}/>
+            <Flex gap={4}>
+                <Select
+                    value={sort.value}
+                    onChange={value => setParam('sort', value)}
+                    options={SORTS.map(({ value, label }) => ({ value, label }))}
+                    style={{ width: isMobile ? 140 : 160 }}
+                    aria-label="Sort by"
+                />
+                <Tooltip title={descending ? 'Descending' : 'Ascending'}>
+                    <Button
+                        icon={descending ? <SortDescendingOutlined/> : <SortAscendingOutlined/>}
+                        onClick={() => setParam('order', descending ? 'asc' : 'desc')}
+                        aria-label="Reverse the order"
+                    />
+                </Tooltip>
+            </Flex>
+            <Popover content={filters} trigger="click" placement="bottomRight" title={isMobile ? 'Filters and view' : 'Filters'}>
+                <Badge count={filterCount} size="small">
+                    <Button icon={<FilterOutlined/>}>Filters</Button>
+                </Badge>
+            </Popover>
+            {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
+        </BooksToolbar>
+        {activeFilters.length > 0 && <Flex gap={6} wrap style={{ marginBottom: 12 }}>
+            {activeFilters.map(filter => <Tag key={filter.key} closable onClose={() => setParam(filter.key, '')}>
+                {filter.label}
+            </Tag>)}
+            {activeFilters.length > 1 && <Button size="small" type="link" onClick={clearFilters}>
+                Clear all
+            </Button>}
+        </Flex>}
+        {content}
+    </div>;
 }

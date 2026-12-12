@@ -205,7 +205,9 @@ The catalogs of states and outcomes are in `assets/components/downloads/download
 
 ### 4.12 Detail views (all tabs)
 
-Every detail of the anime pages opens in one drawer on the right (`assets/components/detail/`), mounted once above the routes (`DetailDrawerProvider`): about 900 px on a desktop, resizable from its edge, the whole width on a phone. A page opens a detail with `openDetail({type, tracker, id})`, where `type` is `download`, `season_folder`, `list_anime` or `list_manga`.
+Every detail of the anime pages opens in one drawer on the right, mounted once above the routes (`assets/components/detail/DetailDrawerProvider.jsx`): about 900 px on a desktop, resizable from its edge, the whole width on a phone. A page opens a detail with `openDetail({type, tracker, id})`, where `type` is `download`, `season_folder`, `list_anime` or `list_manga`.
+
+- **Shared shell:** the drawer and the layout of a detail are the CoreBundle ones (`@CoreBundle/components/detail/DetailDrawer`), also used by the book details of the BooksBundle: `DetailDrawer` (the drawer, with Back and Close given by the provider), `DetailLayout` (header and scrolling body), `DetailDescriptions`, `DetailSection`, `OneLine` and `CopyableValue`. What is specific to the anime pages stays here: the stack of the details and the "library changed" signals (`DetailDrawerContext`, `useDetailDrawer()`), and the season folder dialogs a detail opens (`useDetailHost()`).
 
 - **One drawer at a time:** a detail opened from inside another replaces it and keeps it on a stack; "Back" shows the previous one again (loaded again). Closing the drawer clears the stack; moving to another page closes it.
 - **The tracker is explicit:** a season folder opened from a download uses the download's trigger tracker, whatever tracker the page shows.

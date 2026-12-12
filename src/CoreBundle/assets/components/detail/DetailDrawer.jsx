@@ -1,4 +1,3 @@
-import { useDetailHost } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { ArrowLeftOutlined, CloseOutlined } from "@ant-design/icons";
 import { Alert, Button, Descriptions, Divider, Drawer, Grid, Skeleton, Tooltip, Typography, theme } from "antd";
 import React from "react";
@@ -7,9 +6,11 @@ const { Text } = Typography;
 const { useBreakpoint } = Grid;
 
 /**
- * The shell shared by the four details (download, season folder, anime and manga of the lists): the drawer itself,
- * the header and body layout, and the pieces every detail uses (bordered descriptions, one-line copyable values,
- * sections).
+ * The detail drawer shared by the bundles (the anime details, the book details): the drawer itself, the header and
+ * body layout, and the pieces every detail uses (bordered descriptions, one-line copyable values, sections).
+ *
+ * What a bundle shows in it, and when, stays in the bundle: the drawer only knows whether there is a previous detail
+ * to go back to, and how to go back or close.
  */
 
 // Width of the drawer on desktop until it is resized; never wider than the screen
@@ -21,23 +22,60 @@ const DEFAULT_WIDTH = 900;
 export const DETAIL_COLUMNS = { xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 };
 
 /**
- * The one detail drawer of the app, on the right: about 900px wide on desktop (it can be resized from its edge),
- * the whole width on phones. It has no header of its own: each detail renders DetailLayout, whose header carries
- * Back, the title, the tags, the actions and Close.
+ * @typedef {Object} DetailShellState what DetailLayout needs from the drawer around it
+ * @property {boolean} canGoBack whether a previous detail is on the stack of the bundle
+ * @property {() => void} back shows the previous detail
+ * @property {() => void} close closes the drawer
+ */
+
+/** @type {React.Context<?DetailShellState>} */
+const DetailShellContext = React.createContext(null);
+DetailShellContext.displayName = "DetailShellContext";
+
+/**
+ * Back and Close of the drawer around a detail content (see DetailDrawer)
  *
- * Rendered once by DetailDrawerProvider; the drawers opened from a detail (season folder edit and delete) are its
- * siblings, never its children, so that they and their confirmations stack above it in the order they open.
+ * @returns {DetailShellState}
+ */
+export function useDetailShell() {
+    const ctx = React.useContext(DetailShellContext);
+    if (!ctx) {
+        throw new Error("useDetailShell must be used inside <DetailDrawer>");
+    }
+    return ctx;
+}
+
+/**
+ * A detail drawer, on the right: about 900px wide on desktop (it can be resized from its edge; the width is kept
+ * while the page stays open), the whole width on phones. It has no header of its own: each detail renders
+ * DetailLayout, whose header carries Back, the title, the tags, the actions and Close.
+ *
+ * A bundle renders one for all its details (AnimeBundle: DetailDrawerProvider; BooksBundle: BookDetailProvider) and
+ * keeps the stack of the details itself: canGoBack and onBack tell the header whether "Back" is shown and what it
+ * does. The drawers opened from a detail (the anime season folder edit and delete) are its siblings, never its
+ * children, so that they and their confirmations stack above it in the order they open.
  *
  * Destroyed when hidden: drawers of the same level stack in the order their elements are in the page, and a drawer
  * kept while hidden keeps the place where it first opened. Destroyed, it is added again at each opening, so a detail
- * opened from another drawer (the rows of "Add download") opens above it. The content is gone anyway: the provider
- * clears its stack once the drawer has closed.
+ * opened from another drawer (the rows of the anime "Add download") opens above it.
+ *
+ * @param {boolean} open
+ * @param {() => void} onClose closes the drawer (Close, Escape, a click on the mask)
+ * @param {?(opened: boolean) => void} afterOpenChange called once the open or close animation has ended
+ * @param {boolean} canGoBack whether "Back" is shown
+ * @param {?() => void} onBack what "Back" does
  */
-export default function DetailDrawer({ open, onClose, afterOpenChange, children }) {
+export default function DetailDrawer({ open, onClose, afterOpenChange, canGoBack = false, onBack = null, children }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
-    // Width dragged by the user (pixels), kept while the app runs; null until the first resize
+    // Width dragged by the user (pixels), kept while the drawer is mounted; null until the first resize
     const [width, setWidth] = React.useState(null);
+
+    const shell = React.useMemo(() => ({
+        canGoBack: canGoBack && onBack !== null,
+        back: onBack ?? (() => {}),
+        close: onClose,
+    }), [canGoBack, onBack, onClose]);
 
     return (
         <Drawer
@@ -51,25 +89,28 @@ export default function DetailDrawer({ open, onClose, afterOpenChange, children 
             afterOpenChange={afterOpenChange}
             styles={{ body: { padding: 0, display: "flex", flexDirection: "column", overflow: "hidden" } }}
         >
-            {children}
+            <DetailShellContext value={shell}>
+                {children}
+            </DetailShellContext>
         </Drawer>
     );
 }
 
 /**
  * Header and body of a detail. The header stays in place while the body scrolls: "Back" (when a previous detail is
- * on the stack), the title with the state tags, the actions (small buttons with icon and text; beside the title on
- * desktop, under it on small screens) and Close. The body shows a skeleton while loading, the error when the detail
- * could not be loaded at all, otherwise its children.
+ * on the stack), the icon and the title with the state tags, the actions (small buttons with icon and text; beside
+ * the title on desktop, under it on small screens) and Close. The body shows a skeleton while loading, the error
+ * when the detail could not be loaded at all, otherwise its children.
  *
  * @param {React.ReactNode} title
+ * @param {?React.ReactNode} icon shown before the title (the kind of detail)
  * @param {?React.ReactNode} tags state tags, next to the title
  * @param {?React.ReactNode} actions the action buttons (nothing for users who may not run them)
  * @param {boolean} loading the first load is running (nothing to show yet)
  * @param {?string} error why the detail could not be loaded (shown instead of the children)
  */
-export function DetailLayout({ title, tags = null, actions = null, loading = false, error = null, children }) {
-    const { canGoBack, back, close } = useDetailHost();
+export function DetailLayout({ title, icon = null, tags = null, actions = null, loading = false, error = null, children }) {
+    const { canGoBack, back, close } = useDetailShell();
     const screens = useBreakpoint();
     const isSmall = !screens.md;
     const { token } = theme.useToken();
@@ -108,6 +149,8 @@ export function DetailLayout({ title, tags = null, actions = null, loading = fal
                                 wordBreak: "break-word",
                             }}
                         >
+                            {/* Inside the title, so that a long title wraps under it instead of leaving it alone */}
+                            {icon && <span style={{ marginInlineEnd: 8, color: token.colorTextSecondary }}>{icon}</span>}
                             {title}
                         </span>
                         {tags && <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>{tags}</div>}

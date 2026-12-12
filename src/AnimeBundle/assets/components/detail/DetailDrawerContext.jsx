@@ -36,10 +36,8 @@ export const DetailDrawerContext = React.createContext(null);
 DetailDrawerContext.displayName = "DetailDrawerContext";
 
 /**
- * @typedef {Object} DetailHostState what a detail content needs from the drawer around it
- * @property {boolean} canGoBack whether a previous detail is on the stack
- * @property {() => void} back returns to the previous detail (it loads again)
- * @property {() => void} close closes the drawer (the stack is cleared)
+ * @typedef {Object} DetailHostState what an anime detail content needs from the provider around it (Back and Close
+ *           come from the shared drawer: useDetailShell of the CoreBundle DetailDrawer)
  * @property seasonFolderDialog the useSeasonFolderDialog() of the drawer: create or edit a season folder for an
  *           explicit tracker, above the detail
  * @property {(tracker: string, season: Object) => void} openSeasonFolderDelete opens the delete drawer of a season
@@ -64,8 +62,8 @@ export function useDetailDrawer() {
 }
 
 /**
- * The drawer around a detail content: Back, Close and the season folder dialogs, which are rendered next to the
- * drawer (not inside it) so that they and their confirmations appear above it.
+ * The provider around an anime detail content: the season folder dialogs, which are rendered next to the drawer (not
+ * inside it) so that they and their confirmations appear above it.
  *
  * @returns {DetailHostState}
  */

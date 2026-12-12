@@ -1,10 +1,10 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
-import { OneLine } from "@AnimeBundle/components/detail/DetailDrawer";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import SeasonFolderModal from "@AnimeBundle/components/season-folders/SeasonFolderModal";
 import { findSeasonFolder } from "@AnimeBundle/components/season-folders/findSeasonFolder";
 import { errorDetail, formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { OneLine } from "@CoreBundle/components/detail/DetailDrawer";
 import { EditOutlined, FolderAddOutlined, FolderOpenOutlined } from "@ant-design/icons";
 import { App, Button, Spin, Tooltip, Typography } from "antd";
 import React from "react";

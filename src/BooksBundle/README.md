@@ -36,7 +36,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 
 The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Not in shelves**, **Files**, and an avatar menu with Profile, Users (only `ROLE_ADMIN`), **Add book**, the dark/light theme switch and Sign out. The reader uses `BookLayout`, a full-height page without navbar.
 
-The UI is **not role-aware**: "Add book", "Recreate", "Delete" and the shelf buttons are shown to every user, and a user without `ROLE_ADMIN_BOOKS` gets the backend's error toast.
+The UI is **not role-aware**: "Add book", "Recreate", "Delete" (in the "…" menu and in the book detail drawer) and the shelf buttons are shown to every user, and a user without `ROLE_ADMIN_BOOKS` gets the backend's error toast.
 
 ---
 
@@ -182,20 +182,17 @@ The updates are sent by `BookUpdatePublisher` (`Service/BookUpdatePublisher.php`
 | Cover (or a text cover with title and author when the book has none) | Opens the reader `/books/{id}` |
 | Percentage (from `book_progress.fraction`) | Click → `PUT …/mark-read` (fraction 1, position cleared); the card shows a check |
 | Check icon (fraction = 1) | Click → `PUT …/mark-unread` (fraction 0, position cleared) |
-| Info icon | `ItemInfo` modal (`GET …/metadata`), described below |
-| "…" menu | **Go to shelf** (hidden inside a shelf, disabled without one), **Recreate** (confirm → `PUT …/books/{id}` without a body: the server reads the file again, §4.2), **Delete** (confirm → `DELETE`, §4.2). The list updates through Mercure, not locally |
+| Info icon | Opens the book's detail drawer (`GET …/metadata`), described below |
+| "…" menu | **Go to shelf** (hidden inside a shelf, disabled without one), **Recreate** (confirm → `PUT …/books/{id}` without a body: the server reads the file again, §4.2), **Delete** (confirm → `DELETE`, §4.2). The list updates through Mercure, not locally. Recreate and Delete are shared with the detail drawer (`useBookActions`) |
 
-**Info modal** (`ItemInfo`): the cover, the title and the authors (`creator`) at the top, then:
+**Book detail drawer** (`components/library/detail/`): one drawer on the right for the whole page (`BookDetailProvider`, mounted by `MainLayout` around each library page; the cards open it with `openBookDetail(id)`). It is the CoreBundle detail drawer shared with the anime pages (`@CoreBundle/components/detail/DetailDrawer`): about 900 px wide on a desktop and resizable from its edge, the whole width on a phone. One book at a time: opening another book replaces the shown one; moving to another page closes it.
 
-- the path, and the series with the volume number when the book has one (`"1.00"` shows as "Overlord #1");
-- one row each for **Illustration**, **Translation** and **Editing** (MARC roles `ill`, `trl`, `edt`), and **Other contributors** for everybody else, each name with its role code in brackets when it has one. The authors are not repeated: the `dc:creator`s with the `aut` role or without a role are skipped;
-- publisher and language;
-- the publication date as a day ("25 Mar 2021") and the modified date with the time ("25 Mar 2021 14:30", in the browser's time zone);
-- identifier and rights.
+- **Header** (`BookDetail`): the book icon and the title ("About this book" until it has loaded), then the actions as small buttons with icon and text: **Read** (opens the reader), **Download** (the `.epub` in a new tab), **Recreate** and **Delete** (the same confirmations as the "…" menu). After Recreate the detail loads again (the cover URL changes when the cover changed); after Delete the drawer closes. On a phone the buttons go on a row under the title. A skeleton shows while the book loads, and an error box when it cannot be loaded.
+- **Cover**: a 2:3 box on the left (centred above the rest on a phone). Until the thumbnail (`books_cover`, 600×900 at most) has loaded, a spinner with "Loading cover…" covers the box: the first request of a thumbnail that is not cached yet makes LiipImagine read the EPUB and resize the cover, which can take a second or two. A click opens the original image (`GET …/cover`) in a full-screen preview with zoom and rotation. A book without a cover (`cover_url` is null) shows the "missing cover" picture, without a preview; so does a thumbnail that fails to load.
+- **Descriptions**: the authors (`creator`), the series with the volume number when the book has one (`"1.00"` shows as "Overlord #1"); one row each for **Illustration**, **Translation** and **Editing** (MARC roles `ill`, `trl`, `edt`), and **Other contributors** for everybody else, each name with its role code in brackets when it has one (the `dc:creator`s with the `aut` role or without a role are the authors, not repeated); publisher and language; the publication date as a day ("25 Mar 2021") and the modified date with the time ("25 Mar 2021 14:30", in the browser's time zone). A value the book does not have shows "-".
+- **File** section: the path and the identifier (one line, copyable) and the rights.
 
-Title-bar buttons open the original cover and the `.epub` in a new tab.
-
-**Add book** (`BookAddModal`, from the avatar menu): `GET …/find-new` shows the unregistered files in one collapsible panel per first-level folder, with a checkbox per file. On **Add**, the browser sends `POST …/books` `{url}` for every selected file at once (`Promise.all`). The server reads each file (§4.2): the browser downloads nothing. After an error, the backend's message is shown as a toast and the **Add** button stops spinning. The books added before the error stay added, and the modal keeps its list and selection (see §8). There is no upload in this modal: new files are uploaded with the file manager (`/files`) first.
+**Add book** (`BookAddDrawer`, from the avatar menu): a drawer on the right (720 px on a desktop, resizable; the whole width on a phone). At each opening `GET …/find-new` lists the unregistered files in one collapsible panel per first-level folder, with the number of files beside the folder and a checkbox per file; a skeleton shows while it loads, an error box when it fails, and "Every EPUB file of the library is already registered" when there is none. The footer shows how many files are checked, **Cancel** and **Add** (disabled until a file is checked). On **Add**, the browser sends `POST …/books` `{url}` for every checked file at once (`Promise.all`). The server reads each file (§4.2): the browser downloads nothing. After an error, the backend's message is shown as a toast and the **Add** button stops spinning. The books added before the error stay added, and the drawer keeps its list and selection (see §8); closing it clears them. There is no upload here: new files are uploaded with the file manager (`/files`) first.
 
 **Shelves** (`LibraryShelvesId` + `components/library/shelves/*`):
 
@@ -234,7 +231,7 @@ The first run lists almost every book, because the migration leaves `creators`, 
 
 Counted on the output of the real run (the `creator` row against the epubjs values, after the deduplication). It took about 6 s for the 846 books, with no error; a second run changed nothing. Empty strings stored by epubjs become `NULL` without being reported as changes.
 
-Until the command runs, covers keep working: the loader runs the cover rules again whenever it loads a cover, and the thumbnail URLs have no `?v=`. The Info modal shows no series and no contributors, and the authors, identifiers and dates are still the ones epubjs stored (dates as converted by the migration).
+Until the command runs, covers keep working: the loader runs the cover rules again whenever it loads a cover, and the thumbnail URLs have no `?v=`. The book detail shows no series and no contributors, and the authors, identifiers and dates are still the ones epubjs stored (dates as converted by the migration).
 
 ---
 
@@ -396,7 +393,7 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - The TOC never highlights the current chapter (it selects by `chapter.id`, which is never set).
 - **The first shelf cannot be created**: `ShelfAddModal` returns silently when no shelf is selected.
 - The shelf page's Mercure handler keeps the first shelf it was opened with.
-- After an error in "Add book", the modal keeps its list and selection: pressing **Add** again also sends the books that were added, which answer `409`, so the whole retry reports an error. Closing and reopening the modal gives a fresh list.
+- After an error in "Add book", the drawer keeps its list and selection: pressing **Add** again also sends the books that were added, which answer `409`, so the whole retry reports an error. Closing and reopening the drawer gives a fresh list.
 - Range reader: the cache is FIFO although its comment says LRU; a `200` answer is accepted as a chunk; the top-level object has no `arrayBuffer()` (latent issue for small zips with a comment).
 - A bookmark and a highlight on the exact same selection share the overlay key, so one hides the other.
 - Anchors (§5.9) find text that moved, not text that changed: a fixed typo inside a highlight makes it lost. A Current View bookmark on a page without text (an illustration) has no text to check.

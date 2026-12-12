@@ -2,18 +2,18 @@ import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
-import {
-    CopyableValue,
-    DetailDescriptions,
-    DetailLayout,
-    DetailSection,
-} from "@AnimeBundle/components/detail/DetailDrawer";
 import { useDetailDrawer, useDetailHost } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import DownloadsSummary from "@AnimeBundle/components/detail/DownloadsSummary";
 import { TRACKER_TAG_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { joinPath } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
 import { ContentBlock } from "@AnimeBundle/components/season-folders/PlexmatchSection";
 import { CatalogTag, errorDetail, formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import {
+    CopyableValue,
+    DetailDescriptions,
+    DetailLayout,
+    DetailSection,
+} from "@CoreBundle/components/detail/DetailDrawer";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import {
     CheckCircleOutlined,

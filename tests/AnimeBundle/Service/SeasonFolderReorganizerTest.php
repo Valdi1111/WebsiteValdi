@@ -475,6 +475,25 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         self::assertSame([], $this->recovery()->recover($operation));
     }
 
+    /**
+     * A file name already numbered differently from the provider (the provider offsets its names): the warning shows
+     * both numbers, in the words of the drawer ("provider episode").
+     */
+    public function testNumberingWarningsNameTheProviderEpisodeNumber(): void
+    {
+        $this->series = [
+            $this->episode('13', 'DrStone4_Ep_37_SUB_ITA.mp4', self::TEMP),
+            $this->episode('OVA', 'DrStone4_OVA_SUB_ITA.mp4', self::TEMP),
+        ];
+
+        $plan = $this->preview(ReorganizationKind::create, self::SEASON, 24);
+
+        self::assertSame(['The file name says episode 37, the provider says episode 13: the provider\'s number is used.'],
+            array_map(fn($issue) => $issue->getMessage(), $plan->getRows()[0]->getWarnings()));
+        self::assertSame(['The provider\'s episode number "OVA" is not a number: nothing is offset.'],
+            array_map(fn($issue) => $issue->getMessage(), $plan->getRows()[1]->getWarnings()));
+    }
+
     public function testFileDeletedByHandIsOnlyAWarning(): void
     {
         $files = new LibraryFiles($this->libraryDir);

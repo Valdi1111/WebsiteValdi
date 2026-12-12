@@ -531,7 +531,7 @@ class EpisodeDownloadManager
         }
 
         // 2. The same episode of the same provider is never recorded twice: retry the existing download.
-        // Same page number is not enough: a provider may split a series on two anime pages whose numbering restarts
+        // Same provider episode number is not enough: a provider may split a series on two anime pages whose numbering restarts
         // (part 2, episode 1), so the anime page or the provider file name must match too.
         $pageNumbers = $this->episodeCalculator->parseEpisodes($dto->getEpisodeNumber());
         foreach ($accepted as $existing) {

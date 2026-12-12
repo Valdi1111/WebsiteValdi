@@ -64,14 +64,14 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 | :--- | :--- | :--- |
 | **New episode check** | `anime:check-new-episodes animeworld`, scheduled every 5 minutes on `core_async` | Reads only the subtitled tab of the AnimeWorld home (`data-name='sub'`): dubbed episodes are never picked. AnimeUnity has no home reader yet, so series that switched to AnimeUnity get new episodes only by hand. |
 | **Site / API** | `POST /api/downloads` (`EpisodeDownloadRequest`: `url`, `all`, `filter`, `save`, `delay`) | Also used by an external program that listens to the AnimeWorld socket. Answers one `{outcome, message, download}` per episode (§4.4). |
-| **Console** | `anime:add-download <url> [--all] [--no-filter] [--dry-run]` | Same as the site's "Add download": a table with each episode (download id, page number → numbered episode, folder, file, result and reason) and a summary per result. `--all`: every episode of the anime page; `--no-filter`: also anime not in a cached list; `--dry-run`: shows what would be done without saving anything nor touching any file. Exit code 2 for an unsupported URL, 1 for an anime not in the lists (with the `--no-filter` hint), an invalid offset, an unreadable provider page or a blocked library. |
+| **Console** | `anime:add-download <url> [--all] [--no-filter] [--dry-run]` | Same as the site's "Add download": a table with each episode (download id, provider episode number → numbered episode, folder, file, result and reason) and a summary per result. `--all`: every episode of the anime page; `--no-filter`: also anime not in a cached list; `--dry-run`: shows what would be done without saving anything nor touching any file. Exit code 2 for an unsupported URL, 1 for an anime not in the lists (with the `--no-filter` hint), an invalid offset, an unreadable provider page or a blocked library. |
 | **PHP socket listener** | `anime:aw-socket-listener` | Not used: it does not reconnect after a network drop. It skips dubbed releases and clears the entity manager after each episode, so it never reuses a stale season folder. |
 
 ### 4.2 Scraping (`AnimeProviderInterface`)
 
 Providers are found by the `anime.provider` tag key, or by matching the request URL against their URL regex.
 
-- **AnimeWorld** (`AnimeWorldProvider`): reads the anime page, the MyAnimeList and AniList ids from its buttons, and the active episode (or every episode with `all`). The download link and the file name of each episode come from the node service.
+- **AnimeWorld** (`AnimeWorldProvider`): reads the anime page, the MyAnimeList and AniList ids from its buttons, and the active episode (or every episode with `all`). The download link and the file name of each episode come from the node service, which waits for the player's video source to end with `.mp4`; the file name is the last segment of that URL, without query string nor fragment (taking everything after the last `/` once left a trailing `?` in some names), and an empty name is refused.
 - **AnimeUnity** (`AnimeUnityProvider`): reads the `video-player` attributes of the page (anime, episodes, tracker ids), then the `window.downloadUrl` of each embed page. The file name comes from the `filename` query parameter, the video name, or the last URL segment, with spaces turned into underscores. Today it always returns every episode of the page.
 
 Each episode becomes a `ScrapedEpisode`: provider, page URL, page episode number, download URL, provider file name and tracker ids. **An episode whose link cannot be resolved is still returned**, without URL and file name and with the reason in `getLinkError()`: one episode announced before its file is online never hides the others. Only an unreachable or unparsable anime page fails the whole scrape.
@@ -97,7 +97,7 @@ The page is scraped first, outside the guard. Then, holding the guard, for each 
 
 1. **Trigger tracker.** With `filter` (the default), it is the first scraped tracker id found in the list cache; if none is, `CacheAnimeNotFoundException` is raised (the API answers 400). Without `filter`, it is simply the first scraped tracker. Every scraped tracker is stored in `episode_download_tracker`; the trigger one has `is_trigger = 1`. A **series** is a trigger tracker + id: only the trigger tracker counts, everywhere.
 2. **One provider per series.** The series follows the provider of its most recently *accepted* download (`accepted_at`, or the creation time for downloads recorded before it existed). An episode from another provider is recorded as `rejected_provider` (no folder, no file, the reason on its attempt), logged as a warning, and not queued; the same refused page is never recorded twice. "Switch provider and download" accepts it (§4.7).
-3. **The same episode is never recorded twice.** An accepted download of the same series, same provider and same page number ("07" = "7", "7-8" = "7_8") is the same episode when it also comes from the same anime page (the page URL without its last segment) or has the same provider file name: AnimeWorld sometimes republishes an episode with a new link, or moves an anime to a new page, but may also split a series on two anime pages whose numbering restarts (part 2, episode 1), which are different episodes. Without trigger tracker, the same page URL is the same episode. Instead of a new record:
+3. **The same episode is never recorded twice.** An accepted download of the same series, same provider and same provider episode number ("07" = "7", "7-8" = "7_8") is the same episode when it also comes from the same anime page (the page URL without its last segment) or has the same provider file name: AnimeWorld sometimes republishes an episode with a new link, or moves an anime to a new page, but may also split a series on two anime pages whose numbering restarts (part 2, episode 1), which are different episodes. Without trigger tracker, the same page URL is the same episode. Instead of a new record:
 
    | Existing download | Same page URL | New page URL (republished) |
    | :--- | :--- | :--- |
@@ -193,7 +193,7 @@ The catalogs of states and outcomes are in `assets/components/downloads/download
 
 | Rule | Example |
 | :--- | :--- |
-| The page number is parsed as a number, a decimal or a range; integer ranges are expanded in `episodes` | `"7-9"` → `[7, 8, 9]` |
+| The provider episode number is parsed as a number, a decimal or a range; integer ranges are expanded in `episodes` | `"7-9"` → `[7, 8, 9]` |
 | The offset is added to every number | `3` + 12 → `15` |
 | The episode string writes ranges as first-last | `[19, 20, 21]` → `"19-21"` |
 | **Offset 0 keeps the provider file name byte for byte** | `X_Ep_07_SUB_ITA.mp4` stays as is |
@@ -202,7 +202,7 @@ The catalogs of states and outcomes are in `assets/components/downloads/download
 | Markers: `Ep`, `Episode`, `Episodio`, `OVA`, `Special`, `Movie` (any case), after `_`, `.`, `-` or a space, optionally followed by one of them | `_Ep_03`, `_EP03`, ` - Episode 03`, `_OVA_01` |
 | Zero padding is kept: the integer part keeps at least its width in the file name | `Show_Ep_13` −12 → `Show_Ep_01`; `Ep_99` +1 → `Ep_100` |
 | Ranges and decimals are renamed too | `Ep_07-08` +12 → `Ep_19-20`; `Ep_14.5` +12 → `Ep_26.5` |
-| **The page number wins**: the file number is replaced whatever it was | page 13, `…_Ep_49…`, +12 → `…_Ep_25…` |
+| **The provider episode number wins**: the number in the file name is replaced whatever it was | provider episode 13, `…_Ep_49…`, +12 → `…_Ep_25…` |
 | OVA, Special and Movie are offset like episodes (Plex/TheMovieDB keep them in season 0, where they shift) | `_OVA_01` +2 → `_OVA_03` |
 | A negative result is an error; 0 is valid | page 5, −12 → `InvalidEpisodeNumberException` |
 
@@ -210,9 +210,9 @@ The catalogs of states and outcomes are in `assets/components/downloads/download
 
 | Warning | When | Effect |
 | :--- | :--- | :--- |
-| `unparsed_episode` | The page number is not a number nor an ascending range (`OVA`, `12v2`) | Nothing is offset; provider values are kept |
+| `unparsed_episode` | The provider episode number is not a number nor an ascending range (`OVA`, `12v2`) | Nothing is offset; provider values are kept |
 | `missing_marker` | No marker followed by a number in the file name (`…_Movie_SUB_ITA.mp4`) | The file name is kept |
-| `file_number_mismatch` | The file number differs from the page number | The page number is used |
+| `file_number_mismatch` | The number in the file name differs from the provider episode number | The provider episode number is used; the preview shows both ("The file name says episode 49, the provider says episode 13") |
 
 ---
 
@@ -393,7 +393,7 @@ File names are compared **byte for byte** everywhere: the database collation ign
 Manual renames change only the episode number, so a file is recognized by its **name scheme**: the name without the number after its last marker (`EpisodeNumberCalculator::parseFileName()`, the token `compute()` replaces).
 
 - **Unowned video files:** regular files (not links), not hidden, with a video extension (`mp4`, `mkv`, `avi`, `webm`), without a `.part` next to them, and used by no non-rejected record.
-- **Candidate:** an unowned file is a candidate of a download with offset `k` only when `k` is an integer (file number − first provider page number, at most 10000 in absolute value) and `compute(original_episode, original_file, k)` gives **exactly** its name. So ranges (`Ep_19-20`), zero padding, head, marker and tail all have to match, and a negative episode is no candidate. Downloads whose provider number or file name cannot be read have no candidate.
+- **Candidate:** an unowned file is a candidate of a download with offset `k` only when `k` is an integer (number in the file name − first provider episode number, at most 10000 in absolute value) and `compute(original_episode, original_file, k)` gives **exactly** its name. So ranges (`Ep_19-20`), zero padding, head, marker and tail all have to match, and a negative episode is no candidate. Downloads whose provider episode number or file name cannot be read have no candidate.
 - **Which downloads:** completed downloads whose file is `missing`, and queued or failed ones (`created`, `error_*`, possibly with pieces of their download left) whose episode may have been placed by hand.
 - **Proposal:** each (folder, offset) is scored by the downloads it explains, each with its own file (two downloads on one file explain nothing). The best pair is proposed only when it explains **at least 2** downloads and beats every other pair; on a tie all the tied pairs are listed as alternatives and none is proposed. A download explained by the proposal shows only its file, and the files the proposal gives to a download are not candidates of the others: an episode really deleted in the middle of a moved part is `file_missing`, not `moved`.
 
@@ -406,7 +406,7 @@ For the completed downloads whose file is `present`, compared with the current s
 3. The proposed folder is the one holding most files, never the library root nor the temp folder; the proposal says how many files the reorganization would move (`association_differs`).
 4. The current season folder is never proposed: when its offset does not explain the names, applying it would move files renamed by hand back; when it does and it holds most files, the files outside it are `misaligned` (applying it again would move them into it, which may undo a move made by hand). Two folders holding as many files is `misaligned` too: no folder is picked.
 
-A note `episode_numbers` appears when the names fit the current offset while a constant other offset would give the right episode numbers (a provider that already offsets its file names: page 13 is `Ep_37`); a note `unowned_files` lists the video files with no record in the season folder.
+A note `episode_numbers` appears when the names fit the current offset while a constant other offset would give the right episode numbers (a provider that already offsets its file names: provider episode 13 is `Ep_37`); a note `unowned_files` lists the video files with no record in the season folder.
 
 ### 8.5 Classes
 

@@ -172,7 +172,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
             $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4');
         }
 
-        // Page number "03" is the same episode as "3"
+        // Provider episode number "03" is the same episode as "3"
         $results = $this->process([$this->scraped('03', url: $samePage ? '/play/show.abc/old' : '/play/show.abc/new')]);
 
         self::assertSame($outcome, $results[0]->getOutcome());

@@ -22,7 +22,7 @@ class EpisodeNumberCalculatorTest extends TestCase
      */
     public static function computeProvider(): iterable
     {
-        // [page number, provider file, offset, expected episode, expected file, expected numbers, expected warnings]
+        // [provider episode number, provider file, offset, expected episode, expected file, expected numbers, expected warnings]
 
         // C1: the season digit in the title is never touched, only the number after the marker
         yield 'season digit kept (C1)' => ['3', 'KusuriyaNoHitorigoto3_Ep_03_SUB_ITA.mp4', 12, '15', 'KusuriyaNoHitorigoto3_Ep_15_SUB_ITA.mp4', [15], []];
@@ -30,8 +30,8 @@ class EpisodeNumberCalculatorTest extends TestCase
         yield 'padding kept with a negative offset (C2)' => ['13', 'Show_Ep_13_SUB_ITA.mp4', -12, '1', 'Show_Ep_01_SUB_ITA.mp4', [1], []];
         // C3: padded ranges are renamed too
         yield 'padded range renamed (C3)' => ['7-8', 'Show_Ep_07-08_SUB_ITA.mp4', 12, '19-20', 'Show_Ep_19-20_SUB_ITA.mp4', [19, 20], []];
-        // C4: the page number wins over the number in the file name (D2)
-        yield 'page number wins (C4)' => ['13', 'KusuriyanoHitorigoto3_Ep_49_SUB_ITA.mp4', 12, '25', 'KusuriyanoHitorigoto3_Ep_25_SUB_ITA.mp4', [25], [EpisodeNumberingWarning::fileNumberMismatch]];
+        // C4: the provider episode number wins over the number in the file name (D2)
+        yield 'provider episode number wins (C4)' => ['13', 'KusuriyanoHitorigoto3_Ep_49_SUB_ITA.mp4', 12, '25', 'KusuriyanoHitorigoto3_Ep_25_SUB_ITA.mp4', [25], [EpisodeNumberingWarning::fileNumberMismatch]];
         // C5: OVA, Special and Movie are offset like episodes (D17)
         yield 'OVA offset (C5)' => ['1', 'BurnTheWitch_OVA_01_SUB_ITA.mp4', 2, '3', 'BurnTheWitch_OVA_03_SUB_ITA.mp4', [3], []];
         yield 'Special offset (C5)' => ['1', 'Iseleve_Special_01_SUB_ITA.mp4', 1, '2', 'Iseleve_Special_02_SUB_ITA.mp4', [2], []];
@@ -62,9 +62,9 @@ class EpisodeNumberCalculatorTest extends TestCase
         yield 'range page on a single-number file' => ['7-8', 'Show_Ep_07_SUB_ITA.mp4', 1, '8-9', 'Show_Ep_08-09_SUB_ITA.mp4', [8, 9], [EpisodeNumberingWarning::fileNumberMismatch]];
         // Episode 0 is valid
         yield 'episode zero' => ['13', 'Show_Ep_13_SUB_ITA.mp4', -13, '0', 'Show_Ep_00_SUB_ITA.mp4', [0], []];
-        // Unparsable page numbers keep the provider values
-        yield 'text page number with offset' => ['OVA', 'Show_OVA_SUB_ITA.mp4', 3, 'OVA', 'Show_OVA_SUB_ITA.mp4', [], [EpisodeNumberingWarning::unparsedEpisode]];
-        yield 'text page number without offset' => ['OVA', 'Show_OVA_SUB_ITA.mp4', 0, 'OVA', 'Show_OVA_SUB_ITA.mp4', [], []];
+        // Unparsable provider episode numbers keep the provider values
+        yield 'text provider episode number with offset' => ['OVA', 'Show_OVA_SUB_ITA.mp4', 3, 'OVA', 'Show_OVA_SUB_ITA.mp4', [], [EpisodeNumberingWarning::unparsedEpisode]];
+        yield 'text provider episode number without offset' => ['OVA', 'Show_OVA_SUB_ITA.mp4', 0, 'OVA', 'Show_OVA_SUB_ITA.mp4', [], []];
         yield 'missing file name' => ['3', null, 12, '15', null, [15], []];
     }
 

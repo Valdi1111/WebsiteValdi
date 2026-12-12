@@ -303,7 +303,7 @@ class AnimeLibraryChecker
             if ($entry->record->state !== EpisodeDownloadState::completed && !$entry->record->hasCompletedAttempt) {
                 continue;
             }
-            $why = isset($unreadable[$id]) ? ' No other file could be looked for: its provider number or file name cannot be read.' : '';
+            $why = isset($unreadable[$id]) ? ' No other file could be looked for: its provider episode number or file name cannot be read.' : '';
             if ($entry->folderExists) {
                 $entry->addIssue(LibraryIssueClass::file_missing, 'The file is not in its folder and no file that can be it was found.' . $why);
             } else {
@@ -464,7 +464,7 @@ class AnimeLibraryChecker
 
     /**
      * Note for a series whose names fit the season folder offset, while a constant other offset would also give the
-     * right episode numbers (a provider that already offsets its file names: page 13 is "Ep_37").
+     * right episode numbers (a provider that already offsets its file names: provider episode 13 is "Ep_37").
      *
      * @param list<LibraryCheckEntry> $present
      */
@@ -480,7 +480,7 @@ class AnimeLibraryChecker
         $series->notes[] = [
             'type' => 'episode_numbers',
             'offset' => $offset,
-            'message' => sprintf('The file names are numbered %+d from the provider pages: with offset %d the episode numbers of the records would match the file names, without moving any file.', $offset, $offset),
+            'message' => sprintf('The file names are numbered %+d from the provider episode numbers: with offset %d the episode numbers of the records would match the file names, without moving any file.', $offset, $offset),
         ];
     }
 
@@ -645,7 +645,7 @@ class AnimeLibraryChecker
     }
 
     /**
-     * The offset that turns the provider page number of $record into the number of its file name $file.
+     * The offset that turns the provider episode number of $record into the number of its file name $file.
      */
     private function offsetOf(LibraryRecord $record, string $file): ?int
     {
@@ -656,7 +656,7 @@ class AnimeLibraryChecker
     }
 
     /**
-     * Integer offset from the first page number to the first number of a file name token, null when there is none.
+     * Integer offset from the first provider episode number to the first number of a file name token, null when there is none.
      */
     private function offsetBetween(int|float $page, string $fileNumber): ?int
     {

@@ -1,7 +1,8 @@
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import { useDownloadsLive } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
-import { Badge } from "antd";
+import { SyncOutlined } from "@ant-design/icons";
+import { Tag, Tooltip } from "antd";
 import {
     DownloadOutlined,
     FileSearchOutlined,
@@ -13,9 +14,9 @@ import { Link } from "react-router";
 import React from "react";
 
 /**
- * The label of the "Downloads" menu entry: the link, plus a small blue badge with the number of downloads running right
- * now when there is at least one (nothing when none, or while the number is unknown). A plain inline badge inside the
- * label, so it shows the same in the horizontal menu and in its "···" overflow on a phone.
+ * The label of the "Downloads" menu entry: the link, plus a small "in progress" tag (a spinning icon and the number of
+ * downloads running right now) when there is at least one; nothing when none, or while the number is unknown. A plain
+ * inline tag inside the label, so it shows the same in the horizontal menu and in its "···" overflow on a phone.
  *
  * @param {?number} running the running counter of DownloadsLiveProvider
  */
@@ -24,14 +25,16 @@ function DownloadsLabel({ running }) {
         <Link to="/downloads">
             Downloads
             {running > 0 && (
-                <span style={{ marginInlineStart: 6 }}>
-                    <Badge
-                        count={running}
-                        size="small"
-                        color="blue"
-                        title={running === 1 ? "1 download running" : `${running} downloads running`}
-                    />
-                </span>
+                <Tooltip title={running === 1 ? "1 download running" : `${running} downloads running`}>
+                    <Tag
+                        bordered={false}
+                        color="processing"
+                        icon={<SyncOutlined spin />}
+                        style={{ marginInlineStart: 8, marginInlineEnd: 0, paddingInline: 6, lineHeight: "20px", verticalAlign: "middle" }}
+                    >
+                        {running}
+                    </Tag>
+                </Tooltip>
             )}
         </Link>
     );

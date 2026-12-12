@@ -258,7 +258,10 @@ export function DownloadProgressPanel({ id }) {
 
     return (
         <DetailSection title="Progress">
-            <ProgressBar progress={progress} stale={stale} size="medium" />
+            {/* Apart from the values below it */}
+            <div style={{ marginBottom: 12 }}>
+                <ProgressBar progress={progress} stale={stale} size="medium" />
+            </div>
             {status && (
                 <Text type={warning ? "warning" : "secondary"} style={{ display: "block", marginBottom: 8 }}>
                     {status}

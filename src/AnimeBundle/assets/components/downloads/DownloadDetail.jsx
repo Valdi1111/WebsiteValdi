@@ -185,14 +185,15 @@ function AttemptsTable({ attempts }) {
  * association" for the season folder of the trigger anime (the dialog opens above the drawer). After a retry or a
  * switch the detail reloads; a 409 (refused, e.g. a season folder operation waiting for its recovery) also asks the
  * recovery banners to check again. A retry or a switch does not count as a library change (the downloads table keeps
- * its page and filters).
+ * its page and filters); a successful one counts as a download change (notifyDownloadsChanged), which makes the "Add
+ * download" preview out of date.
  *
  * @param {number} id the download
  */
 export default function DownloadDetail({ id }) {
     const api = useBackendApi();
     const { message, modal } = App.useApp();
-    const { libraryVersion, requestPendingCheck } = useDetailDrawer();
+    const { libraryVersion, notifyDownloadsChanged, requestPendingCheck } = useDetailDrawer();
     const { seasonFolderDialog } = useDetailHost();
     const isAdmin = useIsAnimeAdmin();
 
@@ -252,12 +253,15 @@ export default function DownloadDetail({ id }) {
     }, [api, triggerTracker, triggerId]);
 
     // Runs a retry or a provider switch: withLoadingMessage shows progress and any error (a 409 explains why it was
-    // refused), then the outcome replaces its generic success message (same key). The details are reloaded after a
-    // refusal too, because the state shown may be stale; a 409 may come from an operation waiting for its recovery.
+    // refused), then the outcome replaces its generic success message (same key). A success (refusals are 400/409
+    // answers) counts as a download change. The details are reloaded after a refusal too, because the state shown may
+    // be stale; a 409 may come from an operation waiting for its recovery.
     const runAction = React.useCallback((key, loadingContent, call) => call(api
         .withLoadingMessage({ key, loadingContent, successContent: 'Done', duration: ACTION_MESSAGE_DURATION })
         .downloads())
         .then(res => {
+            // Done (a refusal is an error answer): a preview of "Add download" no longer shows this download as it is
+            notifyDownloadsChanged();
             const { type, content } = describeDownloadResult(res.data);
             message.open({ key, type, content, duration: ACTION_MESSAGE_DURATION });
         }, err => {
@@ -265,7 +269,7 @@ export default function DownloadDetail({ id }) {
                 requestPendingCheck();
             }
         })
-        .finally(() => setReloadToken(token => token + 1)), [api, message, requestPendingCheck]);
+        .finally(() => setReloadToken(token => token + 1)), [api, message, notifyDownloadsChanged, requestPendingCheck]);
 
     const onRetryOpen = React.useCallback(() => {
         if (!data) {

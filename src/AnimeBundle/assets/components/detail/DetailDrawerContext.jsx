@@ -21,6 +21,10 @@ import React from "react";
  * @property {number} libraryVersion bumped after a season folder was created, edited or deleted and after a recovery
  *           (files and records moved): tables, banners and open details reload when it changes
  * @property {() => void} notifyLibraryChanged bumps libraryVersion
+ * @property {number} downloadsVersion bumped when a download changed (retry, provider switch) without any file moving:
+ *           only the views that show what a download request would do listen to it (the "Add download" preview);
+ *           the tables do not reload on it, so they keep their page and filters
+ * @property {() => void} notifyDownloadsChanged bumps downloadsVersion
  * @property {number} pendingCheckVersion bumped when a season folder operation may have been left waiting for its
  *           recovery (a failed operation, a 409 of a retry or provider switch, the detail drawer closing): the
  *           recovery banners check the pending operation again

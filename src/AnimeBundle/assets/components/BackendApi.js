@@ -49,8 +49,9 @@ import axios from "axios";
  * @property {?string} message the reason, in English, when there is one
  * @property {boolean} selectable whether the row can be chosen for the download
  * @property {boolean} default_selected whether the row starts chosen
- * @property {?boolean} no_season_folder true: the anime of the trigger tracker has no season folder (the file goes
- *           to the temp folder); null: the episode has no trigger tracker
+ * @property {?boolean} no_season_folder only for an outcome that writes a file (created, waiting_link, retried,
+ *           redownload): true when the anime of the trigger tracker has no season folder (the file goes to the temp
+ *           folder), false when it has one; null for the other outcomes and without a trigger tracker
  * @property {{id: number, provider: string, episode: ?string}[]} retired downloads of the provider the series left
  *           that this episode refuses
  * @property {Object} download the download as GET /downloads/{id} gives it (id null when not saved). In a preview its

@@ -12,6 +12,7 @@ import {
     EyeOutlined,
     FolderAddOutlined,
     GlobalOutlined,
+    LoadingOutlined,
     ReloadOutlined,
     StopOutlined,
 } from "@ant-design/icons";
@@ -47,7 +48,7 @@ const noMargin = { marginInlineEnd: 0 };
 
 const INITIAL_VALUES = { url: "", all: false, filter: true };
 
-const PREVIEW_LOADING_TEXT = "Reading the page resolves the download link of every episode: with \"All episodes of the page\" on, this can take a while.";
+const PREVIEW_LOADING_TEXT = "Reading the page resolves the download link of every episode it reads: with \"All episodes of the page\" on, or on an AnimeUnity page (which always lists every episode), this can take a while.";
 const SAVE_LOADING_TEXT = "Saving the chosen episodes: their download links are resolved again, this can take a while.";
 
 /**
@@ -170,7 +171,7 @@ function describeError(err, request, saving) {
                 detail,
                 hint: saving
                     ? "Choose fewer episodes and try again. Some may have been saved anyway: check the Downloads page first."
-                    : "Reading every episode of a long series can go past the time limit of the server: turn off \"All episodes of the page\", or try again.",
+                    : "Reading every episode of a long series can go past the time limit of the server. On AnimeWorld, turn off \"All episodes of the page\" to read only the episode of the URL; an AnimeUnity page always lists every episode. Or try again later.",
             };
         default:
             return { title: saving ? "The download failed" : "The preview failed", detail, hint: null };
@@ -340,8 +341,10 @@ function EpisodeRowsTable({ rows, selection = null, onOpenDownload, saved = fals
 }
 
 /**
- * The anime of the rows whose files go to the temp folder ("no_season_folder"), one per trigger tracker and id, with
- * how many episodes; rows without a usable trigger tracker are only counted
+ * The anime of the rows whose files go to the temp folder ("no_season_folder" true), one per trigger tracker and id,
+ * with how many episodes; rows without a usable trigger tracker are only counted. The server sets the flag (true or
+ * false) only on rows whose outcome writes a file (created, waiting_link, retried, redownload): null elsewhere, so
+ * refusals and "already..." rows never count.
  *
  * @returns {{groups: {key: string, trigger: {tracker: string, tracker_id: number}, count: number}[], total: number}}
  */
@@ -365,7 +368,7 @@ function noSeasonFolderGroups(rows) {
 /**
  * Alert of the episodes whose anime has no season folder (their files go to the temp folder), with "Associate folder"
  * for each anime: it opens the season folder dialog of that anime (looked up first: it may have one by now). Nothing
- * when no row has "no_season_folder" true (null means no trigger tracker: no folder can be associated).
+ * when no row has "no_season_folder" true (null: no trigger tracker, or an outcome that writes no file).
  *
  * @param {Object[]} rows rows of the shown preview
  * @param seasonFolderDialog the useSeasonFolderDialog() of the drawer
@@ -421,7 +424,7 @@ function NoSeasonFolderAlert({ rows, seasonFolderDialog, disabled }) {
 
 /**
  * What "Download" will do to the chosen rows, for the confirmation: how many per outcome, the files a redownload
- * replaces (in red), the refusals recorded and the files that go to the temp folder
+ * replaces (in red), the refusals recorded and the files that go to the temp folder ("no_season_folder" true only)
  */
 function DownloadConfirmSummary({ rows }) {
     const replaced = rows.filter(row => row.outcome === "redownload").length;
@@ -459,33 +462,39 @@ function DownloadConfirmSummary({ rows }) {
  * - Inputs: the URL of an episode page, "All episodes of the page" (off: only the episode of the URL) and "Only anime
  *   in my lists" (on: the anime must be in a cached tracker list).
  * - "Preview" is mandatory: POST /downloads with save false lists what the download would do to each provider episode,
- *   one row per episode (its "episode_url" is the key), with its outcome (never the simulated download state).
- *   Changing the URL or a switch afterwards makes the preview out of date: "Download" stays disabled until "Preview"
- *   runs again (nothing is previewed while typing).
+ *   one row per episode (its "episode_url" is the key), with its outcome (never the simulated download state). A
+ *   preview of other inputs replaces one still loading (the late answer is dropped; the same inputs again do not
+ *   restart it, unless the library changed meanwhile). Changing the URL or a switch afterwards makes the
+ *   preview out of date, and so does a library change while it is shown or loading (libraryVersion: a season folder
+ *   created, edited or deleted, a recovery), except the one of "Associate folder" below, which previews again by
+ *   itself, and a download change (downloadsVersion: a retry or a provider switch, e.g. from a detail opened from a
+ *   row): "Download" stays disabled until "Preview" runs again (nothing is previewed while typing).
  * - The rows the server marks "selectable" have a checkbox, ticked at first when "default_selected"; "Select all" and
  *   "Select none" act on those rows only. A redownload warns that it replaces the file on disk; the downloads of
  *   another provider an episode refuses are named in its row.
  * - When the anime of some rows has no season folder, an alert says their files go to the temp folder, with
  *   "Associate folder" per anime (the season folder dialog, rendered next to the drawer so that it opens above it);
  *   once the folder is applied the library counts as changed and the preview runs again by itself.
- * - "Download (N)" asks for a confirmation with what happens per outcome, then POSTs save true with the same inputs
- *   and the chosen rows' episode_urls. The drawer then shows the real outcomes; a row with a download opens its
+ * - "Download (N)" asks for a confirmation with what happens per outcome (one confirmation at a time), then POSTs save
+ *   true with the same inputs and the chosen rows' episode_urls; at most 500 rows, the server limit (the counter says
+ *   so when more are ticked). The drawer then shows the real outcomes; a row with a download opens its
  *   details. Chosen episodes the page no longer has ("missing") are listed, with "Preview again".
  * - Errors are shown in the drawer with the server message and what to do; a 409 also asks the recovery banner to
  *   check again.
  * - The drawer cannot be closed while the download is being saved. Closing it after a download was sent calls
- *   `onSaved` (the page reloads its table).
+ *   `onSaved` once, right away (the page reloads its table; not after the closing animation, which a new opening
+ *   would cut short).
  *
  * The page builds a new drawer (a new key) for each opening, so each one starts empty.
  *
  * @param {boolean} open
  * @param {(open: boolean) => void} setOpen
- * @param {() => void} [onSaved] called once the drawer has closed, when a download was sent
+ * @param {() => void} [onSaved] called once when the drawer is closed, if a download was sent
  */
 export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
     const api = useBackendApi();
     const { modal } = App.useApp();
-    const { openDetail, notifyLibraryChanged, requestPendingCheck } = useDetailDrawer();
+    const { openDetail, libraryVersion, downloadsVersion, notifyLibraryChanged, requestPendingCheck } = useDetailDrawer();
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
     const [form] = Form.useForm();
@@ -510,14 +519,28 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
     const [loading, setLoading] = React.useState(null);
     // {request, title, detail, hint}: the last failure, shown while the inputs are the ones that failed
     const [error, setError] = React.useState(null);
+    // What changed since the shown (or loading) preview was sent, so that its outcomes may be out of date: "library"
+    // (a season folder or a recovery: folders and files may have moved), "downloads" (a retry or a provider switch)
+    // or null. A library change wins: it says more
+    const [changedSince, setChangedSince] = React.useState(null);
 
-    // A download was sent: the page reloads its table once the drawer has closed
+    // A download was sent: the page reloads its table when the drawer is closed
     const sent = React.useRef(false);
-    // Only the answer of the latest preview is kept
+    // Only the answer of the latest request is kept: a new preview replaces one still loading
     const sequence = React.useRef(0);
-    // A request is running: set at once, before the re-render, so that a second submit (Enter in the URL field while
-    // a preview loads, a season folder applied meanwhile) does not start another slow request
-    const inFlight = React.useRef(false);
+    // The download is being saved: set at once, before the re-render, so that it is never sent twice
+    const saving = React.useRef(false);
+    // The confirmation of "Download" is open: a second click does not open another one
+    const confirming = React.useRef(false);
+    // The inputs of the preview being loaded (null when none is): the same inputs again do not restart it
+    const loadingRequest = React.useRef(null);
+    // The next library change is the one of "Associate folder", whose preview runs again by itself
+    const ownLibraryChange = React.useRef(false);
+    const seenLibraryVersion = React.useRef(libraryVersion);
+    const seenDownloadsVersion = React.useRef(downloadsVersion);
+    // Read by runPreview, which must see the latest value (not the one of its render)
+    const changedSinceRef = React.useRef(changedSince);
+    changedSinceRef.current = changedSince;
     // Read by the preview answer, which must see the latest preview and ticks (not the ones of its render)
     const previewRef = React.useRef(preview);
     previewRef.current = preview;
@@ -536,14 +559,21 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
 
     // The form's onFinish: the inputs are valid
     const runPreview = React.useCallback(values => {
-        if (inFlight.current) {
+        // Never during a save (the inputs are disabled then)
+        if (saving.current) {
             return;
         }
-        inFlight.current = true;
         const request = requestOf(values);
+        // A preview still loading is replaced by one of other inputs; the same inputs again (Enter pressed twice)
+        // would only restart it, unless the library changed since it was sent
+        if (sameRequest(loadingRequest.current, request) && changedSinceRef.current === null) {
+            return;
+        }
+        loadingRequest.current = request;
         const id = ++sequence.current;
         setLoading("preview");
         setError(null);
+        setChangedSince(null);
         api.downloads().add({ ...request, save: false })
             .then(res => {
                 if (id !== sequence.current) {
@@ -566,31 +596,61 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                 failed(err, request, false);
             })
             .finally(() => {
-                inFlight.current = false;
                 if (id === sequence.current) {
+                    loadingRequest.current = null;
                     setLoading(null);
                 }
             });
     }, [api, failed]);
 
-    // After a season folder was associated: the library changed, and the files of the anime now go to its folder
+    // After a season folder was associated: the library changed, and the files of the anime now go to its folder. The
+    // preview runs again by itself, so this change does not mark it out of date
     const seasonFolderDialog = useSeasonFolderDialog({
         onApplied: () => {
+            ownLibraryChange.current = true;
             notifyLibraryChanged();
             form.submit();
         },
         onFailed: requestPendingCheck,
     });
 
-    const fresh = preview !== null && sameRequest(preview.request, current);
+    // Any other library change (a season folder edited or deleted, a recovery, e.g. from a detail opened from a row)
+    // makes the shown or loading preview out of date
+    React.useEffect(() => {
+        if (seenLibraryVersion.current === libraryVersion) {
+            return;
+        }
+        seenLibraryVersion.current = libraryVersion;
+        if (ownLibraryChange.current) {
+            ownLibraryChange.current = false;
+            return;
+        }
+        setChangedSince("library");
+    }, [libraryVersion]);
+
+    // A download changed (a retry or a provider switch, e.g. from a detail opened from a row): its row may be out of date
+    React.useEffect(() => {
+        if (seenDownloadsVersion.current === downloadsVersion) {
+            return;
+        }
+        seenDownloadsVersion.current = downloadsVersion;
+        setChangedSince(changed => changed ?? "downloads");
+    }, [downloadsVersion]);
+
+    const inputsChanged = preview !== null && !sameRequest(preview.request, current);
+    const fresh = preview !== null && !inputsChanged && changedSince === null;
     const choosable = preview ? preview.rows.filter(canChoose) : [];
     const chosen = choosable.filter(row => ticked.includes(row.key));
     const canDownload = fresh && loading === null && chosen.length > 0 && chosen.length <= MAX_CHOSEN;
 
     let downloadBlocked = null;
     if (preview !== null && loading === null) {
-        if (!fresh) {
+        if (inputsChanged) {
             downloadBlocked = "The inputs changed: run \"Preview\" again.";
+        } else if (changedSince === "library") {
+            downloadBlocked = "The library changed: run \"Preview\" again.";
+        } else if (changedSince === "downloads") {
+            downloadBlocked = "A download changed: run \"Preview\" again.";
         } else if (chosen.length === 0) {
             downloadBlocked = "Choose at least one episode.";
         } else if (chosen.length > MAX_CHOSEN) {
@@ -599,9 +659,10 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
     }
 
     const download = () => {
-        if (!canDownload || inFlight.current) {
+        if (!canDownload || saving.current || confirming.current) {
             return;
         }
+        confirming.current = true;
         // Snapshot of what is shown now: the confirmation and the request refer to exactly these rows
         const { request } = preview;
         const rows = chosen;
@@ -611,12 +672,18 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
             width: 560,
             content: <DownloadConfirmSummary rows={rows} />,
             okText: `Download (${rows.length})`,
+            // Ok or Cancel: another confirmation can open once this one is gone
+            afterClose: () => {
+                confirming.current = false;
+            },
             onOk: () => {
-                if (inFlight.current) {
+                if (saving.current) {
                     return;
                 }
-                // The confirmation closes at once: the drawer shows the progress, which can take a while
-                inFlight.current = true;
+                // The confirmation closes at once: the drawer shows the progress, which can take a while. No preview
+                // can be loading (Download needs a finished one); the new sequence would drop its answer anyway
+                saving.current = true;
+                loadingRequest.current = null;
                 ++sequence.current;
                 sent.current = true;
                 setLoading("save");
@@ -627,7 +694,7 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                         setResult({ request, rows: rowsOf(res.data?.results), missing: res.data?.missing ?? [] });
                     }, err => failed(err, request, true))
                     .finally(() => {
-                        inFlight.current = false;
+                        saving.current = false;
                         setLoading(null);
                     });
             },
@@ -650,6 +717,11 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
             return;
         }
         setOpen(false);
+        // Right away, not after the closing animation: "Add Download" pressed again meanwhile replaces this drawer
+        if (sent.current) {
+            sent.current = false;
+            onSaved?.();
+        }
     };
 
     const shownError = error && sameRequest(error.request, result?.request ?? current) ? error : null;
@@ -662,8 +734,8 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
             <Button onClick={close} disabled={loading === "save"}>Cancel</Button>
             <Button
                 type={fresh ? "default" : "primary"}
-                icon={<EyeOutlined />}
-                loading={loading === "preview"}
+                // Not "loading", which ignores clicks: a preview of other inputs replaces the one loading
+                icon={loading === "preview" ? <LoadingOutlined /> : <EyeOutlined />}
                 disabled={loading === "save"}
                 onClick={() => form.submit()}
             >
@@ -763,8 +835,16 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                         <Alert
                             type="info"
                             showIcon
-                            title="The inputs changed since this preview"
-                            description={'Run "Preview" again to download: the rows below are the ones of the previous inputs.'}
+                            title={inputsChanged
+                                ? "The inputs changed since this preview"
+                                : changedSince === "library"
+                                    ? "The library changed since this preview"
+                                    : "A download changed since this preview"}
+                            description={inputsChanged
+                                ? 'Run "Preview" again to download: the rows below are the ones of the previous inputs.'
+                                : changedSince === "library"
+                                    ? 'A season folder was created, edited or deleted, or a recovery ran, so an outcome or a folder may be different now: run "Preview" again to download.'
+                                    : 'A download was retried or switched to another provider, so its outcome may be different now: run "Preview" again to download.'}
                         />
                     )}
                     {preview.rows.length === 0 ? (
@@ -789,6 +869,9 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                                         {chosen.length} of {choosable.length} episode(s) chosen
                                         {notChoosable > 0 && `; ${notChoosable} with nothing to do cannot be chosen`}.
                                     </Text>
+                                    {chosen.length > MAX_CHOSEN && (
+                                        <Text type="danger">At most {MAX_CHOSEN} per download: untick some.</Text>
+                                    )}
                                 </div>
                                 <EpisodeRowsTable
                                     rows={preview.rows}
@@ -814,12 +897,6 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                 resizable={!isMobile}
                 destroyOnHidden
                 onClose={close}
-                afterOpenChange={opened => {
-                    if (!opened && sent.current) {
-                        sent.current = false;
-                        onSaved?.();
-                    }
-                }}
                 footer={
                     <Space wrap style={{ display: "flex", justifyContent: "flex-end" }}>
                         {footer}
@@ -849,7 +926,7 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                                     label="All episodes of the page"
                                     name="all"
                                     valuePropName="checked"
-                                    extra="On: every episode listed on the page. Off: only the episode of the URL."
+                                    extra="On: every episode listed on the page. Off: only the episode of the URL (AnimeUnity always lists every episode)."
                                     style={{ marginBottom: 0 }}
                                 >
                                     <Switch />

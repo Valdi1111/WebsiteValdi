@@ -143,12 +143,14 @@ export function errorDetail(err, fallback = "The request failed.") {
 
 /**
  * Folder as the server stores it (SeasonFolderReorganizer::normalizeFolder: Path::canonicalize of "/" + the trimmed
- * folder): "Show/Stagione 1/" -> "/Show/Stagione 1", "" -> "/". Like the server, backslashes become "/", "." segments
- * are dropped and ".." goes up ("/Show/../Other" -> "/Other", never above the root); the segments are not trimmed.
+ * folder): "Show/Stagione 1/" -> "/Show/Stagione 1", "" -> "/". Like the server on Linux, "." segments are dropped and
+ * ".." goes up ("/Show/../Other" -> "/Other", never above the root); a backslash stays part of the name (the server
+ * refuses it in a folder to create); the segments are not trimmed.
  */
 export function normalizeFolder(folder) {
     const segments = [];
-    for (const segment of String(folder ?? "").trim().replace(/\\/g, "/").split("/")) {
+    // PHP's trim(): only ASCII whitespace and NUL (String.trim() would also drop non-breaking and other spaces)
+    for (const segment of String(folder ?? "").replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, "").split("/")) {
         if (segment === "" || segment === ".") {
             continue;
         }

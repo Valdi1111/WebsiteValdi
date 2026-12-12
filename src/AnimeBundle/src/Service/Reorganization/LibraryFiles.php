@@ -89,20 +89,44 @@ readonly class LibraryFiles
     }
 
     /**
-     * Another entry of the parent folder whose name differs from the last segment of $folder only by case, or null
-     * (the database ignores case, the filesystem does not: two such folders are two series for the disk)
+     * Another entry of the parent folder whose name differs from the last segment of $folder only by case or accents
+     * ("Pokemon" / "Pokémon"), or null: the database collation ignores both, the filesystem does not, so for the disk
+     * they are two series.
      */
     public function caseVariantOf(string $folder): ?string
     {
         $parent = Path::getDirectory($folder);
         $name = substr($folder, strrpos($folder, '/') + 1);
+        $key = self::looseName($name);
         foreach (@scandir(Path::join($this->baseFolder, $parent)) ?: [] as $entry) {
-            if ($entry !== $name && strcasecmp($entry, $name) === 0) {
+            if ($entry !== $name && self::looseName($entry) === $key) {
                 return Path::join($parent, $entry);
             }
         }
 
         return null;
+    }
+
+    /**
+     * Lower case, without accents (decomposed, then the combining marks dropped)
+     */
+    private static function looseName(string $name): string
+    {
+        $decomposed = \Normalizer::normalize($name, \Normalizer::FORM_D);
+
+        return mb_strtolower((string) preg_replace('/\p{Mn}+/u', '', $decomposed === false ? $name : $decomposed));
+    }
+
+    /**
+     * Inode of the folder $folder (not following a link), or null when it is not a folder
+     */
+    public function folderInode(string $folder): ?int
+    {
+        $path = Path::join($this->baseFolder, $folder);
+        clearstatcache(true, $path);
+        $stat = @lstat($path);
+
+        return $stat !== false && is_dir($path) && !is_link($path) ? $stat['ino'] : null;
     }
 
     /**
@@ -113,9 +137,13 @@ readonly class LibraryFiles
     public function createFolder(string $folder): void
     {
         $path = Path::join($this->baseFolder, $folder);
-        if (!@mkdir($path) || !@chmod($path, self::FOLDER_MODE)) {
+        if (!@mkdir($path)) {
             $error = error_get_last()['message'] ?? 'unknown error';
             throw new ReorganizationFileException(sprintf('Cannot create the folder %s: %s', $path, $error));
+        }
+        if (!@chmod($path, self::FOLDER_MODE)) {
+            $error = error_get_last()['message'] ?? 'unknown error';
+            throw new ReorganizationFileException(sprintf('The folder %s was created, but its permissions could not be set: %s', $path, $error));
         }
     }
 

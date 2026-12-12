@@ -283,7 +283,7 @@ One row per download:
 | :--- | :--- |
 | `association_exists`, `association_missing` | Create on an anime that already has a season folder, or edit/delete on one that has none |
 | `folder_not_allowed` | The folder is the library root, the temp folder or inside it, or is longer than 255 characters; or a folder to create has a name that is refused (it starts with a dot, which the library check would skip as hidden; it ends with a space or a dot; it holds a control character or a backslash; a segment longer than 255 bytes); or a component of the path is a file; or the deepest existing folder of the path leads outside the library once links are resolved |
-| `library_unreachable` | A folder has to be created but the library cannot be read (an unmounted disk leaves an empty mount point): nothing is created inside the mount point |
+| `library_unreachable` | Create or edit while the library cannot be read (an unmounted disk leaves an empty mount point): nothing is created inside the mount point, and no record is rewritten for files that only look missing |
 | `folder_missing` | Delete back to temp only: the temp folder does not exist |
 | `running` | A download of the series is running |
 | `negative_episode` | The offset makes an episode negative |
@@ -305,8 +305,8 @@ The preview has a **fingerprint**: a hash of the request, the association, the f
 
 Holding the library guard, the plan is computed again. It runs only if the fingerprint equals the previewed one and there is no error; otherwise the API answers 409 with the new preview. Then:
 
-1. **Journal.** A `season_folder_operation` row is written (state `prepared`) with every file to move: source, unique temporary name (`.reorg-<token>-<n>` in the target folder), target, device and inode; with the folders to create (`created_folders`) and, when the `.plexmatch` is created in a new series folder, its folder and content (`created_plexmatch`).
-2. The folders to create are made one by one from the top (`mkdir`, then mode `02775` like Flysystem, whatever the umask). Every file goes to its temporary name, then every temporary name becomes its target name. Each move is `link()` + `unlink()` (`LibraryFiles`): `link()` fails when the destination exists, so **nothing is ever overwritten**. Flysystem's `move()` (a silent `rename()`) is not used. Then one moved file is `fsync()`ed: on ext4 this commits the journal transaction holding the renames, so a power loss right after the operation cannot leave the records pointing at names the disk never stored.
+1. **Journal.** A `season_folder_operation` row is written (state `prepared`) with every file to move: source, unique temporary name (`.reorg-<token>-<n>` in the target folder), target, device and inode; with the folders to create (`created_folders`, each with an inode still unknown) and, when the `.plexmatch` is created in a new series folder, its folder and content (`created_plexmatch`).
+2. The folders to create are made one by one from the top (`mkdir`, then mode `02775` like Flysystem, whatever the umask); the inode of each one is saved in the journal right after its `mkdir`. Every file goes to its temporary name, then every temporary name becomes its target name. Each move is `link()` + `unlink()` (`LibraryFiles`): `link()` fails when the destination exists, so **nothing is ever overwritten**. Flysystem's `move()` (a silent `rename()`) is not used. Then one moved file is `fsync()`ed: on ext4 this commits the journal transaction holding the renames, so a power loss right after the operation cannot leave the records pointing at names the disk never stored.
 3. In one transaction: the records (folder, file, episode, numbers), the association (created, updated or removed) and the journal state `db_saved`.
 4. The journal is closed (`done`).
 
@@ -321,7 +321,9 @@ If several operations are pending, the oldest one (lowest id) is the one named i
 The recovery runs from the banner of the Downloads, Season folders and Library check pages (`POST /api/season-folder-operations/pending/recover`, §4.12) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
 
 - `db_saved`: the records point to the targets, so every file is brought to its target name (`done`); the folders the operation created are created again first if one is missing;
-- `prepared`: the records still point to the sources, so every file is brought back (`rolled_back`), in two passes so that chains unwind. Then what the operation created is removed: the `.plexmatch` it wrote in a new series folder (only while its content is still the one written), and the folders it created, deepest first, only when empty. Whatever is left (a folder with other files, a changed `.plexmatch`) is a warning, never a problem.
+- `prepared`: the records still point to the sources, so every file is brought back (`rolled_back`), in two passes so that chains unwind. Then what the operation created is removed: the `.plexmatch` it wrote in a new series folder (only while its content is still the one written), and the folders it created, deepest first, only when empty. **Only a folder that still has the inode recorded after its `mkdir` is removed**: one the operation did not create (its `mkdir` failed or never ran, or someone made it by hand meanwhile) is never touched. Whatever is left (a folder with other files, a changed `.plexmatch`) is a warning, never a problem. A `.plexmatch` created in a series folder that already existed is not removed.
+
+**The recovery does nothing while the library cannot be read** (`LibraryScanner::unreachableReason()`: an unmounted disk leaves an empty mount point, where every file would look missing and the folders would be created again): it answers that reason as a problem and the operation stays pending until it runs with the library back.
 
 Both directions go through the temporary names in two passes, so chains unwind whatever their state. Each file is found by its inode (and size) under its source, temporary or target name, also when it has two of them (a crash between `link()` and `unlink()`); the device number is not compared, because a disk can get another one after a reboot and the library is one filesystem. A second name is removed only when the link count says it is not the last one. A name taken by another file is never overwritten: it is a **problem**, and the operation stays pending until the user fixes it and runs the recovery again. A file found under none of its names (deleted by hand meanwhile) is only a **warning**: its record points to a missing file either way. Running the recovery twice is harmless.
 
@@ -337,7 +339,8 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 - A republished episode keeps its old file name (§4.4); the next edit of the association aligns it.
 - With `fs.protected_hardlinks=1` (the Linux default), `link()` needs write access to the file: a file the web server cannot write makes the operation fail and undo itself, which the preview cannot predict. The shared folder setup gives the group write access, so this should not happen.
 - The journal table is created by a migration: during the deploy, code that runs before it simply sees no pending operation. The `created_folders` and `created_plexmatch` columns come with another migration; older operations created no folder.
-- A folder created at the same moment through the file manager, between the plan and the execution, makes the creation fail and the operation undo itself.
+- A folder created at the same moment through the file manager, between the plan and the execution, makes the creation fail and the operation undo itself; that folder is kept (it is not the operation's).
+- The library check does not follow links: a folder created through a link that stays inside the library is found under its real path, not under the linked one.
 
 ### 6.7 In the site (Season folders tab)
 

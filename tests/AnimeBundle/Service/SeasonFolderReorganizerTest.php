@@ -63,6 +63,8 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
     /** Number of link() calls after which LibraryFiles fails (null = never) */
     private ?int $failAfterLinks = null;
     private bool $failSync = false;
+    /** Called before every folder the operation creates (e.g. to create it "by hand" first) */
+    private ?\Closure $beforeCreateFolder = null;
 
     protected function setUp(): void
     {
@@ -75,6 +77,7 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $this->failTransaction = null;
         $this->failAfterLinks = null;
         $this->failSync = false;
+        $this->beforeCreateFolder = null;
         new Filesystem()->mkdir([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON, $this->libraryDir . '/Other']);
     }
 
@@ -301,7 +304,17 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $plan = $this->preview(ReorganizationKind::create, '/Linked/Stagione 1', 0);
 
         self::assertSame([ReorganizationIssue::FOLDER_NOT_ALLOWED], $this->errorCodes($plan));
-        self::assertDirectoryDoesNotExist($outside . '/Stagione 1');
+        self::assertSame([], $plan->getFoldersToCreate());
+    }
+
+    public function testALinkInsideTheLibraryIsAccepted(): void
+    {
+        symlink($this->libraryDir . '/Kusuriya', $this->libraryDir . '/KusuriyaLink');
+
+        $plan = $this->preview(ReorganizationKind::create, '/KusuriyaLink/Stagione 9', 0);
+
+        self::assertSame([], $this->errorCodes($plan));
+        self::assertSame(['/KusuriyaLink/Stagione 9'], $plan->getFoldersToCreate());
     }
 
     public function testAFolderThatDiffersOnlyByCaseIsWarned(): void
@@ -401,6 +414,121 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         self::assertSame([], $problems);
         self::assertSame(SeasonFolderOperationState::done, $recovered->getState());
         self::assertSame('video', $this->readFile('/NewShow/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testAFolderMadeByHandDuringTheOperationIsNeverRemoved(): void
+    {
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::TEMP)];
+        $plan = $this->preview(ReorganizationKind::create, '/NewShow/Stagione 1', 0);
+        // The file manager (outside the guard) creates the series folder between the plan and its mkdir()
+        $this->beforeCreateFolder = function (string $folder): void {
+            if ($folder === '/NewShow') {
+                mkdir($this->libraryDir . '/NewShow');
+            }
+        };
+
+        try {
+            $this->execute($plan);
+            self::fail('The folder creation should fail');
+        } catch (ReorganizationFailedException $e) {
+            self::assertStringContainsString('was undone', $e->getMessage());
+        }
+
+        self::assertDirectoryExists($this->libraryDir . '/NewShow', 'not created by the operation: never removed');
+        self::assertSame('video', $this->readFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testACrashBeforeTheFoldersAreCreatedRemovesNothingOfTheUser(): void
+    {
+        // Journal written, then the process died before any mkdir(); the user then made the folder by hand
+        $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+        $operation->setCreatedFolders(['/NewShow', '/NewShow/Stagione 1']);
+        mkdir($this->libraryDir . '/NewShow');
+
+        self::assertSame([], $this->recovery()->recover($operation));
+        self::assertDirectoryExists($this->libraryDir . '/NewShow');
+        self::assertSame(SeasonFolderOperationState::rolled_back, $operation->getState());
+    }
+
+    public function testACrashBetweenTwoFoldersRemovesTheOneCreated(): void
+    {
+        // The first mkdir() was done and recorded, the second not
+        $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+        $operation->setCreatedFolders(['/NewShow', '/NewShow/Stagione 1']);
+        $files = new LibraryFiles($this->libraryDir);
+        $files->createFolder('/NewShow');
+        $operation->markFolderCreated('/NewShow', $files->folderInode('/NewShow'));
+
+        self::assertSame([], $this->recovery()->recover($operation));
+        self::assertDirectoryDoesNotExist($this->libraryDir . '/NewShow');
+    }
+
+    public function testCompletingAnOperationCreatesItsMissingFoldersAgain(): void
+    {
+        // db_saved with the file still at its source, and the new folders gone (removed by hand)
+        $files = new LibraryFiles($this->libraryDir);
+        $this->writeFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4', 'three');
+        $stat = $files->stat(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4');
+        $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+        $operation->setCreatedFolders(['/NewShow', '/NewShow/Stagione 1'])->setMoves([[
+            'download_id' => 3, 'source_folder' => self::TEMP, 'source_name' => 'Show_Ep_03_SUB_ITA.mp4',
+            'temp_folder' => '/NewShow/Stagione 1', 'temp_name' => '.reorg-x-0', 'target_folder' => '/NewShow/Stagione 1', 'target_name' => 'Show_Ep_03_SUB_ITA.mp4',
+            'dev' => $stat['dev'], 'ino' => $stat['ino'], 'size' => $stat['size'],
+        ]])->setState(SeasonFolderOperationState::db_saved);
+
+        self::assertSame([], $this->recovery()->recover($operation));
+        self::assertSame(SeasonFolderOperationState::done, $operation->getState());
+        self::assertSame('three', $this->readFile('/NewShow/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testTheRecoveryWaitsForAnUnmountedLibrary(): void
+    {
+        $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
+        $operation->setCreatedFolders(['/NewShow', '/NewShow/Stagione 1'])->setState(SeasonFolderOperationState::db_saved);
+        new Filesystem()->remove([$this->libraryDir . self::TEMP, $this->libraryDir . '/Kusuriya', $this->libraryDir . '/Other']);
+
+        $problems = $this->recovery()->recover($operation);
+
+        self::assertCount(1, $problems);
+        self::assertStringContainsString('did nothing', $problems[0]);
+        self::assertSame(SeasonFolderOperationState::db_saved, $operation->getState(), 'still pending');
+        self::assertDirectoryDoesNotExist($this->libraryDir . '/NewShow', 'nothing created inside the mount point');
+    }
+
+    public function testAnEditCanTargetANewFolder(): void
+    {
+        $this->association = $this->association(0);
+        $this->series = [$this->episode('3', 'Show_Ep_03_SUB_ITA.mp4', self::SEASON)];
+
+        $this->execute($this->preview(ReorganizationKind::edit, '/Kusuriya/Stagione 4', 0));
+
+        self::assertSame('video', $this->readFile('/Kusuriya/Stagione 4', 'Show_Ep_03_SUB_ITA.mp4'));
+        self::assertSame('/Kusuriya/Stagione 4', $this->series[0]->getFolder());
+    }
+
+    public function testAPlexmatchWrittenInAnExistingSeriesFolderIsKeptByTheUndo(): void
+    {
+        $plan = $this->preview(ReorganizationKind::create, '/Kusuriya/Stagione 4', 0, 'Kusuriya');
+        $this->failTransaction = 'rollback';
+        try {
+            $this->execute($plan);
+        } catch (ReorganizationFailedException) {
+        }
+
+        $this->pending = $this->persistedOf(SeasonFolderOperation::class)[0];
+        [$recovered] = $this->reorganizer()->recoverPending(wait: true);
+
+        self::assertSame(SeasonFolderOperationState::rolled_back, $recovered->getState());
+        self::assertDirectoryDoesNotExist($this->libraryDir . '/Kusuriya/Stagione 4');
+        self::assertSame("Title: Kusuriya\n", $this->readFile('/Kusuriya', '.plexmatch'), 'only a .plexmatch in a new series folder is removed');
+    }
+
+    public function testADeletionToTheTempFolderNeedsIt(): void
+    {
+        $this->association = $this->association(0);
+        rmdir($this->libraryDir . self::TEMP);
+
+        self::assertSame([ReorganizationIssue::FOLDER_MISSING], $this->errorCodes($this->preview(ReorganizationKind::delete_temp)));
     }
 
     public function testQueuedDownloadOnlyChangesItsRecord(): void
@@ -878,7 +1006,7 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
 
     private function recovery(?EntityManagerInterface $em = null): SeasonFolderRecovery
     {
-        return new SeasonFolderRecovery(new LibraryFiles($this->libraryDir), $em ?? $this->reorganizationEntityManager(), new NullLogger());
+        return new SeasonFolderRecovery(new LibraryFiles($this->libraryDir), new LibraryScanner($this->libraryDir, self::TEMP), $em ?? $this->reorganizationEntityManager(), new NullLogger());
     }
 
     private ?\ArrayObject $syncCounter = null;
@@ -892,10 +1020,18 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $failAfter = $this->failAfterLinks;
         $this->syncCounter = $counter;
 
-        return new readonly class($this->libraryDir, $counter, $failAfter, $this->failSync) extends LibraryFiles {
-            public function __construct(string $baseFolder, private \ArrayObject $counter, private ?int $failAfter, private bool $failSync)
+        return new readonly class($this->libraryDir, $counter, $failAfter, $this->failSync, $this->beforeCreateFolder) extends LibraryFiles {
+            public function __construct(string $baseFolder, private \ArrayObject $counter, private ?int $failAfter, private bool $failSync, private ?\Closure $beforeCreateFolder)
             {
                 parent::__construct($baseFolder);
+            }
+
+            public function createFolder(string $folder): void
+            {
+                if ($this->beforeCreateFolder !== null) {
+                    ($this->beforeCreateFolder)($folder);
+                }
+                parent::createFolder($folder);
             }
 
             public function sync(string $folder, string $name): void

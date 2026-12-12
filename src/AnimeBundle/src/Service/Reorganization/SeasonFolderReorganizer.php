@@ -49,7 +49,7 @@ use Symfony\Component\Filesystem\Path;
  *    journal is committed (fsync), so the records never point to names a power loss could undo;
  * 4. records, association and journal state ("db_saved") are saved in one transaction;
  * 5. the journal is closed ("done").
- * A file error in 2–3 undoes the moves at once (and removes the folders it created, when empty). If the process dies, or the database fails, the operation stays
+ * A file error in 2–3 undoes the moves at once, and removes the folders it created (when empty). If the process dies, or the database fails, the operation stays
  * pending and blocks the library until SeasonFolderRecovery runs.
  *
  * Not a readonly class: services using locks may become lazy.
@@ -154,8 +154,8 @@ class SeasonFolderReorganizer
                 $problems = $this->recovery->recover($operation);
                 $this->auditLogger->error('Season folder operation #{id} failed: {error}', ['id' => $operation->getId(), 'error' => $e->getMessage(), 'problems' => $problems]);
                 throw new ReorganizationFailedException($problems === []
-                    ? 'A file could not be moved, so the operation was undone: ' . $e->getMessage()
-                    : 'A file could not be moved and the operation could not be fully undone: ' . implode(' ', $problems));
+                    ? 'A folder could not be created or a file could not be moved, so the operation was undone: ' . $e->getMessage()
+                    : 'A folder could not be created or a file could not be moved, and the operation could not be fully undone: ' . implode(' ', $problems));
             }
 
             try {
@@ -506,14 +506,14 @@ class SeasonFolderReorganizer
         if (Path::isBasePath($this->tempFolder, $folder)) {
             return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('The temp folder %s (or a folder inside it) cannot be a season folder.', $this->tempFolder));
         }
-        if ($this->files->isDirectory($folder)) {
-            return [[], [], []];
-        }
-
-        // An unmounted disk leaves an empty mount point: never create the library again inside it
+        // An unmounted disk leaves an empty mount point: never create the library again inside it, nor rewrite the
+        // records of files that only seem missing
         $unreachable = $this->scanner->unreachableReason();
         if ($unreachable !== null) {
             return $error(ReorganizationIssue::LIBRARY_UNREACHABLE, $unreachable . ' No folder is created and nothing moves.');
+        }
+        if ($this->files->isDirectory($folder)) {
+            return [[], [], []];
         }
         $blocking = $this->files->blockingComponent($folder);
         if ($blocking !== null) {
@@ -562,8 +562,10 @@ class SeasonFolderReorganizer
     }
 
     /**
-     * Why a new folder name is refused, or null: names the library would hide or that other systems cannot read
-     * (hidden folders are skipped by the library check, Windows and Samba refuse trailing dots and spaces).
+     * Why a new folder name is refused, or null: names the library would hide (the library check skips hidden
+     * folders), names whose end is easy to miss or is dropped by some systems (a trailing space or dot), and names with
+     * control characters or a backslash. Other characters (":", "?"...) are allowed: they are valid on the library's
+     * filesystem.
      */
     public static function folderNameError(string $segment): ?string
     {
@@ -689,6 +691,12 @@ class SeasonFolderReorganizer
     {
         foreach ($operation->getCreatedFolders() as $folder) {
             $this->files->createFolder($folder);
+            // Saved at once: an undo removes only the folders whose inode it knows (never one it did not create)
+            $ino = $this->files->folderInode($folder);
+            if ($ino !== null) {
+                $operation->markFolderCreated($folder, $ino);
+                $this->entityManager->flush();
+            }
             $this->auditLogger->notice('Season folder operation #{id}: folder {folder} created', ['id' => $operation->getId(), 'folder' => $folder]);
         }
     }

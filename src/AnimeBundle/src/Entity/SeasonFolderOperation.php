@@ -50,10 +50,12 @@ class SeasonFolderOperation
     private array $moves = [];
 
     /**
-     * Folders the operation creates, top-down (the series folder before the season folder): written before they are
-     * created, removed again (when empty) if the operation is undone. Null for operations older than this column.
+     * Folders the operation creates, top-down (the series folder before the season folder), each with the inode it
+     * got: written before they are created (inode null), the inode saved right after each mkdir(). An undo removes a
+     * folder only when it still has that inode, so a folder the operation did not create (a failed or never reached
+     * mkdir(), a folder made by hand meanwhile) is never removed. Null for operations older than this column.
      *
-     * @var list<string>|null
+     * @var list<array{folder: string, ino: ?int}>|null
      */
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $createdFolders = null;
@@ -145,21 +147,56 @@ class SeasonFolderOperation
     }
 
     /**
-     * @return list<string> top-down
+     * The folders the operation creates, top-down
+     *
+     * @return list<string>
      */
     public function getCreatedFolders(): array
     {
-        return $this->createdFolders ?? [];
+        return array_map(static fn(array $entry): string => $entry['folder'], $this->createdFolders ?? []);
     }
 
     /**
-     * @param list<string> $createdFolders top-down
+     * @param list<string> $createdFolders top-down, none created yet
      */
     public function setCreatedFolders(array $createdFolders): static
     {
-        $this->createdFolders = $createdFolders === [] ? null : array_values($createdFolders);
+        $this->createdFolders = $createdFolders === []
+            ? null
+            : array_map(static fn(string $folder): array => ['folder' => $folder, 'ino' => null], array_values($createdFolders));
 
         return $this;
+    }
+
+    /**
+     * Record that the operation created $folder, with its inode
+     */
+    public function markFolderCreated(string $folder, int $ino): static
+    {
+        $entries = $this->createdFolders ?? [];
+        foreach ($entries as $i => $entry) {
+            if ($entry['folder'] === $folder) {
+                $entries[$i]['ino'] = $ino;
+            }
+        }
+        // A new array: Doctrine compares JSON values to detect the change
+        $this->createdFolders = array_values($entries);
+
+        return $this;
+    }
+
+    /**
+     * The inode $folder got when the operation created it, or null when it was not (or not yet known to be) created
+     */
+    public function getCreatedFolderInode(string $folder): ?int
+    {
+        foreach ($this->createdFolders ?? [] as $entry) {
+            if ($entry['folder'] === $folder) {
+                return $entry['ino'];
+            }
+        }
+
+        return null;
     }
 
     /**

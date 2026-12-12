@@ -28,9 +28,6 @@ readonly class ReorganizationPlan
     }
 
     /**
-     * The series ".plexmatch" (null for deletions: they never touch it)
-     */
-    /**
      * Folders that do not exist and that the operation creates, top-down ("/Show" before "/Show/Stagione 2")
      *
      * @return list<string>
@@ -40,6 +37,9 @@ readonly class ReorganizationPlan
         return $this->foldersToCreate;
     }
 
+    /**
+     * The series ".plexmatch" (null for deletions: they never touch it)
+     */
     public function getPlexmatch(): ?PlexmatchPlan
     {
         return $this->plexmatch;

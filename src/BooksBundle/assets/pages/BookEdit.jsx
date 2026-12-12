@@ -4,12 +4,15 @@ import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer"
 import EditorContext from "@BooksBundle/components/editor/EditorContext";
 import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
 import PreviewPane, { isPreviewable } from "@BooksBundle/components/editor/PreviewPane";
+import ProblemsPanel, { fetchProblems, NotWellFormedWarning } from "@BooksBundle/components/editor/ProblemsPanel";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
+import { isXhtmlPath, xmlLintExtensions } from "@BooksBundle/components/editor/xmlLint";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import "@BooksBundle/styles/editor.css";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import {
     ArrowLeftOutlined,
+    CheckCircleOutlined,
     CloseOutlined,
     BookOutlined,
     DeleteOutlined,
@@ -19,6 +22,7 @@ import {
     EyeOutlined,
     FolderOpenOutlined,
     LoadingOutlined,
+    MedicineBoxOutlined,
     SaveOutlined,
     ToolOutlined,
 } from "@ant-design/icons";
@@ -92,6 +96,8 @@ export default function BookEdit() {
     const [jump, setJump] = React.useState(null);
     // The key of the panel shown under the tabs (see panels), null when none
     const [panel, setPanel] = React.useState(null);
+    // What the problems panel is asked to do (ProblemsPanel, README §6.9): {action: "check"|"show"|"mend", result?, paths?}
+    const [problemsRequest, setProblemsRequest] = React.useState(null);
     // path => {flush, hasPending, drop, reload} of every open text file
     const buffersRef = React.useRef(new Map());
     const refreshTimer = React.useRef(null);
@@ -209,6 +215,12 @@ export default function BookEdit() {
 
     const closePanel = React.useCallback(() => setPanel(null), []);
 
+    // Opens the problems panel with something to do (a new object each time, so the same request runs again)
+    const requestProblems = React.useCallback(request => {
+        setProblemsRequest({ ...request });
+        setPanel("problems");
+    }, []);
+
     const editorContext = React.useMemo(() => ({
         bookId,
         state,
@@ -272,21 +284,41 @@ export default function BookEdit() {
     const save = React.useCallback(() => {
         // Busy from the first click: the pending writes, the confirmation, then the Save
         setBusy("save");
-        flushAll().then(() => api.editor().state(bookId)).then(res => {
+        flushAll().then(() => Promise.all([
+            api.editor().state(bookId),
+            // Files that are not well-formed are saved too, as Sigil does, after a warning (README §6.9). A check that
+            // fails warns of nothing: it never stops a Save
+            fetchProblems(api, bookId).catch(() => null),
+        ])).then(([res, problems]) => {
             setState(res.data);
-            modal.confirm({
+            const notWellFormed = problems?.not_well_formed ?? [];
+            const confirmation = modal.confirm({
                 icon: <SaveOutlined/>,
                 title: "Save into the .epub?",
-                content: saveSummary(res.data),
-                okText: "Save",
+                content: <Space orientation="vertical" size={8}>
+                    {saveSummary(res.data)}
+                    {notWellFormed.length > 0 && <NotWellFormedWarning files={notWellFormed}/>}
+                </Space>,
+                okText: notWellFormed.length > 0 ? "Save anyway" : "Save",
                 onOk: () => runSave(false),
                 onCancel: () => setBusy(null),
+                footer: notWellFormed.length > 0 ? (_, { OkBtn, CancelBtn }) => <>
+                    <Button onClick={() => {
+                        confirmation.destroy();
+                        setBusy(null);
+                        requestProblems({ action: "show", result: problems });
+                    }}>
+                        Show the problems
+                    </Button>
+                    <CancelBtn/>
+                    <OkBtn/>
+                </> : undefined,
             });
         }, err => {
             setBusy(null);
             message.error(err.response?.data?.detail ?? err.message ?? "A file could not be written: nothing was saved.");
         });
-    }, [api, bookId, flushAll, modal, runSave, message]);
+    }, [api, bookId, flushAll, modal, runSave, message, requestProblems]);
 
     const discard = React.useCallback(() => {
         modal.confirm({
@@ -350,9 +382,20 @@ export default function BookEdit() {
     }
 
     // The tools of the editor (README §6.8), in the Tools menu: {key, label, icon, onClick}
-    const tools = [];
+    const tools = [
+        // Well-formedness and Mend (README §6.9)
+        { key: "well-formedness", label: "Check well-formedness", icon: <CheckCircleOutlined/>, onClick: () => requestProblems({ action: "check" }) },
+        ...(isXhtmlPath(activePath) ? [{
+            key: "mend-file",
+            label: `Mend ${baseName(activePath)}…`,
+            icon: <MedicineBoxOutlined/>,
+            onClick: () => requestProblems({ action: "mend", paths: [activePath] }),
+        }] : []),
+    ];
     // The panels under the tabs, by key (openPanel): {title, content}
-    const panels = {};
+    const panels = {
+        problems: { title: "Problems", content: <ProblemsPanel request={problemsRequest}/> },
+    };
     const shownPanel = panel ? panels[panel] ?? null : null;
 
     const pendingCount = Object.values(statuses).filter(status => status === "pending" || status === "saving").length;
@@ -381,6 +424,7 @@ export default function BookEdit() {
                     onStatus={onStatus}
                     onWritten={onWritten}
                     jump={jump?.path === tab.path ? jump : null}
+                    extensions={xmlLintExtensions(tab.path)}
                 />
                 : <MediaFileView bookId={bookId} file={file}/>,
         };

@@ -39,33 +39,49 @@ export default function EpubCheckPanel({ runRequest = 0, onRunRequestHandled }) 
     // Answers may come back out of order (a poll, a start, a refresh after a write): the newest request wins
     const sent = React.useRef(0);
     const applied = React.useRef(0);
+    // The last answer was a 404: the book is no longer open in the editor, asking again is pointless
+    const [gone, setGone] = React.useState(false);
 
-    const request = React.useCallback((method, startedHere = false) => {
+    // Resolves to whether the request worked. keepError: the answer does not clear the error shown (the reason a
+    // start failed stays while the run is read after it)
+    const request = React.useCallback((method, { keepError = false } = {}) => {
         const id = ++sent.current;
         return api.editor().request(bookId, method, "/epubcheck").then(res => {
             if (id < applied.current) {
-                return;
+                return true;
             }
             applied.current = id;
             setRun(res.data);
-            setError(null);
+            setGone(false);
+            if (!keepError) {
+                setError(null);
+            }
             if (res.data.status === "done") {
                 setLastDone(res.data);
             }
+            return true;
         }, err => {
             if (id >= applied.current) {
-                setError(err.response?.data?.detail ?? err.message ?? (startedHere ? "EPUBCheck could not be started." : "The run could not be read."));
+                setError(err.response?.data?.detail ?? err.message ?? (method === "POST" ? "EPUBCheck could not be started." : "The run could not be read."));
+                setGone(err.response?.status === 404);
             }
+            return false;
         });
     }, [api, bookId]);
 
     const load = React.useCallback(() => request("GET"), [request]);
 
+    // After a start that failed (EPUBCheck not installed, a tab that could not be written...), the run is read all
+    // the same: the panel opened by the Tools menu has not read it yet
     const start = React.useCallback(() => {
         setStarting(true);
         setError(null);
         return flushAll()
-            .then(() => request("POST", true), err => setError(err.response?.data?.detail ?? err.message ?? "A file could not be written: EPUBCheck was not started."))
+            .then(() => request("POST"), err => {
+                setError(err.response?.data?.detail ?? err.message ?? "A file could not be written: EPUBCheck was not started.");
+                return false;
+            })
+            .then(started => started || request("GET", { keepError: true }))
             .finally(() => setStarting(false));
     }, [flushAll, request]);
 
@@ -85,16 +101,18 @@ export default function EpubCheckPanel({ runRequest = 0, onRunRequestHandled }) 
         }
     }, [load]);
 
-    // Asked again while a worker has it, also after a request that failed (the server restarting...)
+    // Asked again while a worker has it, also after a request that failed (the server restarting...); not for a
+    // stale run (no worker is coming for it: Run again replaces it), nor once the book is no longer open
     const status = run?.status ?? null;
     const waiting = status === "queued" || status === "running";
+    const polling = waiting && !run.stale && !gone;
     React.useEffect(() => {
-        if (!waiting) {
+        if (!polling) {
             return undefined;
         }
         const timer = setInterval(load, status === "running" ? POLL_RUNNING : POLL_QUEUED);
         return () => clearInterval(timer);
-    }, [waiting, status, load]);
+    }, [polling, status, load]);
 
     // After a write the state of the editor changes: a finished run may no longer match the files
     const finished = React.useRef(false);
@@ -119,7 +137,7 @@ export default function EpubCheckPanel({ runRequest = 0, onRunRequestHandled }) 
     return <Flex vertical style={{ height: "100%" }}>
         <Flex vertical gap={8} style={{ padding: "8px 12px", borderBottom: shown ? `${token.lineWidth}px ${token.lineType} ${token.colorSplit}` : undefined }}>
             <Flex gap={8} align="center" wrap justify="space-between">
-                <RunStatus run={run} showingPrevious={waiting && lastDone !== null}/>
+                <RunStatus run={run} unread={error !== null} showingPrevious={waiting && lastDone !== null}/>
                 <Button
                     size="small"
                     icon={<SafetyCertificateOutlined/>}
@@ -144,9 +162,11 @@ export default function EpubCheckPanel({ runRequest = 0, onRunRequestHandled }) 
 /**
  * One line: where the run is
  */
-function RunStatus({ run, showingPrevious }) {
+function RunStatus({ run, unread, showingPrevious }) {
     if (run === null) {
-        return <Text type="secondary"><LoadingOutlined/> Reading the last run…</Text>;
+        return unread
+            ? <Text type="secondary">The last run could not be read.</Text>
+            : <Text type="secondary"><LoadingOutlined/> Reading the last run…</Text>;
     }
     const previous = showingPrevious ? " The list shows the previous results." : "";
     switch (run.status) {

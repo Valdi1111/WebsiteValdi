@@ -131,7 +131,7 @@ It can be run again at any time: unchanged settings produce the same file. `--ou
 | `node` | `node.conf.tpl` | `website-<name>` | `node\|node-services\|\|\|` (runs as the deploy user, through NVM in `<deploy home>/.nvm`, with `exec node server.js` so that Supervisor watches `node` itself): a stop or restart signals the whole process group (`stopasgroup`, `killasgroup`), and `node` closes its browser and exits, so no old `node` is left on the port; a start that exits within 10 seconds counts as failed (`startsecs=10`), and after 10 failures the program becomes `FATAL` instead of restarting forever |
 | `messenger` | `messenger.conf.tpl` | `website-messenger-<name>` | `messenger\|core\|core_async\|--limit=100 --time-limit=3600\|` |
 | `messenger-multi` | `messenger-multi.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-multi\|core-chat\|core_chat\|--limit=100 --time-limit=3600\|2` |
-| `messenger-download` | `messenger-download.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-download\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12`: like `messenger-multi`, but a stop or restart waits up to 30 minutes (`stopwaitsecs=1800`) for the running download, and the final kill reaches the whole process group (`killasgroup`), so no `yt-dlp` is left running without its worker. `stopasgroup` is off on purpose: it would send the stop signal to `yt-dlp` at once and abort the download |
+| `messenger-download` | `messenger-download.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-download\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12`: like `messenger-multi`, for long jobs (downloads, EPUBCheck runs), but a stop or restart waits up to 30 minutes (`stopwaitsecs=1800`) for the running job, and the final kill reaches the whole process group (`killasgroup`), so no `yt-dlp` or `java` is left running without its worker. `stopasgroup` is off on purpose: it would send the stop signal to the child at once and abort the job |
 | `scheduler` | `scheduler.conf.tpl` | `website-scheduler-<name>` | `scheduler\|default\|scheduler_default\|--time-limit=86400\|` |
 
 Templates use the placeholders `{{NAME}}`, `{{QUEUE}}`, `{{OPTIONS}}`, `{{NUMPROCS}}`, `{{APP_DIR}}`, `{{WORKER_USER}}` (`www-data`), `{{DEPLOY_USER}}` and `{{DEPLOY_HOME}}`. Logs go to `var/log/<program>.log` (`var/log/<program>_<NN>.log` for `messenger-multi` and `messenger-download`).
@@ -210,11 +210,11 @@ sudo scripts/install-epubcheck.sh
 
 The fixture of the tests (`tests/BooksBundle/Service/Editor/EpubCheck/epubcheck-5.4.0-report.json`) follows the JSON report of 5.4.0: check the release notes for changes to the report or to the command line (`--json`, `--locale`, `--quiet`).
 
-**The worker**: the `books_editor` line of `programs.list` (one worker, so one Java at a time). After deploying the release that adds it, run `sudo scripts/setup-supervisor.sh` once (see [§2.7](#27-configure-supervisor-services); it restarts the whole group, downloads included). The deploy's `messenger:stop-workers` restarts it like the others; a run in progress finishes first. Check it with:
+**The worker**: the `books_editor` line of `programs.list`, of type `messenger-download` with one process (one Java at a time): a Supervisor stop or restart waits for a run in progress (10 minutes at most), and a final kill would also reach its `java`. After deploying the release that adds it, run `sudo scripts/setup-supervisor.sh` once (see [§2.7](#27-configure-supervisor-services); it restarts the whole group, downloads included). The deploy's `messenger:stop-workers` restarts it like the others; a run in progress finishes first. Check it with:
 
 ```bash
-sudo supervisorctl status website-valdi:website-messenger-books-editor
-sudo supervisorctl tail -f website-valdi:website-messenger-books-editor
+sudo supervisorctl status website-valdi:website-messenger-books-editor_00
+sudo supervisorctl tail -f website-valdi:website-messenger-books-editor_00
 ```
 
 **Resources**: each run is one `java` process with at most 1 GB of heap (`-Xmx1g`, the serial collector, an exit at the first `OutOfMemoryError`), stopped after 10 minutes; a novel takes well under a minute on the Raspberry Pi 5. The packed copy of the book it checks is written next to the working copy (`var/share/<env>/books-editor/<id>/epubcheck-<run>/`) and removed after the run.

@@ -35,6 +35,7 @@ class ApiBookEditorEpubCheckController extends AbstractBookEditorController
     #[Route('/epubcheck', name: 'start', methods: ['POST'])]
     public function start(#[MapEntity(message: "Book not found.")] Book $book): Response
     {
+        // EPUBCheck not installed (EpubCheckUnavailableException, an EditorException): a 422 with the reason, by handle()
         return $this->handle($book, fn (): Response => $this->json($this->checker->start($book), Response::HTTP_ACCEPTED));
     }
 

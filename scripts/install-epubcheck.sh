@@ -101,7 +101,20 @@ else
   echo " - Installed in $TARGET"
 fi
 
-# 3. The link to the current version, replaced in one rename
+# 3. Check, before the link moves to it: the user of PHP-FPM and of the workers runs it (a version that does not run
+#    leaves the link, and the version it points to, as they were)
+echo "==> Running it as $RUN_USER..."
+if id -u "$RUN_USER" >/dev/null 2>&1; then
+  VERSION_LINE="$(runuser -u "$RUN_USER" -- java -jar "$TARGET/epubcheck.jar" --version 2>&1 | head -n 1 || true)"
+else
+  VERSION_LINE="$(java -jar "$TARGET/epubcheck.jar" --version 2>&1 | head -n 1 || true)"
+fi
+case "$VERSION_LINE" in
+  *"$EPUBCHECK_VERSION"*) echo " - $VERSION_LINE" ;;
+  *) die "EPUBCheck does not run: ${VERSION_LINE:-no output}" ;;
+esac
+
+# 4. The link to the current version, replaced in one rename
 if [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$TARGET" ]; then
   echo "==> $LINK already points to $TARGET."
 else
@@ -110,30 +123,20 @@ else
     mv "$LINK" "$BACKUP"
     echo " - [WARNING] $LINK was a folder of its own: moved to $BACKUP"
   fi
-  ln -s "$TARGET" "$LINK.new"
+  # -f -n: a link left by an interrupted run is replaced, never followed
+  ln -sfn "$TARGET" "$LINK.new"
   mv -Tf "$LINK.new" "$LINK"
   echo "==> $LINK -> $TARGET"
 fi
 
-# 4. Older versions (a run in progress keeps its open files until it ends)
-for old in "$INSTALL_ROOT"/epubcheck-*; do
-  if [ -d "$old" ] && [ "$old" != "$TARGET" ]; then
+# 5. Older versions, only the folders this script makes (epubcheck-<version>); a run in progress keeps its open
+#    files until it ends
+for old in "$INSTALL_ROOT"/epubcheck-[0-9]*; do
+  if [ -d "$old" ] && [ ! -L "$old" ] && [ "$old" != "$TARGET" ]; then
     rm -rf "$old"
     echo " - Removed $old"
   fi
 done
-
-# 5. Check: the user of PHP-FPM and of the workers runs it
-echo "==> Running it as $RUN_USER..."
-if id -u "$RUN_USER" >/dev/null 2>&1; then
-  VERSION_LINE="$(runuser -u "$RUN_USER" -- java -jar "$LINK/epubcheck.jar" --version 2>&1 | head -n 1 || true)"
-else
-  VERSION_LINE="$(java -jar "$LINK/epubcheck.jar" --version 2>&1 | head -n 1 || true)"
-fi
-case "$VERSION_LINE" in
-  *"$EPUBCHECK_VERSION"*) echo " - $VERSION_LINE" ;;
-  *) die "EPUBCheck does not run: ${VERSION_LINE:-no output}" ;;
-esac
 
 JAVA_PATH="$(command -v java)"
 echo ""

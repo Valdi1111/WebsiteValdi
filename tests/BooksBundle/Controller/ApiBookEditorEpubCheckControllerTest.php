@@ -5,8 +5,8 @@ namespace App\Tests\BooksBundle\Controller;
 use App\BooksBundle\Controller\ApiBookEditorEpubCheckController;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
-use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorNotFoundException;
+use App\BooksBundle\Exception\EpubCheckUnavailableException;
 use App\BooksBundle\Service\Editor\EpubCheck\BookEpubChecker;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
@@ -55,17 +55,13 @@ class ApiBookEditorEpubCheckControllerTest extends TestCase
         $this->assertSame(['status'], $this->calls);
     }
 
-    public function testWithoutEpubCheckTheStartIsA422WithItsReason(): void
+    public function testWithoutEpubCheckTheStartIsA422WithItsReasonInTheBody(): void
     {
-        $controller = $this->controller(new EditorException('EPUBCheck is not installed on the server.'));
+        // In the body itself: without debug, Symfony's error answer would only say "Unprocessable Content"
+        $response = $this->controller(new EpubCheckUnavailableException('EPUBCheck is not installed on the server.'))->start($this->book);
 
-        try {
-            $controller->start($this->book);
-            $this->fail('The start was accepted.');
-        } catch (HttpExceptionInterface $e) {
-            $this->assertSame(422, $e->getStatusCode());
-            $this->assertSame('EPUBCheck is not installed on the server.', $e->getMessage());
-        }
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame(['title' => 'Unprocessable Content', 'status' => 422, 'detail' => 'EPUBCheck is not installed on the server.'], json_decode($response->getContent(), true));
     }
 
     public function testABookNotOpenInTheEditorIsA404(): void

@@ -37,14 +37,29 @@ abstract class AbstractPullOperationTracker
      */
     abstract protected function getProviderKey(): string;
 
-    public function getProfileTopic(int $profileId): string
+    /**
+     * The Mercure topic of the pull operations of every game profile of one user, for this provider: one topic per
+     * user, so that the site's Mercure cookie keeps the same size whatever the number of profiles (see
+     * src/CoreBundle/src/Service/Mercure/README.md). The pages filter the updates by profile (operation.profile_id).
+     */
+    public function getUserTopic(int $userId): string
     {
         $domain = trim((string) $this->gamesDomain);
         if ($domain === '') {
             $domain = self::FALLBACK_DOMAIN;
         }
 
-        return sprintf('https://%s/%s/profiles/%d/pulls/progress', $domain, $this->getProviderKey(), $profileId);
+        return sprintf('https://%s/%s/users/%d/pulls/progress', $domain, $this->getProviderKey(), $userId);
+    }
+
+    /**
+     * The user owning a game profile (its account's user), or null when unknown: its updates go to that user's topic.
+     * Read once, when an operation starts (owner_id); the provider bundles read their profile repository. Must never
+     * throw: tracking an operation never breaks the work it tracks.
+     */
+    protected function getProfileOwnerId(int $profileId): ?int
+    {
+        return null;
     }
 
     /**
@@ -65,6 +80,8 @@ abstract class AbstractPullOperationTracker
             'id' => Uuid::v4()->toRfc4122(),
             'profile_id' => $profileId,
             'user_id' => $userId,
+            // Whose topic gets the updates: the owner of the profile, also for a scheduled sync (no user started it)
+            'owner_id' => $this->getProfileOwnerId($profileId) ?? $userId,
             'kind' => PullOperationKind::BACKUP_IMPORT->value,
             'label' => $importerLabel,
             'importer_key' => $importerKey,
@@ -182,6 +199,8 @@ abstract class AbstractPullOperationTracker
             'id' => Uuid::v4()->toRfc4122(),
             'profile_id' => $profileId,
             'user_id' => $userId,
+            // Whose topic gets the updates: the owner of the profile, also for a scheduled sync (no user started it)
+            'owner_id' => $this->getProfileOwnerId($profileId) ?? $userId,
             'kind' => PullOperationKind::S_RANK_HISTORY_IMPORT->value,
             'label' => PullOperationKind::S_RANK_HISTORY_IMPORT->getLabel(),
             'importer_key' => null,
@@ -236,6 +255,8 @@ abstract class AbstractPullOperationTracker
             'id' => Uuid::v4()->toRfc4122(),
             'profile_id' => $profileId,
             'user_id' => $userId,
+            // Whose topic gets the updates: the owner of the profile, also for a scheduled sync (no user started it)
+            'owner_id' => $this->getProfileOwnerId($profileId) ?? $userId,
             'kind' => $kind->value,
             'label' => $kind->getLabel(),
             'importer_key' => null,
@@ -512,8 +533,14 @@ abstract class AbstractPullOperationTracker
         $profileItem->expiresAfter(self::TTL_SECONDS);
         $this->cachePool->save($profileItem);
 
+        // An operation started before owner_id existed (cached up to an hour) falls back to who started it
+        $ownerId = $operation['owner_id'] ?? $operation['user_id'] ?? null;
+        if ($ownerId === null) {
+            // Nobody to tell: the pages read the operation when they poll
+            return;
+        }
         try {
-            $topic = $this->getProfileTopic($profileId);
+            $topic = $this->getUserTopic((int) $ownerId);
             $this->mercureHub->publish(new Update(
                 $topic,
                 json_encode([

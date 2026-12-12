@@ -122,6 +122,7 @@ export default function PullsPage() {
         dismissOperation,
     } = usePullOperationProgress({
         mercureTopic: overview?.mercure_topic,
+        profileId: gameProfileId,
         fetchOperationStatus,
         onOperationCompleted,
     });

@@ -1,37 +1,26 @@
+import useMercureSubscription from "@CoreBundle/components/mercure/useMercureSubscription";
 import React from "react";
 
 /**
- * Listens to the private Mercure updates of one topic (Model/Channel on the server) and calls `onUpdate` with each
- * parsed payload ({action, book}). The list route of the topic must have answered first: it sets the cookie that
- * authorizes the subscription, so pass `enabled` only once it has.
+ * Listens to the private Mercure updates of one topic of the library (Model/Channel on the server) and calls
+ * `onUpdate` with each parsed payload ({action, book}). A thin wrapper of the CoreBundle useMercureSubscription, which
+ * documents the connection in detail: the cookie that authorizes the subscription is set by the page load and renewed
+ * by the hook itself, so nothing has to be loaded first; a refused connection is renewed and recreated.
  *
- * The handler is read through a ref: it may change at every render (it sees the page's current search and filters)
- * without reconnecting.
+ * `enabled` is a plain switch (the callers turn it on once their list is shown). `onReconnect` runs when the stream
+ * opens again after a drop or a refusal: updates may have been missed meanwhile, so the callers reload their list.
  *
- * @param {?string} topic
+ * The handlers are read through refs: they may change at every render (they see the page's current search and
+ * filters) without reconnecting.
+ *
+ * @param {?string} topic nothing is opened without one
  * @param {(payload: {action: string, book: Object}) => void} onUpdate
  * @param {boolean} [enabled]
+ * @param {() => void} [onReconnect]
+ * @returns {{connected: boolean}}
  */
-export default function useMercureTopic(topic, onUpdate, enabled = true) {
-    const handler = React.useRef(onUpdate);
-    handler.current = onUpdate;
-
-    React.useEffect(() => {
-        if (!topic || !enabled) {
-            return;
-        }
-        const hub = new URL(MERCURE_HUB_URL, window.origin);
-        hub.searchParams.append('topic', topic);
-        const source = new EventSource(hub, { withCredentials: true });
-        source.addEventListener('message', event => {
-            try {
-                handler.current(JSON.parse(event.data));
-            } catch (e) {
-                console.error("Invalid Mercure update", e);
-            }
-        });
-        return () => source.close();
-    }, [topic, enabled]);
+export default function useMercureTopic(topic, onUpdate, enabled = true, onReconnect = undefined) {
+    return useMercureSubscription(topic, onUpdate, { enabled, onReconnect });
 }
 
 /**

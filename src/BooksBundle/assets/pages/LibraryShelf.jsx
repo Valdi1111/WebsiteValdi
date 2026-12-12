@@ -57,7 +57,9 @@ const SORTS = {
  * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
  * - Admins get "Add books" (the new files of the shelf's folder), "Edit" and "Delete" in the header; on a phone
  *   "Edit" and "Delete" go to a menu.
- * - The page follows the Mercure updates of its shelf (or of "Not in shelves").
+ * - The page follows the Mercure updates of its shelf (or of "Not in shelves"): a book update reloads the shelf once
+ *   the updates stop for half a second, and so does a reconnection to the hub (updates may have been missed while the
+ *   stream was down).
  */
 export default function LibraryShelf() {
     const { shelfId } = useParams();
@@ -112,7 +114,7 @@ export default function LibraryShelf() {
         if (BOOK_ACTIONS.includes(payload.action)) {
             reload();
         }
-    }, data !== null);
+    }, data !== null, reload);
 
     const shelf = data?.shelf ?? null;
 

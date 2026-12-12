@@ -2,6 +2,7 @@
 
 namespace App\Tests\HoyoverseBundle\Controller;
 
+use App\Tests\CoreBundle\Mercure\MercureCookieDoubleTrait;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Pull\Manual\CreateManualPullRequest;
 use App\GamesBundle\Model\Pull\Manual\DeclarePityRequest;
@@ -47,7 +48,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -55,6 +55,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 class ApiGameProfilesPullsImportControllerTest extends TestCase
 {
+    use MercureCookieDoubleTrait;
+
     private string $tempProjectDir;
 
     protected function setUp(): void
@@ -473,31 +475,15 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $pullRepo->method('findProfileRows')->willReturn([]);
 
         $iconBuilder = $this->createStub(PullItemIconUrlBuilder::class);
-
-        $subscribedTopics = [];
-        $tokenFactory = $this->createStub(\Symfony\Component\Mercure\Jwt\TokenFactoryInterface::class);
-        $tokenFactory->method('create')->willReturnCallback(
-            static function (?array $subscribe = [], ?array $publish = [], array $additionalClaims = []) use (&$subscribedTopics): string {
-                $subscribedTopics = $subscribe ?? [];
-
-                return 'test-jwt-token';
-            }
-        );
-
-        $hub = $this->createStub(HubInterface::class);
-        $hub->method('getFactory')->willReturn($tokenFactory);
-        $hub->method('getPublicUrl')->willReturn('https://hoyoverse.test/.well-known/mercure');
-
-        $mercureAuth = new Authorization(new \Symfony\Component\Mercure\HubRegistry($hub));
+        $mercureCookie = $this->mercureCookie('https://games.test/hoyoverse/users/1/pulls/progress');
 
         $req = Request::create('https://hoyoverse.test/api/accounts/1/gameProfiles/10/pulls/overview', 'GET');
-        $res = $controller->apiGameProfilePullsOverview($req, $account, $profile, $pullRepo, self::calculator(), $iconBuilder, $importerManager, $tracker, $mercureAuth, self::timezoneResolver(), self::rateUpLookups());
+        $res = $controller->apiGameProfilePullsOverview($req, $account, $profile, $pullRepo, self::calculator(), $iconBuilder, $importerManager, $tracker, $mercureCookie, self::timezoneResolver(), self::rateUpLookups());
 
         $this->assertSame(Response::HTTP_OK, $res->getStatusCode());
         $data = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('https://games.test/hoyoverse/profiles/10/pulls/progress', $data['mercure_topic']);
-        $this->assertSame(['https://games.test/hoyoverse/profiles/10/pulls/progress'], $subscribedTopics);
-        $this->assertNotEmpty($req->attributes->get('_mercure_authorization_cookies'));
+        $this->assertSame('https://games.test/hoyoverse/users/1/pulls/progress', $data['mercure_topic']);
+        $this->assertTrue($req->attributes->get(self::MERCURE_COOKIE_SET), 'The overview sets the cookie of the site');
         $this->assertCount(1, $data['available_backup_importers']);
         $this->assertSame('paimon_moe', $data['available_backup_importers'][0]['key']);
         $this->assertSame($activeOp['id'], $data['active_operation']['id']);
@@ -528,7 +514,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             $this->createIconBuilder(),
             new PullBackupImporterManager([]),
             new PullOperationTracker(new ArrayAdapter(), $this->createMercureHub(), 'games.test'),
-            new Authorization(new \Symfony\Component\Mercure\HubRegistry($this->createMercureHub())),
+            $this->mercureCookie(),
             self::timezoneResolver(),
             self::rateUpLookups(),
         );

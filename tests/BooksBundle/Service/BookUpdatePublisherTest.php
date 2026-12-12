@@ -8,6 +8,7 @@ use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -93,6 +94,23 @@ class BookUpdatePublisherTest extends TestCase
         $this->assertSame(['action' => 'book:remove', 'book' => ['id' => 7]], json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR));
         $this->assertSame(['https://books.valdi.ovh/library/shelves/5', Channel::LIBRARY_ALL], $this->updates[0]->getTopics());
         $this->assertSame([], $this->normalized, 'A removed book is not normalized');
+    }
+
+    public function testAHubThatFailsNeverFailsTheChange(): void
+    {
+        // The book is already saved: the request (or the metadata command) must not answer an error for the update
+        $hub = $this->createStub(HubInterface::class);
+        $hub->method('publish')->willThrowException(new \RuntimeException('Failed to send an update.'));
+        $normalizer = $this->createStub(NormalizerInterface::class);
+        $normalizer->method('normalize')->willReturn([]);
+        $logger = new BufferingLogger();
+
+        new BookUpdatePublisher($hub, $normalizer, $logger)->publish($this->book(3), BookUpdatePublisher::ADD);
+
+        [[$level, $message, $context]] = $logger->cleanLogs();
+        $this->assertSame('warning', $level);
+        $this->assertStringContainsString('could not be published', $message);
+        $this->assertSame(7, $context['book']);
     }
 
     public function testARemovedBookFallsBackToTheIdOfTheEntity(): void

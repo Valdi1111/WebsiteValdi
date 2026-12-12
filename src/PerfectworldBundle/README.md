@@ -124,7 +124,7 @@ Produced by [nte-exporter](https://github.com/RishiMenon2004/nte-exporter), whic
 - **Exporters older than 0.3.1** label many rolls as Points Gifts. Labels are rebuilt from the game rule (the gift comes with every tenth cumulative roll): the 10 possible starting phases are tried and only those placing every gift on a record the file labels `points_gift` with an A character/Arc reward are kept; all valid phases must agree, else the file is rejected. Relabelled rolls have no dice value (`roll_label` "?").
 - **Upsert**: new identities are inserted; an existing record is rewritten only by a newer exporter version (`version_compare`); a different `reward_id` on the same identity aborts that banner before any write.
 - After each banner, inside the profile lock, the banner is realigned (see [Missing pulls](#missing-pulls)); then board histories are checked: two consecutive Points Gifts must be 10 recorded rolls apart (filler and manual rows are ignored), otherwise a "possible gap" warning is reported (the game keeps about 6 months of history).
-- Imports run on the `perfectworld_pulls` Messenger transport (`ImportPullsBackupMessage`) with per-banner progress published through `Service/Pull/PullOperationTracker` (Mercure topic `https://games.<domain>/perfectworld/profiles/{id}/pulls/progress`).
+- Imports run on the `perfectworld_pulls` Messenger transport (`ImportPullsBackupMessage`) with per-banner progress published through `Service/Pull/PullOperationTracker` (Mercure topic of the owner of the profile, `https://games.<domain>/perfectworld/users/{userId}/pulls/progress`).
 
 ### Missing pulls
 

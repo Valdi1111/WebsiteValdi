@@ -165,16 +165,18 @@ New books are attached to a shelf only when they are added (§4.2); moving a fil
 
 `books_count` counts the matching books and `total_count` the whole library. The progress is joined on the current user in the join condition (`WITH bp.user = :user`), so every user sees every book; the metadata is fetched in the same query.
 
-Every list route also calls `Mercure\Authorization::setCookie()` for its topic, so the page can subscribe to private updates:
+The pages subscribe to private updates on these topics. The cookie that authorizes them is the one cookie of the whole site, set when the page loads and renewed by the pages: `BooksTopicProvider` puts two URI templates in it, `…/library/{list}` and `…/library/shelves/{id}`, which cover every list of every library for `ROLE_USER_BOOKS` (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md); the templates need Mercure 0.x or the 0.x compatibility of Mercure 1.x). The list routes no longer set it.
 
 | Topic (`Model/Channel`) | Published on |
 | :--- | :--- |
 | `…/library/all` | every `book:add`, `book:recreate`, `book:remove` |
 | `…/library/not-in-shelves` | the same, for books without a shelf |
 | `…/library/shelves/{id}` | the same, for books of that shelf |
-| `…/library/shelves` | cookie set by `GET /shelves` (with `…/library/all`, which the index listens to), but nothing publishes on it |
+| `…/library/shelves` | covered by the cookie, but nothing publishes on it (the index listens to `…/library/all`) |
 
-The updates are sent by `BookUpdatePublisher` (`Service/BookUpdatePublisher.php`) for add, "Recreate", delete and `books:metadata:refresh`. Each one goes to "All books" plus the book's shelf topic, or "Not in shelves" when it has no shelf. The payload is `{action, book}` with the book normalized as in the lists (`book:remove` carries only `{id}`). `IndexController` adds the Mercure discovery `Link` header to the SPA page.
+The updates are sent by `BookUpdatePublisher` (`Service/BookUpdatePublisher.php`) for add, "Recreate", delete and `books:metadata:refresh`. Each one goes to "All books" plus the book's shelf topic, or "Not in shelves" when it has no shelf. The payload is `{action, book}` with the book normalized as in the lists (`book:remove` carries only `{id}`). The publisher uses the CoreBundle `QuickHub` (short timeouts), so a hub that hangs does not hold the request. `IndexController` adds the Mercure discovery `Link` header to the SPA page and sets the site's Mercure cookie.
+
+The pages subscribe with `useMercureTopic` (a wrapper of the CoreBundle `useMercureSubscription`): a connection the hub refuses is renewed and opened again, and after a reconnection the page reloads its list, since updates may have been missed.
 
 ### 4.5 Covers
 
@@ -539,7 +541,7 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - No cover is found for 20 of the 1781 `.epub` files on the dev disk (§4.5). A last rule such as "the first image of the first page of the spine" would cover them, but it would pick a logo in some books, so it is not used.
 - Covers are raster images only: a book whose only cover is an SVG has no cover. The `cover` flag follows the media type the manifest declares, and the real bytes are checked only when the cover is served. A cover declared as an image whose bytes are not JPEG, PNG, GIF or WebP is flagged, but its thumbnail and `GET /books/{book}/cover` answer `404`.
 - `GET /epub/{path}` (admin) has no caller in the UI any more, and it serves any file of the library, not only `.epub` files.
-- Mercure topic IRIs hard-code `https://books.valdi.ovh/…` (they are identifiers, so they also work on dev); `GET /shelves` also sets a cookie for `…/library/shelves`, a topic nobody publishes on: creating, renaming or deleting a shelf refreshes only the page that did it.
+- Mercure topic IRIs hard-code `https://books.valdi.ovh/…` (they are identifiers, so they also work on dev); nobody publishes on `…/library/shelves`: creating, renaming or deleting a shelf refreshes only the page that did it.
 - The search of "All books" uses `LIKE` on four columns: fine for a personal library of a few thousand books, not indexed. Search, sort and filters of the shelves index and of a shelf page run in the browser, on the whole list.
 - "Mark as read" / "Mark as unread" publish nothing: a list sorted or filtered by progress keeps the card where it was until it reloads.
 - The "Recent" view of "Add books" sorts by the file's mtime: a file copied with its original date (`cp -p`, `rsync -a`, some unzip tools) shows at its original date, not when it arrived.
@@ -618,6 +620,7 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Service/BookMetadataUpdaterTest` | Filling new metadata, no change on a second read (dates and JSON as Doctrine and MySQL give them back), `preview()` changing nothing, thumbnails removed only when the cover changes or on "Recreate" |
 | `Service/BookCoverLoaderTest` | Bytes checked whatever the manifest declares (a PNG declared as JPEG, a non-image) |
 | `Service/BookUpdatePublisherTest` | Mercure topics and payloads |
+| `Service/BooksTopicProviderTest` | The two URI templates of the site's Mercure cookie, the role, and that they cover every list topic |
 | `Command/BooksMetadataRefreshCommandTest` | `--dry-run` writes and publishes nothing, a bad file does not stop the others and makes the command fail, `--book` |
 | `Controller/ApiBooksAddControllerTest` | "Add book" (400, 404, 409, 422, success with the shelf of the library), "Recreate", the file routes and the library check, `BookAddInput` validation. The actions are called directly: a `WebTestCase` would need a database for `#[MapEntity]` |
 | `Entity/BookMetadataTest` | `modified` stored in UTC, `publication` serialized as `Y-m-d` |
@@ -637,6 +640,6 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Model/Epub/EpubFontObfuscationTest` | IDPF and Adobe de-obfuscation (key from the unique identifier without white space, or the first UUID identifier; only the first 1040 / 1024 bytes), nothing changed without a key or for another algorithm |
 | `Controller/ApiBookEditorControllerTest` | Another library's book, the exceptions as `400`/`404`/`409` (with its reason)/`422`, `428` without `If-Match`, ETag parsing, file headers (media type, CSP, `nosniff`, `no-cache`, `ETag`) and `304` |
 | `Normalizer/BookNormalizerTest`, `Repository/BookEditSessionRepositoryTest` | `edit_dirty` in `book:list` only, one query per list; the session DQL (flag-only update, dirty ids, annotations without anchor per kind) compiling without deprecation |
-| `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, the Mercure topics, and the JSON of the real serializer (with `edit_dirty`) |
+| `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, and the JSON of the real serializer (with `edit_dirty`) |
 
 `tests/CoreBundle/Doctrine/MigrationsTransactionalModeTest` checks that migration `Version20261212160000` (DDL plus row updates) is not transactional.

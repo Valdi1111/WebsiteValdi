@@ -52,16 +52,7 @@ readonly class SeasonOneResolver
         $chosenId = $this->associatedSeasonOne($tracker, Path::getDirectory($folder));
         $source = $chosenId !== null ? SeasonOneSuggestion::SOURCE_ASSOCIATION : SeasonOneSuggestion::SOURCE_NONE;
 
-        $error = null;
-        $item = $this->cache->getItem(sprintf('anime.season_one.%s.%d', preg_replace('/[^a-z0-9_]/i', '_', $tracker), $id));
-        if ($item->isHit()) {
-            $chain = $item->get();
-        } else {
-            $chain = $this->walk($tracker, $id, $error);
-            if ($error === null && $chain !== []) {
-                $this->cache->save($item->set($chain)->expiresAfter(self::CACHE_SECONDS));
-            }
-        }
+        [$chain, $error] = $this->chain($tracker, $id);
 
         if ($chosenId === null) {
             $chosenId = $this->oldest(array_filter($chain, static fn(TrackerAnimeNode $n) => $n->isTv()))
@@ -70,6 +61,30 @@ readonly class SeasonOneResolver
         }
 
         return new SeasonOneSuggestion($tracker, array_values($chain), $chosenId, $chosenId !== null ? $this->title($tracker, $chosenId, $chain) : null, $source, $error);
+    }
+
+    /**
+     * The anime and everything reached on the tracker through prequel and parent relations, cached for a day (a walk
+     * with an error is not kept). Only earlier parts are reached: a sequel is never in the chain.
+     *
+     * Tracker calls are network calls: never call this holding the library guard.
+     *
+     * @return array{0: array<int, TrackerAnimeNode>, 1: ?string} the nodes by id, and the first error of the walk
+     */
+    public function chain(string $tracker, int $id): array
+    {
+        $error = null;
+        $item = $this->cache->getItem(sprintf('anime.season_one.%s.%d', preg_replace('/[^a-z0-9_]/i', '_', $tracker), $id));
+        if ($item->isHit()) {
+            return [$item->get(), null];
+        }
+
+        $chain = $this->walk($tracker, $id, $error);
+        if ($error === null && $chain !== []) {
+            $this->cache->save($item->set($chain)->expiresAfter(self::CACHE_SECONDS));
+        }
+
+        return [$chain, $error];
     }
 
     /**

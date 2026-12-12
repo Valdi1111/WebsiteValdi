@@ -83,6 +83,23 @@ class LibraryScanner
     }
 
     /**
+     * Names of the subfolders of one folder, as scan() walks them (no hidden folder, no symbolic link), in natural
+     * order; null when the folder does not exist or cannot be read.
+     *
+     * @return list<string>|null
+     */
+    public function listSubfolders(string $folder): ?array
+    {
+        if ($this->readFolder(self::normalizeFolder($folder), $subfolders) === null) {
+            return null;
+        }
+        $subfolders = array_map('strval', $subfolders);
+        natcasesort($subfolders);
+
+        return array_values($subfolders);
+    }
+
+    /**
      * The library folder with its symbolic links resolved (a base folder that is itself a link is followed), or as
      * configured when it does not exist.
      */

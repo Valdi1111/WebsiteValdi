@@ -132,6 +132,19 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     }
 
     /**
+     * Downloads whose folder is exactly $folder (byte for byte, see findByFolderAndFile()), any state.
+     *
+     * @return EpisodeDownload[] ordered by id
+     */
+    public function findByFolder(string $folder): array
+    {
+        return array_values(array_filter(
+            $this->findBy(['folder' => $folder], ['id' => 'ASC']),
+            static fn(EpisodeDownload $download): bool => $download->getFolder() === $folder,
+        ));
+    }
+
+    /**
      * Every download with the values the library check needs, in one query: no entity is loaded.
      *
      * @return list<LibraryRecord> ordered by id

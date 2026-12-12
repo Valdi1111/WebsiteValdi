@@ -67,6 +67,7 @@ class SeasonFolderReorganizer
         private readonly EpisodeDownloadManager    $downloadManager,
         private readonly LibraryFiles              $files,
         private readonly LibraryScanner            $scanner,
+        private readonly FolderEpisodeNumbers      $folderNumbers,
         private readonly AnimeLibraryGuard         $guard,
         private readonly SeasonFolderRecovery      $recovery,
         private readonly EntityManagerInterface    $entityManager,
@@ -214,10 +215,8 @@ class SeasonFolderReorganizer
             }
         }
 
-        $downloads = array_values(array_filter(
-            $this->downloadRepository->findSeriesDownloads($request->getTracker(), $request->getTrackerId()),
-            static fn(EpisodeDownload $d): bool => !$d->getState()?->isRejected(),
-        ));
+        $seriesDownloads = $this->downloadRepository->findSeriesDownloads($request->getTracker(), $request->getTrackerId());
+        $downloads = array_values(array_filter($seriesDownloads, static fn(EpisodeDownload $d): bool => !$d->getState()?->isRejected()));
 
         $rows = [];
         foreach ($downloads as $download) {
@@ -229,6 +228,10 @@ class SeasonFolderReorganizer
         // A deletion that keeps the files moves nothing
         if ($targetFolder !== null) {
             $this->checkConflicts($rows, $downloads);
+        }
+        // Not when the folder is refused (or the library cannot be read): nothing goes there
+        if ($targetFolder !== null && !$kind->isDelete() && !$this->hasFolderError($errors)) {
+            $warnings = [...$warnings, ...$this->overlapWarnings($rows, $targetFolder, $seriesDownloads)];
         }
 
         if ($kind === ReorganizationKind::edit && $association !== null) {
@@ -590,8 +593,9 @@ class SeasonFolderReorganizer
             if ($other->getFolder() !== $folder || ($other->getTracker() === $request->getTracker() && $other->getId() === $request->getTrackerId())) {
                 continue;
             }
+            // The episode numbers themselves are checked by overlapWarnings()
             $warnings[] = new ReorganizationIssue(ReorganizationIssue::SHARED_FOLDER, sprintf(
-                'The folder is also used by %s #%d (offset %d): check that the numbers do not overlap.',
+                'The folder is also used by %s #%d (offset %d).',
                 $other->getTracker(),
                 $other->getId(),
                 $other->getEpisodeOffset(),
@@ -599,6 +603,120 @@ class SeasonFolderReorganizer
         }
 
         return $warnings;
+    }
+
+    /**
+     * @param list<ReorganizationIssue> $errors
+     */
+    private function hasFolderError(array $errors): bool
+    {
+        foreach ($errors as $error) {
+            if (in_array($error->getCode(), [ReorganizationIssue::FOLDER_NOT_ALLOWED, ReorganizationIssue::LIBRARY_UNREACHABLE], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Episode numbers the anime would share with something else in the target folder: another anime's records (the
+     * removed ones included) or files without record (see FolderEpisodeNumbers). Plex would show two episodes with
+     * the same number, so every row says which numbers clash, and the plan gets one warning per other anime (or for
+     * the files without record). A warning, not an error: two parts of a season may share a folder on purpose, and a
+     * clash of file names is already blocking (target_exists, target_owned).
+     *
+     * The messages list the numbers in order and the others in the order FolderEpisodeNumbers gives them (records by
+     * id, then files by name): they enter the fingerprint, so they must not change between preview and execution.
+     *
+     * @param list<ReorganizationRow> $rows
+     * @param list<EpisodeDownload> $own every download of the anime, refused ones included
+     * @return list<ReorganizationIssue>
+     */
+    private function overlapWarnings(array $rows, string $folder, array $own): array
+    {
+        $taken = $this->folderNumbers->taken($folder, $own);
+        if ($taken === []) {
+            return [];
+        }
+
+        $mine = [];
+        foreach ($rows as $row) {
+            foreach ($row->getTargetNumbers() as $number) {
+                $mine[self::numberKey($number)] = $number;
+            }
+        }
+
+        // Plan level: the numbers shared with each other anime (or with the files without record)
+        $clashes = [];
+        foreach ($taken as $entry) {
+            $owner = match (true) {
+                !$entry->isRecord() => 'files without record',
+                $entry->tracker !== null => sprintf('%s #%d', $entry->tracker, $entry->trackerId),
+                default => sprintf('download #%d', $entry->downloadId),
+            };
+            foreach ($entry->numbers as $number) {
+                if (isset($mine[self::numberKey($number)])) {
+                    $clashes[$owner][self::numberKey($number)] = $number;
+                }
+            }
+        }
+        $warnings = [];
+        foreach ($clashes as $owner => $numbers) {
+            sort($numbers);
+            $warnings[] = new ReorganizationIssue(ReorganizationIssue::EPISODE_OVERLAP, sprintf(
+                '%s %s already used in %s by %s: Plex would show two episodes with the same number. Check the offset.',
+                count($numbers) === 1 ? 'Episode' : 'Episodes',
+                self::numberList($numbers) . (count($numbers) === 1 ? ' is' : ' are'),
+                $folder,
+                $owner,
+            ));
+        }
+
+        // Row level: who uses each number of the row
+        $byNumber = [];
+        foreach ($taken as $entry) {
+            foreach ($entry->numbers as $number) {
+                $byNumber[self::numberKey($number)][] = $entry;
+            }
+        }
+        foreach ($rows as $row) {
+            $users = [];
+            foreach ($row->getTargetNumbers() as $number) {
+                foreach ($byNumber[self::numberKey($number)] ?? [] as $entry) {
+                    $users[$entry->describe()] = true;
+                }
+            }
+            if ($users !== []) {
+                $row->addWarning(ReorganizationIssue::EPISODE_OVERLAP, sprintf(
+                    'Episode %s is already used in this folder by %s.',
+                    $row->getTargetEpisode(),
+                    implode(', ', array_keys($users)),
+                ));
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * One key per number: 13 and 13.0 are the same episode
+     */
+    private static function numberKey(int|float $number): string
+    {
+        return floor($number) == $number ? (string) (int) $number : (string) $number;
+    }
+
+    /**
+     * "13, 14, 15", at most 10 numbers then "…"
+     *
+     * @param list<int|float> $numbers sorted
+     */
+    private static function numberList(array $numbers): string
+    {
+        $shown = array_map(self::numberKey(...), array_slice($numbers, 0, 10));
+
+        return implode(', ', $shown) . (count($numbers) > 10 ? ', …' : '');
     }
 
     /**

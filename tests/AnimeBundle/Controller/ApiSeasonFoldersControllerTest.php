@@ -10,6 +10,7 @@ use App\AnimeBundle\Model\Reorganization\ReorganizationRequest;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Model\Tracker\SeasonOneSuggestion;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
+use App\AnimeBundle\Service\Reorganization\SeasonFolderSuggester;
 use App\AnimeBundle\Service\SeasonOneResolver;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -23,6 +24,7 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
     use WithoutDatabaseClientTrait;
 
     private SeasonFolderReorganizer $reorganizer;
+    private SeasonFolderSuggester $suggester;
     /** @var list<ReorganizationRequest> */
     private array $requests = [];
 
@@ -124,6 +126,48 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
+    public function testSuggestionsAnswerWhatTheSuggesterGives(): void
+    {
+        $client = $this->client();
+        $payload = [
+            'first_episode' => '1',
+            'provider_name' => 'DrStoneScienceFuture',
+            'series_folders' => [['folder' => '/DrStone', 'source' => 'related', 'exists' => true, 'anime' => ['id' => 2002, 'title' => 'Dr. Stone']]],
+            'suggestions' => [['kind' => 'continue', 'folder' => '/DrStone/Stagione 3', 'season' => 3, 'offset' => 22, 'after_episode' => '22', 'confirm' => null, 'series_source' => 'related']],
+            'tracker_error' => null,
+            'unreachable' => null,
+        ];
+        $calls = [];
+        $this->suggester->method('suggest')->willReturnCallback(function (string $tracker, int $id) use ($payload, &$calls): array {
+            $calls[] = [$tracker, $id];
+            return $payload;
+        });
+
+        $client->request('GET', self::url('anime.domain_name', '/api/myanimelist/anime/3000/season-folder-suggestions'));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame($payload, self::jsonResponse($client));
+        self::assertSame([['myanimelist', 3000]], $calls);
+    }
+
+    public function testSuggestionsAreForAdminsOnly(): void
+    {
+        $client = $this->client(['ROLE_USER_ANIME']);
+
+        $client->request('GET', self::url('anime.domain_name', '/api/myanimelist/anime/3000/season-folder-suggestions'));
+
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testSuggestionsOfAnUnknownTrackerAreNotFound(): void
+    {
+        $client = $this->client();
+
+        $client->request('GET', self::url('anime.domain_name', '/api/nope/anime/3000/season-folder-suggestions'));
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
     /**
      * @param list<string> $roles
      */
@@ -132,6 +176,8 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         $client = $this->createClientWithoutDatabase();
         $this->reorganizer = $this->createStub(SeasonFolderReorganizer::class);
         static::getContainer()->set(SeasonFolderReorganizer::class, $this->reorganizer);
+        $this->suggester = $this->createStub(SeasonFolderSuggester::class);
+        static::getContainer()->set(SeasonFolderSuggester::class, $this->suggester);
         // Season 1 of every anime: Made in Abyss (no tracker call)
         $seasonOne = $this->createStub(SeasonOneResolver::class);
         $seasonOne->method('resolve')->willReturn(new SeasonOneSuggestion('myanimelist', [], 34599, 'Made in Abyss', SeasonOneSuggestion::SOURCE_CHAIN));

@@ -26,6 +26,8 @@ readonly class ReorganizationIssue
     // Warnings
     public const string SOURCE_MISSING = 'source_missing';
     public const string SHARED_FOLDER = 'shared_folder';
+    /** Warning: episode numbers of the anime already used in the folder by another anime or a file without record */
+    public const string EPISODE_OVERLAP = 'episode_overlap';
     /** Warning: folders that do not exist yet and that the operation creates */
     public const string FOLDER_CREATED = 'folder_created';
     /** Warning: the series folder itself is new (a typo, or another spelling of an existing series?) */

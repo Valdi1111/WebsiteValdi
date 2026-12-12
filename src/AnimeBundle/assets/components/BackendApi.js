@@ -150,7 +150,8 @@ import axios from "axios";
  *           name of a folder to create; library_unreachable: the disk is not mounted, nothing is created)
  * @property {ReorganizationIssue[]} warnings warnings not tied to one download (e.g. folder_created: "Will be
  *           created: …"; series_folder_created: the series folder itself is new; folder_case: a new folder differs
- *           only by case from an existing one)
+ *           only by case from an existing one; episode_overlap: episode numbers of the anime already used in the
+ *           folder by another anime or a file without record, also on each row that clashes)
  * @property {ReorganizationRow[]} rows one per download of the anime
  * @property {string[]} folders_to_create folders the operation creates, top-down ("/Show" before "/Show/Stagione 1");
  *           [] when the target folder exists, and for deletes
@@ -175,6 +176,10 @@ import axios from "axios";
  *           It is also the lookup of the season folder buttons (findSeasonFolder): keep it cheap
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<SeasonFolderDetails>>} details
  *           what the season folder detail shows; 404 when the anime has no season folder
+ * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<SeasonFolderSuggestions>>} suggestions
+ *           folder and offset suggestions of the create/edit dialog, for an anime with or without a season folder
+ *           (read-only; the first call can take a few seconds: the tracker is read, then cached for a day); 403 for a
+ *           non-admin, 404 for an unknown tracker
  * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} preview
  * @property {(tracker: string, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} add
  * @property {(tracker: string, id: string|number, data: Object) => Promise<axios.AxiosResponse<ReorganizationPlan>>} editPreview
@@ -194,6 +199,46 @@ import axios from "axios";
  *           unavailable when the season folder is at the library root or in the temp folder, unreachable when the
  *           library cannot be read; content only when present (at most 64 KB)
  * @property {DownloadsSummary} downloads the downloads whose trigger tracker is this anime
+ */
+
+/**
+ * @typedef {'current'|'related'|'file_name'} SeasonFolderSuggestionSource where a series folder comes from: the
+ *           anime's own season folder (edit), the season folder of an earlier part of the series on the tracker
+ *           (prequels and parents), or the provider file name of the anime's first download
+ */
+
+/**
+ * @typedef {Object} SeasonFolderSuggestion one folder and offset to fill the form with (nothing is applied by it)
+ * @property {'continue'|'existing'|'new_season'|'new_series'} kind continue: an existing season folder that already
+ *           has other episodes (other anime, files without record), the anime continues after them; existing: an
+ *           existing season folder with nothing else in it (offset 0); new_season: a season folder that does not
+ *           exist yet in an existing series folder (offset 0); new_series: a series folder and its season folder that
+ *           do not exist yet (offset 0). The operation creates the missing folders
+ * @property {string} folder the season folder, normalized ("/Show/Stagione 3"); one suggestion per folder
+ * @property {number} season the number of the "Stagione N" folder
+ * @property {number} offset the episode offset to put in the form (continue: 0 when the provider already continues
+ *           the numbering)
+ * @property {?string} after_episode continue only: the highest episode number already used in the folder ("22",
+ *           "12.5"); null for the other kinds
+ * @property {?('no_downloads'|'no_episode_number'|'first_episode')} confirm why the offset is only a guess, null
+ *           when it is not: no_downloads: the anime has no download yet; no_episode_number: none of its provider
+ *           episodes is a number; first_episode: its first provider episode is not where the numbering would start
+ * @property {SeasonFolderSuggestionSource} series_source the source of its series folder (the parent of folder)
+ */
+
+/**
+ * @typedef {Object} SeasonFolderSuggestions answer of GET /{tracker}/anime/{id}/season-folder-suggestions
+ * @property {?string} first_episode the lowest provider episode of the anime's downloads, null without downloads
+ * @property {?string} provider_name the series name taken from the provider file name, null without downloads
+ * @property {{folder: string, source: SeasonFolderSuggestionSource, exists: boolean, anime: ?{id: number, title: ?string}}[]} series_folders
+ *           the series folders looked at, most trusted first; anime: the earlier part whose season folder gave a
+ *           "related" one (null for the other sources)
+ * @property {SeasonFolderSuggestion[]} suggestions in the order to show; each belongs to the series folder that is
+ *           the parent of its folder
+ * @property {?string} tracker_error why the tracker could not be read completely (some or all "related" series
+ *           folders may then be missing), null when it was read
+ * @property {?string} unreachable why the library disk cannot be read (series_folders and suggestions are then
+ *           empty), null when it can
  */
 
 /**
@@ -468,6 +513,7 @@ export default function (apiUrl, { message }) {
     api._seasonFolders.table = async (tracker, params) => axiosInstance.get(`/${tracker}/season-folders/table`, { params });
     api._seasonFolders.getId = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}`);
     api._seasonFolders.details = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}/details`);
+    api._seasonFolders.suggestions = async (tracker, id) => axiosInstance.get(`/${tracker}/anime/${id}/season-folder-suggestions`);
     api._seasonFolders.preview = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders/preview`, data);
     api._seasonFolders.add = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders`, data);
     api._seasonFolders.editPreview = async (tracker, id, data) => axiosInstance.post(`/${tracker}/season-folders/${id}/preview`, data);

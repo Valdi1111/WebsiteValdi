@@ -21,6 +21,7 @@ use App\AnimeBundle\Model\Tracker\SeasonOneSuggestion;
 use App\AnimeBundle\Service\SeasonOneResolver;
 use App\AnimeBundle\Service\SeasonFolderDetails;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
+use App\AnimeBundle\Service\Reorganization\SeasonFolderSuggester;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AnimeUserFacingException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
@@ -155,6 +156,23 @@ class ApiController extends AbstractController
         }
 
         return $this->json($details->downloadsSummary($tracker, $id, false));
+    }
+
+    /**
+     * Folder and offset suggestions of the season folder dialog for an anime, with or without a season folder:
+     * {first_episode, provider_name, series_folders, suggestions, tracker_error, unreachable} (see the README, "Season
+     * folder suggestions"). Admin only, like the dialog. It reads the tracker (cached) and the library without the
+     * library guard: the preview checks everything again.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/{tracker}/anime/{id}/season-folder-suggestions', name: 'tracker_anime_id_season_folder_suggestions', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function apiAnimeIdSeasonFolderSuggestions(string $tracker, int $id, AnimeTrackerLocator $trackers, SeasonFolderSuggester $suggester): Response
+    {
+        if (!$trackers->has($tracker)) {
+            throw $this->createNotFoundException("Tracker '$tracker' not found.");
+        }
+
+        return $this->json($suggester->suggest($tracker, $id));
     }
 
     /**

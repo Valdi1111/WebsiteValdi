@@ -44,11 +44,17 @@ readonly class LibraryCheckReport
     }
 
     /**
-     * Whether some download has an issue (notes do not count).
+     * Whether some download has a problem (notes and downloads marked as removed do not count).
      */
     public function hasIssues(): bool
     {
-        return array_sum($this->counts()) > 0;
+        foreach ($this->counts() as $class => $count) {
+            if ($count > 0 && LibraryIssueClass::from($class)->isProblem()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function toArray(): array

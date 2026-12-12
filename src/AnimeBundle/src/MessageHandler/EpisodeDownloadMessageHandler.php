@@ -260,7 +260,8 @@ class EpisodeDownloadMessageHandler
         }
 
         $now = new \DateTime();
-        $download->setState(EpisodeDownloadState::completed)->setCompleted($now);
+        // A removed mark (library check) is cleared: the file is back ("Redownload")
+        $download->setState(EpisodeDownloadState::completed)->setCompleted($now)->setRemovedAt(null);
         $attempt->setState(EpisodeDownloadState::completed)
             ->setCompleted($now)
             ->setErrorMessage(null)

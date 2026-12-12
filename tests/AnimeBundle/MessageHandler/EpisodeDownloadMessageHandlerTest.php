@@ -60,6 +60,18 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         self::assertSame([], $this->dispatched);
     }
 
+    public function testACompletedDownloadClearsTheRemovedMark(): void
+    {
+        // "Redownload" of a download marked as removed in the library check
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $download->setRemovedAt(new \DateTime('-1 day'));
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+        self::assertNull($download->getRemovedAt());
+    }
+
     public function testPendingSeasonFolderOperationPostponesTheDownload(): void
     {
         $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);

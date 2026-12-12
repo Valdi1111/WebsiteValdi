@@ -255,9 +255,13 @@ export function useReorganizationPreview(request, scope, fetchPreview, delay = 4
  * @param {(body: Object) => Promise} execute the execution call (with a loading message), body = previewed inputs + fingerprint
  * @param {Object} options confirmTitle, okText, okDanger, onApplied(plan), onFailed(err), and messageKey/successText:
  *        the success message of the execution (same key as its loading message), completed with what was moved
+ *        (season folder plans only: leave messageKey null for other plans). confirmContent(plan) renders the summary
+ *        of the confirmation; by default the summary of a season folder plan. The hook works for any plan with a
+ *        "fingerprint" and "can_apply" (the library check fixes use it with their own summary).
  */
 export function useReorganizationApply(preview, execute, {
     confirmTitle,
+    confirmContent = null,
     okText = "Apply",
     okDanger = false,
     messageKey = null,
@@ -280,7 +284,7 @@ export function useReorganizationApply(preview, execute, {
             icon: <ExclamationCircleFilled />,
             title: confirmTitle,
             width: 560,
-            content: <PlanConfirmSummary plan={plan} />,
+            content: confirmContent ? confirmContent(plan) : <PlanConfirmSummary plan={plan} />,
             okText,
             okButtonProps: { danger: okDanger },
             onOk: () => {
@@ -315,7 +319,7 @@ export function useReorganizationApply(preview, execute, {
                     .finally(() => setApplying(false));
             },
         });
-    }, [preview, execute, modal, message, confirmTitle, okText, okDanger, messageKey, successText, onApplied, onFailed]);
+    }, [preview, execute, modal, message, confirmTitle, confirmContent, okText, okDanger, messageKey, successText, onApplied, onFailed]);
 
     const clearApplyError = React.useCallback(() => setApplyError(null), []);
 
@@ -422,7 +426,10 @@ function PlanConfirmSummary({ plan }) {
     );
 }
 
-function IssueLines({ errors, warnings }) {
+/**
+ * The errors (red) and the warnings (orange) of a row, one message per line
+ */
+export function IssueLines({ errors, warnings }) {
     return (
         <>
             {errors.map((issue, index) => (
@@ -720,8 +727,10 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
  * Cancel and the action are in the footer.
  *
  * @param {() => void} onClosed called once the drawer has finished closing (reset the dialog state there)
+ * @param {?React.ReactNode} footer replaces Cancel and the action (e.g. a single "Close" once a result is shown);
+ *        null (default) for the usual footer
  */
-export function ReorganizationDrawer({ open, title, onClose, onClosed, okText, onOk, okDisabled, okDanger = false, loading, children }) {
+export function ReorganizationDrawer({ open, title, onClose, onClosed, okText, onOk, okDisabled, okDanger = false, loading, footer = null, children }) {
     return (
         <Drawer
             open={open}
@@ -738,10 +747,14 @@ export function ReorganizationDrawer({ open, title, onClose, onClosed, okText, o
             }}
             footer={
                 <Space style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <Button onClick={onClose}>Cancel</Button>
-                    <Button type="primary" danger={okDanger} disabled={okDisabled} loading={loading} onClick={onOk}>
-                        {okText}
-                    </Button>
+                    {footer ?? (
+                        <>
+                            <Button onClick={onClose}>Cancel</Button>
+                            <Button type="primary" danger={okDanger} disabled={okDisabled} loading={loading} onClick={onOk}>
+                                {okText}
+                            </Button>
+                        </>
+                    )}
                 </Space>
             }
         >

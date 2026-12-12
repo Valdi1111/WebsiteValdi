@@ -25,4 +25,14 @@ enum LibraryIssueClass: string
     case duplicate = 'duplicate';
     /** A file with no record sits at the name the reorganization would compute for the record */
     case blocking_file = 'blocking_file';
+    /** Marked as removed: its file is gone on purpose (informative, not a problem) */
+    case removed = 'removed';
+
+    /**
+     * Whether the class is a problem to fix; "removed" only informs.
+     */
+    public function isProblem(): bool
+    {
+        return $this !== self::removed;
+    }
 }

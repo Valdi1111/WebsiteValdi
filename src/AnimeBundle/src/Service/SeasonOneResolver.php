@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Service;
 
+use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Exception\TrackerApiException;
 use App\AnimeBundle\Exception\UnsupportedTrackerException;
 use App\AnimeBundle\Model\Tracker\SeasonOneSuggestion;
@@ -80,11 +81,17 @@ readonly class SeasonOneResolver
         }
         foreach (['Stagione 1', 'Stagione 01'] as $name) {
             $folder = Path::join($seriesFolder, $name);
-            foreach ($this->seasonFolders->findBy(['tracker' => $tracker, 'folder' => $folder]) as $association) {
-                // The collation ignores case, the filesystem does not
-                if ($association->getFolder() === $folder) {
-                    return $association->getId();
-                }
+            // The collation ignores case, the filesystem does not
+            $associations = array_values(array_filter(
+                $this->seasonFolders->findBy(['tracker' => $tracker, 'folder' => $folder]),
+                static fn(SeasonFolder $association): bool => $association->getFolder() === $folder,
+            ));
+            if ($associations !== []) {
+                // Several parts can share "Stagione 1" (part 2 with offset 12): season 1 is the part that starts from
+                // episode 1, the lowest offset; then the lowest id, so that the answer never depends on the query order
+                usort($associations, static fn(SeasonFolder $a, SeasonFolder $b): int => [(int) $a->getEpisodeOffset(), $a->getId()] <=> [(int) $b->getEpisodeOffset(), $b->getId()]);
+
+                return $associations[0]->getId();
             }
         }
 

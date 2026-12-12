@@ -7,7 +7,10 @@ import {
     LIBRARY_CHECK_STATUS_CATALOG,
     libraryCheckClassConfig,
     libraryCheckClasses,
+    REMOVED_ACTION_CATALOG,
 } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
+import RelinkDrawer from "@AnimeBundle/components/library-check/RelinkDrawer";
+import RemovedActionDrawer from "@AnimeBundle/components/library-check/RemovedActionDrawer";
 import {
     LibraryCheckSeriesBody,
     LibraryCheckSeriesExtra,
@@ -160,7 +163,7 @@ function seriesMatches(series, classFilter, search) {
 /**
  * The report of a check that ran ("ok"): the counters, the filters and one collapsible panel per series
  */
-function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFolderDialog }) {
+function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFolderDialog, onFix }) {
     const [classFilter, setClassFilter] = React.useState([]);
     const [search, setSearch] = React.useState("");
     const [activeKeys, setActiveKeys] = React.useState([]);
@@ -192,7 +195,12 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
         label: <LibraryCheckSeriesHeader series={series} />,
         extra: <LibraryCheckSeriesExtra series={series} />,
         children: (
-            <LibraryCheckSeriesBody series={series} onOpenDownload={onOpenDownload} seasonFolderDialog={seasonFolderDialog} />
+            <LibraryCheckSeriesBody
+                series={series}
+                onOpenDownload={onOpenDownload}
+                seasonFolderDialog={seasonFolderDialog}
+                onFix={onFix}
+            />
         ),
     }));
 
@@ -282,7 +290,8 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
 
 /**
  * Library check: compares the download records with the files on disk and reports, series by series, what does not
- * match and why. Read-only: nothing is changed by the check.
+ * match and why. The check itself is read-only; the fixes of each series change records only after a preview and a
+ * confirmation.
  *
  * - Nothing runs on load: "Run check" walks the whole library (GET /library-check), the report stays on the page
  *   until the next run. A failed request is shown inline, with the server reason (403 for non-admins).
@@ -291,13 +300,18 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
  * - Otherwise: when it ran and what it read, one counter per class (records per class, colored by severity, the
  *   meaning in the tooltip; clicking one filters the series), "Everything is aligned" when no series is listed, and
  *   one collapsible panel per series (all closed), filtered by class and by a search on title and folder.
- * - Each panel explains why the series is listed (every class with its meaning), the folder and offset that would
- *   relink missing files (a report only: Relink comes later), the season folder that explains the files with an
- *   "Open season folder" button (the normal drawer pre-filled with it, after looking the season folder up, so it opens
- *   in create or edit mode as the anime is now), the informative notes, and a table of the records with issues (see
+ * - Each panel explains why the series is listed (every class with its meaning), the fixes offered for it, the folder
+ *   and offset that would relink missing files, the season folder that explains the files with an "Open season
+ *   folder" button (the normal drawer pre-filled with it, after looking the season folder up, so it opens in create or
+ *   edit mode as the anime is now), the informative notes, and a table of the records with issues (see
  *   LibraryCheckRecordsTable), whose ids open the download details.
- * - After a season folder is applied from here (or from the download details), the report may be out of date: a
- *   warning asks to run the check again. Nothing runs again by itself.
+ * - The fixes open a drawer at page level, built again for each opening from the series as the report shows it:
+ *   "Relink..." (RelinkDrawer: point records to files found on disk or picked by hand; its result offers the season
+ *   folder that fits now), "Mark as removed...", "Unmark..." and "Redownload..." (RemovedActionDrawer: the "removed"
+ *   mark of downloads whose file is gone on purpose). Each one shows the server preview of exactly what it does, asks
+ *   for a confirmation with a summary, executes that preview only, and shows the result.
+ * - After a season folder is applied from here (or from the download details), or after a fix, the report may be out
+ *   of date: a warning says why and asks to run the check again. Nothing runs again by itself.
  */
 export default function LibraryCheckPage() {
     const screens = useBreakpoint();
@@ -319,6 +333,25 @@ export default function LibraryCheckPage() {
         "A season folder operation failed after this check: some files may have moved, or the operation waits for its recovery. Run the check again to see the library as it is now."
     ), []);
     const seasonFolderDialog = useSeasonFolderDialog({ onApplied: markApplied, onFailed: markFailed });
+
+    // The fix drawer: {key, kind: 'relink'|'mark'|'unmark'|'redownload', series}; a new key builds a new drawer, so
+    // each opening starts from the series as the report shows it
+    const [fix, setFix] = React.useState(null);
+    const [fixOpen, setFixOpen] = React.useState(false);
+    const fixSequence = React.useRef(0);
+    const openFix = React.useCallback((kind, series) => {
+        setFix({ key: ++fixSequence.current, kind, series });
+        setFixOpen(true);
+    }, []);
+    const markRelinked = React.useCallback(() => setStale(
+        "Downloads were relinked after this check: their folders and files changed. Run the check again to see the library as it is now."
+    ), []);
+    const markRelinkFailed = React.useCallback(() => setStale(
+        "A relink failed after this check, or found the library changed. Run the check again to see the library as it is now."
+    ), []);
+    const removedAction = fix && fix.kind !== "relink" ? REMOVED_ACTION_CATALOG[fix.kind] : null;
+    const markRemovedApplied = React.useCallback(() => setStale(removedAction?.staleText ?? null), [removedAction]);
+    const markRemovedFailed = React.useCallback(() => setStale(removedAction?.failedText ?? null), [removedAction]);
 
     const run = React.useCallback(() => {
         setRunning(true);
@@ -355,6 +388,28 @@ export default function LibraryCheckPage() {
                 onChanged={markApplied}
             />
             {seasonFolderDialog.dialog}
+            {fix?.kind === "relink" && (
+                <RelinkDrawer
+                    key={fix.key}
+                    open={fixOpen}
+                    setOpen={setFixOpen}
+                    series={fix.series}
+                    seasonFolderDialog={seasonFolderDialog}
+                    onApplied={markRelinked}
+                    onFailed={markRelinkFailed}
+                />
+            )}
+            {removedAction && (
+                <RemovedActionDrawer
+                    key={fix.key}
+                    open={fixOpen}
+                    setOpen={setFixOpen}
+                    series={fix.series}
+                    action={fix.kind}
+                    onApplied={markRemovedApplied}
+                    onFailed={markRemovedFailed}
+                />
+            )}
 
             <Space orientation="vertical" size={16} style={{ width: "100%" }}>
                 <Card
@@ -367,7 +422,9 @@ export default function LibraryCheckPage() {
                 >
                     <Space orientation="vertical" size={12} style={{ width: "100%" }}>
                         <Text type="secondary">
-                            Compares the download records with the files on disk. Read-only: nothing is changed.
+                            Compares the download records with the files on disk. The check is read-only; the fixes of
+                            each series (Relink, Mark as removed, Unmark, Redownload) show a preview first and change
+                            nothing until you confirm.
                         </Text>
                         {report
                             ? <RunInfo report={report} />
@@ -400,6 +457,7 @@ export default function LibraryCheckPage() {
                         running={running}
                         onOpenDownload={openDownload}
                         seasonFolderDialog={seasonFolderDialog}
+                        onFix={openFix}
                     />
                 )}
             </Space>

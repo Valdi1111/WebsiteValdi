@@ -30,8 +30,6 @@ use App\AnimeBundle\Service\EpisodeNumberCalculator;
  */
 class AnimeLibraryChecker
 {
-    /** Extensions of the video files looked at as candidates */
-    private const array VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'webm'];
     /** The largest offset the season folder drawer accepts */
     private const int MAX_OFFSET = 10000;
     /** Names listed at most in an "unowned_files" note */
@@ -113,9 +111,21 @@ class AnimeLibraryChecker
             $groups[$record->seriesKey()][] = $record;
         }
 
-        $reported = [];
+        $checked = [];
+        $candidates = [];
         foreach ($groups as $key => $group) {
-            $series = $this->checkSeries((string) $key, $group, $seasons[(string) $key] ?? null, $titles, $listing, $owned, $unowned, $byScheme);
+            $checked[] = $this->checkSeries((string) $key, $group, $seasons[(string) $key] ?? null, $titles, $listing, $owned, $unowned, $byScheme);
+            foreach (end($checked)[1] as $entry) {
+                foreach ($entry->getCandidates() as $candidate) {
+                    $candidates[$candidate->folder . "\0" . $candidate->file] = true;
+                }
+            }
+        }
+
+        $reported = [];
+        foreach ($checked as [$series, $entries, $association, $currentFolder]) {
+            // After every series: the candidates of another series (its part 2 moved here) are not "unowned" news
+            $this->noteUnownedFiles($series, $unowned, $candidates, $association, $currentFolder);
             if ($series->isReported()) {
                 $reported[] = $series;
             }
@@ -142,8 +152,10 @@ class AnimeLibraryChecker
      * @param array<string, array<string, list<int>>> $owned
      * @param array<string, array<string, LibraryEntry>> $unowned
      * @param array<string, list<array{0: string, 1: string, 2: LibraryEntry, 3: string}>> $byScheme
+     * @return array{0: LibraryCheckSeries, 1: array<int, LibraryCheckEntry>, 2: ?SeasonFolder, 3: string} the series,
+     *         its entries, its season folder and the folder its downloads go to (for the notes made after every series)
      */
-    private function checkSeries(string $key, array $records, ?SeasonFolder $association, array $titles, LibraryListing $listing, array $owned, array $unowned, array $byScheme): LibraryCheckSeries
+    private function checkSeries(string $key, array $records, ?SeasonFolder $association, array $titles, LibraryListing $listing, array $owned, array $unowned, array $byScheme): array
     {
         $first = $records[0];
         $inList = $first->tracker !== null && isset($titles[$key]);
@@ -178,13 +190,32 @@ class AnimeLibraryChecker
             $series->addEntry($entries[$record->id]);
         }
 
+        $this->markRemoved($entries);
         $this->findMovedFiles($series, $entries, $byScheme);
         $this->checkAssociation($series, $entries, $association, $currentFolder, $currentOffset);
         $this->findDuplicates($entries, $owned);
         $this->findBlockingFiles($series, $entries, $unowned, $association, $currentFolder, $currentOffset);
-        $this->noteUnownedFiles($series, $entries, $unowned, $association, $currentFolder);
 
-        return $series;
+        return [$series, $entries, $association, $currentFolder];
+    }
+
+    /**
+     * Downloads marked as removed: their file is gone on purpose. They are reported apart (informative) and never as
+     * missing; a file back at its place is said, so that the mark can be cleared.
+     *
+     * @param array<int, LibraryCheckEntry> $entries
+     */
+    private function markRemoved(array $entries): void
+    {
+        foreach ($entries as $entry) {
+            $removedAt = $entry->record->removedAt;
+            if ($removedAt === null) {
+                continue;
+            }
+            $entry->addIssue(LibraryIssueClass::removed, $entry->fileStatus === LibraryFileStatus::present
+                ? sprintf('Marked as removed on %s, but its file is back on disk: unmark it.', $removedAt->format('Y-m-d'))
+                : sprintf('Marked as removed on %s: its file is gone on purpose. "Redownload" gets it back.', $removedAt->format('Y-m-d')));
+        }
     }
 
     /**
@@ -287,7 +318,7 @@ class AnimeLibraryChecker
 
         foreach ($entries as $id => $entry) {
             if (!$this->isMissingForRelink($entry)) {
-                if ($entry->record->state === EpisodeDownloadState::completed && $entry->fileStatus === LibraryFileStatus::partial) {
+                if ($entry->record->removedAt === null && $entry->record->state === EpisodeDownloadState::completed && $entry->fileStatus === LibraryFileStatus::partial) {
                     $entry->addIssue(LibraryIssueClass::partial, 'Only pieces of a download are on disk: "Retry" in the download detail resumes it.');
                 }
                 continue;
@@ -586,21 +617,15 @@ class AnimeLibraryChecker
     }
 
     /**
-     * Video files with no record in the season folder, other than the candidates found for the series.
+     * Video files with no record in the season folder, other than the candidates found for any series.
      *
-     * @param array<int, LibraryCheckEntry> $entries
      * @param array<string, array<string, LibraryEntry>> $unowned
+     * @param array<string, true> $candidates "folder\0file" of every candidate of the report
      */
-    private function noteUnownedFiles(LibraryCheckSeries $series, array $entries, array $unowned, ?SeasonFolder $association, string $currentFolder): void
+    private function noteUnownedFiles(LibraryCheckSeries $series, array $unowned, array $candidates, ?SeasonFolder $association, string $currentFolder): void
     {
         if ($association === null || !isset($unowned[$currentFolder])) {
             return;
-        }
-        $candidates = [];
-        foreach ($entries as $entry) {
-            foreach ($entry->getCandidates() as $candidate) {
-                $candidates[$candidate->folder . "\0" . $candidate->file] = true;
-            }
         }
         $names = array_values(array_filter(array_map('strval', array_keys($unowned[$currentFolder])), static fn(string $name): bool => !isset($candidates[$currentFolder . "\0" . $name])));
         if ($names === []) {
@@ -706,10 +731,15 @@ class AnimeLibraryChecker
 
     /**
      * A download whose file is looked for elsewhere: a completed one without file, or one that never completed here
-     * (queued or failed, possibly with pieces of its download left) whose file may have been placed by hand.
+     * (queued or failed, possibly with pieces of its download left) whose file may have been placed by hand. Never a
+     * download marked as removed: its file is gone on purpose.
      */
     private function isMissingForRelink(LibraryCheckEntry $entry): bool
     {
+        if ($entry->record->removedAt !== null) {
+            return false;
+        }
+
         return match ($entry->record->state) {
             EpisodeDownloadState::completed => $entry->fileStatus === LibraryFileStatus::missing,
             EpisodeDownloadState::created, EpisodeDownloadState::error_starting, EpisodeDownloadState::error_downloading => $entry->fileStatus !== LibraryFileStatus::present,
@@ -724,8 +754,7 @@ class AnimeLibraryChecker
     private function isUnownedVideo(string $folder, string $name, LibraryEntry $entry, array $entries, array $owned): bool
     {
         return !$entry->link
-            && !str_starts_with($name, '.')
-            && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), self::VIDEO_EXTENSIONS, true)
+            && LibraryScanner::isVideoName($name)
             && !isset($entries[$name . '.part'])
             && !isset($owned[$folder][$name]);
     }

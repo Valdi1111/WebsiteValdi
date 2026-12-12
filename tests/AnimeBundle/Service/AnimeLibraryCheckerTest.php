@@ -491,6 +491,44 @@ class AnimeLibraryCheckerTest extends TestCase
         self::assertSame(1, $filtered->downloads);
     }
 
+    public function testDownloadsMarkedAsRemovedAreReportedApart(): void
+    {
+        $this->records[] = $this->makeRecord(1, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', '1', removedAt: new \DateTimeImmutable('2026-12-01'));
+        $this->records[] = $this->makeRecord(2, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_02_SUB_ITA.mp4', '2', removedAt: new \DateTimeImmutable('2026-12-01'));
+        $this->file(self::TEMP, 'Show_Ep_02_SUB_ITA.mp4');
+        // A file that could be the removed episode 1 is not proposed: it is gone on purpose
+        $this->file(self::PART_1, 'Show_Ep_13_SUB_ITA.mp4');
+
+        $report = $this->check();
+        $series = $this->onlySeries($report);
+
+        self::assertSame(['removed'], $this->classes($series));
+        self::assertFalse($report->hasIssues(), 'a removed mark is not a problem');
+        self::assertNull($series->relink);
+        self::assertStringContainsString('gone on purpose', $this->recordOf($series, 1)['issues'][0]['message']);
+        self::assertStringContainsString('its file is back on disk', $this->recordOf($series, 2)['issues'][0]['message']);
+        self::assertSame('2026-12-01T00:00:00+00:00', substr($this->recordOf($series, 1)['removed_at'], 0, 19) . '+00:00');
+    }
+
+    /**
+     * Part 2 moved into part 1's folder: its files are candidates of part 2, not "files with no record" of part 1.
+     */
+    public function testTheUnownedNoteLeavesOutTheCandidatesOfAnotherSeries(): void
+    {
+        $this->association(2, self::PART_1, 0);
+        $this->completed(1, self::PART_1, 'Show_Ep_01_SUB_ITA.mp4', '1', trackerId: 2);
+        foreach ([1, 2] as $page) {
+            $this->record(10 + $page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show2_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
+            $this->file(self::PART_1, sprintf('Show2_Ep_%02d_SUB_ITA.mp4', $page + 12));
+        }
+        $this->file(self::PART_1, 'Extra.mkv');
+
+        $report = $this->check();
+        $part1 = array_find($report->series, static fn(LibraryCheckSeries $series) => $series->key === 'myanimelist:2');
+
+        self::assertSame(['type' => 'unowned_files', 'folder' => self::PART_1, 'count' => 1, 'names' => ['Extra.mkv']], $part1->notes[0]);
+    }
+
     public function testTheFileStatusOfOneDownload(): void
     {
         $scanner = new LibraryScanner($this->base, self::TEMP);
@@ -569,13 +607,13 @@ class AnimeLibraryCheckerTest extends TestCase
         }
     }
 
-    private function makeRecord(int $id, EpisodeDownloadState $state, string $folder, string $file, string $page, ?string $originalFile = null, ?string $episode = null, int $trackerId = 1, ?bool $hasCompletedAttempt = null): LibraryRecord
+    private function makeRecord(int $id, EpisodeDownloadState $state, string $folder, string $file, string $page, ?string $originalFile = null, ?string $episode = null, int $trackerId = 1, ?bool $hasCompletedAttempt = null, ?\DateTimeImmutable $removedAt = null): LibraryRecord
     {
         return new LibraryRecord(
             $id, $state, 'animeworld', 'https://www.animeworld.ac/play/show.ab12/' . $id,
             $folder, $file, $episode ?? $page, $page, $originalFile ?? $file,
             $hasCompletedAttempt ?? $state === EpisodeDownloadState::completed,
-            'myanimelist', $trackerId,
+            'myanimelist', $trackerId, $removedAt,
         );
     }
 

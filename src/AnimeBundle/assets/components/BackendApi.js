@@ -137,8 +137,10 @@ import axios from "axios";
  */
 
 /**
- * @typedef {'moved'|'file_missing'|'folder_missing'|'partial'|'association_differs'|'records_stale'|'misaligned'|'duplicate'|'blocking_file'} LibraryCheckClass
- *           what is wrong with a download record (the keys of LibraryCheckReport.counts)
+ * @typedef {'moved'|'file_missing'|'folder_missing'|'partial'|'association_differs'|'records_stale'|'misaligned'|'duplicate'|'blocking_file'|'removed'} LibraryCheckClass
+ *           what is wrong with a download record (the keys of LibraryCheckReport.counts); "removed" is informative:
+ *           the record is marked as removed (its file is gone on purpose), and it no longer gets file_missing,
+ *           folder_missing or moved
  */
 
 /**
@@ -163,6 +165,7 @@ import axios from "axios";
  * @property {?string} original_file file name given by the provider
  * @property {'present'|'partial'|'missing'} file_status
  * @property {boolean} folder_exists
+ * @property {?string} removed_at ISO date of the "removed" mark, null when the record is not marked
  * @property {{class: LibraryCheckClass, message: string}[]} issues one or more, with the reason
  * @property {?{folder: string, file: string, episode: string}} expected where the record should be (null when not relevant)
  * @property {LibraryCheckCandidate[]} candidates
@@ -207,9 +210,126 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} LibraryFixIssue an error or a warning of a library fix preview
+ * @property {string} code
+ * @property {string} message
+ */
+
+/**
+ * @typedef {Object} RelinkTarget the file chosen for one record (a row of a relink request)
+ * @property {number} download_id
+ * @property {string} folder
+ * @property {string} file
+ */
+
+/**
+ * @typedef {Object} RelinkPiece a leftover piece of the old download of a record (".part", ".ytdl"...), deleted after
+ *           the relink
+ * @property {string} folder
+ * @property {string} file
+ * @property {number} size bytes
+ */
+
+/**
+ * @typedef {Object} RelinkPlanRow what the relink does to one record
+ * @property {number} download_id
+ * @property {string} series_key
+ * @property {string} state download state now
+ * @property {string} state_after "completed" (also for created/error records, which get a completed "relink" attempt)
+ * @property {?string} folder now
+ * @property {?string} file now
+ * @property {'missing'|'partial'} file_status now (partial only for created/error records)
+ * @property {string} target_folder
+ * @property {string} target_file
+ * @property {?number} target_size bytes, null when the target does not exist
+ * @property {?string} target_mtime ISO date, null when the target does not exist
+ * @property {?number} offset the offset whose computed name is exactly the target; null for a manual pick
+ * @property {RelinkPiece[]} pieces deleted from disk after the relink
+ * @property {LibraryFixIssue[]} errors download_not_found, state, not_missing, target_invalid, target_missing,
+ *           target_owned, same_target
+ * @property {LibraryFixIssue[]} warnings manual, becomes_completed
+ */
+
+/**
+ * @typedef {Object} RelinkPlan preview of a relink: only the folder and the file of each record change (and the state
+ *           of the records that never completed here); no file is moved or renamed, only the leftover pieces are deleted
+ * @property {string} fingerprint sent back to execute exactly this preview
+ * @property {boolean} can_apply at least one row and no error anywhere
+ * @property {{rows: number, become_completed: number, pieces: number, manual: number}} summary
+ * @property {LibraryFixIssue[]} errors not tied to one row: library_unreachable, operation_pending, no_rows
+ * @property {LibraryFixIssue[]} warnings not tied to one row: mixed_offsets
+ * @property {RelinkPlanRow[]} rows
+ */
+
+/**
+ * @typedef {Object} RelinkResult what a relink did
+ * @property {{download_id: number, folder: string, file: string, state: string}[]} applied
+ * @property {string[]} warnings e.g. a leftover piece that could not be deleted
+ * @property {{series_key: string, tracker: ?string, tracker_id: ?number, title: string, association: ?{kind: string, folder: string, offset: number, create: boolean, files_to_move: number, records: number}}[]} next
+ *           per relinked series, the season folder that now fits (from a fresh check), or none
+ */
+
+/**
+ * @typedef {Object} UnownedFiles the video files of a folder that no record uses (the manual pick of a relink)
+ * @property {string} folder
+ * @property {boolean} exists whether the folder exists
+ * @property {{file: string, size: number, mtime: string}[]} files
+ */
+
+/**
+ * @typedef {'mark'|'unmark'|'redownload'} RemovedAction what to do with the "removed" mark of the records
+ */
+
+/**
+ * @typedef {Object} RemovedPlanRow one record of a removed mark preview
+ * @property {number} download_id
+ * @property {string} series_key
+ * @property {string} state
+ * @property {?string} folder
+ * @property {?string} file
+ * @property {?string} file_status
+ * @property {?string} removed_at ISO date of the mark, null when not marked
+ * @property {boolean} eligible whether the action applies to it
+ * @property {?string} reason why it is not eligible
+ * @property {LibraryFixIssue[]} warnings retry_pending (mark), may_fail and folder_missing (redownload)
+ */
+
+/**
+ * @typedef {Object} RemovedPlan preview of mark / unmark / redownload
+ * @property {RemovedAction} action
+ * @property {string} fingerprint sent back to execute exactly this preview
+ * @property {boolean} can_apply at least one eligible row and no global error
+ * @property {{eligible: number, excluded: number}} summary
+ * @property {LibraryFixIssue[]} errors not tied to one row (library_unreachable...)
+ * @property {RemovedPlanRow[]} rows
+ */
+
+/**
+ * @typedef {Object} RemovedResult what mark / unmark / redownload did
+ * @property {RemovedAction} action
+ * @property {number[]} applied ids of the records changed
+ * @property {{download_id: number, outcome: string, message: ?string}[]} [results] redownload only: the outcome of
+ *           each retry, as POST /downloads/{id}/retry answers it
+ */
+
+/**
+ * Library check and its fixes (admin). The fixes follow the season folder pattern: a preview answers a plan with a
+ * fingerprint, the execution sends the previewed inputs plus that fingerprint; it answers 400 without a fingerprint,
+ * 409 {detail, preview} when the plan changed or has errors, 409 {detail} when the library is busy.
+ *
  * @typedef {Object} LibraryCheckAPI
  * @property {() => Promise<axios.AxiosResponse<LibraryCheckReport>>} run
  *           compares the download records with the files on disk and answers the report (read-only, admin)
+ * @property {(data: {rows: RelinkTarget[]}) => Promise<axios.AxiosResponse<RelinkPlan>>} relinkPreview
+ *           what pointing each record to its chosen file would do
+ * @property {(data: {rows: RelinkTarget[], fingerprint: string}) => Promise<axios.AxiosResponse<RelinkResult>>} relink
+ *           executes exactly the previewed relink
+ * @property {(folder: string) => Promise<axios.AxiosResponse<UnownedFiles>>} unownedFiles
+ *           the video files of a folder that no record uses
+ * @property {(data: {action: RemovedAction, ids: number[]}) => Promise<axios.AxiosResponse<RemovedPlan>>} removedPreview
+ *           which records the action applies to, and why the others are excluded
+ * @property {(data: {action: RemovedAction, ids: number[], fingerprint: string}) => Promise<axios.AxiosResponse<RemovedResult>>} removed
+ *           executes exactly the previewed action
  */
 
 /**
@@ -279,6 +399,11 @@ export default function (apiUrl, { message }) {
 
     api._libraryCheck = {};
     api._libraryCheck.run = async () => axiosInstance.get(`/library-check`);
+    api._libraryCheck.relinkPreview = async (data) => axiosInstance.post(`/library-check/relink/preview`, data);
+    api._libraryCheck.relink = async (data) => axiosInstance.post(`/library-check/relink`, data);
+    api._libraryCheck.unownedFiles = async (folder) => axiosInstance.get(`/library-check/unowned-files`, { params: { folder } });
+    api._libraryCheck.removedPreview = async (data) => axiosInstance.post(`/library-check/removed/preview`, data);
+    api._libraryCheck.removed = async (data) => axiosInstance.post(`/library-check/removed`, data);
 
     return {
         ...api,

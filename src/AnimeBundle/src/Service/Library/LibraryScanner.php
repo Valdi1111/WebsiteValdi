@@ -15,6 +15,8 @@ use Symfony\Component\Filesystem\Path;
  */
 class LibraryScanner
 {
+    /** Extensions of the video files the library check looks at (candidates, files with no record) */
+    public const array VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'webm'];
     public function __construct(
         #[Autowire(param: 'anime.base_folder')]
         private readonly string $baseFolder,
@@ -90,6 +92,17 @@ class LibraryScanner
     }
 
     /**
+     * Whether a folder resolves inside the library: no symbolic link along the path leads outside of it.
+     */
+    public function isInsideLibrary(string $folder): bool
+    {
+        $root = realpath($this->baseFolder);
+        $real = realpath(Path::join($this->baseFolder, self::normalizeFolder($folder)));
+
+        return $root !== false && $real !== false && ($real === $root || str_starts_with($real, $root . '/'));
+    }
+
+    /**
      * Status of the file $file of the download $id, given the names of its folder (null: the folder does not exist).
      *
      * @param array<string, LibraryEntry>|null $entries
@@ -118,6 +131,14 @@ class LibraryScanner
         }
 
         return LibraryFileStatus::missing;
+    }
+
+    /**
+     * Whether a name is a video file the library check looks at: a video extension, not hidden.
+     */
+    public static function isVideoName(string $name): bool
+    {
+        return !str_starts_with($name, '.') && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), self::VIDEO_EXTENSIONS, true);
     }
 
     public function getTempFolder(): string

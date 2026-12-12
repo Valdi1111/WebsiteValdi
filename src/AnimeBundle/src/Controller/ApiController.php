@@ -10,6 +10,9 @@ use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ReorganizationConflictException;
 use App\AnimeBundle\Exception\ReorganizationFailedException;
+use App\AnimeBundle\Exception\LibraryFixConflictException;
+use App\AnimeBundle\Model\Api\LibraryRelinkInput;
+use App\AnimeBundle\Model\Api\LibraryRemovedInput;
 use App\AnimeBundle\Model\Api\SeasonFolderDeleteInput;
 use App\AnimeBundle\Model\Api\SeasonFolderInput;
 use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
@@ -36,6 +39,8 @@ use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
+use App\AnimeBundle\Service\Library\LibraryRelinker;
+use App\AnimeBundle\Service\Library\LibraryRemovedMarks;
 use App\AnimeBundle\Service\Library\DownloadFileStatus;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
@@ -397,6 +402,7 @@ class ApiController extends AbstractController
                 'started' => 'e.started',
                 'completed' => 'e.completed',
                 'state' => 'e.state',
+                'removed_at' => 'e.removedAt',
             ],
             joins: [
                 'a' => 'e.attempts',
@@ -504,6 +510,68 @@ class ApiController extends AbstractController
     public function apiLibraryCheck(AnimeLibraryChecker $checker): Response
     {
         return $this->json($checker->check()->toArray());
+    }
+
+    /**
+     * Preview a Relink: the chosen file of each download, checked (see LibraryRelinker). Changes nothing.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/library-check/relink/preview', name: 'library_check_relink_preview', methods: ['POST'])]
+    public function apiLibraryCheckRelinkPreview(#[MapRequestPayload] LibraryRelinkInput $input, LibraryRelinker $relinker): Response
+    {
+        return $this->json($relinker->preview($input->rows)->toArray());
+    }
+
+    /**
+     * Apply a previewed Relink (body with "fingerprint"): 409 with the new preview when it changed.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/library-check/relink', name: 'library_check_relink', methods: ['POST'])]
+    public function apiLibraryCheckRelink(#[MapRequestPayload] LibraryRelinkInput $input, LibraryRelinker $relinker): Response
+    {
+        if ($input->fingerprint === null) {
+            throw AnimeUserFacingException::badRequest('Preview the relink first: the fingerprint of the preview is missing.');
+        }
+
+        return $this->libraryFix(fn(): array => $relinker->execute($input->rows, $input->fingerprint));
+    }
+
+    /**
+     * Video files of a folder that no download uses, for the manual pick of a Relink.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/library-check/unowned-files', name: 'library_check_unowned_files', methods: ['GET'])]
+    public function apiLibraryCheckUnownedFiles(LibraryRelinker $relinker, #[MapQueryParameter] string $folder = ''): Response
+    {
+        if (trim($folder) === '') {
+            throw AnimeUserFacingException::badRequest('The folder is required.');
+        }
+
+        return $this->json($relinker->unownedFiles($folder));
+    }
+
+    /**
+     * Preview a removed mark action ("mark", "unmark", "redownload") on some downloads (see LibraryRemovedMarks).
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/library-check/removed/preview', name: 'library_check_removed_preview', methods: ['POST'])]
+    public function apiLibraryCheckRemovedPreview(#[MapRequestPayload] LibraryRemovedInput $input, LibraryRemovedMarks $marks): Response
+    {
+        return $this->json($marks->preview($input->action, $input->ids)->toArray());
+    }
+
+    /**
+     * Apply a previewed removed mark action (body with "fingerprint"): 409 with the new preview when it changed.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/library-check/removed', name: 'library_check_removed', methods: ['POST'])]
+    public function apiLibraryCheckRemoved(#[MapRequestPayload] LibraryRemovedInput $input, LibraryRemovedMarks $marks): Response
+    {
+        if ($input->fingerprint === null) {
+            throw AnimeUserFacingException::badRequest('Preview the action first: the fingerprint of the preview is missing.');
+        }
+
+        return $this->libraryFix(fn(): array => $marks->execute($input->action, $input->ids, $input->fingerprint));
     }
 
     #[Route('/{tracker}/anime-title/{id}', name: 'tracker_anime_title', requirements: ['id' => '\d+'], methods: ['GET'])]
@@ -689,6 +757,27 @@ class ApiController extends AbstractController
             throw AnimeUserFacingException::conflict($e->getMessage(), $e);
         } catch (ReorganizationFailedException $e) {
             throw new AnimeUserFacingException($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, $e);
+        }
+    }
+
+    /**
+     * Run a library fix: 409 with the new preview when it changed or cannot be applied, 409 when the library is busy.
+     *
+     * @param callable(): array<string, mixed> $fix
+     */
+    private function libraryFix(callable $fix): Response
+    {
+        try {
+            return $this->json($fix());
+        } catch (LibraryFixConflictException $e) {
+            return $this->json([
+                'title' => 'Conflict',
+                'status' => Response::HTTP_CONFLICT,
+                'detail' => $e->getMessage(),
+                'preview' => $e->getPreview(),
+            ], Response::HTTP_CONFLICT);
+        } catch (AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
         }
     }
 

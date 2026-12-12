@@ -24,6 +24,8 @@ readonly class LibraryRecord
         /** Trigger tracker, null when the download has none */
         public ?string              $tracker = null,
         public ?int                 $trackerId = null,
+        /** Marked as removed in the library check: its file is gone on purpose */
+        public ?\DateTimeImmutable  $removedAt = null,
     ) {
     }
 

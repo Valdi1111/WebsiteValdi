@@ -447,10 +447,13 @@ class EpisodeDownloadManager
         return $this->animeStorage->fileExists(Path::join($download->getFolder(), $download->getFile()));
     }
 
+    /**
+     * Record a download as completed (its file is on disk). A removed mark (library check) is cleared: the file is back.
+     */
     public function markCompleted(EpisodeDownload $download): void
     {
         $now = new \DateTime();
-        $download->setState(EpisodeDownloadState::completed)->setCompleted($now);
+        $download->setState(EpisodeDownloadState::completed)->setCompleted($now)->setRemovedAt(null);
         $download->getLastAttempt()?->setState(EpisodeDownloadState::completed)->setCompleted($now);
     }
 
@@ -647,6 +650,22 @@ class EpisodeDownloadManager
     private function processExisting(EpisodeDownload $existing, ScrapedEpisode $dto, ?TrackerIdentifier $trigger): array
     {
         $samePage = $existing->getEpisodeUrl() === $dto->getEpisodeUrl();
+
+        // Marked as removed in the library check (its file is gone on purpose): the same episode arriving again only
+        // refreshes its page, so that a later "Redownload" uses the newest one. Not while a redownload is queued or
+        // running (created, downloading), nor when its file is back on disk (a stale mark): the normal rules apply.
+        if ($existing->getRemovedAt() !== null && !$this->fileExists($existing)
+            && ($existing->getState() === EpisodeDownloadState::completed || $existing->getState()?->isError())) {
+            if (!$samePage) {
+                $this->discardPartials($existing);
+            }
+            $existing->setEpisodeUrl($dto->getEpisodeUrl());
+            if ($dto->getDownloadUrl() !== null) {
+                $existing->setDownloadUrl($dto->getDownloadUrl());
+            }
+
+            return [new EpisodeDownloadResult(EpisodeDownloadOutcome::already_downloaded, $existing, 'Marked as removed in the library check: use "Redownload" there to download it again.'), null];
+        }
 
         switch ($existing->getState()) {
             case EpisodeDownloadState::downloading:

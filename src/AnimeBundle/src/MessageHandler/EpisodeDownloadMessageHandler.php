@@ -265,7 +265,7 @@ class EpisodeDownloadMessageHandler
         if ($outputFile !== null) {
             // Replace the previous file with the new one (it is this download's own file)
             $folder = $download->getFolder();
-            $this->animeStorage->move(Path::join($folder, $outputFile), Path::join($folder, $download->getFile()));
+            $this->animeStorage->of($download->getLibrary())->move(Path::join($folder, $outputFile), Path::join($folder, $download->getFile()));
         }
 
         $now = new \DateTime();

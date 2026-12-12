@@ -5,6 +5,7 @@ namespace App\AnimeBundle\Service;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\ListAnimeRepository;
@@ -32,6 +33,8 @@ readonly class SeasonFolderDetails
     public const string PLEXMATCH_UNAVAILABLE = 'unavailable';
     /** The library cannot be read (disk not mounted): nothing is known about the file */
     public const string PLEXMATCH_UNREACHABLE = 'unreachable';
+    /** A film (films library): Plex finds it by its "Title (Year)" folder, no .plexmatch is used */
+    public const string PLEXMATCH_NOT_USED = 'not_used';
 
     public function __construct(
         private SeasonFolderRepository    $seasonFolders,
@@ -59,7 +62,7 @@ readonly class SeasonFolderDetails
 
         // The collation ignores case, the filesystem does not: only the exact same folder is shared
         $shared = array_values(array_filter(
-            $this->seasonFolders->findBy(['tracker' => $tracker, 'folder' => $folder]),
+            $this->seasonFolders->findBy(['tracker' => $tracker, 'library' => $season->getLibrary(), 'folder' => $folder]),
             static fn(SeasonFolder $other): bool => $other->getId() !== $season->getId() && $other->getFolder() === $folder,
         ));
         usort($shared, static fn(SeasonFolder $a, SeasonFolder $b): int => [(int) $a->getEpisodeOffset(), $a->getId()] <=> [(int) $b->getEpisodeOffset(), $b->getId()]);
@@ -73,7 +76,9 @@ readonly class SeasonFolderDetails
                 'title' => $titles[$other->getId()] ?? null,
                 'episode_offset' => (int) $other->getEpisodeOffset(),
             ], $shared),
-            'plexmatch' => $this->plexmatch($folder),
+            'plexmatch' => $season->getLibrary() === Library::films
+                ? ['folder' => null, 'status' => self::PLEXMATCH_NOT_USED, 'content' => null]
+                : $this->plexmatch($folder),
             // Only the downloads the season folder applies to: the ones whose trigger tracker is this anime
             'downloads' => $this->downloadsSummary($tracker, $id, true),
         ];
@@ -115,10 +120,10 @@ readonly class SeasonFolderDetails
             return ['folder' => null, 'status' => self::PLEXMATCH_UNAVAILABLE, 'content' => null];
         }
         // read() answers null both for a missing file and for an unmounted disk: the library is checked first
-        if ($this->scanner->unreachableReason() !== null) {
+        if ($this->scanner->unreachableReason(Library::series) !== null) {
             return ['folder' => $seriesFolder, 'status' => self::PLEXMATCH_UNREACHABLE, 'content' => null];
         }
-        $content = $this->files->read($seriesFolder, PlexmatchPlan::FILE_NAME);
+        $content = $this->files->read(Library::series, $seriesFolder, PlexmatchPlan::FILE_NAME);
 
         return [
             'folder' => $seriesFolder,

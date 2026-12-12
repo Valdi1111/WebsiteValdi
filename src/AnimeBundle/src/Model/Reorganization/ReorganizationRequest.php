@@ -2,6 +2,8 @@
 
 namespace App\AnimeBundle\Model\Reorganization;
 
+use App\AnimeBundle\Model\Library\Library;
+
 /**
  * A season folder operation to preview or execute, for the association $tracker/$trackerId.
  */
@@ -12,6 +14,7 @@ readonly class ReorganizationRequest
      * @param int|null $offset target episode offset (create and edit; ignored by deletes)
      * @param string|null $plexmatchTitle title to write in the series ".plexmatch" (null: write nothing)
      * @param bool $plexmatchReplace replace an existing ".plexmatch" with another title
+     * @param Library $library the library of the target folder (create and edit; ignored by deletes)
      */
     public function __construct(
         private ReorganizationKind $kind,
@@ -21,6 +24,7 @@ readonly class ReorganizationRequest
         private ?int               $offset = null,
         private ?string            $plexmatchTitle = null,
         private bool               $plexmatchReplace = false,
+        private Library            $library = Library::series,
     ) {
     }
 
@@ -59,8 +63,13 @@ readonly class ReorganizationRequest
         return $this->offset;
     }
 
+    public function getLibrary(): Library
+    {
+        return $this->library;
+    }
+
     /**
-     * @return array{kind: string, tracker: string, tracker_id: int, folder: ?string, offset: ?int, plexmatch_title: ?string, plexmatch_replace: bool}
+     * @return array{kind: string, tracker: string, tracker_id: int, library: string, folder: ?string, offset: ?int, plexmatch_title: ?string, plexmatch_replace: bool}
      */
     public function toArray(): array
     {
@@ -68,6 +77,7 @@ readonly class ReorganizationRequest
             'kind' => $this->kind->value,
             'tracker' => $this->tracker,
             'tracker_id' => $this->trackerId,
+            'library' => $this->library->value,
             'folder' => $this->folder,
             'offset' => $this->offset,
             'plexmatch_title' => $this->plexmatchTitle,

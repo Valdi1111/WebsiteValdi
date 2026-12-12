@@ -5,6 +5,7 @@ namespace App\AnimeBundle\Service\Library;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryCandidate;
 use App\AnimeBundle\Model\Library\LibraryCheckEntry;
 use App\AnimeBundle\Model\Library\LibraryCheckReport;
@@ -27,6 +28,9 @@ use App\AnimeBundle\Service\EpisodeNumberCalculator;
  *
  * It runs outside the library guard (a snapshot: whoever fixes something checks again under the guard) and never
  * probes the download locks. See the "Library check" section of the bundle README for the classes and the rules.
+ *
+ * Both libraries are read (series and, when configured, films): a place is always a library and a folder, and the
+ * same folder in the two libraries is two places. A film moved by hand into the films library is found there.
  */
 class AnimeLibraryChecker
 {
@@ -55,7 +59,7 @@ class AnimeLibraryChecker
         $start = hrtime(true);
         $checkedAt = new \DateTimeImmutable();
 
-        $reason = $this->scanner->unreachableReason();
+        $reason = $this->scanner->firstUnreachableReason($this->scanner->libraries());
         if ($reason !== null) {
             return new LibraryCheckReport(LibraryCheckStatus::library_unreachable, $reason, $checkedAt, $this->elapsed($start));
         }
@@ -74,25 +78,31 @@ class AnimeLibraryChecker
         $owned = [];
         foreach ($records as $record) {
             if (!$record->isRejected() && $record->folder !== null && $record->file !== null) {
-                $owned[LibraryScanner::normalizeFolder($record->folder)][$record->file][] = $record->id;
+                $owned[self::place($record->library, LibraryScanner::normalizeFolder($record->folder))][$record->file][] = $record->id;
             }
         }
 
         // Video files with no record, indexed by name scheme (the name without its episode number)
         $unowned = [];
         $byScheme = [];
+        $byName = [];
         $unownedCount = 0;
-        foreach ($listing->folders() as $folder => $entries) {
-            foreach ($entries as $name => $entry) {
-                $name = (string) $name;
-                if (!$this->isUnownedVideo($folder, $name, $entry, $entries, $owned)) {
-                    continue;
-                }
-                $unowned[$folder][$name] = $entry;
-                $unownedCount++;
-                $parsed = $this->calculator->parseFileName($name);
-                if ($parsed !== null) {
-                    $byScheme[$parsed->scheme()][] = [$folder, $name, $entry, $parsed->number];
+        foreach ($listing->libraries() as $library) {
+            foreach ($listing->folders($library) as $folder => $entries) {
+                $folder = (string) $folder;
+                $place = self::place($library, $folder);
+                foreach ($entries as $name => $entry) {
+                    $name = (string) $name;
+                    if (!$this->isUnownedVideo($place, $name, $entry, $entries, $owned)) {
+                        continue;
+                    }
+                    $unowned[$place][$name] = $entry;
+                    $unownedCount++;
+                    $byName[$name][] = [$library, $folder, $name, $entry];
+                    $parsed = $this->calculator->parseFileName($name);
+                    if ($parsed !== null) {
+                        $byScheme[$parsed->scheme()][] = [$library, $folder, $name, $entry, $parsed->number];
+                    }
                 }
             }
         }
@@ -114,18 +124,18 @@ class AnimeLibraryChecker
         $checked = [];
         $candidates = [];
         foreach ($groups as $key => $group) {
-            $checked[] = $this->checkSeries((string) $key, $group, $seasons[(string) $key] ?? null, $titles, $listing, $owned, $unowned, $byScheme);
+            $checked[] = $this->checkSeries((string) $key, $group, $seasons[(string) $key] ?? null, $titles, $listing, $owned, $unowned, $byScheme, $byName);
             foreach (end($checked)[1] as $entry) {
                 foreach ($entry->getCandidates() as $candidate) {
-                    $candidates[$candidate->folder . "\0" . $candidate->file] = true;
+                    $candidates[self::place($candidate->library, $candidate->folder) . "\0" . $candidate->file] = true;
                 }
             }
         }
 
         $reported = [];
-        foreach ($checked as [$series, $entries, $association, $currentFolder]) {
+        foreach ($checked as [$series, $entries, $association, $currentLibrary, $currentFolder]) {
             // After every series: the candidates of another series (its part 2 moved here) are not "unowned" news
-            $this->noteUnownedFiles($series, $unowned, $candidates, $association, $currentFolder);
+            $this->noteUnownedFiles($series, $unowned, $candidates, $association, $currentLibrary, $currentFolder);
             if ($series->isReported()) {
                 $reported[] = $series;
             }
@@ -147,15 +157,25 @@ class AnimeLibraryChecker
     }
 
     /**
+     * The key of a folder of one library in the maps of the check ("series\0/Show/Stagione 1").
+     */
+    private static function place(Library $library, string $folder): string
+    {
+        return $library->value . "\0" . $folder;
+    }
+
+    /**
      * @param list<LibraryRecord> $records
      * @param array<string, string> $titles
-     * @param array<string, array<string, list<int>>> $owned
-     * @param array<string, array<string, LibraryEntry>> $unowned
-     * @param array<string, list<array{0: string, 1: string, 2: LibraryEntry, 3: string}>> $byScheme
-     * @return array{0: LibraryCheckSeries, 1: array<int, LibraryCheckEntry>, 2: ?SeasonFolder, 3: string} the series,
-     *         its entries, its season folder and the folder its downloads go to (for the notes made after every series)
+     * @param array<string, array<string, list<int>>> $owned place => file => ids
+     * @param array<string, array<string, LibraryEntry>> $unowned place => name => entry
+     * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry, 4: string}>> $byScheme
+     * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry}>> $byName unowned videos by name
+     * @return array{0: LibraryCheckSeries, 1: array<int, LibraryCheckEntry>, 2: ?SeasonFolder, 3: Library, 4: string} the
+     *         series, its entries, its season folder and the library and folder its downloads go to (for the notes
+     *         made after every series)
      */
-    private function checkSeries(string $key, array $records, ?SeasonFolder $association, array $titles, LibraryListing $listing, array $owned, array $unowned, array $byScheme): array
+    private function checkSeries(string $key, array $records, ?SeasonFolder $association, array $titles, LibraryListing $listing, array $owned, array $unowned, array $byScheme, array $byName): array
     {
         $first = $records[0];
         $inList = $first->tracker !== null && isset($titles[$key]);
@@ -164,6 +184,8 @@ class AnimeLibraryChecker
             $first->tracker !== null => sprintf('%s #%d (not in list)', self::TRACKER_LABELS[$first->tracker] ?? $first->tracker, $first->trackerId),
             default => LibraryRecord::animePage($first->episodeUrl),
         };
+        // Without season folder: the temp folder of the series library
+        $currentLibrary = $association?->getLibrary() ?? Library::series;
         $currentFolder = $association !== null ? LibraryScanner::normalizeFolder((string) $association->getFolder()) : $this->scanner->getTempFolder();
         $currentOffset = $association !== null ? (int) $association->getEpisodeOffset() : 0;
 
@@ -175,7 +197,7 @@ class AnimeLibraryChecker
             $first->tracker === null ? LibraryRecord::animePage($first->episodeUrl) : null,
             $title,
             $inList,
-            $association !== null ? ['folder' => $currentFolder, 'offset' => $currentOffset] : null,
+            $association !== null ? ['library' => $currentLibrary->value, 'folder' => $currentFolder, 'offset' => $currentOffset] : null,
         );
 
         /** @var array<int, LibraryCheckEntry> $entries */
@@ -185,18 +207,18 @@ class AnimeLibraryChecker
                 continue;
             }
             $folder = LibraryScanner::normalizeFolder($record->folder);
-            $status = $this->scanner->fileStatus($listing->entries($folder), $record->id, $record->file);
-            $entries[$record->id] = new LibraryCheckEntry($record, $status, $listing->hasFolder($folder));
+            $status = $this->scanner->fileStatus($listing->entries($record->library, $folder), $record->id, $record->file);
+            $entries[$record->id] = new LibraryCheckEntry($record, $status, $listing->hasFolder($record->library, $folder));
             $series->addEntry($entries[$record->id]);
         }
 
         $this->markRemoved($entries);
-        $this->findMovedFiles($series, $entries, $byScheme);
-        $this->checkAssociation($series, $entries, $association, $currentFolder, $currentOffset);
+        $this->findMovedFiles($series, $entries, $byScheme, $byName);
+        $this->checkAssociation($series, $entries, $association, $currentLibrary, $currentFolder, $currentOffset);
         $this->findDuplicates($entries, $owned);
-        $this->findBlockingFiles($series, $entries, $unowned, $association, $currentFolder, $currentOffset);
+        $this->findBlockingFiles($series, $entries, $unowned, $association, $currentLibrary, $currentFolder, $currentOffset);
 
-        return [$series, $entries, $association, $currentFolder];
+        return [$series, $entries, $association, $currentLibrary, $currentFolder];
     }
 
     /**
@@ -223,9 +245,10 @@ class AnimeLibraryChecker
      * explains most of them.
      *
      * @param array<int, LibraryCheckEntry> $entries
-     * @param array<string, list<array{0: string, 1: string, 2: LibraryEntry, 3: string}>> $byScheme
+     * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry, 4: string}>> $byScheme
+     * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry}>> $byName
      */
-    private function findMovedFiles(LibraryCheckSeries $series, array $entries, array $byScheme): void
+    private function findMovedFiles(LibraryCheckSeries $series, array $entries, array $byScheme, array $byName): void
     {
         /** @var array<int, list<LibraryCandidate>> $candidates */
         $candidates = [];
@@ -234,7 +257,7 @@ class AnimeLibraryChecker
             if (!$this->isMissingForRelink($entry)) {
                 continue;
             }
-            $found = $this->candidates($entry->record, $byScheme);
+            $found = $this->candidates($entry->record, $byScheme, $byName);
             if ($found === null) {
                 $unreadable[$id] = true;
             } elseif ($found !== []) {
@@ -242,13 +265,15 @@ class AnimeLibraryChecker
             }
         }
 
-        // Score of each (folder, offset): the downloads it explains, each with its own file
+        // Score of each (library, folder, offset): the downloads it explains, each with its own file
         $pairs = [];
         foreach ($candidates as $id => $list) {
             foreach ($list as $candidate) {
-                $pairs[$candidate->folder . "\0" . $candidate->offset]['names'][$candidate->file][] = $id;
-                $pairs[$candidate->folder . "\0" . $candidate->offset]['folder'] = $candidate->folder;
-                $pairs[$candidate->folder . "\0" . $candidate->offset]['offset'] = $candidate->offset;
+                $pairKey = self::place($candidate->library, $candidate->folder) . "\0" . $candidate->offset;
+                $pairs[$pairKey]['names'][$candidate->file][] = $id;
+                $pairs[$pairKey]['library'] = $candidate->library;
+                $pairs[$pairKey]['folder'] = $candidate->folder;
+                $pairs[$pairKey]['offset'] = $candidate->offset;
             }
         }
         $scores = [];
@@ -260,9 +285,12 @@ class AnimeLibraryChecker
                     $explained[] = $ids[0];
                 }
             }
-            $scores[$pairKey] = ['folder' => $pair['folder'], 'offset' => $pair['offset'], 'explained' => $explained];
+            $scores[$pairKey] = ['library' => $pair['library'], 'folder' => $pair['folder'], 'offset' => $pair['offset'], 'explained' => $explained];
         }
-        uasort($scores, static fn(array $a, array $b): int => count($b['explained']) <=> count($a['explained']) ?: strcmp($a['folder'], $b['folder']) ?: $a['offset'] <=> $b['offset']);
+        // Ties: the series library first, then by folder and offset (an order that never depends on the walk)
+        uasort($scores, static fn(array $a, array $b): int => count($b['explained']) <=> count($a['explained'])
+            ?: strcmp($a['library']->value === 'series' ? '0' : '1', $b['library']->value === 'series' ? '0' : '1')
+            ?: strcmp($a['folder'], $b['folder']) ?: $a['offset'] <=> $b['offset']);
         $ranked = array_values($scores);
 
         $proposal = null;
@@ -273,7 +301,7 @@ class AnimeLibraryChecker
             if (count($tied) === 1) {
                 $proposal = $best;
             } else {
-                $alternatives = array_map(static fn(array $pair): array => ['folder' => $pair['folder'], 'offset' => $pair['offset'], 'explained' => count($pair['explained'])], $tied);
+                $alternatives = array_map(static fn(array $pair): array => ['library' => $pair['library']->value, 'folder' => $pair['folder'], 'offset' => $pair['offset'], 'explained' => count($pair['explained'])], $tied);
             }
         }
 
@@ -283,16 +311,16 @@ class AnimeLibraryChecker
             $assigned = [];
             foreach ($proposal['explained'] as $id) {
                 foreach ($candidates[$id] as $candidate) {
-                    if ($candidate->folder === $proposal['folder'] && $candidate->offset === $proposal['offset']) {
+                    if ($candidate->library === $proposal['library'] && $candidate->folder === $proposal['folder'] && $candidate->offset === $proposal['offset']) {
                         $candidates[$id] = [$candidate->withProposed(true)];
-                        $assigned[$candidate->folder . "\0" . $candidate->file] = true;
+                        $assigned[self::place($candidate->library, $candidate->folder) . "\0" . $candidate->file] = true;
                         break;
                     }
                 }
             }
             foreach ($candidates as $id => $list) {
                 if (!in_array($id, $proposal['explained'], true)) {
-                    $list = array_values(array_filter($list, static fn(LibraryCandidate $candidate): bool => !isset($assigned[$candidate->folder . "\0" . $candidate->file])));
+                    $list = array_values(array_filter($list, static fn(LibraryCandidate $candidate): bool => !isset($assigned[self::place($candidate->library, $candidate->folder) . "\0" . $candidate->file])));
                     if ($list === []) {
                         unset($candidates[$id]);
                     } else {
@@ -305,6 +333,7 @@ class AnimeLibraryChecker
         if ($pairs !== []) {
             $series->relink = [
                 'proposal' => $proposal === null ? null : [
+                    'library' => $proposal['library']->value,
                     'folder' => $proposal['folder'],
                     'offset' => $proposal['offset'],
                     'explained' => count($proposal['explained']),
@@ -348,7 +377,7 @@ class AnimeLibraryChecker
      *
      * @param array<int, LibraryCheckEntry> $entries
      */
-    private function checkAssociation(LibraryCheckSeries $series, array $entries, ?SeasonFolder $association, string $currentFolder, int $currentOffset): void
+    private function checkAssociation(LibraryCheckSeries $series, array $entries, ?SeasonFolder $association, Library $currentLibrary, string $currentFolder, int $currentOffset): void
     {
         $present = array_values(array_filter($entries, static fn(LibraryCheckEntry $entry): bool => $entry->record->state === EpisodeDownloadState::completed && $entry->fileStatus === LibraryFileStatus::present));
         if ($present === []) {
@@ -360,15 +389,15 @@ class AnimeLibraryChecker
         $nameOk = true;
         $episodeOk = true;
         foreach ($present as $entry) {
-            $expected = $this->expected($entry->record, $currentFolder, $currentOffset);
-            $folderOk = $folderOk && LibraryScanner::normalizeFolder((string) $entry->record->folder) === $currentFolder;
+            $expected = $this->expected($entry->record, $currentLibrary, $currentFolder, $currentOffset);
+            $folderOk = $folderOk && $entry->record->library === $currentLibrary && LibraryScanner::normalizeFolder((string) $entry->record->folder) === $currentFolder;
             $nameOk = $nameOk && $expected !== null && $expected['file'] === $entry->record->file;
             $episodeOk = $episodeOk && $expected !== null && $expected['episode'] === $entry->record->episode;
         }
 
         if ($folderOk && $nameOk) {
             if (!$episodeOk) {
-                $this->staleRecords($series, $present, $association, $currentFolder, $currentOffset);
+                $this->staleRecords($series, $present, $association, $currentLibrary, $currentFolder, $currentOffset);
             }
             $this->noteEpisodeNumbers($series, $present, $association, $currentOffset);
             return;
@@ -378,7 +407,7 @@ class AnimeLibraryChecker
         $offset = $nameOk ? $currentOffset : $this->deduceOffset($present);
         if ($offset === null) {
             foreach ($present as $entry) {
-                $expected = $this->expected($entry->record, $currentFolder, $currentOffset);
+                $expected = $this->expected($entry->record, $currentLibrary, $currentFolder, $currentOffset);
                 if (!$this->fits($entry, $expected)) {
                     $entry->setExpected($expected)->addIssue(LibraryIssueClass::misaligned, $association === null
                         ? 'The file is not where a download without season folder goes, and no season folder with one offset explains all the files of the series: check by hand.'
@@ -388,18 +417,24 @@ class AnimeLibraryChecker
             return;
         }
 
-        // 4. The folder holding most files, among the ones a season folder can use (not the root nor the temp folder)
+        // 4. The folder holding most files, among the ones a season folder can use (not the root of a library nor the
+        // temp folder of the series library)
         $temp = $this->scanner->getTempFolder();
         $byFolder = [];
+        $places = [];
         foreach ($present as $entry) {
+            $library = $entry->record->library;
             $folder = LibraryScanner::normalizeFolder((string) $entry->record->folder);
-            if ($folder !== '/' && $folder !== $temp && !str_starts_with($folder, $temp . '/')) {
-                $byFolder[$folder] = ($byFolder[$folder] ?? 0) + 1;
+            $inTemp = $library === Library::series && ($folder === $temp || str_starts_with($folder, $temp . '/'));
+            if ($folder !== '/' && !$inTemp) {
+                $place = self::place($library, $folder);
+                $byFolder[$place] = ($byFolder[$place] ?? 0) + 1;
+                $places[$place] = [$library, $folder];
             }
         }
         if ($byFolder === []) {
             foreach ($present as $entry) {
-                $expected = $this->expected($entry->record, $currentFolder, $currentOffset);
+                $expected = $this->expected($entry->record, $currentLibrary, $currentFolder, $currentOffset);
                 if (!$this->fits($entry, $expected)) {
                     $entry->setExpected($expected)->addIssue(LibraryIssueClass::misaligned, 'The files of the series are in the temp folder or at the library root: no season folder can be proposed, check by hand.');
                 }
@@ -408,39 +443,41 @@ class AnimeLibraryChecker
         }
         $most = max($byFolder);
         $tied = array_map('strval', array_keys(array_filter($byFolder, static fn(int $count): bool => $count === $most)));
-        if (count($tied) > 1 && !in_array($currentFolder, $tied, true)) {
+        $currentPlace = self::place($currentLibrary, $currentFolder);
+        if (count($tied) > 1 && !in_array($currentPlace, $tied, true)) {
             // As many files in two folders: which one is right cannot be told
             foreach ($present as $entry) {
-                $expected = $this->expected($entry->record, $currentFolder, $currentOffset);
+                $expected = $this->expected($entry->record, $currentLibrary, $currentFolder, $currentOffset);
                 if (!$this->fits($entry, $expected)) {
                     $entry->setExpected($expected)->addIssue(LibraryIssueClass::misaligned, sprintf(
                         'The files of the series are split in equal numbers between %s: no folder can be proposed, check by hand.',
-                        implode(' and ', $tied),
+                        implode(' and ', array_map(static fn(string $place): string => $places[$place][0]->display($places[$place][1]), $tied)),
                     ));
                 }
             }
             return;
         }
-        $folder = in_array($currentFolder, $tied, true) ? $currentFolder : $tied[0];
+        [$library, $folder] = $places[in_array($currentPlace, $tied, true) ? $currentPlace : $tied[0]];
 
-        if ($association !== null && $folder === $currentFolder && $offset === $currentOffset) {
+        if ($association !== null && $library === $currentLibrary && $folder === $currentFolder && $offset === $currentOffset) {
             // The current season folder holds most files and its offset explains the names: the others sit elsewhere.
             // Applying it again would move them into it, which may undo a move made by hand: never proposed
             foreach ($present as $entry) {
-                $expected = $this->expected($entry->record, $currentFolder, $currentOffset);
+                $expected = $this->expected($entry->record, $currentLibrary, $currentFolder, $currentOffset);
                 if (!$this->fits($entry, $expected)) {
                     $entry->setExpected($expected)->addIssue(LibraryIssueClass::misaligned, sprintf(
                         'The file is outside the season folder %s: applying the season folder again would move it there. Check by hand whether it belongs to this series.',
-                        $currentFolder,
+                        $currentLibrary->display($currentFolder),
                     ));
                 }
             }
             return;
         }
 
-        $toMove = count(array_filter($present, static fn(LibraryCheckEntry $entry): bool => LibraryScanner::normalizeFolder((string) $entry->record->folder) !== $folder));
+        $toMove = count(array_filter($present, static fn(LibraryCheckEntry $entry): bool => $entry->record->library !== $library || LibraryScanner::normalizeFolder((string) $entry->record->folder) !== $folder));
         $series->association = [
             'kind' => LibraryIssueClass::association_differs->value,
+            'library' => $library->value,
             'folder' => $folder,
             'offset' => $offset,
             'create' => $association === null,
@@ -448,13 +485,13 @@ class AnimeLibraryChecker
             'records' => count($present),
         ];
         foreach ($present as $entry) {
-            $expected = $this->expected($entry->record, $folder, $offset);
+            $expected = $this->expected($entry->record, $library, $folder, $offset);
             if (!$this->fits($entry, $expected)) {
                 $entry->setExpected($expected)->addIssue(LibraryIssueClass::association_differs, sprintf(
                     'The files of the series fit the season folder %s with offset %d%s.',
-                    $folder,
+                    $library->display($folder),
                     $offset,
-                    LibraryScanner::normalizeFolder((string) $entry->record->folder) !== $folder ? ': this file would be moved there' : ': only the record changes',
+                    $entry->record->library !== $library || LibraryScanner::normalizeFolder((string) $entry->record->folder) !== $folder ? ': this file would be moved there' : ': only the record changes',
                 ));
             }
         }
@@ -465,11 +502,11 @@ class AnimeLibraryChecker
      *
      * @param list<LibraryCheckEntry> $present
      */
-    private function staleRecords(LibraryCheckSeries $series, array $present, ?SeasonFolder $association, string $currentFolder, int $currentOffset): void
+    private function staleRecords(LibraryCheckSeries $series, array $present, ?SeasonFolder $association, Library $currentLibrary, string $currentFolder, int $currentOffset): void
     {
         if ($association === null) {
             foreach ($present as $entry) {
-                $expected = $this->expected($entry->record, $currentFolder, $currentOffset);
+                $expected = $this->expected($entry->record, $currentLibrary, $currentFolder, $currentOffset);
                 if (!$this->fits($entry, $expected)) {
                     $entry->setExpected($expected)->addIssue(LibraryIssueClass::misaligned, 'The episode number of the record differs from the provider one, and the series has no season folder to apply.');
                 }
@@ -479,6 +516,7 @@ class AnimeLibraryChecker
 
         $series->association = [
             'kind' => LibraryIssueClass::records_stale->value,
+            'library' => $currentLibrary->value,
             'folder' => $currentFolder,
             'offset' => $currentOffset,
             'create' => false,
@@ -486,7 +524,7 @@ class AnimeLibraryChecker
             'records' => count($present),
         ];
         foreach ($present as $entry) {
-            $expected = $this->expected($entry->record, $currentFolder, $currentOffset);
+            $expected = $this->expected($entry->record, $currentLibrary, $currentFolder, $currentOffset);
             if (!$this->fits($entry, $expected)) {
                 $entry->setExpected($expected)->addIssue(LibraryIssueClass::records_stale, 'Folder and file name fit the season folder; only the episode number of the record is old: apply the season folder again (no file moves).');
             }
@@ -533,7 +571,7 @@ class AnimeLibraryChecker
             return null;
         }
         foreach ($present as $entry) {
-            $expected = $this->expected($entry->record, '/', $offset);
+            $expected = $this->expected($entry->record, Library::series, '/', $offset);
             if ($expected === null || $expected['file'] !== $entry->record->file) {
                 return null;
             }
@@ -551,7 +589,7 @@ class AnimeLibraryChecker
     private function findDuplicates(array $entries, array $owned): void
     {
         foreach ($entries as $id => $entry) {
-            $ids = $owned[LibraryScanner::normalizeFolder((string) $entry->record->folder)][(string) $entry->record->file] ?? [];
+            $ids = $owned[self::place($entry->record->library, LibraryScanner::normalizeFolder((string) $entry->record->folder))][(string) $entry->record->file] ?? [];
             if (count($ids) > 1) {
                 $others = array_values(array_diff($ids, [$id]));
                 $entry->setDuplicateOf($others)->addIssue(LibraryIssueClass::duplicate, sprintf(
@@ -571,19 +609,19 @@ class AnimeLibraryChecker
      * @param array<int, LibraryCheckEntry> $entries
      * @param array<string, array<string, LibraryEntry>> $unowned
      */
-    private function findBlockingFiles(LibraryCheckSeries $series, array $entries, array $unowned, ?SeasonFolder $association, string $currentFolder, int $currentOffset): void
+    private function findBlockingFiles(LibraryCheckSeries $series, array $entries, array $unowned, ?SeasonFolder $association, Library $currentLibrary, string $currentFolder, int $currentOffset): void
     {
-        // [which, folder, offset, only for the downloads whose file is looked for elsewhere]
+        // [which, library, folder, offset, only for the downloads whose file is looked for elsewhere]
         $options = [];
         if ($association !== null) {
-            $options[] = ['current', $currentFolder, $currentOffset, false];
+            $options[] = ['current', $currentLibrary, $currentFolder, $currentOffset, false];
         }
         if ($series->association !== null && $series->association['kind'] === LibraryIssueClass::association_differs->value) {
-            $options[] = ['proposed', $series->association['folder'], $series->association['offset'], false];
+            $options[] = ['proposed', Library::from($series->association['library']), $series->association['folder'], $series->association['offset'], false];
         }
         if (($series->relink['proposal'] ?? null) !== null) {
             // The relink proposal is about the missing files only
-            $options[] = ['proposed', $series->relink['proposal']['folder'], $series->relink['proposal']['offset'], true];
+            $options[] = ['proposed', Library::from($series->relink['proposal']['library']), $series->relink['proposal']['folder'], $series->relink['proposal']['offset'], true];
         }
 
         foreach ($entries as $entry) {
@@ -592,24 +630,25 @@ class AnimeLibraryChecker
             }
             $ownCandidates = [];
             foreach ($entry->getCandidates() as $candidate) {
-                $ownCandidates[$candidate->folder . "\0" . $candidate->file] = true;
+                $ownCandidates[self::place($candidate->library, $candidate->folder) . "\0" . $candidate->file] = true;
             }
-            foreach ($options as [$which, $folder, $offset, $missingOnly]) {
+            foreach ($options as [$which, $library, $folder, $offset, $missingOnly]) {
                 if ($missingOnly && !$this->isMissingForRelink($entry)) {
                     continue;
                 }
-                $expected = $this->expected($entry->record, $folder, $offset);
+                $expected = $this->expected($entry->record, $library, $folder, $offset);
                 if ($expected === null || $expected['file'] === null) {
                     continue;
                 }
-                $isCurrent = LibraryScanner::normalizeFolder((string) $entry->record->folder) === $folder && $entry->record->file === $expected['file'];
-                if ($isCurrent || !isset($unowned[$folder][$expected['file']]) || isset($ownCandidates[$folder . "\0" . $expected['file']])) {
+                $place = self::place($library, $folder);
+                $isCurrent = $entry->record->library === $library && LibraryScanner::normalizeFolder((string) $entry->record->folder) === $folder && $entry->record->file === $expected['file'];
+                if ($isCurrent || !isset($unowned[$place][$expected['file']]) || isset($ownCandidates[$place . "\0" . $expected['file']])) {
                     continue;
                 }
-                $entry->setBlocking(['folder' => $folder, 'file' => $expected['file'], 'association' => $which])
+                $entry->setBlocking(['library' => $library->value, 'folder' => $folder, 'file' => $expected['file'], 'association' => $which])
                     ->addIssue(LibraryIssueClass::blocking_file, sprintf(
-                        'A file with no record is at %s/%s, the name the %s season folder gives this download: the season folder drawer will refuse with "already exists on disk" until it is renamed, moved or deleted by hand.',
-                        $folder, $expected['file'], $which,
+                        'A file with no record is at %s, the name the %s season folder gives this download: the season folder drawer will refuse with "already exists on disk" until it is renamed, moved or deleted by hand.',
+                        $library->display($folder, $expected['file']), $which,
                     ));
                 break;
             }
@@ -619,21 +658,23 @@ class AnimeLibraryChecker
     /**
      * Video files with no record in the season folder, other than the candidates found for any series.
      *
-     * @param array<string, array<string, LibraryEntry>> $unowned
-     * @param array<string, true> $candidates "folder\0file" of every candidate of the report
+     * @param array<string, array<string, LibraryEntry>> $unowned place => name => entry
+     * @param array<string, true> $candidates "place\0file" of every candidate of the report
      */
-    private function noteUnownedFiles(LibraryCheckSeries $series, array $unowned, array $candidates, ?SeasonFolder $association, string $currentFolder): void
+    private function noteUnownedFiles(LibraryCheckSeries $series, array $unowned, array $candidates, ?SeasonFolder $association, Library $currentLibrary, string $currentFolder): void
     {
-        if ($association === null || !isset($unowned[$currentFolder])) {
+        $place = self::place($currentLibrary, $currentFolder);
+        if ($association === null || !isset($unowned[$place])) {
             return;
         }
-        $names = array_values(array_filter(array_map('strval', array_keys($unowned[$currentFolder])), static fn(string $name): bool => !isset($candidates[$currentFolder . "\0" . $name])));
+        $names = array_values(array_filter(array_map('strval', array_keys($unowned[$place])), static fn(string $name): bool => !isset($candidates[$place . "\0" . $name])));
         if ($names === []) {
             return;
         }
         natcasesort($names);
         $series->notes[] = [
             'type' => 'unowned_files',
+            'library' => $currentLibrary->value,
             'folder' => $currentFolder,
             'count' => count($names),
             'names' => array_slice(array_values($names), 0, self::MAX_NOTE_NAMES),
@@ -643,26 +684,38 @@ class AnimeLibraryChecker
     /**
      * Files with no record whose name is exactly the one the download's provider originals give with some offset.
      *
-     * @param array<string, list<array{0: string, 1: string, 2: LibraryEntry, 3: string}>> $byScheme
-     * @return list<LibraryCandidate>|null null when the originals cannot be read
+     * When the originals cannot be read (a film: "Name_Movie_SUB_ITA.mp4" has no episode number), only a file with
+     * the provider name itself is a candidate (moved without renaming, offset 0).
+     *
+     * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry, 4: string}>> $byScheme
+     * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry}>> $byName
+     * @return list<LibraryCandidate>|null null when the originals cannot be read and no file has the provider name
      */
-    private function candidates(LibraryRecord $record, array $byScheme): ?array
+    private function candidates(LibraryRecord $record, array $byScheme, array $byName): ?array
     {
         $parsed = $this->calculator->parseFileName($record->originalFile);
         $pages = $this->calculator->parseEpisodes($record->originalEpisode);
         if ($parsed === null || $pages === []) {
-            return null;
+            $found = [];
+            foreach ($record->originalFile === null ? [] : $byName[$record->originalFile] ?? [] as [$library, $folder, $name, $entry]) {
+                $expected = $this->expected($record, $library, $folder, 0);
+                if ($expected !== null && $expected['file'] === $name) {
+                    $found[] = new LibraryCandidate($library, $folder, $name, 0, $entry->size, $entry->mtime);
+                }
+            }
+
+            return $found === [] ? null : $found;
         }
 
         $found = [];
-        foreach ($byScheme[$parsed->scheme()] ?? [] as [$folder, $name, $entry, $number]) {
+        foreach ($byScheme[$parsed->scheme()] ?? [] as [$library, $folder, $name, $entry, $number]) {
             $offset = $this->offsetBetween($pages[0], $number);
             if ($offset === null) {
                 continue;
             }
-            $expected = $this->expected($record, $folder, $offset);
+            $expected = $this->expected($record, $library, $folder, $offset);
             if ($expected !== null && $expected['file'] === $name) {
-                $found[] = new LibraryCandidate($folder, $name, $offset, $entry->size, $entry->mtime);
+                $found[] = new LibraryCandidate($library, $folder, $name, $offset, $entry->size, $entry->mtime);
             }
         }
 
@@ -676,8 +729,12 @@ class AnimeLibraryChecker
     {
         $parsed = $this->calculator->parseFileName($file);
         $pages = $this->calculator->parseEpisodes($record->originalEpisode);
+        if ($parsed === null || $pages === []) {
+            // A name without episode number (a film) kept as the provider gave it: offset 0 keeps it byte for byte
+            return $record->originalFile !== null && $file === $record->originalFile ? 0 : null;
+        }
 
-        return $parsed === null || $pages === [] ? null : $this->offsetBetween($pages[0], $parsed->number);
+        return $this->offsetBetween($pages[0], $parsed->number);
     }
 
     /**
@@ -701,9 +758,9 @@ class AnimeLibraryChecker
      * What the reorganization gives the download with a season folder: the same rule as its preview (a download
      * without original file keeps its name).
      *
-     * @return array{folder: string, file: ?string, episode: string}|null null when the offset makes an episode negative
+     * @return array{library: string, folder: string, file: ?string, episode: string}|null null when the offset makes an episode negative
      */
-    private function expected(LibraryRecord $record, string $folder, int $offset): ?array
+    private function expected(LibraryRecord $record, Library $library, string $folder, int $offset): ?array
     {
         try {
             $numbering = $this->calculator->compute($record->originalEpisode, $record->originalFile, $offset);
@@ -712,6 +769,7 @@ class AnimeLibraryChecker
         }
 
         return [
+            'library' => $library->value,
             'folder' => $folder,
             'file' => $record->originalFile === null ? $record->file : $numbering->getFile(),
             'episode' => $numbering->getEpisode(),
@@ -719,11 +777,12 @@ class AnimeLibraryChecker
     }
 
     /**
-     * @param array{folder: string, file: ?string, episode: string}|null $expected
+     * @param array{library: string, folder: string, file: ?string, episode: string}|null $expected
      */
     private function fits(LibraryCheckEntry $entry, ?array $expected): bool
     {
         return $expected !== null
+            && $entry->record->library->value === $expected['library']
             && LibraryScanner::normalizeFolder((string) $entry->record->folder) === $expected['folder']
             && $entry->record->file === $expected['file']
             && $entry->record->episode === $expected['episode'];
@@ -748,15 +807,16 @@ class AnimeLibraryChecker
     }
 
     /**
-     * @param array<string, LibraryEntry> $entries the names of $folder
+     * @param string $place the folder and its library (place())
+     * @param array<string, LibraryEntry> $entries the names of the folder
      * @param array<string, array<string, list<int>>> $owned
      */
-    private function isUnownedVideo(string $folder, string $name, LibraryEntry $entry, array $entries, array $owned): bool
+    private function isUnownedVideo(string $place, string $name, LibraryEntry $entry, array $entries, array $owned): bool
     {
         return !$entry->link
             && LibraryScanner::isVideoName($name)
             && !isset($entries[$name . '.part'])
-            && !isset($owned[$folder][$name]);
+            && !isset($owned[$place][$name]);
     }
 
     private function elapsed(int $start): int

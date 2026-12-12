@@ -11,6 +11,7 @@ use App\AnimeBundle\Exception\ReorganizationFailedException;
 use App\AnimeBundle\Exception\ReorganizationFileException;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\EpisodeNumberingWarning;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
 use App\AnimeBundle\Model\Reorganization\ReorganizationAction;
 use App\AnimeBundle\Model\Reorganization\ReorganizationFile;
@@ -25,6 +26,7 @@ use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Service\Library\LibraryScanner;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use Doctrine\ORM\EntityManagerInterface;
@@ -52,6 +54,10 @@ use Symfony\Component\Filesystem\Path;
  * A file error in 2–3 undoes the moves at once, and removes the folders it created (when empty). If the process dies, or the database fails, the operation stays
  * pending and blocks the library until SeasonFolderRecovery runs.
  *
+ * Two libraries (Library): the target folder is in the library of the request (the films library has no .plexmatch and
+ * offset 0), the files come from the library of each record. A file moves between them only when they are on one
+ * filesystem (link() + unlink(), never a copy): otherwise the preview refuses with cross_device.
+ *
  * Not a readonly class: services using locks may become lazy.
  */
 class SeasonFolderReorganizer
@@ -67,6 +73,7 @@ class SeasonFolderReorganizer
         private readonly EpisodeDownloadManager    $downloadManager,
         private readonly LibraryFiles              $files,
         private readonly LibraryScanner            $scanner,
+        private readonly LibraryRoots              $roots,
         private readonly FolderEpisodeNumbers      $folderNumbers,
         private readonly AnimeLibraryGuard         $guard,
         private readonly SeasonFolderRecovery      $recovery,
@@ -187,17 +194,21 @@ class SeasonFolderReorganizer
     {
         $kind = $request->getKind();
         $association = $this->seasonFolderRepository->findFresh($request->getTracker(), $request->getTrackerId());
-        $current = $association ? ['folder' => $association->getFolder(), 'offset' => $association->getEpisodeOffset()] : null;
+        $current = $association ? ['library' => $association->getLibrary()->value, 'folder' => $association->getFolder(), 'offset' => $association->getEpisodeOffset()] : null;
 
         $errors = [];
         $warnings = [];
         $foldersToCreate = [];
 
-        // Where the files go
-        [$targetFolder, $offset] = match ($kind) {
-            ReorganizationKind::create, ReorganizationKind::edit => [$this->normalizeFolder((string) $request->getFolder()), (int) $request->getOffset()],
-            ReorganizationKind::delete_temp => [$this->tempFolder, 0],
-            ReorganizationKind::delete_keep => [null, null],
+        // Where the files go: a film has no offset (its parts are numbered by position, never offset)
+        [$targetLibrary, $targetFolder, $offset] = match ($kind) {
+            ReorganizationKind::create, ReorganizationKind::edit => [
+                $request->getLibrary(),
+                $this->normalizeFolder((string) $request->getFolder()),
+                $request->getLibrary() === Library::films ? 0 : (int) $request->getOffset(),
+            ],
+            ReorganizationKind::delete_temp => [Library::series, $this->tempFolder, 0],
+            ReorganizationKind::delete_keep => [null, null, null],
         };
 
         if ($kind === ReorganizationKind::create && $association !== null) {
@@ -207,31 +218,50 @@ class SeasonFolderReorganizer
             $errors[] = new ReorganizationIssue(ReorganizationIssue::ASSOCIATION_MISSING, 'This anime has no season folder.');
         }
         if ($targetFolder !== null) {
-            [$folderErrors, $folderWarnings, $foldersToCreate] = $this->folderIssues($kind, $targetFolder);
+            [$folderErrors, $folderWarnings, $foldersToCreate] = $this->folderIssues($kind, $targetLibrary, $targetFolder);
             array_push($errors, ...$folderErrors);
             array_push($warnings, ...$folderWarnings);
             if (!$kind->isDelete()) {
-                $warnings = [...$warnings, ...$this->sharedFolderWarnings($request, $targetFolder)];
+                $warnings = [...$warnings, ...$this->sharedFolderWarnings($request, $targetLibrary, $targetFolder)];
             }
         }
 
         $seriesDownloads = $this->downloadRepository->findSeriesDownloads($request->getTracker(), $request->getTrackerId());
         $downloads = array_values(array_filter($seriesDownloads, static fn(EpisodeDownload $d): bool => !$d->getState()?->isRejected()));
 
+        // The files of the other library must be readable too: a file that only looks missing would leave its record
+        // pointing to a file that never moved
+        if ($targetLibrary !== null && !$this->hasFolderError($errors)) {
+            $others = [];
+            foreach ($downloads as $download) {
+                if ($download->getFolder() !== null && $download->getLibrary() !== $targetLibrary) {
+                    $others[] = $download->getLibrary();
+                }
+            }
+            $unreachable = $this->scanner->firstUnreachableReason($others);
+            if ($unreachable !== null) {
+                $errors[] = new ReorganizationIssue(ReorganizationIssue::LIBRARY_UNREACHABLE, $unreachable . ' No folder is created and nothing moves.');
+            }
+        }
+
         $rows = [];
         foreach ($downloads as $download) {
             $rows[] = $targetFolder === null
                 ? $this->keepRow($download)
-                : $this->row($download, $targetFolder, $offset);
+                : $this->row($download, $targetLibrary, $targetFolder, $offset);
         }
 
         // A deletion that keeps the files moves nothing
         if ($targetFolder !== null) {
             $this->checkConflicts($rows, $downloads);
+            $crossDevice = $this->crossDeviceError($rows);
+            if ($crossDevice !== null) {
+                $errors[] = $crossDevice;
+            }
         }
         // Not when the folder is refused (or the library cannot be read): nothing goes there
         if ($targetFolder !== null && !$kind->isDelete() && !$this->hasFolderError($errors)) {
-            $warnings = [...$warnings, ...$this->overlapWarnings($rows, $targetFolder, $seriesDownloads)];
+            $warnings = [...$warnings, ...$this->overlapWarnings($rows, $targetLibrary, $targetFolder, $seriesDownloads)];
         }
 
         if ($kind === ReorganizationKind::edit && $association !== null) {
@@ -245,7 +275,8 @@ class SeasonFolderReorganizer
         }
 
         $plexmatch = null;
-        if ($targetFolder !== null && !$kind->isDelete()) {
+        // Films have no .plexmatch: Plex finds them by the "Title (Year)" folder
+        if ($targetFolder !== null && !$kind->isDelete() && $targetLibrary === Library::series) {
             $plexmatch = $this->plexmatchPlan($request, $targetFolder);
             if ($plexmatch->getAction() === PlexmatchPlan::ACTION_KEEP && $plexmatch->getExisting() !== $plexmatch->getProposed() && $plexmatch->getProposed() !== null) {
                 $warnings[] = new ReorganizationIssue(ReorganizationIssue::PLEXMATCH_DIFFERENT, sprintf(
@@ -272,7 +303,7 @@ class SeasonFolderReorganizer
                 'The season folder must be inside a series folder (e.g. /Show/Stagione 2): the .plexmatch goes there.');
         }
 
-        $existing = $this->files->read($seriesFolder, PlexmatchPlan::FILE_NAME);
+        $existing = $this->files->read(Library::series, $seriesFolder, PlexmatchPlan::FILE_NAME);
         $title = $request->getPlexmatchTitle();
         if ($title === null || trim($title) === '') {
             return new PlexmatchPlan($seriesFolder, PlexmatchPlan::ACTION_SKIP, $existing, null, 'No title: no .plexmatch is written.');
@@ -296,16 +327,18 @@ class SeasonFolderReorganizer
     {
         return new ReorganizationRow(
             $download,
+            $download->getLibrary(),
             (string) $download->getFolder(),
             $download->getFile(),
             $download->getEpisode(),
             $download->getEpisodes() ?? [],
-            $download->getFile() === null ? ReorganizationRow::SOURCE_NO_FILE : ($this->files->exists((string) $download->getFolder(), $download->getFile()) ? ReorganizationRow::SOURCE_PRESENT : ReorganizationRow::SOURCE_MISSING),
+            $download->getFile() === null ? ReorganizationRow::SOURCE_NO_FILE : ($this->files->exists($download->getLibrary(), (string) $download->getFolder(), $download->getFile()) ? ReorganizationRow::SOURCE_PRESENT : ReorganizationRow::SOURCE_MISSING),
         );
     }
 
-    private function row(EpisodeDownload $download, string $targetFolder, int $offset): ReorganizationRow
+    private function row(EpisodeDownload $download, Library $targetLibrary, string $targetFolder, int $offset): ReorganizationRow
     {
+        $currentLibrary = $download->getLibrary();
         $currentFolder = (string) $download->getFolder();
         // A record without folder has no file (it would be resolved against the library root)
         $currentFile = $download->getFolder() === null ? null : $download->getFile();
@@ -326,12 +359,12 @@ class SeasonFolderReorganizer
         $status = match (true) {
             $running => ReorganizationRow::SOURCE_RUNNING,
             $currentFile === null => ReorganizationRow::SOURCE_NO_FILE,
-            $this->files->exists($currentFolder, $currentFile) => ReorganizationRow::SOURCE_PRESENT,
-            $this->files->exists($currentFolder, $currentFile . '.part') => ReorganizationRow::SOURCE_PARTIAL,
+            $this->files->exists($currentLibrary, $currentFolder, $currentFile) => ReorganizationRow::SOURCE_PRESENT,
+            $this->files->exists($currentLibrary, $currentFolder, $currentFile . '.part') => ReorganizationRow::SOURCE_PARTIAL,
             default => ReorganizationRow::SOURCE_MISSING,
         };
 
-        $row = new ReorganizationRow($download, $targetFolder, $targetFile, $targetEpisode, $targetNumbers, $status);
+        $row = new ReorganizationRow($download, $targetLibrary, $targetFolder, $targetFile, $targetEpisode, $targetNumbers, $status);
 
         if ($negative !== null) {
             $row->addError(ReorganizationIssue::NEGATIVE_EPISODE, $negative);
@@ -350,14 +383,14 @@ class SeasonFolderReorganizer
         // Files on disk: the episode and what yt-dlp or a redownload may have left next to it
         if ($currentFile !== null && $targetFile !== null) {
             foreach ($this->companionNames($download->getId(), $currentFile, $targetFile) as [$sourceName, $targetName]) {
-                $stat = $this->files->stat($currentFolder, $sourceName);
+                $stat = $this->files->stat($currentLibrary, $currentFolder, $sourceName);
                 if ($stat !== null) {
-                    $row->addFile(new ReorganizationFile($currentFolder, $sourceName, $targetFolder, $targetName, $stat['dev'], $stat['ino'], $stat['size'], $stat['mtime']));
+                    $row->addFile(new ReorganizationFile($currentLibrary, $currentFolder, $sourceName, $targetLibrary, $targetFolder, $targetName, $stat['dev'], $stat['ino'], $stat['size'], $stat['mtime']));
                 }
             }
             $redownload = EpisodeDownloadManager::REDOWNLOAD_PREFIX . $download->getId() . '-' . $currentFile;
-            if ($this->files->namesStartingWith($currentFolder, $currentFile . '.part-Frag') !== []
-                || $this->files->namesStartingWith($currentFolder, $redownload . '.part-Frag') !== []) {
+            if ($this->files->namesStartingWith($currentLibrary, $currentFolder, $currentFile . '.part-Frag') !== []
+                || $this->files->namesStartingWith($currentLibrary, $currentFolder, $redownload . '.part-Frag') !== []) {
                 $row->addError(ReorganizationIssue::FRAGMENTS, 'A half-downloaded fragmented file is next to it: retry the download first.');
             }
         }
@@ -367,9 +400,10 @@ class SeasonFolderReorganizer
         }
 
         $movesFiles = array_filter($row->getFiles(), static fn(ReorganizationFile $file) => $file->moves()) !== [];
+        $changesFolder = $currentLibrary !== $targetLibrary || $currentFolder !== $targetFolder;
         $row->setAction(match (true) {
-            $movesFiles && $currentFolder !== $targetFolder && $currentFile !== $targetFile => ReorganizationAction::move_rename,
-            $movesFiles && $currentFolder !== $targetFolder => ReorganizationAction::move,
+            $movesFiles && $changesFolder && $currentFile !== $targetFile => ReorganizationAction::move_rename,
+            $movesFiles && $changesFolder => ReorganizationAction::move,
             $movesFiles => ReorganizationAction::rename,
             $row->changesRecord() => ReorganizationAction::db_only,
             default => ReorganizationAction::none,
@@ -410,7 +444,7 @@ class SeasonFolderReorganizer
         foreach ($rows as $row) {
             foreach ($row->getFiles() as $file) {
                 if ($file->moves()) {
-                    $leaving[$file->getSourceFolder() . "\0" . $file->getSourceName()] = true;
+                    $leaving[self::pathKey($file->getSourceLibrary(), $file->getSourceFolder(), $file->getSourceName())] = true;
                 }
             }
         }
@@ -422,8 +456,8 @@ class SeasonFolderReorganizer
 
             // Two records on the same file (D9), in the plan or outside it (another series would point to nothing)
             if ($download->getFolder() !== null && $download->getFile() !== null) {
-                $sources[$download->getFolder() . "\0" . $download->getFile()][] = $row;
-                foreach ($this->downloadRepository->findByFolderAndFile($download->getFolder(), $download->getFile()) as $other) {
+                $sources[self::pathKey($download->getLibrary(), $download->getFolder(), $download->getFile())][] = $row;
+                foreach ($this->downloadRepository->findByFolderAndFile($download->getLibrary(), $download->getFolder(), $download->getFile()) as $other) {
                     if (!in_array($other, $downloads, true) && !$other->getState()?->isRejected()) {
                         $row->addError(ReorganizationIssue::DUPLICATE_SOURCE, sprintf('Download #%d, of another anime, points to the same file: keep only one.', $other->getId()));
                     }
@@ -434,10 +468,12 @@ class SeasonFolderReorganizer
             if ($targetFile === null) {
                 continue;
             }
-            $targets[$row->getTargetFolder() . "\0" . $targetFile][] = $row;
+            $targetLibrary = $row->getTargetLibrary();
+            $targetPath = $targetLibrary->display($row->getTargetFolder());
+            $targets[self::pathKey($targetLibrary, $row->getTargetFolder(), $targetFile)][] = $row;
 
             // Another record already uses the target name
-            foreach ($this->downloadRepository->findByFolderAndFile($row->getTargetFolder(), $targetFile) as $owner) {
+            foreach ($this->downloadRepository->findByFolderAndFile($targetLibrary, $row->getTargetFolder(), $targetFile) as $owner) {
                 if (!in_array($owner, $downloads, true) && !$owner->getState()?->isRejected()) {
                     $row->addError(ReorganizationIssue::TARGET_OWNED, sprintf('%s belongs to download #%d.', $targetFile, $owner->getId()));
                 }
@@ -448,19 +484,19 @@ class SeasonFolderReorganizer
             foreach ($row->getFiles() as $file) {
                 $ownTargets[$file->getTargetName()] = $file;
             }
-            if ($this->files->namesStartingWith($row->getTargetFolder(), $targetFile . '.part-Frag') !== []) {
-                $row->addError(ReorganizationIssue::FOREIGN_PARTIAL, sprintf('Fragments of a half-downloaded %s are in %s.', $targetFile, $row->getTargetFolder()));
+            if ($this->files->namesStartingWith($targetLibrary, $row->getTargetFolder(), $targetFile . '.part-Frag') !== []) {
+                $row->addError(ReorganizationIssue::FOREIGN_PARTIAL, sprintf('Fragments of a half-downloaded %s are in %s.', $targetFile, $targetPath));
             }
             foreach ($this->companionNames($download->getId(), $download->getFile() ?? $targetFile, $targetFile) as [, $targetName]) {
-                $key = $row->getTargetFolder() . "\0" . $targetName;
+                $key = self::pathKey($targetLibrary, $row->getTargetFolder(), $targetName);
                 $mine = isset($ownTargets[$targetName]) && !$ownTargets[$targetName]->moves();
-                if ($mine || isset($leaving[$key]) || !$this->files->exists($row->getTargetFolder(), $targetName)) {
+                if ($mine || isset($leaving[$key]) || !$this->files->exists($targetLibrary, $row->getTargetFolder(), $targetName)) {
                     continue;
                 }
                 if ($targetName === $targetFile) {
-                    $row->addError(ReorganizationIssue::TARGET_EXISTS, sprintf('%s/%s already exists on disk.', $row->getTargetFolder(), $targetName));
+                    $row->addError(ReorganizationIssue::TARGET_EXISTS, sprintf('%s already exists on disk.', $targetLibrary->display($row->getTargetFolder(), $targetName)));
                 } else {
-                    $row->addError(ReorganizationIssue::FOREIGN_PARTIAL, sprintf('%s/%s, a partial file of another download, is in the way.', $row->getTargetFolder(), $targetName));
+                    $row->addError(ReorganizationIssue::FOREIGN_PARTIAL, sprintf('%s, a partial file of another download, is in the way.', $targetLibrary->display($row->getTargetFolder(), $targetName)));
                 }
             }
         }
@@ -482,6 +518,35 @@ class SeasonFolderReorganizer
     }
 
     /**
+     * The key of a file in one library, for the maps of checkConflicts(): the same path in the two libraries is two
+     * different files.
+     */
+    private static function pathKey(Library $library, string $folder, string $name): string
+    {
+        return $library->value . "\0" . $folder . "\0" . $name;
+    }
+
+    /**
+     * A file of the plan moving between the two libraries needs them on one filesystem: a move is link() + unlink(),
+     * never a copy. The devices are read now (LibraryRoots::sameFilesystem()), not the ones of the files.
+     *
+     * @param list<ReorganizationRow> $rows
+     */
+    private function crossDeviceError(array $rows): ?ReorganizationIssue
+    {
+        foreach ($rows as $row) {
+            foreach ($row->getFiles() as $file) {
+                if ($file->crossesLibraries() && $this->roots->sameFilesystem() !== true) {
+                    return new ReorganizationIssue(ReorganizationIssue::CROSS_DEVICE,
+                        'The series library and the films library are not on the same disk (or one of them cannot be read): files cannot be moved between them. Nothing is copied.');
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Errors and warnings about the target folder, and the folders the operation creates.
      *
      * A create or edit may target a folder that does not exist yet: it is created, with every missing parent (see the
@@ -490,12 +555,12 @@ class SeasonFolderReorganizer
      *
      * @return array{0: list<ReorganizationIssue>, 1: list<ReorganizationIssue>, 2: list<string>} errors, warnings, folders to create
      */
-    private function folderIssues(ReorganizationKind $kind, string $folder): array
+    private function folderIssues(ReorganizationKind $kind, Library $library, string $folder): array
     {
         $error = static fn(string $code, string $message): array => [[new ReorganizationIssue($code, $message)], [], []];
 
         if ($kind->isDelete()) {
-            return $this->files->isDirectory($folder)
+            return $this->files->isDirectory($library, $folder)
                 ? [[], [], []]
                 : $error(ReorganizationIssue::FOLDER_MISSING, sprintf('The folder %s does not exist.', $folder));
         }
@@ -504,26 +569,28 @@ class SeasonFolderReorganizer
             return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, 'The folder path is longer than 255 characters.');
         }
         if ($folder === '/' || $folder === '') {
-            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, 'The library root cannot be a season folder.');
+            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, $library === Library::films
+                ? 'The root of the films library cannot be a film folder: each film has its own "Title (Year)" folder.'
+                : 'The library root cannot be a season folder.');
         }
-        if (Path::isBasePath($this->tempFolder, $folder)) {
+        if ($library === Library::series && Path::isBasePath($this->tempFolder, $folder)) {
             return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('The temp folder %s (or a folder inside it) cannot be a season folder.', $this->tempFolder));
         }
         // An unmounted disk leaves an empty mount point: never create the library again inside it, nor rewrite the
-        // records of files that only seem missing
-        $unreachable = $this->scanner->unreachableReason();
+        // records of files that only seem missing. The folder of the films library itself is never created.
+        $unreachable = $this->scanner->unreachableReason($library);
         if ($unreachable !== null) {
             return $error(ReorganizationIssue::LIBRARY_UNREACHABLE, $unreachable . ' No folder is created and nothing moves.');
         }
-        if ($this->files->isDirectory($folder)) {
+        if ($this->files->isDirectory($library, $folder)) {
             return [[], [], []];
         }
-        $blocking = $this->files->blockingComponent($folder);
+        $blocking = $this->files->blockingComponent($library, $folder);
         if ($blocking !== null) {
-            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('%s exists and is not a folder.', $blocking));
+            return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('%s exists and is not a folder.', $library->display($blocking)));
         }
 
-        $missing = $this->files->missingFolders($folder);
+        $missing = $this->files->missingFolders($library, $folder);
         $errors = [];
         foreach ($missing as $new) {
             $segment = substr($new, strrpos($new, '/') + 1);
@@ -534,7 +601,7 @@ class SeasonFolderReorganizer
         }
         // The deepest existing folder, once links are resolved, must be inside the library
         $existing = Path::getDirectory($missing[0]);
-        if (!$this->files->isInsideLibrary($existing === '' ? '/' : $existing)) {
+        if (!$this->files->isInsideLibrary($library, $existing === '' ? '/' : $existing)) {
             $errors[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('%s leads outside the library (a symbolic link): no folder is created there.', $existing));
         }
         if ($errors !== []) {
@@ -543,7 +610,7 @@ class SeasonFolderReorganizer
 
         $warnings = [];
         foreach ($missing as $new) {
-            $variant = $this->files->caseVariantOf($new);
+            $variant = $this->files->caseVariantOf($library, $new);
             if ($variant !== null) {
                 $warnings[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_CASE, sprintf(
                     '%s does not exist, but %s does: the names differ only by case, and on disk they are two different folders.',
@@ -552,14 +619,15 @@ class SeasonFolderReorganizer
                 ));
             }
         }
-        $seriesFolder = PlexmatchPlan::seriesFolderOf($folder, $this->tempFolder);
+        // A film folder is not in a series folder
+        $seriesFolder = $library === Library::series ? PlexmatchPlan::seriesFolderOf($folder, $this->tempFolder) : null;
         if ($seriesFolder !== null && in_array($seriesFolder, $missing, true)) {
             $warnings[] = new ReorganizationIssue(ReorganizationIssue::SERIES_FOLDER_CREATED, sprintf(
                 'The series folder %s does not exist: it is created. If the series already has a folder (with another spelling), choose that one instead.',
                 $seriesFolder,
             ));
         }
-        $warnings[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_CREATED, sprintf('Will be created: %s.', implode(', ', $missing)));
+        $warnings[] = new ReorganizationIssue(ReorganizationIssue::FOLDER_CREATED, sprintf('Will be created: %s.', implode(', ', array_map($library->display(...), $missing))));
 
         return [[], $warnings, $missing];
     }
@@ -586,10 +654,10 @@ class SeasonFolderReorganizer
     /**
      * @return list<ReorganizationIssue>
      */
-    private function sharedFolderWarnings(ReorganizationRequest $request, string $folder): array
+    private function sharedFolderWarnings(ReorganizationRequest $request, Library $library, string $folder): array
     {
         $warnings = [];
-        foreach ($this->seasonFolderRepository->findBy(['folder' => $folder]) as $other) {
+        foreach ($this->seasonFolderRepository->findBy(['library' => $library, 'folder' => $folder]) as $other) {
             if ($other->getFolder() !== $folder || ($other->getTracker() === $request->getTracker() && $other->getId() === $request->getTrackerId())) {
                 continue;
             }
@@ -633,9 +701,9 @@ class SeasonFolderReorganizer
      * @param list<EpisodeDownload> $own every download of the anime, refused ones included
      * @return list<ReorganizationIssue>
      */
-    private function overlapWarnings(array $rows, string $folder, array $own): array
+    private function overlapWarnings(array $rows, Library $library, string $folder, array $own): array
     {
-        $taken = $this->folderNumbers->taken($folder, $own);
+        $taken = $this->folderNumbers->taken($library, $folder, $own);
         if ($taken === []) {
             return [];
         }
@@ -668,7 +736,7 @@ class SeasonFolderReorganizer
                 '%s %s already used in %s by %s: Plex would show two episodes with the same number. Check the offset.',
                 count($numbers) === 1 ? 'Episode' : 'Episodes',
                 self::numberList($numbers) . (count($numbers) === 1 ? ' is' : ' are'),
-                $folder,
+                $library->display($folder),
                 $owner,
             ));
         }
@@ -735,7 +803,7 @@ class SeasonFolderReorganizer
                 continue;
             }
             $expectedFile = $download->getOriginalFile() === null ? $download->getFile() : $numbering->getFile();
-            if ($download->getFolder() !== $association->getFolder() || $download->getFile() !== $expectedFile || $download->getEpisode() !== $numbering->getEpisode()) {
+            if ($download->getLibrary() !== $association->getLibrary() || $download->getFolder() !== $association->getFolder() || $download->getFile() !== $expectedFile || $download->getEpisode() !== $numbering->getEpisode()) {
                 $count++;
             }
         }
@@ -760,6 +828,7 @@ class SeasonFolderReorganizer
                 }
                 $moves[] = [
                     'download_id' => $row->getDownload()->getId(),
+                    'source_library' => $file->getSourceLibrary()->value,
                     'source_folder' => $file->getSourceFolder(),
                     'source_name' => $file->getSourceName(),
                     'temp_folder' => $file->getTargetFolder(),
@@ -780,15 +849,18 @@ class SeasonFolderReorganizer
                 ? ['folder' => $plexmatch->getFolder(), 'content' => (string) $plexmatch->getProposed()]
                 : null);
 
+        // The library of the temporary names, the targets, the folders created and the .plexmatch
+        $operation->setLibrary($request->getKind() === ReorganizationKind::delete_temp ? Library::series : $request->getLibrary());
         $operation->setMoves($moves)
             ->setBefore($plan->getCurrent())
-            ->setAfter($request->getKind()->isDelete() ? null : ['folder' => $this->normalizeFolder((string) $request->getFolder()), 'offset' => $request->getOffset()]);
+            ->setAfter($request->getKind()->isDelete() ? null : ['library' => $request->getLibrary()->value, 'folder' => $this->normalizeFolder((string) $request->getFolder()), 'offset' => self::offsetOf($request)]);
         $this->entityManager->persist($operation);
         $this->entityManager->flush();
 
         $this->auditLogger->notice('Season folder operation #{id} prepared: {kind} {tracker}:{trackerId}', [
             'id' => $operation->getId(),
             'kind' => $request->getKind()->value,
+            'library' => $operation->getLibrary()->value,
             'tracker' => $request->getTracker(),
             'trackerId' => $request->getTrackerId(),
             'before' => $operation->getBefore(),
@@ -807,10 +879,11 @@ class SeasonFolderReorganizer
      */
     private function createFolders(SeasonFolderOperation $operation): void
     {
+        $library = $operation->getLibrary();
         foreach ($operation->getCreatedFolders() as $folder) {
-            $this->files->createFolder($folder);
+            $this->files->createFolder($library, $folder);
             // Saved at once: an undo removes only the folders whose inode it knows (never one it did not create)
-            $ino = $this->files->folderInode($folder);
+            $ino = $this->files->folderInode($library, $folder);
             if ($ino !== null) {
                 $operation->markFolderCreated($folder, $ino);
                 $this->entityManager->flush();
@@ -826,11 +899,12 @@ class SeasonFolderReorganizer
      */
     private function moveFiles(SeasonFolderOperation $operation): void
     {
+        $library = $operation->getLibrary();
         foreach ($operation->getMoves() as $move) {
-            $this->files->move($move['source_folder'], $move['source_name'], $move['temp_folder'], $move['temp_name']);
+            $this->files->move(SeasonFolderOperation::sourceLibraryOf($move), $move['source_folder'], $move['source_name'], $library, $move['temp_folder'], $move['temp_name']);
         }
         foreach ($operation->getMoves() as $move) {
-            $this->files->move($move['temp_folder'], $move['temp_name'], $move['target_folder'], $move['target_name']);
+            $this->files->move($library, $move['temp_folder'], $move['temp_name'], $library, $move['target_folder'], $move['target_name']);
         }
     }
 
@@ -843,13 +917,14 @@ class SeasonFolderReorganizer
     {
         $move = $operation->getMoves()[0] ?? null;
         $createdFolders = $operation->getCreatedFolders();
+        $library = $operation->getLibrary();
         if ($move !== null) {
-            $this->files->sync($move['target_folder'], $move['target_name']);
+            $this->files->sync($library, $move['target_folder'], $move['target_name']);
         } elseif ($plexmatch?->writes()) {
-            $this->files->sync($plexmatch->getFolder(), PlexmatchPlan::FILE_NAME);
+            $this->files->sync($library, $plexmatch->getFolder(), PlexmatchPlan::FILE_NAME);
         } elseif ($createdFolders !== []) {
             // Only folders were created (a series with no download yet)
-            $this->files->syncFolder($createdFolders[array_key_last($createdFolders)]);
+            $this->files->syncFolder($library, $createdFolders[array_key_last($createdFolders)]);
         }
     }
 
@@ -864,10 +939,11 @@ class SeasonFolderReorganizer
             return;
         }
 
+        // Only in the series library
         if ($plexmatch->getAction() === PlexmatchPlan::ACTION_CREATE) {
-            $this->files->create($plexmatch->getFolder(), PlexmatchPlan::FILE_NAME, (string) $plexmatch->getProposed());
+            $this->files->create(Library::series, $plexmatch->getFolder(), PlexmatchPlan::FILE_NAME, (string) $plexmatch->getProposed());
         } else {
-            $this->files->replace($plexmatch->getFolder(), PlexmatchPlan::FILE_NAME, (string) $plexmatch->getProposed(), self::TEMP_PREFIX . $operation->getToken() . '-plexmatch');
+            $this->files->replace(Library::series, $plexmatch->getFolder(), PlexmatchPlan::FILE_NAME, (string) $plexmatch->getProposed(), self::TEMP_PREFIX . $operation->getToken() . '-plexmatch');
         }
 
         $this->auditLogger->notice('Season folder operation #{id}: .plexmatch {action} in {folder}', [
@@ -893,6 +969,7 @@ class SeasonFolderReorganizer
                         continue;
                     }
                     $row->getDownload()
+                        ->setLibrary($row->getTargetLibrary())
                         ->setFolder($row->getTargetFolder())
                         ->setFile($row->getTargetFile())
                         ->setEpisode($row->getTargetEpisode())
@@ -905,17 +982,27 @@ class SeasonFolderReorganizer
                 ReorganizationKind::create => $this->entityManager->persist(new SeasonFolder()
                     ->setId($request->getTrackerId())
                     ->setTracker($request->getTracker())
+                    ->setLibrary($request->getLibrary())
                     ->setFolder($this->normalizeFolder((string) $request->getFolder()))
-                    ->setEpisodeOffset((int) $request->getOffset())),
+                    ->setEpisodeOffset(self::offsetOf($request))),
                 ReorganizationKind::edit => $association
-                    ?->setFolder($this->normalizeFolder((string) $request->getFolder()))
-                    ->setEpisodeOffset((int) $request->getOffset()),
+                    ?->setLibrary($request->getLibrary())
+                    ->setFolder($this->normalizeFolder((string) $request->getFolder()))
+                    ->setEpisodeOffset(self::offsetOf($request)),
                 ReorganizationKind::delete_keep, ReorganizationKind::delete_temp => $association !== null ? $this->entityManager->remove($association) : null,
             };
 
             $operation->setState(SeasonFolderOperationState::db_saved);
             $this->entityManager->flush();
         });
+    }
+
+    /**
+     * The offset saved for a create or edit: always 0 in the films library.
+     */
+    private static function offsetOf(ReorganizationRequest $request): int
+    {
+        return $request->getLibrary() === Library::films ? 0 : (int) $request->getOffset();
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\Library\LibraryFileStatus;
@@ -34,7 +35,7 @@ class DownloadFileStatusTest extends TestCase
 
     public function testStatusOfCompletedDownloadsOnly(): void
     {
-        $status = new DownloadFileStatus(new LibraryScanner($this->base, '/0000-temp'));
+        $status = new DownloadFileStatus(new LibraryScanner(new LibraryRoots($this->base), '/0000-temp'));
 
         self::assertSame(LibraryFileStatus::present, $status->of($this->download(1, 'Show_Ep_01.mp4')));
         self::assertSame(LibraryFileStatus::partial, $status->of($this->download(2, 'Show_Ep_02.mp4')));
@@ -45,7 +46,7 @@ class DownloadFileStatusTest extends TestCase
 
     public function testAnUnreachableLibraryGivesUnknown(): void
     {
-        $status = new DownloadFileStatus(new LibraryScanner($this->base . '/nope', '/0000-temp'));
+        $status = new DownloadFileStatus(new LibraryScanner(new LibraryRoots($this->base . '/nope'), '/0000-temp'));
 
         self::assertSame(LibraryFileStatus::unknown, $status->of($this->download(1, 'Show_Ep_01.mp4')));
     }

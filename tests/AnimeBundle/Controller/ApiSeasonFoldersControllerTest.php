@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
 use App\AnimeBundle\Exception\ReorganizationConflictException;
 use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
@@ -183,7 +184,7 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         $seasonOne->method('resolve')->willReturn(new SeasonOneSuggestion('myanimelist', [], 34599, 'Made in Abyss', SeasonOneSuggestion::SOURCE_CHAIN));
         static::getContainer()->set(SeasonOneResolver::class, $seasonOne);
         // The test environment has no library folder
-        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(sys_get_temp_dir() . '/anime-api-test'));
+        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(new LibraryRoots(sys_get_temp_dir() . '/anime-api-test')));
         $this->logIn($client, $this->createUser($roles));
 
         return $client;

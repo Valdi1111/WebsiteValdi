@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Entity;
 
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
 use App\AnimeBundle\Model\Reorganization\SeasonFolderOperationState;
 use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
@@ -37,14 +38,23 @@ class SeasonFolderOperation
     #[ORM\Column(length: 20, enumType: SeasonFolderOperationState::class)]
     private SeasonFolderOperationState $state = SeasonFolderOperationState::prepared;
 
+    /**
+     * The library of the target folder: the temporary names, the targets, the folders created and the .plexmatch are
+     * in it. The source of each move has its own (source_library). "series" for operations older than this column.
+     */
+    #[ORM\Column(length: 20, enumType: Library::class, options: ['default' => Library::series])]
+    private Library $library = Library::series;
+
     /** Random part of the temporary names (".reorg-<token>-<n>") */
     #[ORM\Column(length: 32)]
     private string $token;
 
     /**
-     * One entry per file: download_id, source/temp/target folder and name, dev, ino, size.
+     * One entry per file: download_id, the library of the source (source_library: missing in operations older than
+     * the films library, read as "series" by sourceLibraryOf()), source/temp/target folder and name, dev, ino, size.
+     * The temporary and target names are in the operation's library.
      *
-     * @var list<array{download_id: int, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
+     * @var list<array{download_id: int, source_library?: string, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
      */
     #[ORM\Column(type: Types::JSON)]
     private array $moves = [];
@@ -131,8 +141,30 @@ class SeasonFolderOperation
         return $this->token;
     }
 
+    public function getLibrary(): Library
+    {
+        return $this->library;
+    }
+
+    public function setLibrary(Library $library): static
+    {
+        $this->library = $library;
+
+        return $this;
+    }
+
     /**
-     * @return list<array{download_id: int, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
+     * The library of the source of a move: "series" for a move written before the films library existed.
+     *
+     * @param array{source_library?: string} $move
+     */
+    public static function sourceLibraryOf(array $move): Library
+    {
+        return Library::tryFrom($move['source_library'] ?? '') ?? Library::series;
+    }
+
+    /**
+     * @return list<array{download_id: int, source_library?: string, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
      */
     public function getMoves(): array
     {

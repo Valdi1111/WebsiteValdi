@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
 use App\AnimeBundle\Entity\EpisodeDownloadTracker;
@@ -46,7 +47,7 @@ abstract class AnimeDownloadTestCase extends TestCase
         $this->lockDir = $base . '/locks';
         new Filesystem()->mkdir([$this->libraryDir, $this->lockDir]);
 
-        $this->storage = new AnimeStorage($this->libraryDir);
+        $this->storage = new AnimeStorage(new LibraryRoots($this->libraryDir));
         $this->guard = new AnimeLibraryGuard(new LockFactory(new FlockStore($this->lockDir)));
 
         $this->dispatched = [];

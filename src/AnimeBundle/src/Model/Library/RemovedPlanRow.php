@@ -34,6 +34,7 @@ class RemovedPlanRow
             'download_id' => $this->downloadId,
             'series_key' => $trigger !== null ? $trigger->getTracker() . ':' . $trigger->getTrackerId() : null,
             'state' => $this->download?->getState()?->value,
+            'library' => $this->download?->getLibrary()->value,
             'folder' => $this->download?->getFolder(),
             'file' => $this->download?->getFile(),
             'file_status' => $this->fileStatus?->value,

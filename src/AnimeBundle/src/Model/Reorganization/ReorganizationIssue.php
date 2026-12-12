@@ -14,6 +14,8 @@ readonly class ReorganizationIssue
     public const string FOLDER_NOT_ALLOWED = 'folder_not_allowed';
     /** The library cannot be read (unmounted disk): no folder is created, nothing moves */
     public const string LIBRARY_UNREACHABLE = 'library_unreachable';
+    /** Files would move between the series and the films library, which are not on one filesystem (or one cannot be read) */
+    public const string CROSS_DEVICE = 'cross_device';
     public const string RUNNING = 'running';
     public const string NEGATIVE_EPISODE = 'negative_episode';
     public const string TARGET_EXISTS = 'target_exists';

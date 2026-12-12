@@ -2,7 +2,9 @@
 
 namespace App\Tests\CoreBundle\Flysystem;
 
+use App\AnimeBundle\Model\Library\Library as AnimeLibrary;
 use App\AnimeBundle\Service\AnimeStorage;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\BooksBundle\Controller\ApiFilesController;
 use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
@@ -85,11 +87,12 @@ class SharedFolderAdapterTest extends TestCase
         $this->assertSame(0664, fileperms($this->dir . '/notes.txt') & 0777);
     }
 
-    public function testTheAnimeLibraryAndTheBooksLibrariesUseItToo(): void
+    public function testTheAnimeLibrariesAndTheBooksLibrariesUseItToo(): void
     {
         $adapter = new \ReflectionProperty(Filesystem::class, 'adapter');
 
-        $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue(new AnimeStorage($this->dir)));
+        $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue(new AnimeStorage(new LibraryRoots($this->dir, $this->dir))->of(AnimeLibrary::series)));
+        $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue(new AnimeStorage(new LibraryRoots($this->dir, $this->dir))->of(AnimeLibrary::films)));
         $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue((new Library())->setName('Test')->setBasePath($this->dir)->getFilesystem()));
     }
 

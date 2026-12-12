@@ -3,6 +3,7 @@
 namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Reorganization\TakenEpisodes;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -33,11 +34,12 @@ readonly class FolderEpisodeNumbers
     }
 
     /**
+     * @param Library $library the library of the folder
      * @param string $folder normalized ("/Show/Stagione 1")
      * @param list<EpisodeDownload> $own the anime's own downloads, refused ones included (never counted)
      * @return list<TakenEpisodes> records first (by id), then files without record (natural order of their names)
      */
-    public function taken(string $folder, array $own): array
+    public function taken(Library $library, string $folder, array $own): array
     {
         $ownIds = [];
         $owned = [];
@@ -48,7 +50,7 @@ readonly class FolderEpisodeNumbers
             }
         }
         $taken = [];
-        foreach ($this->downloadRepository->findByFolder($folder) as $download) {
+        foreach ($this->downloadRepository->findByFolder($library, $folder) as $download) {
             if ($download->getState()?->isRejected()) {
                 continue;
             }
@@ -73,7 +75,7 @@ readonly class FolderEpisodeNumbers
             );
         }
 
-        $entries = $this->scanner->listFolder($folder) ?? [];
+        $entries = $this->scanner->listFolder($library, $folder) ?? [];
         $names = array_map('strval', array_keys($entries));
         natcasesort($names);
         foreach ($names as $name) {

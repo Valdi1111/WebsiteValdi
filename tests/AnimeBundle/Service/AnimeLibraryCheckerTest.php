@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Model\EpisodeDownloadState;
@@ -120,13 +122,13 @@ class AnimeLibraryCheckerTest extends TestCase
         $series = $this->onlySeries($this->check());
 
         self::assertSame(['moved'], $this->classes($series));
-        self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 3], $series->relink['proposal']);
+        self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 3], $series->relink['proposal']);
         self::assertSame([], $series->relink['alternatives']);
         $first = $series->toArray()['records'][0];
         self::assertSame('missing', $first['file_status']);
         self::assertCount(1, $first['candidates']);
-        self::assertSame(['folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'offset' => 12, 'proposed' => true],
-            array_intersect_key($first['candidates'][0], array_flip(['folder', 'file', 'offset', 'proposed'])));
+        self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'offset' => 12, 'proposed' => true],
+            array_intersect_key($first['candidates'][0], array_flip(['library', 'folder', 'file', 'offset', 'proposed'])));
     }
 
     /**
@@ -141,8 +143,8 @@ class AnimeLibraryCheckerTest extends TestCase
         $series = $this->onlySeries($this->check());
 
         self::assertSame(['association_differs'], $this->classes($series));
-        self::assertSame(['kind' => 'association_differs', 'folder' => self::PART_1, 'offset' => 12, 'create' => true, 'files_to_move' => 0, 'records' => 2], $series->association);
-        self::assertSame(['folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'episode' => '13'], $series->toArray()['records'][0]['expected']);
+        self::assertSame(['kind' => 'association_differs', 'library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'create' => true, 'files_to_move' => 0, 'records' => 2], $series->association);
+        self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'episode' => '13'], $series->toArray()['records'][0]['expected']);
     }
 
     /**
@@ -167,7 +169,7 @@ class AnimeLibraryCheckerTest extends TestCase
         $this->records[2] = $this->makeRecord(3, EpisodeDownloadState::completed, self::PART_2, 'Show_Ep_15_SUB_ITA.mp4', '3', originalFile: 'Show_Ep_03_SUB_ITA.mp4');
         $this->fs->rename($this->base . self::PART_2 . '/Show_Ep_03_SUB_ITA.mp4', $this->base . self::PART_2 . '/Show_Ep_15_SUB_ITA.mp4');
         $series = $this->onlySeries($this->check());
-        self::assertSame(['kind' => 'association_differs', 'folder' => self::PART_1, 'offset' => 12, 'create' => false, 'files_to_move' => 1, 'records' => 3], $series->association);
+        self::assertSame(['kind' => 'association_differs', 'library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'create' => false, 'files_to_move' => 1, 'records' => 3], $series->association);
     }
 
     /**
@@ -213,7 +215,7 @@ class AnimeLibraryCheckerTest extends TestCase
 
         try {
             $series = $this->onlySeries($this->check());
-            self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 2, 'missing' => 2], $series->relink['proposal']);
+            self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'explained' => 2, 'missing' => 2], $series->relink['proposal']);
         } finally {
             $this->fs->remove($this->base);
             $this->base = $real;
@@ -239,7 +241,7 @@ class AnimeLibraryCheckerTest extends TestCase
 
         $series = $this->onlySeries($this->check());
 
-        self::assertSame(['folder' => '/Show/Extra', 'offset' => 0, 'explained' => 2, 'missing' => 2], $series->relink['proposal']);
+        self::assertSame(['library' => 'series', 'folder' => '/Show/Extra', 'offset' => 0, 'explained' => 2, 'missing' => 2], $series->relink['proposal']);
         self::assertSame(['moved'], $this->classes($series));
         self::assertNull($this->recordOf($series, 1));
     }
@@ -279,7 +281,7 @@ class AnimeLibraryCheckerTest extends TestCase
         $series = $this->onlySeries($this->check());
 
         self::assertSame(['records_stale'], $this->classes($series));
-        self::assertSame(['kind' => 'records_stale', 'folder' => self::PART_1, 'offset' => 12, 'create' => false, 'files_to_move' => 0, 'records' => 1], $series->association);
+        self::assertSame(['kind' => 'records_stale', 'library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'create' => false, 'files_to_move' => 0, 'records' => 1], $series->association);
     }
 
     /**
@@ -299,8 +301,8 @@ class AnimeLibraryCheckerTest extends TestCase
 
         self::assertNull($series->relink['proposal']);
         self::assertSame([
-            ['folder' => self::PART_1, 'offset' => 12, 'explained' => 3],
-            ['folder' => self::PART_1, 'offset' => 13, 'explained' => 3],
+            ['library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'explained' => 3],
+            ['library' => 'series', 'folder' => self::PART_1, 'offset' => 13, 'explained' => 3],
         ], $series->relink['alternatives']);
         self::assertFalse($series->toArray()['records'][0]['candidates'][0]['proposed']);
     }
@@ -331,7 +333,7 @@ class AnimeLibraryCheckerTest extends TestCase
 
         $series = $this->onlySeries($this->check());
 
-        self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 4], $series->relink['proposal']);
+        self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 4], $series->relink['proposal']);
         $third = $this->recordOf($series, 3);
         self::assertSame(['file_missing'], array_column($third['issues'], 'class'));
     }
@@ -405,7 +407,7 @@ class AnimeLibraryCheckerTest extends TestCase
 
         $series = $this->onlySeries($this->check());
 
-        self::assertSame(['folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 3], $series->relink['proposal']);
+        self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'offset' => 12, 'explained' => 3, 'missing' => 3], $series->relink['proposal']);
         $failed = $this->recordOf($series, 8);
         self::assertSame('partial', $failed['file_status']);
         self::assertSame('moved', $failed['issues'][0]['class']);
@@ -454,7 +456,7 @@ class AnimeLibraryCheckerTest extends TestCase
         $series = $this->onlySeries($this->check());
 
         self::assertSame(['blocking_file'], $this->classes($series));
-        self::assertSame(['folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'association' => 'current'], $this->recordOf($series, 1)['blocking']);
+        self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'association' => 'current'], $this->recordOf($series, 1)['blocking']);
     }
 
     public function testVideoFilesWithNoRecordInTheSeasonFolderAreNoted(): void
@@ -468,7 +470,7 @@ class AnimeLibraryCheckerTest extends TestCase
         $series = $this->onlySeries($report);
 
         self::assertFalse($report->hasIssues());
-        self::assertSame(['type' => 'unowned_files', 'folder' => self::PART_1, 'count' => 1, 'names' => ['Extra_Special.mkv']], $series->notes[0]);
+        self::assertSame(['type' => 'unowned_files', 'library' => 'series', 'folder' => self::PART_1, 'count' => 1, 'names' => ['Extra_Special.mkv']], $series->notes[0]);
     }
 
     public function testSeriesAreGroupedByTriggerTrackerOrAnimePageAndCanBeFiltered(): void
@@ -526,21 +528,21 @@ class AnimeLibraryCheckerTest extends TestCase
         $report = $this->check();
         $part1 = array_find($report->series, static fn(LibraryCheckSeries $series) => $series->key === 'myanimelist:2');
 
-        self::assertSame(['type' => 'unowned_files', 'folder' => self::PART_1, 'count' => 1, 'names' => ['Extra.mkv']], $part1->notes[0]);
+        self::assertSame(['type' => 'unowned_files', 'library' => 'series', 'folder' => self::PART_1, 'count' => 1, 'names' => ['Extra.mkv']], $part1->notes[0]);
     }
 
     public function testTheFileStatusOfOneDownload(): void
     {
-        $scanner = new LibraryScanner($this->base, self::TEMP);
+        $scanner = new LibraryScanner(new LibraryRoots($this->base), self::TEMP);
         $this->file(self::TEMP, 'A.mp4');
         $this->file(self::TEMP, '.redownload-5-B.mp4.part-Frag1');
 
-        $entries = $scanner->listFolder(self::TEMP);
+        $entries = $scanner->listFolder(Library::series, self::TEMP);
 
         self::assertSame(LibraryFileStatus::present, $scanner->fileStatus($entries, 1, 'A.mp4'));
         self::assertSame(LibraryFileStatus::partial, $scanner->fileStatus($entries, 5, 'B.mp4'));
         self::assertSame(LibraryFileStatus::missing, $scanner->fileStatus($entries, 6, 'B.mp4'));
-        self::assertSame(LibraryFileStatus::missing, $scanner->fileStatus($scanner->listFolder('/Nope'), 1, 'A.mp4'));
+        self::assertSame(LibraryFileStatus::missing, $scanner->fileStatus($scanner->listFolder(Library::series, '/Nope'), 1, 'A.mp4'));
     }
 
     private function check(?string $tracker = null, ?int $trackerId = null): LibraryCheckReport
@@ -554,7 +556,7 @@ class AnimeLibraryCheckerTest extends TestCase
         $operations = $this->createStub(SeasonFolderOperationRepository::class);
         $operations->method('findPending')->willReturn($this->pending);
 
-        $checker = new AnimeLibraryChecker($downloads, $seasons, $lists, $operations, new LibraryScanner($this->base, self::TEMP), new EpisodeNumberCalculator());
+        $checker = new AnimeLibraryChecker($downloads, $seasons, $lists, $operations, new LibraryScanner(new LibraryRoots($this->base), self::TEMP), new EpisodeNumberCalculator());
 
         return $checker->check($tracker, $trackerId);
     }

@@ -3,6 +3,7 @@
 namespace App\AnimeBundle\Entity;
 
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -44,6 +45,10 @@ class EpisodeDownload
 
     #[ORM\Column(length: 50, enumType: EpisodeDownloadState::class, options: ["default" => EpisodeDownloadState::created])]
     private ?EpisodeDownloadState $state = EpisodeDownloadState::created;
+
+    /** The library the folder is relative to (see Library): the one of the season folder when the download got its folder */
+    #[ORM\Column(length: 20, enumType: Library::class, options: ['default' => Library::series])]
+    private Library $library = Library::series;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $folder = null;
@@ -176,6 +181,18 @@ class EpisodeDownload
     public function setState(EpisodeDownloadState $state): static
     {
         $this->state = $state;
+
+        return $this;
+    }
+
+    public function getLibrary(): Library
+    {
+        return $this->library;
+    }
+
+    public function setLibrary(Library $library): static
+    {
+        $this->library = $library;
 
         return $this;
     }

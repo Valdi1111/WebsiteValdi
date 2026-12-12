@@ -18,6 +18,7 @@ use App\AnimeBundle\Model\EpisodeDownloadOutcome;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\EpisodeDownloadResult;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Model\TrackerIdentifier;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
@@ -296,17 +297,20 @@ class EpisodeDownloadManager
     public function assignFolderAndFile(EpisodeDownload $download, ?TrackerIdentifier $trigger, ?string $originalFile): ?EpisodeDownload
     {
         $seasonFolder = $this->folderResolver->resolveSeasonFolder($trigger);
+        // Without season folder: the temp folder, in the series library
+        $library = $seasonFolder?->getLibrary() ?? Library::series;
         $folder = $seasonFolder?->getFolder() ?? $this->folderResolver->getFallbackFolder();
         $numbering = $this->episodeCalculator->compute($download->getOriginalEpisode(), $originalFile, $seasonFolder?->getEpisodeOffset() ?? 0);
 
         if ($numbering->getFile() !== null) {
-            $owner = $this->findFileOwner($folder, $numbering->getFile(), $download);
+            $owner = $this->findFileOwner($library, $folder, $numbering->getFile(), $download);
             if ($owner !== null) {
                 return $owner;
             }
         }
 
-        $download->setFolder($folder)
+        $download->setLibrary($library)
+            ->setFolder($folder)
             ->setOriginalFile($originalFile)
             ->setFile($numbering->getFile())
             ->setEpisode($numbering->getEpisode())
@@ -356,7 +360,7 @@ class EpisodeDownloadManager
         }
 
         foreach ($this->partialNames($download) as $name) {
-            if ($this->animeStorage->fileExists(Path::join($download->getFolder(), $name))) {
+            if ($this->animeStorage->of($download->getLibrary())->fileExists(Path::join($download->getFolder(), $name))) {
                 return false;
             }
         }
@@ -412,8 +416,9 @@ class EpisodeDownloadManager
         }
         foreach ($this->partialNames($download) as $name) {
             $path = Path::join($download->getFolder(), $name);
-            if ($this->animeStorage->fileExists($path)) {
-                $this->animeStorage->delete($path);
+            $storage = $this->animeStorage->of($download->getLibrary());
+            if ($storage->fileExists($path)) {
+                $storage->delete($path);
                 $this->logger->info("Deleted partial file {path} of download #{id}", ['path' => $path, 'id' => $download->getId()]);
             }
         }
@@ -449,7 +454,7 @@ class EpisodeDownloadManager
             return false;
         }
 
-        return $this->animeStorage->fileExists(Path::join($download->getFolder(), $download->getFile()));
+        return $this->animeStorage->of($download->getLibrary())->fileExists(Path::join($download->getFolder(), $download->getFile()));
     }
 
     /**
@@ -807,7 +812,7 @@ class EpisodeDownloadManager
 
     private function collisionMessage(EpisodeDownload $owner): string
     {
-        return sprintf('The file %s/%s belongs to download #%d.', $owner->getFolder(), $owner->getFile(), $owner->getId());
+        return sprintf('The file %s belongs to download #%d.', $owner->getLibrary()->display($owner->getFolder(), $owner->getFile()), $owner->getId());
     }
 
     private function newDownload(ScrapedEpisode $dto, ?TrackerIdentifier $trigger): EpisodeDownload
@@ -909,14 +914,14 @@ class EpisodeDownloadManager
     }
 
     /**
-     * The non-rejected download (other than $self) that already uses $folder/$file, including this batch.
+     * The non-rejected download (other than $self) that already uses $folder/$file of $library, including this batch.
      */
-    private function findFileOwner(string $folder, string $file, EpisodeDownload $self): ?EpisodeDownload
+    private function findFileOwner(Library $library, string $folder, string $file, EpisodeDownload $self): ?EpisodeDownload
     {
-        $candidates = $this->downloadRepository->findByFolderAndFile($folder, $file);
+        $candidates = $this->downloadRepository->findByFolderAndFile($library, $folder, $file);
         foreach ($this->batch as $downloads) {
             foreach ($downloads as $download) {
-                if ($download->getFolder() === $folder && $download->getFile() === $file) {
+                if ($download->getLibrary() === $library && $download->getFolder() === $folder && $download->getFile() === $file) {
                     $candidates[] = $download;
                 }
             }

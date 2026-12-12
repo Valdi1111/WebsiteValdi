@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\ScrapedEpisode;
@@ -92,7 +93,7 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
             episodeCalculator: new EpisodeNumberCalculator(),
             releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
             downloadRepository: $this->createStub(EpisodeDownloadRepository::class),
-            animeStorage: new AnimeStorage(sys_get_temp_dir()),
+            animeStorage: new AnimeStorage(new LibraryRoots(sys_get_temp_dir())),
             guard: new AnimeLibraryGuard(new LockFactory(new InMemoryStore())),
             retryPolicy: new DownloadRetryPolicy(),
             logger: new NullLogger(),

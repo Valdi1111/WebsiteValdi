@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadState;
@@ -118,7 +120,7 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
         $this->seasons[] = new SeasonFolder()->setId(160205)->setTracker('anilist')->setFolder('/ShinigamiBocchanToKuroMaid/Stagione 1')->setEpisodeOffset(0);
 
         $this->assertSame([], $this->details()->details('myanimelist', 56738)['shared']);
-        $this->assertSame([['tracker' => 'myanimelist', 'folder' => '/ShinigamiBocchanToKuroMaid/Stagione 1']], $this->findByCriteria);
+        $this->assertSame([['tracker' => 'myanimelist', 'library' => Library::series, 'folder' => '/ShinigamiBocchanToKuroMaid/Stagione 1']], $this->findByCriteria);
     }
 
     public function testAnAnimeNoLongerInTheListHasNoTitle(): void
@@ -183,8 +185,8 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
                 'file' => 'SousouNoFrieren_Ep_28_SUB_ITA.mp4', 'created' => null, 'completed' => null, 'removed_at' => null],
         ]);
 
-        return new SeasonFolderDetails($seasons, $list, $downloads, new LibraryFiles($this->libraryDir),
-            new LibraryScanner($this->libraryDir, self::TEMP), self::TEMP);
+        return new SeasonFolderDetails($seasons, $list, $downloads, new LibraryFiles(new LibraryRoots($this->libraryDir)),
+            new LibraryScanner(new LibraryRoots($this->libraryDir), self::TEMP), self::TEMP);
     }
 
     private function season(int $id, string $folder, int $offset = 0): void

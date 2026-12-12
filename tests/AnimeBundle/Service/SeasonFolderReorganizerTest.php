@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Entity\SeasonFolderOperation;
@@ -544,9 +546,9 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         // The first mkdir() was done and recorded, the second not
         $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
         $operation->setCreatedFolders(['/NewShow', '/NewShow/Stagione 1']);
-        $files = new LibraryFiles($this->libraryDir);
-        $files->createFolder('/NewShow');
-        $operation->markFolderCreated('/NewShow', $files->folderInode('/NewShow'));
+        $files = new LibraryFiles($this->roots());
+        $files->createFolder(Library::series, '/NewShow');
+        $operation->markFolderCreated('/NewShow', $files->folderInode(Library::series, '/NewShow'));
 
         self::assertSame([], $this->recovery()->recover($operation));
         self::assertDirectoryDoesNotExist($this->libraryDir . '/NewShow');
@@ -555,9 +557,9 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
     public function testCompletingAnOperationCreatesItsMissingFoldersAgain(): void
     {
         // db_saved with the file still at its source, and the new folders gone (removed by hand)
-        $files = new LibraryFiles($this->libraryDir);
+        $files = new LibraryFiles($this->roots());
         $this->writeFile(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4', 'three');
-        $stat = $files->stat(self::TEMP, 'Show_Ep_03_SUB_ITA.mp4');
+        $stat = $files->stat(Library::series, self::TEMP, 'Show_Ep_03_SUB_ITA.mp4');
         $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
         $operation->setCreatedFolders(['/NewShow', '/NewShow/Stagione 1'])->setMoves([[
             'download_id' => 3, 'source_folder' => self::TEMP, 'source_name' => 'Show_Ep_03_SUB_ITA.mp4',
@@ -757,12 +759,12 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         foreach ([SeasonFolderOperationState::prepared, SeasonFolderOperationState::db_saved] as $state) {
             new Filesystem()->remove([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON]);
             new Filesystem()->mkdir([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON]);
-            $files = new LibraryFiles($this->libraryDir);
+            $files = new LibraryFiles($this->roots());
             $moves = [];
             foreach (['source', 'temp', 'target', 'temp+target', 'source+temp'] as $n => $where) {
                 $name = "Show_Ep_0{$n}_SUB_ITA.mp4";
                 $this->writeFile(self::TEMP, $name, "file $n");
-                $stat = $files->stat(self::TEMP, $name);
+                $stat = $files->stat(Library::series, self::TEMP, $name);
                 $move = [
                     'download_id' => $n, 'source_folder' => self::TEMP, 'source_name' => $name,
                     'temp_folder' => self::SEASON, 'temp_name' => ".reorg-x-$n", 'target_folder' => self::SEASON, 'target_name' => "Show_Ep_1{$n}_SUB_ITA.mp4",
@@ -771,10 +773,10 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
                 $moves[] = $move;
                 match ($where) {
                     'source' => null,
-                    'temp' => $files->move(self::TEMP, $name, self::SEASON, $move['temp_name']),
-                    'target' => $files->move(self::TEMP, $name, self::SEASON, $move['target_name']),
-                    'temp+target' => [$files->move(self::TEMP, $name, self::SEASON, $move['temp_name']), $files->link(self::SEASON, $move['temp_name'], self::SEASON, $move['target_name'])],
-                    'source+temp' => $files->link(self::TEMP, $name, self::SEASON, $move['temp_name']),
+                    'temp' => $files->move(Library::series, self::TEMP, $name, Library::series, self::SEASON, $move['temp_name']),
+                    'target' => $files->move(Library::series, self::TEMP, $name, Library::series, self::SEASON, $move['target_name']),
+                    'temp+target' => [$files->move(Library::series, self::TEMP, $name, Library::series, self::SEASON, $move['temp_name']), $files->link(Library::series, self::SEASON, $move['temp_name'], Library::series, self::SEASON, $move['target_name'])],
+                    'source+temp' => $files->link(Library::series, self::TEMP, $name, Library::series, self::SEASON, $move['temp_name']),
                 };
             }
             $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
@@ -795,9 +797,9 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
 
     public function testRecoveryNeverOverwrites(): void
     {
-        $files = new LibraryFiles($this->libraryDir);
+        $files = new LibraryFiles($this->roots());
         $this->writeFile(self::SEASON, '.reorg-x-0', 'moved');
-        $stat = $files->stat(self::SEASON, '.reorg-x-0');
+        $stat = $files->stat(Library::series, self::SEASON, '.reorg-x-0');
         // Something else took the source name meanwhile
         $this->writeFile(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4', 'intruder');
         $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
@@ -841,11 +843,11 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
     public function testCompletingAChainWhoseFilesAreStillAtTheirSources(): void
     {
         // db_saved, but every file of a chain is still at its source (link/unlink not on disk before a power loss)
-        $files = new LibraryFiles($this->libraryDir);
+        $files = new LibraryFiles($this->roots());
         $moves = [];
         foreach ([1, 2, 3] as $n) {
             $this->writeFile(self::SEASON, "Show_Ep_0{$n}_SUB_ITA.mp4", "file $n");
-            $stat = $files->stat(self::SEASON, "Show_Ep_0{$n}_SUB_ITA.mp4");
+            $stat = $files->stat(Library::series, self::SEASON, "Show_Ep_0{$n}_SUB_ITA.mp4");
             $moves[] = [
                 'download_id' => $n, 'source_folder' => self::SEASON, 'source_name' => "Show_Ep_0{$n}_SUB_ITA.mp4",
                 'temp_folder' => self::SEASON, 'temp_name' => ".reorg-x-$n", 'target_folder' => self::SEASON, 'target_name' => 'Show_Ep_0' . ($n + 1) . '_SUB_ITA.mp4',
@@ -886,9 +888,9 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
 
     public function testFileDeletedByHandIsOnlyAWarning(): void
     {
-        $files = new LibraryFiles($this->libraryDir);
+        $files = new LibraryFiles($this->roots());
         $this->writeFile(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4');
-        $stat = $files->stat(self::TEMP, 'Show_Ep_01_SUB_ITA.mp4');
+        $stat = $files->stat(Library::series, self::TEMP, 'Show_Ep_01_SUB_ITA.mp4');
         $operation = new SeasonFolderOperation(ReorganizationKind::create, 'myanimelist', self::MAL_ID, 'x');
         $operation->setMoves([[
             'download_id' => 1, 'source_folder' => self::TEMP, 'source_name' => 'Show_Ep_01_SUB_ITA.mp4',
@@ -1059,13 +1061,13 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
 
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
         $downloads->method('findSeriesDownloads')->willReturnCallback(fn() => $this->series);
-        $downloads->method('findByFolderAndFile')->willReturnCallback(fn(string $folder, string $file) => array_values(array_filter(
+        $downloads->method('findByFolderAndFile')->willReturnCallback(fn(Library $library, string $folder, string $file) => array_values(array_filter(
             [...$this->series, ...$this->others],
-            static fn(EpisodeDownload $d) => $d->getFolder() === $folder && $d->getFile() === $file,
+            static fn(EpisodeDownload $d) => $d->getLibrary() === $library && $d->getFolder() === $folder && $d->getFile() === $file,
         )));
-        $downloads->method('findByFolder')->willReturnCallback(fn(string $folder) => array_values(array_filter(
+        $downloads->method('findByFolder')->willReturnCallback(fn(Library $library, string $folder) => array_values(array_filter(
             [...$this->series, ...$this->others],
-            static fn(EpisodeDownload $d) => $d->getFolder() === $folder,
+            static fn(EpisodeDownload $d) => $d->getLibrary() === $library && $d->getFolder() === $folder,
         )));
 
         $em = $this->reorganizationEntityManager();
@@ -1091,8 +1093,9 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
             calculator: new EpisodeNumberCalculator(),
             downloadManager: $manager,
             files: $this->libraryFiles(),
-            scanner: new LibraryScanner($this->libraryDir, self::TEMP),
-            folderNumbers: new FolderEpisodeNumbers($downloads, new LibraryScanner($this->libraryDir, self::TEMP), new EpisodeNumberCalculator()),
+            scanner: new LibraryScanner($this->roots(), self::TEMP),
+            roots: $this->roots(),
+            folderNumbers: new FolderEpisodeNumbers($downloads, new LibraryScanner($this->roots(), self::TEMP), new EpisodeNumberCalculator()),
             guard: $guard,
             recovery: $this->recovery($em),
             entityManager: $em,
@@ -1103,10 +1106,16 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
 
     private function recovery(?EntityManagerInterface $em = null): SeasonFolderRecovery
     {
-        return new SeasonFolderRecovery(new LibraryFiles($this->libraryDir), new LibraryScanner($this->libraryDir, self::TEMP), $em ?? $this->reorganizationEntityManager(), new NullLogger());
+        return new SeasonFolderRecovery(new LibraryFiles($this->roots()), new LibraryScanner($this->roots(), self::TEMP), $this->roots(), $em ?? $this->reorganizationEntityManager(), new NullLogger());
     }
 
     private ?\ArrayObject $syncCounter = null;
+
+    /** The series library of the test, and a films library next to it (created by the films tests that need it) */
+    private function roots(): LibraryRoots
+    {
+        return new LibraryRoots($this->libraryDir, dirname($this->libraryDir) . '/films');
+    }
 
     /**
      * Library files that fail after $failAfterLinks successful link() calls, or on fsync() with $failSync.
@@ -1117,36 +1126,36 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $failAfter = $this->failAfterLinks;
         $this->syncCounter = $counter;
 
-        return new readonly class($this->libraryDir, $counter, $failAfter, $this->failSync, $this->beforeCreateFolder) extends LibraryFiles {
-            public function __construct(string $baseFolder, private \ArrayObject $counter, private ?int $failAfter, private bool $failSync, private ?\Closure $beforeCreateFolder)
+        return new readonly class($this->roots(), $counter, $failAfter, $this->failSync, $this->beforeCreateFolder) extends LibraryFiles {
+            public function __construct(LibraryRoots $roots, private \ArrayObject $counter, private ?int $failAfter, private bool $failSync, private ?\Closure $beforeCreateFolder)
             {
-                parent::__construct($baseFolder);
+                parent::__construct($roots);
             }
 
-            public function createFolder(string $folder): void
+            public function createFolder(Library $library, string $folder): void
             {
                 if ($this->beforeCreateFolder !== null) {
                     ($this->beforeCreateFolder)($folder);
                 }
-                parent::createFolder($folder);
+                parent::createFolder($library, $folder);
             }
 
-            public function sync(string $folder, string $name): void
+            public function sync(Library $library, string $folder, string $name): void
             {
                 $this->counter['syncs']++;
                 if ($this->failSync) {
                     throw new ReorganizationFileException('Simulated fsync failure');
                 }
-                parent::sync($folder, $name);
+                parent::sync($library, $folder, $name);
             }
 
-            public function link(string $fromFolder, string $fromName, string $toFolder, string $toName): void
+            public function link(Library $fromLibrary, string $fromFolder, string $fromName, Library $toLibrary, string $toFolder, string $toName): void
             {
                 if ($this->failAfter !== null && $this->counter['links'] >= $this->failAfter) {
                     throw new ReorganizationFileException('Simulated failure');
                 }
                 $this->counter['links']++;
-                parent::link($fromFolder, $fromName, $toFolder, $toName);
+                parent::link($fromLibrary, $fromFolder, $fromName, $toLibrary, $toFolder, $toName);
             }
         };
     }

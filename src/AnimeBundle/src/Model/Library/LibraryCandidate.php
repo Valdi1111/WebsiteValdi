@@ -9,6 +9,7 @@ namespace App\AnimeBundle\Model\Library;
 readonly class LibraryCandidate
 {
     public function __construct(
+        public Library $library,
         public string $folder,
         public string $file,
         public int    $offset,
@@ -21,15 +22,16 @@ readonly class LibraryCandidate
 
     public function withProposed(bool $proposed): self
     {
-        return new self($this->folder, $this->file, $this->offset, $this->size, $this->mtime, $proposed);
+        return new self($this->library, $this->folder, $this->file, $this->offset, $this->size, $this->mtime, $proposed);
     }
 
     /**
-     * @return array{folder: string, file: string, offset: int, size: int, mtime: string, proposed: bool}
+     * @return array{library: string, folder: string, file: string, offset: int, size: int, mtime: string, proposed: bool}
      */
     public function toArray(): array
     {
         return [
+            'library' => $this->library->value,
             'folder' => $this->folder,
             'file' => $this->file,
             'offset' => $this->offset,

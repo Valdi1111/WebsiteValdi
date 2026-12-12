@@ -4,6 +4,7 @@ namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\ListAnimeType;
 use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
 use App\AnimeBundle\Model\Tracker\TrackerAnimeNode;
@@ -117,7 +118,7 @@ readonly class SeasonFolderSuggester
             'series_folders' => [],
             'suggestions' => [],
             'tracker_error' => null,
-            'unreachable' => $this->scanner->unreachableReason(),
+            'unreachable' => $this->scanner->unreachableReason(Library::series),
         ];
         // An unmounted disk: no folder can be read, and no folder must look new
         if ($payload['unreachable'] !== null) {
@@ -133,7 +134,7 @@ readonly class SeasonFolderSuggester
 
         $suggestions = [];
         foreach ($candidates as $folder => $candidate) {
-            $seasonNames = $this->scanner->listSubfolders($folder);
+            $seasonNames = $this->scanner->listSubfolders(Library::series, $folder);
             $exists = $seasonNames !== null;
             $payload['series_folders'][] = ['folder' => $folder, 'source' => $candidate['source'], 'exists' => $exists, 'anime' => $candidate['anime']];
 
@@ -157,7 +158,7 @@ readonly class SeasonFolderSuggester
 
             foreach ($seasons as $seasonName => $season) {
                 $seasonFolder = Path::join($folder, (string) $seasonName);
-                $highest = FolderEpisodeNumbers::highest($this->folderNumbers->taken($seasonFolder, $downloads));
+                $highest = FolderEpisodeNumbers::highest($this->folderNumbers->taken(Library::series, $seasonFolder, $downloads));
                 if ($highest === null) {
                     $suggestions[] = $this->suggestion(self::KIND_EXISTING, $seasonFolder, $season, 0, null, $startConfirm, $candidate['source']);
                     continue;
@@ -196,8 +197,9 @@ readonly class SeasonFolderSuggester
             }
         };
 
+        // Series folders come only from season folders of the series library (a film folder is no series)
         $own = $this->seasonFolderRepository->findFresh($tracker, $id);
-        if ($own !== null) {
+        if ($own !== null && $own->getLibrary() === Library::series) {
             $add(PlexmatchPlan::seriesFolderOf((string) $own->getFolder(), $this->tempFolder), self::SOURCE_CURRENT);
         }
 
@@ -218,6 +220,9 @@ readonly class SeasonFolderSuggester
                 return [$dateA === null, $dateB, $a->getId()] <=> [$dateB === null, $dateA, $b->getId()];
             });
             foreach ($related as $association) {
+                if ($association->getLibrary() !== Library::series) {
+                    continue;
+                }
                 /** @var ?TrackerAnimeNode $node */
                 $node = $chain[$association->getId()] ?? null;
                 $add(PlexmatchPlan::seriesFolderOf((string) $association->getFolder(), $this->tempFolder), self::SOURCE_RELATED,
@@ -239,7 +244,7 @@ readonly class SeasonFolderSuggester
      */
     private function seriesFolderOfName(string $name): ?string
     {
-        $names = $this->scanner->listSubfolders('/') ?? [];
+        $names = $this->scanner->listSubfolders(Library::series, '/') ?? [];
         $temp = ltrim($this->scanner->getTempFolder(), '/');
         $exact = [];
         $loose = [];

@@ -3,11 +3,13 @@
 namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Exception\ReorganizationFileException;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use Symfony\Component\Filesystem\Path;
 
 /**
- * File primitives of the season folder reorganization, on paths relative to ANIME_BASE_FOLDER.
+ * File primitives of the season folder reorganization, on paths relative to the root of a library (LibraryRoots: the
+ * series library or the films one). Every method takes the library first.
  *
  * Moves never overwrite: a move is link() (which fails when the destination exists) followed by unlink() of the
  * source. Files are identified by device + inode, which survive link() and rename(): the recovery uses them to find
@@ -20,19 +22,18 @@ use Symfony\Component\Filesystem\Path;
 readonly class LibraryFiles
 {
     public function __construct(
-        #[Autowire(param: 'anime.base_folder')]
-        private string $baseFolder,
+        private LibraryRoots $roots,
     ) {
     }
 
-    public function absolute(string $folder, string $name): string
+    public function absolute(Library $library, string $folder, string $name): string
     {
-        return Path::join($this->baseFolder, $folder, $name);
+        return $this->roots->absolute($library, $folder, $name);
     }
 
-    public function isDirectory(string $folder): bool
+    public function isDirectory(Library $library, string $folder): bool
     {
-        return is_dir(Path::join($this->baseFolder, $folder));
+        return is_dir($this->roots->absolute($library, $folder));
     }
 
     /** Permissions of the folders created here: the ones Flysystem gives (AnimeStorage), whatever the umask */
@@ -46,11 +47,12 @@ readonly class LibraryFiles
      * @param string $folder normalized ("/Show/Stagione 2")
      * @return list<string>
      */
-    public function missingFolders(string $folder): array
+    public function missingFolders(Library $library, string $folder): array
     {
         $missing = [];
         $current = $folder;
-        while ($current !== '/' && $current !== '' && !$this->isDirectory($current) && !$this->entryExists($current)) {
+        // The root itself is never one of them: a library whose folder is missing is not created (see LibraryScanner)
+        while ($current !== '/' && $current !== '' && !$this->isDirectory($library, $current) && !$this->entryExists($library, $current)) {
             array_unshift($missing, $current);
             $current = Path::getDirectory($current);
         }
@@ -61,29 +63,29 @@ readonly class LibraryFiles
     /**
      * The first component of $folder that exists but is not a folder (a file, a link to a file, a broken link), or null
      */
-    public function blockingComponent(string $folder): ?string
+    public function blockingComponent(Library $library, string $folder): ?string
     {
         $path = '';
         foreach (explode('/', trim($folder, '/')) as $segment) {
             $path .= '/' . $segment;
-            if ($this->isDirectory($path)) {
+            if ($this->isDirectory($library, $path)) {
                 continue;
             }
 
-            return $this->entryExists($path) ? $path : null;
+            return $this->entryExists($library, $path) ? $path : null;
         }
 
         return null;
     }
 
     /**
-     * Whether the existing folder $folder is inside the library once links are resolved: a folder reached through a
+     * Whether the existing folder $folder is inside its library once links are resolved: a folder reached through a
      * symbolic link may lie outside it, and creating folders there would write outside the library.
      */
-    public function isInsideLibrary(string $folder): bool
+    public function isInsideLibrary(Library $library, string $folder): bool
     {
-        $root = realpath($this->baseFolder);
-        $real = realpath(Path::join($this->baseFolder, $folder));
+        $root = realpath($this->roots->root($library));
+        $real = realpath($this->roots->absolute($library, $folder));
 
         return $root !== false && $real !== false && ($real === $root || str_starts_with($real, $root . '/'));
     }
@@ -93,12 +95,12 @@ readonly class LibraryFiles
      * ("Pokemon" / "Pokémon"), or null: the database collation ignores both, the filesystem does not, so for the disk
      * they are two series.
      */
-    public function caseVariantOf(string $folder): ?string
+    public function caseVariantOf(Library $library, string $folder): ?string
     {
         $parent = Path::getDirectory($folder);
         $name = substr($folder, strrpos($folder, '/') + 1);
         $key = self::looseName($name);
-        foreach (@scandir(Path::join($this->baseFolder, $parent)) ?: [] as $entry) {
+        foreach (@scandir($this->roots->absolute($library, $parent)) ?: [] as $entry) {
             if ($entry !== $name && self::looseName($entry) === $key) {
                 return Path::join($parent, $entry);
             }
@@ -120,9 +122,9 @@ readonly class LibraryFiles
     /**
      * Inode of the folder $folder (not following a link), or null when it is not a folder
      */
-    public function folderInode(string $folder): ?int
+    public function folderInode(Library $library, string $folder): ?int
     {
-        $path = Path::join($this->baseFolder, $folder);
+        $path = $this->roots->absolute($library, $folder);
         clearstatcache(true, $path);
         $stat = @lstat($path);
 
@@ -134,9 +136,9 @@ readonly class LibraryFiles
      *
      * @throws ReorganizationFileException when it cannot be created (also when something already has its name)
      */
-    public function createFolder(string $folder): void
+    public function createFolder(Library $library, string $folder): void
     {
-        $path = Path::join($this->baseFolder, $folder);
+        $path = $this->roots->absolute($library, $folder);
         if (!@mkdir($path)) {
             $error = error_get_last()['message'] ?? 'unknown error';
             throw new ReorganizationFileException(sprintf('Cannot create the folder %s: %s', $path, $error));
@@ -152,9 +154,9 @@ readonly class LibraryFiles
      *
      * @return string|null why it was left (not empty, or another error); null when removed or already gone
      */
-    public function removeEmptyFolder(string $folder): ?string
+    public function removeEmptyFolder(Library $library, string $folder): ?string
     {
-        $path = Path::join($this->baseFolder, $folder);
+        $path = $this->roots->absolute($library, $folder);
         clearstatcache(true, $path);
         if (!is_dir($path) || is_link($path)) {
             return null;
@@ -174,9 +176,9 @@ readonly class LibraryFiles
      *
      * @throws ReorganizationFileException
      */
-    public function syncFolder(string $folder): void
+    public function syncFolder(Library $library, string $folder): void
     {
-        $path = Path::join($this->baseFolder, $folder);
+        $path = $this->roots->absolute($library, $folder);
         $handle = @fopen($path, 'r');
         if ($handle === false || !@fsync($handle)) {
             $error = error_get_last()['message'] ?? 'unknown error';
@@ -188,17 +190,17 @@ readonly class LibraryFiles
         fclose($handle);
     }
 
-    private function entryExists(string $folder): bool
+    private function entryExists(Library $library, string $folder): bool
     {
-        $path = Path::join($this->baseFolder, $folder);
+        $path = $this->roots->absolute($library, $folder);
         clearstatcache(true, $path);
 
         return @lstat($path) !== false;
     }
 
-    public function exists(string $folder, string $name): bool
+    public function exists(Library $library, string $folder, string $name): bool
     {
-        $path = $this->absolute($folder, $name);
+        $path = $this->absolute($library, $folder, $name);
 
         return is_file($path) || is_link($path);
     }
@@ -206,10 +208,10 @@ readonly class LibraryFiles
     /**
      * @return array{dev: int, ino: int, size: int, mtime: int, nlink: int}|null
      */
-    public function stat(string $folder, string $name): ?array
+    public function stat(Library $library, string $folder, string $name): ?array
     {
-        clearstatcache(true, $this->absolute($folder, $name));
-        $stat = @lstat($this->absolute($folder, $name));
+        clearstatcache(true, $this->absolute($library, $folder, $name));
+        $stat = @lstat($this->absolute($library, $folder, $name));
         if ($stat === false) {
             return null;
         }
@@ -222,9 +224,9 @@ readonly class LibraryFiles
      *
      * @return list<string>
      */
-    public function namesStartingWith(string $folder, string $prefix): array
+    public function namesStartingWith(Library $library, string $folder, string $prefix): array
     {
-        $directory = Path::join($this->baseFolder, $folder);
+        $directory = $this->roots->absolute($library, $folder);
         if (!is_dir($directory)) {
             return [];
         }
@@ -246,9 +248,9 @@ readonly class LibraryFiles
      * Bytes that are not UTF-8 (a file written in another encoding, or a cut in the middle of a character at $maxBytes)
      * become "?": the content is shown in the pages and sent as JSON, which refuses invalid UTF-8.
      */
-    public function read(string $folder, string $name, int $maxBytes = 65536): ?string
+    public function read(Library $library, string $folder, string $name, int $maxBytes = 65536): ?string
     {
-        $path = $this->absolute($folder, $name);
+        $path = $this->absolute($library, $folder, $name);
         if (!is_file($path) || is_link($path)) {
             return null;
         }
@@ -265,9 +267,9 @@ readonly class LibraryFiles
      *
      * @throws ReorganizationFileException
      */
-    public function create(string $folder, string $name, string $content): void
+    public function create(Library $library, string $folder, string $name, string $content): void
     {
-        $path = $this->absolute($folder, $name);
+        $path = $this->absolute($library, $folder, $name);
         $handle = @fopen($path, 'x');
         if ($handle === false || @fwrite($handle, $content) !== strlen($content)) {
             $error = error_get_last()['message'] ?? 'unknown error';
@@ -285,25 +287,26 @@ readonly class LibraryFiles
      *
      * @throws ReorganizationFileException
      */
-    public function replace(string $folder, string $name, string $content, string $temporaryName): void
+    public function replace(Library $library, string $folder, string $name, string $content, string $temporaryName): void
     {
-        $this->create($folder, $temporaryName, $content);
-        if (!@rename($this->absolute($folder, $temporaryName), $this->absolute($folder, $name))) {
+        $this->create($library, $folder, $temporaryName, $content);
+        if (!@rename($this->absolute($library, $folder, $temporaryName), $this->absolute($library, $folder, $name))) {
             $error = error_get_last()['message'] ?? 'unknown error';
-            @unlink($this->absolute($folder, $temporaryName));
-            throw new ReorganizationFileException(sprintf('Cannot replace %s: %s', $this->absolute($folder, $name), $error));
+            @unlink($this->absolute($library, $folder, $temporaryName));
+            throw new ReorganizationFileException(sprintf('Cannot replace %s: %s', $this->absolute($library, $folder, $name), $error));
         }
     }
 
     /**
-     * Create $toFolder/$toName as a second name of $fromFolder/$fromName. Fails when the destination exists.
+     * Create $toFolder/$toName as a second name of $fromFolder/$fromName. Fails when the destination exists, and
+     * across filesystems (the two libraries must be on one disk: the preview checks it, LibraryRoots::sameFilesystem()).
      *
      * @throws ReorganizationFileException
      */
-    public function link(string $fromFolder, string $fromName, string $toFolder, string $toName): void
+    public function link(Library $fromLibrary, string $fromFolder, string $fromName, Library $toLibrary, string $toFolder, string $toName): void
     {
-        $from = $this->absolute($fromFolder, $fromName);
-        $to = $this->absolute($toFolder, $toName);
+        $from = $this->absolute($fromLibrary, $fromFolder, $fromName);
+        $to = $this->absolute($toLibrary, $toFolder, $toName);
 
         if (!@link($from, $to)) {
             $error = error_get_last()['message'] ?? 'unknown error';
@@ -314,9 +317,9 @@ readonly class LibraryFiles
     /**
      * @throws ReorganizationFileException
      */
-    public function unlink(string $folder, string $name): void
+    public function unlink(Library $library, string $folder, string $name): void
     {
-        $path = $this->absolute($folder, $name);
+        $path = $this->absolute($library, $folder, $name);
         if (!@unlink($path)) {
             $error = error_get_last()['message'] ?? 'unknown error';
             throw new ReorganizationFileException(sprintf('Cannot remove %s: %s', $path, $error));
@@ -330,9 +333,9 @@ readonly class LibraryFiles
      *
      * @throws ReorganizationFileException
      */
-    public function sync(string $folder, string $name): void
+    public function sync(Library $library, string $folder, string $name): void
     {
-        $path = $this->absolute($folder, $name);
+        $path = $this->absolute($library, $folder, $name);
         $handle = @fopen($path, 'r');
         if ($handle === false || !@fsync($handle)) {
             $error = error_get_last()['message'] ?? 'unknown error';
@@ -349,9 +352,9 @@ readonly class LibraryFiles
      *
      * @throws ReorganizationFileException
      */
-    public function move(string $fromFolder, string $fromName, string $toFolder, string $toName): void
+    public function move(Library $fromLibrary, string $fromFolder, string $fromName, Library $toLibrary, string $toFolder, string $toName): void
     {
-        $this->link($fromFolder, $fromName, $toFolder, $toName);
-        $this->unlink($fromFolder, $fromName);
+        $this->link($fromLibrary, $fromFolder, $fromName, $toLibrary, $toFolder, $toName);
+        $this->unlink($fromLibrary, $fromFolder, $fromName);
     }
 }

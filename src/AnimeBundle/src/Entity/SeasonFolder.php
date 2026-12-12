@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Entity;
 
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\DBAL\Types\Types;
@@ -19,6 +20,10 @@ class SeasonFolder
     #[ORM\Id]
     #[ORM\Column(length: 50)]
     private ?string $tracker = null;
+
+    /** The library the folder is relative to (see Library) */
+    #[ORM\Column(length: 20, enumType: Library::class, options: ['default' => Library::series])]
+    private Library $library = Library::series;
 
     #[ORM\Column(length: 255)]
     private ?string $folder = null;
@@ -49,6 +54,18 @@ class SeasonFolder
     public function setTracker(string $tracker): static
     {
         $this->tracker = $tracker;
+
+        return $this;
+    }
+
+    public function getLibrary(): Library
+    {
+        return $this->library;
+    }
+
+    public function setLibrary(Library $library): static
+    {
+        $this->library = $library;
 
         return $this;
     }

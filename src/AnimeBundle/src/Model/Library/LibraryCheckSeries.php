@@ -9,18 +9,18 @@ namespace App\AnimeBundle\Model\Library;
 class LibraryCheckSeries
 {
     /**
-     * Where the missing files of the series were found: {proposal: ?{folder, offset, explained, missing},
-     * alternatives: list<{folder, offset, explained}>}, null when no record has candidates.
+     * Where the missing files of the series were found: {proposal: ?{library, folder, offset, explained, missing},
+     * alternatives: list<{library, folder, offset, explained}>}, null when no record has candidates.
      *
-     * @var array{proposal: ?array{folder: string, offset: int, explained: int, missing: int}, alternatives: list<array{folder: string, offset: int, explained: int}>}|null
+     * @var array{proposal: ?array{library: string, folder: string, offset: int, explained: int, missing: int}, alternatives: list<array{library: string, folder: string, offset: int, explained: int}>}|null
      */
     public ?array $relink = null;
 
     /**
      * The season folder that explains the present files, when it is not the current one:
-     * {kind, folder, offset, create, files_to_move, records}.
+     * {kind, library, folder, offset, create, files_to_move, records}.
      *
-     * @var array{kind: string, folder: string, offset: int, create: bool, files_to_move: int, records: int}|null
+     * @var array{kind: string, library: string, folder: string, offset: int, create: bool, files_to_move: int, records: int}|null
      */
     public ?array $association = null;
 
@@ -31,7 +31,7 @@ class LibraryCheckSeries
     private array $entries = [];
 
     /**
-     * @param array{folder: string, offset: int}|null $seasonFolder
+     * @param array{library: string, folder: string, offset: int}|null $seasonFolder
      */
     public function __construct(
         public readonly string  $key,

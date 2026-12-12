@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\LibraryFixConflictException;
@@ -183,7 +185,7 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
         $plan = $this->relinker()->preview([$this->row($download, '/Show/ext', 'Show_Ep_13_SUB_ITA.mp4')]);
 
         self::assertSame(['target_missing'], $this->codes($plan->rows[0]->errors));
-        self::assertFalse($this->relinker()->unownedFiles('/Show/ext')['exists']);
+        self::assertFalse($this->relinker()->unownedFiles(Library::series, '/Show/ext')['exists']);
     }
 
     public function testAFailingCheckAfterTheRelinkOnlyLosesTheProposal(): void
@@ -232,7 +234,7 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
         self::assertSame('Show_Ep_01_SUB_ITA.mp4', $download->getOriginalFile());
         self::assertNull($download->getRemovedAt());
         self::assertSame('thirteen', $this->readFile(self::SEASON, 'Show_Ep_13_SUB_ITA.mp4'), 'no file moves');
-        self::assertSame([['download_id' => $download->getId(), 'folder' => self::SEASON, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'state' => 'completed']], $result['applied']);
+        self::assertSame([['download_id' => $download->getId(), 'library' => 'series', 'folder' => self::SEASON, 'file' => 'Show_Ep_13_SUB_ITA.mp4', 'state' => 'completed']], $result['applied']);
         // The season folder that now fits, from a fresh check of the series
         self::assertSame([['myanimelist', self::MAL_ID]], $this->checks);
         self::assertSame(['kind' => 'association_differs', 'folder' => self::SEASON, 'offset' => 12, 'create' => true, 'files_to_move' => 0, 'records' => 1], $result['next'][0]['association']);
@@ -312,22 +314,22 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
         $this->writeFile(self::SEASON, '.hidden.mp4');
         $this->writeFile(self::SEASON, 'notes.txt');
 
-        $listing = $this->relinker()->unownedFiles(self::SEASON . '/');
+        $listing = $this->relinker()->unownedFiles(Library::series, self::SEASON . '/');
 
         self::assertTrue($listing['exists']);
         self::assertSame(self::SEASON, $listing['folder']);
         self::assertSame(['show_ep_01_sub_ita.mp4', 'Show_Ep_02_SUB_ITA.mp4'], array_column($listing['files'], 'file'));
-        self::assertFalse($this->relinker()->unownedFiles('/Nope')['exists']);
+        self::assertFalse($this->relinker()->unownedFiles(Library::series, '/Nope')['exists']);
     }
 
     private function relinker(): LibraryRelinker
     {
         $repository = $this->createStub(EpisodeDownloadRepository::class);
         $repository->method('find')->willReturnCallback(fn(int $id): ?EpisodeDownload => array_find($this->downloads, static fn(EpisodeDownload $d) => $d->getId() === $id));
-        $repository->method('findByFolderAndFile')->willReturnCallback(fn(string $folder, string $file): array => array_values(array_filter(
-            $this->downloads, static fn(EpisodeDownload $d) => $d->getFolder() === $folder && $d->getFile() === $file)));
+        $repository->method('findByFolderAndFile')->willReturnCallback(fn(Library $library, string $folder, string $file): array => array_values(array_filter(
+            $this->downloads, static fn(EpisodeDownload $d) => $d->getLibrary() === $library && $d->getFolder() === $folder && $d->getFile() === $file)));
         $repository->method('findBy')->willReturnCallback(fn(array $criteria): array => array_values(array_filter(
-            $this->downloads, static fn(EpisodeDownload $d) => strcasecmp((string) $d->getFolder(), $criteria['folder']) === 0)));
+            $this->downloads, static fn(EpisodeDownload $d) => $d->getLibrary() === ($criteria['library'] ?? Library::series) && strcasecmp((string) $d->getFolder(), $criteria['folder']) === 0)));
         $operations = $this->createStub(SeasonFolderOperationRepository::class);
         $operations->method('findPending')->willReturnCallback(fn(): ?SeasonFolderOperation => $this->pending);
 
@@ -346,8 +348,8 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
         return new LibraryRelinker(
             $repository,
             $operations,
-            new LibraryScanner($this->libraryDir, self::TEMP),
-            new LibraryFiles($this->libraryDir),
+            new LibraryScanner(new LibraryRoots($this->libraryDir), self::TEMP),
+            new LibraryFiles(new LibraryRoots($this->libraryDir)),
             new EpisodeNumberCalculator(),
             $this->guard,
             $checker,

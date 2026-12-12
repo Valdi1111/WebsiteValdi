@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\SeasonFolder;
@@ -336,9 +338,9 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
     {
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
         $downloads->method('findSeriesDownloads')->willReturnCallback(fn() => $this->series);
-        $downloads->method('findByFolder')->willReturnCallback(fn(string $folder) => array_values(array_filter(
+        $downloads->method('findByFolder')->willReturnCallback(fn(Library $library, string $folder) => array_values(array_filter(
             [...$this->series, ...$this->others],
-            static fn(EpisodeDownload $d) => $d->getFolder() === $folder,
+            static fn(EpisodeDownload $d) => $d->getLibrary() === $library && $d->getFolder() === $folder,
         )));
 
         $seasons = $this->createStub(SeasonFolderRepository::class);
@@ -354,7 +356,7 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
         $resolver = $this->createStub(SeasonOneResolver::class);
         $resolver->method('chain')->willReturnCallback(fn() => [$this->chain, $this->chainError]);
 
-        $scanner = new LibraryScanner($libraryDir ?? $this->libraryDir, self::TEMP);
+        $scanner = new LibraryScanner(new LibraryRoots($libraryDir ?? $this->libraryDir), self::TEMP);
         $calculator = new EpisodeNumberCalculator();
 
         return new SeasonFolderSuggester($downloads, $seasons, $list, $resolver, new FolderEpisodeNumbers($downloads, $scanner, $calculator),

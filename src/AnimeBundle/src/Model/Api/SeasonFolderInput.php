@@ -15,13 +15,13 @@ readonly class SeasonFolderInput
         #[Assert\Positive]
         public ?int    $id = null,
 
-        /** Folder relative to the library root, e.g. "/Show/Stagione 2" */
+        /** Folder relative to the root of its library, e.g. "/Show/Stagione 2" or "/Title (2022)" */
         #[Assert\NotBlank]
         #[Assert\Length(max: 255)]
         #[Assert\Regex(pattern: '#(^|/)\.\.?(/|$)#', match: false, message: 'The folder cannot contain "." or ".." segments.')]
         public string  $folder = '',
 
-        /** Added to the provider episode numbers */
+        /** Added to the provider episode numbers (always 0 in the films library) */
         #[SerializedName('episode_offset')]
         #[Assert\Range(min: -10000, max: 10000)]
         public int     $episodeOffset = 0,
@@ -42,6 +42,10 @@ readonly class SeasonFolderInput
         /** Replace an existing ".plexmatch" with other content */
         #[SerializedName('plexmatch_replace')]
         public bool    $plexmatchReplace = false,
+
+        /** The library of the folder: "series" (with the temp folder) or "films" (one "Title (Year)" folder per film) */
+        #[Assert\Choice(choices: ['series', 'films'])]
+        public string  $library = 'series',
     ) {
     }
 }

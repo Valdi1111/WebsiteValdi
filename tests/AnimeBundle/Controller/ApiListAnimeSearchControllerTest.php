@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
@@ -17,7 +18,7 @@ class ApiListAnimeSearchControllerTest extends WebTestCase
     public function testSearchAnswersTheMatchesOfTheTracker(): void
     {
         $client = $this->createClientWithoutDatabase();
-        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(sys_get_temp_dir() . '/anime-api-test'));
+        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(new LibraryRoots(sys_get_temp_dir() . '/anime-api-test')));
         $calls = [];
         $repository = $this->createStub(ListAnimeRepository::class);
         $repository->method('search')->willReturnCallback(function (string $tracker, string $query) use (&$calls): array {

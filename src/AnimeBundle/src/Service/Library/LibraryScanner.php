@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Service\Library;
 
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryEntry;
 use App\AnimeBundle\Model\Library\LibraryFileStatus;
 use App\AnimeBundle\Model\Library\LibraryListing;
@@ -10,66 +11,114 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Path;
 
 /**
- * Read-only access to the anime library for the library check: whether the disk is there, one walk of the whole
- * library, and the status of a download's file. Paths are relative to ANIME_BASE_FOLDER ("/Show/Stagione 1").
+ * Read-only access to the anime libraries for the library check: whether the disk is there, one walk of every
+ * library, and the status of a download's file. Paths are relative to the root of their library ("/Show/Stagione 1",
+ * see LibraryRoots).
  */
 class LibraryScanner
 {
     /** Extensions of the video files the library check looks at (candidates, files with no record) */
     public const array VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'webm'];
     public function __construct(
-        #[Autowire(param: 'anime.base_folder')]
-        private readonly string $baseFolder,
+        private readonly LibraryRoots $roots,
         #[Autowire(param: 'anime.temp_folder')]
         private readonly string $tempFolder,
     ) {
     }
 
     /**
-     * Why the library cannot be checked, or null when it can.
+     * Why a library cannot be read, or null when it can.
      *
-     * An unmounted disk leaves an empty mount point: an empty library is refused too, otherwise every file would be
-     * reported as missing.
+     * Series library: an unmounted disk leaves an empty mount point, so an empty library is refused too, otherwise
+     * every file would be reported as missing; the temp folder must exist. Films library: it must be configured and
+     * exist, but it may be empty (a new one is); it is on the same disk as the series library, whose check catches an
+     * unmounted disk. Its folder is never created by the site.
      */
-    public function unreachableReason(): ?string
+    public function unreachableReason(Library $library): ?string
     {
-        if (!is_dir($this->baseFolder) || !is_readable($this->baseFolder)) {
-            return sprintf('The library folder %s does not exist or cannot be read: is the disk mounted?', $this->baseFolder);
+        if (!$this->roots->isEnabled($library)) {
+            return 'The films library is not configured (ANIME_FILM_FOLDER is empty).';
         }
-        $names = @scandir($this->baseFolder);
+        $root = $this->roots->root($library);
+        if ($library === Library::films) {
+            return !is_dir($root) || !is_readable($root)
+                ? sprintf('The films library folder %s does not exist or cannot be read: is the disk mounted?', $root)
+                : null;
+        }
+
+        if (!is_dir($root) || !is_readable($root)) {
+            return sprintf('The library folder %s does not exist or cannot be read: is the disk mounted?', $root);
+        }
+        $names = @scandir($root);
         if ($names === false || array_diff($names, ['.', '..']) === []) {
-            return sprintf('The library folder %s is empty: is the disk mounted?', $this->baseFolder);
+            return sprintf('The library folder %s is empty: is the disk mounted?', $root);
         }
-        if (!is_dir(Path::join($this->baseFolder, $this->tempFolder))) {
-            return sprintf('The temp folder %s does not exist in the library %s.', $this->tempFolder, $this->baseFolder);
+        if (!is_dir(Path::join($root, $this->tempFolder))) {
+            return sprintf('The temp folder %s does not exist in the library %s.', $this->tempFolder, $root);
         }
 
         return null;
     }
 
     /**
-     * Walk the whole library once.
+     * The first reason why one of $libraries cannot be read (each one checked once), or null when all can.
+     *
+     * @param iterable<Library> $libraries
+     */
+    public function firstUnreachableReason(iterable $libraries): ?string
+    {
+        $seen = [];
+        foreach ($libraries as $library) {
+            if (isset($seen[$library->value])) {
+                continue;
+            }
+            $seen[$library->value] = true;
+            $reason = $this->unreachableReason($library);
+            if ($reason !== null) {
+                return $reason;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The libraries that exist (LibraryRoots::enabled()).
+     *
+     * @return list<Library>
+     */
+    public function libraries(): array
+    {
+        return $this->roots->enabled();
+    }
+
+    /**
+     * Walk every library once (the films one when it is configured).
      *
      * Symbolic links are listed (a record may point to one) but never followed, except the library folder itself;
      * folders whose name starts with a dot are skipped; folders that cannot be read are left out.
      */
     public function scan(): LibraryListing
     {
-        $folders = [];
-        $pending = ['/'];
-        while ($pending !== []) {
-            $folder = array_pop($pending);
-            $entries = $this->readFolder($folder, $subfolders);
-            if ($entries === null) {
-                continue;
+        $libraries = [];
+        foreach ($this->roots->enabled() as $library) {
+            $folders = [];
+            $pending = ['/'];
+            while ($pending !== []) {
+                $folder = array_pop($pending);
+                $entries = $this->readFolder($library, $folder, $subfolders);
+                if ($entries === null) {
+                    continue;
+                }
+                $folders[$folder] = $entries;
+                foreach ($subfolders as $name) {
+                    $pending[] = $folder === '/' ? '/' . $name : $folder . '/' . $name;
+                }
             }
-            $folders[$folder] = $entries;
-            foreach ($subfolders as $name) {
-                $pending[] = $folder === '/' ? '/' . $name : $folder . '/' . $name;
-            }
+            $libraries[$library->value] = $folders;
         }
 
-        return new LibraryListing($folders);
+        return new LibraryListing($libraries);
     }
 
     /**
@@ -77,9 +126,9 @@ class LibraryScanner
      *
      * @return array<string, LibraryEntry>|null
      */
-    public function listFolder(string $folder): ?array
+    public function listFolder(Library $library, string $folder): ?array
     {
-        return $this->readFolder(self::normalizeFolder($folder), $subfolders);
+        return $this->readFolder($library, self::normalizeFolder($folder), $subfolders);
     }
 
     /**
@@ -88,9 +137,9 @@ class LibraryScanner
      *
      * @return list<string>|null
      */
-    public function listSubfolders(string $folder): ?array
+    public function listSubfolders(Library $library, string $folder): ?array
     {
-        if ($this->readFolder(self::normalizeFolder($folder), $subfolders) === null) {
+        if ($this->readFolder($library, self::normalizeFolder($folder), $subfolders) === null) {
             return null;
         }
         $subfolders = array_map('strval', $subfolders);
@@ -100,21 +149,29 @@ class LibraryScanner
     }
 
     /**
-     * The library folder with its symbolic links resolved (a base folder that is itself a link is followed), or as
-     * configured when it does not exist.
+     * The folder of a library with its symbolic links resolved (a root that is itself a link is followed), or as
+     * configured when it does not exist; null for a library that is not configured.
      */
-    private function root(): string
+    private function root(Library $library): ?string
     {
-        return realpath($this->baseFolder) ?: $this->baseFolder;
+        if (!$this->roots->isEnabled($library)) {
+            return null;
+        }
+        $root = $this->roots->root($library);
+
+        return realpath($root) ?: $root;
     }
 
     /**
-     * Whether a folder resolves inside the library: no symbolic link along the path leads outside of it.
+     * Whether a folder resolves inside its library: no symbolic link along the path leads outside of it.
      */
-    public function isInsideLibrary(string $folder): bool
+    public function isInsideLibrary(Library $library, string $folder): bool
     {
-        $root = realpath($this->baseFolder);
-        $real = realpath(Path::join($this->baseFolder, self::normalizeFolder($folder)));
+        if (!$this->roots->isEnabled($library)) {
+            return false;
+        }
+        $root = realpath($this->roots->root($library));
+        $real = realpath($this->roots->absolute($library, self::normalizeFolder($folder)));
 
         return $root !== false && $real !== false && ($real === $root || str_starts_with($real, $root . '/'));
     }
@@ -177,10 +234,14 @@ class LibraryScanner
      * @param list<string>|null $subfolders set to the names of the subfolders to walk
      * @return array<string, LibraryEntry>|null
      */
-    private function readFolder(string $folder, ?array &$subfolders): ?array
+    private function readFolder(Library $library, string $folder, ?array &$subfolders): ?array
     {
         $subfolders = [];
-        $directory = Path::join($this->root(), $folder);
+        $root = $this->root($library);
+        if ($root === null) {
+            return null;
+        }
+        $directory = Path::join($root, $folder);
         // A symbolic link to a folder inside the library is never followed (the library root itself is resolved)
         if (!is_dir($directory) || ($folder !== '/' && is_link($directory))) {
             return null;

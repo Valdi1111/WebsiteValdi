@@ -4,6 +4,7 @@ namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ReorganizationFileException;
+use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
 use App\AnimeBundle\Model\Reorganization\SeasonFolderOperationState;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -24,6 +25,10 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * handled. Nothing is ever overwritten: a name taken by another file is a problem, and the operation stays pending.
  * A file found under none of its names (deleted by hand meanwhile) is only a warning: its record points to a
  * missing file either way.
+ *
+ * Folders created by the operation: completing it creates again the ones that are missing (the moves need them);
+ * undoing it removes them, deepest first, after the files went back, together with the ".plexmatch" it wrote in a new
+ * series folder (only while its content is the one written). A folder that is not empty is left, with a warning.
  *
  * Must run holding the library guard (with the pending-operation check off).
  */
@@ -88,6 +93,15 @@ readonly class SeasonFolderRecovery
     {
         $problems = [];
         $moves = $operation->getMoves();
+
+        // The targets need their folders (a crash cannot remove them, but a hand can)
+        foreach ($operation->getCreatedFolders() as $folder) {
+            $this->attempt($problems, function () use ($folder): void {
+                if (!$this->files->isDirectory($folder)) {
+                    $this->files->createFolder($folder);
+                }
+            });
+        }
 
         foreach ($moves as $move) {
             $this->attempt($problems, function () use ($move): void {
@@ -170,7 +184,40 @@ readonly class SeasonFolderRecovery
             });
         }
 
+        $this->removeCreated($operation, $warnings);
+
         return $problems;
+    }
+
+    /**
+     * Remove what the undone operation created, when it is still as the operation left it: the ".plexmatch" written
+     * in a new series folder, then the new folders, deepest first. Never an error: whatever is left gets a warning.
+     *
+     * @param list<string> $warnings
+     */
+    private function removeCreated(SeasonFolderOperation $operation, array &$warnings): void
+    {
+        $created = $operation->getCreatedFolders();
+        $plexmatch = $operation->getCreatedPlexmatch();
+        if ($plexmatch !== null && in_array($plexmatch['folder'], $created, true)) {
+            $content = $this->files->read($plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+            if ($content !== null && $content === $plexmatch['content']) {
+                try {
+                    $this->files->unlink($plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+                } catch (ReorganizationFileException $e) {
+                    $warnings[] = $e->getMessage();
+                }
+            } elseif ($content !== null) {
+                $warnings[] = sprintf('%s/%s was changed after the operation wrote it: it was left.', $plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+            }
+        }
+
+        foreach (array_reverse($created) as $folder) {
+            $left = $this->files->removeEmptyFolder($folder);
+            if ($left !== null) {
+                $warnings[] = $left;
+            }
+        }
     }
 
     /**

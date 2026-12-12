@@ -12,6 +12,8 @@ readonly class ReorganizationIssue
     public const string ASSOCIATION_MISSING = 'association_missing';
     public const string FOLDER_MISSING = 'folder_missing';
     public const string FOLDER_NOT_ALLOWED = 'folder_not_allowed';
+    /** The library cannot be read (unmounted disk): no folder is created, nothing moves */
+    public const string LIBRARY_UNREACHABLE = 'library_unreachable';
     public const string RUNNING = 'running';
     public const string NEGATIVE_EPISODE = 'negative_episode';
     public const string TARGET_EXISTS = 'target_exists';
@@ -24,6 +26,12 @@ readonly class ReorganizationIssue
     // Warnings
     public const string SOURCE_MISSING = 'source_missing';
     public const string SHARED_FOLDER = 'shared_folder';
+    /** Warning: folders that do not exist yet and that the operation creates */
+    public const string FOLDER_CREATED = 'folder_created';
+    /** Warning: the series folder itself is new (a typo, or another spelling of an existing series?) */
+    public const string SERIES_FOLDER_CREATED = 'series_folder_created';
+    /** Warning: a new folder differs only by case from an existing one */
+    public const string FOLDER_CASE = 'folder_case';
     public const string MISALIGNED = 'misaligned';
     public const string PLEXMATCH_DIFFERENT = 'plexmatch_different';
     public const string MISSING_MARKER = 'missing_marker';

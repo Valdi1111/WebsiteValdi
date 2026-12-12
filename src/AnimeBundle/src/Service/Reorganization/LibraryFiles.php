@@ -14,7 +14,8 @@ use Symfony\Component\Filesystem\Path;
  * where each file is after a crash.
  *
  * Flysystem (AnimeStorage::move()) is not used here: its move is rename(), which silently overwrites, and it creates
- * missing folders.
+ * missing folders. The folders a season folder operation needs are created here one by one (createFolder()), so that
+ * the journal knows each of them and an undo can remove them again.
  */
 readonly class LibraryFiles
 {
@@ -32,6 +33,139 @@ readonly class LibraryFiles
     public function isDirectory(string $folder): bool
     {
         return is_dir(Path::join($this->baseFolder, $folder));
+    }
+
+    /** Permissions of the folders created here: the ones Flysystem gives (AnimeStorage), whatever the umask */
+    public const int FOLDER_MODE = 02775;
+
+    /**
+     * The folders missing on the way to $folder, top-down: for "/Show/Stagione 2" with no "/Show", both. Empty when
+     * $folder exists. A path component that exists but is not a folder (a file, a broken link) stops the walk: see
+     * blockingComponent().
+     *
+     * @param string $folder normalized ("/Show/Stagione 2")
+     * @return list<string>
+     */
+    public function missingFolders(string $folder): array
+    {
+        $missing = [];
+        $current = $folder;
+        while ($current !== '/' && $current !== '' && !$this->isDirectory($current) && !$this->entryExists($current)) {
+            array_unshift($missing, $current);
+            $current = Path::getDirectory($current);
+        }
+
+        return $missing;
+    }
+
+    /**
+     * The first component of $folder that exists but is not a folder (a file, a link to a file, a broken link), or null
+     */
+    public function blockingComponent(string $folder): ?string
+    {
+        $path = '';
+        foreach (explode('/', trim($folder, '/')) as $segment) {
+            $path .= '/' . $segment;
+            if ($this->isDirectory($path)) {
+                continue;
+            }
+
+            return $this->entryExists($path) ? $path : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the existing folder $folder is inside the library once links are resolved: a folder reached through a
+     * symbolic link may lie outside it, and creating folders there would write outside the library.
+     */
+    public function isInsideLibrary(string $folder): bool
+    {
+        $root = realpath($this->baseFolder);
+        $real = realpath(Path::join($this->baseFolder, $folder));
+
+        return $root !== false && $real !== false && ($real === $root || str_starts_with($real, $root . '/'));
+    }
+
+    /**
+     * Another entry of the parent folder whose name differs from the last segment of $folder only by case, or null
+     * (the database ignores case, the filesystem does not: two such folders are two series for the disk)
+     */
+    public function caseVariantOf(string $folder): ?string
+    {
+        $parent = Path::getDirectory($folder);
+        $name = substr($folder, strrpos($folder, '/') + 1);
+        foreach (@scandir(Path::join($this->baseFolder, $parent)) ?: [] as $entry) {
+            if ($entry !== $name && strcasecmp($entry, $name) === 0) {
+                return Path::join($parent, $entry);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Create one folder (its parent must exist), with FOLDER_MODE.
+     *
+     * @throws ReorganizationFileException when it cannot be created (also when something already has its name)
+     */
+    public function createFolder(string $folder): void
+    {
+        $path = Path::join($this->baseFolder, $folder);
+        if (!@mkdir($path) || !@chmod($path, self::FOLDER_MODE)) {
+            $error = error_get_last()['message'] ?? 'unknown error';
+            throw new ReorganizationFileException(sprintf('Cannot create the folder %s: %s', $path, $error));
+        }
+    }
+
+    /**
+     * Remove a folder created by an operation that is being undone, only when it is empty.
+     *
+     * @return string|null why it was left (not empty, or another error); null when removed or already gone
+     */
+    public function removeEmptyFolder(string $folder): ?string
+    {
+        $path = Path::join($this->baseFolder, $folder);
+        clearstatcache(true, $path);
+        if (!is_dir($path) || is_link($path)) {
+            return null;
+        }
+        if (!@rmdir($path)) {
+            $error = error_get_last()['message'] ?? 'unknown error';
+
+            return sprintf('The folder %s created by the operation was left: %s', $path, $error);
+        }
+
+        return null;
+    }
+
+    /**
+     * Write a folder's entries to disk (fsync of the folder): for an operation that only creates folders, which has no
+     * moved file to sync (see sync()).
+     *
+     * @throws ReorganizationFileException
+     */
+    public function syncFolder(string $folder): void
+    {
+        $path = Path::join($this->baseFolder, $folder);
+        $handle = @fopen($path, 'r');
+        if ($handle === false || !@fsync($handle)) {
+            $error = error_get_last()['message'] ?? 'unknown error';
+            if ($handle !== false) {
+                fclose($handle);
+            }
+            throw new ReorganizationFileException(sprintf('Cannot write the folder %s to disk: %s', $path, $error));
+        }
+        fclose($handle);
+    }
+
+    private function entryExists(string $folder): bool
+    {
+        $path = Path::join($this->baseFolder, $folder);
+        clearstatcache(true, $path);
+
+        return @lstat($path) !== false;
     }
 
     public function exists(string $folder, string $name): bool

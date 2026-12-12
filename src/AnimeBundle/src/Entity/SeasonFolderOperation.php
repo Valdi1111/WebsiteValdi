@@ -49,6 +49,24 @@ class SeasonFolderOperation
     #[ORM\Column(type: Types::JSON)]
     private array $moves = [];
 
+    /**
+     * Folders the operation creates, top-down (the series folder before the season folder): written before they are
+     * created, removed again (when empty) if the operation is undone. Null for operations older than this column.
+     *
+     * @var list<string>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $createdFolders = null;
+
+    /**
+     * The ".plexmatch" the operation creates in a series folder it creates too: its folder and content. Removed again
+     * if the operation is undone (only when the content is still the one written), so the folder can go.
+     *
+     * @var array{folder: string, content: string}|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $createdPlexmatch = null;
+
     /** Association before the operation (null when it did not exist). Not named "before": a reserved word in MySQL */
     #[ORM\Column(name: 'association_before', type: Types::JSON, nullable: true)]
     private ?array $before = null;
@@ -122,6 +140,42 @@ class SeasonFolderOperation
     public function setMoves(array $moves): static
     {
         $this->moves = $moves;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string> top-down
+     */
+    public function getCreatedFolders(): array
+    {
+        return $this->createdFolders ?? [];
+    }
+
+    /**
+     * @param list<string> $createdFolders top-down
+     */
+    public function setCreatedFolders(array $createdFolders): static
+    {
+        $this->createdFolders = $createdFolders === [] ? null : array_values($createdFolders);
+
+        return $this;
+    }
+
+    /**
+     * @return array{folder: string, content: string}|null
+     */
+    public function getCreatedPlexmatch(): ?array
+    {
+        return $this->createdPlexmatch;
+    }
+
+    /**
+     * @param array{folder: string, content: string}|null $createdPlexmatch
+     */
+    public function setCreatedPlexmatch(?array $createdPlexmatch): static
+    {
+        $this->createdPlexmatch = $createdPlexmatch;
 
         return $this;
     }

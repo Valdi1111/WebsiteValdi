@@ -1,17 +1,17 @@
-import FileManagerTreeSelect from "@CoreBundle/components/file-manager/FileManagerTreeSelect";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { useTracker } from "@AnimeBundle/components/TrackerContext";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import AnimeSearchSelect from "@AnimeBundle/components/season-folders/AnimeSearchSelect";
-import PlexmatchSection, { seriesFolderOf } from "@AnimeBundle/components/season-folders/PlexmatchSection";
+import PlexmatchSection from "@AnimeBundle/components/season-folders/PlexmatchSection";
+import SeasonFolderPathInput from "@AnimeBundle/components/season-folders/SeasonFolderPathInput";
 import {
     ReorganizationDrawer,
     ReorganizationPreview,
+    seriesFolderOf,
     useReorganizationApply,
     useReorganizationPreview,
 } from "@AnimeBundle/components/season-folders/reorganizationPreview";
-import { FolderOpenOutlined } from "@ant-design/icons";
 import { Col, Divider, Form, InputNumber, Row } from "antd";
 import React from "react";
 
@@ -32,6 +32,10 @@ const PLEXMATCH_DEFAULTS = { write: true, title: "" };
  *
  * The tracker is the one selected in the page (TrackerContext), unless `tracker` is given: a download opens the
  * dialog for its trigger tracker, which may differ from the selected one.
+ *
+ * The folder is chosen in the library tree or typed (see SeasonFolderPathInput): a folder that does not exist yet is
+ * created by the operation, with every missing parent, and the preview lists them ("Will be created"), setting a new
+ * series folder apart since it may be a typo. Both ways give the same normalized path to the same request.
  *
  * The same request also covers the ".plexmatch" of the series folder (see PlexmatchSection): whether it is written,
  * its title (empty: the suggested title of season 1) and whether an existing file with other content is replaced.
@@ -223,17 +227,7 @@ export default function SeasonFolderModal({
                             name="folder"
                             rules={[{ required: true, message: "Please input season folder." }]}
                         >
-                            <FileManagerTreeSelect
-                                apiUrl={api.fmUrl()}
-                                prefix={<FolderOpenOutlined />}
-                                placeholder="Folder"
-                                showSearch
-                                treeLine
-                                style={{ width: "100%" }}
-                                styles={{
-                                    popup: { root: { maxHeight: 400, overflow: "auto" } },
-                                }}
-                            />
+                            <SeasonFolderPathInput apiUrl={api.fmUrl()} />
                         </Form.Item>
                     </Col>
                     <Col xs={24} md={8}>

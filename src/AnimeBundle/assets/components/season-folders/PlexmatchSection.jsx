@@ -1,6 +1,5 @@
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import { useTracker } from "@AnimeBundle/components/TrackerContext";
-import { normalizeFolder } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import {
     CheckOutlined,
     ExclamationCircleOutlined,
@@ -102,15 +101,6 @@ const FORMAT_CATALOG = {
     cm: { text: "CM" },
     pv: { text: "PV" },
 };
-
-/**
- * Parent of the season folder, where the ".plexmatch" goes: "/Show/Stagione 2" -> "/Show", "/Show" -> "/"
- */
-export function seriesFolderOf(folder) {
-    const normalized = normalizeFolder(folder);
-    const slash = normalized.lastIndexOf("/");
-    return slash <= 0 ? "/" : normalized.slice(0, slash);
-}
 
 /**
  * Content of a ".plexmatch" without the surrounding blank space, as the server compares them

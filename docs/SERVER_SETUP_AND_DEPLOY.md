@@ -125,7 +125,7 @@ It can be run again at any time: unchanged settings produce the same file. `--ou
 
 | Type | Template | Program name | Example |
 | :--- | :--- | :--- | :--- |
-| `node` | `node.conf.tpl` | `website-<name>` | `node\|node-services\|\|\|` (runs as the deploy user, through NVM in `<deploy home>/.nvm`) |
+| `node` | `node.conf.tpl` | `website-<name>` | `node\|node-services\|\|\|` (runs as the deploy user, through NVM in `<deploy home>/.nvm`, with `exec node server.js` so that Supervisor watches `node` itself): a stop or restart signals the whole process group (`stopasgroup`, `killasgroup`), and `node` closes its browser and exits, so no old `node` is left on the port; a start that exits within 10 seconds counts as failed (`startsecs=10`), and after 10 failures the program becomes `FATAL` instead of restarting forever |
 | `messenger` | `messenger.conf.tpl` | `website-messenger-<name>` | `messenger\|core\|core_async\|--limit=100 --time-limit=3600\|` |
 | `messenger-multi` | `messenger-multi.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-multi\|core-chat\|core_chat\|--limit=100 --time-limit=3600\|2` |
 | `messenger-download` | `messenger-download.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-download\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12`: like `messenger-multi`, but a stop or restart waits up to 30 minutes (`stopwaitsecs=1800`) for the running download, and the final kill reaches the whole process group (`killasgroup`), so no `yt-dlp` is left running without its worker. `stopasgroup` is off on purpose: it would send the stop signal to `yt-dlp` at once and abort the download |
@@ -137,7 +137,7 @@ The list currently covers `node-services`; 2 `core_chat` workers (the chat bot: 
 
 **Adding a worker**: add a line to `programs.list` (e.g. `messenger|my-bundle|my_bundle|--limit=100 --time-limit=3600|`) and run `sudo scripts/setup-supervisor.sh` again.
 
-The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them. Likewise, after the release that turns the anime download workers into `messenger-download`, run it once so that a restart stops waiting for (and no longer orphans) running downloads.
+The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them. Likewise, after the release that turns the anime download workers into `messenger-download`, run it once so that a restart stops waiting for (and no longer orphans) running downloads, and after the release that makes `node-services` stop as a process group, run it once, then follow the steps below to remove the old `node` that its last restart left on the port. The script restarts the whole group: run it with no download running, otherwise it waits up to 30 minutes for the download, with the other programs stopped meanwhile.
 
 **Useful commands** (in a group, programs are addressed as `website-valdi:<program>`):
 
@@ -146,6 +146,23 @@ sudo supervisorctl status website-valdi:*
 sudo supervisorctl restart website-valdi:*
 sudo supervisorctl restart website-valdi:website-node-services
 sudo supervisorctl tail -f website-valdi:website-messenger-core
+```
+
+**`node-services` holding the port with an old process.** Before the settings above, a restart could leave the old `node` alive on port `3003`, answering with the old code, while the new one could not start (issue #69):
+- Supervisor signalled only the first process of the program (`npm`, which `bash` had replaced), and `npm` exited leaving `node` running;
+- `node` itself ignored the stop once Chromium had been launched: Playwright's own `SIGTERM` handler only closes the browser and keeps the process alive.
+
+Now Playwright's signal handlers are off and `server.js` closes the browser and exits on `SIGTERM`, `SIGINT` or `SIGHUP`. Also:
+- a new `node` that cannot listen logs `could not listen on http://127.0.0.1:3003: listen EADDRINUSE` in `var/log/website-node-services.log` and exits with an error, so the program ends `FATAL` after its retries;
+- the deploy checks that `/health` is answered by a process started after its restart (`startedAt`), and fails at the end if it is not.
+
+To remove a stale process (`ss` may show it as `MainThread`):
+
+```bash
+sudo supervisorctl stop website-valdi:website-node-services
+sudo ss -ltnp 'sport = :3003'     # must list nothing: otherwise kill the PID shown
+sudo supervisorctl start website-valdi:website-node-services
+curl -s http://127.0.0.1:3003/health   # startedAt: the Unix time of the start just made
 ```
 
 After the first deploy also run `php bin/console perfectworld:nte-catalog:update` once to build the NTE item catalog (then refreshed weekly by the `perfectworld` schedule).
@@ -184,7 +201,7 @@ sudo mkdir -p /var/www/website-valdi-deploy
 sudo chown "$USER": /var/www/website-valdi-deploy
 install -m 0755 /var/www/valdi.ovh/scripts/website-deploy.sh /var/www/website-valdi-deploy/website-deploy.sh
 cp /var/www/valdi.ovh/scripts/website-deploy.env.dist /var/www/website-valdi-deploy/website-deploy.env
-nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT, PHP_FPM_SERVICE (optional: NODE_SERVICES_DIR, SUPERVISOR_NODE_SERVICE, GIT_BRANCH)
+nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT, PHP_FPM_SERVICE (optional: NODE_SERVICES_DIR, SUPERVISOR_NODE_SERVICE, GIT_BRANCH, NODE_SERVICES_URL)
 ```
 
 - The GitHub workflow runs `/var/www/website-valdi-deploy/website-deploy.sh` over SSH. The `visudo` rule for `supervisorctl` above stays the same.
@@ -204,7 +221,7 @@ nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT
 7. **Frontend build:** `npm ci` and `npm run build`.
 8. **Update `node-services`:** `cd node-services && npm ci --omit=dev && npx playwright install chromium`.
 9. **Restart background services:**
-    - `sudo supervisorctl restart website-valdi:website-node-services`
+    - `sudo supervisorctl restart website-valdi:website-node-services`, then a check that `$NODE_SERVICES_URL/health` (default `http://127.0.0.1:3003`, set in `website-deploy.env`) is answered within 30 seconds by a process whose `startedAt` is not older than the restart. If it is not (the restart failed, nothing listens, or an old process holds the port), the deploy goes on, so that the workers still restart with the new code, then ends with an error and the commands to fix it (see "`node-services` holding the port with an old process" in §2.7).
     - `php bin/console messenger:stop-workers` (Messenger workers stop gracefully and Supervisor restarts them with the new code)
     - *(optional)* `sudo systemctl reload php8.5-fpm` to flush OPcache without dropping active HTTP requests.
 10. **Set the Telegram webhook**, after the workers restart (the `core_chat` workers handle the updates, so they must run the new code): `php bin/console telegram:webhook:set --env=prod` points the bot of `TELEGRAM_DSN` to `${DEFAULT_URI}/webhook/telegram` with `TELEGRAM_WEBHOOK_SECRET`, asking only for the updates the bot handles (messages and button presses). It only prints a note while the bot token or the secret is empty, and a failure (Telegram unreachable, URL refused) prints a warning without stopping the deploy: run the same command again by hand once fixed (`telegram:webhook:info` shows the last error). `--dry-run` prints what would be sent, without the secret.

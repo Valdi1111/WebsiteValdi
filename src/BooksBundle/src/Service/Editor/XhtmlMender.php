@@ -27,8 +27,8 @@ namespace App\BooksBundle\Service\Editor;
  * - void elements are written "<br/>", a no-break space "&#160;" (it cannot be seen in the editor), every other
  *   entity or character reference as its character; "--" in a comment becomes "- -", control characters go.
  *
- * Then the file's own lines come back wherever the mended line says the same in another form (keepOriginalLines()):
- * the result, and its diff, show the repairs only.
+ * Then the file's own lines come back wherever the mended line says the same in another form (OriginalLines): the
+ * result, and its diff, show the repairs only.
  *
  * Only for files that are not well-formed (a well-formed file is never given here, it stays as it is byte for
  * byte), not for files with prefixed elements or that PCRE cannot prepare (unsupported()), and the result must be
@@ -51,12 +51,6 @@ class XhtmlMender
      * (with an internal subset), white space
      */
     private const string PROLOG = '/\A(?:\s+|<\?[^<>]*>|<!--.*?-->|<!DOCTYPE\b(?:[^>\[]|\[[^\]]*\])*>)*/is';
-
-    /** Most lines inserted or deleted between the file and its mended text for keepOriginalLines() (LineDiff's memory) */
-    private const int MAX_LINE_EDITS = 500;
-
-    /** @var array<string, string>|null XHTML's named entities but the five of XML ("&nbsp;" => U+00A0...) */
-    private static ?array $xhtmlCharacters = null;
 
     public function __construct(private readonly XmlWellFormednessChecker $checker)
     {
@@ -86,90 +80,11 @@ class XhtmlMender
     public function mend(string $text): string
     {
         $mended = $this->rebuild($text);
-        $kept = $this->keepOriginalLines($text, $mended);
-
-        return $kept !== null && $kept !== $mended && $this->checker->check($kept)['well_formed'] ? $kept : $mended;
-    }
-
-    /**
-     * The mended text with the file's own line in place of every mended line that says the same in another form, so
-     * that Mend changes only what it repairs: the serializer writes "<br />" as "<br/>", "&nbsp;" as "&#160;", every
-     * character reference as its character, ">" in text as "&gt;", and a Calibre or Sigil page would differ on almost
-     * every line.
-     *
-     * The lines are matched in order (LineDiff) on a key where those forms are one (equivalenceKey()); the lines of
-     * the file that match none are dropped, the mended lines that match none are kept. Null when the two differ by
-     * more than MAX_LINE_EDITS lines: the mended text is kept as it is. The caller checks the result again.
-     */
-    private function keepOriginalLines(string $original, string $mended): ?string
-    {
         // XHTML's named entities are kept only where the file may use them: under an XHTML DOCTYPE (the mended
         // file's, which is the file's own unless it was broken)
-        $namedEntities = XmlWellFormednessChecker::hasXhtmlDoctype($mended);
-        $originalLines = explode("\n", $original);
-        $mendedLines = explode("\n", $mended);
-        $pairs = LineDiff::matches(
-            array_map(fn (string $line): string => $this->equivalenceKey($line, $namedEntities), $originalLines),
-            array_map(fn (string $line): string => $this->equivalenceKey($line, $namedEntities), $mendedLines),
-            self::MAX_LINE_EDITS,
-        );
-        if ($pairs === null) {
-            return null;
-        }
+        $kept = OriginalLines::keep($text, $mended, XmlWellFormednessChecker::hasXhtmlDoctype($mended));
 
-        $lines = [];
-        $next = 0;
-        foreach ($pairs as [$i, $j]) {
-            array_push($lines, ...array_slice($mendedLines, $next, $j - $next));
-            $lines[] = $originalLines[$i];
-            $next = $j + 1;
-        }
-        array_push($lines, ...array_slice($mendedLines, $next));
-
-        return implode("\n", $lines);
-    }
-
-    /**
-     * A line with the forms that mean the same made one, each of them well-formed in the file:
-     * - " />" and "/>" ending an empty element;
-     * - "&gt;" and ">" (but after "]]", where ">" must be escaped);
-     * - a character reference and its character, but for the five XML escapes (&#38; is "&amp;", not "&") and the
-     *   characters XML forbids;
-     * - an XHTML named entity and its character, when the file has an XHTML DOCTYPE ($namedEntities).
-     */
-    private function equivalenceKey(string $line, bool $namedEntities): string
-    {
-        $line = preg_replace('~\s+/>~', '/>', $line) ?? $line;
-        $line = preg_replace('/(?<!\]\])&gt;/', '>', $line) ?? $line;
-
-        return preg_replace_callback('/&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/', static function (array $match) use ($namedEntities): string {
-            $reference = $match[1];
-            if ($reference[0] !== '#') {
-                return $namedEntities ? (self::xhtmlCharacters()[$match[0]] ?? $match[0]) : $match[0];
-            }
-            $code = $reference[1] === 'x' || $reference[1] === 'X' ? (int) hexdec(substr($reference, 2)) : (int) substr($reference, 1);
-            $xmlCharacter = $code === 0x9 || $code === 0xA || $code === 0xD || ($code >= 0x20 && $code <= 0xD7FF)
-                || ($code >= 0xE000 && $code <= 0xFFFD) || ($code >= 0x10000 && $code <= 0x10FFFF);
-
-            return $xmlCharacter && !in_array($code, [0x22, 0x26, 0x27, 0x3C, 0x3E], true) ? mb_chr($code, 'UTF-8') : $match[0];
-        }, $line) ?? $line;
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private static function xhtmlCharacters(): array
-    {
-        if (self::$xhtmlCharacters === null) {
-            self::$xhtmlCharacters = [];
-            foreach (get_html_translation_table(HTML_ENTITIES, ENT_QUOTES | ENT_XHTML, 'UTF-8') as $character => $entity) {
-                if (!in_array($character, ['&', '<', '>', '"', "'"], true)) {
-                    self::$xhtmlCharacters[$entity] = (string) $character;
-                }
-            }
-        }
-
-        return self::$xhtmlCharacters;
+        return $kept !== null && $kept !== $mended && $this->checker->check($kept)['well_formed'] ? $kept : $mended;
     }
 
     /**

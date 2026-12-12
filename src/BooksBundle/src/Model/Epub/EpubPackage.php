@@ -92,6 +92,34 @@ class EpubPackage
     }
 
     /**
+     * The href that points from a file in $fromDir to the entry $toPath, as the files of a book write them: relative
+     * ("../Images/cover.png"), each segment URL-encoded ("a%20b.png"), the slashes kept, "./" first when the first
+     * segment has a colon ("./ch:1.xhtml"). The inverse of resolveHref(): resolveHref($fromDir, relativeHref($fromDir,
+     * $toPath)) === $toPath.
+     */
+    public static function relativeHref(string $fromDir, string $toPath): string
+    {
+        $from = $fromDir === '' ? [] : explode('/', trim($fromDir, '/'));
+        $to = explode('/', $toPath);
+        $common = 0;
+        // The last segment of $toPath is the file: only folders are shared
+        while ($common < count($from) && $common < count($to) - 1 && $from[$common] === $to[$common]) {
+            ++$common;
+        }
+        $parts = array_merge(array_fill(0, count($from) - $common, '..'), array_slice($to, $common));
+
+        $href = implode('/', array_map(
+            // rawurlencode() also encodes characters a path keeps as they are in an IRI; "@", ":" and the like are
+            // put back, so a name like "Chapter ü 3.xhtml" becomes "Chapter%20%C3%BC%203.xhtml", as Sigil writes it
+            static fn (string $part): string => $part === '..' ? $part : strtr(rawurlencode($part), ['%40' => '@', '%3A' => ':', '%21' => '!', '%24' => '$', '%26' => '&', '%27' => "'", '%28' => '(', '%29' => ')', '%2A' => '*', '%2B' => '+', '%2C' => ',', '%3B' => ';', '%3D' => '=']),
+            $parts,
+        ));
+
+        // A ":" in the first segment would make it a URL scheme ("ch:1.xhtml" read like "mailto:"): "./" keeps it a path
+        return str_contains(explode('/', $href, 2)[0], ':') ? './' . $href : $href;
+    }
+
+    /**
      * Folder of a path inside the archive ("" for the root).
      */
     public static function dirname(string $path): string

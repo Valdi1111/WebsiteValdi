@@ -27,6 +27,11 @@ export const DETAIL_COLUMNS = { xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 };
  *
  * Rendered once by DetailDrawerProvider; the drawers opened from a detail (season folder edit and delete) are its
  * siblings, never its children, so that they and their confirmations stack above it in the order they open.
+ *
+ * Destroyed when hidden: drawers of the same level stack in the order their elements are in the page, and a drawer
+ * kept while hidden keeps the place where it first opened. Destroyed, it is added again at each opening, so a detail
+ * opened from another drawer (the rows of "Add download") opens above it. The content is gone anyway: the provider
+ * clears its stack once the drawer has closed.
  */
 export default function DetailDrawer({ open, onClose, afterOpenChange, children }) {
     const screens = useBreakpoint();
@@ -41,6 +46,7 @@ export default function DetailDrawer({ open, onClose, afterOpenChange, children 
             size={isMobile ? "100%" : `min(${width ?? DEFAULT_WIDTH}px, 95vw)`}
             resizable={isMobile ? false : { onResize: setWidth }}
             closable={false}
+            destroyOnHidden
             onClose={onClose}
             afterOpenChange={afterOpenChange}
             styles={{ body: { padding: 0, display: "flex", flexDirection: "column", overflow: "hidden" } }}

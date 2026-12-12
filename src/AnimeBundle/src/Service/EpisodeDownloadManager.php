@@ -52,6 +52,9 @@ class EpisodeDownloadManager
     /** The current batch is not saved (dry run): nothing is deleted on disk either */
     private bool $dryRun = false;
 
+    /** @var list<EpisodeDownload> downloads retired by the episode being processed (see processScraped()) */
+    private array $retiredByEpisode = [];
+
     public function __construct(
         private readonly EntityManagerInterface    $entityManager,
         private readonly MessageBusInterface       $bus,
@@ -269,13 +272,15 @@ class EpisodeDownloadManager
             foreach ($toRetire as $other) {
                 $this->retire($other, $download->getProvider());
             }
+            // Reported on the result below, not through the per-episode list of processScraped()
+            $this->retiredByEpisode = [];
 
             $download->setAcceptedAt(new \DateTime());
             $attempt = $this->requeue($download);
             $this->entityManager->flush();
             $this->dispatch($attempt);
 
-            return new EpisodeDownloadResult(EpisodeDownloadOutcome::created, $download);
+            return new EpisodeDownloadResult(EpisodeDownloadOutcome::created, $download, retired: $toRetire);
         };
 
         return $wait ? $this->guard->run($operation) : $this->guard->runOrFail($operation);
@@ -474,16 +479,31 @@ class EpisodeDownloadManager
         $this->dryRun = !$downloadReq->isSave();
         $results = [];
         $toDispatch = [];
+        $noSeasonFolderByAnime = [];
 
         try {
             foreach ($scrapedDtos as $dto) {
+                // A choice of episodes is applied by the providers before resolving links; checked again here for any
+                // provider that would return more
+                if (!$downloadReq->wantsEpisode((string) $dto->getEpisodeUrl())) {
+                    continue;
+                }
+
                 // Trigger tracker: the first id found in a cached list, or simply the first one without the filter
                 $trigger = $downloadReq->isFilter()
                     ? $this->trackerLocator->ensureAnimeInList($dto)
                     : $dto->getFirstTracker();
 
+                $this->retiredByEpisode = [];
                 [$result, $dispatch] = $this->processEpisode($dto, $trigger);
-                $results[] = $result;
+                // Which provider episode the result is about, what it retired and, for an episode that gets a file,
+                // whether that file goes to the temp folder (one season folder lookup per anime of the page)
+                $noSeasonFolder = null;
+                if ($trigger !== null && $result->getOutcome()->writesFile()) {
+                    $noSeasonFolder = $noSeasonFolderByAnime[$trigger->getTracker() . ':' . $trigger->getTrackerId()]
+                        ??= $this->folderResolver->resolveSeasonFolder($trigger) === null;
+                }
+                $results[] = $result->withEpisode($dto, $this->retiredByEpisode, $noSeasonFolder);
                 if ($dispatch !== null) {
                     $toDispatch[] = $dispatch;
                 }
@@ -497,6 +517,7 @@ class EpisodeDownloadManager
         } finally {
             $this->batch = [];
             $this->dryRun = false;
+            $this->retiredByEpisode = [];
         }
 
         foreach ($toDispatch as [$attempt, $delay]) {
@@ -625,6 +646,7 @@ class EpisodeDownloadManager
      */
     private function retire(EpisodeDownload $download, string $newProvider): void
     {
+        $this->retiredByEpisode[] = $download;
         $this->discardPartials($download);
         // Like every refused download, it takes no part in file operations any more
         $download->setState(EpisodeDownloadState::rejected_provider)->setAcceptedAt(null)->setFolder(null)->setFile(null);
@@ -873,7 +895,7 @@ class EpisodeDownloadManager
     }
 
     /**
-     * Same page episode: same normalized numbers ("07" = "7", "7-8" = "7_8"), or the same raw text when unparsable.
+     * Same provider episode: same normalized numbers ("07" = "7", "7-8" = "7_8"), or the same raw text when unparsable.
      *
      * @param list<int|float> $pageNumbers parsed $originalEpisode
      */

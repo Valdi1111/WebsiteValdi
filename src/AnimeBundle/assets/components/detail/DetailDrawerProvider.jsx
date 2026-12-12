@@ -53,6 +53,9 @@ function DetailContent({ entry }) {
  *   stack (the previous detail shows again, or the drawer closes when it was the only one).
  * - A failed season folder operation, and the drawer closing, ask the recovery banners to check the pending
  *   operation again (requestPendingCheck): an operation may have been left waiting for its recovery.
+ * - A successful retry or provider switch from a download detail counts as a download change (notifyDownloadsChanged,
+ *   downloadsVersion), not as a library change: no file moved, so the tables keep their page and filters; only the
+ *   "Add download" preview becomes out of date.
  */
 export default function DetailDrawerProvider({ children }) {
     // The details opened in this drawer, the shown one last: {key, type, tracker, id}
@@ -64,7 +67,10 @@ export default function DetailDrawerProvider({ children }) {
 
     const [libraryVersion, setLibraryVersion] = React.useState(0);
     const [pendingCheckVersion, setPendingCheckVersion] = React.useState(0);
+    // A download changed (retry, provider switch) without any file moving: not a library change
+    const [downloadsVersion, setDownloadsVersion] = React.useState(0);
     const notifyLibraryChanged = React.useCallback(() => setLibraryVersion(version => version + 1), []);
+    const notifyDownloadsChanged = React.useCallback(() => setDownloadsVersion(version => version + 1), []);
     const requestPendingCheck = React.useCallback(() => setPendingCheckVersion(version => version + 1), []);
 
     const openDetail = React.useCallback(({ type, tracker = null, id }) => {
@@ -134,9 +140,11 @@ export default function DetailDrawerProvider({ children }) {
         openDetail,
         libraryVersion,
         notifyLibraryChanged,
+        downloadsVersion,
+        notifyDownloadsChanged,
         pendingCheckVersion,
         requestPendingCheck,
-    }), [openDetail, libraryVersion, notifyLibraryChanged, pendingCheckVersion, requestPendingCheck]);
+    }), [openDetail, libraryVersion, notifyLibraryChanged, downloadsVersion, notifyDownloadsChanged, pendingCheckVersion, requestPendingCheck]);
 
     // The drawer belongs to the page it was opened from: moving to another page (a menu entry, the browser's back or
     // forward) closes it

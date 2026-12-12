@@ -2,11 +2,22 @@ import { BookOutlined, FolderOpenOutlined, GroupOutlined, PlusOutlined } from "@
 import BookAddDrawer from "@BooksBundle/components/library/BookAddDrawer";
 import BookDetailProvider from "@BooksBundle/components/library/detail/BookDetailProvider";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import React from "react";
 
 export default function MainLayout({ children }) {
     const [addOpen, setAddOpen] = React.useState(false);
+
+    // The library routes all render MainLayout at the same place, so React keeps it from one page to the next: the
+    // "Add book" drawer closes when the page changes (the browser's back and forward buttons)
+    const { pathname } = useLocation();
+    const shownPathname = React.useRef(pathname);
+    React.useEffect(() => {
+        if (shownPathname.current !== pathname) {
+            shownPathname.current = pathname;
+            setAddOpen(false);
+        }
+    }, [pathname]);
 
     // The book detail drawer wraps the page: the cards open it (BookDetailProvider)
     return <BookDetailProvider>

@@ -8,7 +8,7 @@ import {
     DetailSection,
 } from "@CoreBundle/components/detail/DetailDrawer";
 import { BookOutlined, DeleteOutlined, DownloadOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
-import { Button, Col, Flex, Image, Row, Spin, Typography } from "antd";
+import { Alert, Button, Col, Flex, Image, Row, Spin, Typography } from "antd";
 import dayjs from "dayjs";
 import React from "react";
 import { useNavigate } from "react-router";
@@ -201,8 +201,16 @@ export default function BookDetail({ id, onClose }) {
         title={title ?? 'About this book'}
         actions={actions}
         loading={!data && !error}
-        error={error}
+        // Only when nothing was loaded: a failed reload (after Recreate) keeps the detail, with the error above it
+        error={data ? null : error}
     >
+        {data && error && <Alert
+            type="warning"
+            showIcon
+            title="The details could not be loaded again: they may be out of date"
+            description={error}
+            style={{ marginBottom: 16 }}
+        />}
         <Row gutter={[24, 16]}>
             <Col xs={{ span: 16, offset: 4 }} sm={{ span: 8, offset: 0 }}>
                 <BookDetailCover

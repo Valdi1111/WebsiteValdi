@@ -41,6 +41,9 @@ export default function BookAddDrawer({ open, setOpen }) {
     const api = useBackendApi();
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    // Width dragged by the user (pixels), kept while the page stays open; null until the first resize. The size prop
+    // wins over the drawer's own dragged width, so the drag has to come back through it
+    const [width, setWidth] = React.useState(null);
 
     React.useEffect(() => {
         if (!open) {
@@ -144,8 +147,8 @@ export default function BookAddDrawer({ open, setOpen }) {
         open={open}
         title="Add books to Library"
         placement="right"
-        size={isMobile ? "100%" : "min(720px, 95vw)"}
-        resizable={!isMobile}
+        size={isMobile ? "100%" : `min(${width ?? 720}px, 95vw)`}
+        resizable={isMobile ? false : { onResize: setWidth }}
         destroyOnHidden
         onClose={close}
         footer={

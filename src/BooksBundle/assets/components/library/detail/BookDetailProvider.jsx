@@ -2,6 +2,7 @@ import BookDetail from "@BooksBundle/components/library/detail/BookDetail";
 import { BookDetailContext } from "@BooksBundle/components/library/detail/BookDetailContext";
 import DetailDrawer from "@CoreBundle/components/detail/DetailDrawer";
 import React from "react";
+import { useLocation } from "react-router";
 
 /**
  * The one book detail drawer of a library page, mounted by MainLayout around the page: every card opens it with
@@ -9,7 +10,9 @@ import React from "react";
  *
  * - One book at a time: opening another book replaces the shown one. There is no stack, so no "Back".
  * - The content is keyed by each opening: it starts from scratch and loads the book again.
- * - It closes with the page: MainLayout belongs to each route, so moving to another page unmounts it.
+ * - It closes when the page changes (pathname): the library routes all render MainLayout at the same place, so
+ *   React keeps this provider from one page to the next (the browser's back and forward buttons can change the page
+ *   while the drawer is open).
  */
 export default function BookDetailProvider({ children }) {
     // The shown book: {key, id}; kept while the drawer closes, so the content does not vanish during the animation
@@ -38,6 +41,16 @@ export default function BookDetailProvider({ children }) {
     }, []);
 
     const value = React.useMemo(() => ({ openBookDetail }), [openBookDetail]);
+
+    // The drawer belongs to the page it was opened from
+    const { pathname } = useLocation();
+    const shownPathname = React.useRef(pathname);
+    React.useEffect(() => {
+        if (shownPathname.current !== pathname) {
+            shownPathname.current = pathname;
+            close();
+        }
+    }, [pathname, close]);
 
     return (
         <BookDetailContext value={value}>

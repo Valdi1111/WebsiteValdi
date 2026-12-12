@@ -18,8 +18,9 @@ use Symfony\Component\Filesystem\Path;
  * (see the bundle README, ".plexmatch").
  *
  * In order:
- * 1. the anime the user already associated with "Stagione 1" (or "Stagione 01") of the same series folder: the
- *    user's own mapping wins (an ONA mapped as season 1 counts, a "real" ONA mapped in Stagione 0 does not);
+ * 1. the anime the user already associated with "Stagione 1" (or "Stagione 01") of the same series folder with
+ *    offset 0 or less: the user's own mapping wins (an ONA mapped as season 1 counts, a "real" ONA mapped in
+ *    Stagione 0 does not; a part 2 mapped in Stagione 1 with offset 12 does not either);
  * 2. otherwise the oldest TV series (TV or TV short) reached following prequels and parents on the tracker: a
  *    movie can be the only prequel of season 2 (Made in Abyss), and specials hang from their parent;
  * 3. otherwise the oldest ONA (series born as ONAs, e.g. on Netflix).
@@ -72,7 +73,8 @@ readonly class SeasonOneResolver
     }
 
     /**
-     * Id of the anime associated with "<series folder>/Stagione 1" (or "Stagione 01") on the same tracker.
+     * Id of the anime associated with "<series folder>/Stagione 1" (or "Stagione 01") on the same tracker, starting
+     * from episode 1 (offset 0 or less).
      */
     private function associatedSeasonOne(string $tracker, string $seriesFolder): ?int
     {
@@ -81,14 +83,16 @@ readonly class SeasonOneResolver
         }
         foreach (['Stagione 1', 'Stagione 01'] as $name) {
             $folder = Path::join($seriesFolder, $name);
-            // The collation ignores case, the filesystem does not
+            // The collation ignores case, the filesystem does not. Several parts can share "Stagione 1" (part 2 with
+            // offset 12): only a part that starts from episode 1 (offset 0 or less) is season 1. A folder holding
+            // only later parts (season 1 itself was never associated) says nothing: the tracker chain decides
             $associations = array_values(array_filter(
                 $this->seasonFolders->findBy(['tracker' => $tracker, 'folder' => $folder]),
-                static fn(SeasonFolder $association): bool => $association->getFolder() === $folder,
+                static fn(SeasonFolder $association): bool => $association->getFolder() === $folder
+                    && (int) $association->getEpisodeOffset() <= 0,
             ));
             if ($associations !== []) {
-                // Several parts can share "Stagione 1" (part 2 with offset 12): season 1 is the part that starts from
-                // episode 1, the lowest offset; then the lowest id, so that the answer never depends on the query order
+                // The lowest offset, then the lowest id, so that the answer never depends on the query order
                 usort($associations, static fn(SeasonFolder $a, SeasonFolder $b): int => [(int) $a->getEpisodeOffset(), $a->getId()] <=> [(int) $b->getEpisodeOffset(), $b->getId()]);
 
                 return $associations[0]->getId();

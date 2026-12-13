@@ -218,7 +218,7 @@ class AnimeLibraryChecker
         }
 
         $this->markRemoved($entries);
-        $this->findMovedFiles($series, $entries, $byScheme, $byName, $partNumbers);
+        $this->findMovedFiles($series, $entries, $byScheme, $byName, $partNumbers, $currentLibrary, $currentFolder, $currentOffset);
         $this->checkAssociation($series, $entries, $association, $currentLibrary, $currentFolder, $currentOffset, $currentParts, $partNumbers);
         $this->findDuplicates($entries, $owned);
         $this->findBlockingFiles($series, $entries, $unowned, $association, $currentLibrary, $currentFolder, $currentOffset, $currentParts, $partNumbers);
@@ -273,16 +273,18 @@ class AnimeLibraryChecker
      * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry}>> $byName
      * @param array<int, int>|null $partNumbers
      */
-    private function findMovedFiles(LibraryCheckSeries $series, array $entries, array $byScheme, array $byName, ?array $partNumbers): void
+    private function findMovedFiles(LibraryCheckSeries $series, array $entries, array $byScheme, array $byName, ?array $partNumbers, Library $currentLibrary, string $currentFolder, int $currentOffset): void
     {
         /** @var array<int, list<LibraryCandidate>> $candidates */
         $candidates = [];
         $unreadable = [];
+        // An anime with a single download: a film (or a lone special), judged by its own file only
+        $film = count($entries) === 1;
         foreach ($entries as $id => $entry) {
             if (!$this->isMissingForRelink($entry)) {
                 continue;
             }
-            $found = $this->candidates($entry->record, $byScheme, $byName, $partNumbers[$entry->record->id] ?? null);
+            $found = $this->candidates($entry->record, $byScheme, $byName, $partNumbers[$entry->record->id] ?? null, $film);
             if ($found === null) {
                 $unreadable[$id] = true;
             } elseif ($found !== []) {
@@ -322,11 +324,18 @@ class AnimeLibraryChecker
         $proposal = null;
         $alternatives = [];
         $best = $ranked[0] ?? null;
-        // At least 2 downloads explained. An anime with a single download (a film) needs only its own file, when it is
-        // found in one place only with exactly the provider name or its part name (offset 0): a single file renamed
-        // with an offset proves nothing
-        $minimum = count($entries) === 1 && count($ranked) === 1 && $ranked[0]['offset'] === 0 ? 1 : 2;
-        if ($best !== null && count($best['explained']) >= $minimum) {
+        if ($film) {
+            // A film needs only its own file, when it is found in one place only with exactly the provider name or its
+            // part name (offset 0), whatever the other files of its name scheme (the other films of a numbered series,
+            // candidates with an offset): a single file renamed with an offset proves nothing. Unless another candidate
+            // is just where its season folder puts it (its folder and offset): that one is as likely, so nothing is
+            // proposed. Never alternatives
+            $exact = array_values(array_filter($ranked, static fn(array $pair): bool => $pair['offset'] === 0 && $pair['explained'] !== []));
+            $atSeasonFolder = array_any($ranked, static fn(array $pair): bool => $pair !== ($exact[0] ?? null)
+                && $pair['library'] === $currentLibrary && $pair['folder'] === $currentFolder && $pair['offset'] === $currentOffset);
+            $proposal = count($exact) === 1 && !$atSeasonFolder ? $exact[0] : null;
+        } elseif ($best !== null && count($best['explained']) >= 2) {
+            // At least 2 downloads explained
             $tied = array_values(array_filter($ranked, static fn(array $pair): bool => count($pair['explained']) === count($best['explained'])));
             if (count($tied) === 1) {
                 $proposal = $best;
@@ -597,12 +606,14 @@ class AnimeLibraryChecker
     /**
      * Note for a series whose names fit the season folder offset, while a constant other offset would also give the
      * right episode numbers (a provider that already offsets its file names: provider episode 13 is "Ep_37").
+     * Never in the films library: a film keeps its provider name there and its offset is always 0, so the note could
+     * not be followed ("Name_Movie_04_SUB_ITA.mp4" of a page whose only episode is 1 would say "+3").
      *
      * @param list<LibraryCheckEntry> $present
      */
     private function noteEpisodeNumbers(LibraryCheckSeries $series, array $present, ?SeasonFolder $association, int $currentOffset): void
     {
-        if ($association === null) {
+        if ($association === null || $association->getLibrary() === Library::films) {
             return;
         }
         $offset = $this->deduceOffset($present);
@@ -769,6 +780,12 @@ class AnimeLibraryChecker
      * When the originals cannot be read (a film: "Name_Movie_SUB_ITA.mp4" has no episode number), only a file with
      * the provider name itself is a candidate (moved without renaming, offset 0).
      *
+     * For a film ($film: the anime has a single download), a file with exactly the provider name is offset 0 too (moved
+     * without renaming, as the relink counts it), not the difference between the number in the name and the provider
+     * episode number: a film of a numbered series is "Name_Movie_04_SUB_ITA.mp4" on a page whose only episode is 1. The
+     * other files of its name scheme keep their offset. A series keeps the offset of the file names, like the season
+     * folder proposal, also for a provider that already offsets them (provider episode 13 is "Ep_37": offset 24).
+     *
      * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry, 4: string}>> $byScheme
      * @param array<string, list<array{0: Library, 1: string, 2: string, 3: LibraryEntry}>> $byName
      * A part of a film in parts moved by hand and named "<name>_part<N>" (with N its part number) is a candidate too,
@@ -776,7 +793,7 @@ class AnimeLibraryChecker
      *
      * @return list<LibraryCandidate>|null null when the originals cannot be read and no file has the provider name
      */
-    private function candidates(LibraryRecord $record, array $byScheme, array $byName, ?int $part = null): ?array
+    private function candidates(LibraryRecord $record, array $byScheme, array $byName, ?int $part = null, bool $film = false): ?array
     {
         $asPart = [];
         $partName = $part === null ? null : $this->calculator->partFileName($record->originalFile, $part);
@@ -800,7 +817,7 @@ class AnimeLibraryChecker
 
         $found = [];
         foreach ($byScheme[$parsed->scheme()] ?? [] as [$library, $folder, $name, $entry, $number]) {
-            $offset = $this->offsetBetween($pages[0], $number);
+            $offset = $film && $name === $record->originalFile ? 0 : $this->offsetBetween($pages[0], $number);
             if ($offset === null) {
                 continue;
             }

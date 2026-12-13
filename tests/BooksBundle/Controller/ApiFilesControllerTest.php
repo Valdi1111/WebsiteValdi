@@ -7,6 +7,7 @@ use App\AnimeBundle\Controller\ApiFilmFilesController as AnimeApiFilmFilesContro
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\BooksBundle\Controller\ApiFilesController as BooksApiFilesController;
 use App\BooksBundle\Entity\Library;
+use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -287,7 +288,7 @@ class ApiFilesControllerTest extends TestCase
         $preview = $controller->fmPreview(Request::create('/preview', 'GET', ['id' => '/note.txt']));
         $this->assertInstanceOf(BinaryFileResponse::class, $preview);
 
-        $info = $controller->fmInfo(Request::create('/info', 'GET'));
+        $info = $controller->fmInfo(Request::create('/info', 'GET'), new FileMetadataReader());
         $this->assertSame(Response::HTTP_OK, $info->getStatusCode());
     }
 

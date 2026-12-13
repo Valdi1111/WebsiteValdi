@@ -115,6 +115,100 @@ class AnimeLibraryCheckerTest extends TestCase
         self::assertStringContainsString('the anime has no season folder', $series->notes[0]['message']);
     }
 
+    /**
+     * A film of a numbered series of films: the provider names it "_Movie_04_" while its page has a single episode 1.
+     * Its file moved by hand with that exact name is offset 0 (the name kept byte for byte), and it is proposed even
+     * though the other films of the series, with the same name scheme and no record, are candidates with an offset.
+     */
+    public function testANumberedFilmMovedByHandWithItsProviderNameIsProposed(): void
+    {
+        $this->withFilms = true;
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'CrownHandler_Movie_04_SUB_ITA.mp4', '1', onDisk: false);
+        $this->fs->dumpFile($this->films . '/Crown Handler 4 (2025)/CrownHandler_Movie_04_SUB_ITA.mp4', 'x');
+        $this->fs->dumpFile($this->films . '/Crown Handler 3 (2023)/CrownHandler_Movie_03_SUB_ITA.mp4', 'x');
+        $this->fs->dumpFile($this->films . '/Crown Handler 2 (2021)/CrownHandler_Movie_02_SUB_ITA.mp4', 'x');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['moved'], $this->classes($series));
+        self::assertSame(['library' => 'films', 'folder' => '/Crown Handler 4 (2025)', 'offset' => 0, 'parts' => false, 'explained' => 1, 'missing' => 1], $series->relink['proposal']);
+        self::assertSame([], $series->relink['alternatives']);
+        // The proposed file is the only candidate left, ticked in the relink
+        self::assertSame([['/Crown Handler 4 (2025)', 'CrownHandler_Movie_04_SUB_ITA.mp4', 0, true]],
+            array_map(static fn(array $c): array => [$c['folder'], $c['file'], $c['offset'], $c['proposed']], $this->recordOf($series, 1)['candidates']));
+
+        // Without its own file, the other films are candidates with an offset, and none is proposed (as before)
+        $this->fs->remove($this->films . '/Crown Handler 4 (2025)');
+        $series = $this->onlySeries($this->check());
+        self::assertNull($series->relink['proposal']);
+        self::assertSame([], $series->relink['alternatives']);
+        $candidates = array_map(static fn(array $c): array => [$c['folder'], $c['offset']], $this->recordOf($series, 1)['candidates']);
+        sort($candidates);
+        self::assertSame([['/Crown Handler 2 (2021)', 1], ['/Crown Handler 3 (2023)', 2]], $candidates);
+    }
+
+    /**
+     * The provider name of a film found in two places: nothing says which one is the film, so nothing is proposed.
+     */
+    public function testAFilmFoundInTwoPlacesWithItsProviderNameIsNotProposed(): void
+    {
+        $this->withFilms = true;
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'CrownHandler_Movie_04_SUB_ITA.mp4', '1', onDisk: false);
+        $this->fs->dumpFile($this->films . '/Crown Handler 4 (2025)/CrownHandler_Movie_04_SUB_ITA.mp4', 'x');
+        $this->file(self::PART_1, 'CrownHandler_Movie_04_SUB_ITA.mp4');
+        $this->fs->dumpFile($this->films . '/Crown Handler 3 (2023)/CrownHandler_Movie_03_SUB_ITA.mp4', 'x');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['moved'], $this->classes($series));
+        self::assertNull($series->relink['proposal']);
+        self::assertSame([], $series->relink['alternatives']);
+        $candidates = array_map(static fn(array $c): array => [$c['library'], $c['folder'], $c['offset']], $this->recordOf($series, 1)['candidates']);
+        sort($candidates);
+        self::assertSame([['films', '/Crown Handler 3 (2023)', 2], ['films', '/Crown Handler 4 (2025)', 0], ['series', self::PART_1, 0]], $candidates);
+    }
+
+    /**
+     * A lone special with a season folder at offset 12: a file just where the season folder puts it is as likely as the
+     * provider name found elsewhere, so nothing is proposed and neither file is blocking (as before).
+     */
+    public function testAFilmFileAtItsSeasonFolderPlaceKeepsTheExactNameFromBeingProposed(): void
+    {
+        $this->association(1, self::PART_1, 12);
+        $this->record(1, EpisodeDownloadState::completed, self::TEMP, 'Show_OVA_01_SUB_ITA.mp4', '1', onDisk: false);
+        $this->file(self::PART_1, 'Show_OVA_13_SUB_ITA.mp4');
+        $this->file(self::PART_2, 'Show_OVA_01_SUB_ITA.mp4');
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['moved'], $this->classes($series));
+        self::assertNull($series->relink['proposal']);
+        $candidates = array_map(static fn(array $c): array => [$c['folder'], $c['offset']], $this->recordOf($series, 1)['candidates']);
+        sort($candidates);
+        self::assertSame([[self::PART_1, 12], [self::PART_2, 0]], $candidates);
+
+        // Without the file at the season folder place, the provider name is proposed
+        $this->fs->remove($this->base . self::PART_1 . '/Show_OVA_13_SUB_ITA.mp4');
+        self::assertSame(['library' => 'series', 'folder' => self::PART_2, 'offset' => 0, 'parts' => false, 'explained' => 1, 'missing' => 1], $this->onlySeries($this->check())->relink['proposal']);
+    }
+
+    /**
+     * A numbered film relinked into its folder of the films library: the films season folder that fits it is proposed,
+     * and once it is applied nothing is left to report (no note about the number in its name).
+     */
+    public function testARelinkedNumberedFilmFitsItsFilmsSeasonFolder(): void
+    {
+        $this->withFilms = true;
+        $this->records[] = $this->makeRecord(1, EpisodeDownloadState::completed, '/Crown Handler 4 (2025)', 'CrownHandler_Movie_04_SUB_ITA.mp4', '1', library: Library::films);
+        $this->fs->dumpFile($this->films . '/Crown Handler 4 (2025)/CrownHandler_Movie_04_SUB_ITA.mp4', 'x');
+
+        $series = $this->onlySeries($this->check());
+        self::assertSame(['kind' => 'association_differs', 'library' => 'films', 'folder' => '/Crown Handler 4 (2025)', 'offset' => 0, 'parts' => false, 'create' => true, 'files_to_move' => 0, 'records' => 1], $series->association);
+
+        $this->seasons[] = new SeasonFolder()->setId(1)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Crown Handler 4 (2025)');
+        self::assertSame([], $this->check()->series);
+    }
+
     public function testAFilmAtTheRootOfTheFilmsLibraryGetsNoProposal(): void
     {
         $this->withFilms = true;
@@ -380,6 +474,24 @@ class AnimeLibraryCheckerTest extends TestCase
             $this->completed($page, self::PART_1, sprintf('DrStone4_Ep_%02d_SUB_ITA.mp4', $page + 24), (string) $page, episode: (string) ($page + 24));
         }
         self::assertSame([], $this->check()->series);
+    }
+
+    /**
+     * A series whose provider already offsets its file names (provider episode 13 is "Ep_37"), moved by hand without
+     * renaming: the candidates keep the offset of their file names, as the season folder proposal does. Only an anime
+     * with a single download (a film) counts its exact provider name as offset 0.
+     */
+    public function testProviderOffsetNamesMovedByHandKeepTheirOffset(): void
+    {
+        foreach ([13, 14] as $page) {
+            $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('DrStone4_Ep_%02d_SUB_ITA.mp4', $page + 24), (string) $page, onDisk: false);
+            $this->file(self::PART_1, sprintf('DrStone4_Ep_%02d_SUB_ITA.mp4', $page + 24));
+        }
+
+        $series = $this->onlySeries($this->check());
+
+        self::assertSame(['library' => 'series', 'folder' => self::PART_1, 'offset' => 24, 'parts' => false, 'explained' => 2, 'missing' => 2], $series->relink['proposal']);
+        self::assertSame(24, $this->recordOf($series, 13)['candidates'][0]['offset']);
     }
 
     public function testOldEpisodeNumbersOfTheRecordsAreStale(): void

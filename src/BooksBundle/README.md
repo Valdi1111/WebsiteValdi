@@ -292,11 +292,14 @@ Since the first run removes the thumbnails of every book with a cover, the libra
 **Who can run it.** The command reads the `.epub` files and writes the images in `public/media/cache/<filter>/`, as whoever runs it:
 
 - the library files must be readable: the PHP-FPM user and the members of `condivisi` can (shared folder, `docs/SERVER_SETUP_AND_DEPLOY.md` §4.2);
-- the cache folders must be writable. They are created by PHP-FPM (`www-data`) at the first image, and `scripts/setup-server.sh` (§16) gives the project folder the `www-data` group, setgid and default ACLs with `rwx` for the group. So the PHP-FPM user always can, and another user can when it is in the `www-data` group. Being in `condivisi` does not help here.
+- the cache folders must be writable. They belong to whoever created them first: PHP-FPM at the first image a page asks for, or a user who ran this command or `liip:imagine:cache:resolve` before (on production they are `davide:www-data 2775`, checked 2026-12-13). Their group is always `www-data`: `scripts/setup-server.sh` (§16) gives the project folder the `www-data` group, setgid and default ACLs with `rwx` for the group. So the PHP-FPM user and every member of `www-data`, the deploy user included, can write in them. Being in `condivisi` does not help here.
 
-PHP-FPM can still remove the images of another user ("Recreate", delete, a refresh that changes a cover): removing a file needs write access to its folder, not to the file. A user that cannot write gets every image listed as an error, and nothing else happens. The safe choice on production:
+PHP-FPM can still remove the images of another user ("Recreate", delete, a refresh that changes a cover): removing a file needs write access to its folder, not to the file. A user that cannot write gets every image listed as an error, and nothing else happens. On production, run one of these:
 
 ```bash
+# as the deploy user, a member of www-data
+php bin/console books:covers:warmup --env=prod
+# or as PHP-FPM
 sudo -u www-data php bin/console books:covers:warmup --env=prod
 ```
 

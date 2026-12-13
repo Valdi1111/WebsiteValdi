@@ -283,14 +283,14 @@ Until the command runs, covers keep working: the loader runs the cover rules aga
 
 ### 5.1 Serving the file (backend)
 
-`GET /api/libraries/{library}/books/{book}/book.epub` (alias `/epub`) and the admin-only `GET /api/libraries/{library}/epub/{path}` go through `serveEpub()`:
+`GET /api/libraries/{library}/books/{book}/book.epub` (alias `/epub`) goes through `serveEpub()`:
 
-1. The book routes first check that the book belongs to the `{library}` of the URL (`404` otherwise) and use its stored `url`. The path route URL-decodes `{path}`.
+1. The route first checks that the book belongs to the `{library}` of the URL (`404` otherwise) and uses its stored `url`.
 2. `BookFileLocator::locate()` (`Service/BookFileLocator.php`) normalizes the path: it refuses an empty path, a `\`, a NUL byte and any **whole** `.` or `..` segment (`400`), drops empty segments and gives it the form of `Book::$url` (leading `/`). A name that merely contains dots, such as `I see.. Dragon summoning.epub`, is accepted; before, any `..` in the path was refused, so such a file could be neither added nor read.
 3. It resolves the real path of `base_path` + path: `404` when it is not an existing file, `400` when it lies outside the library `base_path` (symlinks are resolved, so a link pointing outside is refused). A missing library folder is a server error.
 4. Returns a `BinaryFileResponse` (`Content-Disposition: inline`), which answers `HEAD` and `Range` requests with `206 Partial Content`, and exposes `Content-Range`, `Accept-Ranges` and `Content-Length`.
 
-The same locator checks the path of `POST /books` (§4.2) and finds the file for `BookMetadataUpdater` and `BookCoverLoader`. The path route does not check the extension, so it serves any file of the library to an admin; since the metadata are read on the server, the UI no longer calls it (`api.epubUrl` has no caller).
+The same locator checks the path of `POST /books` (§4.2) and finds the file for `BookMetadataUpdater` and `BookCoverLoader`. A book file is served only through its book id: no books route serves a library file by its path (the admin-only `GET /epub/{path}` that did, for the metadata once read in the browser, is gone). The file manager (`/files`, §7) is a separate tool that works on any file of the library folder.
 
 ### 5.2 Loading the book (frontend)
 
@@ -540,7 +540,6 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
   The server-side extractor fixes all three (§4.2).
 - No cover is found for 20 of the 1781 `.epub` files on the dev disk (§4.5). A last rule such as "the first image of the first page of the spine" would cover them, but it would pick a logo in some books, so it is not used.
 - Covers are raster images only: a book whose only cover is an SVG has no cover. The `cover` flag follows the media type the manifest declares, and the real bytes are checked only when the cover is served. A cover declared as an image whose bytes are not JPEG, PNG, GIF or WebP is flagged, but its thumbnail and `GET /books/{book}/cover` answer `404`.
-- `GET /epub/{path}` (admin) has no caller in the UI any more, and it serves any file of the library, not only `.epub` files.
 - Mercure topic IRIs hard-code `https://books.valdi.ovh/…` (they are identifiers, so they also work on dev); nobody publishes on `…/library/shelves`: creating, renaming or deleting a shelf refreshes only the page that did it.
 - The search of "All books" uses `LIKE` on four columns: fine for a personal library of a few thousand books, not indexed. Search, sort and filters of the shelves index and of a shelf page run in the browser, on the whole list.
 - "Mark as read" / "Mark as unread" publish nothing: a list sorted or filtered by progress keeps the card where it was until it reloads.
@@ -580,7 +579,6 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | `GET` | `/books/{book}/metadata` | user | All metadata fields, with creators, series and cover URL `books_cover` |
 | `GET` | `/books/{book}/cover` | user | Original cover image, real MIME type, `nosniff` (§4.5) |
 | `GET`/`HEAD` | `/books/{book}/book.epub`, `/books/{book}/epub` | user | The file, with `Range` support; `404` for a book of another library (§5.1) |
-| `GET` | `/epub/{path}` | admin | Any file of the library by path (no caller in the UI) |
 | `PUT` | `/books/{book}/mark-read`, `/mark-unread` | user | Fraction 1 / 0, position and its anchor cleared |
 | `PUT` | `/books/{book}/position` | user | Save progress `{position, current, total, fraction, update, text, prefix, section_href}` (`PositionInput`) |
 | `GET`/`POST` | `/books/{book}/bookmarks` | user | List / add the user's bookmarks (`BookmarkInput`, with the anchor) |

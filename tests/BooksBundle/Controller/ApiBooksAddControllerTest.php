@@ -431,39 +431,31 @@ class ApiBooksAddControllerTest extends TestCase
         $this->controller()->apiEpubId($this->registeredBook('/Vol 2.epub', $this->otherLibrary()));
     }
 
-    public function testServesAFileByItsUrlEncodedPath(): void
-    {
-        $this->writeEpub('Saga/Vol 2 #1.epub');
-
-        $response = $this->controller()->apiEpubPath('Saga/Vol%202%20%231.epub');
-
-        $this->assertInstanceOf(BinaryFileResponse::class, $response);
-        $this->assertSame($this->fixture->path('library/Saga/Vol 2 #1.epub'), $response->getFile()->getPathname());
-    }
-
     /**
+     * Stored urls that must not be served: books are registered through POST /books, which refuses them, so these
+     * can only come from a row written by hand.
+     *
      * @return iterable<string, array{string, int}>
      */
-    public static function refusedPaths(): iterable
+    public static function refusedUrls(): iterable
     {
-        yield 'parent folder' => ['../outside/Secret.epub', Response::HTTP_BAD_REQUEST];
-        yield 'encoded parent folder' => ['%2E%2E/outside/Secret.epub', Response::HTTP_BAD_REQUEST];
-        yield 'encoded slash' => ['..%2Foutside%2FSecret.epub', Response::HTTP_BAD_REQUEST];
-        yield 'encoded backslash' => ['..%5Coutside%5CSecret.epub', Response::HTTP_BAD_REQUEST];
-        yield 'encoded NUL byte' => ['Saga/Vol 2.epub%00.jpg', Response::HTTP_BAD_REQUEST];
+        yield 'parent folder' => ['/../outside/Secret.epub', Response::HTTP_BAD_REQUEST];
+        yield 'backslash' => ['/..\\outside\\Secret.epub', Response::HTTP_BAD_REQUEST];
+        yield 'NUL byte' => ["/Saga/Vol 2.epub\0.jpg", Response::HTTP_BAD_REQUEST];
         yield 'empty' => ['', Response::HTTP_BAD_REQUEST];
-        yield 'missing file' => ['Saga/Vol 9.epub', Response::HTTP_NOT_FOUND];
-        yield 'folder' => ['Saga', Response::HTTP_NOT_FOUND];
+        yield 'missing file' => ['/Saga/Vol 9.epub', Response::HTTP_NOT_FOUND];
+        yield 'folder' => ['/Saga', Response::HTTP_NOT_FOUND];
     }
 
-    #[DataProvider('refusedPaths')]
-    public function testAPathOutsideTheLibraryIsNotServed(string $path, int $status): void
+    #[DataProvider('refusedUrls')]
+    public function testABookWhoseUrlLeavesTheLibraryIsNotServed(string $url, int $status): void
     {
         $this->writeEpub('Saga/Vol 2.epub');
+        $this->writeEpub('../outside/Secret.epub');
 
         try {
-            $this->controller()->apiEpubPath($path);
-            $this->fail(sprintf('"%s" must not be served.', $path));
+            $this->controller()->apiEpubId($this->registeredBook($url));
+            $this->fail(sprintf('"%s" must not be served.', $url));
         } catch (HttpExceptionInterface $e) {
             $this->assertSame($status, $e->getStatusCode(), $e->getMessage());
         }

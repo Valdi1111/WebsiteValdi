@@ -21,9 +21,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * The editor routes on top of BookEditor (replaced here; BookEditorTest covers it): a book of another library is
- * "not found", the editor's exceptions become 400/404/409/422 (409 with its reason), a write needs If-Match, and
- * the files are served with their media type, the CSP, nosniff, no-cache and their ETag (304 while unchanged).
+ * The editor routes on top of BookEditor (replaced here, BookEditorTest covers it; the real one for a 422 that must
+ * not show the server's folders): a book of another library is "not found", the editor's exceptions become
+ * 400/404/409/422 (409 with its reason), a write needs If-Match, and the files are served with their media type,
+ * the CSP, nosniff, no-cache and their ETag (304 while unchanged).
  *
  * The actions are called directly, like the other controller tests: a WebTestCase would need a database.
  */
@@ -74,21 +75,42 @@ class ApiBookEditorControllerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{\Throwable, int}>
+     * @return iterable<string, array{\Throwable, int, string, string}>
      */
     public static function exceptions(): iterable
     {
-        yield 'no session' => [new EditorNotFoundException('The book is not open in the editor.'), 404];
-        yield 'refused' => [new EditorException('The book is protected by DRM.'), 422];
-        yield 'not a zip' => [new EpubReadException('Not a zip.'), 422];
-        yield 'unsafe path' => [new InvalidBookPathException('Invalid book path.'), 400];
-        yield 'no file' => [new BookFileNotFoundException('Missing.'), 404];
+        yield 'no session' => [new EditorNotFoundException('The book is not open in the editor.'), 404, 'Not Found', 'The book is not open in the editor.'];
+        yield 'refused' => [new EditorException('The book is protected by DRM.'), 422, 'Unprocessable Content', 'The book is protected by DRM.'];
+        yield 'not a zip' => [new EpubReadException('Not a zip.'), 422, 'Unprocessable Content', 'Not a zip.'];
+        yield 'unsafe path' => [new InvalidBookPathException('Invalid book path.'), 400, 'Bad Request', 'Invalid book path.'];
+        yield 'no file' => [new BookFileNotFoundException('File "/a/b.epub" not found in library "Test".'), 404, 'Not Found', 'Epub file not found.'];
     }
 
+    /**
+     * Answered as JSON with the message: thrown as HTTP exceptions, the message would be replaced by the status
+     * text without debug (production).
+     */
     #[DataProvider('exceptions')]
-    public function testTheEditorsExceptionsBecomeHttpAnswers(\Throwable $exception, int $status): void
+    public function testTheEditorsExceptionsBecomeHttpAnswersWithTheirMessage(\Throwable $exception, int $status, string $title, string $detail): void
     {
-        $this->assertStatus($status, fn () => $this->controller(throw: $exception)->open(null, $this->book));
+        $response = $this->controller(throw: $exception)->open(null, $this->book);
+
+        $this->assertSame($status, $response->getStatusCode());
+        $this->assertSame(['title' => $title, 'status' => $status, 'detail' => $detail], json_decode($response->getContent(), true));
+    }
+
+    /**
+     * EpubArchive names the book's file by its absolute path (for the logs of the library scan and the reader): the
+     * answer names it by its file name, without the folders of the server.
+     */
+    public function testA422DoesNotShowTheFoldersOfTheServer(): void
+    {
+        $exception = new EpubReadException('EPUB file "/tmp/Book.epub" is not a readable zip archive (code 19).');
+
+        $response = $this->controller(throw: $exception)->open(null, $this->book);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('EPUB file "Book.epub" is not a readable zip archive (code 19).', json_decode($response->getContent(), true)['detail']);
     }
 
     public function testSaveWithoutBodyDoesNotOverwrite(): void

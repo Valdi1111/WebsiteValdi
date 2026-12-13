@@ -143,7 +143,7 @@ class BookEditor
         return [
             'path' => $name,
             'content' => $content,
-            'media_type' => $this->mediaTypeOf($name, $package),
+            'media_type' => EpubTreeBuilder::mediaTypeOf($name, $package),
             'etag' => sha1($content),
             'obfuscation' => $obfuscation,
         ];
@@ -166,7 +166,7 @@ class BookEditor
             $session = $this->requireSession($book);
             $copy = $this->workingCopy($book, $session);
             $name = $copy->resolve($path) ?? throw new EditorNotFoundException(sprintf('The book has no file "%s".', $path));
-            if (!EpubTreeBuilder::isText($name, $this->mediaTypeOf($name, $this->packageOrNull($copy)))) {
+            if (!EpubTreeBuilder::isTextEntry($name, $this->packageOrNull($copy))) {
                 throw new EditorException(sprintf('"%s" is not a text file.', $name));
             }
             if (strlen($content) > EpubArchive::MAX_TEXT_BYTES) {
@@ -185,6 +185,72 @@ class BookEditor
 
             return sha1($content);
         });
+    }
+
+    /**
+     * A change of the working copy made on the server, over several files at once (Mend, Replace all, a rename with
+     * its references, the table of contents...), under the book's lock like a write:
+     * - $change gets the working copy and its package (null when the package does not parse), writes through
+     *   EpubWorkingCopy::write() (text files only: EpubTreeBuilder::isTextEntry(); EpubText keeps their byte order
+     *   mark and line breaks), and returns what the caller answers;
+     * - the files it wrote come back with their new ETag, so the editor can reload its open tabs (the page flushes
+     *   them before asking, see README §6.8);
+     * - when it wrote something the session is dirty, and the library pages are told once, as for a write.
+     *
+     * An exception thrown by $change goes through as it is: what was written before it stays written (each file is
+     * replaced whole, never half), and is reported by the next state.
+     *
+     * @template T
+     *
+     * @param string                                          $operation for the logs ("mend", "replace"...)
+     * @param callable(EpubWorkingCopy, ?EpubPackage): T $change
+     *
+     * @return array{result: T, changed: list<array{path: string, etag: string}>, state: array}
+     *
+     * @throws EditorNotFoundException when the book has no session
+     */
+    public function change(Book $book, string $operation, callable $change): array
+    {
+        return $this->locked($book, function () use ($book, $operation, $change): array {
+            $session = $this->requireSession($book);
+            $copy = $this->workingCopy($book, $session);
+            $wasDirty = $session->isDirty();
+            $result = $change($copy, $this->packageOrNull($copy));
+
+            $changed = [];
+            foreach ($copy->getWrittenNames() as $name) {
+                $changed[] = ['path' => $name, 'etag' => (string) $copy->currentSha1($name)];
+            }
+            if ($changed !== []) {
+                $this->sessions->markDirty($book);
+                // The query does not touch the entity already loaded: the state answered below must say dirty
+                $session->setDirty(true);
+                if (!$wasDirty) {
+                    $this->publishQuietly($book, $operation);
+                }
+            }
+
+            return ['result' => $result, 'changed' => $changed, 'state' => $this->state($book, $session)];
+        });
+    }
+
+    /**
+     * Reads the working copy without changing it (the problems of the whole book, the matches of a search): $read
+     * gets the working copy and its package (null when it does not parse). No lock, as readFile().
+     *
+     * @template T
+     *
+     * @param callable(EpubWorkingCopy, ?EpubPackage): T $read
+     *
+     * @return T
+     *
+     * @throws EditorNotFoundException when the book has no session
+     */
+    public function inspect(Book $book, callable $read): mixed
+    {
+        $copy = $this->workingCopy($book, $this->requireSession($book));
+
+        return $read($copy, $this->packageOrNull($copy));
     }
 
     /**
@@ -393,15 +459,6 @@ class BookEditor
         } catch (EpubReadException) {
             return EpubEncryption::none();
         }
-    }
-
-    private function mediaTypeOf(string $name, ?EpubPackage $package): string
-    {
-        if ($package !== null && strcasecmp($name, $package->opfPath) === 0) {
-            return 'application/oebps-package+xml';
-        }
-
-        return $package?->findItemByPath($name)['media_type'] ?? EpubTreeBuilder::guessMediaType($name);
     }
 
     /**

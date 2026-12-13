@@ -125,6 +125,28 @@ class EpubTreeBuilder
     }
 
     /**
+     * Media type of an entry: the package document's own, else the one its manifest declares, else the one of its
+     * extension.
+     */
+    public static function mediaTypeOf(string $name, ?EpubPackage $package): string
+    {
+        if ($package !== null && strcasecmp($name, $package->opfPath) === 0) {
+            return 'application/oebps-package+xml';
+        }
+
+        return $package?->findItemByPath($name)['media_type'] ?? self::guessMediaType($name);
+    }
+
+    /**
+     * Whether an entry of the working copy opens as text in the editor (isText() with its media type): the files a
+     * change made on the server may rewrite.
+     */
+    public static function isTextEntry(string $name, ?EpubPackage $package): bool
+    {
+        return self::isText($name, self::mediaTypeOf($name, $package));
+    }
+
+    /**
      * Whether the file opens as text in the editor. "mimetype" never does: the Save always writes it.
      */
     public static function isText(string $name, string $mediaType): bool

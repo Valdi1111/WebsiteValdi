@@ -198,9 +198,8 @@ trait FileManagerTrait
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/info', name: 'info', methods: ['GET'])]
-    public function fmInfo(Request $req, ?FileMetadataReader $metadataReader = null): Response
+    public function fmInfo(Request $req, FileMetadataReader $metadataReader): Response
     {
-        $metadataReader ??= new FileMetadataReader();
         $free = disk_free_space($this->getBaseFolder());
         $total = disk_total_space($this->getBaseFolder());
         return $this->json([
@@ -221,13 +220,12 @@ trait FileManagerTrait
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/meta', name: 'meta', methods: ['GET'])]
-    public function fmMeta(Request $req, ?FileMetadataReader $metadataReader = null): Response
+    public function fmMeta(Request $req, FileMetadataReader $metadataReader): Response
     {
         $path = $req->query->getString('id');
         $this->checkFileOrException($path);
         $file = new File(Path::join($this->getBaseFolder(), $path));
         $type = self::getFileType($file->getExtension());
-        $metadataReader ??= new FileMetadataReader();
 
         return $this->json($metadataReader->read($file->getPathname(), $type));
     }

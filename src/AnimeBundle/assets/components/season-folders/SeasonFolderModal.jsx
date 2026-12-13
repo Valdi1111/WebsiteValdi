@@ -112,18 +112,30 @@ export default function SeasonFolderModal({
     const filmsEnabled = Boolean(suggestions?.films_enabled) || isFilm || season?.library === FILMS_LIBRARY;
     // The library chosen by the user or the caller: the suggestions never override it
     const [libraryChosen, setLibraryChosen] = React.useState(false);
+    // The film folder the dialog filled by itself (null: none, or the user changed it): it follows the anime
+    const autoFolder = React.useRef(null);
     const onSuggestionsLoaded = React.useCallback(data => {
         setSuggestions(data);
-        if (isEdit || libraryChosen || (initialLibrary !== null && initialLibrary !== undefined) || !data) {
+        if (isEdit || !data) {
             return;
         }
+        const callerChose = libraryChosen || (initialLibrary !== null && initialLibrary !== undefined);
         const startOnFilms = data.films_enabled && data.library === FILMS_LIBRARY;
-        const fields = [
-            { name: "library", value: startOnFilms ? FILMS_LIBRARY : SERIES_LIBRARY },
+        const library = callerChose ? form.getFieldValue("library") : (startOnFilms ? FILMS_LIBRARY : SERIES_LIBRARY);
+        const fields = callerChose ? [] : [
+            { name: "library", value: library },
             { name: "parts", value: startOnFilms ? Boolean(data.film?.parts) : false },
         ];
-        if (startOnFilms && data.film && !form.getFieldValue("folder")) {
+        const folder = form.getFieldValue("folder");
+        const folderIsAuto = autoFolder.current !== null && folder === autoFolder.current;
+        if (library === FILMS_LIBRARY && data.film && (!folder || folderIsAuto)) {
+            // The film folder of this anime (also replacing the one filled for the anime chosen before)
             fields.push({ name: "folder", value: data.film.folder, errors: [] }, { name: "episode_offset", value: 0 });
+            autoFolder.current = data.film.folder;
+        } else if (folderIsAuto) {
+            // Another anime that is no film: the folder filled for the previous one goes
+            fields.push({ name: "folder", value: undefined, errors: [] });
+            autoFolder.current = null;
         }
         form.setFields(fields);
     }, [form, isEdit, libraryChosen, initialLibrary]);
@@ -234,6 +246,7 @@ export default function SeasonFolderModal({
                 setTitleAnimeId(null);
                 setSuggestions(null);
                 setLibraryChosen(false);
+                autoFolder.current = null;
             }}
             okText="Apply"
             onOk={apply}
@@ -291,16 +304,22 @@ export default function SeasonFolderModal({
                         onChange={event => {
                             setLibraryChosen(true);
                             // Switching to films: the film folder the suggestions give when no folder is chosen, and
-                            // "Film in parts" as they suggest it (a film with several downloads), unless already ticked
+                            // "Film in parts" as they suggest it (a film with several downloads), unless already ticked.
+                            // Back to series: the film folder filled by the dialog goes
+                            const folder = form.getFieldValue("folder");
                             if (event.target.value === FILMS_LIBRARY && suggestions?.film) {
                                 const fields = [];
-                                if (!form.getFieldValue("folder")) {
+                                if (!folder) {
                                     fields.push({ name: "folder", value: suggestions.film.folder, errors: [] });
+                                    autoFolder.current = suggestions.film.folder;
                                 }
                                 if (!form.getFieldValue("parts") && suggestions.film.parts) {
                                     fields.push({ name: "parts", value: true });
                                 }
                                 form.setFields(fields);
+                            } else if (event.target.value === SERIES_LIBRARY && autoFolder.current !== null && folder === autoFolder.current) {
+                                form.setFields([{ name: "folder", value: undefined, errors: [] }]);
+                                autoFolder.current = null;
                             }
                         }}
                     />

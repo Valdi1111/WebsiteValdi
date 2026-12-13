@@ -634,8 +634,9 @@ class SeasonFolderReorganizer
             return $error(ReorganizationIssue::FOLDER_NOT_ALLOWED, sprintf('The temp folder %s (or a folder inside it) cannot be a season folder.', $this->tempFolder));
         }
         // An unmounted disk leaves an empty mount point: never create the library again inside it, nor rewrite the
-        // records of files that only seem missing. The folder of the films library itself is never created.
-        $unreachable = $this->scanner->unreachableReason($library);
+        // records of files that only seem missing. The folder of the films library itself is never created, and an
+        // empty one says nothing about the disk: the series library, on the same disk, is checked with it.
+        $unreachable = $this->scanner->firstUnreachableReason($library === Library::films ? [Library::series, Library::films] : [$library]);
         if ($unreachable !== null) {
             return $error(ReorganizationIssue::LIBRARY_UNREACHABLE, $unreachable . ' No folder is created and nothing moves.');
         }

@@ -2,6 +2,10 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Service\Downloader\YoutubeDlDownloader;
+use App\AnimeBundle\Service\AnimeStorage;
+use App\AnimeBundle\Exception\LibraryUnavailableException;
+use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Service\Library\LibraryScanner;
@@ -63,6 +67,41 @@ class LibraryRootsTest extends TestCase
 
         // An empty films library is fine: a new one is empty
         self::assertNull(new LibraryScanner(new LibraryRoots($this->base . '/Anime', $this->base . '/Anime Film'), '/0000-temp')->unreachableReason(Library::films));
+    }
+
+    public function testTheFilmsLibraryFolderIsNeverCreated(): void
+    {
+        $missing = $this->base . '/Unmounted/Anime Film';
+        $roots = new LibraryRoots($this->base . '/Anime', $missing);
+
+        foreach ([
+            fn() => $roots->existingRoot(Library::films),
+            // The local Flysystem adapter creates a missing root when it is built
+            fn() => new AnimeStorage($roots)->of(Library::films)->fileExists('/Film (2022)/Film.mp4'),
+            // yt-dlp creates the missing folders of its download path
+            fn() => new YoutubeDlDownloader('/bin/false', $roots)->download(new EpisodeDownload()->setLibrary(Library::films)->setFolder('/Film (2022)')->setFile('Film.mp4')),
+        ] as $write) {
+            try {
+                $write();
+                self::fail('A films library without folder must refuse');
+            } catch (LibraryUnavailableException $e) {
+                self::assertStringContainsString('does not exist', $e->getMessage());
+            }
+            self::assertDirectoryDoesNotExist($this->base . '/Unmounted');
+        }
+
+        // Without ANIME_FILM_FOLDER: the same refusal, never a LogicException
+        $this->expectException(LibraryUnavailableException::class);
+        new AnimeStorage(new LibraryRoots($this->base . '/Anime'))->of(Library::films);
+    }
+
+    public function testAnExistingFilmsLibraryIsUsed(): void
+    {
+        $roots = new LibraryRoots($this->base . '/Anime', $this->base . '/Anime Film');
+
+        self::assertSame($this->base . '/Anime Film', $roots->existingRoot(Library::films));
+        self::assertFalse(new AnimeStorage($roots)->of(Library::films)->fileExists('/Film (2022)/Film.mp4'));
+        self::assertSame($this->base . '/Anime', $roots->existingRoot(Library::series));
     }
 
     public function testMessagesNameTheFilmsLibrary(): void

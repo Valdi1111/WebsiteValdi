@@ -9,7 +9,9 @@ use Symfony\Component\Filesystem\Path;
 
 /**
  * File primitives of the season folder reorganization, on paths relative to the root of a library (LibraryRoots: the
- * series library or the films one). Every method takes the library first.
+ * series library or the films one). Every method takes the library first. The reads answer "nothing there" for a
+ * library that is not configured (the films one without ANIME_FILM_FOLDER), so that a preview can still be shown with
+ * its library_unreachable error; the writes refuse it.
  *
  * Moves never overwrite: a move is link() (which fails when the destination exists) followed by unlink() of the
  * source. Files are identified by device + inode, which survive link() and rename(): the recovery uses them to find
@@ -33,7 +35,7 @@ readonly class LibraryFiles
 
     public function isDirectory(Library $library, string $folder): bool
     {
-        return is_dir($this->roots->absolute($library, $folder));
+        return $this->roots->isEnabled($library) && is_dir($this->roots->absolute($library, $folder));
     }
 
     /** Permissions of the folders created here: the ones Flysystem gives (AnimeStorage), whatever the umask */
@@ -84,6 +86,9 @@ readonly class LibraryFiles
      */
     public function isInsideLibrary(Library $library, string $folder): bool
     {
+        if (!$this->roots->isEnabled($library)) {
+            return false;
+        }
         $root = realpath($this->roots->root($library));
         $real = realpath($this->roots->absolute($library, $folder));
 
@@ -100,6 +105,9 @@ readonly class LibraryFiles
         $parent = Path::getDirectory($folder);
         $name = substr($folder, strrpos($folder, '/') + 1);
         $key = self::looseName($name);
+        if (!$this->roots->isEnabled($library)) {
+            return null;
+        }
         foreach (@scandir($this->roots->absolute($library, $parent)) ?: [] as $entry) {
             if ($entry !== $name && self::looseName($entry) === $key) {
                 return Path::join($parent, $entry);
@@ -124,6 +132,9 @@ readonly class LibraryFiles
      */
     public function folderInode(Library $library, string $folder): ?int
     {
+        if (!$this->roots->isEnabled($library)) {
+            return null;
+        }
         $path = $this->roots->absolute($library, $folder);
         clearstatcache(true, $path);
         $stat = @lstat($path);
@@ -192,6 +203,9 @@ readonly class LibraryFiles
 
     private function entryExists(Library $library, string $folder): bool
     {
+        if (!$this->roots->isEnabled($library)) {
+            return false;
+        }
         $path = $this->roots->absolute($library, $folder);
         clearstatcache(true, $path);
 
@@ -200,6 +214,9 @@ readonly class LibraryFiles
 
     public function exists(Library $library, string $folder, string $name): bool
     {
+        if (!$this->roots->isEnabled($library)) {
+            return false;
+        }
         $path = $this->absolute($library, $folder, $name);
 
         return is_file($path) || is_link($path);
@@ -210,6 +227,9 @@ readonly class LibraryFiles
      */
     public function stat(Library $library, string $folder, string $name): ?array
     {
+        if (!$this->roots->isEnabled($library)) {
+            return null;
+        }
         clearstatcache(true, $this->absolute($library, $folder, $name));
         $stat = @lstat($this->absolute($library, $folder, $name));
         if ($stat === false) {
@@ -226,6 +246,9 @@ readonly class LibraryFiles
      */
     public function namesStartingWith(Library $library, string $folder, string $prefix): array
     {
+        if (!$this->roots->isEnabled($library)) {
+            return [];
+        }
         $directory = $this->roots->absolute($library, $folder);
         if (!is_dir($directory)) {
             return [];
@@ -250,6 +273,9 @@ readonly class LibraryFiles
      */
     public function read(Library $library, string $folder, string $name, int $maxBytes = 65536): ?string
     {
+        if (!$this->roots->isEnabled($library)) {
+            return null;
+        }
         $path = $this->absolute($library, $folder, $name);
         if (!is_file($path) || is_link($path)) {
             return null;

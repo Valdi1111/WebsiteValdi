@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Service\Library;
 
+use App\AnimeBundle\Exception\LibraryUnavailableException;
 use App\AnimeBundle\Model\Library\Library;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Path;
@@ -52,6 +53,27 @@ readonly class LibraryRoots
             Library::series => $this->baseFolder,
             Library::films => $this->filmFolder ?? throw new \LogicException('The films library is not configured (ANIME_FILM_FOLDER is empty).'),
         };
+    }
+
+    /**
+     * The folder of a library that is about to be written to (a download, a file moved over another one): the films
+     * library must be configured and its folder must exist. Its folder is never created: an unmounted disk leaves an
+     * empty mount point, and a films library made again inside it would take the next files. The series library is
+     * returned as configured (its folder is checked by the operations that need it, LibraryScanner).
+     *
+     * @throws LibraryUnavailableException
+     */
+    public function existingRoot(Library $library): string
+    {
+        if (!$this->isEnabled($library)) {
+            throw new LibraryUnavailableException('The films library is not configured (ANIME_FILM_FOLDER is empty).');
+        }
+        $root = $this->root($library);
+        if ($library === Library::films && !is_dir($root)) {
+            throw new LibraryUnavailableException(sprintf('The films library folder %s does not exist: is the disk mounted?', $root));
+        }
+
+        return $root;
     }
 
     /**

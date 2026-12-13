@@ -96,6 +96,19 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testTheFilmsFileManagerNeverCreatesAMissingFilmsLibrary(): void
+    {
+        $client = $this->client(['ROLE_USER', 'ROLE_USER_ANIME']);
+        // Configured, but its folder is missing (an unmounted disk)
+        $missing = sys_get_temp_dir() . '/anime-api-test-' . bin2hex(random_bytes(4));
+        static::getContainer()->set(LibraryRoots::class, new LibraryRoots(sys_get_temp_dir(), $missing . '/Anime Film'));
+
+        $client->request('GET', self::url('anime.domain_name', '/api/film-files/folders'), ['id' => '/']);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertDirectoryDoesNotExist($missing);
+    }
+
     public function testPlexmatchTitleIsOneLine(): void
     {
         $client = $this->client();

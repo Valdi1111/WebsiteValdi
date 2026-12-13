@@ -102,6 +102,39 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
         self::assertSame(['1', '2'], array_map(fn($d) => $d->getEpisode(), $downloads));
     }
 
+    public function testAnEarlierPartArrivingAfterALaterOneKeepsItsProviderName(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [
+                $this->scraped('2', 'Kaguya_Ep_02_SUB_ITA.mp4'),
+                $this->scraped('1', 'Kaguya_Ep_01_SUB_ITA.mp4'),
+            ],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Kaguya (2022)')->setParts(true),
+        );
+
+        $results = $manager->processDownloadRequest($this->request(), $provider);
+
+        // Never refused as a collision with the later part: the preview of the season folder renumbers them
+        self::assertSame(['created', 'created'], array_map(fn($result) => $result->getOutcome()->value, $results));
+        self::assertSame(['Kaguya_SUB_ITA_part1.mp4', 'Kaguya_Ep_01_SUB_ITA.mp4'], array_map(fn($result) => $result->getDownload()->getFile(), $results));
+    }
+
+    public function testAFilmWhosePartsAreNotNumbersKeepsTheProviderNames(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [
+                $this->scraped('1', 'Kaguya_Ep_01_SUB_ITA.mp4'),
+                $this->scraped('Special', 'Kaguya_Special_SUB_ITA.mp4'),
+            ],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Kaguya (2022)')->setParts(true),
+        );
+
+        $files = array_map(fn($result) => $result->getDownload()->getFile(), $manager->processDownloadRequest($this->request(), $provider));
+
+        // The first part was alone when it arrived; with the second one the film cannot be numbered any more
+        self::assertSame(['Kaguya_SUB_ITA_part1.mp4', 'Kaguya_Special_SUB_ITA.mp4'], $files);
+    }
+
     /**
      * @param list<ScrapedEpisode> $scraped
      * @return array{0: EpisodeDownloadManager, 1: AnimeProviderInterface}

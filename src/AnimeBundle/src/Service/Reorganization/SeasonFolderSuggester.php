@@ -298,10 +298,11 @@ readonly class SeasonFolderSuggester
                 if ($association->getLibrary() !== Library::series) {
                     continue;
                 }
-                /** @var ?TrackerAnimeNode $node */
-                $node = $chain[$association->getId()] ?? null;
+                // Not $node: that one is the anime itself, returned for the film folder
+                /** @var ?TrackerAnimeNode $relatedNode */
+                $relatedNode = $chain[$association->getId()] ?? null;
                 $add(PlexmatchPlan::seriesFolderOf((string) $association->getFolder(), $this->tempFolder), self::SOURCE_RELATED,
-                    ['id' => (int) $association->getId(), 'title' => $node?->getTitle()]);
+                    ['id' => (int) $association->getId(), 'title' => $relatedNode?->getTitle()]);
             }
         }
 

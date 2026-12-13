@@ -346,8 +346,9 @@ import axios from "axios";
  *           on weak evidence (alternatives is empty)
  * @property {?{kind: 'association_differs'|'records_stale', library: 'series'|'films', folder: string, offset: number, parts: boolean, create: boolean, files_to_move: number, records: number}} association
  *           the season folder that explains the present files, null when the series is aligned with its own (also
- *           reported when records and files already fit it but the season folder is missing or elsewhere)
- * @property {({type: 'episode_numbers', offset: number, message: string}|{type: 'unowned_files', library: 'series'|'films', folder: string, count: number, names: string[]})[]} notes
+ *           when records and files already fit it but the season folder is missing or elsewhere: then the series has
+ *           the note association_fits instead of an issue on its records)
+ * @property {({type: 'episode_numbers', offset: number, message: string}|{type: 'unowned_files', library: 'series'|'films', folder: string, count: number, names: string[]}|{type: 'association_fits', message: string})[]} notes
  *           informative, not counted as problems (names: at most 20)
  * @property {LibraryCheckRecord[]} records only the records with at least one issue, ordered by id
  */

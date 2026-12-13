@@ -92,6 +92,7 @@ class ApiController extends AbstractController
                 'library' => 'e.library',
                 'folder' => 'e.folder',
                 'episode_offset' => 'e.episodeOffset',
+                'parts' => 'e.parts',
                 'title' => 'a.title',
             ],
             joins: [

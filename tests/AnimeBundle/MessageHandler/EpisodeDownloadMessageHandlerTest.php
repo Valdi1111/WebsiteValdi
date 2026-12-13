@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\MessageHandler;
 
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
 use App\AnimeBundle\Entity\SeasonFolder;
@@ -99,6 +100,21 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
 
         self::assertSame([], $this->downloads);
         self::assertSame(EpisodeDownloadState::created, $download->getState());
+        self::assertSame([['attemptId' => $download->getLastAttempt()->getId(), 'delayMs' => EpisodeDownloadMessageHandler::FINISH_RETRY_DELAY * 1000]], $this->dispatched);
+    }
+
+    public function testAMissingFilmsLibraryPostponesTheDownload(): void
+    {
+        // An interrupted download of the films library while there is none (or its folder is missing): its file cannot
+        // be looked at, so the claim waits (a new download fails instead: yt-dlp refuses the missing folder)
+        $download = $this->storedDownload(7, '1', EpisodeDownloadState::downloading, folder: '/Film (2022)', file: 'Film_Movie_SUB_ITA.mp4');
+        $download->getLastAttempt()->setWorker('host:1');
+        $download->setLibrary(Library::films);
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame([], $this->downloads);
+        self::assertSame(EpisodeDownloadState::downloading, $download->getState());
         self::assertSame([['attemptId' => $download->getLastAttempt()->getId(), 'delayMs' => EpisodeDownloadMessageHandler::FINISH_RETRY_DELAY * 1000]], $this->dispatched);
     }
 

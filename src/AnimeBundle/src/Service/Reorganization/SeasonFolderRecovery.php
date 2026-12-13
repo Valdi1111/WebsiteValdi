@@ -61,7 +61,8 @@ readonly class SeasonFolderRecovery
      */
     public function recover(SeasonFolderOperation $operation): array
     {
-        $libraries = [$operation->getLibrary()];
+        // The series library always: it catches an unmounted disk, which an empty films library does not
+        $libraries = [Library::series, $operation->getLibrary()];
         $crosses = false;
         foreach ($operation->getMoves() as $move) {
             $libraries[] = SeasonFolderOperation::sourceLibraryOf($move);

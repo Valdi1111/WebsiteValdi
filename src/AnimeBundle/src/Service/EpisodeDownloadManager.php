@@ -305,6 +305,12 @@ class EpisodeDownloadManager
 
         if ($numbering->getFile() !== null) {
             $owner = $this->findFileOwner($library, $folder, $numbering->getFile(), $download);
+            if ($owner !== null && $part !== null && $this->isOfSeries($owner, $trigger)) {
+                // An earlier part arriving after a later one: its part name is still the later part's. It keeps its
+                // provider name; applying the season folder again renumbers every part (its preview shows it)
+                $numbering = $this->episodeCalculator->compute($download->getOriginalEpisode(), $originalFile, 0);
+                $owner = $numbering->getFile() === null ? null : $this->findFileOwner($library, $folder, $numbering->getFile(), $download);
+            }
             if ($owner !== null) {
                 return $owner;
             }
@@ -321,29 +327,41 @@ class EpisodeDownloadManager
     }
 
     /**
-     * The part number of a download of a film in parts: its position among the accepted downloads of the series (the
-     * ones of this batch included, the ones marked as removed left out) by provider episode number. A download whose
-     * provider episode is not a number gets none (it keeps the provider name), and so do the others of the series that
-     * are not numbers: they are left out of the count. The preview of the season folder says when the names need fixing.
+     * The part number of a download of a film in parts: its position among the accepted downloads of the series not
+     * marked as removed (the ones of this batch included) by provider episode number, as the season folder preview,
+     * the library check and the relink number them (EpisodeNumberCalculator::partNumbers()): equal episodes keep the
+     * order of the records (by id, then the new ones of this batch, then this download when it is new). Null when one
+     * of them is not a number: the film cannot be numbered, every part keeps its provider name.
      */
     private function partOf(EpisodeDownload $download, TrackerIdentifier $trigger): ?int
     {
-        $key = 'self';
-        $episodes = [$key => $download->getOriginalEpisode()];
+        $episodes = [];
         $series = [
             ...$this->downloadRepository->findSeriesDownloads($trigger->getTracker(), $trigger->getTrackerId()),
             ...($this->batch[$this->seriesKey($download->getProvider(), $download->getEpisodeUrl(), $trigger)] ?? []),
         ];
-        foreach ($series as $other) {
-            if ($other === $download || $other->getState()?->isRejected() || $other->getRemovedAt() !== null
-                || ($download->getId() !== null && $other->getId() === $download->getId())
-                || $this->episodeCalculator->parseEpisodes($other->getOriginalEpisode()) === []) {
-                continue;
+        foreach ($series as $index => $other) {
+            $self = $other === $download || ($download->getId() !== null && $other->getId() === $download->getId());
+            if ($self) {
+                $episodes['self'] = $download->getOriginalEpisode();
+            } elseif (!$other->getState()?->isRejected() && $other->getRemovedAt() === null) {
+                $episodes['other' . $index] = $other->getOriginalEpisode();
             }
-            $episodes['id' . spl_object_id($other)] = $other->getOriginalEpisode();
         }
+        // A new download comes after the records
+        $episodes['self'] ??= $download->getOriginalEpisode();
 
-        return $this->episodeCalculator->partNumbers($episodes)[$key] ?? null;
+        return $this->episodeCalculator->partNumbers($episodes)['self'] ?? null;
+    }
+
+    /**
+     * Whether $download belongs to the series of the trigger tracker $trigger.
+     */
+    private function isOfSeries(EpisodeDownload $download, TrackerIdentifier $trigger): bool
+    {
+        $owner = $download->getTriggerTracker();
+
+        return $owner !== null && $owner->getTracker() === $trigger->getTracker() && $owner->getTrackerId() === $trigger->getTrackerId();
     }
 
     /**

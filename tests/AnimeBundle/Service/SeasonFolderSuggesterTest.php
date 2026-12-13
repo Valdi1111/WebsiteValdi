@@ -91,6 +91,23 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
         self::assertSame([], array_filter($result['series_folders'], static fn(array $f): bool => $f['source'] === 'current'));
     }
 
+    public function testTheFilmFolderIsTheAnimesOwnEvenWithAnEarlierSeasonAssociated(): void
+    {
+        $this->filmDir = dirname($this->libraryDir) . '/films';
+        new Filesystem()->mkdir($this->filmDir);
+        $this->folders('/Show/Stagione 1');
+        $this->chain[self::ID] = new TrackerAnimeNode(self::ID, 'Show the Movie', 'movie', '2023-05-01', 'https://myanimelist.net/anime/' . self::ID);
+        // The TV season before it has a season folder: its node must not be taken for the film's
+        $this->related(2002, 'Show', '/Show/Stagione 1', '2019-01-01');
+        $this->chain[2002] = new TrackerAnimeNode(2002, 'Show', 'tv', '2019-01-01', 'https://myanimelist.net/anime/2002');
+
+        $result = $this->suggest();
+
+        self::assertSame('films', $result['library']);
+        self::assertSame('/Show the Movie (2023)', $result['film']['folder']);
+        self::assertContains('/Show', array_column($result['series_folders'], 'folder'));
+    }
+
     public function testWithoutFilmsLibraryNothingAboutFilms(): void
     {
         $this->listed = new ListAnime()->setId(self::ID)->setTracker('myanimelist')->setTitle('Show Movie')->setMediaType(ListAnimeType::movie);

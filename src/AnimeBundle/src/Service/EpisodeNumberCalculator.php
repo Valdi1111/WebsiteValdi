@@ -125,7 +125,8 @@ readonly class EpisodeNumberCalculator
 
     /**
      * The part number of each download of a film in parts: its position among them ordered by provider episode
-     * number (then by key), 1 for the first; null when an episode is not a number (the parts cannot be ordered).
+     * number, 1 for the first; equal episodes keep the order they are given in (give them by id). Null when an episode
+     * is not a number (the parts cannot be ordered).
      *
      * @param array<int|string, ?string> $episodes provider episode number of each counted download, by key (its id)
      * @return array<int|string, int>|null
@@ -140,7 +141,8 @@ readonly class EpisodeNumberCalculator
             }
             $order[] = [$numbers[0], $key];
         }
-        usort($order, static fn(array $a, array $b): int => [$a[0], (string) $a[1]] <=> [$b[0], (string) $b[1]]);
+        // Stable sort: equal episodes keep the given order
+        usort($order, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
         $parts = [];
         foreach ($order as $position => [, $key]) {
             $parts[$key] = $position + 1;

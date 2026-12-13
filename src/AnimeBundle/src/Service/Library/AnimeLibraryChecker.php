@@ -322,9 +322,10 @@ class AnimeLibraryChecker
         $proposal = null;
         $alternatives = [];
         $best = $ranked[0] ?? null;
-        // At least 2 downloads explained. An anime with a single download (a film) needs only its own file, when it has
-        // exactly the provider name or its part name (offset 0): a single file renamed with an offset proves nothing
-        $minimum = count($entries) === 1 && ($ranked[0]['offset'] ?? null) === 0 ? 1 : 2;
+        // At least 2 downloads explained. An anime with a single download (a film) needs only its own file, when it is
+        // found in one place only with exactly the provider name or its part name (offset 0): a single file renamed
+        // with an offset proves nothing
+        $minimum = count($entries) === 1 && count($ranked) === 1 && $ranked[0]['offset'] === 0 ? 1 : 2;
         if ($best !== null && count($best['explained']) >= $minimum) {
             $tied = array_values(array_filter($ranked, static fn(array $pair): bool => count($pair['explained']) === count($best['explained'])));
             if (count($tied) === 1) {
@@ -526,6 +527,7 @@ class AnimeLibraryChecker
             'files_to_move' => $toMove,
             'records' => count($present),
         ];
+        $fitting = 0;
         foreach ($present as $entry) {
             $expected = $this->expected($entry->record, $library, $folder, $offset, $parts);
             if (!$this->fits($entry, $expected)) {
@@ -536,17 +538,24 @@ class AnimeLibraryChecker
                     $entry->record->library !== $library || LibraryScanner::normalizeFolder((string) $entry->record->folder) !== $folder ? ': this file would be moved there' : ': only the record changes',
                 ));
             } else {
-                // Record and file already fit it (relinked after a move by hand): only the season folder is missing or
-                // elsewhere, and new downloads would not go there
-                $entry->setExpected($expected)->addIssue(LibraryIssueClass::association_differs, sprintf(
-                    'The file and its record already fit the season folder %s with offset %d, but %s: applying it changes only the season folder (no file moves).',
+                $fitting++;
+            }
+        }
+        if ($fitting === count($present)) {
+            // Records and files already fit it (relinked after a move by hand, or a season folder deleted keeping the
+            // files): nothing is wrong on disk, only the season folder is missing or elsewhere, so new downloads would
+            // not go there. A note (informative, not a problem) makes the series listed with the proposal
+            $series->notes[] = [
+                'type' => 'association_fits',
+                'message' => sprintf(
+                    'The files and their records already fit the season folder %s%s, but %s: applying it changes only the season folder (no file moves).',
                     $library->display($folder),
-                    $offset,
+                    $library === Library::films ? ($parts !== null ? ' (a film in parts)' : ' (a film)') : sprintf(' with offset %d', $offset),
                     $association === null
                         ? 'the anime has no season folder (new downloads go to the temp folder)'
                         : sprintf('its season folder is %s with offset %d', $currentLibrary->display($currentFolder), $currentOffset),
-                ));
-            }
+                ),
+            ];
         }
     }
 

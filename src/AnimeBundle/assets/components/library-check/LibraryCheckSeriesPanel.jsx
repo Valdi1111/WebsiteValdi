@@ -399,6 +399,12 @@ function NoteBlock({ series, note, index, seasonFolderDialog }) {
         );
     }
 
+    if (note.type === "association_fits") {
+        // Records and files already fit the proposed season folder: the association block above shows it, with its
+        // button; the note only makes the series listed
+        return null;
+    }
+
     // A note type this page does not know yet: shown as the server wrote it
     return <Alert type="info" showIcon title={`Note: ${note.type}`} description={note.message ?? null} />;
 }

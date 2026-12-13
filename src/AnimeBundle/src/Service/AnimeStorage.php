@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Service;
 
+use App\AnimeBundle\Exception\LibraryUnavailableException;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
@@ -30,12 +31,17 @@ class AnimeStorage
     /**
      * The filesystem of a library, paths relative to its root ("/Show/Stagione 1/file.mp4").
      *
-     * @throws \LogicException for the films library when ANIME_FILM_FOLDER is not set
+     * The folder of the films library is checked at every call and never created (the local adapter would create a
+     * missing root): see LibraryRoots::existingRoot().
+     *
+     * @throws LibraryUnavailableException for the films library when it is not configured or its folder is missing
      */
     public function of(Library $library): Filesystem
     {
+        $root = $this->roots->existingRoot($library);
+
         return $this->filesystems[$library->value] ??= new Filesystem(new SharedFolderAdapter(
-            $this->roots->root($library),
+            $root,
             new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775),
         ));
     }

@@ -73,6 +73,8 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
     private ?\Closure $beforeCreateFolder = null;
     /** What LibraryRoots::sameFilesystem() answers (null: the real answer) */
     private ?bool $sameFilesystem = null;
+    /** Whether the films library is configured */
+    private bool $filmsEnabled = true;
 
     protected function setUp(): void
     {
@@ -88,6 +90,7 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         $this->failSync = false;
         $this->beforeCreateFolder = null;
         $this->sameFilesystem = null;
+        $this->filmsEnabled = true;
         $this->filmDir = dirname($this->libraryDir) . '/films';
         new Filesystem()->mkdir([$this->libraryDir . self::TEMP, $this->libraryDir . self::SEASON, $this->libraryDir . '/Other', $this->filmDir]);
     }
@@ -191,6 +194,25 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         self::assertStringContainsString('films library folder', $plan->errorMessages()[0]);
         self::assertSame([], $plan->getFoldersToCreate());
         self::assertDirectoryDoesNotExist($this->filmDir);
+    }
+
+    public function testAFilmsSeasonFolderWithoutFilmsLibraryCanOnlyBeDeletedKeepingTheFiles(): void
+    {
+        // ANIME_FILM_FOLDER emptied while a season folder and its downloads are in the films library
+        $this->filmsEnabled = false;
+        $this->series = [$this->episode('1', 'Film_Movie_SUB_ITA.mp4', self::TEMP, onDisk: false)->setLibrary(Library::films)->setFolder(self::FILM)];
+        $this->association = new SeasonFolder()->setId(self::MAL_ID)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder(self::FILM);
+
+        foreach ([ReorganizationKind::delete_temp, ReorganizationKind::edit] as $kind) {
+            $plan = $kind === ReorganizationKind::edit ? $this->filmPreview($kind, self::FILM) : $this->preview($kind);
+            self::assertContains(ReorganizationIssue::LIBRARY_UNREACHABLE, $this->errorCodes($plan), $kind->value);
+            self::assertStringContainsString('not configured', implode(' ', $plan->errorMessages()));
+        }
+
+        $plan = $this->preview(ReorganizationKind::delete_keep);
+        self::assertFalse($plan->hasErrors(), implode(' ', $plan->errorMessages()));
+        $this->execute($plan);
+        self::assertSame([self::MAL_ID], array_map(static fn(SeasonFolder $s) => $s->getId(), array_values(array_filter($this->removed, static fn($e) => $e instanceof SeasonFolder))));
     }
 
     public function testTheRootOfTheFilmsLibraryIsNoFilmFolder(): void
@@ -1322,6 +1344,9 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
     /** The series library of the test, and its films library next to it */
     private function roots(): LibraryRoots
     {
+        if (!$this->filmsEnabled) {
+            return new LibraryRoots($this->libraryDir);
+        }
         if ($this->sameFilesystem === null) {
             return new LibraryRoots($this->libraryDir, $this->filmDir);
         }

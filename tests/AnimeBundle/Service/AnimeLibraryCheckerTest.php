@@ -92,11 +92,14 @@ class AnimeLibraryCheckerTest extends TestCase
         $series = $this->onlySeries($this->check());
 
         self::assertSame(['kind' => 'association_differs', 'library' => 'films', 'folder' => self::FILM, 'offset' => 0, 'parts' => false, 'create' => true, 'files_to_move' => 0, 'records' => 1], $series->association);
-        self::assertSame('present', $this->recordOf($series, 1)['file_status']);
-        self::assertSame('films', $this->recordOf($series, 1)['library']);
+        // Nothing is wrong with the record: the series is listed by its note, with no problem
+        self::assertSame([], $this->classes($series));
+        self::assertSame('association_fits', $series->notes[0]['type']);
+        self::assertStringContainsString('Films library: ' . self::FILM . ' (a film)', $series->notes[0]['message']);
+        self::assertFalse($this->check()->hasIssues());
     }
 
-    public function testRecordsThatAlreadyFitAFolderWithoutSeasonFolderAreReported(): void
+    public function testRecordsThatAlreadyFitAFolderWithoutSeasonFolderGetANote(): void
     {
         // Relinked after a move by hand without renaming: records and files agree, but new downloads go to the temp folder
         foreach ([1, 2] as $page) {
@@ -105,9 +108,11 @@ class AnimeLibraryCheckerTest extends TestCase
 
         $series = $this->onlySeries($this->check());
 
-        self::assertSame(['association_differs'], $this->classes($series));
+        // A note, not a problem: the same happens after a season folder is deleted keeping the files
+        self::assertSame([], $this->classes($series));
         self::assertSame(['kind' => 'association_differs', 'library' => 'series', 'folder' => self::PART_1, 'offset' => 0, 'parts' => false, 'create' => true, 'files_to_move' => 0, 'records' => 2], $series->association);
-        self::assertStringContainsString('the anime has no season folder', $this->recordOf($series, 1)['issues'][0]['message']);
+        self::assertSame('association_fits', $series->notes[0]['type']);
+        self::assertStringContainsString('the anime has no season folder', $series->notes[0]['message']);
     }
 
     public function testAFilmAtTheRootOfTheFilmsLibraryGetsNoProposal(): void

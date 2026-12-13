@@ -3,6 +3,7 @@
 namespace App\CoreBundle\Controller;
 
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
+use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use League\Flysystem\Config;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemException;
@@ -32,13 +33,13 @@ trait FileManagerTrait
 
     public static function getFileType(string $extension): string
     {
-        return match ($extension) {
+        return match (strtolower($extension)) {
             'zip', 'rar', 'tar', '7z', 'gz' => 'archive',
-            'mp3', 'ogg', 'flac', 'wav' => 'audio',
+            'mp3', 'ogg', 'flac', 'wav', 'm4a', 'opus', 'aac' => 'audio',
             'html', 'htm', 'js', 'json', 'css', 'scss', 'sass', 'less', 'php', 'sh', 'coffee', 'txt', 'md', 'go', 'yml', 'plexmatch' => 'code',
             'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'pdf', 'djvu', 'djv' => 'document',
-            'mpg', 'mp4', 'avi', 'mkv', 'ogv', 'mov' => 'video',
-            'png', 'jpg', 'jpeg', 'webp', 'gif', 'tiff', 'tif', 'svg' => 'image',
+            'mpg', 'mp4', 'avi', 'mkv', 'ogv', 'mov', 'webm', 'm4v' => 'video',
+            'png', 'jpg', 'jpeg', 'webp', 'gif', 'tiff', 'tif', 'svg', 'avif' => 'image',
             default => 'file',
         };
     }
@@ -197,8 +198,9 @@ trait FileManagerTrait
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/info', name: 'info', methods: ['GET'])]
-    public function fmInfo(Request $req): Response
+    public function fmInfo(Request $req, ?FileMetadataReader $metadataReader = null): Response
     {
+        $metadataReader ??= new FileMetadataReader();
         $free = disk_free_space($this->getBaseFolder());
         $total = disk_total_space($this->getBaseFolder());
         return $this->json([
@@ -212,68 +214,22 @@ trait FileManagerTrait
                     'document' => true,
                     'image' => true,
                 ],
-                'meta' => [
-                    'audio' => true,
-                    'image' => true,
-                    'video' => true,
-                ],
+                'meta' => $metadataReader->supportedTypes(),
             ],
         ]);
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/meta', name: 'meta', methods: ['GET'])]
-    public function fmMeta(Request $req): Response
+    public function fmMeta(Request $req, ?FileMetadataReader $metadataReader = null): Response
     {
         $path = $req->query->getString('id');
         $this->checkFileOrException($path);
-        // TODO send extra info
         $file = new File(Path::join($this->getBaseFolder(), $path));
         $type = self::getFileType($file->getExtension());
-        $json = [];
-        if ($type === 'audio') {
+        $metadataReader ??= new FileMetadataReader();
 
-        }
-        if ($type === 'image') {
-            $size = getimagesize($file->getPathname());
-            $json[] = ["label" => 'Width', "value" => $size[0] . " px"];
-            $json[] = ["label" => 'Height', "value" => $size[1] . " px"];
-        }
-        if ($type === 'video') {
-            // exiftool -overwrite_original -Microsoft:Category="Tag1" -Microsoft:Category="Tag2" "NOMEFILE"
-            $command = "exiftool -j -G " . escapeshellarg($file->getPathname());
-            $metadata = json_decode(shell_exec($command), true)[0];
-
-            $props = [
-                "QuickTime:Title" => "Title",
-                "QuickTime:Subtitle" => "Subtitle",
-                "QuickTime:Category" => "Tags",
-                "QuickTime:Comment" => "Comment",
-
-                "QuickTime:Duration" => "Duration",
-                "Composite:ImageSize" => "Resolution",
-
-                "QuickTime:Artist" => "Artist",
-                "QuickTime:ContentCreateDate" => "Content create date",
-                "QuickTime:Genre" => "Genre",
-
-                "QuickTime:Director" => "Director",
-                "QuickTime:Producer" => "Producer",
-                "QuickTime:Writer" => "Writer",
-                "QuickTime:Publisher" => "Publisher",
-
-                "QuickTime:ParentalRating" => "Parental rating",
-            ];
-            foreach ($props as $prop => $label) {
-                if (isset($metadata[$prop])) {
-                    $json[] = [
-                        "label" => $label,
-                        "value" => $metadata[$prop],
-                    ];
-                }
-            }
-        }
-        return $this->json($json);
+        return $this->json($metadataReader->read($file->getPathname(), $type));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]

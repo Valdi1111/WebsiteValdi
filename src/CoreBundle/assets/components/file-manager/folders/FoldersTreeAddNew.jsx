@@ -17,7 +17,11 @@ export default function FoldersTreeAddNew() {
     const [uploadFileModal, setUploadFileModal] = React.useState(false);
     const [uploadFolderModal, setUploadFolderModal] = React.useState(false);
 
-    const { selectedFolder } = useFileManager();
+    const { selectedFolder, readOnly } = useFileManager();
+
+    if (readOnly) {
+        return null;
+    }
 
     const items = [
         {

@@ -9,13 +9,13 @@ class LibraryCheckEntry
 {
     /** @var list<array{class: LibraryIssueClass, message: string}> */
     private array $issues = [];
-    /** @var array{folder: string, file: ?string, episode: string}|null */
+    /** @var array{library: string, folder: string, file: ?string, episode: string}|null */
     private ?array $expected = null;
     /** @var list<LibraryCandidate> */
     private array $candidates = [];
     /** @var list<int> */
     private array $duplicateOf = [];
-    /** @var array{folder: string, file: string, association: string}|null */
+    /** @var array{library: string, folder: string, file: string, association: string}|null */
     private ?array $blocking = null;
 
     public function __construct(
@@ -56,7 +56,7 @@ class LibraryCheckEntry
     }
 
     /**
-     * @param array{folder: string, file: ?string, episode: string}|null $expected
+     * @param array{library: string, folder: string, file: ?string, episode: string}|null $expected
      */
     public function setExpected(?array $expected): static
     {
@@ -94,7 +94,7 @@ class LibraryCheckEntry
     }
 
     /**
-     * @param array{folder: string, file: string, association: string} $blocking
+     * @param array{library: string, folder: string, file: string, association: string} $blocking
      */
     public function setBlocking(array $blocking): static
     {
@@ -109,6 +109,7 @@ class LibraryCheckEntry
             'id' => $this->record->id,
             'state' => $this->record->state->value,
             'provider' => $this->record->provider,
+            'library' => $this->record->library->value,
             'folder' => $this->record->folder,
             'file' => $this->record->file,
             'episode' => $this->record->episode,

@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Entity\EpisodeDownload;
@@ -205,7 +206,7 @@ class ApiDownloadsControllerTest extends WebTestCase
         $this->manager = $this->createStub(EpisodeDownloadManager::class);
         static::getContainer()->set(EpisodeDownloadManager::class, $this->manager);
         // The test environment has no library folder
-        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(sys_get_temp_dir() . '/anime-api-test'));
+        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(new LibraryRoots(sys_get_temp_dir() . '/anime-api-test')));
         $this->logIn($client, $this->createUser($roles));
 
         return $client;

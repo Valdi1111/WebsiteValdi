@@ -8,6 +8,7 @@ use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\LibraryFixConflictException;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryEntry;
 use App\AnimeBundle\Model\Library\LibraryFileStatus;
 use App\AnimeBundle\Model\Library\LibraryFixIssue;
@@ -48,7 +49,15 @@ class LibraryRemovedMarks
     public function preview(string $action, array $ids): RemovedPlan
     {
         $errors = [];
-        $reason = $this->scanner->unreachableReason();
+        $downloads = [];
+        foreach (array_values(array_unique($ids)) as $id) {
+            $downloads[$id] = $this->downloadRepository->find($id);
+        }
+        // The series library always, and the library of every download
+        $reason = $this->scanner->firstUnreachableReason([Library::series, ...array_map(
+            static fn(EpisodeDownload $download): Library => $download->getLibrary(),
+            array_values(array_filter($downloads)),
+        )]);
         // Marking says "the file is missing", and with an unmounted disk every file looks missing; a redownload would
         // write under the empty mount point, on the system disk. Unmarking needs no disk
         if ($reason !== null && $action !== RemovedPlan::UNMARK) {
@@ -61,8 +70,7 @@ class LibraryRemovedMarks
         /** @var array<string, array<string, LibraryEntry>|null> $listings */
         $listings = [];
         $rows = [];
-        foreach (array_values(array_unique($ids)) as $id) {
-            $download = $this->downloadRepository->find($id);
+        foreach ($downloads as $id => $download) {
             $row = new RemovedPlanRow($id, $download);
             $rows[] = $row;
             if ($download === null) {
@@ -72,7 +80,7 @@ class LibraryRemovedMarks
             $folder = $download->getFolder() !== null ? LibraryScanner::normalizeFolder($download->getFolder()) : null;
             if ($reason === null) {
                 $row->fileStatus = $folder !== null && $download->getFile() !== null
-                    ? $this->scanner->fileStatus($this->listing($listings, $folder), (int) $download->getId(), $download->getFile())
+                    ? $this->scanner->fileStatus($this->listing($listings, $download->getLibrary(), $folder), (int) $download->getId(), $download->getFile())
                     : LibraryFileStatus::missing;
             }
 
@@ -123,11 +131,11 @@ class LibraryRemovedMarks
                                 ->setErrorMessage('Automatic retries stopped: marked as removed in the library check.')
                                 ->setCompleted($now));
                         }
-                        $log[] = ['Download #{id} marked as removed ({path})', ['id' => $row->downloadId, 'path' => $download->getFolder() . '/' . $download->getFile()]];
+                        $log[] = ['Download #{id} marked as removed ({path})', ['id' => $row->downloadId, 'path' => $download->getLibrary()->display($download->getFolder(), $download->getFile())]];
                         break;
                     case RemovedPlan::UNMARK:
                         $download->setRemovedAt(null);
-                        $log[] = ['Download #{id} unmarked as removed ({path})', ['id' => $row->downloadId, 'path' => $download->getFolder() . '/' . $download->getFile()]];
+                        $log[] = ['Download #{id} unmarked as removed ({path})', ['id' => $row->downloadId, 'path' => $download->getLibrary()->display($download->getFolder(), $download->getFile())]];
                         break;
                     case RemovedPlan::REDOWNLOAD:
                         try {
@@ -138,7 +146,7 @@ class LibraryRemovedMarks
                             $results[] = ['download_id' => $row->downloadId, 'outcome' => 'refused', 'message' => $e->getMessage()];
                             continue 2;
                         }
-                        $this->auditLogger->notice('Download #{id} queued again from the library check ({path})', ['id' => $row->downloadId, 'path' => $download->getFolder() . '/' . $download->getFile()]);
+                        $this->auditLogger->notice('Download #{id} queued again from the library check ({path})', ['id' => $row->downloadId, 'path' => $download->getLibrary()->display($download->getFolder(), $download->getFile())]);
                         break;
                 }
                 $applied[] = $row->downloadId;
@@ -195,8 +203,8 @@ class LibraryRemovedMarks
             return;
         }
         $row->warnings[] = new LibraryFixIssue('may_fail', 'For old episodes the provider page may be gone: the download may fail, and the mark stays until a download completes.');
-        if ($listings !== null && $folder !== null && $this->listing($listings, $folder) === null) {
-            $row->warnings[] = new LibraryFixIssue('folder_missing', sprintf('The folder %s does not exist: the download creates it again at that path.', $folder));
+        if ($listings !== null && $folder !== null && $this->listing($listings, $download->getLibrary(), $folder) === null) {
+            $row->warnings[] = new LibraryFixIssue('folder_missing', sprintf('The folder %s does not exist: the download creates it again at that path.', $download->getLibrary()->display($folder)));
         }
     }
 
@@ -222,6 +230,7 @@ class LibraryRemovedMarks
             array_map(static fn(RemovedPlanRow $row): array => [
                 $row->downloadId,
                 $row->download?->getState()?->value,
+                $row->download?->getLibrary()->value,
                 $row->download?->getFolder(),
                 $row->download?->getFile(),
                 $row->download?->getRemovedAt()?->format(\DATE_ATOM),
@@ -237,12 +246,13 @@ class LibraryRemovedMarks
      * @param array<string, array<string, LibraryEntry>|null> $listings
      * @return array<string, LibraryEntry>|null
      */
-    private function listing(array &$listings, string $folder): ?array
+    private function listing(array &$listings, Library $library, string $folder): ?array
     {
-        if (!array_key_exists($folder, $listings)) {
-            $listings[$folder] = $this->scanner->listFolder($folder);
+        $key = $library->value . "\0" . $folder;
+        if (!array_key_exists($key, $listings)) {
+            $listings[$key] = $this->scanner->listFolder($library, $folder);
         }
 
-        return $listings[$folder];
+        return $listings[$key];
     }
 }

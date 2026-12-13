@@ -4,7 +4,9 @@ namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ReorganizationFileException;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Service\Library\LibraryScanner;
 use App\AnimeBundle\Model\Reorganization\SeasonFolderOperationState;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,7 +22,11 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * - "prepared": the records still point to the sources, so the operation is undone.
  *
  * Each file is found by its inode (and size) wherever it is: source, temporary or target name. The device number is
- * not compared: the library is one filesystem, and a disk can get another device number after a reboot. Both
+ * not compared: a disk can get another device number after a reboot. The two libraries (series and films) must be on
+ * one filesystem for an operation that moved files between them (checked again now, LibraryRoots::sameFilesystem()):
+ * an inode identifies a file only within one filesystem, and a move is link() + unlink(). The source of each move is
+ * in its own library (source_library); the temporary and target names, the folders created and the .plexmatch are in
+ * the library of the operation. Both
  * directions work in two passes through the temporary names, so chains (a file moving onto the name another file is
  * leaving) unwind whatever their state, and a crash between link() and unlink() (one file under two names) is
  * handled. Nothing is ever overwritten: a name taken by another file is a problem, and the operation stays pending.
@@ -33,8 +39,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * recorded after creating it is removed: never one it did not create. A folder that is not empty is left, with a
  * warning.
  *
- * Nothing runs while the library cannot be read (an unmounted disk leaves an empty mount point): every file would look
- * missing and the folders would be created inside the mount point. The operation stays pending.
+ * Nothing runs while a library of the operation cannot be read (an unmounted disk leaves an empty mount point): every
+ * file would look missing and the folders would be created inside the mount point. The operation stays pending.
  *
  * Must run holding the library guard (with the pending-operation check off).
  */
@@ -43,6 +49,7 @@ readonly class SeasonFolderRecovery
     public function __construct(
         private LibraryFiles           $files,
         private LibraryScanner         $scanner,
+        private LibraryRoots           $roots,
         private EntityManagerInterface $entityManager,
         #[Target('anime.library')]
         private LoggerInterface        $auditLogger,
@@ -54,7 +61,17 @@ readonly class SeasonFolderRecovery
      */
     public function recover(SeasonFolderOperation $operation): array
     {
-        $unreachable = $this->scanner->unreachableReason();
+        // The series library always: it catches an unmounted disk, which an empty films library does not
+        $libraries = [Library::series, $operation->getLibrary()];
+        $crosses = false;
+        foreach ($operation->getMoves() as $move) {
+            $libraries[] = SeasonFolderOperation::sourceLibraryOf($move);
+            $crosses = $crosses || SeasonFolderOperation::sourceLibraryOf($move) !== $operation->getLibrary();
+        }
+        $unreachable = $this->scanner->firstUnreachableReason($libraries);
+        if ($unreachable === null && $crosses && $this->roots->sameFilesystem() !== true) {
+            $unreachable = 'The series library and the films library are not on the same disk now: the files of this operation cannot be moved between them.';
+        }
         if ($unreachable !== null) {
             $problem = $unreachable . ' The recovery did nothing: run it again once the library is back.';
             $operation->setError($problem);
@@ -109,13 +126,14 @@ readonly class SeasonFolderRecovery
     public function complete(SeasonFolderOperation $operation, array &$warnings = []): array
     {
         $problems = [];
-        $moves = $operation->getMoves();
+        $moves = $this->movesOf($operation);
+        $library = $operation->getLibrary();
 
         // The targets need their folders (a crash cannot remove them, but a hand can)
         foreach ($operation->getCreatedFolders() as $folder) {
-            $this->attempt($problems, function () use ($folder, $operation): void {
-                if (!$this->files->isDirectory($folder)) {
-                    $this->files->createFolder($folder);
+            $this->attempt($problems, function () use ($folder, $operation, $library): void {
+                if (!$this->files->isDirectory($library, $folder)) {
+                    $this->files->createFolder($library, $folder);
                     $this->auditLogger->notice('Season folder operation #{id} recovery: folder {folder} created again', ['id' => $operation->getId(), 'folder' => $folder]);
                 }
             });
@@ -126,7 +144,7 @@ readonly class SeasonFolderRecovery
                 if ($this->isAt($move, 'target') || $this->isAt($move, 'temp') || !$this->isAt($move, 'source')) {
                     return;
                 }
-                $this->files->move($move['source_folder'], $move['source_name'], $move['temp_folder'], $move['temp_name']);
+                $this->moveBetween($move, 'source', 'temp');
             });
         }
 
@@ -143,11 +161,11 @@ readonly class SeasonFolderRecovery
                     $warnings[] = $this->missing($move);
                     return;
                 }
-                if ($this->files->exists($move['target_folder'], $move['target_name'])) {
+                if ($this->existsAt($move, 'target')) {
                     $problems[] = $this->taken($move, 'target', 'temp');
                     return;
                 }
-                $this->files->move($move['temp_folder'], $move['temp_name'], $move['target_folder'], $move['target_name']);
+                $this->moveBetween($move, 'temp', 'target');
                 $this->removeExtraName($move, 'source');
             });
         }
@@ -166,7 +184,7 @@ readonly class SeasonFolderRecovery
     public function undo(SeasonFolderOperation $operation, array &$warnings = []): array
     {
         $problems = [];
-        $moves = $operation->getMoves();
+        $moves = $this->movesOf($operation);
 
         foreach (array_reverse($moves) as $move) {
             $this->attempt($problems, function () use ($move): void {
@@ -176,7 +194,7 @@ readonly class SeasonFolderRecovery
                 if ($this->isAt($move, 'temp')) {
                     $this->removeExtraName($move, 'target');
                 } else {
-                    $this->files->move($move['target_folder'], $move['target_name'], $move['temp_folder'], $move['temp_name']);
+                    $this->moveBetween($move, 'target', 'temp');
                 }
             });
         }
@@ -194,11 +212,11 @@ readonly class SeasonFolderRecovery
                     $this->removeExtraName($move, 'temp');
                     return;
                 }
-                if ($this->files->exists($move['source_folder'], $move['source_name'])) {
+                if ($this->existsAt($move, 'source')) {
                     $problems[] = $this->taken($move, 'source', 'temp');
                     return;
                 }
-                $this->files->move($move['temp_folder'], $move['temp_name'], $move['source_folder'], $move['source_name']);
+                $this->moveBetween($move, 'temp', 'source');
             });
         }
 
@@ -215,19 +233,20 @@ readonly class SeasonFolderRecovery
      */
     private function removeCreated(SeasonFolderOperation $operation, array &$warnings): void
     {
+        $library = $operation->getLibrary();
         // Folders the operation really created: their recorded inode is still theirs
-        $own = array_values(array_filter($operation->getCreatedFolders(), function (string $folder) use ($operation): bool {
+        $own = array_values(array_filter($operation->getCreatedFolders(), function (string $folder) use ($operation, $library): bool {
             $ino = $operation->getCreatedFolderInode($folder);
 
-            return $ino !== null && $this->files->folderInode($folder) === $ino;
+            return $ino !== null && $this->files->folderInode($library, $folder) === $ino;
         }));
 
         $plexmatch = $operation->getCreatedPlexmatch();
         if ($plexmatch !== null && in_array($plexmatch['folder'], $own, true)) {
-            $content = $this->files->read($plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+            $content = $this->files->read($library, $plexmatch['folder'], PlexmatchPlan::FILE_NAME);
             if ($content !== null && $content === $plexmatch['content']) {
                 try {
-                    $this->files->unlink($plexmatch['folder'], PlexmatchPlan::FILE_NAME);
+                    $this->files->unlink($library, $plexmatch['folder'], PlexmatchPlan::FILE_NAME);
                     $this->auditLogger->notice('Season folder operation #{id} undone: {folder}/.plexmatch removed', ['id' => $operation->getId(), 'folder' => $plexmatch['folder']]);
                 } catch (ReorganizationFileException $e) {
                     $warnings[] = $e->getMessage();
@@ -238,7 +257,7 @@ readonly class SeasonFolderRecovery
         }
 
         foreach (array_reverse($own) as $folder) {
-            $left = $this->files->removeEmptyFolder($folder);
+            $left = $this->files->removeEmptyFolder($library, $folder);
             if ($left !== null) {
                 $warnings[] = $left;
             } else {
@@ -269,10 +288,42 @@ readonly class SeasonFolderRecovery
         if (!$this->isAt($move, $where)) {
             return;
         }
-        $stat = $this->files->stat($move[$where . '_folder'], $move[$where . '_name']);
+        $stat = $this->files->stat($move[$where . '_library'], $move[$where . '_folder'], $move[$where . '_name']);
         if (($stat['nlink'] ?? 1) > 1) {
-            $this->files->unlink($move[$where . '_folder'], $move[$where . '_name']);
+            $this->files->unlink($move[$where . '_library'], $move[$where . '_folder'], $move[$where . '_name']);
         }
+    }
+
+    /**
+     * The moves of the journal, each with the library of its source, temporary and target names.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function movesOf(SeasonFolderOperation $operation): array
+    {
+        return array_map(static fn(array $move): array => [
+            ...$move,
+            'source_library' => SeasonFolderOperation::sourceLibraryOf($move),
+            'temp_library' => $operation->getLibrary(),
+            'target_library' => $operation->getLibrary(),
+        ], $operation->getMoves());
+    }
+
+    /**
+     * @param array<string, mixed> $move
+     * @throws ReorganizationFileException
+     */
+    private function moveBetween(array $move, string $from, string $to): void
+    {
+        $this->files->move($move[$from . '_library'], $move[$from . '_folder'], $move[$from . '_name'], $move[$to . '_library'], $move[$to . '_folder'], $move[$to . '_name']);
+    }
+
+    /**
+     * @param array<string, mixed> $move
+     */
+    private function existsAt(array $move, string $where): bool
+    {
+        return $this->files->exists($move[$where . '_library'], $move[$where . '_folder'], $move[$where . '_name']);
     }
 
     /**
@@ -280,7 +331,7 @@ readonly class SeasonFolderRecovery
      */
     private function isAt(array $move, string $where): bool
     {
-        $stat = $this->files->stat($move[$where . '_folder'], $move[$where . '_name']);
+        $stat = $this->files->stat($move[$where . '_library'], $move[$where . '_folder'], $move[$where . '_name']);
 
         return $stat !== null && $stat['ino'] === $move['ino'] && $stat['size'] === $move['size'];
     }
@@ -290,7 +341,7 @@ readonly class SeasonFolderRecovery
      */
     private function taken(array $move, string $name, string $from): string
     {
-        return sprintf('%s/%s is taken by another file: %s/%s was left there.', $move[$name . '_folder'], $move[$name . '_name'], $move[$from . '_folder'], $move[$from . '_name']);
+        return sprintf('%s is taken by another file: %s was left there.', self::path($move, $name), self::path($move, $from));
     }
 
     /**
@@ -298,6 +349,17 @@ readonly class SeasonFolderRecovery
      */
     private function missing(array $move): string
     {
-        return sprintf('%s/%s (download #%d) was not found under its source, temporary or target name: its record points to a missing file.', $move['source_folder'], $move['source_name'], $move['download_id']);
+        return sprintf('%s (download #%d) was not found under its source, temporary or target name: its record points to a missing file.', self::path($move, 'source'), $move['download_id']);
+    }
+
+    /**
+     * @param array<string, mixed> $move
+     */
+    private static function path(array $move, string $where): string
+    {
+        /** @var Library $library */
+        $library = $move[$where . '_library'];
+
+        return $library->display($move[$where . '_folder'], $move[$where . '_name']);
     }
 }

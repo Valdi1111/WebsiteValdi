@@ -428,6 +428,7 @@ export default function LibraryCheckPage() {
                     open={fixOpen}
                     setOpen={setFixOpen}
                     series={fix.series}
+                    libraries={report?.libraries ?? ["series"]}
                     seasonFolderDialog={seasonFolderDialog}
                     onApplied={markRelinked}
                     onFailed={markRelinkFailed}

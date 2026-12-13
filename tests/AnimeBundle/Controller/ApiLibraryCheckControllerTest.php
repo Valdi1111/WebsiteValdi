@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Model\Library\LibraryCheckReport;
 use App\AnimeBundle\Model\Library\LibraryCheckStatus;
 use App\AnimeBundle\Service\AnimeStorage;
@@ -50,7 +51,7 @@ class ApiLibraryCheckControllerTest extends WebTestCase
         $checker->method('check')->willReturn(new LibraryCheckReport(LibraryCheckStatus::library_unreachable, 'The library folder /x is empty: is the disk mounted?', new \DateTimeImmutable(), 3));
         static::getContainer()->set(AnimeLibraryChecker::class, $checker);
         // The test environment has no library folder
-        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(sys_get_temp_dir() . '/anime-api-test'));
+        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(new LibraryRoots(sys_get_temp_dir() . '/anime-api-test')));
         $this->logIn($client, $this->createUser($roles));
 
         return $client;

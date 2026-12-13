@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Command;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Command\AnimeLibraryCheckCommand;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\Library\LibraryRecord;
@@ -104,7 +105,7 @@ class AnimeLibraryCheckCommandTest extends TestCase
         $operations = $this->createStub(SeasonFolderOperationRepository::class);
         $operations->method('findPending')->willReturn(null);
 
-        $checker = new AnimeLibraryChecker($downloads, $seasons, $lists, $operations, new LibraryScanner($this->base, '/0000-temp'), new EpisodeNumberCalculator());
+        $checker = new AnimeLibraryChecker($downloads, $seasons, $lists, $operations, new LibraryScanner(new LibraryRoots($this->base), '/0000-temp'), new EpisodeNumberCalculator());
 
         return new CommandTester(new AnimeLibraryCheckCommand($checker));
     }

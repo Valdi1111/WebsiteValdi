@@ -29,15 +29,8 @@ readonly class AnimeFolderResolver
     }
 
     /**
-     * Resolve the target folder path
+     * The folder of downloads without season folder: the temp folder, in the series library.
      */
-    public function resolveFolder(?TrackerIdentifier $trackerIdentifier): string
-    {
-        $seasonFolder = $this->resolveSeasonFolder($trackerIdentifier);
-
-        return $seasonFolder?->getFolder() ?? $this->getFallbackFolder();
-    }
-
     public function getFallbackFolder(): string
     {
         return $this->tempFolder;

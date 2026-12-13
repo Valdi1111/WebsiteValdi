@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
 use App\AnimeBundle\Exception\ReorganizationConflictException;
 use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
@@ -60,6 +62,51 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
 
         self::assertSame('My Show', $this->requests[0]->getPlexmatchTitle());
         self::assertNull($this->requests[1]->getPlexmatchTitle());
+    }
+
+    public function testAFilmIsAskedInTheFilmsLibraryWithoutPlexmatch(): void
+    {
+        $client = $this->client();
+        $this->reorganizer->method('preview')->willReturnCallback(function (ReorganizationRequest $request): ReorganizationPlan {
+            $this->requests[] = $request;
+            return $this->plan($request);
+        });
+
+        $this->post($client, '/api/myanimelist/season-folders/preview', ['id' => 1, 'library' => 'films', 'folder' => '/Suzume (2022)', 'episode_offset' => 0]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(Library::films, $this->requests[0]->getLibrary());
+        self::assertNull($this->requests[0]->getPlexmatchTitle(), 'films have no .plexmatch');
+        self::assertNull(self::jsonResponse($client)['season_one']);
+
+        // Only the two libraries exist; without a library the series one is meant
+        $this->post($client, '/api/myanimelist/season-folders/preview', ['id' => 1, 'library' => 'music', 'folder' => '/X', 'episode_offset' => 0]);
+        self::assertResponseStatusCodeSame(422);
+        $this->post($client, '/api/myanimelist/season-folders/preview', ['id' => 1, 'folder' => '/Show/Stagione 1', 'episode_offset' => 0]);
+        self::assertSame(Library::series, $this->requests[1]->getLibrary());
+    }
+
+    public function testTheFilmsFileManagerExistsOnlyWithAFilmsLibrary(): void
+    {
+        // The file manager routes also need ROLE_USER, which every logged-in user has
+        $client = $this->client(['ROLE_USER', 'ROLE_USER_ANIME']);
+
+        $client->request('GET', self::url('anime.domain_name', '/api/film-files/folders'), ['id' => '/']);
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testTheFilmsFileManagerNeverCreatesAMissingFilmsLibrary(): void
+    {
+        $client = $this->client(['ROLE_USER', 'ROLE_USER_ANIME']);
+        // Configured, but its folder is missing (an unmounted disk)
+        $missing = sys_get_temp_dir() . '/anime-api-test-' . bin2hex(random_bytes(4));
+        static::getContainer()->set(LibraryRoots::class, new LibraryRoots(sys_get_temp_dir(), $missing . '/Anime Film'));
+
+        $client->request('GET', self::url('anime.domain_name', '/api/film-files/folders'), ['id' => '/']);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertDirectoryDoesNotExist($missing);
     }
 
     public function testPlexmatchTitleIsOneLine(): void
@@ -183,7 +230,7 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         $seasonOne->method('resolve')->willReturn(new SeasonOneSuggestion('myanimelist', [], 34599, 'Made in Abyss', SeasonOneSuggestion::SOURCE_CHAIN));
         static::getContainer()->set(SeasonOneResolver::class, $seasonOne);
         // The test environment has no library folder
-        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(sys_get_temp_dir() . '/anime-api-test'));
+        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(new LibraryRoots(sys_get_temp_dir() . '/anime-api-test')));
         $this->logIn($client, $this->createUser($roles));
 
         return $client;

@@ -62,6 +62,8 @@ export default function SeasonFoldersTable() {
             dataIndex: "folder",
             sorter: true,
             filterType: "text",
+            // A folder of the films library is tagged: the same path in the series library is another folder
+            render: (value, record) => <><LibraryTag library={record.library} />{value}</>,
         },
         {
             title: "Offset",
@@ -70,7 +72,8 @@ export default function SeasonFoldersTable() {
             sorter: true,
             filterType: "number",
             filterOperators: ["eq", "neq", "gt", "lt"],
-            render: value => formatOffset(value),
+            // A film has no offset
+            render: (value, record) => record.library === FILMS_LIBRARY ? (record.parts ? "Film in parts" : "Film") : formatOffset(value),
         },
     ];
 
@@ -116,3 +119,4 @@ export default function SeasonFoldersTable() {
         </div>
     );
 }
+import { FILMS_LIBRARY, LibraryTag } from "@AnimeBundle/components/libraryPaths";

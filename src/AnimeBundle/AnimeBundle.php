@@ -26,6 +26,7 @@ class AnimeBundle extends AbstractBundle
         $configurator->parameters()->set('anime.domain_name', $config['domain_name']);
         $configurator->parameters()->set('anime.base_folder', $config['base_folder']);
         $configurator->parameters()->set('anime.temp_folder', $config['temp_folder']);
+        $configurator->parameters()->set('anime.film_folder', $config['film_folder']);
         $configurator->parameters()->set('anime.myanimelist.url', $config['myanimelist']['url']);
         $configurator->parameters()->set('anime.myanimelist.api_url', $config['myanimelist']['api_url']);
         $configurator->parameters()->set('anime.myanimelist.client_id', $config['myanimelist']['client_id']);
@@ -53,6 +54,8 @@ class AnimeBundle extends AbstractBundle
             ->scalarNode('domain_name')->defaultNull()->end()
             ->scalarNode('base_folder')->defaultNull()->end()
             ->scalarNode('temp_folder')->defaultNull()->end()
+            // Optional: empty means there is no films library
+            ->scalarNode('film_folder')->defaultNull()->end()
             ->arrayNode('myanimelist')
                 ->children()
                     ->scalarNode('url')->defaultNull()->end()

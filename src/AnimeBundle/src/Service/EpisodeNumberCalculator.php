@@ -24,6 +24,9 @@ readonly class EpisodeNumberCalculator
      */
     private const string FILE_TOKEN_REGEX = '/^(?<head>(?:.*[_.\- ])?)(?<marker>Episodio|Episode|Special|Movie|OVA|Ep)(?<separator>[_.\- ]?)(?<number>\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?)(?<tail>(?![0-9]).*)$/is';
 
+    /** Separators of a file name: the ones the token expression accepts around a marker */
+    private const string SEPARATORS = '_.- ';
+
     /**
      * Number the episode $originalEpisode (provider episode number) with the season $offset.
      *
@@ -32,11 +35,20 @@ readonly class EpisodeNumberCalculator
      * - With offset 0 the file name is kept byte for byte.
      * - Zero padding is kept: the integer part keeps at least the width it had in the file name.
      * - Ranges are written first-last ("19-21").
+     * - A part of a film in parts ($part, see partFileName()): the episode numbers are the provider's, the file name
+     *   loses its episode token and ends with "_part<N>"; the offset is not used (a film has none).
      *
+     * @param int|null $part the position of the download among the parts of its film (1, 2...), null when it is not one
      * @throws InvalidEpisodeNumberException when the offset makes a number negative
      */
-    public function compute(?string $originalEpisode, ?string $originalFile, int $offset): EpisodeNumbering
+    public function compute(?string $originalEpisode, ?string $originalFile, int $offset, ?int $part = null): EpisodeNumbering
     {
+        if ($part !== null) {
+            $numbering = $this->compute($originalEpisode, $originalFile, 0);
+
+            return new EpisodeNumbering($numbering->getNumbers(), $numbering->getEpisode(), $this->partFileName($originalFile, $part));
+        }
+
         $pageNumbers = $this->parseEpisodes($originalEpisode);
 
         // Not a number nor a range (e.g. "OVA"): nothing can be offset, keep the provider values
@@ -81,6 +93,62 @@ readonly class EpisodeNumberCalculator
         $file = $matches['head'] . $matches['marker'] . $matches['separator'] . $token . $matches['tail'];
 
         return new EpisodeNumbering($numbers, $episode, $file, $warnings);
+    }
+
+    /**
+     * The name of part $part of a film in parts, as Plex joins them: the provider name without its last
+     * "marker + number" token, separators left doubled by the cut reduced to one (and none at the ends of the name),
+     * then "_part<N>" before the extension. "Name_Ep_01_SUB_ITA.mp4" part 1 -> "Name_SUB_ITA_part1.mp4"; a name
+     * without marker only gets "_part<N>". Plex joins the parts only when their names differ by "part<N>" alone.
+     */
+    public function partFileName(?string $originalFile, int $part): ?string
+    {
+        if ($originalFile === null) {
+            return null;
+        }
+        $parsed = $this->parseFileName($originalFile);
+        $name = $parsed === null ? $originalFile : $parsed->head . $parsed->tail;
+        $extension = pathinfo($name, PATHINFO_EXTENSION);
+        $stem = $extension === '' ? $name : substr($name, 0, -strlen($extension) - 1);
+        if ($parsed !== null) {
+            // Only where the token was cut: "Name_" + "_SUB_ITA" -> "Name_SUB_ITA"
+            $cut = strlen($parsed->head);
+            $left = rtrim(substr($stem, 0, $cut), self::SEPARATORS);
+            $right = ltrim(substr($stem, $cut), self::SEPARATORS);
+            $separator = $parsed->head !== '' && strlen($left) < strlen(substr($stem, 0, $cut)) ? substr($stem, strlen($left), 1) : '_';
+            $stem = $left === '' || $right === '' ? $left . $right : $left . $separator . $right;
+        }
+        $stem = rtrim($stem, self::SEPARATORS);
+
+        return $stem . '_part' . $part . ($extension === '' ? '' : '.' . $extension);
+    }
+
+    /**
+     * The part number of each download of a film in parts: its position among them ordered by provider episode
+     * number, 1 for the first; equal episodes keep the order they are given in (give them by id). Null when an episode
+     * is not a number (the parts cannot be ordered).
+     *
+     * @param array<int|string, ?string> $episodes provider episode number of each counted download, by key (its id)
+     * @return array<int|string, int>|null
+     */
+    public function partNumbers(array $episodes): ?array
+    {
+        $order = [];
+        foreach ($episodes as $key => $episode) {
+            $numbers = $this->parseEpisodes($episode);
+            if ($numbers === []) {
+                return null;
+            }
+            $order[] = [$numbers[0], $key];
+        }
+        // Stable sort: equal episodes keep the given order
+        usort($order, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+        $parts = [];
+        foreach ($order as $position => [, $key]) {
+            $parts[$key] = $position + 1;
+        }
+
+        return $parts;
     }
 
     /**

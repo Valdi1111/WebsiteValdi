@@ -1,4 +1,5 @@
 import { DOWNLOAD_STATE_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
+import { FILMS_LIBRARY, libraryPath, placeDiffers } from "@AnimeBundle/components/libraryPaths";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { formatBytes } from "@CoreBundle/format-utils";
 import {
@@ -199,8 +200,10 @@ export function plannedFolders(plan) {
     return { folders, seriesWarning, seriesFolder: parent !== null && folders.includes(parent) ? parent : null };
 }
 
-// Null-safe comparisons of a row's current and target values (a value may be null, e.g. no file name yet)
-const folderChanges = row => (row.current_folder ?? "") !== (row.target_folder ?? "");
+// Null-safe comparisons of a row's current and target values (a value may be null, e.g. no file name yet); another
+// library is another place, even with the same folder
+const folderChanges = row => placeDiffers(row.current_library, row.current_folder, row.target_library, row.target_folder);
+const fileMoves = file => placeDiffers(file.source_library, file.source_folder, file.target_library, file.target_folder) || file.source_name !== file.target_name;
 const fileChanges = row => (row.current_file ?? "") !== (row.target_file ?? "");
 const episodeChanges = row => (row.current_episode ?? "") !== (row.target_episode ?? "");
 
@@ -392,23 +395,33 @@ export function useReorganizationApply(preview, execute, {
  */
 export function describeOperation(plan) {
     const { request, current } = plan;
+    const film = request.library === FILMS_LIBRARY;
+    // A film: no offset, maybe in parts
+    const how = film ? (request.parts ? "a film in parts" : "a film") : `offset ${formatOffset(request.offset)}`;
     switch (request.kind) {
         case "create":
-            return `New season folder ${normalizeFolder(request.folder)}, offset ${formatOffset(request.offset)}.`;
+            return film
+                ? `New film folder ${libraryPath(request.library, normalizeFolder(request.folder))}, ${how}.`
+                : `New season folder ${normalizeFolder(request.folder)}, ${how}.`;
         case "edit": {
-            const target = normalizeFolder(request.folder);
-            const folder = current?.folder === target
+            const target = libraryPath(request.library, normalizeFolder(request.folder));
+            const now = current ? libraryPath(current.library, current.folder) : "?";
+            const folder = now === target
                 ? `Folder ${target} (unchanged)`
-                : `Folder ${current?.folder ?? "?"} → ${target}`;
+                : `Folder ${now} → ${target}`;
+            if (film || current?.library === FILMS_LIBRARY) {
+                const before = current?.library === FILMS_LIBRARY ? (current.parts ? "a film in parts" : "a film") : `offset ${formatOffset(current?.offset)}`;
+                return `${folder}, ${before === how ? `${how} (unchanged)` : `${before} → ${how}`}.`;
+            }
             const offset = current?.offset === request.offset
                 ? `offset ${formatOffset(request.offset)} (unchanged)`
                 : `offset ${formatOffset(current?.offset)} → ${formatOffset(request.offset)}`;
             return `${folder}, ${offset}.`;
         }
         case "delete_keep":
-            return `The season folder ${current?.folder ?? ""} is removed. The files stay where they are, with their current names.`;
+            return `The season folder ${libraryPath(current?.library, current?.folder ?? "")} is removed. The files stay where they are, with their current names.`;
         case "delete_temp":
-            return `The season folder ${current?.folder ?? ""} is removed. The files go back to the temp folder with the provider names (offset 0).`;
+            return `The season folder ${libraryPath(current?.library, current?.folder ?? "")} is removed. The files go back to the temp folder with the provider names (offset 0).`;
         default:
             return REORGANIZATION_KIND_CATALOG[request.kind]?.text ?? request.kind;
     }
@@ -473,7 +486,7 @@ function PlanConfirmSummary({ plan }) {
                                     folder (with another spelling), cancel and choose that one.
                                 </Text>
                             ) : (
-                                <Text code>{folder}</Text>
+                                <Text code>{libraryPath(plan.request?.library, folder)}</Text>
                             )}
                         </div>
                     ))}
@@ -549,12 +562,12 @@ function RowFiles({ files }) {
     return (
         <div style={{ paddingInlineStart: 8 }}>
             {files.map((file, index) => {
-                const moves = file.source_folder !== file.target_folder || file.source_name !== file.target_name;
+                const moves = fileMoves(file);
                 return (
                     <div key={index} style={breakAll}>
-                        <Text code>{file.source_folder}/{file.source_name}</Text>
+                        <Text code>{libraryPath(file.source_library, file.source_folder, file.source_name)}</Text>
                         {moves
-                            ? <> → <Text code mark>{file.target_folder}/{file.target_name}</Text></>
+                            ? <> → <Text code mark>{libraryPath(file.target_library, file.target_folder, file.target_name)}</Text></>
                             : <Text type="secondary"> stays where it is</Text>}
                         <Text type="secondary"> ({formatBytes(file.size)})</Text>
                     </div>
@@ -615,7 +628,7 @@ export function ReorganizationRowsTable({ rows }) {
                         {row.current_file ?? <Text type="secondary">No file name yet</Text>}
                     </div>
                     <div style={breakAll}>
-                        <Text type="secondary" style={{ fontSize: 12 }}><FolderOutlined /> {row.current_folder ?? "-"}</Text>
+                        <Text type="secondary" style={{ fontSize: 12 }}><FolderOutlined /> {row.current_folder === null || row.current_folder === undefined ? "-" : libraryPath(row.current_library, row.current_folder)}</Text>
                     </div>
                     <CatalogTag catalog={SOURCE_STATUS_CATALOG} value={row.source_status} />
                 </>
@@ -633,7 +646,7 @@ export function ReorganizationRowsTable({ rows }) {
                     </div>
                     <div style={breakAll}>
                         <Text type="secondary" mark={folderChanges(row)} style={{ fontSize: 12 }}>
-                            <FolderOutlined /> {row.target_folder}
+                            <FolderOutlined /> {libraryPath(row.target_library, row.target_folder)}
                         </Text>
                     </div>
                 </>
@@ -644,7 +657,7 @@ export function ReorganizationRowsTable({ rows }) {
             dataIndex: "action",
             width: 140,
             render: (action, row) => {
-                const moving = row.files.filter(f => f.source_folder !== f.target_folder || f.source_name !== f.target_name).length;
+                const moving = row.files.filter(fileMoves).length;
                 return (
                     <>
                         <CatalogTag catalog={REORGANIZATION_ACTION_CATALOG} value={action} />
@@ -731,7 +744,7 @@ function FoldersToCreateAlert({ plan }) {
                 <>
                     {folders.map(folder => (
                         <div key={folder} style={breakAll}>
-                            <Text code type={folder === seriesFolder ? "danger" : undefined}>{folder}</Text>
+                            <Text code type={folder === seriesFolder ? "danger" : undefined}>{libraryPath(plan.request?.library, folder)}</Text>
                             {folder === seriesFolder && <Tag color="error" style={{ marginInlineStart: 4 }}>New series folder</Tag>}
                         </div>
                     ))}

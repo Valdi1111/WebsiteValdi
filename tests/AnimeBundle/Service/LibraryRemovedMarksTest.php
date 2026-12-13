@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\LibraryFixConflictException;
@@ -166,7 +167,7 @@ class LibraryRemovedMarksTest extends AnimeDownloadTestCase
             return new EpisodeDownloadResult(EpisodeDownloadOutcome::retried, $download);
         });
 
-        return new LibraryRemovedMarks($repository, new LibraryScanner($this->libraryDir, '/0000-temp'), $this->guard, $manager, $this->entityManager(...$this->downloads), new NullLogger());
+        return new LibraryRemovedMarks($repository, new LibraryScanner(new LibraryRoots($this->libraryDir), '/0000-temp'), $this->guard, $manager, $this->entityManager(...$this->downloads), new NullLogger());
     }
 
     /**

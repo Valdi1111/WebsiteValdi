@@ -27,6 +27,7 @@ import {
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { FolderOutlined, MinusCircleOutlined } from "@ant-design/icons";
 import { Alert, Button, Divider, Space, Table, Tag, Tooltip, Typography, theme } from "antd";
+import { libraryPath } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
 
 const { Text } = Typography;
@@ -304,13 +305,14 @@ export default function RemovedActionDrawer({ open, setOpen, series, action, onA
             render: (_, record) => {
                 const row = rowOf(record);
                 const folder = row ? row.folder : record.folder;
+                const library = row ? row.library : record.library;
                 const file = row ? row.file : record.file;
                 const status = DOWNLOAD_FILE_STATUS_CATALOG[row ? row.file_status : record.file_status];
                 return (
                     <div style={row ? dim : undefined}>
                         <div style={breakAll}>{file ?? <Text type="secondary">No file name</Text>}</div>
                         <div style={breakAll}>
-                            <Text type="secondary" style={small}><FolderOutlined /> {folder ?? "-"}</Text>
+                            <Text type="secondary" style={small}><FolderOutlined /> {folder ? libraryPath(library, folder) : "-"}</Text>
                         </div>
                         <Space size={[4, 4]} wrap style={{ marginTop: 2 }}>
                             {status && (

@@ -6,6 +6,7 @@ use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
 use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
+use App\AnimeBundle\Exception\LibraryUnavailableException;
 use App\AnimeBundle\Exception\ProviderFetchException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Message\EpisodeDownloadMessage;
@@ -100,8 +101,9 @@ class EpisodeDownloadMessageHandler
         // 2. Claim the download
         try {
             $claim = $this->guard->run(fn(): ?array => $this->claim($attemptId, $link, $linkError));
-        } catch (AnimeLibraryRecoveryNeededException $e) {
-            // A season folder operation waits for its recovery: try again later
+        } catch (AnimeLibraryRecoveryNeededException|LibraryUnavailableException $e) {
+            // A season folder operation waits for its recovery, or the films library folder is missing (an unmounted
+            // disk, never created here): try again later
             $this->logger->warning("Attempt #$attemptId postponed: " . $e->getMessage());
             $this->manager->dispatch($attempt, self::FINISH_RETRY_DELAY);
             return;
@@ -205,7 +207,7 @@ class EpisodeDownloadMessageHandler
                     return null;
                 }
                 if ($owner !== null) {
-                    $message = sprintf('The file %s/%s belongs to download #%d.', $owner->getFolder(), $owner->getFile(), $owner->getId());
+                    $message = sprintf('The file %s belongs to download #%d.', $owner->getLibrary()->display($owner->getFolder(), $owner->getFile()), $owner->getId());
                     $download->setState(EpisodeDownloadState::rejected_collision)->setAcceptedAt(null);
                     $attempt->setState(EpisodeDownloadState::rejected_collision)->setErrorMessage($message)->setCompleted(new \DateTime());
                     $this->entityManager->flush();
@@ -265,7 +267,7 @@ class EpisodeDownloadMessageHandler
         if ($outputFile !== null) {
             // Replace the previous file with the new one (it is this download's own file)
             $folder = $download->getFolder();
-            $this->animeStorage->move(Path::join($folder, $outputFile), Path::join($folder, $download->getFile()));
+            $this->animeStorage->of($download->getLibrary())->move(Path::join($folder, $outputFile), Path::join($folder, $download->getFile()));
         }
 
         $now = new \DateTime();

@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
 use Symfony\Component\Lock\Store\FlockStore;
 use Symfony\Component\Lock\LockFactory;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
@@ -548,7 +549,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $repository = $this->createPartialMock(EpisodeDownloadRepository::class, ['findBy']);
         $repository->expects($this->once())->method('findBy')->willReturn([$other]);
 
-        $owners = $repository->findByFolderAndFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4');
+        $owners = $repository->findByFolderAndFile(Library::series, '/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4');
 
         self::assertSame([], $owners);
     }
@@ -757,7 +758,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
         $downloads->method('findSeriesDownloads')->willReturnCallback(fn() => $this->series);
         $downloads->method('findByProviderAndEpisodeUrl')->willReturn([]);
-        $downloads->method('findByFolderAndFile')->willReturnCallback(fn(string $folder, string $file) => array_values(array_filter(
+        $downloads->method('findByFolderAndFile')->willReturnCallback(fn(Library $library, string $folder, string $file) => array_values(array_filter(
             [...$this->fileOwners, ...$this->series],
             static fn(EpisodeDownload $d) => $d->getFolder() === $folder && $d->getFile() === $file,
         )));

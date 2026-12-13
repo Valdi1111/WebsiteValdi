@@ -11,13 +11,14 @@ use Symfony\Contracts\Service\ResetInterface;
 /**
  * Whether the file of a completed download is on disk, for the downloads table and detail.
  *
- * Within one request the library is checked once and each folder is read once (also to find yt-dlp fragments); the
+ * Within one request each library is checked once and each folder is read once (also to find yt-dlp fragments); the
  * cache is dropped between requests (kernel.reset).
  */
 class DownloadFileStatus implements ResetInterface
 {
-    private ?bool $reachable = null;
-    /** @var array<string, array<string, LibraryEntry>|null> */
+    /** @var array<string, bool> library value => readable */
+    private array $reachable = [];
+    /** @var array<string, array<string, LibraryEntry>|null> library value + "\0" + folder => names */
     private array $folders = [];
 
     public function __construct(
@@ -36,22 +37,24 @@ class DownloadFileStatus implements ResetInterface
         if ($download->getFolder() === null || $download->getFile() === null) {
             return LibraryFileStatus::missing;
         }
-        $this->reachable ??= $this->scanner->unreachableReason() === null;
-        if (!$this->reachable) {
+        $library = $download->getLibrary();
+        $this->reachable[$library->value] ??= $this->scanner->unreachableReason($library) === null;
+        if (!$this->reachable[$library->value]) {
             return LibraryFileStatus::unknown;
         }
 
         $folder = LibraryScanner::normalizeFolder($download->getFolder());
-        if (!array_key_exists($folder, $this->folders)) {
-            $this->folders[$folder] = $this->scanner->listFolder($folder);
+        $key = $library->value . "\0" . $folder;
+        if (!array_key_exists($key, $this->folders)) {
+            $this->folders[$key] = $this->scanner->listFolder($library, $folder);
         }
 
-        return $this->scanner->fileStatus($this->folders[$folder], (int) $download->getId(), $download->getFile());
+        return $this->scanner->fileStatus($this->folders[$key], (int) $download->getId(), $download->getFile());
     }
 
     public function reset(): void
     {
-        $this->reachable = null;
+        $this->reachable = [];
         $this->folders = [];
     }
 }

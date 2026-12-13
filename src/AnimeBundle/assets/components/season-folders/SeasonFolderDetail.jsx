@@ -24,6 +24,7 @@ import {
     StopOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { FILMS_LIBRARY, LIBRARY_CATALOG } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
 
 const { Text, Link } = Typography;
@@ -202,7 +203,13 @@ export default function SeasonFolderDetail({ tracker, id }) {
                 label: "Created",
                 children: formatDateTimeFromIso(data.season.created, "-"),
             },
-            {
+            data.season.library === FILMS_LIBRARY ? {
+                key: "film",
+                label: LIBRARY_CATALOG[FILMS_LIBRARY].label,
+                children: data.season.parts
+                    ? <Tooltip title="Each file is named &quot;<name>_part<N>&quot; so that Plex joins them">A film in parts</Tooltip>
+                    : "A film",
+            } : {
                 key: "offset",
                 label: <Tooltip title="Provider episode N becomes episode N + offset">Episode offset</Tooltip>,
                 children: formatOffset(data.season.episode_offset ?? 0),
@@ -252,16 +259,23 @@ export default function SeasonFolderDetail({ tracker, id }) {
                     <div style={{ height: 16 }} />
                     <DetailDescriptions
                         column={1}
-                        items={[{ key: "folder", label: "Folder", children: <CopyableValue value={data.season.folder} /> }]}
+                        items={[{
+                            key: "folder",
+                            label: data.season.library === FILMS_LIBRARY ? "Folder (films library)" : "Folder",
+                            children: <CopyableValue value={data.season.folder} />,
+                        }]}
                     />
                     {data.shared?.length > 0 && (
                         <DetailSection title={`Same folder (${data.shared.length})`}>
                             <SharedFolders tracker={tracker} shared={data.shared} />
                         </DetailSection>
                     )}
-                    <DetailSection title=".plexmatch">
-                        <PlexmatchInfo plexmatch={data.plexmatch} />
-                    </DetailSection>
+                    {/* Films have no .plexmatch: Plex finds them by their "Title (Year)" folder */}
+                    {data.plexmatch?.status !== "not_used" && (
+                        <DetailSection title=".plexmatch">
+                            <PlexmatchInfo plexmatch={data.plexmatch} />
+                        </DetailSection>
+                    )}
                     <DetailSection title="Downloads">
                         <DownloadsSummary
                             summary={data.downloads}

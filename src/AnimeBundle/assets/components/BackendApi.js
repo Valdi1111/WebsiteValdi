@@ -121,8 +121,11 @@ import axios from "axios";
 
 /**
  * @typedef {Object} ReorganizationFile one file on disk of a download (the episode, or a ".part"/".ytdl" of it)
+ * @property {'series'|'films'} source_library the library of source_folder
  * @property {string} source_folder
  * @property {string} source_name
+ * @property {'series'|'films'} target_library the library of target_folder (a film moves from the series library to
+ *           the films one)
  * @property {string} target_folder
  * @property {string} target_name
  * @property {number} size bytes
@@ -136,8 +139,10 @@ import axios from "axios";
  * @property {?string} original_episode episode on the provider page (a string: "07", "12-13"...)
  * @property {?string} current_episode
  * @property {?string} target_episode
+ * @property {'series'|'films'} current_library the library of current_folder
  * @property {?string} current_folder
  * @property {?string} current_file
+ * @property {'series'|'films'} target_library the library of target_folder
  * @property {string} target_folder
  * @property {?string} target_file
  * @property {'present'|'partial'|'missing'|'no_file'|'running'} source_status
@@ -149,9 +154,11 @@ import axios from "axios";
 
 /**
  * @typedef {Object} ReorganizationPlan preview (or executed plan) of a season folder operation
- * @property {{kind: 'create'|'edit'|'delete_keep'|'delete_temp', tracker: string, tracker_id: number, folder: ?string, offset: ?number, plexmatch_title: ?string, plexmatch_replace: boolean}} request
- *           folder and offset are null for deletes; plexmatch_title is the title written (null: nothing written)
- * @property {?{folder: ?string, offset: ?number}} current the association as it is now (null when it does not exist)
+ * @property {{kind: 'create'|'edit'|'delete_keep'|'delete_temp', tracker: string, tracker_id: number, library: 'series'|'films', folder: ?string, offset: ?number, parts: boolean, plexmatch_title: ?string, plexmatch_replace: boolean}} request
+ *           folder and offset are null for deletes; plexmatch_title is the title written (null: nothing written);
+ *           library: the library of the folder; parts: a film in parts (films library only)
+ * @property {?{library: 'series'|'films', folder: ?string, offset: ?number, parts: boolean}} current the association as
+ *           it is now (null when it does not exist)
  * @property {string} fingerprint sent back to execute exactly this preview
  * @property {boolean} can_apply false while there is any blocking error
  * @property {{downloads: number, files: number, errors: number, warnings: number, none: number, move: number, rename: number, move_rename: number, db_only: number}} summary
@@ -160,19 +167,23 @@ import axios from "axios";
  * @property {ReorganizationIssue[]} warnings warnings not tied to one download (e.g. folder_created: "Will be
  *           created: …"; series_folder_created: the series folder itself is new; folder_case: a new folder differs
  *           only by case from an existing one; episode_overlap: episode numbers of the anime already used in the
- *           folder by another anime or a file without record, also on each row that clashes)
+ *           folder by another anime or a file without record, also on each row that clashes; parts_suggested: a
+ *           film with several downloads not marked as in parts; parts_differ: parts whose names differ by more than
+ *           "part<N>"). Errors of the films library: cross_device (the two libraries are on two disks: files cannot
+ *           move between them), part_number (a part whose provider episode is not a number)
  * @property {ReorganizationRow[]} rows one per download of the anime
- * @property {string[]} folders_to_create folders the operation creates, top-down ("/Show" before "/Show/Stagione 1");
- *           [] when the target folder exists, and for deletes
+ * @property {string[]} folders_to_create folders the operation creates, top-down ("/Show" before "/Show/Stagione 1"),
+ *           in the library of the request; [] when the target folder exists, and for deletes
  * @property {?{folder: string, path: string, action: 'create'|'keep'|'replace'|'skip'|'unavailable', existing: ?string, proposed: ?string, reason: ?string}} plexmatch
- *           the ".plexmatch" of the series folder (null for deletes)
+ *           the ".plexmatch" of the series folder (null for deletes and for the films library)
  * @property {?{tracker: string, chain: {id: number, title: string, format: ?string, start_date: ?string, url: string}[], chosen_id: ?number, title: ?string, source: 'association'|'chain'|'none', error: ?string}} [season_one]
  *           season 1 suggested for the ".plexmatch" (previews only, while writing is on)
  */
 
 /**
- * Create/edit bodies: {id (create only), folder, episode_offset, plexmatch_write, plexmatch_title, plexmatch_replace},
- * plus "fingerprint" of the preview to execute.
+ * Create/edit bodies: {id (create only), library ('series' by default, 'films'), folder, episode_offset (0 for
+ * films), parts (films only), plexmatch_write, plexmatch_title, plexmatch_replace}, plus "fingerprint" of the preview
+ * to execute.
  * Delete bodies: {mode: 'keep'|'temp'}, plus "fingerprint" to execute.
  * Previews and executions answer a ReorganizationPlan. An execution answers 409 {detail, preview} when the library
  * changed since the preview or the plan has errors, 409 {detail} when the library is busy or an operation waits for
@@ -248,6 +259,12 @@ import axios from "axios";
  *           folders may then be missing), null when it was read
  * @property {?string} unreachable why the library disk cannot be read (series_folders and suggestions are then
  *           empty), null when it can
+ * @property {boolean} films_enabled whether there is a films library (ANIME_FILM_FOLDER)
+ * @property {'series'|'films'} library the library the dialog starts on: the season folder's, else "films" for a
+ *           movie on the tracker or in the cached list (when there is a films library), else "series"
+ * @property {?{folder: string, title: string, year: ?string, exists: boolean, parts: boolean}} film the
+ *           "Title (Year)" folder of the anime in the films library (year null: the tracker gave none), whether it
+ *           exists, and whether it starts as a film in parts; null without a films library or a title
  */
 
 /**
@@ -280,12 +297,14 @@ import axios from "axios";
 
 /**
  * @typedef {Object} LibraryCheckCandidate a file on disk that could be the file of a record
+ * @property {'series'|'films'} library
  * @property {string} folder
  * @property {string} file
  * @property {number} offset the offset that turns the provider name of the record into this name
  * @property {number} size bytes
  * @property {string} mtime ISO date of the last change of the file
  * @property {boolean} proposed explained by the relink proposal of the series
+ * @property {boolean} parts named as a part of a film in parts ("<name>_part<N>", offset 0)
  */
 
 /**
@@ -302,10 +321,11 @@ import axios from "axios";
  * @property {boolean} folder_exists
  * @property {?string} removed_at ISO date of the "removed" mark, null when the record is not marked
  * @property {{class: LibraryCheckClass, message: string}[]} issues one or more, with the reason
- * @property {?{folder: string, file: string, episode: string}} expected where the record should be (null when not relevant)
+ * @property {'series'|'films'} library the library of folder
+ * @property {?{library: 'series'|'films', folder: string, file: string, episode: string}} expected where the record should be (null when not relevant)
  * @property {LibraryCheckCandidate[]} candidates
  * @property {number[]} duplicate_of ids of the other records on the same file (class duplicate)
- * @property {?{folder: string, file: string, association: 'current'|'proposed'}} blocking class blocking_file: the
+ * @property {?{library: 'series'|'films', folder: string, file: string, association: 'current'|'proposed'}} blocking class blocking_file: the
  *           file with no record at the name the reorganization would compute with that association
  */
 
@@ -319,14 +339,16 @@ import axios from "axios";
  * @property {?string} anime_page set only when tracker is null: the provider anime page URL
  * @property {string} title
  * @property {boolean} in_list whether the anime is in the cached list of the tracker
- * @property {?{folder: string, offset: number}} season_folder the current season folder, null when none
+ * @property {?{library: 'series'|'films', folder: string, offset: number, parts: boolean}} season_folder the current season folder, null when none
  * @property {LibraryCheckClass[]} classes distinct classes of its records
- * @property {?{proposal: ?{folder: string, offset: number, explained: number, missing: number}, alternatives: {folder: string, offset: number, explained: number}[]}} relink
+ * @property {?{proposal: ?{library: 'series'|'films', folder: string, offset: number, parts: boolean, explained: number, missing: number}, alternatives: {library: 'series'|'films', folder: string, offset: number, parts: boolean, explained: number}[]}} relink
  *           null when no record has candidates; proposal is null on a tie (alternatives lists the tied pairs) or
  *           on weak evidence (alternatives is empty)
- * @property {?{kind: 'association_differs'|'records_stale', folder: string, offset: number, create: boolean, files_to_move: number, records: number}} association
- *           the season folder that explains the present files, null when the series is aligned with its own
- * @property {({type: 'episode_numbers', offset: number, message: string}|{type: 'unowned_files', folder: string, count: number, names: string[]})[]} notes
+ * @property {?{kind: 'association_differs'|'records_stale', library: 'series'|'films', folder: string, offset: number, parts: boolean, create: boolean, files_to_move: number, records: number}} association
+ *           the season folder that explains the present files, null when the series is aligned with its own (also
+ *           when records and files already fit it but the season folder is missing or elsewhere: then the series has
+ *           the note association_fits instead of an issue on its records)
+ * @property {({type: 'episode_numbers', offset: number, message: string}|{type: 'unowned_files', library: 'series'|'films', folder: string, count: number, names: string[]}|{type: 'association_fits', message: string})[]} notes
  *           informative, not counted as problems (names: at most 20)
  * @property {LibraryCheckRecord[]} records only the records with at least one issue, ordered by id
  */
@@ -360,6 +382,7 @@ import axios from "axios";
 /**
  * @typedef {Object} RelinkPiece a leftover piece of the old download of a record (".part", ".ytdl"...), deleted after
  *           the relink
+ * @property {'series'|'films'} library
  * @property {string} folder
  * @property {string} file
  * @property {number} size bytes
@@ -371,14 +394,17 @@ import axios from "axios";
  * @property {string} series_key
  * @property {string} state download state now
  * @property {string} state_after "completed" (also for created/error records, which get a completed "relink" attempt)
+ * @property {'series'|'films'} library now
  * @property {?string} folder now
  * @property {?string} file now
  * @property {'missing'|'partial'} file_status now (partial only for created/error records)
+ * @property {'series'|'films'} target_library the library of the chosen file
  * @property {string} target_folder
  * @property {string} target_file
  * @property {?number} target_size bytes, null when the target does not exist
  * @property {?string} target_mtime ISO date, null when the target does not exist
- * @property {?number} offset the offset whose computed name is exactly the target; null for a manual pick
+ * @property {?number} offset the offset whose computed name is exactly the target (0 also for the part name of a
+ *           film in parts); null for a manual pick
  * @property {RelinkPiece[]} pieces deleted from disk after the relink
  * @property {LibraryFixIssue[]} errors download_not_found, state, not_missing, target_invalid, target_missing,
  *           target_owned, same_target
@@ -398,14 +424,15 @@ import axios from "axios";
 
 /**
  * @typedef {Object} RelinkResult what a relink did
- * @property {{download_id: number, folder: string, file: string, state: string}[]} applied
+ * @property {{download_id: number, library: 'series'|'films', folder: string, file: string, state: string}[]} applied
  * @property {string[]} warnings e.g. a leftover piece that could not be deleted
- * @property {{series_key: string, tracker: ?string, tracker_id: ?number, title: string, association: ?{kind: string, folder: string, offset: number, create: boolean, files_to_move: number, records: number}}[]} next
+ * @property {{series_key: string, tracker: ?string, tracker_id: ?number, title: string, association: ?{kind: string, library: 'series'|'films', folder: string, offset: number, parts: boolean, create: boolean, files_to_move: number, records: number}}[]} next
  *           per relinked series, the season folder that now fits (from a fresh check), or none
  */
 
 /**
  * @typedef {Object} UnownedFiles the video files of a folder that no record uses (the manual pick of a relink)
+ * @property {'series'|'films'} library
  * @property {string} folder
  * @property {boolean} exists whether the folder exists
  * @property {{file: string, size: number, mtime: string}[]} files
@@ -459,7 +486,7 @@ import axios from "axios";
  *           what pointing each record to its chosen file would do
  * @property {(data: {rows: RelinkTarget[], fingerprint: string}) => Promise<axios.AxiosResponse<RelinkResult>>} relink
  *           executes exactly the previewed relink
- * @property {(folder: string) => Promise<axios.AxiosResponse<UnownedFiles>>} unownedFiles
+ * @property {(folder: string, library?: 'series'|'films') => Promise<axios.AxiosResponse<UnownedFiles>>} unownedFiles
  *           the video files of a folder that no record uses
  * @property {(data: {action: RemovedAction, ids: number[]}) => Promise<axios.AxiosResponse<RemovedPlan>>} removedPreview
  *           which records the action applies to, and why the others are excluded
@@ -470,6 +497,7 @@ import axios from "axios";
 /**
  * @typedef {Object} AnimeBundleAPI
  * @property {() => string} [fmUrl]
+ * @property {() => string} [fmFilmUrl] the file manager of the films library
  * @property {(id: string) => string} [fmDirectUrl]
  * @property {() => TrackerMediaAPI} [tracker]
  * @property {() => DownloadsAPI} [downloads]
@@ -493,6 +521,8 @@ export default function (apiUrl, { message }) {
     const api = {};
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/files` });
+    // The file manager of the films library (404 when there is none)
+    api.fmFilmUrl = () => axiosInstance.getUri({ url: `/film-files` });
     api.fmDirectUrl = (id) => axiosInstance.getUri({ url: `/files/direct`, params: { id } });
 
     api._tracker = {};
@@ -540,7 +570,7 @@ export default function (apiUrl, { message }) {
     api._libraryCheck.run = async () => axiosInstance.get(`/library-check`);
     api._libraryCheck.relinkPreview = async (data) => axiosInstance.post(`/library-check/relink/preview`, data);
     api._libraryCheck.relink = async (data) => axiosInstance.post(`/library-check/relink`, data);
-    api._libraryCheck.unownedFiles = async (folder) => axiosInstance.get(`/library-check/unowned-files`, { params: { folder } });
+    api._libraryCheck.unownedFiles = async (folder, library = "series") => axiosInstance.get(`/library-check/unowned-files`, { params: { folder, library } });
     api._libraryCheck.removedPreview = async (data) => axiosInstance.post(`/library-check/removed/preview`, data);
     api._libraryCheck.removed = async (data) => axiosInstance.post(`/library-check/removed`, data);
 

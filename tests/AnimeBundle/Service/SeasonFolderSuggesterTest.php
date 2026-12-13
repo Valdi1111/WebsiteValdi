@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\SeasonFolder;
@@ -52,6 +54,69 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
         $this->chainError = null;
         $this->listed = null;
         $this->folders(self::TEMP);
+    }
+
+    public function testAMovieStartsOnTheFilmsLibraryWithItsTitleAndYear(): void
+    {
+        $this->filmDir = dirname($this->libraryDir) . '/films';
+        new Filesystem()->mkdir($this->filmDir . '/Other (2020)');
+        $this->listed = new ListAnime()->setId(self::ID)->setTracker('myanimelist')->setTitle('Kaguya-sama wa Kokurasetai: First Kiss wa Owaranai')->setMediaType(ListAnimeType::movie);
+        $this->chain[self::ID] = new TrackerAnimeNode(self::ID, 'Kaguya-sama wa Kokurasetai: First Kiss wa Owaranai', 'movie', '2022-12-17', 'https://myanimelist.net/anime/' . self::ID);
+
+        $result = $this->suggest();
+
+        self::assertTrue($result['films_enabled']);
+        self::assertSame('films', $result['library']);
+        self::assertSame(['folder' => '/Kaguya-sama wa Kokurasetai First Kiss wa Owaranai (2022)', 'title' => 'Kaguya-sama wa Kokurasetai: First Kiss wa Owaranai', 'year' => '2022', 'exists' => false, 'parts' => false], $result['film']);
+
+        // An existing folder is said; a tracker that gives no date leaves the year to the user
+        new Filesystem()->mkdir($this->filmDir . '/Kaguya-sama wa Kokurasetai First Kiss wa Owaranai');
+        $this->chain[self::ID] = new TrackerAnimeNode(self::ID, 'Kaguya', 'movie', null, 'https://myanimelist.net/anime/' . self::ID);
+        self::assertSame(['/Kaguya-sama wa Kokurasetai First Kiss wa Owaranai', null, true], array_values(array_intersect_key($this->suggest()['film'], array_flip(['folder', 'year', 'exists']))));
+    }
+
+    public function testTheLibraryOfTheSeasonFolderWinsAndASeriesStaysOnTheSeriesLibrary(): void
+    {
+        $this->filmDir = dirname($this->libraryDir) . '/films';
+        new Filesystem()->mkdir($this->filmDir);
+        $this->chain[self::ID] = new TrackerAnimeNode(self::ID, 'Show', 'tv', '2020-01-01', 'https://myanimelist.net/anime/' . self::ID);
+        self::assertSame('series', $this->suggest()['library']);
+        self::assertSame('/Show (2020)', $this->suggest()['film']['folder'], 'the film folder is there for an OVA the user moves');
+
+        // A special kept as a film, and a film season folder never gives series folders
+        $this->own = new SeasonFolder()->setId(self::ID)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Show Special (2020)')->setEpisodeOffset(0);
+        $result = $this->suggest();
+        self::assertSame('films', $result['library']);
+        self::assertNotContains('/', array_column($result['series_folders'], 'folder'));
+        self::assertSame([], array_filter($result['series_folders'], static fn(array $f): bool => $f['source'] === 'current'));
+    }
+
+    public function testTheFilmFolderIsTheAnimesOwnEvenWithAnEarlierSeasonAssociated(): void
+    {
+        $this->filmDir = dirname($this->libraryDir) . '/films';
+        new Filesystem()->mkdir($this->filmDir);
+        $this->folders('/Show/Stagione 1');
+        $this->chain[self::ID] = new TrackerAnimeNode(self::ID, 'Show the Movie', 'movie', '2023-05-01', 'https://myanimelist.net/anime/' . self::ID);
+        // The TV season before it has a season folder: its node must not be taken for the film's
+        $this->related(2002, 'Show', '/Show/Stagione 1', '2019-01-01');
+        $this->chain[2002] = new TrackerAnimeNode(2002, 'Show', 'tv', '2019-01-01', 'https://myanimelist.net/anime/2002');
+
+        $result = $this->suggest();
+
+        self::assertSame('films', $result['library']);
+        self::assertSame('/Show the Movie (2023)', $result['film']['folder']);
+        self::assertContains('/Show', array_column($result['series_folders'], 'folder'));
+    }
+
+    public function testWithoutFilmsLibraryNothingAboutFilms(): void
+    {
+        $this->listed = new ListAnime()->setId(self::ID)->setTracker('myanimelist')->setTitle('Show Movie')->setMediaType(ListAnimeType::movie);
+
+        $result = $this->suggest();
+
+        self::assertFalse($result['films_enabled']);
+        self::assertSame('series', $result['library']);
+        self::assertNull($result['film']);
     }
 
     public function testDrStoneCanContinueAnySeasonOfTheSeries(): void
@@ -336,9 +401,9 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
     {
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
         $downloads->method('findSeriesDownloads')->willReturnCallback(fn() => $this->series);
-        $downloads->method('findByFolder')->willReturnCallback(fn(string $folder) => array_values(array_filter(
+        $downloads->method('findByFolder')->willReturnCallback(fn(Library $library, string $folder) => array_values(array_filter(
             [...$this->series, ...$this->others],
-            static fn(EpisodeDownload $d) => $d->getFolder() === $folder,
+            static fn(EpisodeDownload $d) => $d->getLibrary() === $library && $d->getFolder() === $folder,
         )));
 
         $seasons = $this->createStub(SeasonFolderRepository::class);
@@ -354,11 +419,12 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
         $resolver = $this->createStub(SeasonOneResolver::class);
         $resolver->method('chain')->willReturnCallback(fn() => [$this->chain, $this->chainError]);
 
-        $scanner = new LibraryScanner($libraryDir ?? $this->libraryDir, self::TEMP);
+        $roots = new LibraryRoots($libraryDir ?? $this->libraryDir, $this->filmDir);
+        $scanner = new LibraryScanner($roots, self::TEMP);
         $calculator = new EpisodeNumberCalculator();
 
         return new SeasonFolderSuggester($downloads, $seasons, $list, $resolver, new FolderEpisodeNumbers($downloads, $scanner, $calculator),
-            $calculator, $scanner, self::TEMP)->suggest('myanimelist', self::ID);
+            $calculator, $scanner, $roots, self::TEMP)->suggest('myanimelist', self::ID);
     }
 
     /**

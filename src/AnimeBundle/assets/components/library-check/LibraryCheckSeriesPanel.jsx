@@ -21,6 +21,7 @@ import {
     UndoOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Collapse, Space, Tag, Tooltip, Typography } from "antd";
+import { FILMS_LIBRARY, libraryPath } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
 
 const { Text } = Typography;
@@ -65,7 +66,17 @@ function SeriesSourceTags({ series }) {
 }
 
 /**
- * The current season folder of the series: folder and offset, or "No season folder"
+ * How a season folder numbers the files: "offset +12" in the series library, "film" or "film in parts" in the films one
+ */
+function fitText(place) {
+    if (place?.library === FILMS_LIBRARY) {
+        return place.parts ? "film in parts" : "film";
+    }
+    return `offset ${formatOffset(place?.offset)}`;
+}
+
+/**
+ * The current season folder of the series: folder and offset (or film), or "No season folder"
  */
 function SeasonFolderLabel({ seasonFolder }) {
     if (!seasonFolder) {
@@ -74,7 +85,7 @@ function SeasonFolderLabel({ seasonFolder }) {
     return (
         <Tooltip title="Current season folder of the anime and its episode offset">
             <Text type="secondary" style={breakAll}>
-                <FolderOutlined /> {seasonFolder.folder} · offset {formatOffset(seasonFolder.offset)}
+                <FolderOutlined /> {libraryPath(seasonFolder.library, seasonFolder.folder)} · {fitText(seasonFolder)}
             </Text>
         </Tooltip>
     );
@@ -125,7 +136,7 @@ export function OpenSeasonFolderButton({ series, prefill, refSuffix, seasonFolde
     }
     const ref = `library-check:${series.key}:${refSuffix}`;
     const prefillText = [
-        prefill.folder ? `folder ${prefill.folder}` : null,
+        prefill.folder ? `folder ${libraryPath(prefill.library, prefill.folder)}` : null,
         Number.isInteger(prefill.offset) ? `offset ${formatOffset(prefill.offset)}` : null,
     ].filter(Boolean).join(", ");
     return (
@@ -193,15 +204,16 @@ function RelinkBlock({ relink }) {
                     title={
                         <span style={breakAll}>
                             {proposal.explained} of {proposal.missing} missing episode(s) were found in{" "}
-                            <Text code>{proposal.folder}</Text> with offset {formatOffset(proposal.offset)}
+                            <Text code>{libraryPath(proposal.library, proposal.folder)}</Text>{" "}
+                            {proposal.parts ? "named as the parts of a film" : `with offset ${formatOffset(proposal.offset)}`}
                         </span>
                     }
                     description={
                         <>
                             <div>
-                                For each of them, that folder has a file whose name is the provider name with the
-                                episode number shifted by {formatOffset(proposal.offset)}: it is marked "Proposed" in the
-                                Candidates column of the record.
+                                {proposal.parts
+                                    ? "For each of them, that folder has a file named as its part (\"<name>_part<N>\"): it is marked \"Proposed\" in the Candidates column of the record."
+                                    : `For each of them, that folder has a file whose name is the provider name with the episode number shifted by ${formatOffset(proposal.offset)}: it is marked "Proposed" in the Candidates column of the record.`}
                             </div>
                             <div>{later}</div>
                         </>
@@ -218,7 +230,8 @@ function RelinkBlock({ relink }) {
                             <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                                 {alternatives.map((alternative, index) => (
                                     <li key={index} style={breakAll}>
-                                        <Text code>{alternative.folder}</Text> with offset {formatOffset(alternative.offset)}:
+                                        <Text code>{libraryPath(alternative.library, alternative.folder)}</Text>{" "}
+                                        {alternative.parts ? "named as parts" : `with offset ${formatOffset(alternative.offset)}`}:
                                         {` ${alternative.explained} missing episode(s) explained`}
                                     </li>
                                 ))}
@@ -253,7 +266,7 @@ function AssociationBlock({ series, association, seasonFolderDialog }) {
     const button = (
         <OpenSeasonFolderButton
             series={series}
-            prefill={{ folder: association.folder, offset: association.offset }}
+            prefill={{ folder: association.folder, offset: association.offset, library: association.library, parts: association.parts }}
             refSuffix="association"
             seasonFolderDialog={seasonFolderDialog}
         />
@@ -271,8 +284,9 @@ function AssociationBlock({ series, association, seasonFolderDialog }) {
                 description={
                     <>
                         <div style={breakAll}>
-                            Folder and file names already match the season folder <Text code>{association.folder}</Text>{" "}
-                            with offset {formatOffset(association.offset)}; only the episode numbers of the records
+                            Folder and file names already match the season folder{" "}
+                            <Text code>{libraryPath(association.library, association.folder)}</Text> ({fitText(association)});
+                            only the episode numbers of the records
                             are old. Applying the season folder again with these values updates the records only: the
                             preview shows "Record only" rows and no file is moved.
                         </div>
@@ -291,8 +305,8 @@ function AssociationBlock({ series, association, seasonFolderDialog }) {
             showIcon
             title={
                 <span style={breakAll}>
-                    The files fit season folder <Text code>{association.folder}</Text> with offset{" "}
-                    {formatOffset(association.offset)} ({association.records} episode(s))
+                    The files fit season folder <Text code>{libraryPath(association.library, association.folder)}</Text>{" "}
+                    ({fitText(association)}, {association.records} episode(s))
                 </span>
             }
             description={
@@ -300,10 +314,10 @@ function AssociationBlock({ series, association, seasonFolderDialog }) {
                     <div style={breakAll}>
                         {association.create || !current
                             ? "The anime has no season folder yet: creating this one "
-                            : `The current season folder is ${current.folder} with offset ${formatOffset(current.offset)}: changing it to this one `}
+                            : `The current season folder is ${libraryPath(current.library, current.folder)} (${fitText(current)}): changing it to this one `}
                         {files === 0
-                            ? "moves no file: only the records change."
-                            : `moves ${files} file(s) into ${association.folder}.`}
+                            ? "moves no file: only the records (or the season folder alone) change."
+                            : `moves ${files} file(s) into ${libraryPath(association.library, association.folder)}.`}
                     </div>
                     <div>{drawerText}</div>
                 </>
@@ -362,7 +376,7 @@ function NoteBlock({ series, note, index, seasonFolderDialog }) {
                     key: "files",
                     label: (
                         <span style={breakAll}>
-                            Note: {count} video file(s) without a record in <Text code>{note.folder}</Text>
+                            Note: {count} video file(s) without a record in <Text code>{libraryPath(note.library, note.folder)}</Text>
                         </span>
                     ),
                     children: (
@@ -383,6 +397,12 @@ function NoteBlock({ series, note, index, seasonFolderDialog }) {
                 }]}
             />
         );
+    }
+
+    if (note.type === "association_fits") {
+        // Records and files already fit the proposed season folder: the association block above shows it, with its
+        // button; the note only makes the series listed
+        return null;
     }
 
     // A note type this page does not know yet: shown as the server wrote it

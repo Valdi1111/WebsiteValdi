@@ -5,6 +5,7 @@ namespace App\AnimeBundle\Repository;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryRecord;
 use App\CoreBundle\Model\StandardTable\TableRepositoryInterface;
 use App\CoreBundle\Model\StandardTable\TableRepositoryTrait;
@@ -114,16 +115,16 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     }
 
     /**
-     * Downloads whose file is exactly $folder/$file.
+     * Downloads whose file is exactly $folder/$file of $library.
      *
      * The columns use a case-insensitive collation while the library filesystem is case-sensitive,
      * so the SQL match is narrowed to an exact, byte-for-byte comparison in PHP.
      *
      * @return EpisodeDownload[] ordered by id
      */
-    public function findByFolderAndFile(string $folder, string $file): array
+    public function findByFolderAndFile(Library $library, string $folder, string $file): array
     {
-        $candidates = $this->findBy(['folder' => $folder, 'file' => $file], ['id' => 'ASC']);
+        $candidates = $this->findBy(['library' => $library, 'folder' => $folder, 'file' => $file], ['id' => 'ASC']);
 
         return array_values(array_filter(
             $candidates,
@@ -132,14 +133,14 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     }
 
     /**
-     * Downloads whose folder is exactly $folder (byte for byte, see findByFolderAndFile()), any state.
+     * Downloads whose folder is exactly $folder of $library (byte for byte, see findByFolderAndFile()), any state.
      *
      * @return EpisodeDownload[] ordered by id
      */
-    public function findByFolder(string $folder): array
+    public function findByFolder(Library $library, string $folder): array
     {
         return array_values(array_filter(
-            $this->findBy(['folder' => $folder], ['id' => 'ASC']),
+            $this->findBy(['library' => $library, 'folder' => $folder], ['id' => 'ASC']),
             static fn(EpisodeDownload $download): bool => $download->getFolder() === $folder,
         ));
     }
@@ -152,7 +153,7 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     public function findLibraryRecords(): array
     {
         $rows = $this->createQueryBuilder('e')
-            ->select('e.id, e.state, e.provider, e.episodeUrl, e.folder, e.file, e.episode, e.originalEpisode, e.originalFile, e.removedAt, t.tracker, t.trackerId')
+            ->select('e.id, e.state, e.provider, e.episodeUrl, e.library, e.folder, e.file, e.episode, e.originalEpisode, e.originalFile, e.removedAt, t.tracker, t.trackerId')
             ->addSelect('(SELECT COUNT(a.id) FROM ' . EpisodeDownloadAttempt::class . ' a WHERE a.episodeDownload = e AND a.state = :completed) AS completedAttempts')
             ->leftJoin('e.trackers', 't', 'WITH', 't.isTrigger = true')
             ->setParameter('completed', EpisodeDownloadState::completed)
@@ -177,6 +178,7 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
                 $row['tracker'],
                 $row['trackerId'] !== null ? (int) $row['trackerId'] : null,
                 $row['removedAt'] instanceof \DateTimeInterface ? \DateTimeImmutable::createFromInterface($row['removedAt']) : null,
+                $row['library'] instanceof Library ? $row['library'] : Library::from((string) $row['library']),
             );
         }
 

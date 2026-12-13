@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\ScrapedEpisode;
@@ -67,8 +69,70 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
         $downloads = array_map(fn($result) => $result->getDownload(), $manager->processDownloadRequest($this->request(), $provider));
 
         self::assertSame('/0000-temp', $downloads[0]->getFolder());
+        self::assertSame(Library::series, $downloads[0]->getLibrary());
         self::assertSame('7', $downloads[0]->getEpisode());
         self::assertSame('Show_Ep_07_SUB_ITA.mp4', $downloads[0]->getFile());
+    }
+
+    public function testAFilmOfTheFilmsLibraryIsDownloadedStraightIntoItsFolder(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [$this->scraped('1', 'SuzumeNoTojimari_Movie_SUB_ITA.mp4')],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Suzume no Tojimari (2022)')->setEpisodeOffset(0),
+        );
+
+        $download = $manager->processDownloadRequest($this->request(), $provider)[0]->getDownload();
+
+        self::assertSame([Library::films, '/Suzume no Tojimari (2022)', 'SuzumeNoTojimari_Movie_SUB_ITA.mp4'], [$download->getLibrary(), $download->getFolder(), $download->getFile()]);
+    }
+
+    public function testThePartsOfAFilmInPartsGetTheirPartNames(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [
+                $this->scraped('1', 'Kaguya_Ep_01_SUB_ITA.mp4'),
+                $this->scraped('2', 'Kaguya_Ep_02_SUB_ITA.mp4'),
+            ],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Kaguya (2022)')->setParts(true),
+        );
+
+        $downloads = array_map(fn($result) => $result->getDownload(), $manager->processDownloadRequest($this->request(), $provider));
+
+        self::assertSame(['Kaguya_SUB_ITA_part1.mp4', 'Kaguya_SUB_ITA_part2.mp4'], array_map(fn($d) => $d->getFile(), $downloads));
+        self::assertSame(['1', '2'], array_map(fn($d) => $d->getEpisode(), $downloads));
+    }
+
+    public function testAnEarlierPartArrivingAfterALaterOneKeepsItsProviderName(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [
+                $this->scraped('2', 'Kaguya_Ep_02_SUB_ITA.mp4'),
+                $this->scraped('1', 'Kaguya_Ep_01_SUB_ITA.mp4'),
+            ],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Kaguya (2022)')->setParts(true),
+        );
+
+        $results = $manager->processDownloadRequest($this->request(), $provider);
+
+        // Never refused as a collision with the later part: the preview of the season folder renumbers them
+        self::assertSame(['created', 'created'], array_map(fn($result) => $result->getOutcome()->value, $results));
+        self::assertSame(['Kaguya_SUB_ITA_part1.mp4', 'Kaguya_Ep_01_SUB_ITA.mp4'], array_map(fn($result) => $result->getDownload()->getFile(), $results));
+    }
+
+    public function testAFilmWhosePartsAreNotNumbersKeepsTheProviderNames(): void
+    {
+        [$manager, $provider] = $this->createManager(
+            scraped: [
+                $this->scraped('1', 'Kaguya_Ep_01_SUB_ITA.mp4'),
+                $this->scraped('Special', 'Kaguya_Special_SUB_ITA.mp4'),
+            ],
+            seasonFolder: new SeasonFolder()->setId(61987)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Kaguya (2022)')->setParts(true),
+        );
+
+        $files = array_map(fn($result) => $result->getDownload()->getFile(), $manager->processDownloadRequest($this->request(), $provider));
+
+        // The first part was alone when it arrived; with the second one the film cannot be numbered any more
+        self::assertSame(['Kaguya_SUB_ITA_part1.mp4', 'Kaguya_Special_SUB_ITA.mp4'], $files);
     }
 
     /**
@@ -92,7 +156,7 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
             episodeCalculator: new EpisodeNumberCalculator(),
             releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
             downloadRepository: $this->createStub(EpisodeDownloadRepository::class),
-            animeStorage: new AnimeStorage(sys_get_temp_dir()),
+            animeStorage: new AnimeStorage(new LibraryRoots(sys_get_temp_dir())),
             guard: new AnimeLibraryGuard(new LockFactory(new InMemoryStore())),
             retryPolicy: new DownloadRetryPolicy(),
             logger: new NullLogger(),

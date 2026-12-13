@@ -26,6 +26,8 @@ readonly class LibraryRecord
         public ?int                 $trackerId = null,
         /** Marked as removed in the library check: its file is gone on purpose */
         public ?\DateTimeImmutable  $removedAt = null,
+        /** The library its folder is relative to */
+        public Library              $library = Library::series,
     ) {
     }
 

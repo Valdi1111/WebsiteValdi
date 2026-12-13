@@ -2,6 +2,8 @@
 
 namespace App\Tests\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\Library\LibraryFileStatus;
@@ -34,7 +36,7 @@ class DownloadFileStatusTest extends TestCase
 
     public function testStatusOfCompletedDownloadsOnly(): void
     {
-        $status = new DownloadFileStatus(new LibraryScanner($this->base, '/0000-temp'));
+        $status = new DownloadFileStatus(new LibraryScanner(new LibraryRoots($this->base), '/0000-temp'));
 
         self::assertSame(LibraryFileStatus::present, $status->of($this->download(1, 'Show_Ep_01.mp4')));
         self::assertSame(LibraryFileStatus::partial, $status->of($this->download(2, 'Show_Ep_02.mp4')));
@@ -45,9 +47,27 @@ class DownloadFileStatusTest extends TestCase
 
     public function testAnUnreachableLibraryGivesUnknown(): void
     {
-        $status = new DownloadFileStatus(new LibraryScanner($this->base . '/nope', '/0000-temp'));
+        $status = new DownloadFileStatus(new LibraryScanner(new LibraryRoots($this->base . '/nope'), '/0000-temp'));
 
         self::assertSame(LibraryFileStatus::unknown, $status->of($this->download(1, 'Show_Ep_01.mp4')));
+    }
+
+    public function testAFilmIsLookedForInTheFilmsLibrary(): void
+    {
+        $this->fs->dumpFile($this->base . '-films/Suzume (2022)/Suzume.mp4', 'x');
+        $status = new DownloadFileStatus(new LibraryScanner(new LibraryRoots($this->base, $this->base . '-films'), '/0000-temp'));
+
+        try {
+            self::assertSame(LibraryFileStatus::present, $status->of($this->download(1, 'Suzume.mp4', '/Suzume (2022)')->setLibrary(Library::films)));
+            self::assertSame(LibraryFileStatus::missing, $status->of($this->download(2, 'Suzume.mp4', '/Suzume (2022)')), 'not in the series library');
+            // A films library that cannot be read says nothing about its films, the series library still answers
+            $this->fs->remove($this->base . '-films');
+            $status->reset();
+            self::assertSame(LibraryFileStatus::unknown, $status->of($this->download(1, 'Suzume.mp4', '/Suzume (2022)')->setLibrary(Library::films)));
+            self::assertSame(LibraryFileStatus::present, $status->of($this->download(3, 'Show_Ep_01.mp4')));
+        } finally {
+            $this->fs->remove($this->base . '-films');
+        }
     }
 
     private function download(int $id, string $file, string $folder = '/Show/Stagione 1'): EpisodeDownload

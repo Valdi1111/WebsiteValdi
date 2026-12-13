@@ -173,6 +173,8 @@ export default function DownloadsTable() {
             title: "Folder",
             dataIndex: "folder",
             filterType: "text",
+            // A film of the films library is tagged: the same path in the series library is another folder
+            render: (value, record) => <><LibraryTag library={record.library} />{value}</>,
         },
         {
             title: "Episode",
@@ -292,3 +294,4 @@ export default function DownloadsTable() {
         </div>
     );
 }
+import { LibraryTag } from "@AnimeBundle/components/libraryPaths";

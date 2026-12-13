@@ -2,6 +2,7 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\SeasonFolderDetails;
@@ -98,7 +99,7 @@ class ApiDetailsControllerTest extends WebTestCase
         $this->details = $this->createStub(SeasonFolderDetails::class);
         static::getContainer()->set(SeasonFolderDetails::class, $this->details);
         // The test environment has no library folder
-        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(sys_get_temp_dir() . '/anime-api-test'));
+        static::getContainer()->set(AnimeStorage::class, new AnimeStorage(new LibraryRoots(sys_get_temp_dir() . '/anime-api-test')));
         $this->logIn($client, $this->createUser($roles));
 
         return $client;

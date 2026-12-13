@@ -12,6 +12,7 @@ use App\AnimeBundle\Exception\ReorganizationConflictException;
 use App\AnimeBundle\Exception\ReorganizationFailedException;
 use App\AnimeBundle\Exception\LibraryFixConflictException;
 use App\AnimeBundle\Model\Api\LibraryRelinkInput;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Api\LibraryRemovedInput;
 use App\AnimeBundle\Model\Api\SeasonFolderDeleteInput;
 use App\AnimeBundle\Model\Api\SeasonFolderInput;
@@ -44,14 +45,12 @@ use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
 use App\AnimeBundle\Service\Library\LibraryRelinker;
 use App\AnimeBundle\Service\Library\LibraryRemovedMarks;
 use App\AnimeBundle\Service\Library\DownloadFileStatus;
-use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\CoreBundle\Model\StandardTable\TableConfiguration;
 use App\CoreBundle\Model\StandardTable\TableJoin;
 use App\CoreBundle\Model\StandardTable\TableParameters;
 use Doctrine\ORM\EntityManagerInterface;
-use League\Flysystem\Filesystem;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
@@ -71,14 +70,8 @@ class ApiController extends AbstractController
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly AnimeStorage           $animeStorage,
     )
     {
-    }
-
-    public function getFilesystem(): Filesystem
-    {
-        return $this->animeStorage;
     }
 
     #[Route('/{tracker}/season-folders/table', name: 'tracker_season_folders_table', methods: ['GET'])]
@@ -96,8 +89,10 @@ class ApiController extends AbstractController
             fieldMappings: [
                 'id' => 'e.id',
                 'tracker' => 'e.tracker',
+                'library' => 'e.library',
                 'folder' => 'e.folder',
                 'episode_offset' => 'e.episodeOffset',
+                'parts' => 'e.parts',
                 'title' => 'a.title',
             ],
             joins: [
@@ -445,6 +440,7 @@ class ApiController extends AbstractController
                 'tracker' => 'dt.tracker',
                 'tracker_id' => 'dt.trackerId',
                 'episode_url' => 'e.episodeUrl',
+                'library' => 'e.library',
                 'folder' => 'e.folder',
                 'file' => 'e.file',
                 'episode' => 'e.episode',
@@ -630,13 +626,14 @@ class ApiController extends AbstractController
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/library-check/unowned-files', name: 'library_check_unowned_files', methods: ['GET'])]
-    public function apiLibraryCheckUnownedFiles(LibraryRelinker $relinker, #[MapQueryParameter] string $folder = ''): Response
+    public function apiLibraryCheckUnownedFiles(LibraryRelinker $relinker, #[MapQueryParameter] string $folder = '', #[MapQueryParameter] string $library = 'series'): Response
     {
         if (trim($folder) === '') {
             throw AnimeUserFacingException::badRequest('The folder is required.');
         }
+        $chosen = Library::tryFrom($library) ?? throw AnimeUserFacingException::badRequest('The library must be "series" or "films".');
 
-        return $this->json($relinker->unownedFiles($folder));
+        return $this->json($relinker->unownedFiles($chosen, $folder));
     }
 
     /**
@@ -780,13 +777,13 @@ class ApiController extends AbstractController
         }
 
         return new ReorganizationRequest(ReorganizationKind::create, $tracker, $input->id, $input->folder, $input->episodeOffset,
-            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace);
+            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace, Library::from($input->library), $input->parts);
     }
 
     private function editRequest(SeasonFolder $season, SeasonFolderInput $input, ?SeasonOneSuggestion $suggestion): ReorganizationRequest
     {
         return new ReorganizationRequest(ReorganizationKind::edit, $season->getTracker(), $season->getId(), $input->folder, $input->episodeOffset,
-            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace);
+            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace, Library::from($input->library), $input->parts);
     }
 
     /**
@@ -796,7 +793,8 @@ class ApiController extends AbstractController
      */
     private function seasonOne(SeasonOneResolver $resolver, string $tracker, ?int $id, SeasonFolderInput $input, bool $onlyWithoutTitle = false): ?SeasonOneSuggestion
     {
-        if (!$input->plexmatchWrite || $id === null || $input->folder === '') {
+        // Films have no .plexmatch
+        if (!$input->plexmatchWrite || $id === null || $input->folder === '' || $input->library === Library::films->value) {
             return null;
         }
         if ($onlyWithoutTitle && trim((string) $input->plexmatchTitle) !== '') {
@@ -808,7 +806,7 @@ class ApiController extends AbstractController
 
     private function plexmatchTitle(SeasonFolderInput $input, ?SeasonOneSuggestion $suggestion): ?string
     {
-        if (!$input->plexmatchWrite) {
+        if (!$input->plexmatchWrite || $input->library === Library::films->value) {
             return null;
         }
         $typed = trim((string) $input->plexmatchTitle);

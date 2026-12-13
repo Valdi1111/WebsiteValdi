@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Command;
 
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryCandidate;
 use App\AnimeBundle\Model\Library\LibraryCheckEntry;
 use App\AnimeBundle\Model\Library\LibraryCheckSeries;
@@ -112,32 +113,32 @@ class AnimeLibraryCheckCommand extends Command
     {
         $io->section(sprintf('%s [%s]', $series->title, $series->key));
         $io->text($series->seasonFolder !== null
-            ? sprintf('Season folder: %s, offset %d', $series->seasonFolder['folder'], $series->seasonFolder['offset'])
+            ? sprintf('Season folder: %s, offset %d', Library::from($series->seasonFolder['library'])->display($series->seasonFolder['folder']), $series->seasonFolder['offset'])
             : 'No season folder');
 
         $proposal = $series->relink['proposal'] ?? null;
         if ($proposal !== null) {
-            $io->text(sprintf('<info>Found:</info> %d of %d missing files are in %s with offset %d.', $proposal['explained'], $proposal['missing'], $proposal['folder'], $proposal['offset']));
+            $io->text(sprintf('<info>Found:</info> %d of %d missing files are in %s with offset %d.', $proposal['explained'], $proposal['missing'], Library::from($proposal['library'])->display($proposal['folder']), $proposal['offset']));
         }
         foreach ($series->relink['alternatives'] ?? [] as $alternative) {
-            $io->text(sprintf('<comment>Equally likely:</comment> %s with offset %d (%d files).', $alternative['folder'], $alternative['offset'], $alternative['explained']));
+            $io->text(sprintf('<comment>Equally likely:</comment> %s with offset %d (%d files).', Library::from($alternative['library'])->display($alternative['folder']), $alternative['offset'], $alternative['explained']));
         }
         if ($series->association !== null) {
             $io->text(sprintf('<info>Season folder that fits:</info> %s, offset %d (%s; %d files would move).',
-                $series->association['folder'], $series->association['offset'], $series->association['kind'], $series->association['files_to_move']));
+                Library::from($series->association['library'])->display($series->association['folder']), $series->association['offset'], $series->association['kind'], $series->association['files_to_move']));
         }
         foreach ($series->notes as $note) {
             $io->text('<comment>Note:</comment> ' . ($note['type'] === 'unowned_files'
-                    ? sprintf('%d video files with no record in %s: %s', $note['count'], $note['folder'], implode(', ', $note['names']))
+                    ? sprintf('%d video files with no record in %s: %s', $note['count'], Library::from($note['library'])->display($note['folder']), implode(', ', $note['names']))
                     : $note['message']));
         }
 
         $rows = array_map(static fn(LibraryCheckEntry $entry): array => [
             $entry->record->id,
             $entry->record->state->value,
-            $entry->record->folder . '/' . $entry->record->file . ' (' . $entry->fileStatus->value . ')',
+            $entry->record->library->display($entry->record->folder, $entry->record->file) . ' (' . $entry->fileStatus->value . ')',
             implode("\n", array_map(static fn(array $issue): string => $issue['class'], $entry->toArray()['issues'])),
-            implode("\n", array_map(static fn(LibraryCandidate $candidate): string => sprintf('%s/%s (offset %d)%s', $candidate->folder, $candidate->file, $candidate->offset, $candidate->proposed ? ' *' : ''), $entry->getCandidates())),
+            implode("\n", array_map(static fn(LibraryCandidate $candidate): string => sprintf('%s (offset %d)%s', $candidate->library->display($candidate->folder, $candidate->file), $candidate->offset, $candidate->proposed ? ' *' : ''), $entry->getCandidates())),
         ], $series->entriesWithIssues());
         if ($rows !== []) {
             $io->table(['Download', 'State', 'File', 'Issues', 'Candidates (* = proposed)'], $rows);

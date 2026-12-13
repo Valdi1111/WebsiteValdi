@@ -10,7 +10,7 @@ import {
     useReorganizationPreview,
 } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { trackerTarget } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
-import { joinPath, relinkRecords } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
+import { relinkRecords } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
 import { OpenSeasonFolderButton } from "@AnimeBundle/components/library-check/LibraryCheckSeriesPanel";
 import {
     breakAll,
@@ -39,6 +39,7 @@ import {
     Divider,
     Empty,
     Modal,
+    Segmented,
     Select,
     Space,
     Spin,
@@ -48,6 +49,7 @@ import {
     Typography,
     theme,
 } from "antd";
+import { FILMS_LIBRARY, LIBRARY_CATALOG, libraryPath, SERIES_LIBRARY } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
 
 const { Text } = Typography;
@@ -56,15 +58,18 @@ const { Text } = Typography;
 const CONFIRM_PIECES_LISTED = 10;
 
 /**
- * Key of a chosen file (folder + name), the value of the target select
+ * Key of a chosen file (library + folder + name), the value of the target select: the same path in the two libraries
+ * is two files
  */
-const targetKey = target => JSON.stringify([target.folder, target.file]);
+const targetKey = target => JSON.stringify([target.library ?? SERIES_LIBRARY, target.folder, target.file]);
 
 /**
- * A candidate of the report as a target: {folder, file, size, mtime, offset, proposed, manual}
+ * A candidate of the report as a target: {library, folder, file, size, mtime, offset, proposed, manual, parts}
  */
 function candidateTarget(candidate) {
     return {
+        library: candidate.library ?? SERIES_LIBRARY,
+        parts: candidate.parts === true,
         folder: candidate.folder,
         file: candidate.file,
         size: candidate.size ?? null,
@@ -93,32 +98,43 @@ function initialSelection(records) {
 }
 
 /**
- * The folder the manual pick of a record opens with: the folder of its chosen file, of its candidates, the season
- * folder of the series, its own folder if it exists, or the folder proposed for the series
+ * The library and folder the manual pick of a record opens with: the ones of its chosen file, of its candidates, the
+ * season folder of the series, its own folder if it exists, or the folder proposed for the series
+ *
+ * @return {{library: string, folder: ?string}}
  */
-function manualPickFolder(record, series, target) {
+function manualPickPlace(record, series, target) {
+    const place = (library, folder) => ({ library: library ?? SERIES_LIBRARY, folder });
     if (target?.folder) {
-        return target.folder;
+        return place(target.library, target.folder);
     }
     const candidates = record.candidates ?? [];
     const candidate = candidates.find(c => c.proposed) ?? candidates[0] ?? null;
     if (candidate) {
-        return candidate.folder;
+        return place(candidate.library, candidate.folder);
     }
     if (series.season_folder?.folder) {
-        return series.season_folder.folder;
+        return place(series.season_folder.library, series.season_folder.folder);
     }
     if (record.folder_exists && record.folder) {
-        return record.folder;
+        return place(record.library, record.folder);
     }
-    return series.relink?.proposal?.folder ?? null;
+    const proposal = series.relink?.proposal ?? null;
+    return place(proposal?.library, proposal?.folder ?? null);
 }
 
 /**
  * Why the target fits: the offset that computes exactly its name from the provider name, or a manual pick (no
  * offset computes it)
  */
-function TargetReasonTag({ offset, originalFile }) {
+function TargetReasonTag({ offset, originalFile, parts = false }) {
+    if (parts && offset === 0) {
+        return (
+            <Tooltip title="The name of the record as a part of a film in parts (&quot;<name>_part<N>&quot;).">
+                <Tag color="success" icon={<CheckOutlined />} style={{ marginInlineEnd: 0 }}>Film part</Tag>
+            </Tooltip>
+        );
+    }
     if (offset === null || offset === undefined) {
         return (
             <Tooltip title="No offset turns the provider name of the record into this file name: the file was chosen by hand. A season folder applied later may rename it to the computed name; its preview will show it before anything happens.">
@@ -142,20 +158,26 @@ function TargetReasonTag({ offset, originalFile }) {
  * file is not checked against the provider name here: the preview says whether an offset explains it ("Manual pick"
  * otherwise).
  *
+ * With a films library (`libraries` includes "films"), the library is chosen first: the folder tree and the files are
+ * the ones of that library.
+ *
  * @param {LibraryCheckRecord} record
- * @param {?string} initialFolder
+ * @param {{library: string, folder: ?string}} initialPlace
+ * @param {string[]} libraries the libraries the check read
  * @param {Map<string, number>} takenBy target key → id of the ticked row that chose that file
  * @param {() => void} onCancel
  * @param {(target: Object) => void} onPick
  */
-function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
+function ManualPickModal({ record, initialPlace, libraries, takenBy, onCancel, onPick }) {
     const api = useBackendApi();
-    const [folder, setFolder] = React.useState(initialFolder ?? undefined);
+    const [library, setLibrary] = React.useState(initialPlace.library);
+    const [folder, setFolder] = React.useState(initialPlace.folder ?? undefined);
     const [selected, setSelected] = React.useState(null);
     // {key, data, error}: the answer, for the folder it was asked for
     const [listing, setListing] = React.useState(null);
 
-    const folderKey = folder ? normalizeFolder(folder) : null;
+    const folderPath = folder ? normalizeFolder(folder) : null;
+    const folderKey = folderPath === null ? null : JSON.stringify([library, folderPath]);
 
     React.useEffect(() => {
         if (folderKey === null) {
@@ -164,7 +186,7 @@ function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
         // A late answer for another folder is dropped
         let active = true;
         api.libraryCheck()
-            .unownedFiles(folderKey)
+            .unownedFiles(folderPath, library)
             .then(
                 res => {
                     if (active) {
@@ -180,7 +202,7 @@ function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
         return () => {
             active = false;
         };
-    }, [api, folderKey]);
+    }, [api, folderKey, folderPath, library]);
 
     const current = folderKey !== null && listing?.key === folderKey ? listing : null;
     const files = current?.data?.files ?? [];
@@ -191,8 +213,10 @@ function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
             return;
         }
         onPick({
+            library,
+            parts: false,
             // The folder as the server answered it
-            folder: current.data.folder ?? folderKey,
+            folder: current.data.folder ?? folderPath,
             file: chosen.file,
             size: chosen.size ?? null,
             mtime: chosen.mtime ?? null,
@@ -235,7 +259,7 @@ function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
                         title: "File",
                         dataIndex: "file",
                         render: name => {
-                            const takenId = takenBy.get(JSON.stringify([current.data.folder ?? folderKey, name]));
+                            const takenId = takenBy.get(targetKey({ library, folder: current.data.folder ?? folderPath, file: name }));
                             return (
                                 <>
                                     <span style={breakAll}>{name}</span>
@@ -271,7 +295,7 @@ function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
                     size="small"
                     column={1}
                     items={[
-                        { key: "now", label: "Now", children: <span style={breakAll}>{joinPath(record.folder, record.file) || "-"}</span> },
+                        { key: "now", label: "Now", children: <span style={breakAll}>{libraryPath(record.library, record.folder, record.file) || "-"}</span> },
                         { key: "original", label: "Provider name", children: <span style={breakAll}>{record.original_file ?? "-"}</span> },
                         { key: "episode", label: "Provider episode", children: record.original_episode ?? "-" },
                     ]}
@@ -282,8 +306,21 @@ function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
                     title="A manual pick is not checked against the provider name"
                     description="Choose it only when you know this is the file of the episode (e.g. an OVA renamed by hand). The preview marks it as a manual pick. A season folder applied later may rename it to the name computed from the provider name: its preview shows that before anything happens."
                 />
+                {libraries.includes(FILMS_LIBRARY) && (
+                    <Segmented
+                        value={library}
+                        options={[SERIES_LIBRARY, FILMS_LIBRARY].map(value => ({ value, label: LIBRARY_CATALOG[value].label }))}
+                        onChange={value => {
+                            // Another library is another tree: the folder starts again
+                            setLibrary(value);
+                            setFolder(undefined);
+                            setSelected(null);
+                        }}
+                    />
+                )}
                 <FileManagerTreeSelect
-                    apiUrl={api.fmUrl()}
+                    key={library}
+                    apiUrl={library === FILMS_LIBRARY ? api.fmFilmUrl() : api.fmUrl()}
                     value={folder}
                     onChange={value => {
                         setFolder(value ?? undefined);
@@ -311,13 +348,13 @@ function ManualPickModal({ record, initialFolder, takenBy, onCancel, onPick }) {
 function TargetChooser({ record, target, manualTarget, disabled, onChange, onPickManually }) {
     const options = (record.candidates ?? []).map(candidate => ({
         value: targetKey(candidate),
-        label: `${joinPath(candidate.folder, candidate.file)} (offset ${formatOffset(candidate.offset)})${candidate.proposed ? " · proposed" : ""}`,
+        label: `${libraryPath(candidate.library, candidate.folder, candidate.file)} (${candidate.parts ? "film part" : `offset ${formatOffset(candidate.offset)}`})${candidate.proposed ? " · proposed" : ""}`,
         target: candidateTarget(candidate),
     }));
     if (manualTarget && !options.some(option => option.value === targetKey(manualTarget))) {
         options.push({
             value: targetKey(manualTarget),
-            label: `${joinPath(manualTarget.folder, manualTarget.file)} (manual pick)`,
+            label: `${libraryPath(manualTarget.library, manualTarget.folder, manualTarget.file)} (manual pick)`,
             target: manualTarget,
         });
     }
@@ -379,7 +416,7 @@ function RelinkConfirmSummary({ plan }) {
                     <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                         {pieces.slice(0, CONFIRM_PIECES_LISTED).map((piece, index) => (
                             <li key={index} style={breakAll}>
-                                <Text type="danger">{joinPath(piece.folder, piece.file)}</Text>
+                                <Text type="danger">{libraryPath(piece.library, piece.folder, piece.file)}</Text>
                                 <Text type="secondary"> ({formatBytes(piece.size ?? 0)})</Text>
                             </li>
                         ))}
@@ -439,8 +476,11 @@ function NextStep({ next, seasonFolderDialog }) {
             showIcon
             title={
                 <span style={breakAll}>
-                    {title}: the files fit season folder <Text code>{association.folder}</Text> with offset{" "}
-                    {formatOffset(association.offset)} ({association.records} episode(s))
+                    {title}: the files fit season folder <Text code>{libraryPath(association.library, association.folder)}</Text>{" "}
+                    {association.library === FILMS_LIBRARY
+                        ? (association.parts ? "as a film in parts" : "as a film")
+                        : `with offset ${formatOffset(association.offset)}`}{" "}
+                    ({association.records} episode(s))
                 </span>
             }
             description={
@@ -449,7 +489,7 @@ function NextStep({ next, seasonFolderDialog }) {
                     <div style={breakAll}>
                         {files === 0
                             ? "No file would be moved: only the records change."
-                            : `${files} file(s) would be moved into ${association.folder}.`}
+                            : `${files} file(s) would be moved into ${libraryPath(association.library, association.folder)}.`}
                     </div>
                     <div>
                         {hasTracker
@@ -461,7 +501,7 @@ function NextStep({ next, seasonFolderDialog }) {
             action={
                 <OpenSeasonFolderButton
                     series={{ key: next.series_key, tracker: next.tracker, tracker_id: next.tracker_id }}
-                    prefill={{ folder: association.folder, offset: association.offset }}
+                    prefill={{ folder: association.folder, offset: association.offset, library: association.library, parts: association.parts }}
                     refSuffix="relink-next"
                     seasonFolderDialog={seasonFolderDialog}
                 />
@@ -508,7 +548,7 @@ function RelinkResult({ result, seasonFolderDialog }) {
                             <>
                                 <div style={breakAll}>{row.file}</div>
                                 <div style={breakAll}>
-                                    <Text type="secondary" style={small}><FolderOutlined /> {row.folder}</Text>
+                                    <Text type="secondary" style={small}><FolderOutlined /> {libraryPath(row.library, row.folder)}</Text>
                                 </div>
                             </>
                         ),
@@ -555,7 +595,7 @@ function RelinkResult({ result, seasonFolderDialog }) {
  * @param {() => void} [onApplied] after a successful relink (the report is out of date)
  * @param {() => void} [onFailed] after a failed or refused relink
  */
-export default function RelinkDrawer({ open, setOpen, series, seasonFolderDialog, onApplied, onFailed }) {
+export default function RelinkDrawer({ open, setOpen, series, libraries = [SERIES_LIBRARY], seasonFolderDialog, onApplied, onFailed }) {
     const api = useBackendApi();
     const { token } = theme.useToken();
 
@@ -576,7 +616,7 @@ export default function RelinkDrawer({ open, setOpen, series, seasonFolderDialog
         }
         const rows = records
             .filter(record => ticked.includes(record.id) && targets[record.id])
-            .map(record => ({ download_id: record.id, folder: targets[record.id].folder, file: targets[record.id].file }))
+            .map(record => ({ download_id: record.id, library: targets[record.id].library ?? SERIES_LIBRARY, folder: targets[record.id].folder, file: targets[record.id].file }))
             .sort((a, b) => a.download_id - b.download_id);
         return rows.length > 0 ? { rows } : null;
     }, [open, result, records, ticked, targets]);
@@ -663,13 +703,14 @@ export default function RelinkDrawer({ open, setOpen, series, seasonFolderDialog
             render: (_, record) => {
                 const row = rowOf(record);
                 const folder = row ? row.folder : record.folder;
+                const library = row ? row.library : record.library;
                 const file = row ? row.file : record.file;
                 const status = DOWNLOAD_FILE_STATUS_CATALOG[row ? row.file_status : record.file_status];
                 return (
                     <>
                         <div style={breakAll}>{file ?? <Text type="secondary">No file name</Text>}</div>
                         <div style={breakAll}>
-                            <Text type="secondary" style={small}><FolderOutlined /> {folder ?? "-"}</Text>
+                            <Text type="secondary" style={small}><FolderOutlined /> {folder ? libraryPath(library, folder) : "-"}</Text>
                         </div>
                         <Space size={[4, 4]} wrap style={{ marginTop: 2 }}>
                             {status && (
@@ -724,7 +765,7 @@ export default function RelinkDrawer({ open, setOpen, series, seasonFolderDialog
                         </div>
                         <div style={breakAll}>
                             <Text type="secondary" style={small}><FolderOutlined /> </Text>
-                            <DiffText before={row.folder} after={row.target_folder} type="secondary" style={small} />
+                            <DiffText before={libraryPath(row.library, row.folder)} after={libraryPath(row.target_library, row.target_folder)} type="secondary" style={small} />
                         </div>
                         <Space size={[6, 2]} wrap style={small}>
                             {row.target_size === null || row.target_size === undefined
@@ -735,7 +776,7 @@ export default function RelinkDrawer({ open, setOpen, series, seasonFolderDialog
                         {/* A download that no longer exists has no reason: its error says so */}
                         {row.state_after && (
                             <div style={{ marginTop: 2 }}>
-                                <TargetReasonTag offset={row.offset} originalFile={record.original_file} />
+                                <TargetReasonTag offset={row.offset} originalFile={record.original_file} parts={targets[record.id]?.parts === true || /_part\d+(\.[^.]*)?$/.test(row.target_file ?? "")} />
                             </div>
                         )}
                     </div>
@@ -762,7 +803,7 @@ export default function RelinkDrawer({ open, setOpen, series, seasonFolderDialog
                     <div style={dim}>
                         {pieces.map((piece, index) => (
                             <div key={index} style={breakAll}>
-                                <Text type="danger"><DeleteOutlined /> {joinPath(piece.folder, piece.file)}</Text>
+                                <Text type="danger"><DeleteOutlined /> {libraryPath(piece.library, piece.folder, piece.file)}</Text>
                                 <Text type="secondary" style={small}> ({formatBytes(piece.size ?? 0)})</Text>
                             </div>
                         ))}
@@ -881,7 +922,8 @@ export default function RelinkDrawer({ open, setOpen, series, seasonFolderDialog
                 <ManualPickModal
                     key={picking.id}
                     record={picking}
-                    initialFolder={manualPickFolder(picking, series, targets[picking.id] ?? null)}
+                    initialPlace={manualPickPlace(picking, series, targets[picking.id] ?? null)}
+                    libraries={libraries}
                     takenBy={takenBy}
                     onCancel={() => setPicking(null)}
                     onPick={target => {

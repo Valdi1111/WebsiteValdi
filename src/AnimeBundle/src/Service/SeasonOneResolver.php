@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Service;
 
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Exception\TrackerApiException;
 use App\AnimeBundle\Exception\UnsupportedTrackerException;
@@ -102,7 +103,8 @@ readonly class SeasonOneResolver
             // offset 12): only a part that starts from episode 1 (offset 0 or less) is season 1. A folder holding
             // only later parts (season 1 itself was never associated) says nothing: the tracker chain decides
             $associations = array_values(array_filter(
-                $this->seasonFolders->findBy(['tracker' => $tracker, 'folder' => $folder]),
+                // Only the series library has season folders: a film folder is never a season 1
+                $this->seasonFolders->findBy(['tracker' => $tracker, 'library' => Library::series, 'folder' => $folder]),
                 static fn(SeasonFolder $association): bool => $association->getFolder() === $folder
                     && (int) $association->getEpisodeOffset() <= 0,
             ));

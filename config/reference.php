@@ -144,6 +144,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     domain_name?: scalar|Param|null, // Default: null
  *     base_folder?: scalar|Param|null, // Default: null
  *     temp_folder?: scalar|Param|null, // Default: null
+ *     film_folder?: scalar|Param|null, // Default: null
  *     myanimelist?: array{
  *         url?: scalar|Param|null, // Default: null
  *         api_url?: scalar|Param|null, // Default: null

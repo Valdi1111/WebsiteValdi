@@ -3,6 +3,7 @@
 namespace App\AnimeBundle\Model\Reorganization;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Model\Library\Library;
 
 /**
  * One download of a season folder operation: where it is, where it goes, what happens, and its problems.
@@ -29,6 +30,7 @@ class ReorganizationRow
     private array $warnings = [];
 
     /** Values of the record when the plan was made (the record itself changes when the plan is executed) */
+    private readonly Library $currentLibrary;
     private readonly ?string $currentFolder;
     private readonly ?string $currentFile;
     private readonly ?string $currentEpisode;
@@ -40,12 +42,14 @@ class ReorganizationRow
      */
     public function __construct(
         private readonly EpisodeDownload $download,
+        private readonly Library         $targetLibrary,
         private readonly string          $targetFolder,
         private readonly ?string         $targetFile,
         private readonly ?string         $targetEpisode,
         private readonly array           $targetNumbers,
         private readonly string          $sourceStatus,
     ) {
+        $this->currentLibrary = $download->getLibrary();
         $this->currentFolder = $download->getFolder();
         $this->currentFile = $download->getFile();
         $this->currentEpisode = $download->getEpisode();
@@ -55,6 +59,16 @@ class ReorganizationRow
     public function getDownload(): EpisodeDownload
     {
         return $this->download;
+    }
+
+    public function getCurrentLibrary(): Library
+    {
+        return $this->currentLibrary;
+    }
+
+    public function getTargetLibrary(): Library
+    {
+        return $this->targetLibrary;
     }
 
     public function getTargetFolder(): string
@@ -109,11 +123,12 @@ class ReorganizationRow
     }
 
     /**
-     * Whether the record changes (folder, file name or episode numbers).
+     * Whether the record changes (library, folder, file name or episode numbers).
      */
     public function changesRecord(): bool
     {
-        return $this->currentFolder !== $this->targetFolder
+        return $this->currentLibrary !== $this->targetLibrary
+            || $this->currentFolder !== $this->targetFolder
             || $this->currentFile !== $this->targetFile
             || $this->currentEpisode !== $this->targetEpisode
             || $this->currentNumbers != $this->targetNumbers;
@@ -159,8 +174,10 @@ class ReorganizationRow
             'original_episode' => $download->getOriginalEpisode(),
             'current_episode' => $this->currentEpisode,
             'target_episode' => $this->targetEpisode,
+            'current_library' => $this->currentLibrary->value,
             'current_folder' => $this->currentFolder,
             'current_file' => $this->currentFile,
+            'target_library' => $this->targetLibrary->value,
             'target_folder' => $this->targetFolder,
             'target_file' => $this->targetFile,
             'source_status' => $this->sourceStatus,

@@ -3,6 +3,8 @@
 namespace App\AnimeBundle\Service\Downloader;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Service\Library\LibraryRoots;
+use Symfony\Component\Filesystem\Path;
 use Exception;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use YoutubeDl\Options;
@@ -17,8 +19,7 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
     public function __construct(
         #[Autowire(param: 'anime.youtube_dl.bin_path')]
         private string $youtubeDlBinPath,
-        #[Autowire(param: 'anime.base_folder')]
-        private string $baseFolder,
+        private LibraryRoots $roots,
     ) {
     }
 
@@ -51,7 +52,8 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
             Options::create()
                 ->output($outputFile ?? $episode->getFile())
                 ->noCheckCertificate(true)
-                ->downloadPath($this->baseFolder . $episode->getFolder())
+                // yt-dlp creates the missing folders: never under a films library folder that is missing
+                ->downloadPath(Path::join($this->roots->existingRoot($episode->getLibrary()), (string) $episode->getFolder()))
                 ->url($episode->getDownloadUrl())
                 ->fragmentRetries(999)
                 ->skipUnavailableFragments(true)

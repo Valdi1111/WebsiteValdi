@@ -4,6 +4,7 @@ namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\ListAnimeType;
 use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
 use App\AnimeBundle\Model\Tracker\TrackerAnimeNode;
@@ -11,6 +12,7 @@ use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Service\Library\LibraryScanner;
 use App\AnimeBundle\Service\SeasonOneResolver;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -50,6 +52,13 @@ use Symfony\Component\Filesystem\Path;
  * Tracker calls are network calls (cached for a day): never call this holding the library guard. A tracker error
  * ("tracker_error") may leave some or all related series folders out (the walk goes on past an anime it cannot
  * read), and the file name still gives its suggestions.
+ *
+ * The films library (when ANIME_FILM_FOLDER is set): "library" is the one the drawer starts on (the library of the
+ * anime's season folder; else "films" for a movie on the tracker or in the cached list; else "series"), and "film" is
+ * the "Title (Year)" folder of the anime in the films library: the title of the cached list (the tracker's when the
+ * anime is not in it) without the characters a file name cannot hold, and the year the tracker gives (none: the title
+ * alone, to be completed by hand), with "parts": whether it starts as a film in parts (the season folder's choice, else
+ * more than one download not marked as removed). See filmFolderName().
  */
 readonly class SeasonFolderSuggester
 {
@@ -89,6 +98,7 @@ readonly class SeasonFolderSuggester
         private FolderEpisodeNumbers      $folderNumbers,
         private EpisodeNumberCalculator   $calculator,
         private LibraryScanner            $scanner,
+        private LibraryRoots              $roots,
         #[Autowire(param: 'anime.temp_folder')]
         private string                    $tempFolder,
     ) {
@@ -102,6 +112,9 @@ readonly class SeasonFolderSuggester
      *     suggestions: list<array{kind: string, folder: string, season: int, offset: int, after_episode: ?string, confirm: ?string, series_source: string}>,
      *     tracker_error: ?string,
      *     unreachable: ?string,
+     *     films_enabled: bool,
+     *     library: string,
+     *     film: ?array{folder: string, title: string, year: ?string, exists: bool, parts: bool},
      * }
      */
     public function suggest(string $tracker, int $id): array
@@ -117,23 +130,43 @@ readonly class SeasonFolderSuggester
             'series_folders' => [],
             'suggestions' => [],
             'tracker_error' => null,
-            'unreachable' => $this->scanner->unreachableReason(),
+            'unreachable' => $this->scanner->unreachableReason(Library::series),
+            'films_enabled' => $this->roots->isEnabled(Library::films),
+            'library' => Library::series->value,
+            'film' => null,
         ];
+        $own = $this->seasonFolderRepository->findFresh($tracker, $id);
         // An unmounted disk: no folder can be read, and no folder must look new
         if ($payload['unreachable'] !== null) {
+            $payload['library'] = $own?->getLibrary()->value ?? Library::series->value;
+
             return $payload;
         }
 
-        $type = $this->listAnimeRepository->findOneBy(['id' => $id, 'tracker' => $tracker])?->getMediaType();
+        $listAnime = $this->listAnimeRepository->findOneBy(['id' => $id, 'tracker' => $tracker]);
+        $type = $listAnime?->getMediaType();
         $special = ($marker !== null && in_array($marker, self::SPECIAL_MARKERS, true)) || in_array($type, self::SPECIAL_TYPES, true);
 
-        [$candidates, $payload['tracker_error']] = $this->seriesFolders($tracker, $id, $name);
+        [$candidates, $payload['tracker_error'], $node] = $this->seriesFolders($tracker, $id, $name, $own);
+
+        if ($payload['films_enabled']) {
+            $movie = $type === ListAnimeType::movie || $node?->getFormat() === ListAnimeType::movie->value;
+            $payload['library'] = $own?->getLibrary()->value ?? ($movie ? Library::films->value : Library::series->value);
+            $payload['film'] = $this->film($listAnime?->getTitle() ?: $node?->getTitle(), $node?->getStartDate());
+            if ($payload['film'] !== null) {
+                // A film in parts: the one of its season folder, else when more than one of its downloads counts
+                $counted = array_filter($accepted, static fn(EpisodeDownload $d): bool => $d->getRemovedAt() === null);
+                $payload['film']['parts'] = $own?->getLibrary() === Library::films ? $own->isParts() : count($counted) > 1;
+            }
+        } elseif ($own !== null) {
+            $payload['library'] = $own->getLibrary()->value;
+        }
         // A folder of its own starts the numbering at 1: a first provider episode after 1 needs a look
         $startConfirm = $firstEpisode !== null && $firstEpisode != 1 ? self::CONFIRM_FIRST_EPISODE : null;
 
         $suggestions = [];
         foreach ($candidates as $folder => $candidate) {
-            $seasonNames = $this->scanner->listSubfolders($folder);
+            $seasonNames = $this->scanner->listSubfolders(Library::series, $folder);
             $exists = $seasonNames !== null;
             $payload['series_folders'][] = ['folder' => $folder, 'source' => $candidate['source'], 'exists' => $exists, 'anime' => $candidate['anime']];
 
@@ -157,7 +190,7 @@ readonly class SeasonFolderSuggester
 
             foreach ($seasons as $seasonName => $season) {
                 $seasonFolder = Path::join($folder, (string) $seasonName);
-                $highest = FolderEpisodeNumbers::highest($this->folderNumbers->taken($seasonFolder, $downloads));
+                $highest = FolderEpisodeNumbers::highest($this->folderNumbers->taken(Library::series, $seasonFolder, $downloads));
                 if ($highest === null) {
                     $suggestions[] = $this->suggestion(self::KIND_EXISTING, $seasonFolder, $season, 0, null, $startConfirm, $candidate['source']);
                     continue;
@@ -183,11 +216,54 @@ readonly class SeasonFolderSuggester
     }
 
     /**
-     * The series folders to suggest, by folder, most trusted first, and the tracker error, if any.
+     * The "Title (Year)" folder of a film in the films library, or null without a title.
      *
-     * @return array{0: array<string, array{source: string, anime: ?array{id: int, title: ?string}}>, 1: ?string}
+     * @return array{folder: string, title: string, year: ?string, exists: bool}|null
      */
-    private function seriesFolders(string $tracker, int $id, ?string $name): array
+    private function film(?string $title, ?string $startDate): ?array
+    {
+        $year = $startDate !== null && preg_match('/^(\d{4})/', $startDate, $matches) ? $matches[1] : null;
+        $name = self::filmFolderName((string) $title, $year);
+        if ($name === null) {
+            return null;
+        }
+
+        return [
+            'folder' => '/' . $name,
+            'title' => (string) $title,
+            'year' => $year,
+            'exists' => in_array($name, $this->scanner->listSubfolders(Library::films, '/') ?? [], true),
+        ];
+    }
+
+    /**
+     * The name of a film folder, as Plex recognizes it: "Title (Year)", or the title alone without a year.
+     *
+     * The title loses the characters a file name cannot hold or that some systems refuse (":", "\", "?", "*", '"',
+     * "<", ">", "|"; a "/" becomes a space), a leading dot (".hack//Sign" would be a hidden folder) and a trailing dot
+     * or space; runs of spaces become one. Null when nothing is left.
+     */
+    public static function filmFolderName(string $title, ?string $year): ?string
+    {
+        $name = str_replace('/', ' ', $title);
+        $name = (string) preg_replace('/[:\\\\?*"<>|\x00-\x1F\x7F]/u', '', $name);
+        $name = (string) preg_replace('/\s+/u', ' ', $name);
+        $name = rtrim(ltrim(trim($name), '.'), '. ');
+        $name = trim($name);
+        if ($name === '') {
+            return null;
+        }
+
+        return $year === null ? $name : sprintf('%s (%s)', $name, $year);
+    }
+
+    /**
+     * The series folders to suggest, by folder, most trusted first, the tracker error, if any, and the tracker node of
+     * the anime itself (null when the tracker could not be read).
+     *
+     * @return array{0: array<string, array{source: string, anime: ?array{id: int, title: ?string}}>, 1: ?string, 2: ?TrackerAnimeNode}
+     */
+    private function seriesFolders(string $tracker, int $id, ?string $name, ?SeasonFolder $own): array
     {
         $candidates = [];
         $add = function (?string $folder, string $source, ?array $anime = null) use (&$candidates): void {
@@ -196,8 +272,8 @@ readonly class SeasonFolderSuggester
             }
         };
 
-        $own = $this->seasonFolderRepository->findFresh($tracker, $id);
-        if ($own !== null) {
+        // Series folders come only from season folders of the series library (a film folder is no series)
+        if ($own !== null && $own->getLibrary() === Library::series) {
             $add(PlexmatchPlan::seriesFolderOf((string) $own->getFolder(), $this->tempFolder), self::SOURCE_CURRENT);
         }
 
@@ -207,6 +283,7 @@ readonly class SeasonFolderSuggester
         } catch (\Throwable $e) {
             [$chain, $error] = [[], $e->getMessage()];
         }
+        $node = $chain[$id] ?? null;
         unset($chain[$id]);
         if ($chain !== []) {
             $related = $this->seasonFolderRepository->findBy(['tracker' => $tracker, 'id' => array_keys($chain)]);
@@ -218,10 +295,14 @@ readonly class SeasonFolderSuggester
                 return [$dateA === null, $dateB, $a->getId()] <=> [$dateB === null, $dateA, $b->getId()];
             });
             foreach ($related as $association) {
-                /** @var ?TrackerAnimeNode $node */
-                $node = $chain[$association->getId()] ?? null;
+                if ($association->getLibrary() !== Library::series) {
+                    continue;
+                }
+                // Not $node: that one is the anime itself, returned for the film folder
+                /** @var ?TrackerAnimeNode $relatedNode */
+                $relatedNode = $chain[$association->getId()] ?? null;
                 $add(PlexmatchPlan::seriesFolderOf((string) $association->getFolder(), $this->tempFolder), self::SOURCE_RELATED,
-                    ['id' => (int) $association->getId(), 'title' => $node?->getTitle()]);
+                    ['id' => (int) $association->getId(), 'title' => $relatedNode?->getTitle()]);
             }
         }
 
@@ -229,7 +310,7 @@ readonly class SeasonFolderSuggester
             $add($this->seriesFolderOfName($name), self::SOURCE_FILE_NAME);
         }
 
-        return [$candidates, $error];
+        return [$candidates, $error, $node];
     }
 
     /**
@@ -239,7 +320,7 @@ readonly class SeasonFolderSuggester
      */
     private function seriesFolderOfName(string $name): ?string
     {
-        $names = $this->scanner->listSubfolders('/') ?? [];
+        $names = $this->scanner->listSubfolders(Library::series, '/') ?? [];
         $temp = ltrim($this->scanner->getTempFolder(), '/');
         $exact = [];
         $loose = [];

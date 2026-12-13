@@ -6,12 +6,14 @@ import {
     normalizeFolder,
     seriesFolderOf,
 } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { FILMS_LIBRARY } from "@AnimeBundle/components/libraryPaths";
 import {
     AppstoreAddOutlined,
     FolderAddOutlined,
     FolderOutlined,
     ReloadOutlined,
     StepForwardOutlined,
+    VideoCameraOutlined,
     WarningOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Flex, Form, Spin, Tooltip, Typography, theme } from "antd";
@@ -208,20 +210,30 @@ function SuggestionTooltip({ suggestion, firstEpisode }) {
  * The suggestions are loaded when the dialog is open and again only when the tracker or the anime changes (never on
  * the folder or offset typed); the answer for a previous anime is ignored, and its buttons are hidden while the new
  * one loads. The first request can take a few seconds (the tracker is read, then cached by the server for a day).
+ * Each answer for the current anime (null after an error) is given to `onLoaded`: the dialog reads from it whether
+ * there is a films library and which library a new season folder starts on.
+ *
+ * In the films library (`library` "films") there is one suggestion: the "Title (Year)" folder of the anime (the title
+ * of the tracker without the characters a folder name cannot hold, the year of the tracker), "new folder" when it does
+ * not exist yet, and a warning when the tracker gave no year (add it by hand: Plex needs it).
  *
  * @param {boolean} open whether the dialog is open (nothing is loaded while it is closed)
  * @param {string} tracker the tracker of the anime
  * @param {?number} animeId the anime (nothing is shown without it)
+ * @param {?string} library the library of the form: "films" shows the film folder, anything else the series ones
+ * @param {(data: ?SeasonFolderSuggestions) => void} [onLoaded] each answer for the current anime (null after an error)
  * @param {?string} folder the folder of the form, to show the matching suggestion as selected
  * @param {?number} offset the episode offset of the form, idem
  * @param {(folder: string, offset: number) => void} onPick fills the folder and the offset of the form
  */
-export default function SeasonFolderSuggestions({ open, tracker, animeId, folder, offset, onPick }) {
+export default function SeasonFolderSuggestions({ open, tracker, animeId, library = null, onLoaded, folder, offset, onPick }) {
     const api = useBackendApi();
     const { token } = theme.useToken();
     // The latest api without reloading when its object changes: only the tracker and the anime reload
     const apiRef = React.useRef(api);
     apiRef.current = api;
+    const onLoadedRef = React.useRef(onLoaded);
+    onLoadedRef.current = onLoaded;
 
     const key = open && tracker && animeId ? `${tracker}:${animeId}` : null;
     // {key, data, error}: the answer (or the error) and the tracker and anime it was asked for
@@ -238,11 +250,13 @@ export default function SeasonFolderSuggestions({ open, tracker, animeId, folder
             .then(res => {
                 if (current) {
                     setResult({ key, data: res.data, error: null });
+                    onLoadedRef.current?.(res.data);
                 }
             })
             .catch(err => {
                 if (current) {
                     setResult({ key, data: null, error: errorDetail(err, "The request failed.") });
+                    onLoadedRef.current?.(null);
                 }
             });
         return () => {
@@ -291,6 +305,39 @@ export default function SeasonFolderSuggestions({ open, tracker, animeId, folder
         );
     } else if (data.unreachable) {
         content = <Alert type="warning" showIcon title={data.unreachable} />;
+    } else if (library === FILMS_LIBRARY) {
+        const film = data.film ?? null;
+        const selected = film !== null && currentFolder === normalizeFolder(film.folder);
+        content = film === null ? (
+            <Text type="secondary" style={smallText}>No suggestion: the tracker gave no title. Type the folder as "Title (Year)".</Text>
+        ) : (
+            <Flex vertical gap={4}>
+                <div style={{ overflowWrap: "anywhere" }}>
+                    <Text type="secondary" style={smallText}>
+                        <VideoCameraOutlined /> The film folder, named as Plex recognizes it{!film.exists && " · new folder"}
+                    </Text>
+                </div>
+                <Flex wrap gap={6}>
+                    <Tooltip title={<><div>Title on the tracker: {film.title}</div><div>Folder: {film.folder}</div></>}>
+                        <Button
+                            size="small"
+                            type={selected ? "primary" : "default"}
+                            icon={film.year ? (film.exists ? <FolderOutlined /> : <FolderAddOutlined />) : <WarningOutlined style={selected ? undefined : { color: token.colorWarning }} />}
+                            aria-pressed={selected}
+                            onClick={() => onPick(film.folder, 0)}
+                            style={{ maxWidth: "100%", height: "auto", minHeight: token.controlHeightSM, whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "start" }}
+                        >
+                            {`Use ${film.folder}`}
+                        </Button>
+                    </Tooltip>
+                </Flex>
+                {!film.year && (
+                    <Text type="secondary" style={smallText}>
+                        <WarningOutlined /> The tracker gave no year: add it to the folder name, e.g. "{film.folder.replace(/^\//, "")} (2022)".
+                    </Text>
+                )}
+            </Flex>
+        );
     } else {
         // The walk of the earlier parts goes on past an anime it cannot read: some or all of them may be missing,
         // while the anime's own series folder (edit) and the file name still give their suggestions

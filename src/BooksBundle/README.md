@@ -13,7 +13,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Metadata refresh** | `books:metadata:refresh` reads every registered book again from its file and shows what changes, with a dry run (§4.7) |
 | **Shelves** | A shelf is a folder of the library with a name. Books are attached by path; the sub-folders of a shelf become sections of its page. The books in no shelf are a pseudo-shelf, "Not in shelves" |
 | **Library views** | All books (search, sort, reading-status and shelf filters on the server, infinite scroll), the shelves index, one page per shelf; Plex-like cards whose size a slider sets; live refresh through Mercure |
-| **Covers** | Found in the EPUB package (four rules, raster images only), checked by their bytes, resized to WebP and cached by LiipImagine; the URL changes when the cover changes |
+| **Covers** | Found in the EPUB package (four rules, raster images only), checked by their bytes, resized to WebP and cached by LiipImagine; the URL changes when the cover changes; `books:covers:warmup` generates the cached images ahead of time (§4.8) |
 | **Reader** | foliate-js in the browser. The file is read with HTTP `Range` requests, never downloaded whole. Paginated (one or two columns) or continuous scroll |
 | **Reading settings** | Font, size, line spacing, justification, width, column gap, layout, forced colours. Stored per browser (localStorage) |
 | **Progress** | Per user: CFI, location, fraction, last read. Saved 800 ms after each page turn and when the page is hidden |
@@ -189,7 +189,7 @@ The pages subscribe with `useMercureTopic` (a wrapper of the CoreBundle `useMerc
   A rule whose image is missing from the archive, or is not a raster image (JPEG, PNG, GIF or WebP by its declared media type, or by its extension when the manifest declares none), is skipped. SVG covers are never used: they would need their own sanitising, and thumbnails need a raster image. The entry name is stored in `cover_path` and its CRC-32 (from the zip directory) in `cover_version`; `cover` is true when there is an entry.
 - **Measured on dev** (2026-12-12, with a read-only prototype of these rules): they find the cover of all 846 registered books (`cover-image` 528, `<meta name="cover">` 316, guide page 1, file name 1). The previous reader (`kiwilan/php-ebook` plus a workaround of its own, both removed) found 844. Over all 1781 `.epub` files on the dev disk, 1761 covers are found; the other 20 files have no image (5) or no image declared as a cover (15).
 - **Serving it**: `BookCoverLoader` (`Service/BookCoverLoader.php`) is a LiipImagine **binary loader** (`books.book_cover_loader`). The "path" it receives is the **book id**. It locates the file with `BookFileLocator` (§5.1) and reads the stored `cover_path` entry. When no entry is stored, or the entry is gone from a file that changed since, it runs the cover rules again. It then checks the real bytes with `finfo`: only JPEG, PNG, GIF and WebP are served, with their real MIME type, whatever the manifest declared; anything else is not loadable.
-- **Thumbnails** are generated and cached by LiipImagine on first request. The cache is keyed by book id, so `cover_url` carries `?v=<cover_version>` (§3): a changed cover gets a new URL and the browser does not show its old copy. The cache is removed by "Recreate" (always), by `books:metadata:refresh` (when the cover entry or its CRC changed) and by delete.
+- **Thumbnails** are generated and cached by LiipImagine on first request. The cache is keyed by book id, so `cover_url` carries `?v=<cover_version>` (§3): a changed cover gets a new URL and the browser does not show its old copy. The cache is removed by "Recreate" (always), by `books:metadata:refresh` (when the cover entry or its CRC changed) and by delete. `books:covers:warmup` generates it ahead of time (§4.8).
 - `GET /books/{book}/cover` returns the **original** cover image (no resize) with its real MIME type and `X-Content-Type-Options: nosniff`. It answers `404` without a cover, or when the cover is not one of the four formats.
 
 ### 4.6 In the site (library pages)
@@ -276,6 +276,26 @@ The first run lists almost every book, because the migration leaves `creators`, 
 Counted on the output of the real run (the `creator` row against the epubjs values, after the deduplication). It took about 6 s for the 846 books, with no error; a second run changed nothing. Empty strings stored by epubjs become `NULL` without being reported as changes.
 
 Until the command runs, covers keep working: the loader runs the cover rules again whenever it loads a cover, and the thumbnail URLs have no `?v=`. The book detail shows no series and no contributors, and the authors, identifiers and dates are still the ones epubjs stored (dates as converted by the migration).
+
+Since the first run removes the thumbnails of every book with a cover, the library pages are slow on their next view while LiipImagine generates them again, one request per card. `books:covers:warmup` (§4.8) generates them ahead of time.
+
+### 4.8 Generating the cover images ahead of time (`books:covers:warmup`)
+
+`php bin/console books:covers:warmup [--filter=books_thumb|books_cover]… [--book=ID] [--force]` generates the cached cover images of every book whose metadata declare a cover (`book_metadata.cover`, all libraries, by id), so that the library pages do not generate them on their first view. With `--book` it does only that book; an unknown id, or a book without a cover, is an error.
+
+- **Filters**: both by default, `books_thumb` (300×450, the cards) then `books_cover` (600×900, the detail drawer). `--filter` keeps only the ones given, and can be repeated; an unknown name is refused before anything is generated (exit code `2`).
+- **Already cached** images are left alone and counted apart. `--force` generates them again.
+- Each image goes through LiipImagine's `FilterService::warmUpCache()`, so it is exactly what the first request of the page would have produced: the same loader (§4.5), the same filter, the same file under `public/media/cache/<filter>/<book id>`.
+- A cover that cannot be loaded, resized or written (a missing file, bytes that are not one of the four formats) does not stop the others. It is listed in an error table at the end, and the command then exits with a failure code. The last line counts the books, the images generated, those already cached and the errors.
+- The entity manager is cleared every 50 books, since the loader loads each book.
+
+**Run it as the PHP-FPM user**: the images are written by whoever runs the command, and PHP-FPM must still be able to remove them ("Recreate", delete, a refresh that changes a cover). On production:
+
+```bash
+sudo -u www-data php bin/console books:covers:warmup --env=prod
+```
+
+Measured on dev (2026-12-13, 846 books with a cover): the 816 `books_cover` images missing were generated in about 2.5 minutes, the 846 cached `books_thumb` were skipped, with no error.
 
 ---
 
@@ -618,13 +638,14 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Service/BookUpdatePublisherTest` | Mercure topics and payloads |
 | `Service/BooksTopicProviderTest` | The two URI templates of the site's Mercure cookie, the role, and that they cover every list topic |
 | `Command/BooksMetadataRefreshCommandTest` | `--dry-run` writes and publishes nothing, a bad file does not stop the others and makes the command fail, `--book` |
+| `Command/BooksCoversWarmupCommandTest` | Both filters by default in id order, `--filter` (repeated, unknown refused), cached images counted apart, `--force`, a broken cover does not stop the others and makes the command fail, `--book` (unknown, no cover), the entity manager cleared every 50 books |
 | `Controller/ApiBooksAddControllerTest` | "Add book" (400, 404, 409, 422, success with the shelf of the library), "Recreate", the file routes and the library check, `BookAddInput` validation. The actions are called directly: a `WebTestCase` would need a database for `#[MapEntity]` |
 | `Entity/BookMetadataTest` | `modified` stored in UTC, `publication` serialized as `Y-m-d` |
 | `Controller/ApiBooksAnnotationsControllerTest` | Bookmarks, notes and position with their anchors (§5.9): add, move, ownership checks, `update: false`, mark read/unread clearing the anchor |
 | `Model/Api/AnnotationInputValidationTest` | The five DTOs of bookmarks, notes and position: boundaries, colours, fractions, lengths |
 | `Entity/TextAnchorTest` | Anchor fields and their serialization (`section_href`, no `section_index`), snake_case input |
 | `Repository/BookProgressRepositoryTest`, `BookNoteRepositoryTest`, `BookBookmarkRepositoryTest` | The progress lookup's and the note and bookmark lists' DQL compile against the mapping |
-| `Repository/BookRepositoryTest` | The "All books" query for every sort and direction, with every status, shelf and search filter: the three queries (page, filtered count, library count), the ORDER BY with the id tie-break, the user in the join condition and never in the WHERE (also in the compiled SQL), the bound parameters, escaped `%` / `_` / `\` in the search, the 8-word cap, no Doctrine deprecation; the shelf, "not in shelves" and shelf-statistics queries compile. The repository keeps string literals out of its DQL, since compiling one would need a database connection |
+| `Repository/BookRepositoryTest` | The "All books" query for every sort and direction, with every status, shelf and search filter: the three queries (page, filtered count, library count), the ORDER BY with the id tie-break, the user in the join condition and never in the WHERE (also in the compiled SQL), the bound parameters, escaped `%` / `_` / `\` in the search, the 8-word cap, no Doctrine deprecation; the shelf, "not in shelves", shelf-statistics and books-with-a-cover queries compile. The repository keeps string literals out of its DQL, since compiling one would need a database connection |
 | `Model/Api/BookListQueryTest` | `BookListQuery` validation (limits, order, shelf id or `none`, no trailing line break), `terms()`, `direction()`, `isFiltered()`; binding through the real `RequestPayloadValueResolver` with the attribute of the controller: defaults on an empty query string, strings to ints and enums, `400` for invalid values |
 | `Service/BookFolderGrouperTest` | Groups of a shelf and of the library root: root group first, natural order, no empty group, deeper paths, books outside the base folder |
 | `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one, folder counts, empty shelves, order kept; `BookCoverUrlGenerator` |

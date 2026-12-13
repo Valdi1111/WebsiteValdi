@@ -28,7 +28,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *   of the library) compile against the mapping without Doctrine deprecations; the progress is joined on the current
  *   user in the join condition (a WHERE would drop the books only other users have read); the bound parameters match
  *   the placeholders of each DQL; LIKE wildcards in a search word are escaped; the page has the offset and the limit;
- * - findByShelf(), findNotInShelves() and shelfStatistics() compile too.
+ * - findByShelf(), findNotInShelves(), shelfStatistics() and findIdsWithCover() (the books with a cover, by id) compile
+ *   too.
  */
 class BookRepositoryTest extends KernelTestCase
 {
@@ -368,6 +369,22 @@ class BookRepositoryTest extends KernelTestCase
         $compiled = $this->compileDql($dql);
         $this->assertSame([], $compiled['deprecations']);
         $this->assertStringContainsString('shelf_id IS NULL', $compiled['sql']);
+    }
+
+    public function testTheBooksWithACoverCompile(): void
+    {
+        $repository = new BookRepository($this->searchRegistry());
+
+        $this->assertSame([], $repository->findIdsWithCover());
+
+        $this->assertCount(1, $this->recordedDql);
+        $dql = $this->recordedDql[0];
+        $this->assertSame('SELECT b.id FROM App\BooksBundle\Entity\Book b INNER JOIN b.bookMetadata bm WHERE bm.cover = :cover ORDER BY b.id ASC', $dql);
+        $this->assertSame(['cover' => true], $this->recordedParameters[0]);
+        $this->assertParametersMatchPlaceholders($dql, $this->recordedParameters[0]);
+        $compiled = $this->compile($dql);
+        $this->assertSame([], $compiled['deprecations']);
+        $this->assertStringContainsString('FROM book ', $compiled['sql']);
     }
 
     public function testTheShelfStatisticsCompile(): void

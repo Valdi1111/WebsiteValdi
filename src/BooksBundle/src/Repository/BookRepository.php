@@ -201,6 +201,24 @@ class BookRepository extends ServiceEntityRepository
     }
 
     /**
+     * Ids of the books whose metadata declare a cover (a stored cover entry), every library, in id order: the books
+     * that have cover thumbnails (books:covers:warmup).
+     *
+     * @return list<int>
+     */
+    public function findIdsWithCover(): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('b')
+            ->select('b.id')
+            ->innerJoin('b.bookMetadata', 'bm')
+            ->andWhere('bm.cover = :cover')
+            ->setParameter('cover', true)
+            ->orderBy('b.id', \SortDirection::Ascending)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /**
      * @param Library $library
      * @return string[]
      */

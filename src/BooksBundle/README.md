@@ -420,7 +420,7 @@ Rows saved before anchors existed get theirs the first time they are found in pl
 
 ## 6. EPUB Editor
 
-Admins (`ROLE_ADMIN_BOOKS`) edit the files inside a registered book, like Sigil: the `.epub` is extracted into a **working copy** on the server, the editor reads and writes the files of that copy, and **Save** rebuilds the `.epub` from it. The design and the steps still to come are in `docs/EPUB_EDITOR_PLAN.md` (not committed).
+Admins (`ROLE_ADMIN_BOOKS`) edit the files inside a registered book, like Sigil: the `.epub` is extracted into a **working copy** on the server, the editor reads and writes the files of that copy, and **Save** rebuilds the `.epub` from it. The design and the steps still to come are in `plans/EPUB_EDITOR_PLAN.md` (a local file, not committed).
 
 ### 6.1 Working copy and session
 

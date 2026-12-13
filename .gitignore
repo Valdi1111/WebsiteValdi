@@ -36,3 +36,6 @@ yarn-error.log
 
 # Local configuration of scripts/website-deploy.sh (see scripts/website-deploy.env.dist)
 /scripts/website-deploy.env
+
+# Plans of the work in progress: local files, never committed
+/plans/

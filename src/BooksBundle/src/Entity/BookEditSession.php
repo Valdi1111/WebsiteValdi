@@ -13,10 +13,12 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * - The fingerprint of the .epub (size, mtime, sha1) tells whether the file changed on disk since it was extracted
  *   or last saved (e.g. replaced through the file manager).
- * - The entries are the zip entries of the file as extracted or last saved, in their zip order, with the sha1 of
- *   their content: every path asked by the browser is looked up in this list, and a file of the working copy whose
- *   sha1 differs is "modified". The list only changes when the session opens and on a Save, both under the lock of
- *   the book.
+ * - The entries are the files of the working copy as they are now, in their zip order: every path asked by the
+ *   browser is looked up in this list. Each one has the sha1 and size of its content at the last save (or
+ *   extraction), its "baseline": a file whose content differs is "modified". A file renamed or moved since has its
+ *   name at the last save in "original"; a file added since has no baseline (sha1 "", size -1). The removed names
+ *   are the files of the last save deleted since (README §6.1, EpubWorkingCopy). Both change only under the lock of
+ *   the book: at the opening, in the file operations (BookEditor::change()) and at a Save.
  * - dirty becomes true on every write into the working copy and false after a Save: the library shows "unsaved
  *   changes" from it.
  *
@@ -48,10 +50,18 @@ class BookEditSession
     private string $sourceSha1 = '';
 
     /**
-     * @var list<array{name: string, sha1: string, size: int}>
+     * @var list<array{name: string, sha1: string, size: int, original?: string}>
      */
     #[ORM\Column(type: Types::JSON)]
     private array $entries = [];
+
+    /**
+     * Names of the last save that are no longer in the book (deleted, not renamed); null when there are none
+     *
+     * @var list<string>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $removed = null;
 
     #[ORM\Column(options: ['default' => 0])]
     private bool $dirty = false;
@@ -105,7 +115,7 @@ class BookEditSession
     }
 
     /**
-     * @return list<array{name: string, sha1: string, size: int}>
+     * @return list<array{name: string, sha1: string, size: int, original?: string}>
      */
     public function getEntries(): array
     {
@@ -113,11 +123,29 @@ class BookEditSession
     }
 
     /**
-     * @param list<array{name: string, sha1: string, size: int}> $entries
+     * @param list<array{name: string, sha1: string, size: int, original?: string}> $entries
      */
     public function setEntries(array $entries): static
     {
         $this->entries = $entries;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getRemoved(): array
+    {
+        return $this->removed ?? [];
+    }
+
+    /**
+     * @param list<string> $removed
+     */
+    public function setRemoved(array $removed): static
+    {
+        $this->removed = $removed === [] ? null : array_values($removed);
 
         return $this;
     }

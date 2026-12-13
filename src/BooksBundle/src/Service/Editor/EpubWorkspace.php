@@ -24,6 +24,11 @@ class EpubWorkspace
 {
     public const int MAX_ENTRIES = 10000;
     public const int MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
+
+    /** What nameProblem() finds wrong with a name */
+    public const string NAME_EMPTY_OR_LONG = 'empty_or_long';
+    public const string NAME_NOT_UTF8 = 'not_utf8';
+    public const string NAME_UNSAFE = 'unsafe';
     private const int MAX_NAME_BYTES = 1024;
     private const int MAX_SEGMENT_BYTES = 255;
 
@@ -53,13 +58,31 @@ class EpubWorkspace
     }
 
     /**
-     * The existing working copy of a book, with the entries recorded by its session.
+     * The existing working copy of a book, with the entries and the removed names recorded by its session.
      *
-     * @param list<array{name: string, sha1: string, size: int}> $entries
+     * @param list<array{name: string, sha1: string, size: int, original?: string}> $entries
+     * @param list<string>                                                       $removed
      */
-    public function open(int $bookId, array $entries): EpubWorkingCopy
+    public function open(int $bookId, array $entries, array $removed = []): EpubWorkingCopy
     {
-        return new EpubWorkingCopy($this->getContentDir($bookId), $entries);
+        return new EpubWorkingCopy($this->getContentDir($bookId), $entries, $removed);
+    }
+
+    /**
+     * At most this many entries in a working copy: an extraction refuses more, and so do the files added in the
+     * editor (a book saved with more could not be opened again).
+     */
+    public function getMaxEntries(): int
+    {
+        return $this->maxEntries;
+    }
+
+    /**
+     * At most this many bytes in a working copy, as for the entries.
+     */
+    public function getMaxTotalBytes(): int
+    {
+        return $this->maxTotalBytes;
     }
 
     /**
@@ -140,22 +163,83 @@ class EpubWorkspace
 
             return null;
         }
+        $problem = self::nameProblem($name);
+        if ($problem === null) {
+            return $name;
+        }
+
+        throw new EditorException(match ($problem) {
+            self::NAME_EMPTY_OR_LONG => 'The EPUB has an entry with an empty or too long name.',
+            self::NAME_NOT_UTF8 => sprintf('The EPUB has an entry whose name is not UTF-8 ("%s").', mb_convert_encoding($name, 'UTF-8', 'UTF-8')),
+            default => sprintf('The EPUB has an entry with an unsafe name ("%s").', $name),
+        });
+    }
+
+    /**
+     * What is wrong with a file name inside the working copy, or null when it can be written there safely: the rules
+     * of the extraction, shared with the names the editor gets from the user (a new file, a rename). One of the
+     * NAME_* constants: empty or too long (1024 bytes, 255 per segment), not UTF-8, unsafe (absolute, a drive letter,
+     * a backslash, NUL, an empty, "." or ".." segment).
+     */
+    public static function nameProblem(string $name): ?string
+    {
         if ($name === '' || strlen($name) > self::MAX_NAME_BYTES) {
-            throw new EditorException('The EPUB has an entry with an empty or too long name.');
+            return self::NAME_EMPTY_OR_LONG;
         }
         if (!mb_check_encoding($name, 'UTF-8')) {
-            throw new EditorException(sprintf('The EPUB has an entry whose name is not UTF-8 ("%s").', mb_convert_encoding($name, 'UTF-8', 'UTF-8')));
+            return self::NAME_NOT_UTF8;
         }
         if (str_contains($name, "\0") || str_contains($name, '\\') || str_starts_with($name, '/') || preg_match('/^[A-Za-z]:/', $name)) {
-            throw new EditorException(sprintf('The EPUB has an entry with an unsafe name ("%s").', $name));
+            return self::NAME_UNSAFE;
         }
         foreach (explode('/', $name) as $segment) {
-            if ($segment === '' || $segment === '.' || $segment === '..' || strlen($segment) > self::MAX_SEGMENT_BYTES) {
-                throw new EditorException(sprintf('The EPUB has an entry with an unsafe name ("%s").', $name));
+            if ($segment === '' || $segment === '.' || $segment === '..') {
+                return self::NAME_UNSAFE;
+            }
+            if (strlen($segment) > self::MAX_SEGMENT_BYTES) {
+                return self::NAME_EMPTY_OR_LONG;
             }
         }
 
-        return $name;
+        return null;
+    }
+
+    /**
+     * The name a new entry would clash with on disk, or null: the same name, a folder of the other entries with its
+     * name (they are "name/..."), or an entry with the name of one of its folders. A file and a folder cannot have
+     * the same name on disk.
+     *
+     * @param array<string, true> $names   the other entries, by name
+     * @param array<string, true> $folders their folders, by name ("a" and "a/b" for "a/b/c.xhtml"; foldersOf())
+     */
+    public static function clash(string $name, array $names, array $folders): ?string
+    {
+        if (isset($names[$name]) || isset($folders[$name])) {
+            return $name;
+        }
+        foreach (self::foldersOf($name) as $folder) {
+            if (isset($names[$folder])) {
+                return $folder;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The folders of an entry name, nearest first ("a/b" then "a" for "a/b/c.xhtml").
+     *
+     * @return list<string>
+     */
+    public static function foldersOf(string $name): array
+    {
+        $folders = [];
+        while (($position = strrpos($name, '/')) !== false) {
+            $name = substr($name, 0, $position);
+            $folders[] = $name;
+        }
+
+        return $folders;
     }
 
     private function getBookDir(int $bookId): string
@@ -192,16 +276,12 @@ class EpubWorkspace
                 throw new EditorException(sprintf('The EPUB has the entry "%s" twice.', $name));
             }
             // A file and a folder with the same name cannot both exist on disk
-            if (isset($folders[$name])) {
-                throw new EditorException(sprintf('The EPUB has "%s" both as a file and as a folder.', $name));
+            $clash = self::clash($name, $names, $folders);
+            if ($clash !== null) {
+                throw new EditorException(sprintf('The EPUB has "%s" both as a file and as a folder.', $clash));
             }
-            $parent = $name;
-            while (($position = strrpos($parent, '/')) !== false) {
-                $parent = substr($parent, 0, $position);
-                if (isset($names[$parent])) {
-                    throw new EditorException(sprintf('The EPUB has "%s" both as a file and as a folder.', $parent));
-                }
-                $folders[$parent] = true;
+            foreach (self::foldersOf($name) as $folder) {
+                $folders[$folder] = true;
             }
             $names[$name] = true;
 

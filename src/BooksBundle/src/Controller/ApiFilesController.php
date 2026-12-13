@@ -39,4 +39,9 @@ class ApiFilesController extends AbstractController
         return $this->library->getBasePath();
     }
 
+    protected function getFileManagerWriteRole(): ?string
+    {
+        return 'ROLE_ADMIN_BOOKS';
+    }
+
 }

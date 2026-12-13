@@ -45,6 +45,23 @@ trait FileManagerTrait
 
     protected abstract function getBaseFolder(): string;
 
+    /**
+     * Role required for write actions (create, edit, rename, copy, move, delete, upload).
+     * Returning null leaves write actions open to anyone who can open the file manager.
+     */
+    protected function getFileManagerWriteRole(): ?string
+    {
+        return null;
+    }
+
+    private function denyAccessUnlessWriteGranted(): void
+    {
+        $role = $this->getFileManagerWriteRole();
+        if ($role !== null) {
+            $this->denyAccessUnlessGranted($role, null, 'Access Denied.');
+        }
+    }
+
     public function getFilesystem(): Filesystem
     {
         if (!$this->filesystem) {
@@ -263,6 +280,8 @@ trait FileManagerTrait
     #[Route('/make-folder', name: 'make_folder', methods: ['POST'])]
     public function fmMakeFolder(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
         $name = $req->getPayload()->getString('name');
         $newPath = Path::join($path, $name);
@@ -284,6 +303,8 @@ trait FileManagerTrait
     #[Route('/make-file', name: 'make_file', methods: ['POST'])]
     public function fmMakeFile(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
         $name = $req->getPayload()->getString('name');
         $newPath = Path::join($path, $name);
@@ -346,6 +367,8 @@ trait FileManagerTrait
     #[Route('/text', name: 'text_post', methods: ['POST'])]
     public function fmTextPost(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
         $content = $req->getPayload()->get('content');
         $this->checkFileOrException($path);
@@ -377,6 +400,8 @@ trait FileManagerTrait
     #[Route('/rename-folder', name: 'rename_folder', methods: ['POST'])]
     public function fmRenameFolder(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
         $name = $req->getPayload()->getString('name');
 
@@ -405,6 +430,8 @@ trait FileManagerTrait
     #[Route('/rename-file', name: 'rename_file', methods: ['POST'])]
     public function fmRenameFile(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
         $name = $req->getPayload()->getString('name');
 
@@ -433,6 +460,8 @@ trait FileManagerTrait
     #[Route('/copy', name: 'copy', methods: ['POST'])]
     public function fmCopy(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
         $to = $req->getPayload()->getString('to');
 
@@ -470,6 +499,8 @@ trait FileManagerTrait
     #[Route('/move', name: 'move', methods: ['POST'])]
     public function fmMove(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
         $to = $req->getPayload()->getString('to');
 
@@ -501,6 +532,8 @@ trait FileManagerTrait
     #[Route('/delete-folder', name: 'delete_folder', methods: ['POST'])]
     public function fmDeleteFolder(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
 
         // Ensure the folder exists before attempting deletion
@@ -520,6 +553,8 @@ trait FileManagerTrait
     #[Route('/delete-file', name: 'delete_file', methods: ['POST'])]
     public function fmDeleteFile(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->getPayload()->getString('id');
 
         // Ensure the file exists before attempting deletion
@@ -539,6 +574,8 @@ trait FileManagerTrait
     #[Route('/upload', name: 'upload', methods: ['POST'])]
     public function fmUpload(Request $req): Response
     {
+        $this->denyAccessUnlessWriteGranted();
+
         $path = $req->query->getString('id');
 
         /** @var UploadedFile $upload */

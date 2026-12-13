@@ -13,7 +13,7 @@ const { useBreakpoint } = Grid;
  * Root File Manager component.
  * Manages global file system states, collapsible desktop panels, and responsive mobile drawers.
  */
-export default function FileManager({ apiUrl }) {
+export default function FileManager({ apiUrl, readOnly = false }) {
     const [info, setInfo] = React.useState(null);
     const [showPreview, setShowPreview] = React.useState(false);
     const [selectedFolder, setSelectedFolder] = React.useState(null);
@@ -102,6 +102,7 @@ export default function FileManager({ apiUrl }) {
             showTree, setShowTree,
             showPreview, setShowPreview,
             isMobile,
+            readOnly,
             api,
         }}>
             {/* Full-height container without document-level scrollbars */}

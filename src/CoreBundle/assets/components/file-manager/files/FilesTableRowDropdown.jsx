@@ -36,7 +36,8 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         reloadFiles,
         clipboard,
         setClipboard,
-        setShowPreview
+        setShowPreview,
+        readOnly,
     } = useFileManager();
 
     // Directly opens a file in a new tab or enters into the folder
@@ -63,7 +64,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             onClick: () => onPaste(),
             disabled: !clipboard,
         };
-        if (!row) return [pasteItem];
+        if (!row) return readOnly ? [] : [pasteItem];
 
         const out = [];
 
@@ -77,7 +78,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
 
         // 2. File-specific actions (Code Edit, Preview, Download, Clipboard)
         if (row.type !== 'folder') {
-            if (row.type === 'code') {
+            if (!readOnly && row.type === 'code') {
                 out.push({
                     key: 'edit',
                     label: 'Edit',
@@ -104,47 +105,51 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                 onClick: () => onDownload(),
             });
 
-            out.push({ type: 'divider' });
+            if (!readOnly) {
+                out.push({ type: 'divider' });
 
-            out.push(
-                {
-                    key: 'copy',
-                    label: 'Copy',
-                    icon: <CopyOutlined/>,
-                    extra: 'Ctrl+C',
-                    onClick: () => onCopy(),
-                },
-                {
-                    key: 'cut',
-                    label: 'Cut',
-                    icon: <ScissorOutlined/>,
-                    extra: 'Ctrl+X',
-                    onClick: () => onCut(),
-                },
-                pasteItem,
-                { type: 'divider' }
-            );
+                out.push(
+                    {
+                        key: 'copy',
+                        label: 'Copy',
+                        icon: <CopyOutlined/>,
+                        extra: 'Ctrl+C',
+                        onClick: () => onCopy(),
+                    },
+                    {
+                        key: 'cut',
+                        label: 'Cut',
+                        icon: <ScissorOutlined/>,
+                        extra: 'Ctrl+X',
+                        onClick: () => onCut(),
+                    },
+                    pasteItem,
+                    { type: 'divider' }
+                );
+            }
         }
 
         // 3. Common destructive and mutation actions (Rename, Delete)
-        out.push(
-            {
-                key: 'rename',
-                label: 'Rename',
-                icon: <EditOutlined/>,
-                extra: 'Ctrl+R',
-                onClick: () => onRename(),
-            },
-            {
-                key: 'delete',
-                label: 'Delete',
-                icon: <DeleteOutlined/>,
-                extra: 'Del / ←',
-                onClick: () => onDelete(),
-            },
-        );
+        if (!readOnly) {
+            out.push(
+                {
+                    key: 'rename',
+                    label: 'Rename',
+                    icon: <EditOutlined/>,
+                    extra: 'Ctrl+R',
+                    onClick: () => onRename(),
+                },
+                {
+                    key: 'delete',
+                    label: 'Delete',
+                    icon: <DeleteOutlined/>,
+                    extra: 'Del / ←',
+                    onClick: () => onDelete(),
+                },
+            );
+        }
         return out;
-    }, [row, clipboard, openItem, setSelectedFile, setShowPreview]);
+    }, [row, clipboard, readOnly, openItem, setSelectedFile, setShowPreview]);
 
     const onDownload = React.useCallback(() => {
         if (!row) return;
@@ -275,9 +280,13 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         });
     }, [row, modal, api, reloadFolders, reloadFiles, setSelectedFile]);
 
+    if (items.length === 0) {
+        return children ?? null;
+    }
+
     return <>
         {/* Code Editor Modal (only for code files) */}
-        {row?.type === 'code' && (
+        {!readOnly && row?.type === 'code' && (
             <CodeEditorModal
                 visible={visibleEditor}
                 setVisible={setVisibleEditor}
@@ -286,29 +295,31 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         )}
 
         {/* Rename Modal */}
-        <Modal
-            open={visibleRename}
-            title={<span>Enter a new name</span>}
-            onCancel={() => setVisibleRename(false)}
-            destroyOnHidden
-            okButtonProps={{ autoFocus: true, htmlType: 'submit' }}
-            confirmLoading={confirmLoadingRename}
-            modalRender={(dom) => (
-                <Form
-                    form={formRename}
-                    layout="vertical"
-                    name="file_rename_modal"
-                    clearOnDestroy={true}
-                    onFinish={(data) => handleRename(data)}
-                >
-                    {dom}
-                </Form>
-            )}
-        >
-            <Form.Item name="name" rules={[{ required: true, message: 'Please input the name!' }]}>
-                <Input/>
-            </Form.Item>
-        </Modal>
+        {!readOnly && (
+            <Modal
+                open={visibleRename}
+                title={<span>Enter a new name</span>}
+                onCancel={() => setVisibleRename(false)}
+                destroyOnHidden
+                okButtonProps={{ autoFocus: true, htmlType: 'submit' }}
+                confirmLoading={confirmLoadingRename}
+                modalRender={(dom) => (
+                    <Form
+                        form={formRename}
+                        layout="vertical"
+                        name="file_rename_modal"
+                        clearOnDestroy={true}
+                        onFinish={(data) => handleRename(data)}
+                    >
+                        {dom}
+                    </Form>
+                )}
+            >
+                <Form.Item name="name" rules={[{ required: true, message: 'Please input the name!' }]}>
+                    <Input/>
+                </Form.Item>
+            </Modal>
+        )}
 
         {/* Action Dropdown Menu */}
         <Dropdown

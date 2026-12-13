@@ -9,6 +9,7 @@ import BookEdit from "@BooksBundle/pages/BookEdit";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import BackendApiContext from "@BooksBundle/components/BackendApiContext";
 import createBackendApi from "@BooksBundle/components/BackendApi";
+import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { API_URL, ROOT_URL } from "@BooksBundle/constants";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { App as AntdApp } from "antd";
@@ -18,6 +19,7 @@ export default function App() {
     const [libraryId, setLibraryId] = React.useState(1);
     const app = AntdApp.useApp();
     const api = React.useMemo(() => createBackendApi(API_URL, libraryId, app), [libraryId]);
+    const isBooksAdmin = useIsBooksAdmin();
 
     return <BackendApiContext value={api}>
         <BrowserRouter basename={ROOT_URL}>
@@ -49,7 +51,7 @@ export default function App() {
                 <Route path="/books/:bookId/edit" element={<BookEdit/>}/>
                 <Route path="/files" element={
                     <MainLayout>
-                        <FileManager apiUrl={api.fmUrl()}/>
+                        <FileManager apiUrl={api.fmUrl()} readOnly={!isBooksAdmin}/>
                     </MainLayout>
                 }/>
                 <Route path="*" element={

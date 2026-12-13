@@ -23,6 +23,7 @@ import React from "react";
  * @property {(data: boolean | ((prev: boolean) => boolean)) => void} [setShowTree]
  * @property {boolean} [showPreview]
  * @property {(data: boolean) => void} [setShowPreview]
+ * @property {boolean} [readOnly]
  */
 
 /**

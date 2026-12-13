@@ -12,7 +12,7 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
     const [formRename] = Form.useForm();
     const { modal } = App.useApp();
 
-    const { api, reloadFolders, setSelectedFolder } = useFileManager();
+    const { api, reloadFolders, setSelectedFolder, readOnly } = useFileManager();
 
     const items = React.useMemo(() => [
         {
@@ -79,6 +79,10 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
                 }),
         });
     }, [node, modal, api, reloadFolders, setSelectedFolder]);
+
+    if (readOnly) {
+        return children ?? null;
+    }
 
     return (
         <>

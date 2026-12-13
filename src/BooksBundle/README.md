@@ -39,7 +39,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 
 The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Files**, and an avatar menu with Profile, Users (only `ROLE_ADMIN`), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The reader uses `BookLayout`, a full-height page without navbar.
 
-The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from the roles of `GET /api/me`, inherited ones included): **Add books**, **Edit EPUB**, **Recreate** and **Delete** of a book (card menu and detail drawer; Edit EPUB also in the reader's header), **Add shelf**, **Create shelf**, **Edit** and **Delete** of a shelf. The server checks the role on every action anyway.
+The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from the roles of `GET /api/me`, inherited ones included): **Add books**, **Edit EPUB**, **Recreate** and **Delete** of a book (card menu and detail drawer; Edit EPUB also in the reader's header), **Add shelf**, **Create shelf**, **Edit** and **Delete** of a shelf, and write actions in the file manager (§7). The server checks the role on every action anyway.
 
 ---
 
@@ -54,7 +54,7 @@ The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from 
 | `.env` | `###> books-bundle ###` block | Empty: `BOOKS_EPUBCHECK_JAR` and `BOOKS_EPUBCHECK_JAVA` (EPUBCheck, §6.13) have their defaults in `config/packages/epubcheck.yaml`, set them in `.env.local` only to move them |
 | PHP extensions | `composer.json` | `zip` (the EPUB archive), `dom` and `libxml` (the package document), `fileinfo` (the format check of the covers). No library reads the EPUB files: the bundle has its own reader (§4.2) |
 
-**Roles** (stored in the `role` table, created by migrations `Version20250928113435` / `Version20250928115849`): `ROLE_USER_BOOKS` (implies `ROLE_USER`) opens the site, lists and reads books and keeps the user's own progress, bookmarks and notes; `ROLE_ADMIN_BOOKS` (implies `ROLE_USER_BOOKS`) adds, re-reads and removes books, manages shelves and can open any file of a library by path (§5.1).
+**Roles** (stored in the `role` table, created by migrations `Version20250928113435` / `Version20250928115849`): `ROLE_USER_BOOKS` (implies `ROLE_USER`) opens the site, lists and reads books, keeps the user's own progress, bookmarks and notes, and browses, previews and downloads files in the file manager; `ROLE_ADMIN_BOOKS` (implies `ROLE_USER_BOOKS`) adds, re-reads, edits (§6) and removes books, manages shelves, and performs write actions in the file manager (§7).
 
 ---
 
@@ -708,7 +708,11 @@ Two tools of the **Tools** menu, each in a drawer on the right (`components/edit
 
 ## 7. File Manager
 
-`ApiFilesController` mounts the shared CoreBundle `FileManagerTrait` on `/api/libraries/{library}/files/*`, rooted at the library `base_path`: browse folders and files, metadata, direct download/preview, read and write text files (`/text`), create, rename, copy, move, delete and upload. The class requires `ROLE_USER_BOOKS`; the trait actions only add `ROLE_USER`, so **every books user can also change files** (see §9).
+`ApiFilesController` mounts the shared CoreBundle `FileManagerTrait` on `/api/libraries/{library}/files/*`, rooted at the library `base_path`.
+
+- **Read** (`ROLE_USER_BOOKS`, the class-level guard): every books user can browse folders and files, inspect metadata, preview, download and read text files (`GET /folders`, `/files`, `/info`, `/meta`, `/direct`, `/preview`, `/text`, `/icons`).
+- **Write** (`ROLE_ADMIN_BOOKS`): `ApiFilesController::getFileManagerWriteRole()` returns `ROLE_ADMIN_BOOKS`, which `FileManagerTrait` enforces as the first step of all 10 write actions (`POST /make-folder`, `/make-file`, `/text`, `/rename-folder`, `/rename-file`, `/copy`, `/move`, `/delete-folder`, `/delete-file`, `/upload`). Controllers that do not override `getFileManagerWriteRole()` keep the default (`null`, writable by anyone who can open their file manager).
+- **UI**: the `/files` route (`App.jsx`) passes `readOnly={!isBooksAdmin}` (via `useIsBooksAdmin`) to CoreBundle's `FileManager`, hiding add/upload, edit, copy/cut/paste, rename and delete actions for non-admins (and while `/api/me` is loading). Open, preview, download, refresh and parent-folder navigation stay available to everyone.
 
 ---
 
@@ -730,7 +734,6 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - Shelf `name` and `path` are unique across all libraries, so two libraries cannot both have a shelf with the same name or the same folder path.
 - The `409` of `POST /books` comes from a query, not from a unique index on (`library_id`, `url`): two requests for the same file at the same moment can both register it.
 - Renaming or moving a file on disk breaks its book (`url` is not updated, there is no rescan); the old row keeps working only if the file comes back.
-- File-manager write actions (upload, rename, move, delete, text save) are allowed to every books user, not only to admins.
 - Books registered before the server-side reader keep the values epubjs stored until `books:metadata:refresh` runs (§4.7). epubjs kept only the **first** element of each field; measured on the 846 books of the dev library (2026-12-12):
   - 47 books store an illustrator as `creator`, because the author is not the first `dc:creator`;
   - 18 books whose file tags two different people as authors keep one;
@@ -818,7 +821,7 @@ All routes are on `books.<domain>`; except `/manifest`, `/api/libraries` and the
 | `PUT` | `/books/{book}/editor/toc` | admin | Write the nav and the NCX, and the ids of the headings (`EditorTocInput`): `{result: {toc, ids_added, warnings}, changed, state}`; `409` `etag_mismatch`, `422` an entry, a heading that changed, a book with neither nav nor NCX |
 | `POST` | `/books/{book}/editor/epubcheck` | admin | Queue an EPUBCheck run of the working copy, or answer the one queued or running: `202` with the run, as `GET` answers it (§6.13). `404` not open in the editor, `422` EPUBCheck not installed |
 | `GET` | `/books/{book}/editor/epubcheck` | admin | The EPUBCheck run: `{available, status, queued_at, started_at, finished_at, stale, error, version, counts, problems, changed}`, status `none` before the first (§6.13) |
-| various | `/files/*` | user | CoreBundle file manager on the library folder (§7) |
+| `GET` / `POST` | `/files/*` | user (read) / admin (write) | CoreBundle file manager on the library folder (§7) |
 | `GET` | `/manifest` | user | PWA manifest |
 
 Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again from their files (§4.7).
@@ -873,5 +876,6 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | EPUBCheck (§6.13), without Java or EPUBCheck | `Model/EpubCheck/EpubCheckReportTest` (the report of EPUBCheck 5.4.0, `Service/Editor/EpubCheck/epubcheck-5.4.0-report.json`), `EpubCheckProblemMapperTest` (paths, severities, the counted occurrences, the order), `JavaEpubCheckRunnerTest` (a shell script in place of Java: the command, a report whatever the exit code, out of memory, no report, the time limit, nothing installed), `BookEpubCheckerTest` (start, the handler with a fake runner: queued, running, done, failed, time limit, a run folder that cannot be created, an earlier one that cannot be removed, a run that cannot be stored, stale runs replaced, replaced or repeated messages, a working copy discarded, `changed`), `Message/RunEpubCheckMessageRoutingTest` (the message goes to the `books_editor` queue), `Controller/ApiBookEditorEpubCheckControllerTest` (`202`, `404`, `422` with its reason) |
 | `Normalizer/BookNormalizerTest`, `Repository/BookEditSessionRepositoryTest` | `edit_dirty` in `book:list` only, one query per list; the session DQL (flag-only update, dirty ids, annotations without anchor per kind, the anchors of renamed files in one `CASE` update per table, a new name too long for the column left out and named) compiling without deprecation |
 | `Controller/ApiShelvesControllerTest` | Add (`400`, `404`, both `409`s, normalized path and trimmed name, books attached), edit and delete (`409`, `404` for another library), the grouped books, the index, and the JSON of the real serializer (with `edit_dirty`) |
+| `Controller/ApiFilesControllerTest` | Reflection sweep of every non-GET action of `FileManagerTrait`: Books refuses `ROLE_USER_BOOKS` without `ROLE_ADMIN_BOOKS` and leaves the disk untouched, allows `ROLE_ADMIN_BOOKS` to write and `ROLE_USER_BOOKS` to read; Anime series, Anime films and Videos remain writable for their regular user roles |
 
 `tests/CoreBundle/Doctrine/MigrationsTransactionalModeTest` checks that migration `Version20261212160000` (DDL plus row updates) is not transactional, nor `Version20261213120000` (the `removed` column of the editor sessions).

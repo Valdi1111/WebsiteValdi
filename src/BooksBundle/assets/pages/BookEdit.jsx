@@ -2,6 +2,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
 import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer";
 import EditorContext from "@BooksBundle/components/editor/EditorContext";
+import EpubCheckPanel from "@BooksBundle/components/editor/EpubCheckPanel";
 import FindReplacePanel from "@BooksBundle/components/editor/FindReplacePanel";
 import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
 import MetadataDrawer from "@BooksBundle/components/editor/MetadataDrawer";
@@ -26,6 +27,7 @@ import {
     FolderOpenOutlined,
     LoadingOutlined,
     MedicineBoxOutlined,
+    SafetyCertificateOutlined,
     SaveOutlined,
     SearchOutlined,
     TagsOutlined,
@@ -107,6 +109,9 @@ export default function BookEdit() {
     // The drawers of the metadata and table of contents tools (README §6.12)
     const [metadataOpen, setMetadataOpen] = React.useState(false);
     const [tocOpen, setTocOpen] = React.useState(false);
+    // "Run EPUBCheck" of the Tools menu: the EPUBCheck panel starts a run while it is not 0, then puts it back
+    const [epubCheckRequest, setEpubCheckRequest] = React.useState(0);
+    const epubCheckRequestHandled = React.useCallback(() => setEpubCheckRequest(0), []);
     // path => {flush, hasPending, drop, reload} of every open text file
     const buffersRef = React.useRef(new Map());
     const refreshTimer = React.useRef(null);
@@ -444,11 +449,26 @@ export default function BookEdit() {
         // Metadata and table of contents (README §6.12)
         { key: "metadata", label: "Metadata…", icon: <TagsOutlined/>, onClick: () => setMetadataOpen(true) },
         { key: "toc", label: "Table of contents…", icon: <UnorderedListOutlined/>, onClick: () => setTocOpen(true) },
+        // EPUBCheck (README §6.13)
+        {
+            key: "epubcheck",
+            label: "Run EPUBCheck",
+            icon: <SafetyCertificateOutlined/>,
+            onClick: () => {
+                setEpubCheckRequest(Date.now());
+                setPanel("epubcheck");
+            },
+        },
     ];
     // The panels under the tabs, by key (openPanel): {title, content}
     const panels = {
         problems: { title: "Problems", content: <ProblemsPanel request={problemsRequest}/> },
         search: { title: "Find and replace", content: <FindReplacePanel currentPath={activePath}/> },
+        // EPUBCheck (README §6.13)
+        epubcheck: {
+            title: "EPUBCheck",
+            content: <EpubCheckPanel runRequest={epubCheckRequest} onRunRequestHandled={epubCheckRequestHandled}/>,
+        },
     };
     const shownPanel = panel ? panels[panel] ?? null : null;
 

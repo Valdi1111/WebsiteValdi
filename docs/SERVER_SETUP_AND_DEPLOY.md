@@ -15,6 +15,7 @@ The project is a modular **Symfony 8.1** application with a **React 19 + Ant Des
 | **Database** | **MySQL / MariaDB** | Application entities, Symfony Messenger `doctrine://default` queues, and sessions. |
 | **Frontend Build** | **Webpack Encore** + **React 19** + **Ant Design 6** | Compiles per-bundle JS/CSS entry points into `public/build/`. |
 | **Media Processing** | **FFmpeg / FFprobe** + **yt-dlp** | Video stream extraction, muxing, and asynchronous anime episode downloads. |
+| **EPUB Checking** | **OpenJDK 21 JRE (headless)** + **EPUBCheck** (`/opt/epubcheck`) | The EPUBCheck runs of the EPUB editor (books), made by the `books_editor` Messenger worker. See [§2.8](#28-epubcheck-epub-editor). |
 | **Node Microservice** | **Node.js 20 LTS** + **Express** + **Playwright** (`node-services/`) | Local HTTP service (port `NODE_SERVICES_PORT`, e.g. `3003`) using `p-queue` and headless Chromium for AnimeWorld scraping/extraction and for the shareable pulls card (`POST /render/png`). |
 | **Process Manager** | **systemd** (`caddy.service`) + **Supervisor** | `systemd` manages Caddy/Mercure; Supervisor keeps `node-services`, Messenger workers, and Schedulers running. |
 
@@ -49,7 +50,7 @@ What it interactively configures:
 1. **Local domain resolution & ports:** for local domains (`.wip`, `.local`, `.test`, etc.) it updates `/etc/hosts`; stops and disables conflicting web servers (`apache2`, `nginx`, `lighttpd`) listening on ports `80`/`443`.
 2. **User groups:** adds `root` and the current user (`$SUDO_USER`) to the `www-data` group.
 3. **PHP 8.5 (`FPM` + `CLI`):** detects or installs via the `ondrej/php` PPA `php8.5-fpm`, `php8.5-cli`, `php8.5-common` (it brings `exif`, which applies the orientation of uploaded profile images), and required extensions (`ldap`, `imap`, `readline`, `imagick`, `mbstring`, `mysql`, `curl`, `zip`, `xml`, `intl`), sets the default CLI binary, and writes `/etc/php/8.5/{fpm,cli}/conf.d/99-custom.ini` (`Europe/Rome`, `memory_limit = 4G`, `max_execution_time = 300`; FPM also gets `upload_max_filesize = 256M` and `post_max_size = 260M`).
-4. **External tools:** installs or updates `composer` in `/usr/local/bin/composer`, `ffmpeg`/`ffprobe`, and `yt-dlp` in `/usr/local/bin/yt-dlp`.
+4. **External tools:** installs or updates `composer` in `/usr/local/bin/composer`, `ffmpeg`/`ffprobe`, and `yt-dlp` in `/usr/local/bin/yt-dlp`; then runs [`scripts/install-epubcheck.sh`](../scripts/install-epubcheck.sh) for Java and EPUBCheck (see [§2.8](#28-epubcheck-epub-editor); a failure there only prints a warning).
 5. **Caddy + Mercure Hub:** downloads the latest `mercure` release to `/var/www/caddy/mercure`, grants `CAP_NET_BIND_SERVICE` for non-root binding on ports `80`/`443`, generates HS256 JWT keys (`MERCURE_PUBLISHER_JWT_KEY` and `MERCURE_SUBSCRIBER_JWT_KEY`), generates `/var/www/caddy/Caddyfile` (the hub, plus the application through PHP-FPM; the files PHP sends with `X-Accel-Redirect` are served by Caddy, which runs as `www-data` and so reads the media folders as PHP-FPM does; every response of the application and of the hub gets the security headers of the `security_headers` snippet, `Strict-Transport-Security` only on public domains), and registers `/etc/systemd/system/caddy.service`.
 6. **Project permissions:** sets `owner:www-data`, enables the `setgid` bit (`g+s`) on directories, and configures **default POSIX ACLs** (`setfacl`) on the project root so new files created by PHP/Symfony or the user keep `rwX` permissions.
 7. **Final summary & WSL notes:** prints the `MERCURE_*` environment variables to add to `.env.local` and, when running inside WSL, prints `netsh portproxy` / `.wslconfig` instructions for Windows.
@@ -75,6 +76,8 @@ Create `.env.local` at the project root based on [`.env`](../.env) and configure
 - Telegram bot for "Link Telegram" on the profile page *(optional, disabled while empty)*: `TELEGRAM_CLIENT_ID` and `TELEGRAM_CLIENT_SECRET` (the secret preferably in the secrets vault), from the BotFather mini app > the bot > Login Widget. It must be the bot of `TELEGRAM_DSN`, which sends the notifications: the client id is the part of its token before `:`, otherwise linking stays disabled. In the same Login Widget section, add `${DEFAULT_URI}/profile/telegram/callback` to the Allowed URLs (e.g. `https://valdi.ovh/profile/telegram/callback`). A development installation uses its own bot, with its own `TELEGRAM_DSN` and its own Allowed URL
 - Telegram chat bot (commands and buttons of the same bot) *(optional, disabled while empty)*: `TELEGRAM_WEBHOOK_SECRET` (preferably in the secrets vault), a random secret of your own of 1 to 256 characters among `A-Z a-z 0-9 _ -`, e.g. `openssl rand -hex 32`. The deploy runs `telegram:webhook:set` (see [§3.2](#32-deployment-pipeline-steps)), which tells Telegram to post the updates to `${DEFAULT_URI}/webhook/telegram` (e.g. `https://valdi.ovh/webhook/telegram`, HTTPS required) with that secret in the `X-Telegram-Bot-Api-Secret-Token` header; every update without it is refused, and while the secret is empty `/webhook/telegram` answers 404 and the webhook is not set. The secret is read at runtime (if the environment was compiled with `composer dump-env prod`, run it again); after changing it, run `php bin/console telegram:webhook:set --env=prod` at once, or the updates are refused until the next deploy. The updates are handled by the `core_chat` workers (see [§2.7](#27-configure-supervisor-services)); `php bin/console telegram:webhook:info --env=prod` shows the URL, the pending updates and the last delivery error. A development installation, which Telegram cannot reach, leaves the secret empty and uses its own bot (its own `TELEGRAM_DSN`) with `php bin/console telegram:updates:poll`: it handles the updates in the console (Ctrl+C to stop), skips those older than 5 minutes, and refuses to start while the bot has a webhook (remove it with `telegram:webhook:delete`)
 - Node microservice port: `NODE_SERVICES_PORT=3003` (and `node-services/.env.local` if overriding its default port `3000`). The service listens on `127.0.0.1` only: `/render/png` renders any HTML it is sent, so never expose it (`LISTEN_HOST` in `node-services/.env.local` changes the address). `RENDER_CONCURRENCY` (default `2`) caps the card renders running at once, on a queue separate from the scraping one (`CONCURRENCY`). The card embeds its own font (Ubuntu, Latin only): nicknames in other scripts (e.g. CJK) fall back on the system fonts, so install `fonts-noto-cjk` if they should render
+
+- EPUBCheck of the EPUB editor *(optional)*: `BOOKS_EPUBCHECK_JAR` (default `/opt/epubcheck/epubcheck.jar`) and `BOOKS_EPUBCHECK_JAVA` (default `/usr/bin/java`; a bare name such as `java` is looked up in the `PATH`). The defaults match what `scripts/install-epubcheck.sh` installs: set them only for another location (see [§2.8](#28-epubcheck-epub-editor))
 
 `DATABASE_ENCRYPTION_KEY` *(optional)* encrypts the `encrypted_text` columns, today the game account credentials and the API token values. It belongs in the secrets vault, with `.env.local` as the alternative: see [§3.4](#34-database-encryption-optional), also for an installation that already has data in those columns.
 
@@ -128,16 +131,16 @@ It can be run again at any time: unchanged settings produce the same file. `--ou
 | `node` | `node.conf.tpl` | `website-<name>` | `node\|node-services\|\|\|` (runs as the deploy user, through NVM in `<deploy home>/.nvm`, with `exec node server.js` so that Supervisor watches `node` itself): a stop or restart signals the whole process group (`stopasgroup`, `killasgroup`), and `node` closes its browser and exits, so no old `node` is left on the port; a start that exits within 10 seconds counts as failed (`startsecs=10`), and after 10 failures the program becomes `FATAL` instead of restarting forever |
 | `messenger` | `messenger.conf.tpl` | `website-messenger-<name>` | `messenger\|core\|core_async\|--limit=100 --time-limit=3600\|` |
 | `messenger-multi` | `messenger-multi.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-multi\|core-chat\|core_chat\|--limit=100 --time-limit=3600\|2` |
-| `messenger-download` | `messenger-download.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-download\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12`: like `messenger-multi`, but a stop or restart waits up to 30 minutes (`stopwaitsecs=1800`) for the running download, and the final kill reaches the whole process group (`killasgroup`), so no `yt-dlp` is left running without its worker. `stopasgroup` is off on purpose: it would send the stop signal to `yt-dlp` at once and abort the download |
+| `messenger-download` | `messenger-download.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-download\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12`: like `messenger-multi`, for long jobs (downloads, EPUBCheck runs), but a stop or restart waits up to 30 minutes (`stopwaitsecs=1800`) for the running job, and the final kill reaches the whole process group (`killasgroup`), so no `yt-dlp` or `java` is left running without its worker. `stopasgroup` is off on purpose: it would send the stop signal to the child at once and abort the job |
 | `scheduler` | `scheduler.conf.tpl` | `website-scheduler-<name>` | `scheduler\|default\|scheduler_default\|--time-limit=86400\|` |
 
 Templates use the placeholders `{{NAME}}`, `{{QUEUE}}`, `{{OPTIONS}}`, `{{NUMPROCS}}`, `{{APP_DIR}}`, `{{WORKER_USER}}` (`www-data`), `{{DEPLOY_USER}}` and `{{DEPLOY_HOME}}`. Logs go to `var/log/<program>.log` (`var/log/<program>_<NN>.log` for `messenger-multi` and `messenger-download`).
 
-The list currently covers `node-services`; 2 `core_chat` workers (the chat bot: slash commands and buttons, on workers of their own so that an answer never waits behind the notifications); the `core_async`, `hoyoverse`, `hoyoverse_diary`, `hoyoverse_redeem`, `hoyoverse_pulls`, `gryphline`, `gryphline_pulls`, `perfectworld` and `perfectworld_pulls` workers; 12 `anime_episode_download` workers; and the `default`, `hoyoverse`, `gryphline` and `perfectworld` schedulers.
+The list currently covers `node-services`; 2 `core_chat` workers (the chat bot: slash commands and buttons, on workers of their own so that an answer never waits behind the notifications); the `core_async`, `hoyoverse`, `hoyoverse_diary`, `hoyoverse_redeem`, `hoyoverse_pulls`, `gryphline`, `gryphline_pulls`, `perfectworld` and `perfectworld_pulls` workers; 12 `anime_episode_download` workers; the `books_editor` worker (EPUBCheck runs of the EPUB editor, see [§2.8](#28-epubcheck-epub-editor)); and the `default`, `hoyoverse`, `gryphline` and `perfectworld` schedulers.
 
 **Adding a worker**: add a line to `programs.list` (e.g. `messenger|my-bundle|my_bundle|--limit=100 --time-limit=3600|`) and run `sudo scripts/setup-supervisor.sh` again.
 
-The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them. Likewise, after the release that turns the anime download workers into `messenger-download`, run it once so that a restart stops waiting for (and no longer orphans) running downloads, and after the release that makes `node-services` stop as a process group, run it once, then follow the steps below to remove the old `node` that its last restart left on the port. The script restarts the whole group: run it with no download running, otherwise it waits up to 30 minutes for the download, with the other programs stopped meanwhile.
+The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them. Likewise after the release that adds the `books_editor` worker: until then, an EPUBCheck run of the EPUB editor stays queued ("waiting for a worker"). Likewise, after the release that turns the anime download workers into `messenger-download`, run it once so that a restart stops waiting for (and no longer orphans) running downloads, and after the release that makes `node-services` stop as a process group, run it once, then follow the steps below to remove the old `node` that its last restart left on the port. The script restarts the whole group: run it with no download running, otherwise it waits up to 30 minutes for the download, with the other programs stopped meanwhile.
 
 **Useful commands** (in a group, programs are addressed as `website-valdi:<program>`):
 
@@ -180,6 +183,48 @@ The Endfield and NTE catalogs also read the irminsul.gg banner schedule (banner 
 ```bash
 php bin/console gryphline:ake-catalog:update
 php bin/console perfectworld:nte-catalog:update
+```
+
+### 2.8 EPUBCheck (EPUB editor)
+The EPUB editor of the books site checks a book with [EPUBCheck](https://github.com/w3c/epubcheck), the W3C's validator (Java), as a job of the `books_editor` Messenger queue ([BooksBundle README §6.13](../src/BooksBundle/README.md#613-epubcheck)). The server needs Java, EPUBCheck, and the worker of that queue.
+
+**Installation**, by [`scripts/install-epubcheck.sh`](../scripts/install-epubcheck.sh) (`setup-server.sh` runs it; on a server already set up, run it alone, since `setup-server.sh` would regenerate the Mercure keys):
+
+```bash
+sudo scripts/install-epubcheck.sh
+```
+
+1. **Java**: when no working `java` is found, installs `openjdk-21-jre-headless` (no X11 libraries; arm64 on the Raspberry Pi). An existing Java 8 or later is kept.
+2. **EPUBCheck**: downloads the zip of the pinned release from GitHub (`EPUBCHECK_VERSION`, today `5.4.0`: `epubcheck-5.4.0.zip`), checks its SHA-256 (`EPUBCHECK_SHA256`, today `33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c`) and refuses it when it differs, then unpacks it into `/opt/epubcheck-<version>/` (`epubcheck.jar` and its `lib/` folder, owned by root, readable by everyone).
+3. **`/opt/epubcheck`**: a link to that folder, replaced in one rename, so `BOOKS_EPUBCHECK_JAR` keeps its default (`/opt/epubcheck/epubcheck.jar`) across versions. A real folder already named `/opt/epubcheck` is moved aside first (`/opt/epubcheck.manual-<date>`). The older `/opt/epubcheck-*` folders are removed.
+4. **Check**: runs `java -jar /opt/epubcheck/epubcheck.jar --version` as `www-data` and fails unless it prints the pinned version.
+
+It is idempotent: with the version already installed it only checks it.
+
+**Updating EPUBCheck**: read the new release and the SHA-256 of its zip (GitHub shows it as the asset's digest), set both at the top of the script, commit, deploy, then run the script on the server:
+
+```bash
+gh api repos/w3c/epubcheck/releases/latest --jq '{tag: .tag_name, assets: [.assets[] | {name, digest}]}'
+sudo scripts/install-epubcheck.sh
+```
+
+The fixture of the tests (`tests/BooksBundle/Service/Editor/EpubCheck/epubcheck-5.4.0-report.json`) follows the JSON report of 5.4.0: check the release notes for changes to the report or to the command line (`--json`, `--locale`, `--quiet`).
+
+**The worker**: the `books_editor` line of `programs.list`, of type `messenger-download` with one process (one Java at a time): a Supervisor stop or restart waits for a run in progress (10 minutes at most), and a final kill would also reach its `java`. After deploying the release that adds it, run `sudo scripts/setup-supervisor.sh` once (see [§2.7](#27-configure-supervisor-services); it restarts the whole group, downloads included). The deploy's `messenger:stop-workers` restarts it like the others; a run in progress finishes first. Check it with:
+
+```bash
+sudo supervisorctl status website-valdi:website-messenger-books-editor_00
+sudo supervisorctl tail -f website-valdi:website-messenger-books-editor_00
+```
+
+**Resources**: each run is one `java` process with at most 1 GB of heap (`-Xmx1g`, the serial collector, an exit at the first `OutOfMemoryError`), stopped after 10 minutes; a novel takes well under a minute on the Raspberry Pi 5. The packed copy of the book it checks is written next to the working copy (`var/share/<env>/books-editor/<id>/epubcheck-<run>/`) and removed after the run.
+
+**Without EPUBCheck** (or with the jar elsewhere and `BOOKS_EPUBCHECK_JAR` not set), the editor says "EPUBCheck is not installed on the server" and starts nothing.
+
+**Development**: no worker runs, so a run stays queued (the editor says since when). To make the queued runs, consume this queue only (never `core_async`, which may hold real emails):
+
+```bash
+php bin/console messenger:consume books_editor --limit=1 -vv
 ```
 
 ---

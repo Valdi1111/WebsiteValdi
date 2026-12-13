@@ -1,8 +1,8 @@
-; {{NAME}} ({{NUMPROCS}} processes, long-running downloads)
-; stopwaitsecs: a stop or restart sends SIGTERM to the worker only, which finishes its current download (yt-dlp keeps
-; running) and then exits. killasgroup: if the download takes longer than stopwaitsecs, the final SIGKILL also reaches
-; the yt-dlp child, so no yt-dlp is left running alone. No stopasgroup: it would send SIGTERM to yt-dlp at once and
-; abort the download.
+; {{NAME}} ({{NUMPROCS}} processes, long-running jobs: downloads, EPUBCheck runs)
+; stopwaitsecs: a stop or restart sends SIGTERM to the worker only, which finishes its current job (its yt-dlp or java
+; child keeps running) and then exits. killasgroup: if the job takes longer than stopwaitsecs, the final SIGKILL also
+; reaches the child, so no yt-dlp or java is left running alone. No stopasgroup: it would send SIGTERM to the child at
+; once and abort the job.
 [program:{{NAME}}]
 command=php bin/console messenger:consume {{QUEUE}} -vv {{OPTIONS}}
 directory={{APP_DIR}}

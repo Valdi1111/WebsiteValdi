@@ -91,13 +91,6 @@ class ApiBooksController extends AbstractController
         return $this->serveEpub((string) $book->getUrl());
     }
 
-    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
-    #[Route('/epub/{path}', name: 'epub_path', requirements: ['path' => '.*'], methods: ['GET'])]
-    public function apiEpubPath(string $path): Response
-    {
-        return $this->serveEpub(rawurldecode($path));
-    }
-
     /**
      * Serves a file of the library inline, confined to its folder (BookFileLocator), with Range support.
      */

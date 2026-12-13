@@ -62,7 +62,6 @@ import axios from "axios";
 /**
  * @typedef {Object} BooksBundleAPI
  * @property {() => string} [fmUrl]
- * @property {(path: string) => string} [epubUrl]
  * @property {() => LibrariesAPI} [libraries]
  * @property {() => ShelvesAPI} [shelves]
  * @property {() => BooksAPI} [books]
@@ -82,7 +81,6 @@ export default function (apiUrl, libraryId, { message }) {
     const api = {};
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/libraries/${libraryId}/files` });
-    api.epubUrl = (url) => axiosInstance.getUri({ url: `/libraries/${libraryId}/epub${url}` });
 
     api._shelves = {};
     api._shelves.get = async () => axiosInstance.get(`/libraries/${libraryId}/shelves`);

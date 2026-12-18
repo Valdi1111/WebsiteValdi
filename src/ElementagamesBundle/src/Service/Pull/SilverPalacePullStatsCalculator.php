@@ -15,10 +15,11 @@ use App\GamesBundle\Model\Pull\PullOrigin;
  *
  * 5★ pity:
  * - on a banner without a featured item, the number of pulls since its last 5★;
- * - on a banner with one (Limited Repertoire, Limited Monologue), the number of pulls since its last featured 5★: the
- *   game guarantees the featured item at the hard pity, and a 5★ that is not it does not reset that count (confirmed
- *   from the game by the user, 2026-12-18). A 5★ whose rate-up flag is unknown is taken as the featured one. The rate-up
- *   flag comes from the game level (4 = featured 5★, 3 = other 5★): no level 3 has been seen on a limited banner yet.
+ * - on a banner with one (Limited-Time Repertoire, Limited-Time Monologue), the number of pulls since its last
+ *   featured 5★: the game guarantees the featured item at the hard pity, and a 5★ that is not it does not reset that
+ *   count (confirmed from the game by the user, 2026-12-18). A 5★ whose rate-up flag is unknown is taken as the
+ *   featured one. The rate-up flag comes from the game level (4 = featured 5★, 3 = other 5★): no level 3 has been seen
+ *   on a limited banner yet.
  *
  * The pity of a 5★ is the count when it came; the average 5★ pity is taken over the 5★ that reset the count (on a
  * limited banner the featured ones: the pulls each featured item took). The 4★ pity is the number of pulls since the

@@ -81,7 +81,14 @@
     $RetryPauseSeconds = @(5, 15, 30, 60)
     # Keys never written to the file, should the game ever add them to its rows
     $SensitiveKeys = @('ticket', 'sign', 'token', 'access_token', 'udid', 'user_id', 'openid', 'device_id')
-    $KnownPools = @{ '1001' = 'Standard Repertoire'; '4001' = 'Debut Performance' }
+    # Names of the game's banner pools, for the messages (the site keeps the same list: SilverPalaceService)
+    $KnownPools = @{
+        '1001' = 'Standard Repertoire'
+        '1002' = 'Standard Monologue'
+        '2001' = 'Limited-Time Repertoire'
+        '3001' = 'Limited-Time Monologue'
+        '4001' = 'Debut Performance'
+    }
 
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
         Write-Host 'PowerShell runs in Constrained Language mode on this PC, so the script cannot load its helper code. Nothing was changed.' -ForegroundColor Red

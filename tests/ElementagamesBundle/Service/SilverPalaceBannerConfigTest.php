@@ -9,8 +9,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * Banner groups of the Silver Palace pull tracker: known pools, pools found in the stored pulls and the (unverified)
- * pity limits of each banner kind.
+ * Banner groups of the Silver Palace pull tracker: known pools (the tabs of the game's records listed even without
+ * pulls), pools found in the stored pulls and the pity limits of each banner kind.
  */
 class SilverPalaceBannerConfigTest extends TestCase
 {
@@ -23,9 +23,9 @@ class SilverPalaceBannerConfigTest extends TestCase
     {
         $banners = self::game()->getGachaConfig()->getBanners();
 
-        self::assertSame(['1001', '4001'], array_map('strval', array_keys($banners)));
+        self::assertSame(['1001', '1002', '2001', '3001'], array_map('strval', array_keys($banners)), 'The tabs of the game\'s records');
         self::assertSame(
-            [['Standard Repertoire', 80, 10], ['Debut Performance', 50, 10]],
+            [['Standard Repertoire', 80, 10], ['Standard Monologue', 80, 10], ['Limited-Time Repertoire', 100, 10], ['Limited-Time Monologue', 80, 10]],
             array_values(array_map(static fn (GachaBannerConfig $banner): array => [$banner->getName(), $banner->getSMaxPity(), $banner->getAMaxPity()], $banners)),
         );
     }
@@ -34,20 +34,20 @@ class SilverPalaceBannerConfigTest extends TestCase
     {
         $groups = self::game()->getBannerGroups([
             'unknown' => null,
-            3001 => 'Limited Monologue',
-            '2001' => 'Limited Repertoire',
-            1002 => 'Standard Monologue',
-            // A known pool keeps its configured name
+            5001 => 'Crimson Waltz',
+            '4001' => 'Debut Performance',
+            // A known pool keeps the game's name, whatever the language of its records
+            '2001' => '限定公演',
             1001 => 'Something else',
         ]);
 
-        self::assertSame(['1001', '1002', '2001', '3001', '4001', 'unknown'], array_column($groups, 'key'));
+        self::assertSame(['1001', '1002', '2001', '3001', '4001', '5001', 'unknown'], array_column($groups, 'key'));
         self::assertSame(
-            ['Standard Repertoire', 'Standard Monologue', 'Limited Repertoire', 'Limited Monologue', 'Debut Performance', 'Unknown banner'],
+            ['Standard Repertoire', 'Standard Monologue', 'Limited-Time Repertoire', 'Limited-Time Monologue', 'Debut Performance', 'Crimson Waltz', 'Unknown banner'],
             array_column($groups, 'name'),
         );
-        self::assertSame([80, 80, 100, 80, 50, 80], array_column($groups, 's_max_pity'));
-        self::assertSame([false, false, true, true, false, false], array_column($groups, 'rate_up'));
+        self::assertSame([80, 80, 100, 80, 50, 80, 80], array_column($groups, 's_max_pity'));
+        self::assertSame([false, false, true, true, false, false, false], array_column($groups, 'rate_up'));
         self::assertSame(['2001'], $groups['2001']['categories']);
         self::assertSame('limited_repertoire', $groups['2001']['kind']);
         self::assertNull($groups['unknown']['kind']);
@@ -61,7 +61,10 @@ class SilverPalaceBannerConfigTest extends TestCase
         yield 'known standard' => ['1001', null, SilverPalaceService::KIND_STANDARD_REPERTOIRE, 80, false];
         yield 'known debut' => ['4001', 'Anything', SilverPalaceService::KIND_DEBUT, 50, false];
         yield 'debut keyword' => ['4002', 'Debut Encore', SilverPalaceService::KIND_DEBUT, 50, false];
-        yield 'limited repertoire' => ['2001', 'Limited Repertoire', SilverPalaceService::KIND_LIMITED_REPERTOIRE, 100, true];
+        yield 'limited repertoire' => ['2001', 'Limited-Time Repertoire', SilverPalaceService::KIND_LIMITED_REPERTOIRE, 100, true];
+        yield 'known pool in another language' => ['2001', '限定公演', SilverPalaceService::KIND_LIMITED_REPERTOIRE, 100, true];
+        yield 'known standard monologue without name' => ['1002', null, SilverPalaceService::KIND_STANDARD_MONOLOGUE, 80, false];
+        yield 'limited-time keyword' => ['2002', 'Limited-Time Repertoire', SilverPalaceService::KIND_LIMITED_REPERTOIRE, 100, true];
         yield 'limited alone' => ['2002', 'Limited: Crimson Waltz', SilverPalaceService::KIND_LIMITED_REPERTOIRE, 100, true];
         yield 'limited monologue' => ['3001', 'LIMITED MONOLOGUE', SilverPalaceService::KIND_LIMITED_MONOLOGUE, 80, true];
         yield 'standard monologue' => ['1002', 'Standard Monologue', SilverPalaceService::KIND_STANDARD_MONOLOGUE, 80, false];

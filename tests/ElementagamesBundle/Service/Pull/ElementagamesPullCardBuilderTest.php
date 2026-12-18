@@ -74,7 +74,7 @@ class ElementagamesPullCardBuilderTest extends TestCase
         self::assertSame('All banners', $card->title);
         self::assertSame('5-Star', $card->sLabel);
         self::assertSame('Revelations', $card->pullLabel);
-        self::assertSame(['Standard Repertoire', 'Limited Repertoire'], array_map(static fn ($section): string => $section->name, $card->sections), 'Debut Performance has no pulls');
+        self::assertSame(['Standard Repertoire', 'Limited-Time Repertoire'], array_map(static fn ($section): string => $section->name, $card->sections), 'The Monologues have no pulls');
         self::assertSame('Silverette', $card->playerName);
 
         $limited = $card->sections[1];
@@ -91,7 +91,7 @@ class ElementagamesPullCardBuilderTest extends TestCase
     {
         $card = $this->builder()->build(self::profile(), '2001');
 
-        self::assertSame('Limited Repertoire', $card->title);
+        self::assertSame('Limited-Time Repertoire', $card->title);
         self::assertCount(1, $card->sections);
         self::assertNull($card->playerName);
     }
@@ -115,8 +115,9 @@ class ElementagamesPullCardBuilderTest extends TestCase
         self::assertSame('elementagames', $builder::getProviderKey());
         self::assertSame([
             ['key' => '1001', 'name' => 'Standard Repertoire'],
-            ['key' => '2001', 'name' => 'Limited Repertoire'],
-            ['key' => '4001', 'name' => 'Debut Performance'],
+            ['key' => '1002', 'name' => 'Standard Monologue'],
+            ['key' => '2001', 'name' => 'Limited-Time Repertoire'],
+            ['key' => '3001', 'name' => 'Limited-Time Monologue'],
         ], $builder->getBanners(self::profile()));
         self::assertTrue($builder->supports(self::profile()));
         self::assertFalse($builder->supports((new ElementagamesGameProfile())->setGameId(99)), 'Unknown game');

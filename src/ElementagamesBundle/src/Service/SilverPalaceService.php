@@ -26,8 +26,11 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
     public const int RARITY_4 = 4;
     public const int RARITY_3 = 3;
 
-    /** Pool ids of silver-palace-exporter files */
+    /** Pool ids of the game's records (and of silver-palace-exporter files): one per kind of banner */
     public const string POOL_STANDARD_REPERTOIRE = '1001';
+    public const string POOL_STANDARD_MONOLOGUE = '1002';
+    public const string POOL_LIMITED_REPERTOIRE = '2001';
+    public const string POOL_LIMITED_MONOLOGUE = '3001';
     public const string POOL_DEBUT = '4001';
     /** Records the exporter could not place in a pool */
     public const string POOL_UNKNOWN = 'unknown';
@@ -53,18 +56,33 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
         self::KIND_DEBUT => ['name' => 'Debut Performance', 's_max_pity' => 50, 'rate_up' => false],
         self::KIND_STANDARD_REPERTOIRE => ['name' => 'Standard Repertoire', 's_max_pity' => 80, 'rate_up' => false],
         self::KIND_STANDARD_MONOLOGUE => ['name' => 'Standard Monologue', 's_max_pity' => 80, 'rate_up' => false],
-        self::KIND_LIMITED_REPERTOIRE => ['name' => 'Limited Repertoire', 's_max_pity' => 100, 'rate_up' => true],
-        self::KIND_LIMITED_MONOLOGUE => ['name' => 'Limited Monologue', 's_max_pity' => 80, 'rate_up' => true],
+        self::KIND_LIMITED_REPERTOIRE => ['name' => 'Limited-Time Repertoire', 's_max_pity' => 100, 'rate_up' => true],
+        self::KIND_LIMITED_MONOLOGUE => ['name' => 'Limited-Time Monologue', 's_max_pity' => 80, 'rate_up' => true],
     ];
 
     /**
-     * Pool ids whose banner is known (listed on the pulls page even without pulls). Pools 1002, 2001 and 3001 exist,
-     * but their names are not known yet: they get their kind from their records' pool_type_name (see
-     * resolveBannerKind()).
+     * Kind of each known pool id: the banner names are the game's own (its records' pool_type_name). 1001, 1002, 2001
+     * and 3001 are the tabs of the game's "Revelation Records" (seen in a real export, 2026-12-18); 4001 comes from the
+     * exporter's description, as the Debut Performance tab is no longer shown once its 50 pulls are done (reported by
+     * the user). Another pool id gets its kind from its records' name (see resolveBannerKind()).
      */
-    private const array KNOWN_POOLS = [
+    private const array POOL_KINDS = [
         self::POOL_STANDARD_REPERTOIRE => self::KIND_STANDARD_REPERTOIRE,
+        self::POOL_STANDARD_MONOLOGUE => self::KIND_STANDARD_MONOLOGUE,
+        self::POOL_LIMITED_REPERTOIRE => self::KIND_LIMITED_REPERTOIRE,
+        self::POOL_LIMITED_MONOLOGUE => self::KIND_LIMITED_MONOLOGUE,
         self::POOL_DEBUT => self::KIND_DEBUT,
+    ];
+
+    /**
+     * Known pools listed on the pulls page even without pulls: the tabs every player has. The Debut Performance pool is
+     * listed only once it has pulls.
+     */
+    private const array LISTED_POOLS = [
+        self::POOL_STANDARD_REPERTOIRE,
+        self::POOL_STANDARD_MONOLOGUE,
+        self::POOL_LIMITED_REPERTOIRE,
+        self::POOL_LIMITED_MONOLOGUE,
     ];
 
     /** Limits of a pool of unknown kind (UNVERIFIED, the usual values) */
@@ -163,8 +181,8 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
     public function getGachaConfig(): GachaConfig
     {
         $banners = [];
-        foreach (self::KNOWN_POOLS as $poolId => $kind) {
-            $poolId = (string) $poolId;
+        foreach (self::LISTED_POOLS as $poolId) {
+            $kind = self::POOL_KINDS[$poolId];
             $banners[] = new GachaBannerConfig($poolId, self::BANNER_KINDS[$kind]['name'], [$poolId], self::BANNER_KINDS[$kind]['s_max_pity'], self::A_MAX_PITY);
         }
 
@@ -193,13 +211,13 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
     public function getBannerGroups(array $storedPools = []): array
     {
         $names = [];
-        foreach (self::KNOWN_POOLS as $poolId => $kind) {
-            $names[(string) $poolId] = null;
+        foreach (self::LISTED_POOLS as $poolId) {
+            $names[$poolId] = null;
         }
         foreach ($storedPools as $poolId => $name) {
             $poolId = (string) $poolId;
             // A known pool keeps its configured name; another one takes the latest name of its records
-            $names[$poolId] = isset(self::KNOWN_POOLS[$poolId]) ? null : $name;
+            $names[$poolId] = isset(self::POOL_KINDS[$poolId]) ? null : $name;
         }
 
         // Numeric pool ids in their numeric order, "unknown" and other non-numeric ids last
@@ -215,8 +233,8 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
     }
 
     /**
-     * The banner group of one pool: its configured banner, else the kind read from its banner name, else default
-     * limits. Resolved at read time only (nothing about the kind is stored): the mapping is not verified yet.
+     * The banner group of one pool: the kind of a known pool id, else the kind read from its banner name, else default
+     * limits. Resolved at read time only (nothing about the kind is stored), so a change here fixes every stored pull.
      *
      * @return array{key: string, name: string, categories: list<string>, s_max_pity: int, a_max_pity: int, kind: ?string, rate_up: bool}
      */
@@ -228,7 +246,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
 
         // The "unknown" pool keeps its own label, so that it is never taken for the real pool of the same name
         $name = match (true) {
-            isset(self::KNOWN_POOLS[$poolId]) => (string) $kindConfig['name'],
+            isset(self::POOL_KINDS[$poolId]) => (string) $kindConfig['name'],
             $poolId === self::POOL_UNKNOWN => $bannerName !== null ? sprintf('Unknown banner (%s)', $bannerName) : 'Unknown banner',
             $bannerName !== null => $bannerName,
             $kindConfig !== null => (string) $kindConfig['name'],
@@ -247,13 +265,24 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
     }
 
     /**
+     * Name of each known pool id, as the game shows it. The PowerShell export script keeps the same list for its
+     * messages (SilverPalaceExportScriptTemplateTest checks it).
+     *
+     * @return array<string, string>
+     */
+    public static function knownPoolNames(): array
+    {
+        return array_map(static fn (string $kind): string => self::BANNER_KINDS[$kind]['name'], self::POOL_KINDS);
+    }
+
+    /**
      * Kind of a banner: by pool id when it is known, else by the English keywords of its name ("Debut", "Repertoire",
      * "Monologue", "Limited"); null when none matches (a name in another export language, a banner title).
      */
     public function resolveBannerKind(string $poolId, ?string $bannerName = null): ?string
     {
-        if (isset(self::KNOWN_POOLS[$poolId])) {
-            return self::KNOWN_POOLS[$poolId];
+        if (isset(self::POOL_KINDS[$poolId])) {
+            return self::POOL_KINDS[$poolId];
         }
 
         $name = mb_strtolower((string) $bannerName);

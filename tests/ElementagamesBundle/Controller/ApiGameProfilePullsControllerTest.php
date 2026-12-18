@@ -312,15 +312,17 @@ class ApiGameProfilePullsControllerTest extends TestCase
 
         self::assertTrue($request->attributes->get(self::MERCURE_COOKIE_SET), 'The overview sets the Mercure cookie');
         self::assertSame('https://games.test/elementagames/users/1/pulls/progress', $data['mercure_topic']);
-        self::assertSame(['1001', '2001', '4001'], array_column($data['banners'], 'key'));
-        self::assertSame(['Standard Repertoire', 'Limited Repertoire', 'Debut Performance'], array_column($data['banners'], 'name'));
-        self::assertSame([80, 100, 50], array_column($data['banners'], 's_max_pity'));
+        // The four tabs of the game's records, with or without pulls (Debut Performance only once it has pulls)
+        self::assertSame(['1001', '1002', '2001', '3001'], array_column($data['banners'], 'key'));
+        self::assertSame(['Standard Repertoire', 'Standard Monologue', 'Limited-Time Repertoire', 'Limited-Time Monologue'], array_column($data['banners'], 'name'));
+        self::assertSame([80, 80, 100, 80], array_column($data['banners'], 's_max_pity'));
+        self::assertSame([2, 0, 2, 0], array_column($data['banners'], 'total_pulls'));
         self::assertSame(4, $data['total_pulls']);
         self::assertSame([['month' => '2026-11', 'total' => 2, 's_count' => 1, 'a_count' => 0], ['month' => '2026-12', 'total' => 2, 's_count' => 1, 'a_count' => 1]], $data['monthly_timeline']);
         self::assertSame('silver_palace_exporter', $data['available_backup_importers'][0]['key']);
         self::assertFalse($data['available_backup_importers'][0]['multiple'], 'The modal sends one "file"');
         self::assertNull($data['active_operation']);
-        self::assertTrue($data['banners'][1]['recent_s_pulls'][0]['is_up']);
+        self::assertTrue($data['banners'][2]['recent_s_pulls'][0]['is_up']);
     }
 
     public function testTheListPagesTheRowsOfOneBanner(): void

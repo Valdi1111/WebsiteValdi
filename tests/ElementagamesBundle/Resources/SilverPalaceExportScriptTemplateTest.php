@@ -3,6 +3,7 @@
 namespace App\Tests\ElementagamesBundle\Resources;
 
 use App\ElementagamesBundle\Controller\PublicPowershellScriptController;
+use App\ElementagamesBundle\Service\SilverPalaceService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -310,6 +311,18 @@ class SilverPalaceExportScriptTemplateTest extends TestCase
         self::assertStringContainsString("\n        " . $command . "\n", self::template());
         self::assertStringContainsString("Subject -eq 'CN=WebsiteValdi Silver Palace temporary proxy'", $command);
         self::assertStringContainsString('$CertificateSubject = \'CN=WebsiteValdi Silver Palace temporary proxy\'', self::template());
+    }
+
+    public function testTheScriptNamesThePoolsAsTheSiteDoes(): void
+    {
+        self::assertSame(1, preg_match('/^    \$KnownPools = @\{\n((?:        \'\d+\' = \'[^\'\n]*\'\n)+)    \}$/m', self::template(), $match));
+        preg_match_all("/'(\\d+)' = '([^'\\n]*)'/", $match[1], $pairs, PREG_SET_ORDER);
+        $names = [];
+        foreach ($pairs as [, $poolId, $name]) {
+            $names[$poolId] = $name;
+        }
+
+        self::assertSame(SilverPalaceService::knownPoolNames(), $names);
     }
 
     public function testTheTokenNeverReachesPowerShell(): void

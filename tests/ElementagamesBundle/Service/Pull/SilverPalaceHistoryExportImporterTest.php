@@ -272,7 +272,7 @@ class SilverPalaceHistoryExportImporterTest extends TestCase
         $banner = self::banner($this->parse(Fixture::export(['2001' => Fixture::banner($records, 'Limited Repertoire')], ['exporter_version' => '0.2.1'])), '2001');
 
         self::assertSame('2001', $banner->poolId);
-        self::assertSame('Limited Repertoire', $banner->name);
+        self::assertSame('Limited-Time Repertoire', $banner->name, 'A known pool takes the game\'s name');
         self::assertSame([5, 5, 4, 4, 3], array_map(static fn (ImportedPullRecord $record): int => $record->rarity, $banner->records));
         self::assertSame([4, 3, 2, 1, 0], array_map(static fn (ImportedPullRecord $record): int => $record->level, $banner->records));
         self::assertSame([true, false, true, false, null], array_map(static fn (ImportedPullRecord $record): ?bool => $record->isUp, $banner->records));

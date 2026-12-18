@@ -27,6 +27,11 @@ use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullCardBuilder;
+use App\KurogamesBundle\Controller\ApiGameProfilesController as KurogamesGameProfilesController;
+use App\KurogamesBundle\Entity\KurogamesAccount;
+use App\KurogamesBundle\Entity\KurogamesGameProfile;
+use App\KurogamesBundle\Service\Pull\KurogamesPullCardBuilder;
+use App\KurogamesBundle\Service\WutheringWavesService;
 use App\PerfectworldBundle\Controller\ApiGameProfilesController as PerfectworldGameProfilesController;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
@@ -67,6 +72,7 @@ class PullCardActionsTest extends TestCase
         yield 'Gryphline' => ['gryphline'];
         yield 'Perfect World' => ['perfectworld'];
         yield 'Elementa Games' => ['elementagames'];
+        yield 'Kuro Games' => ['kurogames'];
     }
 
     private static function createUser(int $id = 1): User
@@ -148,6 +154,22 @@ class PullCardActionsTest extends TestCase
                     'builderClass' => ElementagamesPullCardBuilder::class,
                     'filename' => 'silver-palace-all-banners.png',
                     'foreignError' => [NotFoundHttpException::class, 'Game profile not found.'],
+                ];
+            case 'kurogames':
+                $account = (new KurogamesAccount())->setUser($user);
+                $foreignAccount = (new KurogamesAccount())->setUser($user);
+                $profile = (new KurogamesGameProfile())->setGameBiz(WutheringWavesService::GAME_BIZ);
+                $account->addGameProfile($profile);
+                $foreignProfile = (new KurogamesGameProfile())->setGameBiz(WutheringWavesService::GAME_BIZ);
+                $foreignAccount->addGameProfile($foreignProfile);
+
+                return [
+                    'controller' => new KurogamesGameProfilesController($entityManager, new ServiceLocator([]), $projectDir),
+                    'account' => $account,
+                    'profile' => $profile,
+                    'foreignProfile' => $foreignProfile,
+                    'builderClass' => KurogamesPullCardBuilder::class,
+                    'filename' => 'wuthering-waves-all-banners.png',
                 ];
             default:
                 throw new \LogicException(sprintf('Unknown provider "%s".', $provider));
@@ -262,6 +284,7 @@ class PullCardActionsTest extends TestCase
             'hoyoverse' => 'Genshin Impact',
             'gryphline' => 'Arknights: Endfield',
             'elementagames' => 'Silver Palace',
+            'kurogames' => 'Wuthering Waves',
             default => 'Neverness to Everness',
         });
 

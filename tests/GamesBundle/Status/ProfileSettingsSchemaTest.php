@@ -20,6 +20,8 @@ use App\HoyoverseBundle\Model\Game\HasRealmCurrencyInterface;
 use App\HoyoverseBundle\Model\Game\HasShopStatusInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
 use App\HoyoverseBundle\Status\HoyoverseProfileSettings;
+use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
+use App\KurogamesBundle\Status\KurogamesProfileSettings;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -56,6 +58,43 @@ class ProfileSettingsSchemaTest extends TestCase
             HasWeekliesInterface::class => ['weekliesCheck'],
             HasAutoPullImportInterface::class => ['syncPulls'],
         ], ProfileSetting::fieldsByCapability(GryphlineProfileSettings::all()));
+    }
+
+    public function testKurogamesFieldsAreTheNormalizerMap(): void
+    {
+        $this->assertSame([
+            HasCodeNotificationsInterface::class => ['codeRedeem'],
+            HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
+            HasDailiesInterface::class => ['dailiesCheck'],
+            HasWeekliesInterface::class => ['weekliesCheck'],
+        ], ProfileSetting::fieldsByCapability(KurogamesProfileSettings::all()));
+    }
+
+    public function testKurogamesKeysAreTheOnesOfTheSameFeaturesOnHoyoverse(): void
+    {
+        $keysOf = static fn (array $settings): array => array_map(static fn (ProfileSetting $setting): string => $setting->key, $settings);
+        $byKey = static function (array $settings): array {
+            $map = [];
+            foreach ($settings as $setting) {
+                $map[$setting->key] = $setting;
+            }
+
+            return $map;
+        };
+
+        $keys = $keysOf(KurogamesProfileSettings::all());
+        $this->assertSame(['code_redeem', 'stamina', 'dailies', 'weeklies'], $keys);
+        $this->assertSame(array_unique($keys), $keys);
+        // No check-in for the global accounts of Kuro
+        $this->assertNotContains('check_in', $keys);
+
+        $hoyoverse = $byKey(HoyoverseProfileSettings::all());
+        foreach ($byKey(KurogamesProfileSettings::all()) as $key => $setting) {
+            $this->assertArrayHasKey($key, $hoyoverse);
+            // Same feature, same profile fields and kind, whatever the capability interface of the provider
+            $this->assertSame($hoyoverse[$key]->getFields(), $setting->getFields(), $key);
+            $this->assertSame($hoyoverse[$key]->kind, $setting->kind, $key);
+        }
     }
 
     public function testKeysAreUniqueAndSharedAcrossProviders(): void

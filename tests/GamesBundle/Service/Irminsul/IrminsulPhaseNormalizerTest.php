@@ -181,6 +181,50 @@ class IrminsulPhaseNormalizerTest extends TestCase
         $this->assertSame([], $this->logs);
     }
 
+    public function testWutheringTimesAlreadyFollowTheRulesAndAreKept(): void
+    {
+        $entries = [
+            // Staggered banners of one version, the first one ending with the others
+            ['id' => 10036, 'version' => '3.4.1', 'start' => '2026-06-08 11:00:00 UTC+8', 'end' => '2026-07-09 11:59:59', 'rateUps' => ['Lucy']],
+            ['id' => 10037, 'version' => '3.4.2', 'start' => '2026-06-13 10:00:00', 'end' => '2026-07-09 11:59:59', 'rateUps' => ['Lucilla']],
+            ['id' => 10038, 'version' => '3.4.3', 'start' => '2026-06-18 10:00:00', 'end' => '2026-07-09 11:59:59', 'rateUps' => ['Cartethyia']],
+            // Version-long entry beside the two halves
+            ['id' => 10039, 'version' => '3.5.0', 'title' => 'Starpath Reverbs', 'start' => '2026-07-10 10:00:00 UTC+8', 'end' => '2026-08-19 11:59:59', 'rateUps' => ['Jiyan']],
+            ['id' => 10040, 'version' => '3.5.1', 'start' => '2026-07-10 10:00:00 UTC+8', 'end' => '2026-07-30 09:59:59', 'rateUps' => ['Lynae']],
+            ['id' => 10041, 'version' => '3.5.2', 'start' => '2026-07-30 10:00:00', 'end' => '2026-08-19 11:59:59', 'rateUps' => ['Suisui']],
+        ];
+
+        $phases = $this->normalizer->normalize($entries, 'character', IrminsulTimeRules::wuthering());
+
+        $this->assertSame([
+            ['3.4.1', ['at' => '2026-06-08 11:00:00', 'offset' => 8], ['at' => '2026-07-09 11:59:59', 'offset' => null]],
+            ['3.4.2', ['at' => '2026-06-13 10:00:00', 'offset' => null], ['at' => '2026-07-09 11:59:59', 'offset' => null]],
+            ['3.4.3', ['at' => '2026-06-18 10:00:00', 'offset' => null], ['at' => '2026-07-09 11:59:59', 'offset' => null]],
+            ['3.5.0', ['at' => '2026-07-10 10:00:00', 'offset' => 8], ['at' => '2026-08-19 11:59:59', 'offset' => null]],
+            ['3.5.1', ['at' => '2026-07-10 10:00:00', 'offset' => 8], ['at' => '2026-07-30 09:59:59', 'offset' => null]],
+            ['3.5.2', ['at' => '2026-07-30 10:00:00', 'offset' => null], ['at' => '2026-08-19 11:59:59', 'offset' => null]],
+        ], array_map(static fn (array $phase): array => [$phase['version'], $phase['start'], $phase['end']], $phases));
+        $this->assertSame('Starpath Reverbs', $phases[3]['title']);
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testWutheringSecondPhaseStartsAtTenAndTheFirstEndsJustBefore(): void
+    {
+        $phases = $this->normalizer->normalize([
+            ['id' => 10044, 'version' => '3.7.1', 'start' => '2026-09-30 11:00:00 UTC+8', 'end' => '2026-10-22 11:59:59', 'rateUps' => ['Hsin']],
+            ['id' => 10045, 'version' => '3.7.2', 'start' => '2026-10-22 12:00:00', 'end' => '2026-11-11 11:59:59', 'rateUps' => ['Suoming']],
+        ], 'character', IrminsulTimeRules::wuthering());
+
+        $this->assertSame(['at' => '2026-09-30 11:00:00', 'offset' => 8], $phases[0]['start']);
+        $this->assertSame(['at' => '2026-10-22 09:59:59', 'offset' => null], $phases[0]['end']);
+        $this->assertSame(['at' => '2026-10-22 10:00:00', 'offset' => null], $phases[1]['start']);
+        $this->assertSame(['at' => '2026-11-11 11:59:59', 'offset' => null], $phases[1]['end']);
+        $this->assertSame([
+            [LogLevel::INFO, '3.7.1', '2026-10-22 11:59:59', '2026-10-22 09:59:59'],
+            [LogLevel::INFO, '3.7.2', '2026-10-22 12:00:00', '2026-10-22 10:00:00'],
+        ], $this->logSummary());
+    }
+
     public function testZoneSuffixesAreParsed(): void
     {
         $phases = $this->normalizer->normalize([

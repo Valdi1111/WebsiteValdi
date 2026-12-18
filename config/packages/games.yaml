@@ -9,3 +9,5 @@ games:
             role: ROLE_USER_PERFECTWORLD
         elementagames:
             role: ROLE_USER_ELEMENTAGAMES
+        kurogames:
+            role: ROLE_USER_KUROGAMES

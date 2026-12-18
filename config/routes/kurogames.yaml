@@ -1,0 +1,2 @@
+kurogames:
+    resource: '@KurogamesBundle/config/routing.yaml'

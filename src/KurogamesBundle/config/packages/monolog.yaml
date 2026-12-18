@@ -1,0 +1,18 @@
+monolog:
+    channels:
+        - kurogames
+        - kurogames.ww
+
+when@prod:
+    monolog:
+        handlers:
+            kurogames_file:
+                type: stream
+                path: '%kernel.logs_dir%/kurogames.log'
+                level: debug
+                channels: ['kurogames']
+            kurogames_ww_file:
+                type: stream
+                path: '%kernel.logs_dir%/kurogames-wuthering-waves.log'
+                level: debug
+                channels: ['kurogames.ww']

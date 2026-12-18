@@ -1,0 +1,24 @@
+framework:
+    cache:
+        # Namespaced pools use the "app" backend by default
+        pools:
+            # Pending logins waiting for the GeeTest captcha (encrypted password, 10 minutes)
+            kurogames.auth_session.cache:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 600
+            # Raw launcher role payload per game profile (queryRole), shared by reminders and data getters
+            kurogames.notes.cache:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 300
+            kurogames.pull_import_status.cache:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 3600
+            # Compact Wuthering Waves catalog (nanoka items, irminsul banners): rebuilt by
+            # kurogames:ww-catalog:update, never expires
+            kurogames.ww_catalog.cache:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 0
+            # Redeem codes already notified per game profile, and accounts told to log in again: never expire
+            kurogames.code_notifications.cache:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 0

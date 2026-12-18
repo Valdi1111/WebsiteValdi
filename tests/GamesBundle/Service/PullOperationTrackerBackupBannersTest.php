@@ -3,6 +3,7 @@
 namespace App\Tests\GamesBundle\Service;
 
 use App\ElementagamesBundle\Service\Pull\PullOperationTracker as ElementagamesPullOperationTracker;
+use App\KurogamesBundle\Service\Pull\PullOperationTracker as KurogamesPullOperationTracker;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
 use App\GamesBundle\Service\AbstractPullOperationTracker;
@@ -27,6 +28,7 @@ class PullOperationTrackerBackupBannersTest extends TestCase
     {
         yield 'Perfect World' => [PerfectworldPullOperationTracker::class];
         yield 'Elementa Games' => [ElementagamesPullOperationTracker::class];
+        yield 'Kuro Games' => [KurogamesPullOperationTracker::class];
     }
 
     /**

@@ -24,6 +24,8 @@ messenger|perfectworld|perfectworld|--limit=100 --time-limit=3600|
 messenger|perfectworld-pulls|perfectworld_pulls|--limit=100 --time-limit=3600|
 messenger|elementagames|elementagames|--limit=100 --time-limit=3600|
 messenger|elementagames-pulls|elementagames_pulls|--limit=100 --time-limit=3600|
+messenger|kurogames|kurogames|--limit=100 --time-limit=3600|
+messenger|kurogames-pulls|kurogames_pulls|--limit=100 --time-limit=3600|
 messenger-download|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|12
 # EPUB editor jobs (EPUBCheck): one worker, so one Java at a time on the Raspberry Pi; "messenger-download" so that a
 # stop or restart waits for the running check (10 minutes at most) and never leaves its Java running alone
@@ -35,3 +37,4 @@ scheduler|hoyoverse|scheduler_hoyoverse|--time-limit=86400|
 scheduler|gryphline|scheduler_gryphline|--time-limit=86400|
 scheduler|perfectworld|scheduler_perfectworld|--time-limit=86400|
 scheduler|elementagames|scheduler_elementagames|--time-limit=86400|
+scheduler|kurogames|scheduler_kurogames|--time-limit=86400|

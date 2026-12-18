@@ -53,6 +53,8 @@
   Reference for `PerfectworldBundle` (Neverness to Everness): Perfect World Games email + code or token login, profile sync from the role list, multi-file nte-exporter imports (old-export repair, identity and upsert rules, board/Arc pity), and the NTE_Assets item catalog with icons.
 - 👑 **[Elementa Games Bundle Guide](../src/ElementagamesBundle/README.md)**  
   Reference for `ElementagamesBundle` (Silver Palace): Elementa passport email + password login (ECDH + AES-GCM request envelope, Tencent captcha in an iframe, one trusted device per account), profile sync from the role list, the weekly session keep-alive, manual code redemption with the redemption history, and the pull tracker fed by silver-palace-exporter files (format, identity and merge rules, unverified pity values).
+- 🌊 **[Kuro Games Bundle Guide](../src/KurogamesBundle/README.md)**  
+  Reference for `KurogamesBundle` (Wuthering Waves): email + password login through the launcher SDK with rotating-token session renewal, profile sync from the role list, Waveplates/Dailies/Weeklies reminders and redeem code notifications, Convene tracker fed by the history URL (PowerShell script, PC only) and wuwatracker.com exports, and the nanoka + irminsul.gg catalog with icons, splash arts and rate-ups.
 
 - 🖼️ **[Pull Item Icons & Image Caching](PULL_ITEM_ICONS.md)**  
-  Shared `GamesBundle` pipeline (`PullItemIconResolverInterface`, `PullItemIconResolverManager`, `PullItemIconBinaryLoader`, `LiipImagineBundle` `games_pull_item_icon` WebP cache) and external CDN providers (`NanokaIconResolver`, `AkeDataIconResolver`).
+  Shared `GamesBundle` pipeline (`PullItemIconResolverInterface`, `PullItemIconResolverManager`, `PullItemIconBinaryLoader`, `LiipImagineBundle` `games_pull_item_icon` WebP cache) and external CDN providers (`NanokaIconResolver`, `AkeDataIconResolver`, `NteAssetsIconResolver`, `WwNanokaIconResolver`).

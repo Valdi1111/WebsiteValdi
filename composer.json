@@ -96,6 +96,7 @@
             "App\\GryphlineBundle\\": "src/GryphlineBundle/src/",
             "App\\PerfectworldBundle\\": "src/PerfectworldBundle/src/",
             "App\\ElementagamesBundle\\": "src/ElementagamesBundle/src/",
+            "App\\KurogamesBundle\\": "src/KurogamesBundle/src/",
             "App\\VideosBundle\\": "src/VideosBundle/src/"
         }
     },
@@ -110,6 +111,7 @@
             "App\\GryphlineBundle\\Tests\\": "src/GryphlineBundle/tests/",
             "App\\PerfectworldBundle\\Tests\\": "src/PerfectworldBundle/tests/",
             "App\\ElementagamesBundle\\Tests\\": "src/ElementagamesBundle/tests/",
+            "App\\KurogamesBundle\\Tests\\": "src/KurogamesBundle/tests/",
             "App\\VideosBundle\\Tests\\": "src/VideosBundle/tests/"
         }
     },

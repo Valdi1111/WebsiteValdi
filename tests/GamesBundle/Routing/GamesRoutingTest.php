@@ -45,6 +45,11 @@ class GamesRoutingTest extends KernelTestCase
         yield 'elementagames game profile api' => ['/api/elementagames/accounts/1/gameProfiles/2', 'elementagames_api_elementagames_game_profiles_id_get'];
         yield 'elementagames pulls overview api' => ['/api/elementagames/accounts/1/gameProfiles/2/pulls/overview', 'elementagames_api_elementagames_game_profiles_pulls_overview'];
         yield 'elementagames pull operation api' => ['/api/elementagames/accounts/1/gameProfiles/2/pulls/operations/0b9c7a52-3f7e-4d0b-9a59-2f1c6e8d4a10', 'elementagames_api_elementagames_game_profiles_pulls_operation_status'];
+        yield 'kurogames accounts api' => ['/api/kurogames/accounts', 'kurogames_api_kurogames_accounts_get'];
+        yield 'kurogames game profile api' => ['/api/kurogames/accounts/1/gameProfiles/2', 'kurogames_api_kurogames_game_profiles_id_get'];
+        yield 'kurogames pulls overview api' => ['/api/kurogames/accounts/1/gameProfiles/2/pulls/overview', 'kurogames_api_kurogames_game_profiles_pulls_overview'];
+        yield 'kurogames pull operation api' => ['/api/kurogames/accounts/1/gameProfiles/2/pulls/operations/abc', 'kurogames_api_kurogames_game_profiles_pulls_operation_status'];
+        yield 'kurogames powershell script' => ['/api/kurogames/pulls/script/powershell', 'kurogames_public_pulls_script_powershell'];
         yield 'public powershell script' => ['/api/hoyoverse/pulls/script/powershell', 'hoyoverse_public_pulls_script_powershell'];
         yield 'elementagames public powershell script' => ['/api/elementagames/pulls/script/powershell', 'elementagames_public_pulls_script_powershell'];
         // Built by BackendApi.getGeetestFrameUrl() in the SPA
@@ -58,6 +63,7 @@ class GamesRoutingTest extends KernelTestCase
         yield 'spa gryphline pulls deep link' => ['/gryphline/accounts/1/profiles/2/pulls', 'games_index'];
         yield 'spa perfectworld tab' => ['/perfectworld', 'games_index'];
         yield 'spa elementagames tab' => ['/elementagames', 'games_index'];
+        yield 'spa kurogames tab' => ['/kurogames', 'games_index'];
     }
 
     #[DataProvider('gamesHostRoutesProvider')]
@@ -75,7 +81,7 @@ class GamesRoutingTest extends KernelTestCase
      */
     public static function manualPullRoutesProvider(): iterable
     {
-        foreach (['hoyoverse', 'gryphline', 'perfectworld'] as $provider) {
+        foreach (['hoyoverse', 'gryphline', 'perfectworld', 'kurogames'] as $provider) {
             $base = sprintf('/api/%s/accounts/1/gameProfiles/2/pulls', $provider);
             $name = sprintf('%1$s_api_%1$s_game_profiles_', $provider);
 

@@ -98,6 +98,83 @@ class SilverPalaceHistoryExportImporterTest extends TestCase
         self::assertCount(1, $this->parse($withoutExporter));
     }
 
+    public function testFilesOfThePowershellScriptOfTheSiteAreRead(): void
+    {
+        // As export_silver_palace_pulls.ps1 writes it (its own JSON writer: two-space indent, banner name taken from
+        // the pool_type_name of the newest record, region from the gacha host)
+        $file = <<<'JSON'
+            {
+              "game": "silver_palace",
+              "exporter": "websitevaldi-powershell",
+              "exporter_version": "1.0.0",
+              "format_version": 2,
+              "updated_at": "2026-12-18T20:15:03+00:00",
+              "region": "eu",
+              "world_id": "978",
+              "role_id": "978000123456",
+              "lang": "c_en",
+              "banners": {
+                "1001": {
+                  "name": "Standard Repertoire",
+                  "updated_at": "2026-12-18T20:15:03+00:00",
+                  "last_download_complete": true,
+                  "count": 2,
+                  "records": [
+                    {
+                      "item_type_name": "Character",
+                      "item_name": "Sylvie",
+                      "level": 3,
+                      "pool_type_name": "Standard Repertoire",
+                      "date": "2026-12-10 20:00:00"
+                    },
+                    {
+                      "item_type_name": "Motive",
+                      "item_name": "Encore",
+                      "level": 1,
+                      "pool_type_name": "Standard Repertoire",
+                      "date": "2026-12-10 20:00:00"
+                    }
+                  ]
+                },
+                "4001": {
+                  "name": null,
+                  "updated_at": "2026-12-18T20:15:03+00:00",
+                  "last_download_complete": true,
+                  "count": 0,
+                  "records": []
+                }
+              }
+            }
+
+            JSON;
+
+        $inspection = self::importer()->inspect(Fixture::write($this->directory, $file));
+        self::assertSame('ps-1.0.0', $inspection->exporterVersion, 'Rows written by the script can be told apart');
+        self::assertSame(Fixture::ROLE_ID, $inspection->gameUid);
+
+        $banners = $this->parse($file);
+        $standard = self::banner($banners, '1001');
+        self::assertTrue($standard->isAuthoritative());
+        self::assertSame(['Sylvie', 'Encore'], array_map(static fn (ImportedPullRecord $record): string => $record->itemName, $standard->records));
+        self::assertSame('ps-1.0.0', $standard->records[0]->exporterVersion);
+        $debut = self::banner($banners, '4001');
+        self::assertSame([], $debut->records, 'A banner without pulls is a complete, empty download');
+        self::assertNull($debut->error);
+    }
+
+    public function testThePowershellExporterNameAloneIdentifiesTheFile(): void
+    {
+        $export = Fixture::export(
+            ['1001' => Fixture::banner([Fixture::record('2026-12-10 20:00:00', 'Sylvie')])],
+            ['exporter' => SilverPalaceHistoryExportImporter::POWERSHELL_EXPORTER, 'exporter_version' => '1.0.0'],
+        );
+        unset($export['game']);
+
+        self::assertSame('ps-1.0.0', self::banner($this->parse($export), '1001')->records[0]->exporterVersion);
+        // The version of silver-palace-exporter files is kept as it is
+        self::assertSame('0.2.0', self::importer()->inspect(Fixture::write($this->directory, Fixture::export(['1001' => Fixture::banner([])])))->exporterVersion);
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>|string, string}>
      */

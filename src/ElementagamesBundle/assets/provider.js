@@ -1,14 +1,16 @@
 import AccountStatusTags, { getReloginState } from "@ElementagamesBundle/components/account/AccountStatusTags";
 import AddAccountModal from "@ElementagamesBundle/components/account/AddAccountModal";
 import CodesPage from "@ElementagamesBundle/components/codes/CodesPage";
-import { CrownOutlined, GiftOutlined } from "@ant-design/icons";
+import PowershellPullImportModal from "@ElementagamesBundle/components/game-profile/PowershellPullImportModal";
+import { CrownOutlined, GiftOutlined, WindowsOutlined } from "@ant-design/icons";
 import React from "react";
 
 /**
  * Elementa Games (Silver Palace) descriptor for the games SPA (see @GamesBundle/providers).
  * Profiles have no automation settings yet (only "active").
  * Pulls use the shared pulls page (`supports_pulls`): its Import menu lists the silver-palace-exporter file importer
- * from the overview (`available_backup_importers`, single "file" upload), so no provider-specific importer is needed.
+ * from the overview (`available_backup_importers`, single "file" upload), and "Import via PowerShell", which runs the
+ * site's export script on the player's PC and then uploads its file through the same importer.
  * Items have no icon (no catalog): the page shows their initials.
  * Silver Palace profiles (`supports_code_redeem`) get a code redemption page, linked from the profile card.
  */
@@ -23,7 +25,15 @@ export default {
         defaults: {},
         Sections: null,
     },
-    pullsExtraImporters: [],
+    pullsExtraImporters: [
+        {
+            key: "powershell",
+            label: "Import via PowerShell",
+            icon: <WindowsOutlined/>,
+            isAvailable: (profile) => Boolean(profile?.supports_pulls),
+            Modal: PowershellPullImportModal,
+        },
+    ],
     extraRoutes: [
         { path: "accounts/:accountId/profiles/:gameProfileId/codes", element: <CodesPage/> },
     ],

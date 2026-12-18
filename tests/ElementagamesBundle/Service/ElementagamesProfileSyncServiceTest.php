@@ -85,6 +85,7 @@ class ElementagamesProfileSyncServiceTest extends TestCase
         self::assertSame('Silver Palace', $profile->getGameName());
         self::assertSame('Silverette', $profile->getNickname());
         self::assertSame(34, $profile->getLevel());
+        self::assertSame('https://silverpalace.elementagames.com/favicon.ico', $profile->getIconUrl(), 'The game icon');
         self::assertSame('978', $profile->getServerId());
         self::assertSame('EU', $profile->getRegion());
         self::assertSame('EU', $profile->getParsedRegion());
@@ -112,6 +113,7 @@ class ElementagamesProfileSyncServiceTest extends TestCase
         self::assertCount(1, $account->getGameProfiles());
         self::assertSame('New name', $existing->getNickname());
         self::assertSame(35, $existing->getLevel());
+        self::assertSame(SilverPalaceService::GAME_ICON, $existing->getIconUrl(), 'A profile synced before the icon existed gets it');
         self::assertSame('sp', $existing->getGameBiz());
         self::assertFalse($existing->isActive(), 'The user setting is kept');
     }

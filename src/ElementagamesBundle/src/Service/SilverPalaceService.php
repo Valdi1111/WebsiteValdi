@@ -21,6 +21,11 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
     public const string GAME_BIZ = 'sp';
     public const string GAME_NAME = 'Silver Palace';
     public const string PASSPORT_APP_ID = 'silver';
+    /**
+     * Icon of the game: the favicon of the official site, linked like Endfield's (never copied into the project). It is
+     * a 68x68 JPEG served as image/x-icon, which browsers show anyway. The profile sync stores it as the profiles' icon.
+     */
+    public const string GAME_ICON = 'https://silverpalace.elementagames.com/favicon.ico';
 
     public const int RARITY_5 = 5;
     public const int RARITY_4 = 4;
@@ -158,7 +163,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
 
     public function getIcon(): ?string
     {
-        return null;
+        return self::GAME_ICON;
     }
 
     public function getLogger(): LoggerInterface

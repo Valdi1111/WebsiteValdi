@@ -14,7 +14,7 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Tencent captcha** | ✅ | Code `1030` with `verifierType = tianyuIntl`: the user solves the Tencent Captcha (international) in an iframe of the site, then the login is sent again with the ticket |
 | **One trusted device per account** | ✅ | A device id (`udid`) is generated once per account and reused by every call and re-login; Elementa lists it as "WebsiteValdi / Silver Palace Integration" among the account's trusted devices, and a re-login from it normally needs no captcha |
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Elementa `passportId`; a re-login must return the same passport |
-| **Profile sync** | ✅ | Role list: role UID, nickname, level, server/region, avatar key (no avatar image is available) |
+| **Profile sync** | ✅ | Role list: role UID, nickname, level, server/region, avatar key (no avatar image is available); the profile icon is the game's icon |
 | **Session keep-alive** | ✅ | Weekly `fetchCurrentToken` moves the 30-day expiry forward; a refused session flags the account and notifies the owner |
 | **Code redemption** | ✅ | Manual, per profile, from the "Redeem Codes" page; a code already redeemed is reported, not an error |
 | **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in server time |
@@ -313,7 +313,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Redemption history read live, nothing stored | Elementa keeps the full history of the role from every source; a local copy would only miss the codes redeemed elsewhere. |
 | Weekly keep-alive, profiles synced by hand | `fetchCurrentToken` is the only call that extends the session and it leaves a login history row; the role list (which does not) is enough for profiles and runs only when asked. |
 | Re-login check on `passportId` | The email can change; the passport id is the account identity. |
-| No avatar image | The role list carries an 8-digit `avatarKey` and an empty `headImg`: the profile card shows initials, as for NTE. |
+| No avatar image | The role list carries an 8-digit `avatarKey` and an empty `headImg`: the profile card shows the game's icon instead, `SilverPalaceService::GAME_ICON`. It is the official site's favicon, linked like Endfield's icon and never copied into the project: a 68×68 JPEG served as `image/x-icon`, which browsers show anyway. The sync stores it, so a profile synced before it existed gets it at its next sync. |
 | Pull tracker fed by file imports only | The gacha history page of the game needs a link signed by the game client; only a tool reading it on the player's machine (silver-palace-exporter, or our PowerShell script) can export it. |
 | Our PowerShell script downloads on the player's PC (variant A) | The token never leaves the PC and nothing depends on its lifetime or on an IP binding; the script writes a silver-palace-exporter file, so one importer serves both tools. |
 | Script built on Windows and .NET built-ins only | Nothing to install (no Python, mitmproxy or executable), and the whole script can be read in the browser before it runs. The certificate is a 2-hour leaf, not a CA; the proxy setting is a PAC that sends only the gacha hosts to it. |

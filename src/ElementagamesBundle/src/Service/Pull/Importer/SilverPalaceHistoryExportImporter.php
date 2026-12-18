@@ -13,6 +13,10 @@ use App\ElementagamesBundle\Service\SilverPalaceService;
  * Importer of silver-palace-exporter files (https://github.com/an2nin/silver-palace-exporter, format_version 2): one
  * file per role, "SilverPalace_<role_id>.json", holding every banner.
  *
+ * The PowerShell export script of this site (resources/scripts/export_silver_palace_pulls.ps1, served by
+ * PublicPowershellScriptController) writes the same format with "exporter": "websitevaldi-powershell"; its records keep
+ * their exporter version with a "ps-" prefix, so the rows it wrote can be told apart.
+ *
  * Header: game ("silver_palace"), exporter ("silver-palace-exporter"), exporter_version, format_version, updated_at,
  * region, world_id, role_id, lang, banners. Banners are keyed by pool id ("1001", "4001", "unknown"...) with name,
  * updated_at, last_download_complete, count and records. Records are the game server's rows, newest first: item_type_name,
@@ -27,6 +31,9 @@ use App\ElementagamesBundle\Service\SilverPalaceService;
 class SilverPalaceHistoryExportImporter implements PullBackupImporterInterface
 {
     public const string EXPORTER = 'silver-palace-exporter';
+    /** Exporter name written by this site's PowerShell script */
+    public const string POWERSHELL_EXPORTER = 'websitevaldi-powershell';
+    private const string POWERSHELL_VERSION_PREFIX = 'ps-';
     public const string GAME = 'silver_palace';
     public const int FORMAT_VERSION = 2;
     /** Pool ids the game uses: numbers, or "unknown" when the exporter could not tell the banner */
@@ -55,7 +62,7 @@ class SilverPalaceHistoryExportImporter implements PullBackupImporterInterface
 
     public function getDescription(): string
     {
-        return 'Export your Revelation history with silver-palace-exporter (https://github.com/an2nin/silver-palace-exporter) and upload its SilverPalace_<role id>.json file: every banner of the file is imported. The game keeps about 6 months of history, so export again every few months; importing the same file twice changes nothing.';
+        return 'Export your Revelation history with silver-palace-exporter (https://github.com/an2nin/silver-palace-exporter), or with this site\'s script (Import via PowerShell), and upload its SilverPalace_<role id>.json file: every banner of the file is imported. The game keeps about 6 months of history, so export again every few months; importing the same file twice changes nothing.';
     }
 
     public function getAcceptedExtensions(): array
@@ -112,7 +119,7 @@ class SilverPalaceHistoryExportImporter implements PullBackupImporterInterface
             throw new \InvalidArgumentException(sprintf('Invalid JSON: %s', $e->getMessage()));
         }
 
-        if (!is_array($data) || (($data['exporter'] ?? null) !== self::EXPORTER && ($data['game'] ?? null) !== self::GAME)) {
+        if (!is_array($data) || (!in_array($data['exporter'] ?? null, [self::EXPORTER, self::POWERSHELL_EXPORTER], true) && ($data['game'] ?? null) !== self::GAME)) {
             throw new \InvalidArgumentException(sprintf('This is not a silver-palace-exporter file (expected "exporter": "%s").', self::EXPORTER));
         }
         if (array_key_exists('game', $data) && $data['game'] !== self::GAME) {
@@ -160,8 +167,12 @@ class SilverPalaceHistoryExportImporter implements PullBackupImporterInterface
         }
 
         $version = is_string($data['exporter_version'] ?? null) && trim($data['exporter_version']) !== ''
-            ? mb_substr(trim($data['exporter_version']), 0, self::MAX_VERSION_LENGTH)
+            ? trim($data['exporter_version'])
             : 'unknown';
+        if (($data['exporter'] ?? null) === self::POWERSHELL_EXPORTER) {
+            $version = self::POWERSHELL_VERSION_PREFIX . $version;
+        }
+        $version = mb_substr($version, 0, self::MAX_VERSION_LENGTH);
 
         return new PullFileInspection(
             gameUid: self::stringOrNull($data['role_id'] ?? null),

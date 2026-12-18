@@ -495,7 +495,7 @@ export default function PullsPage() {
                 )}
             </div>
 
-            {/* Provider-specific Import Modal (e.g. PowerShell for HoYoverse) */}
+            {/* Provider-specific Import Modal (e.g. PowerShell for HoYoverse); activeOperation lets it follow the import it starts */}
             {openExtraImporter && (
                 <openExtraImporter.Modal
                     open
@@ -503,6 +503,7 @@ export default function PullsPage() {
                     profile={profile}
                     accountId={accountId}
                     profileId={gameProfileId}
+                    activeOperation={activeOperation}
                     onImportStarted={(op) => {
                         if (op) {
                             applyOperationUpdate(op);

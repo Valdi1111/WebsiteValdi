@@ -46,6 +46,7 @@ class GamesRoutingTest extends KernelTestCase
         yield 'elementagames pulls overview api' => ['/api/elementagames/accounts/1/gameProfiles/2/pulls/overview', 'elementagames_api_elementagames_game_profiles_pulls_overview'];
         yield 'elementagames pull operation api' => ['/api/elementagames/accounts/1/gameProfiles/2/pulls/operations/0b9c7a52-3f7e-4d0b-9a59-2f1c6e8d4a10', 'elementagames_api_elementagames_game_profiles_pulls_operation_status'];
         yield 'public powershell script' => ['/api/hoyoverse/pulls/script/powershell', 'hoyoverse_public_pulls_script_powershell'];
+        yield 'elementagames public powershell script' => ['/api/elementagames/pulls/script/powershell', 'elementagames_public_pulls_script_powershell'];
         // Built by BackendApi.getGeetestFrameUrl() in the SPA
         yield 'hoyoverse geetest frame' => ['/api/hoyoverse/accounts/login/geetest-frame', 'hoyoverse_api_hoyoverse_accounts_auth_geetest_frame'];
         yield 'gryphline geetest frame' => ['/api/gryphline/accounts/login/geetest-frame', 'gryphline_api_gryphline_accounts_auth_geetest_frame'];

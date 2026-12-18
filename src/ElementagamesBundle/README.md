@@ -2,7 +2,7 @@
 
 The **`ElementagamesBundle`** is the Elementa Games provider of the unified games frontend ([`GamesBundle`](../GamesBundle/README.md), tab **Elementa Games** on `games.<domain>`). It currently manages **Silver Palace** (publisher Elementa / Happy Elements; `game_id = 1`, `game_biz = sp`, slug `sp`).
 
-It supports the Elementa passport login (email + password, with the Tencent captcha the login server may ask for), game profile sync from the passport role list, and a weekly keep-alive of the 30-day session.
+It supports the Elementa passport login (email + password, with the Tencent captcha the login server may ask for), game profile sync from the passport role list, a weekly keep-alive of the 30-day session, and manual code redemption with the redemption history of each role.
 
 ---
 
@@ -16,7 +16,10 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Elementa `passportId`; a re-login must return the same passport |
 | **Profile sync** | ✅ | Role list: role UID, nickname, level, server/region, avatar key (no avatar image is available) |
 | **Session keep-alive** | ✅ | Weekly `fetchCurrentToken` moves the 30-day expiry forward; a refused session flags the account and notifies the owner |
-| Code redemption, redemption history, pull tracker | — | Planned (see the implementation plan) |
+| **Code redemption** | ✅ | Manual, per profile, from the "Redeem Codes" page; a code already redeemed is reported, not an error |
+| **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in server time |
+| Automatic code redemption | — | No code source for Silver Palace yet |
+| Pull tracker | — | Planned (import of silver-palace-exporter files) |
 | Check-in, stamina, notes, pull sync | — | No web API exists; the gacha history page needs a link signed by the game |
 
 ### Game service
@@ -65,8 +68,8 @@ Other headers: `Lys-Service: web`, `lys-request-base64encoded: true`, `Lys-DcApp
 
 Verified behaviour (live, December 2026):
 
-- **One session per device id.** A new login from the same `udid` issues a new `channelToken` (the `heiToken`, `passportId` and `sdkUid` stay the same) and the previous `channelToken` stops working (`28` on the passport API). Logins from other devices (the user's browser, the game) do not affect our session.
-- A re-login from an already trusted `udid` did not ask for a captcha; the first login from a new `udid` did.
+- **The latest password login wins.** A new login through this SDK issues a new `channelToken` (the `heiToken`, `passportId` and `sdkUid` stay the same) and the previous `channelToken` stops working (`28` on the passport API, `-3` on the gift API). This happened both for a login from the same `udid` and for one from another `udid` (a stored session died when the same passport logged in from a new device). An earlier browser login on the official pages did not affect a stored session, so the official site may keep its own session another way (not verified). Consequence: logging in with the password elsewhere through the same web SDK can end the session stored here; the next keep-alive, sync or redemption flags the account and the user logs in again.
+- A re-login from an already trusted `udid` did not ask for a captcha; the first login from a new `udid` asked for one once, and later did not (risk-based).
 - The session lasts 30 days and `fetchCurrentToken` slides it; the tokens did not rotate on keep-alive (the client stores whatever comes back anyway).
 - **Credentials travel in the request bodies**, so the HTTP client is declared inline with `#[AutowireInline([HttpClient::class, 'create'], …)]`: no logger, no profiler tracing, no retry. Errors are rethrown without the original exception, and logs carry only the exception class and code.
 - `channel_token` and `hei_token` are encrypted in the database when `DATABASE_ENCRYPTION_KEY` is set (see [Credentials encryption at rest](../GamesBundle/README.md#credentials-encryption-at-rest)); `udid` is not.
@@ -85,6 +88,28 @@ Re-login safety: a login ends the session of its passport on any other device, s
 - A re-login that still lands on another stored passport (its email changed meanwhile) is refused as not matching, but that other account keeps the new session, so it is not left with a dead one. The account being re-logged is left unchanged.
 
 Account ownership is checked by the shared `GamesBundle\Security\GameAccountOwnerVoter` (`GAME_ACCOUNT_OWNER`); profile routes also check that the profile belongs to the account.
+
+### Code redemption (`ElementaGiftClient`, `ElementagamesRedeemService`)
+
+The Silver Palace code page (`silverpalace.elementagames.com/special/gift/`) calls a plain JSON API with the passport session in the body:
+
+| Call | Endpoint | Notes |
+| :--- | :--- | :--- |
+| Redeem | `POST /server/index.php/gift/exchange` | `{channelToken, channelName: email, heiToken, passportId, roleId (role UID), worldId (server id), code, lang, utm_*: unknown}` |
+| History | `POST /server/index.php/gift/history` | same authentication + `page`; rows `{id, code, role_id, world_id, created_at}`, `total`, `page`, `limit` (10) |
+
+| Answer code | Meaning | Mapped to |
+| :--- | :--- | :--- |
+| `0` | Redeemed | `redeemed` |
+| `-19` | "you already own this item": the role already redeemed the code | `already_redeemed` (not an error) |
+| `-3` | "Verification Failed": session refused | `ElementagamesAuthException` (409), account flagged |
+| other | Code refused (invalid, expired, …) with Elementa's `desc` | `ElementagamesApiException` (422) with that message |
+| HTTP ≥ 400, not JSON | Elementa unreachable | `ElementagamesUnavailableException` (502) |
+
+- Site API: `POST /accounts/{account}/gameProfiles/{profile}/codes/redeem {code}` → `{status, code, message}`; `GET …/codes/history?page=N` → `{items: [{id, code, redeemed_at}], total, page, limit}`. Codes are uppercased and trimmed, then must match `^[A-Z0-9]{4,32}$` (the official page's rule).
+- `created_at` is the server's wall clock without timezone (the in-game mail shows the same time): it is shown as is, labelled "server time", never converted.
+- The game service declares the capability (`HasCodeRedeemInterface`); the profile JSON exposes it as `supports_code_redeem`, which adds the "Redeem Codes" action (shared `profileActions` of the provider descriptor) to the profile card. The page also takes `?code=XXXX` to prefill the field, like the official page.
+- Codes are redeemed only on request: there is no automatic redemption, and nothing is stored on the site (the history is read from Elementa).
 
 ### Session keep-alive (`SessionKeepAliveMessage`, `ElementagamesSessionKeepAliveService`)
 
@@ -112,7 +137,7 @@ The account card shows the shared `SessionStatusTag` ("Session Active" / "Sessio
 | Messenger | transport `elementagames` (scheduled tasks) |
 | Scheduler | schedule `elementagames` (`ScheduleProvider`, tasks from `config/packages/elementagames.yaml`) |
 | Cache pools | `elementagames.auth_session.cache` (10 min) |
-| HTTP clients | inline SDK client (no logger) |
+| HTTP clients | inline SDK and gift clients (no logger) |
 | Logs | channels `elementagames` (`var/log/elementagames.log` in prod) and `elementagames.sp` (`var/log/elementagames-silver-palace.log`) |
 
 ### Deployment
@@ -130,6 +155,7 @@ The account card shows the shared `SessionStatusTag` ("Session Active" / "Sessio
 | Password login only | The only login of the web SDK that needs nothing from the game. The email code login exists in the SDK but is disabled for Silver Palace (`loginCode: false` in the SDK configuration); it can be added if Elementa enables it. |
 | Captcha solved by the user in an iframe | The site never solves or bypasses the captcha: the same widget as the official page runs in the user's browser, and only its ticket is forwarded. |
 | One device id per account, reused | Matches what HoYoverse does with its device id: one recognisable entry in the trusted devices, and re-logins without captcha. |
+| Redemption history read live, nothing stored | Elementa keeps the full history of the role from every source; a local copy would only miss the codes redeemed elsewhere. |
 | Weekly keep-alive, profiles synced by hand | `fetchCurrentToken` is the only call that extends the session and it leaves a login history row; the role list (which does not) is enough for profiles and runs only when asked. |
 | Re-login check on `passportId` | The email can change; the passport id is the account identity. |
 | No avatar image | The role list carries an 8-digit `avatarKey` and an empty `headImg`: the profile card shows initials, as for NTE. |
@@ -146,4 +172,4 @@ The account card shows the shared `SessionStatusTag` ("Session Active" / "Sessio
 
 ## 5. Testing
 
-`tests/ElementagamesBundle/`: envelope cipher and SDK client against a `MockHttpClient` playing the server with its own key pair (payloads, headers, error codes), auth flows (captcha session, device id reuse, passport mismatch, fallback tickets), profile sync, keep-alive service and handler (outage, refusal, re-login during the call, notifications on transitions), status provider, normalizer, captcha frame, commands. Shared wiring is covered in `tests/GamesBundle/` (routes, owner voter and routes, encrypted columns, task commands, profile providers and slugs).
+`tests/ElementagamesBundle/`: envelope cipher and SDK client against a `MockHttpClient` playing the server with its own key pair (payloads, headers, error codes), auth flows (captcha session, device id reuse, passport mismatch, fallback tickets), profile sync, gift client (payloads, `-19`, `-3`, refusals, outages, history rows) and redemption service/endpoints, keep-alive service and handler (outage, refusal, re-login during the call, notifications on transitions), status provider, normalizer, captcha frame, commands. Shared wiring is covered in `tests/GamesBundle/` (routes, owner voter and routes, encrypted columns, task commands, profile providers and slugs).

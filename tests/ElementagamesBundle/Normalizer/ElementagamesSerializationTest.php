@@ -84,6 +84,7 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertSame('978000123456', $data['game_uid']);
         self::assertSame('Silverette', $data['nickname']);
         self::assertSame('Etc/GMT-1', $data['timezone']);
+        self::assertTrue($data['supports_code_redeem']);
         self::assertFalse($data['supports_pulls']);
         self::assertFalse($data['supports_manual_pulls']);
         self::assertFalse($data['supports_pull_sync']);

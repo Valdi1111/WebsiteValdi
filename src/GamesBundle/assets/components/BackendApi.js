@@ -32,9 +32,20 @@ import axios from "axios";
  */
 
 /**
+ * Redemption codes of a game profile (Elementa Games). Codes are uppercased and trimmed by the backend.
+ * The history lists every code redeemed by the role, also outside this site; `redeemed_at` is the
+ * game server's own clock ("YYYY-MM-DD HH:MM:SS", no timezone) and must be shown as it is.
+ *
+ * @typedef {Object} GamesCodesAPI
+ * @property {(accountId: string|number, gameProfileId: string|number, code: string) => Promise<axios.AxiosResponse<{ status: "redeemed"|"already_redeemed", code: string, message: string }>>} redeem
+ * @property {(accountId: string|number, gameProfileId: string|number, page?: number) => Promise<axios.AxiosResponse<{ items: Array<{ id: string|number, code: string, redeemed_at: string }>, total: number, page: number, limit: number }>>} history
+ */
+
+/**
  * @typedef {Object} GamesBundleAPI
  * @property {() => GamesAccountsAPI} accounts
  * @property {() => GamesGameProfilesAPI} gameProfiles
+ * @property {() => GamesCodesAPI} codes
  * @property {() => GamesBundleAPI} withErrorHandling
  * @property {(messageData: any) => GamesBundleAPI} withLoadingMessage
  */
@@ -158,10 +169,18 @@ export default function (apiUrl, { message }) {
     api._gameProfiles.deleteManualPull = async (accountId, gameProfileId, pullId) =>
         axiosInstance.delete(`/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/${pullId}`);
 
+    // Redemption codes of a game profile (Elementa Games)
+    api._codes = {};
+    api._codes.redeem = async (accountId, gameProfileId, code) =>
+        axiosInstance.post(`/accounts/${accountId}/gameProfiles/${gameProfileId}/codes/redeem`, { code });
+    api._codes.history = async (accountId, gameProfileId, page = 1) =>
+        axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}/codes/history`, { params: { page } });
+
     return {
         ...api,
         accounts: () => api._accounts,
         gameProfiles: () => api._gameProfiles,
+        codes: () => api._codes,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

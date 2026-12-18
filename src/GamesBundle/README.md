@@ -114,8 +114,13 @@ export default {
     extraRoutes: [                       // optional: provider-only pages under /{key}/...
         { path: "accounts/:accountId/profiles/:gameProfileId/diary", element: <DiaryPage/> },
     ],
+    profileActions: [                    // optional: extra GameProfileCard actions (icon + tooltip, before the settings icon)
+        { key, title, icon, isAvailable: (profile) => boolean, path }, // navigates to {profile path}/{path}, e.g. an extraRoutes page
+    ],
 };
 ```
+
+`profileActions` entries link a profile to a provider page: the card shows `icon` with the `title` tooltip when `isAvailable(profile)` is true (always when it is missing) and opens `/{key}/accounts/{accountId}/profiles/{profileId}/{path}`, so `path` must match one of the provider's `extraRoutes`. Elementa Games uses it for the Silver Palace code redemption page (`codes`, shown when the profile has `supports_code_redeem`).
 
 Shared components are driven by the fields the backend exposes for each profile (`"field" in profile`) and by common capability flags: `supports_pulls` (pull tracker available), `supports_pull_sync` (server-side automatic sync), `supports_manual_pulls` (missing pulls: correct pity / add earlier S).
 

@@ -3,13 +3,14 @@
 namespace App\ElementagamesBundle\Service;
 
 use App\ElementagamesBundle\Model\Game\GameInterface;
+use App\ElementagamesBundle\Model\Game\HasCodeRedeemInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 #[AutoconfigureTag(name: 'elementagames.game.biz', attributes: ['key' => self::GAME_BIZ])]
 #[AutoconfigureTag(name: 'elementagames.game.id', attributes: ['key' => self::GAME_ID])]
-class SilverPalaceService implements GameInterface
+class SilverPalaceService implements GameInterface, HasCodeRedeemInterface
 {
     public const int GAME_ID = 1;
     public const string GAME_BIZ = 'sp';

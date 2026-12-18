@@ -118,7 +118,7 @@ Exception messages and logs never contain passwords, tokens, record ids or respo
 - **Add account**: a login of a Kuro account already linked to the user updates that account in place (`200`); a new one answers `201`.
 - **Re-login**: the device number of the account is reused, and a `cuid` different from the stored `account_uid` is refused with `422 … does not match existing Account …`.
 - **Refusals**: any refusal of a login call is a `422` with the numeric code only (`Kuro Games refused the login (code N)…`), `codes 20000` included: the codes of a wrong email or password are not known. Outages are `502`.
-- **Captcha (unverified)**: Kuro asks for a GeeTest v4 captcha on a risk basis. It never appeared from a residential IP, so `codes 41000`, the captcha id of the game (`KurogamesCaptchaRequiredException::CAPTCHA_ID`) and the four form fields (`geetestCaptchaOutput`, `geetestGenTime`, `geetestLotNumber`, `geetestPassToken`) come from open source clients and were never exercised live.
+- **Captcha (unverified)**: Kuro asks for a GeeTest v4 captcha on a risk basis. It never appeared, from the development machine or from the production server, which share one residential IP: a login from another network was never tried. So `codes 41000`, the captcha id of the game (`KurogamesCaptchaRequiredException::CAPTCHA_ID`) and the four form fields (`geetestCaptchaOutput`, `geetestGenTime`, `geetestLotNumber`, `geetestPassToken`) come from open source clients and were never exercised live.
   - On a captcha request the login waits in `kurogames.auth_session.cache` for 10 minutes (`AuthSessionStore`: email, device number, the password encrypted with AES-256-GCM) and the step result is `captcha_required` with a `login_session_id`. Kuro sends no challenge: the widget only needs the captcha id.
   - `GET /accounts/login/geetest-frame?login_session_id=` renders the shared GeeTest frame; `POST /accounts/login/captcha` sends the same login again with the solved captcha.
   - A captcha asked again keeps the same session; any other refusal closes it; an outage keeps it, so the user can try again.
@@ -424,7 +424,7 @@ The same file sets the timezone of each region (`kurogames.timezones`, defaults 
 1. Run the migrations (`Version20261128181346`: tables; `Version20261128181400`: roles; `Version20261128193128`: unique account per user), then `bin/console cache:pool:clear core.security_hierarchy.cache` (both done by `website-deploy.sh`) and grant `ROLE_USER_KUROGAMES` to the users who need the tab.
 2. Supervisor: the `kurogames` and `kurogames_pulls` workers and the `scheduler_kurogames` scheduler are in [`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list); run `sudo scripts/setup-supervisor.sh` again to add them (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without a `kurogames_pulls` consumer an import stays queued, blocks new imports for 5 minutes (§ 4.3, dead operations), and a pasted link expires in the cache (in development: `bin/console messenger:consume kurogames_pulls -vv`).
 3. Run `bin/console kurogames:ww-catalog:update` once to build the catalog; the weekly task keeps it up to date afterwards. Until then the pulls have no icons, no rate-up flags and no banner phases.
-4. Log in once from the production server: the captcha step (§ 2.3) is more likely from a datacenter IP and was never observed.
+4. Add the Kuro account from the production site. The captcha step (§ 2.3) did not come up on the first production login (same residential IP as the development machine); if it ever does, check that it works.
 
 ---
 
@@ -498,7 +498,7 @@ Every route but the PowerShell script needs `ROLE_USER_KUROGAMES`; `{account}` r
 ### Known limitations and unverified points
 
 - **Undocumented APIs**: the SDK constants and the signature come from the SDK configuration of the game (`SDK_VERSION 2.6.1`) and may break with any update.
-- **Captcha never observed**: the code `41000`, the captcha id and the field mapping are untested (§ 2.3). The first login from the production server is the real test.
+- **Captcha never observed**: the code `41000`, the captcha id and the field mapping are untested (§ 2.3). Kuro never asked for it, on the development machine or on the production server, which share one residential IP; a login from another network (a datacenter in particular) is what could bring it up.
 - **Regions**: only `Europe` was seen live; the other region keys, server ids and offsets come from research.
 - **Accounts without a Kuro password** (Google, Apple, Steam, PSN only) are not covered.
 - **Lifetime of an unused auto token**: unknown; the daily refresh is there so that it never matters.

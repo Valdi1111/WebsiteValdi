@@ -18,8 +18,8 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * Protocol of the Kuro SDK as verified by a real login (var/kurogames_dev/wuwa_sdk_probe.py): the signature and
- * password vectors below were produced by that script.
+ * Protocol of the Kuro SDK as verified by a real login on 2026-11-28: the signature and password vectors below were
+ * produced by the probe script of that login (a local file, not kept).
  */
 class KurogamesSdkClientTest extends TestCase
 {

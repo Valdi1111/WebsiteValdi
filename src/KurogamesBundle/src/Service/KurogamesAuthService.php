@@ -27,7 +27,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * Kuro Games account login: email + password through the launcher SDK, with a GeeTest v4 captcha step when Kuro
- * asks for one (on a risk basis; never observed from a residential IP).
+ * asks for one (on a risk basis; never observed: the development and production logins share one residential IP).
  *
  * The password only travels to the SDK. While a captcha is pending it waits encrypted in the login session
  * (10 minutes); it is never stored on the account, which keeps tokens only.

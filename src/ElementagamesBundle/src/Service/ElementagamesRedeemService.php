@@ -47,13 +47,28 @@ class ElementagamesRedeemService
     {
         $account = $this->accountOf($profile);
 
-        $result = $this->withSession($account, fn (ElementaSession $session): RedeemResult => $this->giftClient->exchange(
-            $session,
-            (string) $account->getAccountUid(),
-            (string) $profile->getGameUid(),
-            (string) $profile->getServerId(),
-            $code,
-        ));
+        try {
+            $result = $this->withSession($account, fn (ElementaSession $session): RedeemResult => $this->giftClient->exchange(
+                $session,
+                (string) $account->getAccountUid(),
+                (string) $profile->getGameUid(),
+                (string) $profile->getServerId(),
+                $code,
+            ));
+        } catch (ElementagamesApiException $e) {
+            // Elementa's answer codes for a refused code are not documented: each refusal is logged with its code, so
+            // that the unknown ones (expired, used up, ...) are learnt from real use. Sessions and outages are not.
+            if (!$e instanceof ElementagamesAuthException && $e->getApiCode() !== null) {
+                $this->logger->info('Elementa Games code refused.', [
+                    'profile_id' => $profile->getId(),
+                    'code' => $code,
+                    'api_code' => $e->getApiCode(),
+                    'message' => $e->getMessage(),
+                ]);
+            }
+
+            throw $e;
+        }
 
         $this->logger->info('Elementa Games code redeemed by hand.', [
             'profile_id' => $profile->getId(),

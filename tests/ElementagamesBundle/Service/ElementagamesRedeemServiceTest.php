@@ -17,6 +17,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 
@@ -32,13 +33,13 @@ class ElementagamesRedeemServiceTest extends TestCase
         $this->entityManager = $this->createMock(EntityManagerInterface::class);
     }
 
-    private function createService(): ElementagamesRedeemService
+    private function createService(?LoggerInterface $logger = null): ElementagamesRedeemService
     {
         return new ElementagamesRedeemService(
             $this->giftClient,
             $this->entityManager,
             new ServiceLocator([SilverPalaceService::GAME_ID => static fn (): SilverPalaceService => new SilverPalaceService(new NullLogger())]),
-            new NullLogger(),
+            $logger ?? new NullLogger(),
         );
     }
 
@@ -101,6 +102,41 @@ class ElementagamesRedeemServiceTest extends TestCase
         }
 
         self::assertFalse($profile->getAccount()->isTokenRefreshFailed());
+    }
+
+    public function testARefusedCodeIsLoggedWithElementasAnswerCode(): void
+    {
+        $profile = self::createProfile();
+        $this->giftClient->method('exchange')->willThrowException(new ElementagamesApiException('Invalid code. Please check and try again.', -7));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('info')->with('Elementa Games code refused.', [
+            'profile_id' => null,
+            'code' => 'NOPE1234',
+            'api_code' => -7,
+            'message' => 'Invalid code. Please check and try again.',
+        ]);
+
+        $this->expectException(ElementagamesApiException::class);
+        $this->expectExceptionMessage('Invalid code. Please check and try again.');
+
+        $this->createService($logger)->redeem($profile, 'NOPE1234');
+    }
+
+    public function testARefusedSessionOrAnOutageIsNotLoggedAsARefusedCode(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('info');
+
+        foreach ([new ElementagamesAuthException(apiCode: -3), new ElementagamesUnavailableException()] as $exception) {
+            $this->giftClient = $this->createMock(ElementaGiftClient::class);
+            $this->giftClient->expects($this->once())->method('exchange')->willThrowException($exception);
+            try {
+                $this->createService($logger)->redeem(self::createProfile(), 'NOPE1234');
+                self::fail('Expected an ElementagamesApiException.');
+            } catch (ElementagamesApiException $e) {
+                self::assertSame($exception, $e);
+            }
+        }
     }
 
     public function testHistoryPassesThePage(): void

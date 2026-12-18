@@ -2,7 +2,7 @@
 
 The **`ElementagamesBundle`** is the Elementa Games provider of the unified games frontend ([`GamesBundle`](../GamesBundle/README.md), tab **Elementa Games** on `games.<domain>`). It currently manages **Silver Palace** (publisher Elementa / Happy Elements; `game_id = 1`, `game_biz = sp`, slug `sp`).
 
-It supports the Elementa passport login (email + password, with the Tencent captcha the login server may ask for), game profile sync from the passport role list, a weekly keep-alive of the 30-day session, and manual code redemption with the redemption history of each role.
+It supports the Elementa passport login (email + password, with the Tencent captcha the login server may ask for), game profile sync from the passport role list, a weekly keep-alive of the 30-day session, manual code redemption with the redemption history of each role, and a pull tracker fed **only by file imports** of [silver-palace-exporter](https://github.com/an2nin/silver-palace-exporter) exports: the gacha history page needs a link signed by the game, so there is no server-side sync.
 
 ---
 
@@ -18,13 +18,14 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Session keep-alive** | ✅ | Weekly `fetchCurrentToken` moves the 30-day expiry forward; a refused session flags the account and notifies the owner |
 | **Code redemption** | ✅ | Manual, per profile, from the "Redeem Codes" page; a code already redeemed is reported, not an error |
 | **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in server time |
+| **Pull tracker (file import)** | ✅ | One silver-palace-exporter file per role holds every banner; live per-banner Mercure progress; shareable pulls card (site and chat `/pulls`) |
 | Automatic code redemption | — | No code source for Silver Palace yet |
-| Pull tracker | — | Planned (import of silver-palace-exporter files) |
+| Missing pulls, item icons | — | No manual pulls (`supports_manual_pulls` false); no open item catalog: names and rarity only |
 | Check-in, stamina, notes, pull sync | — | No web API exists; the gacha history page needs a link signed by the game |
 
 ### Game service
 
-`SilverPalaceService` implements the bundle `Model/Game/GameInterface` (static `getGameBiz()`/`getGameId()`/`getPassportAppId()`, region and timezone of the passport servers). It is located through the `elementagames.game.id` / `elementagames.game.biz` tags, like the game services of the other providers: the passport is shared by every Elementa game and the role list mixes their roles, so only roles whose `appId` matches a game service (`silver` for Silver Palace) become profiles.
+`SilverPalaceService` implements the bundle `Model/Game/GameInterface` (static `getGameBiz()`/`getGameId()`/`getPassportAppId()`, region and timezone of the passport servers), `Model/Game/HasCodeRedeemInterface` and `Model/Game/HasPullTrackerInterface` (`getGachaConfig()`, `getRarityConfig()`, `getBannerPullLabels()`, `getBannerGroups()`, see [§3](#3-pull-tracker)). It is located through the `elementagames.game.id` / `elementagames.game.biz` tags, like the game services of the other providers: the passport is shared by every Elementa game and the role list mixes their roles, so only roles whose `appId` matches a game service (`silver` for Silver Palace) become profiles.
 
 | Server id | Server name | Region | Display timezone (fixed offset, no DST) |
 | :--- | :--- | :--- | :--- |
@@ -127,28 +128,103 @@ The account card shows the shared `SessionStatusTag` ("Session Active" / "Sessio
 
 ---
 
-## 3. Configuration
+## 3. Pull tracker
+
+The gacha is called **Revelation** in the game: Repertoire banners give characters, Monologue banners give Motives (weapon-like items), paid with Reactor Crystals. The tracker counts "Revelations" and stores rarity as stars (5/4/3).
+
+### Export format (silver-palace-exporter, `format_version` 2)
+
+Produced by [silver-palace-exporter](https://github.com/an2nin/silver-palace-exporter) (MIT), which reads the history pages the game opens. **No real file has been checked yet**: the importer and its test fixtures follow the exporter's description.
+
+| Part | Content |
+| :--- | :--- |
+| File | `SilverPalace_<role_id>.json`, one per role, every banner inside |
+| Header | `game` (`silver_palace`), `exporter` (`silver-palace-exporter`), `exporter_version` (e.g. `0.2.0`), `format_version` (`2`), `updated_at` (UTC ISO), `region` (may be null), `world_id` (server id, e.g. `978`, may be null), `role_id` (may be null), `lang` (e.g. `c_en`), `banners` |
+| Banner | keyed by pool id (`1001`, `4001`, possibly `unknown`): `name` (the `pool_type_name` of its records, may be null), `updated_at`, `last_download_complete`, `count`, `records` |
+| Record | the game server's row, unchanged (extra keys may appear): `item_type_name` (e.g. `Character`), `item_name`, `level`, `pool_type_name`, `date` (`Y-m-d H:i:s`, server clock, no offset). No record id. **Newest first**; every pull of a 10-pull shares one `date` |
+
+`level`: 0 = 3★, 1 = 4★, 2 = 4★ rate-up, 3 = 5★, 4 = 5★ rate-up. About 6 months of history are available.
+
+### Banners and pity rules
+
+Each pool id is its own banner group (pity group). Known pools are listed even without pulls; any other stored pool gets its group from the `pool_type_name` of its newest row. Everything about the kinds lives in `SilverPalaceService` (`BANNER_KINDS`, `KNOWN_POOLS`) and is resolved at read time only (nothing about it is stored):
+
+1. pool id: `1001` Standard Repertoire (standard character banner), `4001` Debut Performance (beginner banner); `1002`, `2001` and `3001` exist but their names are not known yet;
+2. else English keywords of the name: `Debut` → Debut; `Monologue` → Limited Monologue with `Limited`, else Standard Monologue; `Repertoire` → Limited Repertoire with `Limited`, else Standard Repertoire; `Limited` alone → Limited Repertoire;
+3. else default limits (80, no rate-up), named after the records (or "Banner `<id>`").
+
+The `unknown` pool is always labelled as such ("Unknown banner (<name of its records>)", or "Unknown banner"), so that it is never taken for the real pool of the same name; its pity limits still follow the kind read from that name.
+
+| Kind | 5★ hard pity | Rate-up |
+| :--- | :--- | :--- |
+| Debut Performance | 50 | no |
+| Standard Repertoire | 80 | no |
+| Standard Monologue | 80 | no |
+| Limited Monologue | 80 | yes |
+| Limited Repertoire (rate-up character) | 100, reported to count towards the featured character only (a standard 5★ does not reset it) | yes |
+
+> ⚠️ **Unverified**: the hard pities come from launch guides, not from the game or from real histories. The 4★ guarantee (10, "a 4★ or better") is the usual value, not verified either.
+
+Implementation (`Service/Pull/SilverPalacePullStatsCalculator`, same JSON shape as the other providers so the shared pulls page and card work unchanged):
+- every record is one Revelation; the 5★ pity is the number of pulls since the last 5★ of the banner group, the 4★ pity since the last 4★ or 5★;
+- the Limited Repertoire shows that plain 5★ pity against its limit of 100: the featured counter ("pulls since the last rate-up 5★", level 4) has no place in the shared JSON yet (future work);
+- `is_up`: true for levels 2 and 4; false for levels 1 and 3 only in a banner with a featured item (a lost 50/50), null elsewhere, so a standard banner never shows "0/N UP" on the card;
+- items have no id and no icon: the page and the card show their initials.
+
+### Import (`SilverPalaceHistoryExportImporter`, `PullBackupImportService`)
+
+- Detection: `exporter` = `silver-palace-exporter` or `game` = `silver_palace`; a `game` naming another game is refused; `format_version` must be 2 (any other value, or none, is refused with a clear message). One file per upload (5 MB at most, `PullBackupImporterManager::MAX_UPLOAD_BYTES`, shown by the modal through `max_size_mb`; a real six-month history is well under 1 MB), sent as `file` by the shared import modal.
+- A file whose `role_id` differs from the profile UID, or whose `world_id` differs from the profile server id, is refused at upload and again by the worker (a value missing on either side is not compared).
+- **Identity**: `(profile, pool id, date, position in the second)`, position 0 being the most recent record of that second (the first one listed). Positions are counted over the raw records, before unreadable ones are left out, so the next ones keep their slot.
+- **Times** are stored exactly as exported (game server time) in a `wall_clock_datetime_immutable` column, like the other providers' pulls.
+- A banner whose records are not sorted newest first, or holding a record without a readable date (or a year outside 2000–2099), fails alone (nothing of it is written): the positions of its seconds could not be trusted. So does a banner whose key is not a game pool id (digits, or exactly `unknown`: another key would not fit the column, or would share identities with another spelling, as the column compares case-insensitively) and one with more than 100 records in a single second. A `banners` list instead of an object keyed by pool id refuses the file. Records without a readable name or level (0-4) are left out with a counted warning and keep their slot.
+- **Merge, per banner (pool id)**:
+  - a new identity is inserted; a stored row of the same identity is rewritten when its item, type, level or banner name differs (the file wins); with the same content nothing is written (not even `imported_at`), so re-importing the same file changes nothing;
+  - the file is the whole truth for the period it covers: stored recorded rows it lacks are deleted when they are newer than its **oldest second** and not newer than its newest record. The oldest second is never cleaned (the ~6-month window can cut a 10-pull there, leaving only its most recent records); stored rows older than the file, or newer than it (an old export imported after a newer one), are kept;
+  - nothing is deleted for a banner the exporter did not finish downloading (`last_download_complete: false`, or a `count` that does not match its records) or holding unreadable records;
+  - the `unknown` pool is a banner of its own, and never the whole truth of a period: it may be a different banner from one file to the next, so it deletes nothing;
+  - when a banner is imported under its real pool id, stored `unknown` rows that are the very same records (same second, position, item, type, level and banner name) are deleted, with a warning, so those pulls are not counted twice.
+- **Counts**: the shared summary has `imported` (inserted), `updated` and `skipped` (unchanged + unreadable); each banner of the progress also has `unchanged`, `malformed` and `removed`, and removals are listed in the warnings.
+- Imports run on the `elementagames_pulls` Messenger transport (`ImportPullsBackupMessage`) inside the profile lock (`elementagames_profile_pulls_<id>`, taken without waiting), with per-banner progress published through `Service/Pull/PullOperationTracker` (Mercure topic of the owner of the profile, `https://games.<domain>/elementagames/users/{userId}/pulls/progress`; status in `elementagames.pull_import_status.cache`).
+
+### Endpoints (`ApiGameProfilePullsController`)
+
+Same paths and route names as the other providers (names `api_elementagames_game_profiles_pulls_*`), under `/accounts/{account}/gameProfiles/{gameProfile}/pulls`:
+
+| Endpoint | Route name suffix | Notes |
+| :--- | :--- | :--- |
+| `GET …/pulls/overview` | `pulls_overview` | Known banners and every stored pool, monthly timeline, importer metadata, Mercure topic, running import |
+| `GET …/pulls?banner=&rarities=&search=&page=&limit=` | `pulls_list` | Rows of one banner (pool id), newest first; an unknown banner falls back to the first one |
+| `POST …/pulls/import-backup` | `pulls_import_backup` | `importer` + one `file`; checked (format, role, server) before it is queued (202), 409 while an import runs |
+| `GET …/pulls/operations/{operationId}` | `pulls_operation_status` | Status of an import of this profile (`operationId` is a UUID; anything else is a 404) |
+| `GET …/pulls/card` | `pulls_card` | Shareable card (`ElementagamesPullCardBuilder`, also used by the chat `/pulls`, whose banner list holds the configured banners and every pool with stored pulls) |
+
+There are no missing-pulls routes. A profile of another account answers 404, like the other profile routes of the bundle.
+
+---
+
+## 4. Configuration
 
 | Item | Value |
 | :--- | :--- |
 | Routes | `config/routing.yaml`: host `%games.domain_name%`, prefix `/api/elementagames`, name prefix `elementagames_` |
 | Roles | `ROLE_ADMIN_ELEMENTAGAMES → ROLE_USER_ELEMENTAGAMES → ROLE_USER_GAMES` (migration `Version20261218154600`) |
-| Tables | `elementagames_account`, `elementagames_game_profile` (migration `Version20261218154519`) |
-| Messenger | transport `elementagames` (scheduled tasks) |
+| Tables | `elementagames_account`, `elementagames_game_profile` (migration `Version20261218154519`), `elementagames_pull` (pull tracker, migration `Version20261218164952`) |
+| Messenger | transports `elementagames` (scheduled tasks) and `elementagames_pulls` (pull imports) |
 | Scheduler | schedule `elementagames` (`ScheduleProvider`, tasks from `config/packages/elementagames.yaml`) |
-| Cache pools | `elementagames.auth_session.cache` (10 min) |
+| Cache pools | `elementagames.auth_session.cache` (10 min), `elementagames.pull_import_status.cache` (1 h) |
 | HTTP clients | inline SDK and gift clients (no logger) |
 | Logs | channels `elementagames` (`var/log/elementagames.log` in prod) and `elementagames.sp` (`var/log/elementagames-silver-palace.log`) |
 
 ### Deployment
 
 1. Run the migrations, then `bin/console cache:pool:clear core.security_hierarchy.cache` (done by `website-deploy.sh`) and grant `ROLE_USER_ELEMENTAGAMES` to the users who need the tab.
-2. Supervisor: `elementagames` and `scheduler_elementagames` are in [`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list); run `sudo scripts/setup-supervisor.sh` again to add them (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)).
+2. Supervisor: `elementagames`, `elementagames_pulls` and `scheduler_elementagames` are in [`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list); run `sudo scripts/setup-supervisor.sh` again to add them (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without an `elementagames_pulls` consumer an import stays queued and blocks new imports of the profile for one hour (in development: `bin/console messenger:consume elementagames_pulls -vv`).
 3. `bin/console elementagames:task session_keep_alive` queues the keep-alive by hand (`--list` shows the schedule, `--sync` runs it in the command).
 
 ---
 
-## 4. Design notes
+## 5. Design notes
 
 | Decision | Reason |
 | :--- | :--- |
@@ -159,6 +235,12 @@ The account card shows the shared `SessionStatusTag` ("Session Active" / "Sessio
 | Weekly keep-alive, profiles synced by hand | `fetchCurrentToken` is the only call that extends the session and it leaves a login history row; the role list (which does not) is enough for profiles and runs only when asked. |
 | Re-login check on `passportId` | The email can change; the passport id is the account identity. |
 | No avatar image | The role list carries an 8-digit `avatarKey` and an empty `headImg`: the profile card shows initials, as for NTE. |
+| Pull tracker fed by file imports only | The gacha history page of the game needs a link signed by the game client; only a tool reading it on the player's machine (silver-palace-exporter) can export it. |
+| Identity `(pool id, date, position in the second)` | The game rows have no id and a 10-pull shares one date; positions counted from the newest record stay stable when the 6-month window cuts the oldest records of a second. |
+| The file wins over its own period, never beyond | A complete download is the server's full history for that period, so stored rows it lacks were wrong; outside the period, or for an incomplete or partly unreadable banner, nothing proves a stored row wrong. |
+| Banner kinds resolved at read time, pity values as data | The pool names and pity rules are not verified: changing `SilverPalaceService::BANNER_KINDS`/`KNOWN_POOLS` fixes every stored pull at once, without a migration. |
+| Dedicated, simple stats calculator | Same contract and JSON shape as the other providers' calculators (the shared page and card work unchanged); no missing pulls, no catalog, no featured counter until the rules are confirmed. |
+| Pull actions in their own controller | Like the code redemption page: the profile controller stays small, and the routes keep the names of the other providers. |
 
 ### Known limitations and open points
 
@@ -167,9 +249,18 @@ The account card shows the shared `SessionStatusTag` ("Session Active" / "Sessio
 - **One Elementa account on two site users**: each user gets its own device id, and the latest login wins, so the two sessions end each other; the keep-alive then reports "Session Expired" to one of them. Add an Elementa account to one site user only.
 - **Undocumented SDK**: constants live in `ElementaSdkClient` and `ElementaEnvelopeCipher` (server key, platform, header values) and may change with an SDK update. Automated account access may be against the game terms of service: the bundle limits itself to login, the weekly keep-alive and the on-demand role list for the user's own account.
 - **Captcha from another IP**: the production server egresses on the same public IP as development, so the captcha behaviour seen in development should apply.
+- **Pull export format**: implemented from the exporter's description, without a real file. To confirm on the first real export: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time like the code history?), the names of pools `1002`/`2001`/`3001`, and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
+- **Pity rules unverified** (see [§3](#banners-and-pity-rules)); keyword matching of banner names is English only (`lang` other than `c_en` falls back to default limits for unknown pools).
+- **History window**: the game keeps about 6 months; export at least every few months.
+
+### Possible future work
+
+- Featured counter of the Limited Repertoire ("pulls since the last rate-up 5★", level 4, against 100) once the rule is confirmed and the shared JSON has a field for it.
+- Missing pulls (manual 5★, declared pity) through the shared `ManualPullGuard`/`PullGapPlanner`, as the other providers.
+- Item icons, if an open catalog of Silver Palace items appears.
 
 ---
 
-## 5. Testing
+## 6. Testing
 
-`tests/ElementagamesBundle/`: envelope cipher and SDK client against a `MockHttpClient` playing the server with its own key pair (payloads, headers, error codes), auth flows (captcha session, device id reuse, passport mismatch, fallback tickets), profile sync, gift client (payloads, `-19`, `-3`, refusals, outages, history rows) and redemption service/endpoints, keep-alive service and handler (outage, refusal, re-login during the call, notifications on transitions), status provider, normalizer, captcha frame, commands. Shared wiring is covered in `tests/GamesBundle/` (routes, owner voter and routes, encrypted columns, task commands, profile providers and slugs).
+`tests/ElementagamesBundle/`: pull tracker (importer: format detection, role/server checks, positions in a 10-pull, newest-first order, unreadable records and dates, `unknown` pool; import service against an in-memory pull table: idempotent re-import, merge rule, oldest second, incomplete and partly unreadable banners; stats calculator and banner kinds; endpoints, handler and card builder, with `Fixtures/SilverPalaceExportFixture` written from the exporter's description), envelope cipher and SDK client against a `MockHttpClient` playing the server with its own key pair (payloads, headers, error codes), auth flows (captcha session, device id reuse, passport mismatch, fallback tickets), profile sync, gift client (payloads, `-19`, `-3`, refusals, outages, history rows) and redemption service/endpoints, keep-alive service and handler (outage, refusal, re-login during the call, notifications on transitions), status provider, normalizer, captcha frame, commands. Shared wiring is covered in `tests/GamesBundle/` (routes, owner voter and routes, encrypted columns, task commands, profile providers and slugs, wall-clock pull dates, pull operation tracker, card action and chat card builder).

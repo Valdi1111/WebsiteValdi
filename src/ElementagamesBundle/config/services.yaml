@@ -12,3 +12,7 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Model/'
+
+    _instanceof:
+        App\ElementagamesBundle\Model\Pull\PullBackupImporterInterface:
+            tags: ['elementagames.pull_backup_importer']

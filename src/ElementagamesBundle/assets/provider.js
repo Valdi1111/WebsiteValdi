@@ -6,7 +6,10 @@ import React from "react";
 
 /**
  * Elementa Games (Silver Palace) descriptor for the games SPA (see @GamesBundle/providers).
- * Profiles have no automation settings yet (only "active") and pulls are imported manually.
+ * Profiles have no automation settings yet (only "active").
+ * Pulls use the shared pulls page (`supports_pulls`): its Import menu lists the silver-palace-exporter file importer
+ * from the overview (`available_backup_importers`, single "file" upload), so no provider-specific importer is needed.
+ * Items have no icon (no catalog): the page shows their initials.
  * Silver Palace profiles (`supports_code_redeem`) get a code redemption page, linked from the profile card.
  */
 export default {

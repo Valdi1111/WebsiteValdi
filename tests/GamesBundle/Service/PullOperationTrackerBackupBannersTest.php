@@ -2,21 +2,39 @@
 
 namespace App\Tests\GamesBundle\Service;
 
+use App\ElementagamesBundle\Service\Pull\PullOperationTracker as ElementagamesPullOperationTracker;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
-use App\PerfectworldBundle\Service\Pull\PullOperationTracker;
+use App\GamesBundle\Service\AbstractPullOperationTracker;
+use App\PerfectworldBundle\Service\Pull\PullOperationTracker as PerfectworldPullOperationTracker;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Mercure\HubInterface;
 
 /**
- * Multi-file backup imports report per-banner progress; single-file importers keep "banners" null.
+ * Backup imports of the file-import providers report per-banner progress; importers without banners keep "banners"
+ * null.
  */
 class PullOperationTrackerBackupBannersTest extends TestCase
 {
-    private function createTracker(): PullOperationTracker
+    /**
+     * Trackers of the providers whose imports report banners.
+     *
+     * @return iterable<string, array{class-string<AbstractPullOperationTracker>}>
+     */
+    public static function trackers(): iterable
     {
-        return new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.example.test');
+        yield 'Perfect World' => [PerfectworldPullOperationTracker::class];
+        yield 'Elementa Games' => [ElementagamesPullOperationTracker::class];
+    }
+
+    /**
+     * @param class-string<AbstractPullOperationTracker> $trackerClass
+     */
+    private function createTracker(string $trackerClass = PerfectworldPullOperationTracker::class): AbstractPullOperationTracker
+    {
+        return new $trackerClass(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.example.test');
     }
 
     private static function banners(string $status, int $processed = 0): array
@@ -32,9 +50,13 @@ class PullOperationTrackerBackupBannersTest extends TestCase
         $this->assertSame(0, $operation['updated']);
     }
 
-    public function testBannerProgressIsTrackedAndNotErasedByLegacyUpdates(): void
+    /**
+     * @param class-string<AbstractPullOperationTracker> $trackerClass
+     */
+    #[DataProvider('trackers')]
+    public function testBannerProgressIsTrackedAndNotErasedByLegacyUpdates(string $trackerClass): void
     {
-        $tracker = $this->createTracker();
+        $tracker = $this->createTracker($trackerClass);
         $operation = $tracker->startBackupImport(1, 1, 'nte_exporter', 'nte-exporter', 10, self::banners('queued'));
 
         $updated = $tracker->updateBackupImportProgress($operation['id'], new PullImportProgress('importing', 10, 4, 3, 0, [], 1, self::banners('running', 4)));
@@ -51,9 +73,13 @@ class PullOperationTrackerBackupBannersTest extends TestCase
         $this->assertSame(1, $completed['updated']);
     }
 
-    public function testFailedOperationClosesUnfinishedBanners(): void
+    /**
+     * @param class-string<AbstractPullOperationTracker> $trackerClass
+     */
+    #[DataProvider('trackers')]
+    public function testFailedOperationClosesUnfinishedBanners(string $trackerClass): void
     {
-        $tracker = $this->createTracker();
+        $tracker = $this->createTracker($trackerClass);
         $operation = $tracker->startBackupImport(1, 1, 'nte_exporter', 'nte-exporter', 10, self::banners('running', 2));
 
         $failed = $tracker->failOperation($operation['id'], 'Worker crashed');

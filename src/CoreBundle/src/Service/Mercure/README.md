@@ -29,7 +29,7 @@ Each bundle declares its topics in a service implementing `App\CoreBundle\Servic
 | :--- | :--- | :--- |
 | `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/library/{list}` and `https://books.valdi.ovh/library/shelves/{id}`: every list of every library (every reader may read every library) |
 | `AnimeBundle\Service\Live\AnimeTopicProvider` | `ROLE_USER_ANIME`, and `ROLE_ADMIN_ANIME` for the failures | `https://anime.valdi.ovh/downloads` (changes and progress of the downloads) and `https://anime.valdi.ovh/downloads/failures` (downloads that gave up) |
-| `GryphlineBundle`, `HoyoverseBundle`, `PerfectworldBundle` `Service\Pull\PullTopicProvider` (`GamesBundle\Service\AbstractPullTopicProvider`) | The provider's role (`games.providers`) | `https://<games domain>/<provider>/users/<user id>/pulls/progress`: one per user, whatever the number of profiles. The tracker publishes the operations of every profile on the topic of its owner, and the pulls page keeps those of its profile |
+| `GryphlineBundle`, `HoyoverseBundle`, `PerfectworldBundle`, `ElementagamesBundle` `Service\Pull\PullTopicProvider` (`GamesBundle\Service\AbstractPullTopicProvider`) | The provider's role (`games.providers`) | `https://<games domain>/<provider>/users/<user id>/pulls/progress`: one per user, whatever the number of profiles. The tracker publishes the operations of every profile on the topic of its owner, and the pulls page keeps those of its profile |
 
 Topics are identifiers for the hub only. Books keeps the production host on dev too (`Model/Channel`, repeated in its JS).
 
@@ -54,7 +54,7 @@ Topics are identifiers for the hub only. Books keeps the production host on dev 
 | Where | When |
 | :--- | :--- |
 | `IndexController` of Anime, Books, Games and Videos | Every page load |
-| `GET …/pulls/overview` of the three game providers | Before the pulls page subscribes: a role granted a moment ago needs its topic at once. When the topic is not in the cookie (no cookie could be set), the route answers `mercure_topic: null` and the page polls |
+| `GET …/pulls/overview` of the game providers | Before the pulls page subscribes: a role granted a moment ago needs its topic at once. When the topic is not in the cookie (no cookie could be set), the route answers `mercure_topic: null` and the page polls |
 | `POST /api/mercure/refresh` (`ApiMercureController`) | By the pages, before the cookie expires and when the hub refuses a connection (§5). On every host. JSON route: `{count}` (0: no topic, the cookie is cleared, the page stops subscribing), 401 without session (never a redirect to the login page), 503 when the cookie could not be set, 400 with an API token |
 | `MercureLogoutListener` (`LogoutEvent`) | Clears the cookie at logout |
 
@@ -100,7 +100,7 @@ The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` co
 
 The publishers inject it with `#[Autowire(service: QuickHub::class)] HubInterface`:
 - `BookUpdatePublisher`;
-- the three pull operation trackers;
+- the pull operation trackers of the game providers;
 - the Anime `DownloadEventPublisher`.
 
 All of them catch and log the errors: a failed publish never fails the operation, whose change is already saved.

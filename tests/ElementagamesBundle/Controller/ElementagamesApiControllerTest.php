@@ -222,6 +222,7 @@ class ElementagamesApiControllerTest extends WebTestCase
         self::assertSame(7, $json[0]['id']);
         self::assertTrue($json[0]['token_refresh_failed']);
         self::assertSame('978000123456', $json[0]['game_profiles'][0]['game_uid']);
-        self::assertFalse($json[0]['game_profiles'][0]['supports_pulls']);
+        self::assertTrue($json[0]['game_profiles'][0]['supports_pulls']);
+        self::assertTrue($json[0]['game_profiles'][0]['supports_code_redeem']);
     }
 }

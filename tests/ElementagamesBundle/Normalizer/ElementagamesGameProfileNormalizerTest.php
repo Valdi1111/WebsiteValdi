@@ -69,7 +69,7 @@ class ElementagamesGameProfileNormalizerTest extends TestCase
         );
     }
 
-    public function testProfilesRedeemCodesButHaveNoPullTracker(): void
+    public function testProfilesRedeemCodesAndHaveAnImportOnlyPullTracker(): void
     {
         $contexts = [];
         $result = $this->createNormalizer($contexts)->normalize(
@@ -78,9 +78,9 @@ class ElementagamesGameProfileNormalizerTest extends TestCase
 
         self::assertIsArray($result);
         self::assertTrue($result['supports_code_redeem']);
-        self::assertFalse($result['supports_pulls']);
-        self::assertFalse($result['supports_manual_pulls']);
-        self::assertFalse($result['supports_pull_sync']);
+        self::assertTrue($result['supports_pulls']);
+        self::assertFalse($result['supports_manual_pulls'], 'No missing pulls feature');
+        self::assertFalse($result['supports_pull_sync'], 'File imports only');
         self::assertSame('Etc/GMT-1', $result['timezone']);
     }
 

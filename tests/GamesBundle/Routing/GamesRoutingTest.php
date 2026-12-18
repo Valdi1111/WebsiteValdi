@@ -43,6 +43,8 @@ class GamesRoutingTest extends KernelTestCase
         yield 'perfectworld pull operation api' => ['/api/perfectworld/accounts/1/gameProfiles/2/pulls/operations/abc', 'perfectworld_api_perfectworld_game_profiles_pulls_operation_status'];
         yield 'elementagames accounts api' => ['/api/elementagames/accounts', 'elementagames_api_elementagames_accounts_get'];
         yield 'elementagames game profile api' => ['/api/elementagames/accounts/1/gameProfiles/2', 'elementagames_api_elementagames_game_profiles_id_get'];
+        yield 'elementagames pulls overview api' => ['/api/elementagames/accounts/1/gameProfiles/2/pulls/overview', 'elementagames_api_elementagames_game_profiles_pulls_overview'];
+        yield 'elementagames pull operation api' => ['/api/elementagames/accounts/1/gameProfiles/2/pulls/operations/0b9c7a52-3f7e-4d0b-9a59-2f1c6e8d4a10', 'elementagames_api_elementagames_game_profiles_pulls_operation_status'];
         yield 'public powershell script' => ['/api/hoyoverse/pulls/script/powershell', 'hoyoverse_public_pulls_script_powershell'];
         // Built by BackendApi.getGeetestFrameUrl() in the SPA
         yield 'hoyoverse geetest frame' => ['/api/hoyoverse/accounts/login/geetest-frame', 'hoyoverse_api_hoyoverse_accounts_auth_geetest_frame'];
@@ -92,6 +94,40 @@ class GamesRoutingTest extends KernelTestCase
         $this->router->getContext()->setMethod($method);
 
         $this->assertSame($expectedRoute, $this->router->match($path)['_route']);
+    }
+
+    /**
+     * Pull routes of the providers without missing pulls (Elementa Games): the paths of the others, built by the
+     * shared BackendApi.
+     *
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function importOnlyPullRoutesProvider(): iterable
+    {
+        $base = '/api/elementagames/accounts/1/gameProfiles/2/pulls';
+        $name = 'elementagames_api_elementagames_game_profiles_';
+
+        yield 'elementagames list' => ['GET', $base, $name . 'pulls_list'];
+        yield 'elementagames overview' => ['GET', $base . '/overview', $name . 'pulls_overview'];
+        yield 'elementagames import' => ['POST', $base . '/import-backup', $name . 'pulls_import_backup'];
+        yield 'elementagames operation' => ['GET', $base . '/operations/0b9c7a52-3f7e-4d0b-9a59-2f1c6e8d4a10', $name . 'pulls_operation_status'];
+        yield 'elementagames shareable card' => ['GET', $base . '/card', $name . 'pulls_card'];
+    }
+
+    #[DataProvider('importOnlyPullRoutesProvider')]
+    public function testImportOnlyPullRoutes(string $method, string $path, string $expectedRoute): void
+    {
+        $this->router->getContext()->setMethod($method);
+
+        $this->assertSame($expectedRoute, $this->router->match($path)['_route']);
+    }
+
+    public function testImportOnlyProvidersHaveNoManualPullRoutes(): void
+    {
+        $this->router->getContext()->setMethod('POST');
+
+        $this->expectException(ResourceNotFoundException::class);
+        $this->router->match('/api/elementagames/accounts/1/gameProfiles/2/pulls/manual');
     }
 
     public function testManualPullDeleteRequiresANumericPullId(): void

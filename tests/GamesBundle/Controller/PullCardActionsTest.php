@@ -3,6 +3,11 @@
 namespace App\Tests\GamesBundle\Controller;
 
 use App\CoreBundle\Entity\User;
+use App\ElementagamesBundle\Controller\ApiGameProfilePullsController as ElementagamesGameProfilePullsController;
+use App\ElementagamesBundle\Entity\ElementagamesAccount;
+use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
+use App\ElementagamesBundle\Service\Pull\ElementagamesPullCardBuilder;
+use App\ElementagamesBundle\Service\SilverPalaceService;
 use App\GamesBundle\Exception\PullCardUnavailableException;
 use App\GamesBundle\Exception\TooManyPullCardsException;
 use App\GamesBundle\Model\Pull\Card\PullCard;
@@ -36,6 +41,8 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\String\Slugger\AsciiSlugger;
@@ -44,8 +51,8 @@ use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
 /**
- * The shareable pulls card action of the three game providers: ownership, rate limit, banner errors and the
- * node-services rendering, with the real renderer (Twig template included) and the real limiter.
+ * The shareable pulls card action of the game providers with a pull tracker: ownership, rate limit, banner errors and
+ * the node-services rendering, with the real renderer (Twig template included) and the real limiter.
  */
 class PullCardActionsTest extends TestCase
 {
@@ -59,6 +66,7 @@ class PullCardActionsTest extends TestCase
         yield 'HoYoverse' => ['hoyoverse'];
         yield 'Gryphline' => ['gryphline'];
         yield 'Perfect World' => ['perfectworld'];
+        yield 'Elementa Games' => ['elementagames'];
     }
 
     private static function createUser(int $id = 1): User
@@ -71,9 +79,10 @@ class PullCardActionsTest extends TestCase
 
     /**
      * Controller, account and profiles of a provider: the profile belongs to the account, the foreign one to another
-     * account of the same user.
+     * account of the same user. "foreignError" is how the provider refuses the foreign profile (Elementa Games answers
+     * 404 on every profile route, the others 400).
      *
-     * @return array{controller: object, account: object, profile: object, foreignProfile: object, builderClass: class-string, filename: string}
+     * @return array{controller: object, account: object, profile: object, foreignProfile: object, builderClass: class-string, filename: string, foreignError?: array{class-string<HttpException>, string}}
      */
     private function createFixture(string $provider, User $user): array
     {
@@ -120,6 +129,25 @@ class PullCardActionsTest extends TestCase
                     'foreignProfile' => $foreignProfile,
                     'builderClass' => PerfectworldPullCardBuilder::class,
                     'filename' => 'neverness-to-everness-all-banners.png',
+                ];
+            case 'elementagames':
+                $account = (new ElementagamesAccount())->setUser($user);
+                (new \ReflectionProperty(ElementagamesAccount::class, 'id'))->setValue($account, 7);
+                $foreignAccount = (new ElementagamesAccount())->setUser($user);
+                (new \ReflectionProperty(ElementagamesAccount::class, 'id'))->setValue($foreignAccount, 8);
+                $profile = (new ElementagamesGameProfile())->setGameId(SilverPalaceService::GAME_ID);
+                $account->addGameProfile($profile);
+                $foreignProfile = (new ElementagamesGameProfile())->setGameId(SilverPalaceService::GAME_ID);
+                $foreignAccount->addGameProfile($foreignProfile);
+
+                return [
+                    'controller' => new ElementagamesGameProfilePullsController(new ServiceLocator([]), $projectDir),
+                    'account' => $account,
+                    'profile' => $profile,
+                    'foreignProfile' => $foreignProfile,
+                    'builderClass' => ElementagamesPullCardBuilder::class,
+                    'filename' => 'silver-palace-all-banners.png',
+                    'foreignError' => [NotFoundHttpException::class, 'Game profile not found.'],
                 ];
             default:
                 throw new \LogicException(sprintf('Unknown provider "%s".', $provider));
@@ -221,7 +249,7 @@ class PullCardActionsTest extends TestCase
         PullCardLimiter $limiter,
         PullCardQuery $query = new PullCardQuery(),
     ): Response {
-        // Same signature in the three controllers
+        // Same signature in every provider's controller
         return $fixture['controller']->apiGameProfilePullsCard($user, $fixture['account'], $profile, $builder, $renderer, $limiter, $query);
     }
 
@@ -233,6 +261,7 @@ class PullCardActionsTest extends TestCase
         $card = self::createCard(match ($provider) {
             'hoyoverse' => 'Genshin Impact',
             'gryphline' => 'Arknights: Endfield',
+            'elementagames' => 'Silver Palace',
             default => 'Neverness to Everness',
         });
 
@@ -297,11 +326,13 @@ class PullCardActionsTest extends TestCase
         $builder->expects($this->never())->method('build');
         $limiter = self::createLimiter(1);
 
+        [$errorClass, $errorMessage] = $fixture['foreignError'] ?? [BadRequestHttpException::class, 'Game profile does not belong to this account.'];
         try {
             self::callAction($fixture, $user, $fixture['foreignProfile'], $builder, self::createRenderer(self::createUnreachableNodeServices()), $limiter);
             $this->fail('A profile of another account must be refused.');
-        } catch (BadRequestHttpException $e) {
-            $this->assertSame('Game profile does not belong to this account.', $e->getMessage());
+        } catch (HttpException $e) {
+            $this->assertInstanceOf($errorClass, $e);
+            $this->assertSame($errorMessage, $e->getMessage());
         }
 
         // The only card of the quota is still there

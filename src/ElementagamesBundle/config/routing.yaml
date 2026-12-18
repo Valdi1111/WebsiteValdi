@@ -1,0 +1,8 @@
+controllers:
+    resource:
+        path: ../src/Controller/
+        namespace: App\ElementagamesBundle\Controller
+    type: attribute
+    name_prefix: elementagames_
+    prefix: /api/elementagames
+    host: '%games.domain_name%'

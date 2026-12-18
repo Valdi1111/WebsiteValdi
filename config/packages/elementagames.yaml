@@ -1,0 +1,6 @@
+elementagames:
+    tasks:
+        # Weekly session keep-alive: one fetchCurrentToken per account pushes the 30-day session expiry forward
+        # (each call adds a row to the account's login history on Elementa, hence once a week only)
+        session_keep_alive:
+            cron: '30 4 * * 3'

@@ -3,12 +3,23 @@ import { Button, Space } from "antd";
 import React from "react";
 
 /**
- * GeeTest captcha step of the login wizard (see useLoginWizard).
+ * Captcha step of the login wizard (see useLoginWizard).
+ *
+ * Renders the GeeTest frame by default; a provider using another captcha passes its own frame as FrameComponent
+ * (same props as GeetestCaptchaFrame: frameUrl, onSuccess, onError, submitting), e.g. the Elementa Games
+ * Tencent captcha frame.
  */
-export default function CaptchaStep({ frameUrl, onSuccess, submitting, onBack, onCancel }) {
+export default function CaptchaStep({
+    frameUrl,
+    onSuccess,
+    submitting,
+    onBack,
+    onCancel,
+    FrameComponent = GeetestCaptchaFrame,
+}) {
     return (
         <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-            <GeetestCaptchaFrame
+            <FrameComponent
                 frameUrl={frameUrl}
                 onSuccess={onSuccess}
                 submitting={submitting}

@@ -25,6 +25,7 @@ class TaskCommandsTest extends KernelTestCase
         yield 'HoYoverse' => ['hoyoverse:task', 'hoyoverse'];
         yield 'Gryphline' => ['gryphline:task', 'gryphline'];
         yield 'Perfect World' => ['perfectworld:task', 'perfectworld'];
+        yield 'Elementa Games' => ['elementagames:task', 'elementagames'];
     }
 
     #[DataProvider('providers')]

@@ -1,0 +1,8 @@
+framework:
+    cache:
+        # Namespaced pools use the "app" backend by default
+        pools:
+            # Pending logins waiting for the captcha (password kept encrypted, 10 minutes)
+            elementagames.auth_session.cache:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 600

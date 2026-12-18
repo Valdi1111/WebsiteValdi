@@ -5,6 +5,7 @@ namespace App\Tests\GamesBundle\Doctrine;
 use App\CoreBundle\Doctrine\EncryptedTextType;
 use App\CoreBundle\Model\Encryption\EncryptedColumn;
 use App\CoreBundle\Service\Encryption\EncryptedColumnLocator;
+use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
@@ -13,7 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * Boots the real kernel without a database connection (metadata only needs the platform, taken from the
- * serverVersion of DATABASE_URL): exactly the five credential columns of the game accounts use the CoreBundle
+ * serverVersion of DATABASE_URL): exactly the seven credential columns of the game accounts use the CoreBundle
  * encrypted column type, and the conversion command finds them.
  */
 class EncryptedCredentialMappingTest extends KernelTestCase
@@ -22,6 +23,7 @@ class EncryptedCredentialMappingTest extends KernelTestCase
         HoyoverseAccount::class => ['cookie'],
         GryphlineAccount::class => ['accountToken', 'sessionCred', 'sessionSalt'],
         PerfectworldAccount::class => ['token'],
+        ElementagamesAccount::class => ['channelToken', 'heiToken'],
     ];
 
     private function getEntityManager(): EntityManagerInterface
@@ -46,6 +48,7 @@ class EncryptedCredentialMappingTest extends KernelTestCase
         // Identifiers and device ids stay searchable in plain text
         $this->assertSame('string', $entityManager->getClassMetadata(HoyoverseAccount::class)->getTypeOfField('accountUid'));
         $this->assertSame('string', $entityManager->getClassMetadata(PerfectworldAccount::class)->getTypeOfField('ndid'));
+        $this->assertSame('string', $entityManager->getClassMetadata(ElementagamesAccount::class)->getTypeOfField('udid'));
     }
 
     public function testConversionCommandFindsExactlyTheCredentialColumns(): void
@@ -63,6 +66,8 @@ class EncryptedCredentialMappingTest extends KernelTestCase
         );
 
         $this->assertSame([
+            'elementagames_account.channel_token.id',
+            'elementagames_account.hei_token.id',
             'gryphline_account.account_token.id',
             'gryphline_account.session_cred.id',
             'gryphline_account.session_salt.id',

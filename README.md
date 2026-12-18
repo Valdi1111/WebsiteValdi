@@ -17,6 +17,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | *(`games.<domain>` → HoYoverse tab)* | [`HoyoverseBundle`](src/HoyoverseBundle) | HoYoLAB automation, check-in, promo code redemption, notes/endgame reminders, Diary & Pulls Tracker |
 | *(`games.<domain>` → Gryphline tab)* | [`GryphlineBundle`](src/GryphlineBundle) | Gryphline/SKPort automation (Arknights: Endfield), check-in, reminders & Headhunting Pulls |
 | *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login & profiles (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
+| *(`games.<domain>` → Elementa Games tab)* | [`ElementagamesBundle`](src/ElementagamesBundle) | Elementa Games account login & profiles (Silver Palace) with a weekly session keep-alive |
 | `videos.<domain>` | [`VideosBundle`](src/VideosBundle) | Personal video archive with web file manager & in-browser streaming player |
 | `mercure.<domain>` | **Caddy + Mercure** | Real-time SSE hub pushing live updates to React clients |
 
@@ -88,14 +89,22 @@ Account and pull tracking for **Neverness to Everness** ([full guide](src/Perfec
 
 ---
 
-### 7. [`VideosBundle`](src/VideosBundle) — Personal Video Archive & Streaming
+### 7. [`ElementagamesBundle`](src/ElementagamesBundle) — Elementa Games
+Account tracking for **Silver Palace** ([full guide](src/ElementagamesBundle/README.md)):
+- **Authentication:** Elementa passport login with email + password through the encrypted web SDK envelope, with the Tencent captcha solved by the user in an iframe when the login server asks for it; one trusted device per account, so re-logins normally skip the captcha.
+- **Session:** the 30-day session is kept alive by a weekly task, with a notification when Elementa refuses it.
+- **Profiles:** game roles (UID, nickname, level, server) synced from the passport role list.
+
+---
+
+### 8. [`VideosBundle`](src/VideosBundle) — Personal Video Archive & Streaming
 Lightweight application for browsing and streaming videos stored in `VIDEOS_BASE_FOLDER`:
 - Exposes a dedicated web interface built around `CoreBundle`'s [`FileManager`](src/CoreBundle/assets/components/file-manager/FileManager.jsx) and [`VideoPlayer`](src/CoreBundle/assets/components/VideoPlayer.jsx).
 - Supports folder management, file operations, and optimized direct streaming via `FileManagerTrait` (`X-Accel-Redirect` to Caddy and HTTP Range support).
 
 ---
 
-### 8. Supporting Services (`node-services/`)
+### 9. Supporting Services (`node-services/`)
 A **Node.js / Express** microservice ([`node-services/`](node-services/)) powered by **Playwright (Chromium)** and `p-queue`:
 - Handles dynamic browser scraping/extraction for the **AnimeWorld** provider (`/animeworld`) with bounded concurrency and a `/health` endpoint monitored by Supervisor.
 
@@ -108,4 +117,4 @@ All technical documentation is located in [`docs/`](docs/README.md):
 - 🖥️ **[Infrastructure, First Installation, Updates & Shared Folder](docs/SERVER_SETUP_AND_DEPLOY.md)** — Stack overview (Caddy + Mercure, PHP 8.5, Node/Playwright, Supervisor), server provisioning with `scripts/setup-server.sh`, deployment via `scripts/website-deploy.sh`, and shared folder setup via `scripts/setup-shared-folder.sh`.
 - 🐳 **[Docker Development Setup](docs/DOCKER_DEV_SETUP.md)** — Optional local environment with Docker Compose (Caddy + Mercure, PHP 8.5-FPM, MySQL, Webpack): steps from a clean clone to the login page.
 - 🧩 **[Creating a New Bundle](docs/CREATING_A_BUNDLE.md)** — Standard layout, Composer/Symfony registration, Webpack Encore setup, and Caddy subdomain routing.
-- 📚 **[Full Documentation Index](docs/README.md)** — Links to detailed guides for `StandardTable` (Frontend & Backend), `HoyoverseBundle`, `GryphlineBundle`, and `PerfectworldBundle`.
+- 📚 **[Full Documentation Index](docs/README.md)** — Links to detailed guides for `StandardTable` (Frontend & Backend), `HoyoverseBundle`, `GryphlineBundle`, `PerfectworldBundle`, and `ElementagamesBundle`.

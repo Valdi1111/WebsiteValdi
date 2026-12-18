@@ -11,6 +11,7 @@ import axios from "axios";
  * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} add
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} sync
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
+ * @property {(loginSessionId: string) => string} getCaptchaFrameUrl URL of the captcha page served for an iframe (Elementa Games, Tencent captcha)
  */
 
 /**
@@ -59,6 +60,7 @@ export default function (apiUrl, { message }) {
     api._accounts.loginVerifyEmail = async (data) => axiosInstance.post(`/accounts/login/verify-email`, data);
     api._accounts.loginResendEmail = async (data) => axiosInstance.post(`/accounts/login/resend-email`, data);
     api._accounts.getGeetestFrameUrl = (loginSessionId) => `${apiUrl}/accounts/login/geetest-frame?login_session_id=${encodeURIComponent(loginSessionId)}`;
+    api._accounts.getCaptchaFrameUrl = (loginSessionId) => `${apiUrl}/accounts/login/captcha-frame?login_session_id=${encodeURIComponent(loginSessionId)}`;
 
     api._gameProfiles = {};
     api._gameProfiles.get = async (id) => axiosInstance.get(`/accounts/${id}/gameProfiles`);

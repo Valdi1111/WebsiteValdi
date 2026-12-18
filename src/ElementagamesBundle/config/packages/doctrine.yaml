@@ -1,0 +1,9 @@
+doctrine:
+    orm:
+        mappings:
+            App\ElementagamesBundle:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/ElementagamesBundle/src/Entity'
+                prefix: 'App\ElementagamesBundle\Entity'
+                alias: ElementagamesBundle

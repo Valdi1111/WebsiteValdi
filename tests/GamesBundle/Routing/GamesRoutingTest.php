@@ -41,15 +41,20 @@ class GamesRoutingTest extends KernelTestCase
         yield 'perfectworld game profile api' => ['/api/perfectworld/accounts/1/gameProfiles/2', 'perfectworld_api_perfectworld_game_profiles_id_get'];
         yield 'perfectworld pulls overview api' => ['/api/perfectworld/accounts/1/gameProfiles/2/pulls/overview', 'perfectworld_api_perfectworld_game_profiles_pulls_overview'];
         yield 'perfectworld pull operation api' => ['/api/perfectworld/accounts/1/gameProfiles/2/pulls/operations/abc', 'perfectworld_api_perfectworld_game_profiles_pulls_operation_status'];
+        yield 'elementagames accounts api' => ['/api/elementagames/accounts', 'elementagames_api_elementagames_accounts_get'];
+        yield 'elementagames game profile api' => ['/api/elementagames/accounts/1/gameProfiles/2', 'elementagames_api_elementagames_game_profiles_id_get'];
         yield 'public powershell script' => ['/api/hoyoverse/pulls/script/powershell', 'hoyoverse_public_pulls_script_powershell'];
         // Built by BackendApi.getGeetestFrameUrl() in the SPA
         yield 'hoyoverse geetest frame' => ['/api/hoyoverse/accounts/login/geetest-frame', 'hoyoverse_api_hoyoverse_accounts_auth_geetest_frame'];
         yield 'gryphline geetest frame' => ['/api/gryphline/accounts/login/geetest-frame', 'gryphline_api_gryphline_accounts_auth_geetest_frame'];
+        // Built by BackendApi.getCaptchaFrameUrl() in the SPA
+        yield 'elementagames captcha frame' => ['/api/elementagames/accounts/login/captcha-frame', 'elementagames_api_elementagames_accounts_auth_captcha_frame'];
         yield 'shared geetest script' => ['/api/geetest-script/v4', 'games_geetest_script'];
         yield 'spa root' => ['/', 'games_index'];
         yield 'spa hoyoverse tab' => ['/hoyoverse', 'games_index'];
         yield 'spa gryphline pulls deep link' => ['/gryphline/accounts/1/profiles/2/pulls', 'games_index'];
         yield 'spa perfectworld tab' => ['/perfectworld', 'games_index'];
+        yield 'spa elementagames tab' => ['/elementagames', 'games_index'];
     }
 
     #[DataProvider('gamesHostRoutesProvider')]

@@ -1,0 +1,13 @@
+framework:
+    messenger:
+        transports:
+            # Scheduled tasks (session keep-alive)
+            elementagames:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    queue_name: elementagames
+                retry_strategy:
+                    max_retries: 3
+                    delay: 10000    # Initial backoff: 10s -> 20s -> 40s
+                    multiplier: 2
+                    max_delay: 60000

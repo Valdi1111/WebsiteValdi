@@ -28,6 +28,7 @@ use App\KurogamesBundle\Service\Pull\PullBackupImporterManager;
 use App\KurogamesBundle\Service\Pull\PullBackupImportService;
 use App\KurogamesBundle\Service\Pull\PullOperationTracker;
 use App\KurogamesBundle\Service\WutheringWavesService;
+use App\Tests\CoreBundle\Mercure\MercureCookieDoubleTrait;
 use App\Tests\KurogamesBundle\Service\Catalog\WwCatalogFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -46,10 +47,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Mercure\HubInterface;
-use Symfony\Component\Mercure\HubRegistry;
-use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -61,6 +59,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 #[AllowMockObjectsWithoutExpectations]
 class ApiGameProfilesPullsControllerTest extends TestCase
 {
+    use MercureCookieDoubleTrait;
+
     private const string UID = '600000001';
     private const string SERVER_ID = '6eb2a235b30d05efd77bedb5cf60999e';
     private const string RECORD_ID = 'abcdef0123456789abcdef0123456789';
@@ -454,36 +454,43 @@ class ApiGameProfilesPullsControllerTest extends TestCase
         return [$repository, new KurogamesPullStatsCalculator(new PullGapPlanner(), WwCatalogFixture::builtCatalog(new ArrayAdapter())), $iconUrlBuilder];
     }
 
+    public function testOverviewGivesNoTopicWhenTheCookieLacksIt(): void
+    {
+        [, $account, $profile] = self::createOwner();
+        [$repository, $calculator, $iconUrlBuilder] = $this->createReadServices();
+        [$manager] = $this->createImportServices();
+
+        // The cookie could not carry the topic (no cookie at all, or another bundle's topics only): the page polls
+        foreach ([$this->mercureCookie(), $this->mercureCookie('https://books.valdi.ovh/library/{list}')] as $cookie) {
+            $response = $this->createController()->apiGameProfilePullsOverview(Request::create('https://games.test/api/kurogames/accounts/1/gameProfiles/5/pulls/overview'), $account, $profile, $repository, $calculator, $iconUrlBuilder, $manager, $this->tracker, $cookie);
+
+            $this->assertNull(json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR)['mercure_topic']);
+        }
+    }
+
     public function testOverviewListsTheMainBannersAndTheOnesWithPulls(): void
     {
         [, $account, $profile] = self::createOwner();
         [$repository, $calculator, $iconUrlBuilder] = $this->createReadServices();
         [$manager] = $this->createImportServices();
 
-        $tokenFactory = new class implements TokenFactoryInterface {
-            public function create(?array $subscribe = [], ?array $publish = [], array $additionalClaims = []): string
-            {
-                return 'fake-jwt';
-            }
-        };
-        $hub = $this->createStub(HubInterface::class);
-        $hub->method('getPublicUrl')->willReturn('https://games.test/.well-known/mercure');
-        $hub->method('getFactory')->willReturn($tokenFactory);
+        $cookie = $this->mercureCookie('https://games.test/kurogames/users/1/pulls/progress');
         $request = Request::create('https://games.test/api/kurogames/accounts/1/gameProfiles/5/pulls/overview');
 
-        $response = $this->createController()->apiGameProfilePullsOverview($request, $account, $profile, $repository, $calculator, $iconUrlBuilder, $manager, $this->tracker, new Authorization(new HubRegistry($hub)));
+        $response = $this->createController()->apiGameProfilePullsOverview($request, $account, $profile, $repository, $calculator, $iconUrlBuilder, $manager, $this->tracker, $cookie);
         $data = json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR);
 
         $this->assertSame(['1', '2', '3', '4', '8'], array_column($data['banners'], 'key'));
         $this->assertSame(4, $data['total_pulls']);
         $this->assertArrayHasKey('rarity_config', $data);
         $this->assertSame([['month' => '2026-07', 'total' => 3, 's_count' => 1, 'a_count' => 1], ['month' => '2026-08', 'total' => 1, 's_count' => 0, 'a_count' => 0]], $data['monthly_timeline']);
-        $this->assertSame('https://games.test/kurogames/profiles/5/pulls/progress', $data['mercure_topic']);
+        $this->assertTrue($request->attributes->get(self::MERCURE_COOKIE_SET), 'the overview sets the site Mercure cookie');
+        $this->assertSame('https://games.test/kurogames/users/1/pulls/progress', $data['mercure_topic'], 'the topic of the owner of the profile');
         $this->assertNull($data['active_operation']);
 
         // A live import is reported, one that stopped responding is closed instead of locking the page
         $operation = $this->tracker->startBackupImport(5, 1, 'wuwatracker', 'wuwatracker.com', 1);
-        $overview = fn (): array => json_decode((string) $this->createController()->apiGameProfilePullsOverview(Request::create($request->getUri()), $account, $profile, $repository, $calculator, $iconUrlBuilder, $manager, $this->tracker, new Authorization(new HubRegistry($hub)))->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        $overview = fn (): array => json_decode((string) $this->createController()->apiGameProfilePullsOverview(Request::create($request->getUri()), $account, $profile, $repository, $calculator, $iconUrlBuilder, $manager, $this->tracker, $cookie)->getContent(), true, 512, \JSON_THROW_ON_ERROR);
         $this->assertSame($operation['id'], $overview()['active_operation']['id']);
         $this->clock->modify('+6 minutes');
         $this->assertNull($overview()['active_operation']);

@@ -35,6 +35,13 @@ class WutheringWavesService implements GameInterface, HasNotesInterface, HasStam
     public const int GAME_ID = 3;
     public const string GAME_BIZ = 'wuwa';
     public const string GAME_NAME = 'Wuthering Waves';
+    /**
+     * Icon of the game: the favicon of the official site, linked like Endfield's and Silver Palace's (never copied into
+     * the project). The address without the version folder the page links (static4.0/favicon.ico, same file), so that
+     * it outlives the next site update. A 36x36 icon file: browsers show it, at a small size. The profile sync stores
+     * it as the profiles' icon.
+     */
+    public const string GAME_ICON = 'https://wutheringwaves.kurogames.com/favicon.ico';
 
     /** Waveplates cap */
     public const int MAX_STAMINA = 240;
@@ -105,7 +112,7 @@ class WutheringWavesService implements GameInterface, HasNotesInterface, HasStam
 
     public function getIcon(): ?string
     {
-        return null;
+        return self::GAME_ICON;
     }
 
     public function getLogger(): LoggerInterface

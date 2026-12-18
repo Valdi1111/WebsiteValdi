@@ -85,7 +85,9 @@ class KurogamesProfileSyncService
                 ->setServerId($this->game->getServerId($serverRegion) ?? '')
                 ->setParsedRegion($serverRegion ?? $region)
                 // Region key of kurogames.timezones; "UTC" leaves the profile out of the regional tasks
-                ->setParsedTimezone($serverRegion ?? 'UTC');
+                ->setParsedTimezone($serverRegion ?? 'UTC')
+                // The launcher role list has no avatar image: the card shows the game's icon
+                ->setIconUrl($this->game->getIcon());
         }
 
         $this->entityManager->flush();

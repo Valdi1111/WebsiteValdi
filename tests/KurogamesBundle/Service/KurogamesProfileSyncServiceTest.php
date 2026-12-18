@@ -84,7 +84,8 @@ class KurogamesProfileSyncServiceTest extends TestCase
         $this->assertSame('6eb2a235b30d05efd77bedb5cf60999e', $europe->getServerId());
         $this->assertSame('Europe', $europe->getParsedRegion());
         $this->assertSame('Europe', $europe->getParsedTimezone(), 'The timezone key of a profile is its region');
-        $this->assertNull($europe->getIconUrl(), 'headPhoto is an id, not a URL');
+        $this->assertSame('https://wutheringwaves.kurogames.com/favicon.ico', $europe->getIconUrl(), 'The game icon: headPhoto is an id, not a URL');
+        $this->assertSame(WutheringWavesService::GAME_ICON, $asia->getIconUrl());
 
         $this->assertSame('Asia', $asia->getRegion());
         $this->assertSame('86d52186155b148b5c138ceb41be9650', $asia->getServerId());
@@ -111,6 +112,8 @@ class KurogamesProfileSyncServiceTest extends TestCase
         $this->assertSame('Europe', $known->getRegion());
         $this->assertTrue($known->isStaminaCheck(), 'Settings are untouched');
         $this->assertSame('America', $gone->getRegion());
+        $this->assertSame(WutheringWavesService::GAME_ICON, $known->getIconUrl(), 'A profile synced before the icon existed gets it');
+        $this->assertNull($gone->getIconUrl(), 'A role no longer listed is not touched');
     }
 
     /**

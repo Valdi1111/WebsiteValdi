@@ -4,7 +4,7 @@ The **`KurogamesBundle`** is the Kuro Games provider of the unified games fronte
 
 Kuro has no public API for global accounts: the bundle talks to the SDK of the PC launcher (email + password login, then tokens only) and to the convene record API of the game (history URL pasted by the user). Both are undocumented and may change with any game update.
 
-The analysis behind the bundle, with the facts verified against a live account, is in [`docs/KUROGAMES_WUWA_PLAN.md`](../../docs/KUROGAMES_WUWA_PLAN.md) (Italian). Where that plan and this guide differ, this guide follows the code.
+The analysis behind the bundle, with the facts verified against a live account, is in `plans/KUROGAMES_WUWA_PLAN.md` (Italian, a local file, not committed). Where that plan and this guide differ, this guide follows the code.
 
 ---
 
@@ -15,7 +15,7 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | **Email + password login** | ✅ | Launcher SDK, GeeTest v4 step when Kuro asks for one (never observed, § 2.3); the password is never stored |
 | **Account deduplication & safe re-login** | ✅ | Keyed by `account_uid` (Kuro `cuid`); a re-login with another Kuro account is refused |
 | **Session renewal** | ✅ | Access token reused for 72 hours, renewed under a lock per account; daily `token_refresh` task (§ 2.2, § 3.4) |
-| **Profile sync** | ✅ | One game profile per server region, from the launcher role list (§ 2.4) |
+| **Profile sync** | ✅ | One game profile per server region, from the launcher role list; the profile icon is the game's icon (§ 2.4) |
 | **Stamina reminder** | ✅ | Waveplates (cap `240`), every 30 minutes, with a threshold per profile (§ 3.2) |
 | **Dailies reminder** | ✅ | Daily activity (`100`), 21:00 server time (§ 3.2) |
 | **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 21:00 server time (§ 3.2) |
@@ -130,6 +130,7 @@ Exception messages and logs never contain passwords, tokens, record ids or respo
 `syncProfiles(account)` reads the launcher role list (`queryPlayerInfo`, one role per server region) and creates or updates one `KurogamesGameProfile` per role, matched by game UID.
 
 - **Never deleted**: pulls and settings hang off the profiles, so a role the launcher stops listing keeps its profile.
+- **Icon**: the role list carries `headPhoto`, an id with no image behind it, so the profile card shows the game's icon instead, `WutheringWavesService::GAME_ICON`. It is the official site's favicon, linked like Endfield's and Silver Palace's and never copied into the project, at the address without the version folder the page links (`static4.0/favicon.ico`, the same file), so that it outlives a site update. It is a 36×36 icon file: browsers show it, at a small size. The sync stores it, so a profile synced before it existed gets it at its next sync.
 - **Region**: `region` keeps the raw key of the response (`queryRole` expects it back). When the key is not a known region, the server region is derived from the first digit of the UID and a warning is logged; `server_id`, `region_name`, `parsed_region` and `parsed_timezone` follow the resolved region. A profile whose region stays unknown gets `parsed_timezone = UTC` and is left out of the regional tasks.
 - **Triggers**: after each login, `POST /accounts/{account}/sync` (a refused session flags the account and answers `409`, an outage `502` and changes nothing) and `php bin/console kurogames:fetch-game-profiles [<accountId>]` (shared flow: [`AbstractFetchGameProfilesCommand`](../GamesBundle/README.md#1-backend)).
 
@@ -386,7 +387,7 @@ The 12-hour rule narrows the "miss" answer: the limits come from a fan site and 
 ### 4.9 Pull card and live progress
 
 - **Share card**: `GET .../pulls/card?banner=&all=&player=` returns the PNG of one banner or, without `banner`, of every banner with pulls (`KurogamesPullCardBuilder`, provider key `kurogames`, shared `PullCardRenderer` and `PullCardLimiter`). A single banner shows its 31 newest 5★, the whole profile 15 per banner, `all` every 5★; `player` adds the nickname and the UID. An unknown banner is a `400`. The same builder serves the `/pulls` chat command (see [GamesBundle § 1](../GamesBundle/README.md#1-backend)).
-- **Progress**: `Service/Pull/PullOperationTracker` (extends `AbstractPullOperationTracker`) keeps the operation in `kurogames.pull_import_status.cache` (1 hour) and publishes private Mercure updates on `https://games.<domain>/kurogames/profiles/{profileId}/pulls/progress`. `GET .../pulls/overview` sets the Mercure cookie and returns `mercure_topic`, `available_backup_importers` and `active_operation`; `GET .../pulls/operations/{operationId}` is the polling fallback.
+- **Progress**: `Service/Pull/PullOperationTracker` (extends `AbstractPullOperationTracker`) keeps the operation in `kurogames.pull_import_status.cache` (1 hour) and publishes private Mercure updates through the CoreBundle `QuickHub` (short timeouts) on the topic of the owner of the profile, `https://games.<domain>/kurogames/users/{userId}/pulls/progress`, also when nobody started the operation. `Service/Pull/PullTopicProvider` puts that topic in the site's one Mercure cookie for the users with `ROLE_USER_KUROGAMES` (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)). `GET .../pulls/overview` sets the cookie and returns `mercure_topic` (the user's topic, null when the cookie does not include it: the page polls; the page keeps the updates of its profile), `available_backup_importers` and `active_operation`; `GET .../pulls/operations/{operationId}` is the polling fallback.
 
 ---
 
@@ -394,7 +395,7 @@ The 12-hour rule narrows the "miss" answer: the limits come from a fan site and 
 
 | What | Value |
 | :--- | :--- |
-| Roles | `ROLE_ADMIN_KUROGAMES → ROLE_USER_KUROGAMES → ROLE_USER_GAMES` (migration `Version20261128181400`) |
+| Roles | `ROLE_ADMIN_KUROGAMES → ROLE_USER_KUROGAMES → ROLE_USER_GAMES` (migration `Version20261128181400`), grouped under `GamesBundle` like the other game providers' roles |
 | Tables | `kurogames_account`, `kurogames_game_profile`, `kurogames_pull` (migration `Version20261128181346`; `Version20261128193128` makes `(user_id, account_uid)` unique on `kurogames_account`) |
 | Routes | `config/routing.yaml`: host `%games.domain_name%`, prefix `/api/kurogames`, name prefix `kurogames_` |
 | Messenger transports | `kurogames` (scheduled tasks; retries after 10 s, 20 s, 40 s), `kurogames_pulls` (URL and backup imports) |
@@ -446,7 +447,7 @@ Paths are under `/api/kurogames` on `games.<domain>`; `{account}` and `{gameProf
 | `POST` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-url` | Queues the import of a pasted convene history URL (`202` / `409` / `422` / `503`) |
 | `POST` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-backup` | Validates a backup file and queues its import (`202` / `400` / `409` / `503`) |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/operations/{operationId}` | Latest snapshot of a pull operation (polling fallback) |
-| `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Banner summaries, monthly timeline, importers; sets the Mercure cookie |
+| `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Banner summaries, monthly timeline, importers; sets the site's Mercure cookie and returns `mercure_topic` (null: poll) |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls of a banner (`banner`, `rarities`, `search`, `page`, `limit`; `rarities=0` lists the unknown pulls) |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/card` | Shareable PNG of the pulls (`banner`, `all`, `player`) |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual/suggestions` | 5★ items a manual S of the banner can be (`banner`), with icons |
@@ -523,7 +524,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 | `Service/Sdk/KurogamesSdkClientTest` | `sign()` and `scramble()` against vectors produced by the real login probe, request forms, captcha fields outside the signature, error mapping, launcher retry (5 attempts with backoff), convene records (parameters, empty history, expired record id), secrets kept out of messages and logs |
 | `Service/KurogamesSessionServiceTest` | Access token reuse, renewal order and flushes, stale auto token after waiting for the lock, refused access token renewed once, forced refresh, refusals and outages, rotation saved without `code`, no flag after a saved rotation, flagged accounts never sent to `auto.lg` |
 | `Service/KurogamesAuthServiceTest`, `Doctrine/KurogamesAccountMappingTest` | New account, deduplication, re-login (device number, other Kuro account, other user), renewal lock held from the first Kuro call to the write and released on failure or captcha, concurrent first login updating the other row, unique `(user, account_uid)`, refusals as `422`, outages, failed profile sync, captcha session (encrypted password, resume, asked again, refusal, expiry) |
-| `Service/KurogamesProfileSyncServiceTest` | One profile per region, updates, profiles no longer listed kept, unknown region key, failures change nothing |
+| `Service/KurogamesProfileSyncServiceTest` | One profile per region, the game icon, updates, profiles no longer listed kept, unknown region key, failures change nothing |
 | `Controller/KurogamesAccountControllersTest`, `Controller/KurogamesAccountApiWiringTest` | Account and login actions (`201`/`200`, sync errors keeping their status), routes, request mapping and validation, credentials never serialized |
 | `Model/ConveneUrlTest` | Accepted and rejected URLs, optional parameters, errors never quoting the input, masked record id |
 | `Service/Pull/ConveneUrlImportServiceTest` | One request per type merged under the profile lock, held lock, lock released on an expired record id |
@@ -534,7 +535,8 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 | `Service/Pull/KurogamesPullStatsCalculatorTest` | Pity limits, 5★ and 4★ pity, pity shared by a type, rate-up from the stored value then the catalog, server wall clock, overlapping phases, filler rows, filter and pagination |
 | `Service/Pull/ManualPullServiceTest` | Suggestions, fillers at negative positions, manual S from the catalog or free text, refused items and dates, delete and declare rules, held lock |
 | `Service/Pull/KurogamesPullCardBuilderTest` | Supported profiles and the thirteen banners, one section per banner with pulls, single banner, unknown banner |
-| `Controller/ApiGameProfilesPullsControllerTest` | URL import (chain start, URL stored beside the operation, invalid and foreign links, second import, failed dispatch as `503`), dead operation closed after 5 minutes (URL, backup, overview), backup upload validation and cleanup, operation status, overview, list, manual pull actions |
+| `Controller/ApiGameProfilesPullsControllerTest` | URL import (chain start, URL stored beside the operation, invalid and foreign links, second import, failed dispatch as `503`), dead operation closed after 5 minutes (URL, backup, overview), backup upload validation and cleanup, operation status, overview (the site's Mercure cookie, the user's topic, no topic when the cookie lacks it), list, manual pull actions |
+| `Service/Pull/PullTopicProviderTest` | The user's topic only with `ROLE_USER_KUROGAMES`; operations published on the topic of the owner of the profile, falling back to who started them when the owner cannot be read |
 | `Controller/PublicPowershellScriptControllerTest` | Script served without a role, log decoding and last link, `Client.log` read before the web view log, no `Join-Path`, script regex matching what the backend accepts |
 | `Service/Catalog/WwCatalogBuilderTest` | Live then latest items, round icon and splash art, weapons, `assetPath()`, rate-up names resolved with the irminsul items, phase with an unresolved name marked incomplete, time rules, unreadable sources |
 | `Service/Catalog/WwCatalogTest` | Items, phases as UTC instants, server-local limits, `isRateUpIn()` per server, `isRateUp()` needing every server to agree, unknown answer in an incomplete phase, empty or malformed catalog, memo and `reset()` |

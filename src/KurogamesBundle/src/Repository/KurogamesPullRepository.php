@@ -33,8 +33,8 @@ class KurogamesPullRepository extends ServiceEntityRepository
             ->andWhere('p.cardPoolType = :cardPoolType')
             ->setParameter('profile', $profile)
             ->setParameter('cardPoolType', $cardPoolType)
-            ->orderBy('p.pulledAt', 'ASC')
-            ->addOrderBy('p.groupPosition', 'DESC')
+            ->orderBy('p.pulledAt', \SortDirection::Ascending)
+            ->addOrderBy('p.groupPosition', \SortDirection::Descending)
             ->getQuery()
             ->getArrayResult();
     }

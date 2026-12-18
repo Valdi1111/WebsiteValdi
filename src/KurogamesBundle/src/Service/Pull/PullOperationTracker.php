@@ -2,7 +2,9 @@
 
 namespace App\KurogamesBundle\Service\Pull;
 
+use App\CoreBundle\Service\Mercure\QuickHub;
 use App\GamesBundle\Service\AbstractPullOperationTracker;
+use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -34,12 +36,15 @@ class PullOperationTracker extends AbstractPullOperationTracker
     public function __construct(
         #[Target('kurogames.pull_import_status.cache')]
         private readonly CacheItemPoolInterface $cachePool,
+        // Short timeouts: a hub that hangs must not hold the import (see the CoreBundle Mercure README)
+        #[Autowire(service: QuickHub::class)]
         HubInterface $mercureHub,
         #[Autowire(param: 'games.domain_name')]
         ?string $gamesDomain = null,
         #[Target('kurogames')]
         ?LoggerInterface $logger = null,
         private readonly ?ClockInterface $clock = null,
+        private readonly ?KurogamesGameProfileRepository $profileRepository = null,
     ) {
         parent::__construct($cachePool, $mercureHub, $gamesDomain, $logger);
     }
@@ -104,6 +109,16 @@ class PullOperationTracker extends AbstractPullOperationTracker
         $this->forgetConveneUrl($operationId);
 
         return null;
+    }
+
+    protected function getProfileOwnerId(int $profileId): ?int
+    {
+        try {
+            return $this->profileRepository?->find($profileId)?->getAccount()?->getUser()?->getId();
+        } catch (\Throwable) {
+            // No owner: the operation is tracked all the same, and its pages read it when they poll
+            return null;
+        }
     }
 
     protected function getProviderKey(): string

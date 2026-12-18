@@ -10,13 +10,14 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Adds the KurogamesBundle roles: ROLE_ADMIN_KUROGAMES implies ROLE_USER_KUROGAMES,
- * which implies ROLE_USER_GAMES (access to the unified games frontend).
+ * which implies ROLE_USER_GAMES (access to the unified games frontend). Like the other game providers' roles
+ * (Version20261124231711), they are grouped under GamesBundle on the profile page and the users admin page.
  */
 final class Version20261128181400 extends AbstractMigration
 {
     private const array ROLES = [
-        ['ROLE_ADMIN_KUROGAMES', 'Admin kurogames', 'KurogamesBundle'],
-        ['ROLE_USER_KUROGAMES', 'User kurogames', 'KurogamesBundle'],
+        ['ROLE_ADMIN_KUROGAMES', 'Admin kurogames', 'GamesBundle'],
+        ['ROLE_USER_KUROGAMES', 'User kurogames', 'GamesBundle'],
     ];
 
     private const array ROLES_HIERARCHY = [

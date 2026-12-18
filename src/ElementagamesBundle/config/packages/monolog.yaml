@@ -1,0 +1,18 @@
+monolog:
+    channels:
+        - elementagames
+        - elementagames.sp
+
+when@prod:
+    monolog:
+        handlers:
+            elementagames_file:
+                type: stream
+                path: '%kernel.logs_dir%/elementagames.log'
+                level: debug
+                channels: ['elementagames']
+            elementagames_sp_file:
+                type: stream
+                path: '%kernel.logs_dir%/elementagames-silver-palace.log'
+                level: debug
+                channels: ['elementagames.sp']

@@ -51,6 +51,8 @@
   Complete reference for `GryphlineBundle` (Arknights: Endfield): direct email/password login with GeeTest v4, `ACCOUNT_TOKEN` OAuth 3-step exchange & `HMAC-SHA256` request signing, SKPort daily check-in, Stamina/Dailies/Weeklies reminders, and automatic Headhunting Pulls sync via `u8_token`.
 - 🧭 **[Perfect World Bundle Guide](../src/PerfectworldBundle/README.md)**  
   Reference for `PerfectworldBundle` (Neverness to Everness): Perfect World Games email + code or token login, profile sync from the role list, multi-file nte-exporter imports (old-export repair, identity and upsert rules, board/Arc pity), and the NTE_Assets item catalog with icons.
+- 👑 **[Elementa Games Bundle Guide](../src/ElementagamesBundle/README.md)**  
+  Reference for `ElementagamesBundle` (Silver Palace): Elementa passport email + password login (ECDH + AES-GCM request envelope, Tencent captcha in an iframe, one trusted device per account), profile sync from the role list, and the weekly session keep-alive.
 
 - 🖼️ **[Pull Item Icons & Image Caching](PULL_ITEM_ICONS.md)**  
   Shared `GamesBundle` pipeline (`PullItemIconResolverInterface`, `PullItemIconResolverManager`, `PullItemIconBinaryLoader`, `LiipImagineBundle` `games_pull_item_icon` WebP cache) and external CDN providers (`NanokaIconResolver`, `AkeDataIconResolver`).

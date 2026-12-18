@@ -7,3 +7,5 @@ games:
             role: ROLE_USER_GRYPHLINE
         perfectworld:
             role: ROLE_USER_PERFECTWORLD
+        elementagames:
+            role: ROLE_USER_ELEMENTAGAMES

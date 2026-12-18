@@ -3,6 +3,7 @@
 namespace App\Tests\GamesBundle\Security;
 
 use App\CoreBundle\Entity\User;
+use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\GamesBundle\Model\Game\GameAccountInterface;
 use App\GamesBundle\Security\GameAccountOwnerVoter;
 use App\GryphlineBundle\Entity\GryphlineAccount;
@@ -39,10 +40,11 @@ class GameAccountOwnerVoterTest extends TestCase
         yield 'hoyoverse' => [HoyoverseAccount::class];
         yield 'gryphline' => [GryphlineAccount::class];
         yield 'perfectworld' => [PerfectworldAccount::class];
+        yield 'elementagames' => [ElementagamesAccount::class];
     }
 
     /**
-     * @param class-string<HoyoverseAccount|GryphlineAccount|PerfectworldAccount> $accountClass
+     * @param class-string<HoyoverseAccount|GryphlineAccount|PerfectworldAccount|ElementagamesAccount> $accountClass
      */
     #[DataProvider('accountClassProvider')]
     public function testOwnerIsGrantedEvenWithAnotherInstanceOfTheSameUser(string $accountClass): void
@@ -53,7 +55,7 @@ class GameAccountOwnerVoterTest extends TestCase
     }
 
     /**
-     * @param class-string<HoyoverseAccount|GryphlineAccount|PerfectworldAccount> $accountClass
+     * @param class-string<HoyoverseAccount|GryphlineAccount|PerfectworldAccount|ElementagamesAccount> $accountClass
      */
     #[DataProvider('accountClassProvider')]
     public function testOtherUserIsDenied(string $accountClass): void

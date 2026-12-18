@@ -415,6 +415,17 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         },
  *     },
  * }
+ * @psalm-type ElementagamesConfig = array{
+ *     tasks?: array{
+ *         session_keep_alive?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\SessionKeepAliveMessage"
+ *             cron?: string|Param, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param, // Default: null
+ *         },
+ *     },
+ * }
  * @psalm-type VideosConfig = array{
  *     domain_name?: scalar|Param|null, // Default: null
  *     base_folder?: scalar|Param|null, // Default: null
@@ -2031,6 +2042,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     hoyoverse?: HoyoverseConfig,
  *     gryphline?: GryphlineConfig,
  *     perfectworld?: PerfectworldConfig,
+ *     elementagames?: ElementagamesConfig,
  *     videos?: VideosConfig,
  *     doctrine?: DoctrineConfig,
  *     doctrine_migrations?: DoctrineMigrationsConfig,
@@ -2055,6 +2067,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         hoyoverse?: HoyoverseConfig,
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
+ *         elementagames?: ElementagamesConfig,
  *         videos?: VideosConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
@@ -2083,6 +2096,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         hoyoverse?: HoyoverseConfig,
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
+ *         elementagames?: ElementagamesConfig,
  *         videos?: VideosConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
@@ -2108,6 +2122,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         hoyoverse?: HoyoverseConfig,
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
+ *         elementagames?: ElementagamesConfig,
  *         videos?: VideosConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,

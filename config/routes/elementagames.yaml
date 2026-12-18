@@ -1,0 +1,2 @@
+elementagames:
+    resource: '@ElementagamesBundle/config/routing.yaml'

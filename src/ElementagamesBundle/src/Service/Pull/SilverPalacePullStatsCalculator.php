@@ -9,16 +9,24 @@ use App\GamesBundle\Model\Pull\PullOrigin;
  * Pity and summary statistics of Silver Palace banners, in the JSON shape of the other providers' calculators so the
  * shared pulls page and pulls card work unchanged.
  *
- * Kept simple on purpose, as the pity rules are not verified: every record is one pull; the 5★ pity of a banner group
- * (one pool id) is the number of pulls since its last 5★, the 4★ pity the number since its last 4★ (or 5★ when the
- * rarity config says a 5★ resets it). The limits come from the banner group (SilverPalaceService::getBannerGroup()).
+ * Every record is one pull, and each banner group (one pool id) counts on its own. A pool id is a kind of banner, not
+ * one rotation: the game's count carries over to the next banner of the same kind, and so does this one. The limits
+ * come from the banner group (SilverPalaceService::getBannerGroup()).
  *
- * Not computed: the Limited Repertoire guarantee is reported to count towards the featured character only (a standard
- * 5★ does not reset it), which would need a "pulls since the last rate-up 5★" counter; the shared JSON has no field
- * for it, so the banner shows the plain 5★ pity against that limit.
+ * 5★ pity:
+ * - on a banner without a featured item, the number of pulls since its last 5★;
+ * - on a banner with one (Limited Repertoire, Limited Monologue), the number of pulls since its last featured 5★: the
+ *   game guarantees the featured item at the hard pity, and a 5★ that is not it does not reset that count (confirmed
+ *   from the game by the user, 2026-12-18). A 5★ whose rate-up flag is unknown is taken as the featured one. The rate-up
+ *   flag comes from the game level (4 = featured 5★, 3 = other 5★): no level 3 has been seen on a limited banner yet.
+ *
+ * The pity of a 5★ is the count when it came; the average 5★ pity is taken over the 5★ that reset the count (on a
+ * limited banner the featured ones: the pulls each featured item took). The 4★ pity is the number of pulls since the
+ * last 4★, or 5★ of any kind when the rarity config says a 5★ resets it.
  *
  * Rate-up: a rate-up level (2 or 4) is shown as "UP"; a 4★/5★ that is not one is shown as a lost 50/50 (false) only in
- * a banner with a featured item, null elsewhere (a standard banner has no 50/50).
+ * a banner with a featured item, null elsewhere (a standard banner has no 50/50). Every 5★ of a limited banner is a new
+ * 50/50: nothing is guaranteed after a lost one.
  */
 class SilverPalacePullStatsCalculator
 {
@@ -40,11 +48,14 @@ class SilverPalacePullStatsCalculator
         $sRarity = $rarityConfig->getS()->getRarity();
         $aRarity = $rarityConfig->getA()->getRarity();
         $sResetsAPity = $rarityConfig->isSResetsAPity();
+        $rateUp = (bool) ($bannerGroup['rate_up'] ?? false);
 
         $pullNumber = 0;
         $sPity = 0;
         $aPity = 0;
         $sCount = 0;
+        // 5★ that reset the 5★ pity: every one, or on a limited banner the featured ones
+        $resetSCount = 0;
         $aCount = 0;
         $bCount = 0;
         $sPitySum = 0;
@@ -63,8 +74,11 @@ class SilverPalacePullStatsCalculator
             if ($rarity === $sRarity) {
                 $pity = $sPity;
                 $sCount++;
-                $sPitySum += $pity;
-                $sPity = 0;
+                if (!$rateUp || !isset($row['isUp']) || (bool) $row['isUp']) {
+                    $resetSCount++;
+                    $sPitySum += $pity;
+                    $sPity = 0;
+                }
                 if ($sResetsAPity) {
                     $aPity = 0;
                 }
@@ -108,7 +122,7 @@ class SilverPalacePullStatsCalculator
                 's_max_pity' => $bannerGroup['s_max_pity'],
                 'a_pity' => $aPity,
                 'a_max_pity' => $bannerGroup['a_max_pity'],
-                'avg_s_pity' => $sCount > 0 ? round($sPitySum / $sCount, 2) : 0.0,
+                'avg_s_pity' => $resetSCount > 0 ? round($sPitySum / $resetSCount, 2) : 0.0,
                 'avg_a_pity' => $aCount > 0 ? round($aPitySum / $aCount, 2) : 0.0,
                 'recent_s_pulls' => array_slice(array_reverse($sPulls), 0, self::RECENT_S_PULLS),
                 // No missing pulls feature: never any unknown pull

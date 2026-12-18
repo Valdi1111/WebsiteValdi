@@ -40,12 +40,14 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
 
     /**
      * Banner kinds of the "Revelation" gacha (Repertoire = characters, Monologue = Motives) and their pity limits:
-     * "s_max_pity" is the 5★ hard pity, "rate_up" whether the banner has a featured item (a 5★ that is not it is a
-     * lost 50/50).
+     * "s_max_pity" is the 5★ hard pity, "rate_up" whether the banner has a featured item.
      *
-     * UNVERIFIED: the hard pities come from launch guides, not from the game or from real histories. The Limited
-     * Repertoire guarantee (100) is reported to count towards the featured character, a standard 5★ not resetting it;
-     * the tracker still counts every banner since its last 5★ (see SilverPalacePullStatsCalculator).
+     * Confirmed from the game by the user (2026-12-18): the hard pities below; on a banner with a featured item every
+     * 5★ is a 50/50 (no "next one guaranteed" after a loss), the featured item is guaranteed only at its hard pity
+     * (100 or 80), a 5★ that is not the featured one does not reset that count (see SilverPalacePullStatsCalculator),
+     * and the count carries over to the next banner of the same kind. A pool id is a tab of the game's records (one per
+     * kind, its records carry the kind's name only), so every rotation of a kind lands in one pool and its count goes
+     * on. Still open: the soft pity.
      */
     private const array BANNER_KINDS = [
         self::KIND_DEBUT => ['name' => 'Debut Performance', 's_max_pity' => 50, 'rate_up' => false],

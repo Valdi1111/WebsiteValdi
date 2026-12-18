@@ -6,6 +6,7 @@ use App\CoreBundle\Doctrine\WallClockDateTimeImmutableType;
 use App\ElementagamesBundle\Service\Pull\SilverPalacePullStatsCalculator;
 use App\ElementagamesBundle\Service\SilverPalaceService;
 use App\GamesBundle\Model\Pull\PullOrigin;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -74,7 +75,7 @@ class SilverPalacePullStatsCalculatorTest extends TestCase
         return $this->calculator->compute($rows, $group, $this->game->getRarityConfig(), $this->game->getBannerPullLabels($poolId));
     }
 
-    public function testThePityCountsThePullsSinceTheLastFiveStarOfTheBanner(): void
+    public function testOnAStandardBannerThePityCountsThePullsSinceTheLastFiveStar(): void
     {
         $rows = [
             ...$this->rows(9, '2026-11-01 10:00:00'),
@@ -118,6 +119,52 @@ class SilverPalacePullStatsCalculatorTest extends TestCase
         self::assertNull($first['item_id'], 'No item ids: names only');
         self::assertSame('recorded', $first['origin']);
         self::assertNull($computed['items'][0]['pity'], 'A 3★ has no pity');
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function limitedBanners(): iterable
+    {
+        yield 'Limited Repertoire' => ['2001', 'Limited Repertoire', 100];
+        yield 'Limited Monologue' => ['3001', 'Limited Monologue', 80];
+    }
+
+    #[DataProvider('limitedBanners')]
+    public function testOnALimitedBannerOnlyTheFeaturedFiveStarResetsThePity(string $poolId, string $bannerName, int $hardPity): void
+    {
+        $rows = [
+            ...$this->rows(29, '2026-12-01 10:00:00', 0, $poolId),
+            $this->row('2026-12-01 11:00:00', 3, 'Lost 50/50', $poolId, bannerName: $bannerName),
+            ...$this->rows(39, '2026-12-02 10:00:00', 0, $poolId),
+            $this->row('2026-12-02 11:00:00', 4, 'Featured', $poolId, bannerName: $bannerName),
+            ...$this->rows(14, '2026-12-03 10:00:00', 0, $poolId),
+            $this->row('2026-12-03 11:00:00', 3, 'Lost again', $poolId, bannerName: $bannerName),
+            ...$this->rows(5, '2026-12-04 10:00:00', 0, $poolId),
+        ];
+
+        $computed = $this->compute($rows, $poolId, $bannerName);
+        $summary = $computed['summary'];
+
+        self::assertSame($hardPity, $summary['s_max_pity']);
+        self::assertSame(3, $summary['s_count']);
+        self::assertSame(['Lost again', 'Featured', 'Lost 50/50'], array_column($computed['s_pulls'], 'name'));
+        self::assertSame([15, 70, 30], array_column($computed['s_pulls'], 'pity'), 'A 5★ that is not the featured one leaves the count running');
+        self::assertSame([false, true, false], array_column($computed['s_pulls'], 'is_up'));
+        self::assertSame(20, $summary['s_pity'], 'Pulls since the featured 5★, the lost 50/50 after it included');
+        self::assertSame(70.0, $summary['avg_s_pity'], 'Averaged over the featured 5★ only');
+        self::assertSame(5, $summary['a_pity'], 'Any 5★ resets the 4★ pity');
+    }
+
+    public function testOnALimitedBannerAFiveStarOfUnknownRateUpResetsThePity(): void
+    {
+        $star = $this->row('2026-12-01 11:00:00', 3, 'Unknown star', '2001', bannerName: 'Limited Repertoire');
+        $star['isUp'] = null;
+
+        $summary = $this->compute([...$this->rows(9, '2026-12-01 10:00:00', 0, '2001'), $star, ...$this->rows(2, '2026-12-02 10:00:00', 0, '2001')], '2001', 'Limited Repertoire')['summary'];
+
+        self::assertSame(2, $summary['s_pity']);
+        self::assertSame(10.0, $summary['avg_s_pity']);
     }
 
     public function testEachPoolCountsItsOwnPity(): void

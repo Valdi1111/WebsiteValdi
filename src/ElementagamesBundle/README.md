@@ -150,7 +150,7 @@ Produced by [silver-palace-exporter](https://github.com/an2nin/silver-palace-exp
 
 ### Banners and pity rules
 
-Each pool id is its own banner group (pity group). Known pools are listed even without pulls; any other stored pool gets its group from the `pool_type_name` of its newest row. Everything about the kinds lives in `SilverPalaceService` (`BANNER_KINDS`, `KNOWN_POOLS`) and is resolved at read time only (nothing about it is stored):
+Each pool id is its own banner group (pity group): a pool id is a kind of banner (a tab of the game's records), shared by all its rotations. Known pools are listed even without pulls; any other stored pool gets its group from the `pool_type_name` of its newest row. Everything about the kinds lives in `SilverPalaceService` (`BANNER_KINDS`, `KNOWN_POOLS`) and is resolved at read time only (nothing about it is stored):
 
 1. pool id: `1001` Standard Repertoire (standard character banner), `4001` Debut Performance (beginner banner); `1002`, `2001` and `3001` exist but their names are not known yet;
 2. else English keywords of the name: `Debut` → Debut; `Monologue` → Limited Monologue with `Limited`, else Standard Monologue; `Repertoire` → Limited Repertoire with `Limited`, else Standard Repertoire; `Limited` alone → Limited Repertoire;
@@ -163,14 +163,21 @@ The `unknown` pool is always labelled as such ("Unknown banner (<name of its rec
 | Debut Performance | 50 | no |
 | Standard Repertoire | 80 | no |
 | Standard Monologue | 80 | no |
-| Limited Monologue | 80 | yes |
-| Limited Repertoire (rate-up character) | 100, reported to count towards the featured character only (a standard 5★ does not reset it) | yes |
+| Limited Monologue | 80, towards the featured Motive | yes |
+| Limited Repertoire (rate-up character) | 100, towards the featured character | yes |
 
-> ⚠️ **Unverified**: the hard pities come from launch guides, not from the game or from real histories. The 4★ guarantee (10, "a 4★ or better") is the usual value, not verified either.
+Confirmed from the game by the user (2026-12-18):
+- the hard pities above;
+- on a limited banner every 5★ is a 50/50 for the featured item, with no "next one guaranteed" after a lost one: the featured item is guaranteed only at the hard pity;
+- a 5★ that is not the featured one does not reset that count;
+- the count is never reset between banners: it carries over to the next banner of the same kind. A pool id is a tab of the game's records, one per kind (its records carry the kind's name, such as "Limited-Time Repertoire", never the rotation's), so every rotation lands in the same pool and the count goes on. Should a later rotation ever come with a new pool id, its count would start again at 0: check it at the next rotation.
+
+> ⚠️ **Still open**: the soft pity (not known yet); the 4★ guarantee (10, "a 4★ or better") is the usual value, not verified.
 
 Implementation (`Service/Pull/SilverPalacePullStatsCalculator`, same JSON shape as the other providers so the shared pulls page and card work unchanged):
-- every record is one Revelation; the 5★ pity is the number of pulls since the last 5★ of the banner group, the 4★ pity since the last 4★ or 5★;
-- the Limited Repertoire shows that plain 5★ pity against its limit of 100: the featured counter ("pulls since the last rate-up 5★", level 4) has no place in the shared JSON yet (future work);
+- every record is one Revelation; the 4★ pity is the number of pulls since the last 4★ or 5★;
+- the 5★ pity is the number of pulls since the last 5★ of the banner group, or, on a limited banner, since its last featured 5★ (level 4): a 5★ of level 3 leaves it running, a 5★ of unknown rate-up resets it. No level 3 has been seen on a limited banner yet;
+- the pity of a 5★ is that count when it came; the average 5★ pity is taken over the 5★ that reset it (on a limited banner, the featured ones);
 - `is_up`: true for levels 2 and 4; false for levels 1 and 3 only in a banner with a featured item (a lost 50/50), null elsewhere, so a standard banner never shows "0/N UP" on the card;
 - items have no id and no icon: the page and the card show their initials.
 
@@ -312,7 +319,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Script built on Windows and .NET built-ins only | Nothing to install (no Python, mitmproxy or executable), and the whole script can be read in the browser before it runs. The certificate is a 2-hour leaf, not a CA; the proxy setting is a PAC that sends only the gacha hosts to it. |
 | Identity `(pool id, date, position in the second)` | The game rows have no id and a 10-pull shares one date; positions counted from the newest record stay stable when the 6-month window cuts the oldest records of a second. |
 | The file wins over its own period, never beyond | A complete download is the server's full history for that period, so stored rows it lacks were wrong; outside the period, or for an incomplete or partly unreadable banner, nothing proves a stored row wrong. |
-| Banner kinds resolved at read time, pity values as data | The pool names and pity rules are not verified: changing `SilverPalaceService::BANNER_KINDS`/`KNOWN_POOLS` fixes every stored pull at once, without a migration. |
+| Banner kinds resolved at read time, pity values as data | The pool names and part of the pity rules are not verified: changing `SilverPalaceService::BANNER_KINDS`/`KNOWN_POOLS` fixes every stored pull at once, without a migration. |
 | Dedicated, simple stats calculator | Same contract and JSON shape as the other providers' calculators (the shared page and card work unchanged); no missing pulls, no catalog, no featured counter until the rules are confirmed. |
 | Pull actions in their own controller | Like the code redemption page: the profile controller stays small, and the routes keep the names of the other providers. |
 
@@ -324,7 +331,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 - **Undocumented SDK**: constants live in `ElementaSdkClient` and `ElementaEnvelopeCipher` (server key, platform, header values) and may change with an SDK update. Automated account access may be against the game terms of service: the bundle limits itself to login, the weekly keep-alive and the on-demand role list for the user's own account.
 - **Captcha from another IP**: the production server egresses on the same public IP as development, so the captcha behaviour seen in development should apply.
 - **Pull export format**: implemented from the exporter's description, without a real file. To confirm on the first real export: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time like the code history?), the names of pools `1002`/`2001`/`3001`, and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
-- **Pity rules unverified** (see [§3](#banners-and-pity-rules)); keyword matching of banner names is English only (`lang` other than `c_en` falls back to default limits for unknown pools).
+- **Pity rules**: soft pity and the 4★ guarantee still open; a new pool id for a later rotation would restart its count (see [§3](#banners-and-pity-rules)); keyword matching of banner names is English only (`lang` other than `c_en` falls back to default limits for unknown pools).
 - **History window**: the game keeps about 6 months; export at least every few months.
 
 ### Possible future work

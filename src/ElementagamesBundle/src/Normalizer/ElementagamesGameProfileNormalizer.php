@@ -4,6 +4,7 @@ namespace App\ElementagamesBundle\Normalizer;
 
 use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
 use App\ElementagamesBundle\Model\Game\GameInterface;
+use App\ElementagamesBundle\Model\Game\HasCodeRedeemInterface;
 use App\GamesBundle\Normalizer\AbstractGameProfileNormalizer;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -13,7 +14,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * Elementa Games game profiles expose no automation settings: only "active" is writable.
+ * Elementa Games game profiles expose no automation settings: only "active" is writable. Codes are redeemed by hand
+ * (`supports_code_redeem`), never automatically.
  */
 class ElementagamesGameProfileNormalizer extends AbstractGameProfileNormalizer
 {
@@ -51,6 +53,9 @@ class ElementagamesGameProfileNormalizer extends AbstractGameProfileNormalizer
         $result = parent::normalize($data, $format, $context);
 
         if (is_array($result) && $data instanceof ElementagamesGameProfile) {
+            $gameId = (int) $data->getGameId();
+            $gameService = $this->locatorByGameId->has($gameId) ? $this->locatorByGameId->get($gameId) : null;
+            $result['supports_code_redeem'] = $gameService instanceof HasCodeRedeemInterface;
             // No pull tracker yet
             $result['supports_pulls'] = false;
             $result['supports_manual_pulls'] = false;

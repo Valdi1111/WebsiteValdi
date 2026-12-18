@@ -69,7 +69,7 @@ class ElementagamesGameProfileNormalizerTest extends TestCase
         );
     }
 
-    public function testProfilesHaveNoPullTracker(): void
+    public function testProfilesRedeemCodesButHaveNoPullTracker(): void
     {
         $contexts = [];
         $result = $this->createNormalizer($contexts)->normalize(
@@ -77,6 +77,7 @@ class ElementagamesGameProfileNormalizerTest extends TestCase
         );
 
         self::assertIsArray($result);
+        self::assertTrue($result['supports_code_redeem']);
         self::assertFalse($result['supports_pulls']);
         self::assertFalse($result['supports_manual_pulls']);
         self::assertFalse($result['supports_pull_sync']);

@@ -105,10 +105,11 @@ The Silver Palace code page (`silverpalace.elementagames.com/special/gift/`) cal
 | `0` | Redeemed | `redeemed` |
 | `-19` | "you already own this item": the role already redeemed the code | `already_redeemed` (not an error) |
 | `-3` | "Verification Failed": session refused | `ElementagamesAuthException` (409), account flagged |
-| other | Code refused with Elementa's `desc` (a made-up code: "Invalid code. Please check and try again.", 2026-12-18) | `ElementagamesApiException` (422) with that message, logged with its answer code |
+| `-13` | "Invalid code. Please check and try again.": the code does not exist (a made-up code, 2026-12-18) | `ElementagamesApiException` (422) with that message |
+| other | Code refused (expired, used up, …) with Elementa's `desc` | `ElementagamesApiException` (422) with that message |
 | HTTP ≥ 400, not JSON | Elementa unreachable | `ElementagamesUnavailableException` (502) |
 
-- Refused codes are logged on the `elementagames` channel ("Elementa Games code refused.", with `code`, `api_code` and the message), as their answer codes are not documented; a refused session and an outage are not.
+- Every refused code (`-13` and the others) is logged on the `elementagames` channel ("Elementa Games code refused.", with `code`, `api_code` and the message), as the answer codes are not documented; a refused session and an outage are not.
 - Site API: `POST /accounts/{account}/gameProfiles/{profile}/codes/redeem {code}` → `{status, code, message}`; `GET …/codes/history?page=N` → `{items: [{id, code, redeemed_at}], total, page, limit}`. Codes are uppercased and trimmed, then must match `^[A-Z0-9]{4,32}$` (the official page's rule).
 - `created_at` is the server's wall clock without timezone (the in-game mail shows the same time): it is shown as is, labelled "server time", never converted.
 - The game service declares the capability (`HasCodeRedeemInterface`); the profile JSON exposes it as `supports_code_redeem`, which adds the "Redeem Codes" action (shared `profileActions` of the provider descriptor) to the profile card. The page also takes `?code=XXXX` to prefill the field, like the official page.

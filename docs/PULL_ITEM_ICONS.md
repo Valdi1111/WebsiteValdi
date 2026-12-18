@@ -98,7 +98,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 
 ### Full artwork (`preview_url`)
 
-All three providers implement `PullItemPreviewResolverInterface`. Previews show the source below, trimmed and at most 1024 px; the items marked "icon" have no artwork and preview their icon source.
+The three providers with an item catalog (HoYoverse, Gryphline, Perfect World) implement `PullItemPreviewResolverInterface`; Elementa Games has no catalog, so its pulls show initials and no preview. Previews show the source below, trimmed and at most 1024 px; the items marked "icon" have no artwork and preview their icon source.
 
 | Game | Artwork | Without artwork (icon) |
 | :--- | :--- | :--- |

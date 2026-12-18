@@ -17,7 +17,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | *(`games.<domain>` → HoYoverse tab)* | [`HoyoverseBundle`](src/HoyoverseBundle) | HoYoLAB automation, check-in, promo code redemption, notes/endgame reminders, Diary & Pulls Tracker |
 | *(`games.<domain>` → Gryphline tab)* | [`GryphlineBundle`](src/GryphlineBundle) | Gryphline/SKPort automation (Arknights: Endfield), check-in, reminders & Headhunting Pulls |
 | *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login & profiles (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
-| *(`games.<domain>` → Elementa Games tab)* | [`ElementagamesBundle`](src/ElementagamesBundle) | Elementa Games account login & profiles (Silver Palace), weekly session keep-alive, code redemption & redemption history |
+| *(`games.<domain>` → Elementa Games tab)* | [`ElementagamesBundle`](src/ElementagamesBundle) | Elementa Games account login & profiles (Silver Palace), weekly session keep-alive, code redemption & redemption history, pull tracker (silver-palace-exporter imports) |
 | `videos.<domain>` | [`VideosBundle`](src/VideosBundle) | Personal video archive with web file manager & in-browser streaming player |
 | `mercure.<domain>` | **Caddy + Mercure** | Real-time SSE hub pushing live updates to React clients |
 
@@ -90,11 +90,12 @@ Account and pull tracking for **Neverness to Everness** ([full guide](src/Perfec
 ---
 
 ### 7. [`ElementagamesBundle`](src/ElementagamesBundle) — Elementa Games
-Account tracking for **Silver Palace** ([full guide](src/ElementagamesBundle/README.md)):
+Account and pull tracking for **Silver Palace** ([full guide](src/ElementagamesBundle/README.md)):
 - **Authentication:** Elementa passport login with email + password through the encrypted web SDK envelope, with the Tencent captcha solved by the user in an iframe when the login server asks for it; one trusted device per account, so re-logins normally skip the captcha.
 - **Session:** the 30-day session is kept alive by a weekly task, with a notification when Elementa refuses it.
 - **Profiles:** game roles (UID, nickname, level, server) synced from the passport role list.
 - **Codes:** manual code redemption per role and the full redemption history read from Elementa (every source, server time).
+- **Pulls Tracker:** import of [silver-palace-exporter](https://github.com/an2nin/silver-palace-exporter) files (every banner of a role in one file) merged without duplicates, per-banner pity with configurable (still unverified) limits, and the shareable pulls card.
 
 ---
 

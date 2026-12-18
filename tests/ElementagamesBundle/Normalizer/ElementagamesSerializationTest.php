@@ -76,7 +76,7 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertCount(1, $data['game_profiles']);
     }
 
-    public function testTheProfileJsonHasNoPullTrackerNorNotificationSetting(): void
+    public function testTheProfileJsonHasAnImportOnlyPullTrackerAndNoNotificationSetting(): void
     {
         $data = static::getContainer()->get(NormalizerInterface::class)->normalize(self::createAccount()->getGameProfiles()->first(), 'json');
 
@@ -85,7 +85,7 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertSame('Silverette', $data['nickname']);
         self::assertSame('Etc/GMT-1', $data['timezone']);
         self::assertTrue($data['supports_code_redeem']);
-        self::assertFalse($data['supports_pulls']);
+        self::assertTrue($data['supports_pulls']);
         self::assertFalse($data['supports_manual_pulls']);
         self::assertFalse($data['supports_pull_sync']);
         self::assertArrayNotHasKey('notification_platforms', $data);

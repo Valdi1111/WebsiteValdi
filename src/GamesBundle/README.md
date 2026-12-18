@@ -129,6 +129,7 @@ Optional fields understood by the shared pulls pages:
 | Field | Where | Effect |
 | :--- | :--- | :--- |
 | `multiple`, `max_files` | `available_backup_importers[]` (overview) | `BackupPullImportModal` accepts several files, sent as `files[]` in one request (otherwise a single `file`) |
+| `max_size_mb` | `available_backup_importers[]` (overview) | upload limit shown by `BackupPullImportModal` (25 MB when absent); Elementa Games sends 5 |
 | `selectable_sources` | `available_backup_importers[]` (overview) | the file holds several sources (e.g. the profiles of a Star Rail Station backup): `BackupPullImportModal` posts it to `.../pulls/import-backup/sources`, lists the returned `sources` (`key`, `name`, `pull_count`, `active`, `first_pulled_at`, `last_pulled_at`) as checkboxes, and sends the chosen keys as `sources[]` with the import. Only HoYoverse implements it so far |
 | `banners` | backup import operation, S-rank history import | per-banner tags in `PullOperationProgressBanner` and in the import modal (`processed/total`, `imported`, `updated`); status `skipped` (banner left unchanged, reason in `error`) is a warning tag |
 | `updated` | backup import operation | records rewritten by the import (e.g. a newer exporter fixing older data) |
@@ -207,10 +208,10 @@ Histories start where the source starts (API window, first backup), so the first
 | Fillers sit strictly between non-filler neighbours (largest time gap of the window, or 1 s before the history start) | Ordering never depends on each provider's tie-break (`pullId` string, `(int) seqId`, `group_position`). Their dates are estimates and move on realign. |
 | Except between two **numbered** S of one second (`PullTimelineEntry::$pullNumber`, HoYoverse `pull_number`) | The S of one 10-pull share its second, so a window between them is 0 s wide. When both S carry their pull number in the banner (official S rows), its fillers take the second of the earlier S and the numbers in between: S, fillers, S. A provider that stores numbers (today only HoYoverse) orders a second by number after its unnumbered rows (MySQL puts `NULL` first; `PullTimelineEntry::pullNumberOrderKey()` in PHP). Without numbers the plan is unchanged. |
 | A second never mixes numbered and unnumbered non-filler rows | Their relative order would be unknown. If the planner meets one anyway, it warns and does not use a numbered gap touching that second. |
-| Nullable `is_up` on the three pull tables | Whether an S was the rate-up item, only when a source says so: `null` (every existing row) is unknown, never a lost 50/50. No counting reads it. |
+| Nullable `is_up` on the pull tables | Whether an S was the rate-up item, only when a source says so: `null` (every existing row) is unknown, never a lost 50/50. No counting reads it. |
 | `isS` / `countsAsPull` come from each provider's stats calculator (`toTimelineEntries()`) | The realign step counts exactly like the pity shown in the UI (NTE boards count only rolls). |
 | Provider-specific rows and ids | HoYoverse/Gryphline use `filler_`/`manual_` ids; Perfect World uses negative `group_position` slots, so imports (identity on `pulled_at` + position) never collide. |
-| Pull dates on `wall_clock_datetime_immutable` (`App\CoreBundle\Doctrine\WallClockDateTimeImmutableType`) | The three pull tables store wall-clock times read back as UTC: with the default timezone (Europe/Rome) the hour skipped when DST starts would shift on read, and realign would move the fillers placed there on every run (`tests/GamesBundle/Doctrine/PullWallClockTest`). |
+| Pull dates on `wall_clock_datetime_immutable` (`App\CoreBundle\Doctrine\WallClockDateTimeImmutableType`) | The pull tables (HoYoverse, Gryphline, Perfect World, Elementa Games) store wall-clock times read back as UTC: with the default timezone (Europe/Rome) the hour skipped when DST starts would shift on read, and realign would move the fillers placed there on every run (`tests/GamesBundle/Doctrine/PullWallClockTest`). |
 
 **Rules** (`Service/Pull/ManualPullGuard`, on the entries of one banner group). A violation throws `ManualPullViolationException`, which `PullApiExceptionSubscriber` renders as `422` with its `code`; a write while an import or sync holds the profile lock gets `409` with code `profile_locked`.
 
@@ -256,7 +257,7 @@ Some games publish the whole history of the S pulls of each banner, older than t
 
 - `AbstractProfileTaskMessageHandler` and the reminder handlers (Dailies/Weeklies/Stamina/Check-in): their logic is identical but would need 3 extension points (game service lookup by `gameId`/`gameBiz`, runtime account data with cookie parsing, exception context). Their embeds are already shared (presenters), and the first two extension points now exist in the profile providers (`GameProfileProviderInterface::createContext()`), which the handlers do not use yet.
 - Pull endpoints of `ApiGameProfilesController`, `PullBackupImportService`, sync/import handlers, `ManualPullService`.
-- The three pity calculators (`HoyoversePullStatsCalculator`, `GryphlinePullStatsCalculator`, `PerfectworldPullStatsCalculator`): same contract (`compute()`, `filterAndPaginate()`, `isS()`, `countsAsPull()`, `toTimelineEntries()`), different rules (NTE counts only rolls on boards).
+- The three pity calculators with missing pulls (`HoyoversePullStatsCalculator`, `GryphlinePullStatsCalculator`, `PerfectworldPullStatsCalculator`): same contract (`compute()`, `filterAndPaginate()`, `isS()`, `countsAsPull()`, `toTimelineEntries()`), different rules (NTE counts only rolls on boards). `SilverPalacePullStatsCalculator` (Elementa Games, no missing pulls) has only `compute()` and `filterAndPaginate()`, with the same JSON shape.
 - Check-in setting names (`hoyolab_check_in` / `skport_check_in` → `check_in`): requires renaming database columns.
 
 ---

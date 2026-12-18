@@ -273,7 +273,7 @@ export default function BackupPullImportModal({
                                 : "Click or drag backup file to this area"}
                         </p>
                         <p className="ant-upload-hint">
-                            Accepted format: {importer?.accept || "any"} (max 25 MB{isMultiple ? " each" : ""})
+                            Accepted format: {importer?.accept || "any"} (max {importer?.max_size_mb || 25} MB{isMultiple ? " each" : ""})
                         </p>
                     </Dragger>
 

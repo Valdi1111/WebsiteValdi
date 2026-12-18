@@ -4,18 +4,71 @@ namespace App\ElementagamesBundle\Service;
 
 use App\ElementagamesBundle\Model\Game\GameInterface;
 use App\ElementagamesBundle\Model\Game\HasCodeRedeemInterface;
+use App\ElementagamesBundle\Model\Game\HasPullTrackerInterface;
+use App\GamesBundle\Model\Game\GachaBannerConfig;
+use App\GamesBundle\Model\Game\GachaConfig;
+use App\GamesBundle\Model\Game\RarityConfig;
+use App\GamesBundle\Model\Game\RarityTierConfig;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 #[AutoconfigureTag(name: 'elementagames.game.biz', attributes: ['key' => self::GAME_BIZ])]
 #[AutoconfigureTag(name: 'elementagames.game.id', attributes: ['key' => self::GAME_ID])]
-class SilverPalaceService implements GameInterface, HasCodeRedeemInterface
+class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasPullTrackerInterface
 {
     public const int GAME_ID = 1;
     public const string GAME_BIZ = 'sp';
     public const string GAME_NAME = 'Silver Palace';
     public const string PASSPORT_APP_ID = 'silver';
+
+    public const int RARITY_5 = 5;
+    public const int RARITY_4 = 4;
+    public const int RARITY_3 = 3;
+
+    /** Pool ids of silver-palace-exporter files */
+    public const string POOL_STANDARD_REPERTOIRE = '1001';
+    public const string POOL_DEBUT = '4001';
+    /** Records the exporter could not place in a pool */
+    public const string POOL_UNKNOWN = 'unknown';
+
+    public const string KIND_DEBUT = 'debut';
+    public const string KIND_STANDARD_REPERTOIRE = 'standard_repertoire';
+    public const string KIND_STANDARD_MONOLOGUE = 'standard_monologue';
+    public const string KIND_LIMITED_REPERTOIRE = 'limited_repertoire';
+    public const string KIND_LIMITED_MONOLOGUE = 'limited_monologue';
+
+    /**
+     * Banner kinds of the "Revelation" gacha (Repertoire = characters, Monologue = Motives) and their pity limits:
+     * "s_max_pity" is the 5★ hard pity, "rate_up" whether the banner has a featured item (a 5★ that is not it is a
+     * lost 50/50).
+     *
+     * UNVERIFIED: the hard pities come from launch guides, not from the game or from real histories. The Limited
+     * Repertoire guarantee (100) is reported to count towards the featured character, a standard 5★ not resetting it;
+     * the tracker still counts every banner since its last 5★ (see SilverPalacePullStatsCalculator).
+     */
+    private const array BANNER_KINDS = [
+        self::KIND_DEBUT => ['name' => 'Debut Performance', 's_max_pity' => 50, 'rate_up' => false],
+        self::KIND_STANDARD_REPERTOIRE => ['name' => 'Standard Repertoire', 's_max_pity' => 80, 'rate_up' => false],
+        self::KIND_STANDARD_MONOLOGUE => ['name' => 'Standard Monologue', 's_max_pity' => 80, 'rate_up' => false],
+        self::KIND_LIMITED_REPERTOIRE => ['name' => 'Limited Repertoire', 's_max_pity' => 100, 'rate_up' => true],
+        self::KIND_LIMITED_MONOLOGUE => ['name' => 'Limited Monologue', 's_max_pity' => 80, 'rate_up' => true],
+    ];
+
+    /**
+     * Pool ids whose banner is known (listed on the pulls page even without pulls). Pools 1002, 2001 and 3001 exist,
+     * but their names are not known yet: they get their kind from their records' pool_type_name (see
+     * resolveBannerKind()).
+     */
+    private const array KNOWN_POOLS = [
+        self::POOL_STANDARD_REPERTOIRE => self::KIND_STANDARD_REPERTOIRE,
+        self::POOL_DEBUT => self::KIND_DEBUT,
+    ];
+
+    /** Limits of a pool of unknown kind (UNVERIFIED, the usual values) */
+    private const int DEFAULT_S_MAX_PITY = 80;
+    /** 4★ guarantee: one 4★ or better every 10 pulls (UNVERIFIED, the usual value) */
+    private const int A_MAX_PITY = 10;
 
     /**
      * Known server ids => region code. Europe (978) is verified on a real account, Asia (976) comes from the community
@@ -103,5 +156,140 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface
     public function getTimezoneForRegion(?string $region): string
     {
         return self::TIMEZONES[(string) $region] ?? 'UTC';
+    }
+
+    public function getGachaConfig(): GachaConfig
+    {
+        $banners = [];
+        foreach (self::KNOWN_POOLS as $poolId => $kind) {
+            $poolId = (string) $poolId;
+            $banners[] = new GachaBannerConfig($poolId, self::BANNER_KINDS[$kind]['name'], [$poolId], self::BANNER_KINDS[$kind]['s_max_pity'], self::A_MAX_PITY);
+        }
+
+        return new GachaConfig('', $banners);
+    }
+
+    public function getRarityConfig(): RarityConfig
+    {
+        return new RarityConfig(
+            s: new RarityTierConfig(self::RARITY_5, '5-Star', '5★'),
+            a: new RarityTierConfig(self::RARITY_4, '4-Star', '4★'),
+            b: new RarityTierConfig(self::RARITY_3, '3-Star', '3★'),
+            // The gacha is called "Revelation" in the game
+            pullLabel: 'Revelations',
+            pullSingularLabel: 'Revelation',
+            // UNVERIFIED: the 4★ guarantee is read as "a 4★ or better every 10 pulls"
+            sResetsAPity: true,
+        );
+    }
+
+    public function getBannerPullLabels(string $bannerKey): array
+    {
+        return ['plural' => 'Revelations', 'singular' => 'Revelation'];
+    }
+
+    public function getBannerGroups(array $storedPools = []): array
+    {
+        $names = [];
+        foreach (self::KNOWN_POOLS as $poolId => $kind) {
+            $names[(string) $poolId] = null;
+        }
+        foreach ($storedPools as $poolId => $name) {
+            $poolId = (string) $poolId;
+            // A known pool keeps its configured name; another one takes the latest name of its records
+            $names[$poolId] = isset(self::KNOWN_POOLS[$poolId]) ? null : $name;
+        }
+
+        // Numeric pool ids in their numeric order, "unknown" and other non-numeric ids last
+        $poolIds = array_map('strval', array_keys($names));
+        usort($poolIds, static fn (string $a, string $b): int => [!ctype_digit($a), strlen($a), $a] <=> [!ctype_digit($b), strlen($b), $b]);
+
+        $groups = [];
+        foreach ($poolIds as $poolId) {
+            $groups[$poolId] = $this->getBannerGroup($poolId, $names[$poolId]);
+        }
+
+        return $groups;
+    }
+
+    /**
+     * The banner group of one pool: its configured banner, else the kind read from its banner name, else default
+     * limits. Resolved at read time only (nothing about the kind is stored): the mapping is not verified yet.
+     *
+     * @return array{key: string, name: string, categories: list<string>, s_max_pity: int, a_max_pity: int, kind: ?string, rate_up: bool}
+     */
+    public function getBannerGroup(string $poolId, ?string $bannerName = null): array
+    {
+        $kind = $this->resolveBannerKind($poolId, $bannerName);
+        $kindConfig = $kind !== null ? self::BANNER_KINDS[$kind] : null;
+        $bannerName = $bannerName !== null && trim($bannerName) !== '' ? trim($bannerName) : null;
+
+        // The "unknown" pool keeps its own label, so that it is never taken for the real pool of the same name
+        $name = match (true) {
+            isset(self::KNOWN_POOLS[$poolId]) => (string) $kindConfig['name'],
+            $poolId === self::POOL_UNKNOWN => $bannerName !== null ? sprintf('Unknown banner (%s)', $bannerName) : 'Unknown banner',
+            $bannerName !== null => $bannerName,
+            $kindConfig !== null => (string) $kindConfig['name'],
+            default => sprintf('Banner %s', $poolId),
+        };
+
+        return [
+            'key' => $poolId,
+            'name' => $name,
+            'categories' => [$poolId],
+            's_max_pity' => $kindConfig['s_max_pity'] ?? self::DEFAULT_S_MAX_PITY,
+            'a_max_pity' => self::A_MAX_PITY,
+            'kind' => $kind,
+            'rate_up' => $kindConfig['rate_up'] ?? false,
+        ];
+    }
+
+    /**
+     * Kind of a banner: by pool id when it is known, else by the English keywords of its name ("Debut", "Repertoire",
+     * "Monologue", "Limited"); null when none matches (a name in another export language, a banner title).
+     */
+    public function resolveBannerKind(string $poolId, ?string $bannerName = null): ?string
+    {
+        if (isset(self::KNOWN_POOLS[$poolId])) {
+            return self::KNOWN_POOLS[$poolId];
+        }
+
+        $name = mb_strtolower((string) $bannerName);
+        $limited = str_contains($name, 'limited');
+
+        return match (true) {
+            str_contains($name, 'debut') => self::KIND_DEBUT,
+            str_contains($name, 'monologue') => $limited ? self::KIND_LIMITED_MONOLOGUE : self::KIND_STANDARD_MONOLOGUE,
+            str_contains($name, 'repertoire') => $limited ? self::KIND_LIMITED_REPERTOIRE : self::KIND_STANDARD_REPERTOIRE,
+            // The rate-up character banner is the main limited one
+            $limited => self::KIND_LIMITED_REPERTOIRE,
+            default => null,
+        };
+    }
+
+    /**
+     * Rarity (stars) of a game level: 0 = 3★, 1-2 = 4★, 3-4 = 5★; null for any other value.
+     */
+    public static function rarityForLevel(int $level): ?int
+    {
+        return match ($level) {
+            0 => self::RARITY_3,
+            1, 2 => self::RARITY_4,
+            3, 4 => self::RARITY_5,
+            default => null,
+        };
+    }
+
+    /**
+     * Rate-up flag of a game level: true for the rate-up levels (2 and 4), false for the other 4★ and 5★ levels,
+     * null for a 3★.
+     */
+    public static function isUpForLevel(int $level): ?bool
+    {
+        return match ($level) {
+            2, 4 => true,
+            1, 3 => false,
+            default => null,
+        };
     }
 }

@@ -5,6 +5,9 @@ namespace App\Tests\GamesBundle\Chat;
 use App\CoreBundle\Model\Chat\ChatOption;
 use App\CoreBundle\Service\Chat\ChatActionCodec;
 use App\CoreBundle\Service\Chat\ChatCommandRegistry;
+use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
+use App\ElementagamesBundle\Service\Pull\ElementagamesPullCardBuilder;
+use App\ElementagamesBundle\Service\SilverPalaceService;
 use App\GamesBundle\Chat\Action\GamesChatAction;
 use App\GamesBundle\Chat\Command\AbstractProfileChatCommand;
 use App\GamesBundle\Chat\Command\PullsChatCommand;
@@ -104,6 +107,7 @@ class GamesChatWiringTest extends KernelTestCase
         $this->assertInstanceOf(HoyoversePullCardBuilder::class, $builders->find(new HoyoverseGameProfile()->setGameId(GenshinImpactService::GAME_ID)));
         $this->assertInstanceOf(GryphlinePullCardBuilder::class, $builders->find(new GryphlineGameProfile()->setGameBiz(ArknightsEndfieldService::GAME_BIZ)));
         $this->assertInstanceOf(PerfectworldPullCardBuilder::class, $builders->find(new PerfectworldGameProfile()->setGameId(NevernessToEvernessService::GAME_ID)));
+        $this->assertInstanceOf(ElementagamesPullCardBuilder::class, $builders->find(new ElementagamesGameProfile()->setGameId(SilverPalaceService::GAME_ID)));
         // A game without pull tracker
         $this->assertNull($builders->find(new HoyoverseGameProfile()->setGameId(HonkaiImpact3rdService::GAME_ID)));
     }

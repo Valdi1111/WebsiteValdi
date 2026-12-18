@@ -5,6 +5,8 @@ namespace App\ElementagamesBundle\Normalizer;
 use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
 use App\ElementagamesBundle\Model\Game\GameInterface;
 use App\ElementagamesBundle\Model\Game\HasCodeRedeemInterface;
+use App\ElementagamesBundle\Model\Game\HasPullTrackerInterface;
+use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\GamesBundle\Normalizer\AbstractGameProfileNormalizer;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -15,7 +17,7 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
  * Elementa Games game profiles expose no automation settings: only "active" is writable. Codes are redeemed by hand
- * (`supports_code_redeem`), never automatically.
+ * (`supports_code_redeem`), never automatically. The pull tracker is fed by file imports only (no sync).
  */
 class ElementagamesGameProfileNormalizer extends AbstractGameProfileNormalizer
 {
@@ -56,9 +58,9 @@ class ElementagamesGameProfileNormalizer extends AbstractGameProfileNormalizer
             $gameId = (int) $data->getGameId();
             $gameService = $this->locatorByGameId->has($gameId) ? $this->locatorByGameId->get($gameId) : null;
             $result['supports_code_redeem'] = $gameService instanceof HasCodeRedeemInterface;
-            // No pull tracker yet
-            $result['supports_pulls'] = false;
-            $result['supports_manual_pulls'] = false;
+            $result['supports_pulls'] = $gameService instanceof HasPullTrackerInterface;
+            // No missing pulls feature yet (no game service implements it)
+            $result['supports_manual_pulls'] = $gameService instanceof HasManualPullsInterface;
             $result['supports_pull_sync'] = false;
         }
 

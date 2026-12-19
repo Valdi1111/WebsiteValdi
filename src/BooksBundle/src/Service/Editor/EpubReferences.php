@@ -13,7 +13,9 @@ use App\BooksBundle\Model\Epub\EpubWorkingCopy;
  * The references between the files of a working copy (README §6.10), from EpubLinks:
  * - referencesTo(): what still points to files about to be deleted (shown before a delete);
  * - planRename(): the edits a rename makes, file by file: the references to the renamed files, and the relative
- *   references of a file that moves to another folder. Each edit replaces the bytes of one href and nothing else.
+ *   references of a file that moves to another folder. Each edit replaces the bytes of one href and nothing else;
+ * - plan(): the same edits for any change of where references point (a split, a merge: BookSplitMerge), given a
+ *   function that maps (file, fragment) to (file, fragment).
  *
  * Only the text files that may refer to others are read (XHTML, the package document, the NCX, SVG, SMIL, CSS,
  * META-INF/encryption.xml). A file that is not UTF-8 is not read: it is reported in skipped.
@@ -143,48 +145,135 @@ class EpubReferences
     public function planRename(EpubWorkingCopy $copy, ?EpubPackage $package, array $renames): array
     {
         $scan = $this->scan($copy, $package);
-        $mentions = self::mentionForms(array_keys($renames));
+        $retarget = static fn (string $file, array $reference): ?array => $reference['target'] !== null && isset($renames[$reference['target']])
+            ? [$renames[$reference['target']], $reference['suffix']]
+            : null;
+
+        return $this->plan($scan, $renames, $retarget, array_keys($renames)) + ['skipped' => $scan['skipped']];
+    }
+
+    /**
+     * The edits that send references elsewhere, the rename's and the split's and merge's (BookSplitMerge): each
+     * reference of each file read is given to $retarget, which answers the entry and the "#fragment" (with any
+     * "?query" before it) it must point to now, or null to leave it as it is. The new href is written relative to
+     * the file with EpubPackage::relativeHref(), escaped for its place (EpubLinks::encode()); the other bytes stay.
+     *
+     * A file in $moves is read from another folder than its own (a rename that moves it, a page merged into one of
+     * another folder): its relative references that $retarget leaves are written again from there, so they still
+     * reach the same files. Links to a place in the same document (scanBytes() with $sameDocument) never move, and
+     * those that $retarget keeps in the document (the page the file is merged into) stay a "#fragment".
+     *
+     * The XML files involved must be well-formed, as planRename() explains: the files with edits, the files that
+     * move, and those whose bytes name one of $mentioned. The others come back in not_well_formed, with the files of
+     * scan()'s unreadable that are moved or name one of them.
+     *
+     * @param array{files: array<string, array{bytes: string, kind: string, references: list<array<string, mixed>>}>, unreadable?: array<string, array{bytes: string, kind: string, reason: string}>} $scan
+     *        scan()'s result, with files of its own added or replaced (scanBytes())
+     * @param array<string, string> $moves entry name => the name whose folder its references must start from
+     * @param callable(string, array<string, mixed>): ?array{string, string} $retarget (file name, reference) =>
+     *        [entry, suffix] or null; the reference has its target (the entry it resolves to, null when the book has
+     *        none) and its suffix ("#fragment", "?query" as written)
+     * @param list<string> $mentioned entry names whose mention involves a file
+     *
+     * @return array{
+     *     edits: array<string, list<array{int, int, string}>>,
+     *     files: list<array{path: string, references: int}>,
+     *     not_well_formed: list<array{path: string, line: ?int, message: string}>
+     * }
+     */
+    public function plan(array $scan, array $moves, callable $retarget, array $mentioned): array
+    {
+        $mentions = self::mentionForms($mentioned);
         $edits = [];
         $files = [];
         $notWellFormed = [];
-        foreach ($scan['unreadable'] as $name => $file) {
-            if (isset($renames[$name]) || self::mentions($file['bytes'], $mentions)) {
+        foreach ($scan['unreadable'] ?? [] as $name => $file) {
+            if (isset($moves[$name]) || self::mentions($file['bytes'], $mentions)) {
                 $notWellFormed[] = ['path' => $name, 'line' => null, 'message' => $file['reason']];
             }
         }
         foreach ($scan['files'] as $name => $file) {
             $encryption = $file['kind'] === EpubLinks::KIND_ENCRYPTION;
             $fromDir = $encryption ? '' : EpubPackage::dirname($name);
-            $toDir = $encryption ? '' : EpubPackage::dirname($renames[$name] ?? $name);
+            $toDir = $encryption ? '' : EpubPackage::dirname($moves[$name] ?? $name);
             foreach ($file['references'] as $reference) {
-                $target = $reference['target'];
-                if ($target !== null && isset($renames[$target])) {
-                    $newTarget = $renames[$target];
-                } elseif ($toDir !== $fromDir) {
+                $new = $retarget($name, $reference);
+                if ($new !== null) {
+                    [$newTarget, $suffix] = $new;
+                } elseif ($toDir !== $fromDir && !($reference['same_document'] ?? false)) {
                     // The file moves: its link must still reach the same file (or the same missing one)
-                    $newTarget = $target ?? $reference['path'];
+                    $newTarget = $reference['target'] ?? $reference['path'];
+                    $suffix = $reference['suffix'];
                     if (EpubLinks::target($toDir, $reference['href'])[0] === $newTarget) {
                         continue;
                     }
                 } else {
                     continue;
                 }
-                $edits[$name][] = [$reference['offset'], $reference['length'], EpubLinks::encode($reference, EpubPackage::relativeHref($toDir, $newTarget) . $reference['suffix'])];
+                // A link to a place of the document that stays in it (in the page it is merged into) stays a fragment
+                $href = ($reference['same_document'] ?? false) && $newTarget === ($moves[$name] ?? $name)
+                    ? $suffix
+                    : EpubPackage::relativeHref($toDir, $newTarget) . $suffix;
+                $edits[$name][] = [$reference['offset'], $reference['length'], EpubLinks::encode($reference, $href)];
             }
             if (isset($edits[$name])) {
                 $files[] = ['path' => $name, 'references' => count($edits[$name])];
             }
             $involved = isset($edits[$name]) || $toDir !== $fromDir || self::mentions($file['bytes'], $mentions);
             if ($involved && $file['kind'] !== EpubLinks::KIND_CSS) {
-                $result = $this->checker->check((string) EpubText::decode($file['bytes'])?->text);
-                if (!$result['well_formed']) {
-                    $first = $result['problems'][0] ?? null;
-                    $notWellFormed[] = ['path' => $name, 'line' => $first['line'] ?? null, 'message' => $first['message'] ?? 'Not well-formed.'];
+                $problem = $this->wellFormednessProblem($name, $file['bytes']);
+                if ($problem !== null) {
+                    $notWellFormed[] = $problem;
                 }
             }
         }
 
-        return ['edits' => $edits, 'files' => $files, 'not_well_formed' => $notWellFormed, 'skipped' => $scan['skipped']];
+        return ['edits' => $edits, 'files' => $files, 'not_well_formed' => $notWellFormed];
+    }
+
+    /**
+     * The entry of scan() for bytes that are not (or not yet) those of the working copy: the two parts of a page
+     * being split, under the names they will have. With $sameDocument, the links to a place in the file itself
+     * ("#note", EpubLinks::findSameDocument()) are references too, marked same_document, whose target is the file.
+     *
+     * @return array{bytes: string, kind: string, references: list<array<string, mixed>>}
+     *
+     * @throws EpubReadException when the patterns fail on the bytes
+     */
+    public static function scanBytes(EpubWorkingCopy $copy, string $name, string $bytes, bool $sameDocument = false): array
+    {
+        $references = [];
+        foreach (EpubLinks::find($bytes, $name, EpubLinks::KIND_XML) as $reference) {
+            $references[] = $reference + ['target' => $copy->resolve($reference['path']), 'same_document' => false];
+        }
+        if ($sameDocument) {
+            foreach (EpubLinks::findSameDocument($bytes) as $reference) {
+                $references[] = $reference + ['target' => $name, 'same_document' => true];
+            }
+            usort($references, static fn (array $a, array $b): int => $a['offset'] <=> $b['offset']);
+        }
+
+        return ['bytes' => $bytes, 'kind' => EpubLinks::KIND_XML, 'references' => $references];
+    }
+
+    /**
+     * The first well-formedness problem of an XML file, as not_well_formed lists it; null when it is well-formed.
+     *
+     * @return array{path: string, line: ?int, message: string}|null
+     */
+    public function wellFormednessProblem(string $name, string $bytes): ?array
+    {
+        $text = EpubText::decode($bytes);
+        if ($text === null) {
+            return ['path' => $name, 'line' => null, 'message' => 'Not UTF-8.'];
+        }
+        $result = $this->checker->check($text->text);
+        if ($result['well_formed']) {
+            return null;
+        }
+        $first = $result['problems'][0] ?? null;
+
+        return ['path' => $name, 'line' => $first['line'] ?? null, 'message' => $first['message'] ?? 'Not well-formed.'];
     }
 
     /**
@@ -258,7 +347,7 @@ class EpubReferences
      *
      * @return list<array{int, int}>
      */
-    private static function landmarksRanges(string $bytes): array
+    public static function landmarksRanges(string $bytes): array
     {
         $ranges = [];
         if (preg_match_all('~<(?:[\w.\-]+:)?nav\b[^>]*\b[\w.\-]*:?type\s*=\s*(["\'])[^"\']*\blandmarks\b[^"\']*\1[^>]*>.*?</(?:[\w.\-]+:)?nav\s*>~si', $bytes, $matches, PREG_OFFSET_CAPTURE)) {

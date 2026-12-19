@@ -77,7 +77,7 @@ class ElementagamesPull
 
     /**
      * Rate-up flag derived from the level: true for levels 2 and 4, false for 1 and 3, null for 0. Whether a false
-     * means a lost 50/50 depends on the banner (see SilverPalacePullStatsCalculator).
+     * means a lost rate-up depends on the banner (see SilverPalacePullStatsCalculator).
      */
     #[ORM\Column(nullable: true)]
     private ?bool $isUp = null;

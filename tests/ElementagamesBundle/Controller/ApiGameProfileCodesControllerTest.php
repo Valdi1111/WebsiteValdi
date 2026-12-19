@@ -62,17 +62,23 @@ class ApiGameProfileCodesControllerTest extends TestCase
         self::assertSame(['status' => 'already_redeemed', 'code' => 'SP777', 'message' => 'Already owned.'], json_decode($response->getContent(), true));
     }
 
-    public function testHistoryKeepsTheServerTimesAsTheyAre(): void
+    public function testHistorySendsTheTimesWithTheirOffset(): void
     {
         [$account, $profile] = self::accountWithProfile();
         $service = $this->createMock(ElementagamesRedeemService::class);
         $service->expects($this->once())->method('history')->with($profile, 2)
-            ->willReturn(new GiftHistoryPage([new GiftRedemption('362674', 'SILVERGIFT', '2026-12-15 01:21:13')], 11, 2, 10));
+            ->willReturn(new GiftHistoryPage([
+                GiftRedemption::fromAnswer(['id' => 362674, 'code' => 'SILVERGIFT', 'created_at' => '2026-12-15 01:21:13']),
+                new GiftRedemption('362600', 'SPNOTIME', null),
+            ], 11, 2, 10));
 
         $response = self::controller($service)->history($account, $profile, 2);
 
         self::assertSame([
-            'items' => [['id' => '362674', 'code' => 'SILVERGIFT', 'redeemed_at' => '2026-12-15 01:21:13']],
+            'items' => [
+                ['id' => '362674', 'code' => 'SILVERGIFT', 'redeemed_at' => '2026-12-15T01:21:13+08:00'],
+                ['id' => '362600', 'code' => 'SPNOTIME', 'redeemed_at' => null],
+            ],
             'total' => 11,
             'page' => 2,
             'limit' => 10,

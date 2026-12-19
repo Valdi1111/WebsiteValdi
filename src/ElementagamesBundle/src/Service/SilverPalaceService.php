@@ -48,21 +48,31 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
 
     /**
      * Banner kinds of the "Revelation" gacha (Repertoire = characters, Monologue = Motives) and their pity limits:
-     * "s_max_pity" is the 5★ hard pity, "rate_up" whether the banner has a featured item.
+     * "s_max_pity" is the 5★ hard pity, "s_soft_pity" the first pull whose 5★ chance is raised (null when not known),
+     * "rate_up" whether the banner has a featured item.
      *
-     * Confirmed from the game by the user (2026-12-18): the hard pities below; on a banner with a featured item every
-     * 5★ is a 50/50 (no "next one guaranteed" after a loss), the featured item is guaranteed only at its hard pity
-     * (100 or 80), a 5★ that is not the featured one does not reset that count (see SilverPalacePullStatsCalculator),
-     * and the count carries over to the next banner of the same kind. A pool id is a tab of the game's records (one per
-     * kind, its records carry the kind's name only), so every rotation of a kind lands in one pool and its count goes
-     * on. Still open: the soft pity.
+     * From the game's published drop rates (2026-12-19), which confirm the hard pities the user had checked in game:
+     * - standard banners: 0.8% for a 5★, raised on every pull from the 66th (35.8% on the 79th), one guaranteed by the
+     *   80th; Standard Repertoire also gives a 5★ character of the player's choice once, after 200 pulls (a selector,
+     *   expected outside the records);
+     * - banners with a featured item: 0.4% for the featured 5★ and 0.4% for another 5★. Only the featured chance is
+     *   raised from the 66th pull (14.4% on the 79th for Motives, 30% on the 99th for characters), and only the featured
+     *   item resets it; it is guaranteed by the 80th (Monologue) or 100th (Repertoire) pull. So a 5★ is a 50/50 at the
+     *   base rates only: over a whole cycle about 6 in 7 of them are the featured item (1.5% of 1.75%, 1.4% of 1.63%),
+     *   and nothing is guaranteed after another 5★ (see SilverPalacePullStatsCalculator);
+     * - the count carries over to the next banner of the same kind. A pool id is a tab of the game's records (one per
+     *   kind, its records carry the kind's name only), so every rotation of a kind lands in one pool and its count goes
+     *   on.
+     * The rise between the 66th pull and the last raised one is known only at its two ends, so no per-pull chance is
+     * kept. Debut Performance is not in the published rates: its hard pity of 50 was checked in game, its soft pity is
+     * not known.
      */
     private const array BANNER_KINDS = [
-        self::KIND_DEBUT => ['name' => 'Debut Performance', 's_max_pity' => 50, 'rate_up' => false],
-        self::KIND_STANDARD_REPERTOIRE => ['name' => 'Standard Repertoire', 's_max_pity' => 80, 'rate_up' => false],
-        self::KIND_STANDARD_MONOLOGUE => ['name' => 'Standard Monologue', 's_max_pity' => 80, 'rate_up' => false],
-        self::KIND_LIMITED_REPERTOIRE => ['name' => 'Limited-Time Repertoire', 's_max_pity' => 100, 'rate_up' => true],
-        self::KIND_LIMITED_MONOLOGUE => ['name' => 'Limited-Time Monologue', 's_max_pity' => 80, 'rate_up' => true],
+        self::KIND_DEBUT => ['name' => 'Debut Performance', 's_max_pity' => 50, 's_soft_pity' => null, 'rate_up' => false],
+        self::KIND_STANDARD_REPERTOIRE => ['name' => 'Standard Repertoire', 's_max_pity' => 80, 's_soft_pity' => 66, 'rate_up' => false],
+        self::KIND_STANDARD_MONOLOGUE => ['name' => 'Standard Monologue', 's_max_pity' => 80, 's_soft_pity' => 66, 'rate_up' => false],
+        self::KIND_LIMITED_REPERTOIRE => ['name' => 'Limited-Time Repertoire', 's_max_pity' => 100, 's_soft_pity' => 66, 'rate_up' => true],
+        self::KIND_LIMITED_MONOLOGUE => ['name' => 'Limited-Time Monologue', 's_max_pity' => 80, 's_soft_pity' => 66, 'rate_up' => true],
     ];
 
     /**
@@ -122,8 +132,10 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
     ];
 
     /**
-     * Display timezone of each region: fixed offsets without DST, as for the other gacha servers. Not verified for
-     * Silver Palace yet (the times of the game and of the code redemption history carry no offset).
+     * Display timezone of each region: fixed offsets without DST, as for the other gacha servers. The pull times of a
+     * Europe role matched the user's own clock in December 2026 (UTC+1); whether they follow daylight saving time is not
+     * known yet, and the other regions are not verified. The code redemption history has its own clock, UTC+8 for every
+     * region (see GiftRedemption::TIMEZONE).
      */
     private const array TIMEZONES = [
         'ASIA' => 'Etc/GMT-8',
@@ -241,7 +253,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
      * The banner group of one pool: the kind of a known pool id, else the kind read from its banner name, else default
      * limits. Resolved at read time only (nothing about the kind is stored), so a change here fixes every stored pull.
      *
-     * @return array{key: string, name: string, categories: list<string>, s_max_pity: int, a_max_pity: int, kind: ?string, rate_up: bool}
+     * @return array{key: string, name: string, categories: list<string>, s_max_pity: int, s_soft_pity: ?int, a_max_pity: int, kind: ?string, rate_up: bool}
      */
     public function getBannerGroup(string $poolId, ?string $bannerName = null): array
     {
@@ -263,6 +275,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
             'name' => $name,
             'categories' => [$poolId],
             's_max_pity' => $kindConfig['s_max_pity'] ?? self::DEFAULT_S_MAX_PITY,
+            's_soft_pity' => $kindConfig['s_soft_pity'] ?? null,
             'a_max_pity' => self::A_MAX_PITY,
             'kind' => $kind,
             'rate_up' => $kindConfig['rate_up'] ?? false,

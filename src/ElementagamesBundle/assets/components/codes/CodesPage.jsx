@@ -1,3 +1,4 @@
+import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import { ArrowLeftOutlined, GiftOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -13,8 +14,10 @@ import {
     Space,
     Spin,
     Table,
+    Tooltip,
     Typography,
 } from "antd";
+import { DateTime } from "luxon";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -26,6 +29,23 @@ const CODE_PATTERN = /^[A-Z0-9]{4,32}$/;
 const CODE_MAX_LENGTH = 32;
 
 const normalizeCode = (value) => (value ?? "").trim().toUpperCase();
+
+/**
+ * Redemption time in the viewer's local time, with Elementa's own UTC+8 time (the one the
+ * in-game mail shows) on hover. `redeemedAt` is ISO 8601 with the +08:00 offset, or null.
+ */
+function RedeemedAt({ redeemedAt }) {
+    if (!redeemedAt) {
+        return <Text type="secondary">Unknown</Text>;
+    }
+    const elementaTime = DateTime.fromISO(redeemedAt, { setZone: true }).toFormat("yyyy-MM-dd HH:mm:ss");
+
+    return (
+        <Tooltip title={`${elementaTime} UTC+8, as in the in-game mail`}>
+            <span style={{ whiteSpace: "nowrap" }}>{formatDateTimeFromIso(redeemedAt)}</span>
+        </Tooltip>
+    );
+}
 
 /**
  * "Redeem a code" card: one code at a time for the profile's role. The code typed or
@@ -145,8 +165,7 @@ function RedeemCodeCard({ accountId, gameProfileId, initialCode, isMobile, onRed
  * redeems a code for the role and lists the codes the role already redeemed.
  *
  * The history comes from Elementa Games and also covers codes redeemed from the official
- * page or in game. `redeemed_at` is the game server's own clock without timezone: it is
- * shown as the backend returns it, never converted.
+ * page or in game. Its times are shown in the viewer's local time (see RedeemedAt).
  *
  * `?code=XXXX` prefills the input (same link format as the official page) without redeeming.
  */
@@ -292,11 +311,10 @@ export default function CodesPage() {
             ),
         },
         {
-            title: "Redeemed at (server time)",
+            title: "Redeemed at",
             dataIndex: "redeemed_at",
             key: "redeemed_at",
-            // Game server clock without timezone: shown as it is, never converted
-            render: (redeemedAt) => <span style={{ whiteSpace: "nowrap" }}>{redeemedAt}</span>,
+            render: (redeemedAt) => <RedeemedAt redeemedAt={redeemedAt} />,
         },
     ];
 

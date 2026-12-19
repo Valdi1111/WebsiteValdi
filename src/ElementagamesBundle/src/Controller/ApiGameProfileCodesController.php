@@ -48,7 +48,8 @@ class ApiGameProfileCodesController extends AbstractController
     }
 
     /**
-     * Codes redeemed by the role from any source. Times are the game server's wall clock, without timezone.
+     * Codes redeemed by the role from any source. `redeemed_at` is an ISO 8601 time with the gift site's UTC+8 offset
+     * (see GiftRedemption::TIMEZONE), or null when Elementa's time cannot be read.
      */
     #[Route('/history', name: 'history', methods: ['GET'])]
     public function history(
@@ -64,7 +65,7 @@ class ApiGameProfileCodesController extends AbstractController
             'items' => array_map(static fn (GiftRedemption $item): array => [
                 'id' => $item->id,
                 'code' => $item->code,
-                'redeemed_at' => $item->redeemedAt,
+                'redeemed_at' => $item->redeemedAt?->format(\DateTimeInterface::ATOM),
             ], $history->items),
             'total' => $history->total,
             'page' => $history->page,

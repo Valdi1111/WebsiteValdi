@@ -90,7 +90,7 @@ export function cannotRename(state, file) {
 /**
  * The message of a failed request: the server's {detail}, else the error's own
  */
-function errorText(err, fallback) {
+export function errorText(err, fallback) {
     return err?.response?.data?.detail ?? err?.message ?? fallback;
 }
 
@@ -269,11 +269,12 @@ function NewPageDialog({ open, onClose, after, request, onOpen }) {
 }
 
 /**
- * Files to show in a dialog, each a link that opens it at its line (the dialog closes)
+ * Files to show in a dialog, each a link that opens it at its line (the dialog closes); also used by the split and
+ * merge dialogs (SplitMerge.jsx)
  *
  * @param {Array<{path: string, line?: ?number, text: React.ReactNode, error?: boolean}>} rows
  */
-function FileRows({ rows, onClose }) {
+export function FileRows({ rows, onClose }) {
     const { openAt } = useEditor();
     const { token } = theme.useToken();
     // A key of each row's own: two references on one line share path and line. antd deprecates the index

@@ -1,5 +1,6 @@
 import { useEditor } from "@BooksBundle/components/editor/EditorContext";
 import { cannotDelete, cannotRename, spineOf, useFileOperations } from "@BooksBundle/components/editor/FileOperations";
+import { isMergeablePage, useSplitMerge } from "@BooksBundle/components/editor/SplitMerge";
 import {
     ArrowDownOutlined,
     ArrowUpOutlined,
@@ -13,6 +14,7 @@ import {
     FileTextOutlined,
     FolderOutlined,
     FontSizeOutlined,
+    MergeCellsOutlined,
     LockOutlined,
     MinusCircleOutlined,
     MoreOutlined,
@@ -94,7 +96,8 @@ function FileTitle({ file, menu }) {
  * Fonts, Audio, Video, the package document and the NCX, Misc), each group with its count; a click opens the file.
  *
  * The file operations (README §6.10, FileOperations.jsx):
- * - a toolbar: "Add files…", "New XHTML file", and "Select" for deleting several files at once (check boxes);
+ * - a toolbar: "Add files…", "New XHTML file", and "Select" for deleting several files at once (check boxes), or
+ *   merging the pages checked ("Merge…", README §6.18, SplitMerge.jsx);
  * - a menu per file (right click; the ⋮ button on phones): Rename / Move, Delete, Set as cover (images), and for the
  *   pages: add to or remove from the spine, linear or not, move up or down;
  * - the pages of the spine are dragged to another place of the Text group to change the reading order;
@@ -103,12 +106,14 @@ function FileTitle({ file, menu }) {
  * @param {Array} files the files of the editor state
  * @param {?string} selected the path of the shown file
  * @param {(file: Object) => void} onOpen
+ * @param {?() => void} [onSuggestToc] opens the table of contents tool, suggested after a merge
  */
-export default function BookBrowser({ files, selected, onOpen }) {
+export default function BookBrowser({ files, selected, onOpen, onSuggestToc }) {
     const { state } = useEditor();
     const screens = useBreakpoint();
     const isSmall = !screens.md;
     const { actions: operations, element: dialogs } = useFileOperations({ selected, onOpen });
+    const { merge, element: mergeDialogs } = useSplitMerge({ onSuggestToc });
     const [selecting, setSelecting] = React.useState(false);
     const [checked, setChecked] = React.useState([]);
 
@@ -200,6 +205,8 @@ export default function BookBrowser({ files, selected, onOpen }) {
     };
 
     const checkedFiles = checked.filter(key => byPath.has(key) && !cannotDelete(state, byPath.get(key)));
+    // The pages checked that may be merged: XHTML pages of the spine (the server merges them in spine order)
+    const checkedPages = checked.filter(key => byPath.has(key) && isMergeablePage(byPath.get(key)));
 
     return <Flex vertical>
         <Flex gap={4} wrap style={{ padding: "8px 8px 0" }}>
@@ -207,7 +214,7 @@ export default function BookBrowser({ files, selected, onOpen }) {
                 <Button size="small" icon={<UploadOutlined/>} onClick={operations.addFiles}>Add files…</Button>
             </Tooltip>
             <Button size="small" icon={<FileAddOutlined/>} onClick={operations.newPage}>New XHTML file</Button>
-            <Tooltip title={selecting ? "Stop selecting" : "Select files to delete several at once"}>
+            <Tooltip title={selecting ? "Stop selecting" : "Select files to delete several at once, or pages to merge"}>
                 <Button
                     size="small"
                     type={selecting ? "primary" : "default"}
@@ -224,6 +231,11 @@ export default function BookBrowser({ files, selected, onOpen }) {
             {selecting && <Button size="small" danger icon={<DeleteOutlined/>} disabled={checkedFiles.length === 0} onClick={() => operations.remove(checkedFiles)}>
                 Delete {checkedFiles.length > 0 ? checkedFiles.length : ""}…
             </Button>}
+            {selecting && <Tooltip title="Merge the pages checked into the first of them, in the order of the spine">
+                <Button size="small" icon={<MergeCellsOutlined/>} disabled={checkedPages.length < 2} onClick={() => merge(checkedPages)}>
+                    Merge {checkedPages.length >= 2 ? checkedPages.length : ""}…
+                </Button>
+            </Tooltip>}
         </Flex>
         <Tree
             className="book-editor-browser"
@@ -252,5 +264,6 @@ export default function BookBrowser({ files, selected, onOpen }) {
             Deleted since the last save: {state.removed.map(baseName).join(", ")}
         </Text>}
         {dialogs}
+        {mergeDialogs}
     </Flex>;
 }

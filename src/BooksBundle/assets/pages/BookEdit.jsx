@@ -14,6 +14,7 @@ import ProblemsPanel, { fetchProblems, NotWellFormedWarning } from "@BooksBundle
 import { importedStyleSheets, linkedStyleSheets, reformatKind, reformatText } from "@BooksBundle/components/editor/reformat";
 import ReportsPanel from "@BooksBundle/components/editor/ReportsPanel";
 import { isEnglish, readIgnoredWords, refreshSpellcheck, spellcheckExtension, writeIgnoredWords } from "@BooksBundle/components/editor/spellcheck";
+import { SplitAtCursor } from "@BooksBundle/components/editor/SplitMerge";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
 import TocDrawer from "@BooksBundle/components/editor/TocDrawer";
 import { isXhtmlPath, xmlLintExtensions } from "@BooksBundle/components/editor/xmlLint";
@@ -38,6 +39,7 @@ import {
     LoadingOutlined,
     MedicineBoxOutlined,
     SafetyCertificateOutlined,
+    ScissorOutlined,
     SaveOutlined,
     SearchOutlined,
     TagsOutlined,
@@ -140,6 +142,10 @@ export default function BookEdit() {
     const [tocOpen, setTocOpen] = React.useState(false);
     // The drawer of the .bak (README §6.17)
     const [backupOpen, setBackupOpen] = React.useState(false);
+    // "Split at cursor…" of the Tools menu (README §6.18): {path, line, column, nonce}, the dialog opens at each new one
+    const [splitRequest, setSplitRequest] = React.useState(null);
+    // After a split or a merge, the notification's button opens the table of contents (README §6.18)
+    const suggestToc = React.useCallback(() => setTocOpen(true), []);
     // "Run EPUBCheck" of the Tools menu: the EPUBCheck panel starts a run while it is not 0, then puts it back
     const [epubCheckRequest, setEpubCheckRequest] = React.useState(0);
     const epubCheckRequestHandled = React.useCallback(() => setEpubCheckRequest(0), []);
@@ -675,6 +681,21 @@ export default function BookEdit() {
             icon: <MedicineBoxOutlined/>,
             onClick: () => requestProblems({ action: "mend", paths: [activePath] }),
         }] : []),
+        // Split at cursor (README §6.18)
+        ...(isXhtmlPath(activePath) ? [{
+            key: "split",
+            label: `Split ${baseName(activePath)} at cursor…`,
+            icon: <ScissorOutlined/>,
+            onClick: () => {
+                const view = getView(activePath);
+                if (!view) {
+                    return;
+                }
+                const head = view.state.selection.main.head;
+                const line = view.state.doc.lineAt(head);
+                setSplitRequest({ path: activePath, line: line.number, column: head - line.from + 1, nonce: Date.now() });
+            },
+        }] : []),
         // Find and replace (README §6.11)
         { key: "search", label: "Find and replace (Ctrl+Shift+F)", icon: <SearchOutlined/>, onClick: () => setPanel("search") },
         // Reformat (README §6.14)
@@ -735,7 +756,7 @@ export default function BookEdit() {
     const shownPanel = panel ? panels[panel] ?? null : null;
 
     const pendingCount = Object.values(statuses).filter(status => status === "pending" || status === "saving").length;
-    const browser = <BookBrowser files={state.files} selected={activePath} onOpen={openFile}/>;
+    const browser = <BookBrowser files={state.files} selected={activePath} onOpen={openFile} onSuggestToc={suggestToc}/>;
     const preview = <PreviewPane
         bookId={bookId}
         file={filesByPath.get(previewPath) ?? null}
@@ -894,6 +915,7 @@ export default function BookEdit() {
         }}/>
         <TocDrawer open={tocOpen} onClose={() => setTocOpen(false)}/>
         <BackupDrawer open={backupOpen} onClose={() => setBackupOpen(false)}/>
+        <SplitAtCursor request={splitRequest} onSuggestToc={suggestToc}/>
     </Layout></EditorContext.Provider>;
 }
 

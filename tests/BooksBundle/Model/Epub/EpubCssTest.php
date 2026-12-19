@@ -133,4 +133,79 @@ class EpubCssTest extends TestCase
             $this->assertIsArray($sheet->getItems(), $css);
         }
     }
+
+    public function testTheUnusedRulesGoAndEveryOtherByteStays(): void
+    {
+        $css = "\u{FEFF}/* Book styles */\r\n.gone { color: red }\r\np { margin: 0 }\r\n  .gone2, .gone.x {\r\n  color: blue;\r\n}\r\n.kept, .gone { }\r\n.a { } .gone { } .b { }\r\n";
+
+        [$cleaned, $removed] = EpubCss::read($css)->withoutUnusedRules(self::gone(...));
+
+        $this->assertSame("\u{FEFF}/* Book styles */\r\np { margin: 0 }\r\n.kept, .gone { }\r\n.a { }  .b { }\r\n", $cleaned, 'the byte order mark, the comment, CRLF and the rules kept as they were');
+        $this->assertSame([
+            ['selector' => '.gone', 'offset' => strpos($css, '.gone {')],
+            ['selector' => '.gone2, .gone.x', 'offset' => strpos($css, '.gone2')],
+            ['selector' => '.gone', 'offset' => strpos($css, '.gone { } .b')],
+        ], $removed);
+    }
+
+    public function testMixedLineBreaksAndTheEdgesOfTheFile(): void
+    {
+        $this->assertSame("a {}\nb {}\rc {}", self::cleaned("a {}\n.gone {}\r\nb {}\r.gone {}\rc {}"));
+        $this->assertSame("\u{FEFF}.kept {}\n", self::cleaned("\u{FEFF}.gone {}\n.kept {}\n"), 'the first rule after the byte order mark');
+        $this->assertSame("p {}\n", self::cleaned("p {}\n.gone {}"), 'the last one, without a line break after it');
+        $this->assertSame('', self::cleaned(".gone {}\n\n.gone2 {}\n"), 'neighbours with white space between them go as one stretch');
+    }
+
+    public function testBlocksLeftEmptyGoToo(): void
+    {
+        $sheet = EpubCss::read("@media print {\n  .gone { }\n}\np {}\n");
+        [$cleaned, $removed] = $sheet->withoutUnusedRules(self::gone(...));
+        $this->assertSame("p {}\n", $cleaned);
+        $this->assertSame(['@media print', '.gone'], array_column($removed, 'selector'));
+
+        $this->assertSame('', self::cleaned("@supports (display: grid) { @media print { .gone {} } }\n"), 'nested');
+        $this->assertSame("@media print {\n  /* why */\n}\n", self::cleaned("@media print {\n  /* why */\n  .gone { }\n}\n"), 'a comment keeps its block');
+        $this->assertSame('@media print {  .kept {} }', self::cleaned('@media print { .gone {} .kept {} }'));
+        $this->assertSame("@media print { }\n", self::cleaned("@media print { }\n.gone {}"), 'a block that was empty already stays');
+        $this->assertSame('@layer base {  }', self::cleaned('@layer base { .gone {} }'), 'an empty @layer still orders the cascade');
+    }
+
+    public function testNothingBeforeTheLastImportGoes(): void
+    {
+        // CSS ignores an @import after a rule: removing .gone would make it apply
+        [$cleaned, $removed] = EpubCss::read(".gone {}\n@import url(late.css);\n.gone2 {}\n")->withoutUnusedRules(self::gone(...));
+
+        $this->assertSame(".gone {}\n@import url(late.css);\n", $cleaned);
+        $this->assertSame(['.gone2'], array_column($removed, 'selector'));
+        $this->assertSame("@import url(a.css);\n", self::cleaned("@import url(a.css);\n.gone {}\n"), 'an @import first applies already');
+        $this->assertSame(".gone {}\n@namespace svg url(http://www.w3.org/2000/svg);\n", self::cleaned(".gone {}\n@namespace svg url(http://www.w3.org/2000/svg);\n"));
+        $this->assertSame("@media print { .gone {} }\n@IMPORT 'b.css';\n", self::cleaned("@media print { .gone {} }\n@IMPORT 'b.css';\n"), 'a block before it stays too');
+    }
+
+    public function testRulesThatStay(): void
+    {
+        foreach ([
+            'p:not(.gone) {}' => 'only inside :not()',
+            '.gone, p {}' => 'a selector of the list requires no unused class',
+            ':is(.gone) {}' => 'inside :is()',
+            '[class~=gone] {}' => 'an attribute selector',
+            '@font-face { src: url(gone.woff) }' => 'no selector',
+            '.gone:hover, .kept {}' => 'a selector of the list is used',
+            '{ color: red }' => 'no selector at all',
+        ] as $css => $why) {
+            [$cleaned, $removed] = EpubCss::read($css)->withoutUnusedRules(self::gone(...));
+            $this->assertSame($css, $cleaned, $why);
+            $this->assertSame([], $removed, $why);
+        }
+    }
+
+    private static function gone(string $class): bool
+    {
+        return str_starts_with($class, 'gone');
+    }
+
+    private static function cleaned(string $css): string
+    {
+        return EpubCss::read($css)->withoutUnusedRules(self::gone(...))[0];
+    }
 }

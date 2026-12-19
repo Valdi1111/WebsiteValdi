@@ -23,11 +23,20 @@ namespace App\BooksBundle\Model\Epub;
  * What CSS itself reads as an error is read as CSS reads it, as far as it goes, and is a problem: a comment, a string,
  * a block or a parenthesis not closed at the end, a string cut by a line break, a "}" that closes no block. The
  * reports still list the classes of such a style sheet; the cleanup leaves it as it is.
+ *
+ * withoutUnusedRules() is the cleanup: the rules whose every selector requires a class no page uses are removed from
+ * the bytes, and nothing else changes.
  */
 final class EpubCss
 {
     /** The at-rules whose block holds rules (lower case, without "@") */
     private const array NESTING = ['media', 'supports', 'document', '-moz-document', 'container', 'layer'];
+
+    /**
+     * The at-rules removed with their rules when the cleanup leaves their block empty: a condition with nothing under
+     * it. Not @layer, whose block also says where the layer comes in the order of the cascade.
+     */
+    private const array CONDITIONS = ['media', 'supports', 'document', '-moz-document', 'container'];
 
     private const string BOM = "\u{FEFF}";
 
@@ -52,8 +61,10 @@ final class EpubCss
      * Reads a style sheet (or the content of a <style> element). Its items, in the order of the file:
      * - a rule: {type: "rule", start, end, selectors: [{text, classes: [{name, offset, required}]}]}, start at its
      *   first selector, end after its "}";
-     * - an at-rule whose block holds rules: {type: "block", name, prelude, start, end, items}, start at its "@";
-     * - anything else (another at-rule, text that is no rule): {type: "other", start, end}.
+     * - an at-rule whose block holds rules: {type: "block", name, prelude, start, open, end, items}, start at its "@",
+     *   open at its "{";
+     * - anything else (another at-rule, text that is no rule): {type: "other", start, end}, with the at-rule's name
+     *   (lower case, without "@") when it is one.
      *
      * Offsets are byte offsets in $css. Nothing is ever refused: see getProblems().
      */
@@ -100,6 +111,172 @@ final class EpubCss
         }
 
         return $classes;
+    }
+
+    /**
+     * The style sheet without its unused rules: a rule goes when every selector of its list requires a class that no
+     * page uses (a class inside :not(), :is()... is not required), also inside @media, @supports...; a @media,
+     * @supports, @document or @container block that it leaves empty (nothing but white space) goes too.
+     *
+     * Only the bytes of what goes are removed, so everything else stays as it was (byte order mark, line breaks,
+     * comments, the spacing of the rules kept). Nothing before the last @import or @namespace goes: CSS ignores those
+     * after a rule, and removing the rules before one would make it apply. Rules that follow each other with only white space between them go as
+     * one stretch; a stretch alone on its lines goes with them, white space before it and its line break included.
+     * Meant for a style sheet without problems (getProblems()): the cleanup leaves the others as they are.
+     *
+     * @param callable(string): bool $unused whether no page uses a class
+     *
+     * @return array{string, list<array{selector: string, offset: int}>} the new bytes, and what was removed in the
+     *   order of the file: each rule with its selectors, each block with its prelude ("@media print"), at its offset
+     */
+    public function withoutUnusedRules(callable $unused): array
+    {
+        $keepBefore = 0;
+        foreach ($this->items as $item) {
+            if ($item['type'] === 'other' && in_array($item['name'] ?? '', ['import', 'namespace'], true)) {
+                $keepBefore = $item['start'];
+            }
+        }
+        [$ranges, $removed] = self::removals($this->css, $this->items, $unused, $keepBefore);
+        if ($ranges === []) {
+            return [$this->css, []];
+        }
+        usort($ranges, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        usort($removed, static fn (array $a, array $b): int => $a['offset'] <=> $b['offset']);
+
+        // Neighbours with only white space between them are one stretch
+        $stretches = [];
+        foreach ($ranges as [$start, $end]) {
+            $last = count($stretches) - 1;
+            $gap = $last >= 0 ? $start - $stretches[$last][1] : 0;
+            if ($last >= 0 && ($gap <= 0 || strspn($this->css, " \t\n\r\f", $stretches[$last][1], $gap) === $gap)) {
+                $stretches[$last][1] = max($stretches[$last][1], $end);
+            } else {
+                $stretches[] = [$start, $end];
+            }
+        }
+
+        $css = $this->css;
+        foreach (array_reverse($stretches) as [$start, $end]) {
+            [$start, $end] = $this->wholeLines($start, $end);
+            $css = substr_replace($css, '', $start, $end - $start);
+        }
+
+        return [$css, $removed];
+    }
+
+    /**
+     * The byte ranges to remove from a list of items, what they are, and whether every item of the list goes.
+     *
+     * @param list<array<string, mixed>> $items
+     * @param callable(string): bool     $unused
+     * @param int                        $keepBefore the items that start before it stay
+     *
+     * @return array{list<array{int, int}>, list<array{selector: string, offset: int}>, bool}
+     */
+    private static function removals(string $css, array $items, callable $unused, int $keepBefore = 0): array
+    {
+        $ranges = [];
+        $removed = [];
+        $kept = false;
+        foreach ($items as $item) {
+            if ($item['start'] < $keepBefore) {
+                $kept = true;
+                continue;
+            }
+            if ($item['type'] === 'rule' && self::isUnused($item, $unused)) {
+                $ranges[] = [$item['start'], $item['end']];
+                $removed[] = ['selector' => implode(', ', array_column($item['selectors'], 'text')), 'offset' => $item['start']];
+                continue;
+            }
+            if ($item['type'] !== 'block') {
+                $kept = true;
+                continue;
+            }
+            [$innerRanges, $innerRemoved, $all] = self::removals($css, $item['items'], $unused);
+            if ($all && in_array($item['name'], self::CONDITIONS, true) && self::onlySpaceLeft($css, $item['open'] + 1, $item['end'] - 1, $innerRanges)) {
+                $ranges[] = [$item['start'], $item['end']];
+                $removed[] = ['selector' => $item['prelude'], 'offset' => $item['start']];
+                array_push($removed, ...$innerRemoved);
+                continue;
+            }
+            array_push($ranges, ...$innerRanges);
+            array_push($removed, ...$innerRemoved);
+            $kept = true;
+        }
+
+        return [$ranges, $removed, !$kept && $items !== []];
+    }
+
+    /**
+     * Whether a rule goes: it has selectors, and each one requires a class no page uses.
+     *
+     * @param array<string, mixed>   $rule
+     * @param callable(string): bool $unused
+     */
+    private static function isUnused(array $rule, callable $unused): bool
+    {
+        foreach ($rule['selectors'] as $selector) {
+            $dead = false;
+            foreach ($selector['classes'] as $class) {
+                if ($class['required'] && $unused($class['name'])) {
+                    $dead = true;
+                    break;
+                }
+            }
+            if (!$dead) {
+                return false;
+            }
+        }
+
+        return $rule['selectors'] !== [];
+    }
+
+    /**
+     * Whether the bytes from $start to $end are only white space once the ranges are taken out (a comment left in a
+     * block keeps it).
+     *
+     * @param list<array{int, int}> $ranges
+     */
+    private static function onlySpaceLeft(string $css, int $start, int $end, array $ranges): bool
+    {
+        usort($ranges, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        $position = $start;
+        foreach ([...$ranges, [$end, $end]] as [$rangeStart, $rangeEnd]) {
+            if (strspn($css, " \t\n\r\f", $position, max(0, $rangeStart - $position)) !== max(0, $rangeStart - $position)) {
+                return false;
+            }
+            $position = max($position, $rangeEnd);
+        }
+
+        return true;
+    }
+
+    /**
+     * A stretch to remove, taken with its whole lines when nothing but white space shares them: the spaces and tabs
+     * before it, and the line break after it ("\r\n", "\r" or "\n"). A byte order mark before it stays.
+     *
+     * @return array{int, int}
+     */
+    private function wholeLines(int $start, int $end): array
+    {
+        $css = $this->css;
+        $length = strlen($css);
+        $lineStart = $start;
+        while ($lineStart > 0 && ($css[$lineStart - 1] === ' ' || $css[$lineStart - 1] === "\t")) {
+            --$lineStart;
+        }
+        $first = $lineStart === 0 || $css[$lineStart - 1] === "\n" || $css[$lineStart - 1] === "\r"
+            || ($lineStart === strlen(self::BOM) && str_starts_with($css, self::BOM));
+        $lineEnd = $end + strspn($css, " \t", $end);
+        if (!$first || ($lineEnd < $length && $css[$lineEnd] !== "\n" && $css[$lineEnd] !== "\r")) {
+            return [$start, $end];
+        }
+        if ($lineEnd < $length) {
+            $lineEnd += substr_compare($css, "\r\n", $lineEnd, 2) === 0 ? 2 : 1;
+        }
+
+        return [$lineStart, $lineEnd];
     }
 
     /**
@@ -154,10 +331,10 @@ final class EpubCss
                 $name = strtolower(self::ident($css, $position + 1, $length)[0] ?? '');
                 [$stop, $position] = $this->prelude($position + 1, true, $nested);
                 if ($stop === '{' && in_array($name, self::NESTING, true)) {
-                    $prelude = trim(substr($css, $start, $position - $start));
-                    ++$position;
+                    $prelude = trim(preg_replace('/\s+/', ' ', substr($css, $start, $position - $start)) ?? '');
+                    $open = $position++;
                     $children = $this->items($position, true);
-                    $items[] = ['type' => 'block', 'name' => $name, 'prelude' => $prelude, 'start' => $start, 'end' => $position, 'items' => $children];
+                    $items[] = ['type' => 'block', 'name' => $name, 'prelude' => $prelude, 'start' => $start, 'open' => $open, 'end' => $position, 'items' => $children];
                     continue;
                 }
                 if ($stop === '{') {
@@ -166,7 +343,7 @@ final class EpubCss
                     ++$position;
                 }
                 // A "}" ending an at-rule cut short closes the block it is in, at the next turn
-                $items[] = ['type' => 'other', 'start' => $start, 'end' => $position];
+                $items[] = ['type' => 'other', 'start' => $start, 'end' => $position, 'name' => $name];
                 continue;
             }
             [$stop, $position] = $this->prelude($position, false, $nested);

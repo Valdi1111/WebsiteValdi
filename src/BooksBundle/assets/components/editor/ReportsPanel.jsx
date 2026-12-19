@@ -1,10 +1,11 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { baseName } from "@BooksBundle/components/editor/BookBrowser";
+import CssCleanupModal from "@BooksBundle/components/editor/CssCleanupModal";
 import { useEditor } from "@BooksBundle/components/editor/EditorContext";
 import { useFileOperations } from "@BooksBundle/components/editor/FileOperations";
 import ProblemList from "@BooksBundle/components/editor/ProblemList";
 import { formatBytes } from "@CoreBundle/format-utils";
-import { DeleteOutlined, ReloadOutlined, WarningFilled } from "@ant-design/icons";
+import { ClearOutlined, DeleteOutlined, ReloadOutlined, WarningFilled } from "@ant-design/icons";
 import { Alert, App, Badge, Button, Empty, Flex, Table, Tabs, Tooltip, Typography } from "antd";
 import React from "react";
 
@@ -219,9 +220,16 @@ function ClassTable({ list, loading, checked, emptyText, withCount = false }) {
 
 /**
  * The classes the selectors mention that no page uses, with the warnings: pages not read or not well-formed (the
- * list is not sure), scripts (which may set classes), style sheets CSS reads with errors
+ * list is not sure), scripts (which may set classes), style sheets CSS reads with errors; and "Remove N unused
+ * rule(s)…" (CssCleanupModal), while the list is sure
  */
-function UnusedClasses({ classes, scripts, loading, checked }) {
+function UnusedClasses({ classes, scripts, loading, checked, onCleanup }) {
+    let cleanupHint = "Remove the rules whose every selector needs a class that no page uses: the changes are shown first";
+    if (classes && !classes.certain) {
+        cleanupHint = "Not while some pages could not be read or are not well-formed";
+    } else if (classes && !classes.removable_rules) {
+        cleanupHint = "No rule of the style sheets has only unused classes (the <style> elements of the pages are not changed)";
+    }
     const problems = React.useMemo(() => (classes?.style_problems ?? []).map(problem => ({ ...problem, severity: "warning" })), [classes]);
     return <Flex vertical gap={4}>
         <Text type="secondary" style={{ padding: "4px 8px 0" }}>
@@ -238,6 +246,13 @@ function UnusedClasses({ classes, scripts, loading, checked }) {
         {scripts?.length > 0 && <Text type="warning" style={{ padding: "0 8px" }}>
             <WarningFilled/> The book has scripts, which may set classes no report can see.
         </Text>}
+        {classes && <Flex style={{ padding: "0 8px" }}>
+            <Tooltip title={cleanupHint}>
+                <Button size="small" icon={<ClearOutlined/>} disabled={!classes.certain || !classes.removable_rules} onClick={onCleanup}>
+                    Remove {classes.removable_rules || ""} unused rule(s)…
+                </Button>
+            </Tooltip>
+        </Flex>}
         <ClassTable list={classes?.unused} loading={loading} checked={checked} emptyText="Every class is used"/>
         {problems.length > 0 && <>
             <Text type="warning" style={{ padding: "4px 8px 0" }}>
@@ -250,8 +265,8 @@ function UnusedClasses({ classes, scripts, loading, checked }) {
 
 /**
  * The "Reports" panel of the editor (README §6.16), like Sigil's reports: the broken links, the unused files (with
- * their delete), the unused CSS classes and the classes no selector mentions, each in a tab; "Check again"; the files
- * that could not be read. It writes the pending tabs before asking the server.
+ * their delete), the unused CSS classes (with the cleanup of the unused rules) and the classes no selector mentions,
+ * each in a tab; "Check again"; the files that could not be read. It writes the pending tabs before asking the server.
  *
  * @param {*} [request] checks the book again when it changes (the Tools menu can set it to Date.now() at each click)
  */
@@ -264,6 +279,7 @@ export default function ReportsPanel({ request }) {
     const [error, setError] = React.useState(null);
     const [tab, setTab] = React.useState("links");
     const { actions, element } = useFileOperations({ selected: null, onOpen: file => openAt(file.path) });
+    const [cleanupOpen, setCleanupOpen] = React.useState(false);
     // The files asked to be deleted: once they are gone, the book is checked again
     const deleting = React.useRef(null);
 
@@ -320,6 +336,7 @@ export default function ReportsPanel({ request }) {
                 scripts={[...(result?.scripts ?? []), ...(result?.inline_scripts ?? [])]}
                 loading={loading}
                 checked={result !== null}
+                onCleanup={() => setCleanupOpen(true)}
             />,
         },
         {
@@ -350,5 +367,6 @@ export default function ReportsPanel({ request }) {
         {error && <Alert type="error" showIcon title={error} style={{ margin: "0 8px 4px" }}/>}
         <Tabs size="small" activeKey={tab} onChange={setTab} items={items} tabBarStyle={{ margin: "0 8px" }}/>
         {element}
+        <CssCleanupModal open={cleanupOpen} onClose={() => setCleanupOpen(false)} onApplied={check}/>
     </Flex>;
 }

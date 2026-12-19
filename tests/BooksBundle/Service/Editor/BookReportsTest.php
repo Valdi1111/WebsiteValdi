@@ -2,6 +2,7 @@
 
 namespace App\Tests\BooksBundle\Service\Editor;
 
+use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorNotFoundException;
 use App\BooksBundle\Service\Editor\BookReports;
 use App\BooksBundle\Service\Editor\EpubReferences;
@@ -21,7 +22,11 @@ use PHPUnit\Framework\TestCase;
  *   read and other renditions; a name a used file holds without a reference (image-set(), longdesc, a script) makes
  *   its file maybe used; a spine item in XML is a page (its classes, its ids); no list without a package that parses;
  * - classes: unused (style sheets, <style>, @media, :not(), selector lists) and undefined (pages and SVG); a page that
- *   cannot be read makes them unsure.
+ *   cannot be read makes them unsure;
+ * - the cleanup of the unused rules: its preview writes nothing, it writes only the style sheets still as previewed
+ *   whose cleanup is still the one shown, byte for byte (byte order mark, CRLF), never a <style> element, nothing while
+ *   a page (a spine item too) cannot be read or is not well-formed, and leaves a style sheet CSS reads with errors as
+ *   it is; a spine item in XML keeps the rules of its classes; the scripts are named.
  */
 class BookReportsTest extends TestCase
 {
@@ -314,6 +319,161 @@ class BookReportsTest extends TestCase
         ], array_map(static fn (array $problem): array => [$problem['path'], $problem['line'], $problem['column'], $problem['message']], $problems));
     }
 
+    public function testTheCleanupPreviewWritesNothing(): void
+    {
+        $this->setUpBook(ReportsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $reports = $this->reports($editor);
+
+        $this->assertSame(3, $reports->reports($this->book)['classes']['removable_rules'], '.unused-rule, .print-only, .lonely');
+        $preview = $reports->cssCleanupPreview($this->book);
+
+        $this->assertSame([], $preview['skipped']);
+        $this->assertSame([ReportsBook::STYLE, ReportsBook::UNUSED_STYLE], array_column($preview['files'], 'path'), 'never the <style> of a page');
+        [$style, $unused] = $preview['files'];
+        $this->assertSame(sha1(ReportsBook::style()), $style['etag']);
+        $this->assertSame(ReportsBook::style(), $style['original']);
+        $this->assertSame("@import \"fonts.css\";\nbody { background: url(../Images/bg.png) }\n.intro { font-weight: bold }\np:not(.never) { margin: 0 }\n.big, .never2 { font-size: 2em }\n", $style['cleaned'], ':not(.never) and .big, .never2 stay');
+        $this->assertSame([
+            ['selector' => '.unused-rule', 'line' => 4],
+            ['selector' => '@media print', 'line' => 5],
+            ['selector' => '.print-only', 'line' => 6],
+        ], $style['removed']);
+        $this->assertSame(['', [['selector' => '.lonely', 'line' => 1]]], [$unused['cleaned'], $unused['removed']]);
+        $this->assertSame(ReportsBook::style(), $this->workingFile(ReportsBook::STYLE));
+        $this->assertFalse($this->session->isDirty());
+        $this->assertSame([ReportsBook::SCRIPT, ReportsBook::CHAPTER_1], $preview['scripts'], 'the script file and the page with an inline script');
+        $this->assertSame(sha1($style['cleaned']), $style['cleaned_etag'], 'the bytes it would write');
+    }
+
+    public function testTheCleanupWritesOnlyTheStyleSheetsStillAsPreviewed(): void
+    {
+        $this->setUpBook(ReportsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $reports = $this->reports($editor);
+        $preview = $reports->cssCleanupPreview($this->book);
+        $this->writeWorkingFile(ReportsBook::UNUSED_STYLE, ".lonely { color: green }\n.other { }\n");
+
+        $answer = $reports->cssCleanup($this->book, self::cleanupFiles($preview));
+
+        $this->assertSame([['path' => ReportsBook::STYLE, 'removed' => 2]], $answer['result']['cleaned']);
+        $this->assertSame([['path' => ReportsBook::UNUSED_STYLE, 'reason' => 'The file changed since the cleanup was previewed: preview it again.']], $answer['result']['skipped']);
+        $this->assertSame([ReportsBook::STYLE], array_column($answer['changed'], 'path'));
+        $this->assertSame(sha1($this->workingFile(ReportsBook::STYLE)), $answer['changed'][0]['etag']);
+        $this->assertSame($preview['files'][0]['cleaned'], $this->workingFile(ReportsBook::STYLE));
+        $this->assertSame(".lonely { color: green }\n.other { }\n", $this->workingFile(ReportsBook::UNUSED_STYLE));
+        $this->assertSame(ReportsBook::chapter2(), $this->workingFile(ReportsBook::CHAPTER_2), 'its <style> keeps .inline-unused');
+        $this->assertTrue($answer['state']['dirty']);
+        $this->assertSame(['recreate'], $this->published);
+    }
+
+    public function testAStyleSheetWhoseCleanupChangedSinceThePreviewIsLeftAsItIs(): void
+    {
+        $this->setUpBook(ReportsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $reports = $this->reports($editor);
+        $files = self::cleanupFiles($reports->cssCleanupPreview($this->book));
+        // The style sheet is as it was, but a page uses one of its classes now
+        $this->writeWorkingFile(ReportsBook::NOTES, ReportsBook::page('Notes', '<p id="n1" class="print-only">A note.</p>'));
+
+        $answer = $reports->cssCleanup($this->book, $files);
+
+        $this->assertSame([[ReportsBook::UNUSED_STYLE, 1]], array_map(static fn (array $file): array => [$file['path'], $file['removed']], $answer['result']['cleaned']));
+        $this->assertSame([['path' => ReportsBook::STYLE, 'reason' => 'What the cleanup removes changed since it was previewed (the pages changed): preview it again.']], $answer['result']['skipped']);
+        $this->assertSame(ReportsBook::style(), $this->workingFile(ReportsBook::STYLE));
+    }
+
+    public function testASpineItemInXmlKeepsTheRulesOfItsClasses(): void
+    {
+        $page = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>X</title></head><body><p class=\"unused-rule\">x</p></body></html>\n";
+        $this->setUpBook(static fn (EpubFixture $fixture): string => self::createReportsBook($fixture, '<item id="chx" href="Text/ch3.xml" media-type="application/xml"/>', '<itemref idref="chx"/>', ['OEBPS/Text/ch3.xml' => $page]));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+
+        $style = $this->reports($editor)->cssCleanupPreview($this->book)['files'][0];
+
+        $this->assertSame(ReportsBook::STYLE, $style['path']);
+        $this->assertSame(['@media print', '.print-only'], array_column($style['removed'], 'selector'), '.unused-rule is used by the page in XML');
+    }
+
+    public function testNoRuleIsRemovedWhileASpineItemCannotBeReadAsAPage(): void
+    {
+        $this->setUpBook(static fn (EpubFixture $fixture): string => self::createReportsBook($fixture, '<item id="dtb" href="Text/book.dtb" media-type="application/x-dtbook+xml"/>', '<itemref idref="dtb"/>', ['OEBPS/Text/book.dtb' => '<dtbook><p class="unused-rule"/></dtbook>']));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $reports = $this->reports($editor);
+
+        $this->assertSame(0, $reports->reports($this->book)['classes']['removable_rules']);
+        $this->expectException(EditorException::class);
+        $this->expectExceptionMessage('The unused rules cannot be removed while 1 page(s) cannot be read or are not well-formed (first "OEBPS/Text/book.dtb": Not read: its links, ids and classes cannot be read (application/x-dtbook+xml)): the classes they use are not known.');
+        $reports->cssCleanupPreview($this->book);
+    }
+
+    public function testTheCleanupKeepsTheByteOrderMarkAndTheLineBreaks(): void
+    {
+        $this->setUpBook(ReportsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $this->writeWorkingFile(ReportsBook::STYLE, "\u{FEFF}.intro { }\r\n.unused-rule {\r\n  color: red;\r\n}\r\n.big { }\n.gone { }\r.used { }");
+        $reports = $this->reports($editor);
+        $preview = $reports->cssCleanupPreview($this->book)['files'][0];
+
+        $this->assertSame(".intro { }\n.unused-rule {\n  color: red;\n}\n.big { }\n.gone { }\n.used { }", $preview['original'], 'as the editor shows it');
+        $this->assertSame(".intro { }\n.big { }\n.used { }", $preview['cleaned']);
+        $reports->cssCleanup($this->book, [['path' => ReportsBook::STYLE, 'etag' => $preview['etag'], 'cleaned_etag' => $preview['cleaned_etag']]]);
+
+        $this->assertSame("\u{FEFF}.intro { }\r\n.big { }\n.used { }", $this->workingFile(ReportsBook::STYLE), 'byte for byte: the line breaks of the rules kept stay as they were');
+    }
+
+    public function testNoRuleIsRemovedWhileAPageIsNotWellFormed(): void
+    {
+        $this->setUpBook(ReportsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $reports = $this->reports($editor);
+        $files = self::cleanupFiles($reports->cssCleanupPreview($this->book));
+        $this->writeWorkingFile(ReportsBook::NOTES, str_replace('</p>', '', ReportsBook::notes()));
+
+        $this->assertSame(0, $reports->reports($this->book)['classes']['removable_rules']);
+        try {
+            $reports->cssCleanupPreview($this->book);
+            $this->fail('The preview must be refused.');
+        } catch (EditorException $e) {
+            $this->assertStringStartsWith('The unused rules cannot be removed while 1 page(s) cannot be read or are not well-formed (first "OEBPS/Text/notes.xhtml": Not well-formed: ', $e->getMessage());
+        }
+        $this->expectException(EditorException::class);
+        try {
+            $reports->cssCleanup($this->book, $files);
+        } finally {
+            $this->assertSame(ReportsBook::style(), $this->workingFile(ReportsBook::STYLE));
+            $this->assertFalse($this->session->isDirty());
+        }
+    }
+
+    public function testAStyleSheetCssReadsWithErrorsIsLeftAsItIs(): void
+    {
+        $this->setUpBook(ReportsBook::create(...));
+        $editor = $this->editor();
+        $editor->open($this->book, $this->user);
+        $broken = ".lonely { color: green }\n.open { color: red\n";
+        $this->writeWorkingFile(ReportsBook::UNUSED_STYLE, $broken);
+        $reports = $this->reports($editor);
+
+        $preview = $reports->cssCleanupPreview($this->book);
+        $answer = $reports->cssCleanup($this->book, [['path' => ReportsBook::UNUSED_STYLE, 'etag' => sha1($broken), 'cleaned_etag' => sha1('')], ['path' => 'OEBPS/Styles/none.css', 'etag' => sha1(''), 'cleaned_etag' => sha1('')]]);
+
+        $this->assertSame([ReportsBook::STYLE], array_column($preview['files'], 'path'));
+        $reason = 'CSS reads it with errors (line 3: A block is not closed at the end of the style sheet): it is left as it is.';
+        $this->assertSame([['path' => ReportsBook::UNUSED_STYLE, 'reason' => $reason]], $preview['skipped']);
+        $this->assertSame([], $answer['result']['cleaned']);
+        $this->assertSame([['path' => ReportsBook::UNUSED_STYLE, 'reason' => $reason], ['path' => 'OEBPS/Styles/none.css', 'reason' => 'The book has no such file.']], $answer['result']['skipped']);
+        $this->assertSame([], $answer['changed']);
+        $this->assertSame($broken, $this->workingFile(ReportsBook::UNUSED_STYLE));
+    }
+
     public function testTheScriptsAreListed(): void
     {
         $report = $this->report();
@@ -359,6 +519,18 @@ class BookReportsTest extends TestCase
         $opf = str_replace(['</manifest>', '</spine>'], [$items . "\n  </manifest>", $itemrefs . "\n  </spine>"], ReportsBook::opf());
 
         return $fixture->create($opf, ReportsBook::entries() + $entries, 'library/Series/Book.epub', ReportsBook::OPF_PATH);
+    }
+
+    /**
+     * The body of the cleanup for every style sheet of its preview.
+     *
+     * @param array{files: list<array<string, mixed>>} $preview
+     *
+     * @return list<array{path: string, etag: string, cleaned_etag: string}>
+     */
+    private static function cleanupFiles(array $preview): array
+    {
+        return array_map(static fn (array $file): array => ['path' => $file['path'], 'etag' => $file['etag'], 'cleaned_etag' => $file['cleaned_etag']], $preview['files']);
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\BooksBundle\Service\Editor;
 
 use App\BooksBundle\Entity\Book;
+use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorNotFoundException;
 use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Model\Epub\EpubCss;
@@ -24,6 +25,10 @@ use App\BooksBundle\Service\Epub\EpubPackageReader;
  *   package's other uses, then every file a used file refers to;
  * - CSS classes: the classes the selectors of the style sheets and <style> elements mention that no page uses, and
  *   the classes pages use that no selector mentions.
+ *
+ * And the cleanup of the unused CSS rules (EpubCss::withoutUnusedRules()), in the style sheets only (the <style>
+ * elements of the pages are reported, never changed): cssCleanupPreview() writes nothing, cssCleanup() cleans each
+ * file again on the server and writes it through BookEditor::change(), only while it is still as it was previewed.
  *
  * What could not be read is said, and makes nothing look unused: a file a used file refers to may hide in a file that
  * was not read (not UTF-8, too large, PCRE's limits) or not well-formed (README §6.10: the patterns are only sure in a
@@ -58,7 +63,8 @@ class BookReports
      *   column, count}], total, capped}, defined, used, certain, unread: [{path, reason}], style_problems: [{path, line,
      *   column, message}]}: unused, one row per class and file that mentions it in a selector; undefined, one row per
      *   class and page that uses it (count: how many times); certain is false when a page could not be read or is not
-     *   well-formed (unread);
+     *   well-formed (unread); removable_rules: how many rules the cleanup would remove from the style sheets (0 while
+     *   not certain);
      * - scripts: the script files of the book, which may load files or set classes by name;
      * - skipped: [{path, reason}] the files that could not be read; not_well_formed: the XML files that are not;
      * - checked: {files, pages, style_sheets}.
@@ -87,6 +93,92 @@ class BookReports
     }
 
     /**
+     * What the cleanup of the unused CSS rules would remove, nothing written: for each style sheet that has unused
+     * rules, its text and the text without them, as the editor shows them ("\n" line breaks, no byte order mark), and
+     * the rules removed (each with its selectors, or the prelude of a block left empty, at its line). The style
+     * sheets that cannot be cleaned (not read, not UTF-8, CSS reads them with errors) come back in skipped, and the
+     * scripts of the book (script files, pages with inline scripts), which may set classes, in scripts.
+     *
+     * @return array{files: list<array{path: string, etag: string, cleaned_etag: string, original: string, cleaned: string, removed: list<array{selector: string, line: int}>}>, skipped: list<array{path: string, reason: string}>, scripts: list<string>}
+     *   etag: the sha1 of the file the preview was made from, cleaned_etag: the sha1 of the bytes it would write; both
+     *   to give back to cssCleanup()
+     *
+     * @throws EditorException          while a page cannot be read or is not well-formed: no class is sure to be unused
+     * @throws EditorNotFoundException when the book is not open in the editor
+     */
+    public function cssCleanupPreview(Book $book): array
+    {
+        return $this->editor->inspect($book, function (EpubWorkingCopy $copy, ?EpubPackage $package): array {
+            $book = $this->read($copy, $package);
+            $files = [];
+            $skipped = [];
+            foreach ($this->cleanups($book, $this->surelyUsedClasses($book)) as $name => $cleanup) {
+                if (isset($cleanup['reason'])) {
+                    $skipped[] = ['path' => $name, 'reason' => $cleanup['reason']];
+                    continue;
+                }
+                $positions = new EpubTextPositions($book['bytes'][$name]);
+                $files[] = [
+                    'path' => $name,
+                    'etag' => sha1($book['bytes'][$name]),
+                    'cleaned_etag' => sha1($cleanup['bytes']),
+                    'original' => (string) EpubText::decode($book['bytes'][$name])?->text,
+                    'cleaned' => (string) EpubText::decode($cleanup['bytes'])?->text,
+                    'removed' => array_map(static fn (array $rule): array => ['selector' => $rule['selector'], 'line' => $positions->line($rule['offset'])], $cleanup['removed']),
+                ];
+            }
+
+            return ['files' => $files, 'skipped' => $skipped, 'scripts' => [...$this->scripts($copy, $package), ...$book['inline_scripts']]];
+        });
+    }
+
+    /**
+     * The cleanup of the unused CSS rules, written: each style sheet is cleaned again on the server, from the pages as
+     * they are now, and written only if it is still the one the preview was made from (its sha1) and the cleanup
+     * still removes what the preview showed (the sha1 of the bytes it writes: a page changed since may use a class
+     * again); its byte order mark and line breaks stay, since only the bytes of the rules removed go. The others come
+     * back in skipped.
+     *
+     * @param list<array{path: string, etag: string, cleaned_etag: string}> $files
+     *
+     * @return array{result: array{cleaned: list<array{path: string, removed: int}>, skipped: list<array{path: string, reason: string}>}, changed: list<array{path: string, etag: string}>, state: array}
+     *   removed: how many rules went from the file (the blocks left empty not counted)
+     *
+     * @throws EditorException          while a page cannot be read or is not well-formed: nothing is written
+     * @throws EditorNotFoundException when the book is not open in the editor
+     */
+    public function cssCleanup(Book $book, array $files): array
+    {
+        return $this->editor->change($book, 'css_cleanup', function (EpubWorkingCopy $copy, ?EpubPackage $package) use ($files): array {
+            $book = $this->read($copy, $package);
+            $cleanups = $this->cleanups($book, $this->surelyUsedClasses($book), all: true);
+            $cleaned = [];
+            $skipped = [];
+            foreach ($files as ['path' => $path, 'etag' => $etag, 'cleaned_etag' => $cleanedEtag]) {
+                $name = $copy->resolve($path);
+                $cleanup = $name !== null ? ($cleanups[$name] ?? null) : null;
+                $reason = match (true) {
+                    $name === null => 'The book has no such file.',
+                    $cleanup === null => 'Not a style sheet.',
+                    isset($cleanup['reason']) => $cleanup['reason'],
+                    sha1($book['bytes'][$name]) !== $etag => 'The file changed since the cleanup was previewed: preview it again.',
+                    $cleanup['removed'] === [] => 'No unused rule is left in it.',
+                    sha1($cleanup['bytes']) !== $cleanedEtag => 'What the cleanup removes changed since it was previewed (the pages changed): preview it again.',
+                    default => null,
+                };
+                if ($reason !== null) {
+                    $skipped[] = ['path' => $name ?? $path, 'reason' => $reason];
+                    continue;
+                }
+                $copy->write($name, $cleanup['bytes']);
+                $cleaned[] = ['path' => $name, 'removed' => self::countRules($cleanup['removed'])];
+            }
+
+            return ['cleaned' => $cleaned, 'skipped' => $skipped];
+        });
+    }
+
+    /**
      * Everything the reports read from the working copy, once:
      * - files: EpubReferences::scan()'s, the files that may refer to others with their bytes and references;
      * - unread: name => reason, the files whose references are not known (scan()'s skipped and unreadable);
@@ -96,14 +188,15 @@ class BookReports
      *   the pages with a <script> that has code in it;
      * - an XML file that declares entities of its own (<!ENTITY>) is unread: they may stand for anything;
      * - not_well_formed: name => message, the XML files read (not the package document, not META-INF) that are not;
-     * - sheets: name => EpubCss of each style sheet read;
+     * - sheets: name => EpubCss of each style sheet read; unread_sheets: name => reason, the style sheets not read;
      * - order: name => sort key, the spine first, then zip order (the Book Browser's Text order);
      * - skipped: [{path, reason}].
      *
      * @return array{
      *     files: array<string, array{bytes: string, kind: string, references: list<array<string, mixed>>}>,
      *     unread: array<string, string>, pages: array<string, true>, markup: array<string, EpubPageMarkup>,
-     *     not_well_formed: array<string, string>, sheets: array<string, EpubCss>, order: array<string, array{int, int}>,
+     *     not_well_formed: array<string, string>, sheets: array<string, EpubCss>, unread_sheets: array<string, string>,
+     *     order: array<string, array{int, int}>,
      *     skipped: list<array{path: string, reason: string}>, opf: ?string, positions: array<string, EpubTextPositions>,
      *     bytes: array<string, string>, inline_scripts: list<string>
      * } positions: the line starts of the files, found when first needed; bytes: the bytes of the files read
@@ -113,9 +206,13 @@ class BookReports
         $scan = $this->references->scan($copy, $package);
         $unread = [];
         $skipped = [];
+        $unreadSheets = [];
         foreach ($scan['skipped'] as $file) {
             $unread[$file['path']] ??= $file['reason'];
             $skipped[] = $file;
+            if (!isset($scan['unreadable'][$file['path']]) && EpubLinks::kindOf($file['path'], EpubTreeBuilder::mediaTypeOf($file['path'], $package), false) === EpubLinks::KIND_CSS) {
+                $unreadSheets[$file['path']] = $file['reason'];
+            }
         }
         $opf = $package?->opfPath;
 
@@ -197,6 +294,7 @@ class BookReports
             'inline_scripts' => $inlineScripts,
             'not_well_formed' => $notWellFormed,
             'sheets' => $sheets,
+            'unread_sheets' => $unreadSheets,
             'order' => $order,
             'skipped' => $skipped,
             'opf' => $opf,
@@ -552,6 +650,12 @@ class BookReports
         }
 
         $unread = $this->unreadPages($book);
+        $removable = 0;
+        if ($unread === []) {
+            foreach ($this->cleanups($book, $used) as $cleanup) {
+                $removable += self::countRules($cleanup['removed'] ?? []);
+            }
+        }
 
         return [
             'unused' => $this->capped($book, $unused),
@@ -561,6 +665,7 @@ class BookReports
             'certain' => $unread === [],
             'unread' => $unread,
             'style_problems' => $styleProblems,
+            'removable_rules' => $removable,
         ];
     }
 
@@ -605,6 +710,71 @@ class BookReports
         }
 
         return $unread;
+    }
+
+    /**
+     * The classes the pages use, for the cleanup: only when every page was read and is well-formed.
+     *
+     * @param array<string, mixed> $book read()'s
+     *
+     * @return array<string, mixed> class => anything
+     *
+     * @throws EditorException
+     */
+    private function surelyUsedClasses(array $book): array
+    {
+        $unread = $this->unreadPages($book);
+        if ($unread !== []) {
+            throw new EditorException(sprintf(
+                'The unused rules cannot be removed while %d page(s) cannot be read or are not well-formed (first "%s": %s): the classes they use are not known.',
+                count($unread),
+                $unread[0]['path'],
+                rtrim($unread[0]['reason'], '.'),
+            ));
+        }
+
+        return $this->usedClasses($book);
+    }
+
+    /**
+     * The cleanup of each style sheet of the book, in the order of the files: {bytes, removed: [{selector, offset}]},
+     * or {reason} when it cannot be cleaned. A style sheet without unused rules is left out, unless $all.
+     *
+     * @param array<string, mixed> $book read()'s
+     * @param array<string, mixed> $used class => anything, the classes the pages use
+     *
+     * @return array<string, array{bytes?: string, removed?: list<array{selector: string, offset: int}>, reason?: string}>
+     */
+    private function cleanups(array $book, array $used, bool $all = false): array
+    {
+        $cleanups = [];
+        foreach ($book['unread_sheets'] as $name => $reason) {
+            $cleanups[$name] = ['reason' => sprintf('Not read: %s', $reason)];
+        }
+        foreach ($book['sheets'] as $name => $sheet) {
+            $problem = $sheet->getProblems()[0] ?? null;
+            if ($problem !== null) {
+                $cleanups[$name] = ['reason' => sprintf('CSS reads it with errors (line %d: %s): it is left as it is.', (new EpubTextPositions($book['bytes'][$name]))->line($problem['offset']), rtrim($problem['message'], '.'))];
+                continue;
+            }
+            [$bytes, $removed] = $sheet->withoutUnusedRules(static fn (string $class): bool => !isset($used[$class]));
+            if ($removed !== [] || $all) {
+                $cleanups[$name] = ['bytes' => $bytes, 'removed' => $removed];
+            }
+        }
+        uksort($cleanups, static fn (string $a, string $b): int => ($book['order'][$a] ?? [PHP_INT_MAX, PHP_INT_MAX]) <=> ($book['order'][$b] ?? [PHP_INT_MAX, PHP_INT_MAX]));
+
+        return $cleanups;
+    }
+
+    /**
+     * How many rules a cleanup removes: its entries but the blocks left empty ("@media print").
+     *
+     * @param list<array{selector: string, offset: int}> $removed
+     */
+    private static function countRules(array $removed): int
+    {
+        return count(array_filter($removed, static fn (array $entry): bool => !str_starts_with($entry['selector'], '@')));
     }
 
     /**

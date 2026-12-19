@@ -8,6 +8,40 @@ import React from "react";
 // A label that shrinks with its container and ends in "…" instead of pushing it wider
 const ELLIPSIS = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 
+// An on-screen keyboard leaves less than this share of the window's height visible; the browser's bars leave more
+const KEYBOARD_VIEWPORT_SHARE = 0.8;
+// The keyboard has closed once the visible viewport stops resizing for this long
+const KEYBOARD_SETTLE_MS = 100;
+// Upper bound of the wait, for a browser that reports no resize
+const KEYBOARD_MAX_WAIT_MS = 600;
+
+/**
+ * Runs `callback` once the on-screen keyboard is gone: at once when none is open (on a computer, or once the phone has
+ * closed it), else when the visible viewport stops resizing, within KEYBOARD_MAX_WAIT_MS. A scroll started while the
+ * keyboard is still open or closing does not happen: the phone keeps the field it was typing in on screen.
+ *
+ * @param {() => void} callback
+ */
+function afterKeyboardCloses(callback) {
+    const viewport = window.visualViewport;
+    if (!viewport || viewport.height >= window.innerHeight * KEYBOARD_VIEWPORT_SHARE) {
+        callback();
+        return;
+    }
+    let timer;
+    const done = () => {
+        clearTimeout(timer);
+        viewport.removeEventListener('resize', onResize);
+        callback();
+    };
+    const onResize = () => {
+        clearTimeout(timer);
+        timer = setTimeout(done, KEYBOARD_SETTLE_MS);
+    };
+    viewport.addEventListener('resize', onResize);
+    timer = setTimeout(done, KEYBOARD_MAX_WAIT_MS);
+}
+
 /**
  * @typedef {Object} BookGroup a folder of books, as the shelf and "not in shelves" routes group them
  * @property {?string} name null for the books at the library root
@@ -32,6 +66,7 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
     const isMobile = useIsMobile();
     const [folded, setFolded] = React.useState({});
     const sections = React.useRef({});
+    const jumpSelect = React.useRef(null);
 
     const grid = group => <CardGrid>
         {group.books.map(book => <BookCard key={book.id} book={book} {...cardProps}/>)}
@@ -46,10 +81,18 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
         sections.current[folder]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
+    // After a pick the select keeps the focus and clears its search, so a phone keeps its keyboard open and the field
+    // on screen, which cancels the scroll: drop the focus (the keyboard closes), then scroll once it is gone
+    const jumpFromSelect = folder => {
+        jumpSelect.current?.blur();
+        afterKeyboardCloses(() => jump(folder));
+    };
+
     let jumpTo = null;
     if (groups.length > 1 && isMobile) {
         // Always empty (null shows the placeholder): picking the same folder again jumps again
         jumpTo = <Select
+            ref={jumpSelect}
             value={null}
             placeholder="Jump to…"
             prefix={<FolderOutlined style={{ color: token.colorTextSecondary }}/>}
@@ -59,7 +102,7 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
                 <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{option.data.count}</Typography.Text>
             </Flex>}
             showSearch={{ optionFilterProp: 'label' }}
-            onChange={jump}
+            onChange={jumpFromSelect}
             style={{ width: '100%' }}
         />;
     } else if (groups.length > 1) {

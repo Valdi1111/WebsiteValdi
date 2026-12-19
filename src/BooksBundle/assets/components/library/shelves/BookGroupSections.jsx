@@ -1,8 +1,12 @@
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
+import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import { CaretRightOutlined, FolderOutlined } from "@ant-design/icons";
-import { Button, Flex, Tag, theme as antdTheme, Typography } from "antd";
+import { Button, Flex, Select, Tag, theme as antdTheme, Typography } from "antd";
 import React from "react";
+
+// A label that shrinks with its container and ends in "…" instead of pushing it wider
+const ELLIPSIS = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 
 /**
  * @typedef {Object} BookGroup a folder of books, as the shelf and "not in shelves" routes group them
@@ -13,8 +17,9 @@ import React from "react";
 
 /**
  * The books of a shelf (or of "Not in shelves") in one section per folder, one below the other, so that every group
- * shows on a phone without tabs. With a single group there is no header at all. With more, a row of chips at the
- * top jumps to a section, and each header folds its section.
+ * shows on a phone without tabs. With a single group there is no header at all. With more, each header folds its
+ * section, and the top of the list jumps to a section: a row of chips (a long name ends in "…" within the width of
+ * the page), or on a phone a searchable "Jump to…" select, which stays one line however many folders there are.
  *
  * @param {BookGroup[]} groups
  * @param {(group: BookGroup) => string} label
@@ -24,6 +29,7 @@ import React from "react";
  */
 export default function BookGroupSections({ groups, label, extra, cardProps = {}, alwaysShowHeaders = false }) {
     const { token } = antdTheme.useToken();
+    const isMobile = useIsMobile();
     const [folded, setFolded] = React.useState({});
     const sections = React.useRef({});
 
@@ -40,13 +46,40 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
         sections.current[folder]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
-    return <Flex vertical gap={20}>
-        {groups.length > 1 && <Flex gap={6} wrap>
-            {groups.map(group => <Button key={group.folder} size="small" shape="round" onClick={() => jump(group.folder)}>
-                {label(group)}
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>{group.books.length}</Typography.Text>
+    let jumpTo = null;
+    if (groups.length > 1 && isMobile) {
+        // Always empty (null shows the placeholder): picking the same folder again jumps again
+        jumpTo = <Select
+            value={null}
+            placeholder="Jump to…"
+            prefix={<FolderOutlined style={{ color: token.colorTextSecondary }}/>}
+            options={groups.map(group => ({ value: group.folder, label: label(group), count: group.books.length }))}
+            optionRender={option => <Flex align="center" justify="space-between" gap={8}>
+                <span style={ELLIPSIS}>{option.label}</span>
+                <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{option.data.count}</Typography.Text>
+            </Flex>}
+            showSearch={{ optionFilterProp: 'label' }}
+            onChange={jump}
+            style={{ width: '100%' }}
+        />;
+    } else if (groups.length > 1) {
+        jumpTo = <Flex gap={6} wrap>
+            {groups.map(group => <Button
+                key={group.folder}
+                size="small"
+                shape="round"
+                title={label(group)}
+                onClick={() => jump(group.folder)}
+                style={{ maxWidth: '100%' }}
+            >
+                <span style={ELLIPSIS}>{label(group)}</span>
+                <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{group.books.length}</Typography.Text>
             </Button>)}
-        </Flex>}
+        </Flex>;
+    }
+
+    return <Flex vertical gap={20}>
+        {jumpTo}
         {groups.map(group => {
             const isFolded = folded[group.folder] === true;
             return <section key={group.folder} ref={element => { sections.current[group.folder] = element; }}

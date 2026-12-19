@@ -479,6 +479,25 @@ final class EpubWorkingCopy implements EpubEntryReader
     }
 
     /**
+     * Makes an entry added since the last save under a removed name (a name of the last save whose file was deleted
+     * since) that file of the last save again: the entry takes the sha1 and size the file had at the last save as
+     * its baseline, and the name leaves the removed names. A file deleted, then put back as it was, is then no
+     * change; put back with other content, it is one changed file instead of a deleted one and an added one (a
+     * restore from the .bak, README §6.17). Its place in the list stays the one add() gave it.
+     *
+     * @throws EditorException when the entry was not added since the last save, or its name is not a removed one
+     */
+    public function reclaimRemovedName(string $entryName, string $sha1, int $size): void
+    {
+        $entry = $this->entry($entryName);
+        if ($entry === null || $entry['size'] !== self::ADDED_SIZE || !in_array($entryName, $this->removed, true)) {
+            throw new EditorException(sprintf('"%s" is not a file of the last save added again.', $entryName));
+        }
+        $this->entries[$this->byName[$entryName]] = ['name' => $entryName, 'sha1' => $sha1, 'size' => $size];
+        $this->removed = array_values(array_filter($this->removed, static fn (string $name): bool => $name !== $entryName));
+    }
+
+    /**
      * Removes an entry: its file, and its folders left empty. A name of the last save goes into the removed names
      * (its original one for an entry renamed since); an entry added since leaves nothing behind.
      *

@@ -6,6 +6,9 @@ import React from "react";
  * of taking a dozen props.
  *
  * - bookId, state (the session's state, as GET /editor answers it), filesByPath (Map path => file of the state);
+ * - activePath: the path of the tab shown (null when none);
+ * - getView(path): the CodeMirror view (EditorView) of an open text file, null when its tab is not open or still
+ *   loading: its cursor (view.state.selection.main.head) and text, for the tools that work at the cursor;
  * - flushAll(): writes every pending tab into the working copy (rejects when one cannot be written);
  * - runChange(request): for a change made on the server over several files (Mend, Replace all, a rename...):
  *   flushAll(), then request() (a promise of the HTTP answer {result, changed: [{path, etag}], state}, with
@@ -25,6 +28,8 @@ const EditorContext = React.createContext(null);
  *   bookId: string,
  *   state: object,
  *   filesByPath: Map<string, object>,
+ *   activePath: ?string,
+ *   getView: (path: string) => ?import("@codemirror/view").EditorView,
  *   flushAll: () => Promise<void>,
  *   runChange: (request: () => Promise<{data: {result: any, changed: Array<{path: string, etag: string}>, state: object}}>) => Promise<object>,
  *   refreshState: () => void,

@@ -2,6 +2,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
 import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer";
 import EditorContext from "@BooksBundle/components/editor/EditorContext";
+import { elementAt, startTagPosition } from "@BooksBundle/components/editor/elementIndex";
 import EpubCheckPanel from "@BooksBundle/components/editor/EpubCheckPanel";
 import FindReplacePanel from "@BooksBundle/components/editor/FindReplacePanel";
 import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
@@ -34,12 +35,16 @@ import {
     ToolOutlined,
     UnorderedListOutlined,
 } from "@ant-design/icons";
+import { EditorView } from "@uiw/react-codemirror";
 import { Alert, App, Badge, Button, Drawer, Dropdown, Empty, Flex, Grid, Layout, Result, Space, Spin, Splitter, Tabs, Tooltip, Typography, theme } from "antd";
 import React from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
+
+/** Pause after a cursor move before the preview follows it (README §6.7, Sync) */
+const SYNC_DELAY = 250;
 
 /**
  * The text of the Save confirmation: what will be written, the .bak, and the annotations that have no text anchor
@@ -115,6 +120,16 @@ export default function BookEdit() {
     // path => {flush, hasPending, drop, reload} of every open text file
     const buffersRef = React.useRef(new Map());
     const refreshTimer = React.useRef(null);
+    // path => the CodeMirror view of every open text file (getView of EditorContext: the cursor)
+    const viewsRef = React.useRef(new Map());
+    // The element at the cursor of the previewed page, for the preview's Sync: {path, index, name, nonce}
+    const [syncTarget, setSyncTarget] = React.useState(null);
+    const syncTimer = React.useRef(null);
+    const lastSyncRef = React.useRef(null);
+    // An element clicked in the preview whose tab has no view yet: the cursor goes there once it has one
+    const pendingRevealRef = React.useRef(null);
+    // The CodeMirror extensions of each open file, made once per path (a new array would reconfigure the editor)
+    const extensionsRef = React.useRef(new Map());
 
     const filesByPath = React.useMemo(() => new Map((state?.files ?? []).map(file => [file.path, file])), [state]);
 
@@ -169,6 +184,47 @@ export default function BookEdit() {
         }
     }, [activePath, filesByPath]);
 
+    // Sync, editor → preview (README §6.7): a while after the cursor stops in the previewed page, the element there
+    // (its position among the start tags) goes to the preview, which scrolls to it. Only when it is another element
+    const previewPathRef = React.useRef(previewPath);
+    previewPathRef.current = previewPath;
+    const onCursor = React.useCallback((path, view) => {
+        if (path !== previewPathRef.current) {
+            return;
+        }
+        clearTimeout(syncTimer.current);
+        syncTimer.current = setTimeout(() => {
+            if (path !== previewPathRef.current) {
+                return;
+            }
+            const target = elementAt(view.state, view.state.selection.main.head);
+            const last = lastSyncRef.current;
+            if (!target || (last && last.path === path && last.index === target.index && last.name === target.name)) {
+                return;
+            }
+            lastSyncRef.current = { path, ...target };
+            setSyncTarget({ path, ...target, nonce: Date.now() });
+        }, SYNC_DELAY);
+    }, []);
+    const onCursorRef = React.useRef(onCursor);
+    onCursorRef.current = onCursor;
+    React.useEffect(() => () => clearTimeout(syncTimer.current), []);
+
+    // The extensions of a file's editor: its lint (README §6.9) and the cursor listener of the Sync
+    const extensionsFor = React.useCallback(path => {
+        if (!extensionsRef.current.has(path)) {
+            extensionsRef.current.set(path, [
+                ...(xmlLintExtensions(path) ?? []),
+                EditorView.updateListener.of(update => {
+                    if (update.selectionSet || update.docChanged) {
+                        onCursorRef.current(path, update.view);
+                    }
+                }),
+            ]);
+        }
+        return extensionsRef.current.get(path);
+    }, []);
+
     const openAt = React.useCallback((path, position = {}) => {
         const file = filesByPath.get(path);
         if (!file) {
@@ -189,6 +245,29 @@ export default function BookEdit() {
     }, [api, bookId]);
 
     React.useEffect(() => () => clearTimeout(refreshTimer.current), []);
+
+    // Sync, preview → editor: the cursor goes to the start tag of the element clicked in the preview, in its tab
+    const revealInEditor = React.useCallback((view, { index, name }) => {
+        const position = startTagPosition(view.state, index, name);
+        if (position === null) {
+            return;
+        }
+        view.dispatch({ selection: { anchor: position }, effects: EditorView.scrollIntoView(position, { y: "center" }) });
+        view.focus();
+    }, []);
+
+    const registerView = React.useCallback((path, view) => {
+        if (view) {
+            viewsRef.current.set(path, view);
+            const pending = pendingRevealRef.current;
+            if (pending?.path === path) {
+                pendingRevealRef.current = null;
+                revealInEditor(view, pending);
+            }
+        } else {
+            viewsRef.current.delete(path);
+        }
+    }, [revealInEditor]);
 
     const registerBuffer = React.useCallback((path, buffer) => {
         if (buffer) {
@@ -252,6 +331,25 @@ export default function BookEdit() {
 
     const closePanel = React.useCallback(() => setPanel(null), []);
 
+    const getView = React.useCallback(path => viewsRef.current.get(path) ?? null, []);
+
+    // A click in the preview (Sync on): its page's tab is shown, and the cursor goes to the element. A tab that is
+    // not open yet (or still loading) gets it once its editor exists
+    const onPreviewElementClick = React.useCallback((path, index, name) => {
+        const file = filesByPath.get(path);
+        if (!file) {
+            return;
+        }
+        openFile(file);
+        const view = viewsRef.current.get(path);
+        if (view) {
+            // After the tab is shown: CodeMirror cannot scroll while its tab is hidden
+            setTimeout(() => revealInEditor(view, { index, name }), 0);
+        } else {
+            pendingRevealRef.current = { path, index, name };
+        }
+    }, [filesByPath, openFile, revealInEditor]);
+
     // Opens the problems panel with something to do (a new object each time, so the same request runs again). The
     // pending tabs are written first: opening the panel on a large screen moves the tabs in the layout, which mounts
     // them again (and reloads them from the working copy)
@@ -266,13 +364,15 @@ export default function BookEdit() {
         bookId,
         state,
         filesByPath,
+        activePath,
+        getView,
         flushAll,
         runChange,
         refreshState,
         openAt,
         openPanel: setPanel,
         closePanel,
-    }), [bookId, state, filesByPath, flushAll, runChange, refreshState, openAt, closePanel]);
+    }), [bookId, state, filesByPath, activePath, getView, flushAll, runChange, refreshState, openAt, closePanel]);
 
     // The browser asks before leaving the page while a buffer is not written yet. When the page is left anyway, or
     // with nothing pending, the server is told: it removes the session if nothing is left to save (§6.4)
@@ -474,7 +574,13 @@ export default function BookEdit() {
 
     const pendingCount = Object.values(statuses).filter(status => status === "pending" || status === "saving").length;
     const browser = <BookBrowser files={state.files} selected={activePath} onOpen={openFile}/>;
-    const preview = <PreviewPane bookId={bookId} file={filesByPath.get(previewPath) ?? null} reloadToken={reloadToken}/>;
+    const preview = <PreviewPane
+        bookId={bookId}
+        file={filesByPath.get(previewPath) ?? null}
+        reloadToken={reloadToken}
+        syncTarget={syncTarget}
+        onElementClick={onPreviewElementClick}
+    />;
 
     const tabItems = tabs.map(tab => {
         const file = filesByPath.get(tab.path) ?? { path: tab.path, media_type: "application/octet-stream", text: false };
@@ -498,7 +604,8 @@ export default function BookEdit() {
                     onStatus={onStatus}
                     onWritten={onWritten}
                     jump={jump?.path === tab.path ? jump : null}
-                    extensions={xmlLintExtensions(tab.path)}
+                    extensions={extensionsFor(tab.path)}
+                    onView={registerView}
                 />
                 : <MediaFileView bookId={bookId} file={file}/>,
         };

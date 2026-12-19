@@ -4,6 +4,7 @@
         "@babel/core": "^8.0.0",
         "@babel/preset-env": "^8.0.0",
         "@babel/preset-react": "^8.0.0",
+        "@codemirror/language": "^6.13.1",
         "@codemirror/language-data": "^6.5.2",
         "@codemirror/lint": "^6.9.8",
         "@codemirror/merge": "^6.13.0",

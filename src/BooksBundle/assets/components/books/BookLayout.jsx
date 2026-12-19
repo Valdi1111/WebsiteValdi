@@ -1,37 +1,8 @@
 import BookSettingsContext from "@BooksBundle/components/books/BookSettingsContext";
 import { SETTING_DEFAULTS } from "@BooksBundle/components/books/BookConstants";
+import { loadSettings, parseSetting } from "@BooksBundle/components/books/bookSettings";
 import { Layout } from "antd";
 import React from "react";
-
-/**
- * localStorage only holds strings (older versions also wrote booleans and numbers through String()), so every value is
- * parsed back to the type of its default. A missing or unparsable value gives the default.
- */
-function parseSetting(key, raw) {
-    const def = SETTING_DEFAULTS[key];
-    if (raw === null || raw === undefined) {
-        return def;
-    }
-    if (typeof def === 'boolean') {
-        if (raw === true || raw === 'true') {
-            return true;
-        }
-        return raw === false || raw === 'false' ? false : def;
-    }
-    if (typeof def === 'number') {
-        const n = Number(raw);
-        return raw === '' || !Number.isFinite(n) ? def : n;
-    }
-    return String(raw);
-}
-
-function loadSettings() {
-    const s = {};
-    for (const key of Object.keys(SETTING_DEFAULTS)) {
-        s[key] = parseSetting(key, localStorage.getItem(key));
-    }
-    return s;
-}
 
 export default function BookLayout({ children }) {
     // Read synchronously so the first render already has typed values, on the first visit and on later ones alike

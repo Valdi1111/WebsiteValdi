@@ -73,8 +73,10 @@ function encode(text, format) {
  * @param {?{line?: number, column?: number, nonce: number}} [jump] where to put the cursor (lines and columns from 1,
  *   the column in characters); a new nonce jumps again to the same place
  * @param {Array} [extensions] more CodeMirror extensions (one array for every render)
+ * @param {(path: string, view: ?EditorView) => void} [onView] gives the CodeMirror view of this file once it exists
+ *   (a new one after each reload), and null when it goes away
  */
-export default function TextFileEditor({ bookId, file, registerBuffer, onStatus, onWritten, jump = null, extensions }) {
+export default function TextFileEditor({ bookId, file, registerBuffer, onStatus, onWritten, jump = null, extensions, onView }) {
     const api = useBackendApi();
     const { message } = App.useApp();
     const [loaded, setLoaded] = React.useState(null);
@@ -95,6 +97,16 @@ export default function TextFileEditor({ bookId, file, registerBuffer, onStatus,
     const droppedRef = React.useRef(false);
     // The CodeMirror view of this version of the text (a reload makes a new one)
     const [view, setView] = React.useState(null);
+
+    // The page keeps the view of each open file: the cursor, for the preview's sync and the tools that work at the
+    // cursor (EditorContext.getView)
+    React.useEffect(() => {
+        if (!onView || !view) {
+            return undefined;
+        }
+        onView(file.path, view);
+        return () => onView(file.path, null);
+    }, [onView, file.path, view]);
 
     const changeStatus = React.useCallback(next => {
         statusRef.current = next;

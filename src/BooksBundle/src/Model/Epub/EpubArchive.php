@@ -93,6 +93,44 @@ class EpubArchive implements EpubEntryReader
         return $index === null ? null : ($this->zip->getNameIndex($index) ?: null);
     }
 
+    /**
+     * How many entries the central directory lists (folder entries included): what a caller checks before
+     * getEntries() lists them all.
+     */
+    public function countEntries(): int
+    {
+        return $this->zip->numFiles;
+    }
+
+    /**
+     * The entries in zip order, as the central directory describes them, nothing inflated: the name (a folder entry
+     * ends with "/"), the size once uncompressed as the entry's header declares it, the CRC-32 the zip records, and
+     * the encryption method (ZipArchive::EM_NONE when the entry is not encrypted). The names are not checked here:
+     * a caller that writes or serves entries checks them as the extraction does (EpubWorkspace::checkEntryName()).
+     *
+     * @return list<array{name: string, size: int, crc: int, encryption_method: int}>
+     *
+     * @throws EpubReadException when an entry of the directory cannot be read
+     */
+    public function getEntries(): array
+    {
+        $entries = [];
+        for ($index = 0; $index < $this->zip->numFiles; $index++) {
+            $stat = $this->zip->statIndex($index, \ZipArchive::FL_UNCHANGED);
+            if ($stat === false) {
+                throw new EpubReadException(sprintf('Entry %d of the zip cannot be read.', $index));
+            }
+            $entries[] = [
+                'name' => (string) $stat['name'],
+                'size' => (int) $stat['size'],
+                'crc' => (int) $stat['crc'],
+                'encryption_method' => (int) ($stat['encryption_method'] ?? \ZipArchive::EM_NONE),
+            ];
+        }
+
+        return $entries;
+    }
+
     public function close(): void
     {
         $this->zip->close();

@@ -1,4 +1,5 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import BackupDrawer from "@BooksBundle/components/editor/BackupDrawer";
 import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
 import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer";
 import EditorContext from "@BooksBundle/components/editor/EditorContext";
@@ -33,6 +34,7 @@ import {
     FileSearchOutlined,
     FileTextOutlined,
     FolderOpenOutlined,
+    HistoryOutlined,
     LoadingOutlined,
     MedicineBoxOutlined,
     SafetyCertificateOutlined,
@@ -136,6 +138,8 @@ export default function BookEdit() {
     // The drawers of the metadata and table of contents tools (README §6.12)
     const [metadataOpen, setMetadataOpen] = React.useState(false);
     const [tocOpen, setTocOpen] = React.useState(false);
+    // The drawer of the .bak (README §6.17)
+    const [backupOpen, setBackupOpen] = React.useState(false);
     // "Run EPUBCheck" of the Tools menu: the EPUBCheck panel starts a run while it is not 0, then puts it back
     const [epubCheckRequest, setEpubCheckRequest] = React.useState(0);
     const epubCheckRequestHandled = React.useCallback(() => setEpubCheckRequest(0), []);
@@ -703,6 +707,8 @@ export default function BookEdit() {
         // Metadata and table of contents (README §6.12)
         { key: "metadata", label: "Metadata…", icon: <TagsOutlined/>, onClick: () => setMetadataOpen(true) },
         { key: "toc", label: "Table of contents…", icon: <UnorderedListOutlined/>, onClick: () => setTocOpen(true) },
+        // The .bak: compare and restore (README §6.17)
+        { key: "backup", label: "Compare with backup (.bak)…", icon: <HistoryOutlined/>, onClick: () => setBackupOpen(true) },
         // EPUBCheck (README §6.13)
         {
             key: "epubcheck",
@@ -887,6 +893,7 @@ export default function BookEdit() {
             setLanguage(metadata.languages?.[0] ?? null);
         }}/>
         <TocDrawer open={tocOpen} onClose={() => setTocOpen(false)}/>
+        <BackupDrawer open={backupOpen} onClose={() => setBackupOpen(false)}/>
     </Layout></EditorContext.Provider>;
 }
 

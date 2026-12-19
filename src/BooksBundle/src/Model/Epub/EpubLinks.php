@@ -107,6 +107,29 @@ final class EpubLinks
     }
 
     /**
+     * The links of an XML file to a place in itself ("#note"), which find() leaves out: a split moves the elements
+     * they name into another file (BookSplitMerge). Only the attributes (href, src, xlink:href...), not the url() of
+     * CSS, which names SVG paint servers and filters that must stay in their document. Each one has the shape of
+     * find()'s references, with an empty path and the whole href ("#note") as its suffix.
+     *
+     * @return list<array{offset: int, length: int, href: string, path: string, suffix: string, line: int, in: string, quote: string, attribute_quote: string}>
+     *
+     * @throws EpubReadException when the patterns fail on the file (PCRE's limits)
+     */
+    public static function findSameDocument(string $bytes): array
+    {
+        $found = [];
+        foreach (self::xmlReferences($bytes, self::KIND_XML) as $reference) {
+            $href = trim($reference['href']);
+            if ($reference['in'] === self::IN_ATTRIBUTE && str_starts_with($href, '#') && strlen($href) > 1) {
+                $found[] = $reference + ['path' => '', 'suffix' => $href, 'line' => substr_count($bytes, "\n", 0, $reference['offset']) + 1];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * The bytes to put in place of a reference for a new href (its path relative to the file, already URL-encoded,
      * with its "#fragment").
      *

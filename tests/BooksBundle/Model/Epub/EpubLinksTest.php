@@ -54,6 +54,22 @@ class EpubLinksTest extends TestCase
         ], $references), 'nothing from the DOCTYPE, the script, comments and CDATA; no link to the page itself, a site, mail or data:');
     }
 
+    public function testTheLinksToPlacesOfThePageItself(): void
+    {
+        $references = EpubLinks::findSameDocument(self::PAGE . '<p style="filter: url(#blur)"><a href="#">top</a></p>');
+
+        $this->assertSame([
+            [7, '#self', '#self'],
+            [9, '#x', '#x'],
+        ], array_map(static fn (array $reference): array => [
+            $reference['line'],
+            substr(self::PAGE, $reference['offset'], $reference['length']),
+            $reference['suffix'],
+        ], $references), 'attributes only (not a CSS url(#…)), not a bare "#", not in the script, a comment or a CDATA section');
+        $this->assertSame('', $references[0]['path']);
+        $this->assertSame('"chapter2.xhtml#n1"', '"' . EpubLinks::encode($references[0], 'chapter2.xhtml#n1') . '"', 'encoded as any reference');
+    }
+
     public function testTheReferencesOfAStyleSheet(): void
     {
         $css = "@import 'base.css';\n@import url(\"other.css\");\n/* url(no.png) */\np { background: url( ../Images/a.png ); src: url('../Fonts/f.ttf') format('truetype'), url(data:font/woff;base64,AA); }\n";

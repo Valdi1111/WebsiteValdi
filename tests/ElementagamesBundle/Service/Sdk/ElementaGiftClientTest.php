@@ -151,7 +151,7 @@ class ElementaGiftClientTest extends TestCase
     }
 
     /**
-     * Real answer shape: times without timezone, newest first.
+     * Real answer shape: times without timezone (the gift site's UTC+8 clock), newest first.
      */
     public function testHistoryReadsTheRowsAsElementaSendsThem(): void
     {
@@ -160,6 +160,8 @@ class ElementaGiftClientTest extends TestCase
                 ['id' => 362674, 'code' => 'SILVERGIFT', 'role_id' => '4000000001', 'world_id' => '978', 'created_at' => '2026-12-15 01:21:13'],
                 ['id' => 362649, 'code' => 'SP1214', 'role_id' => '4000000001', 'world_id' => '978', 'created_at' => '2026-12-15 01:21:08'],
                 ['id' => 1, 'code' => '', 'created_at' => '2026-12-15 01:00:00'],
+                ['id' => 362600, 'code' => 'SP0230', 'created_at' => '2026-02-30 10:00:00'],
+                ['id' => 362599, 'code' => 'SPNOTIME'],
             ],
             'total' => 12,
             'page' => 2,
@@ -175,10 +177,13 @@ class ElementaGiftClientTest extends TestCase
         self::assertSame(12, $page->total);
         self::assertSame(2, $page->page);
         self::assertSame(10, $page->limit);
-        self::assertCount(2, $page->items, 'a row without code is skipped');
+        self::assertCount(4, $page->items, 'a row without code is skipped');
         self::assertSame('362674', $page->items[0]->id);
         self::assertSame('SILVERGIFT', $page->items[0]->code);
-        self::assertSame('2026-12-15 01:21:13', $page->items[0]->redeemedAt);
+        self::assertSame('2026-12-15T01:21:13+08:00', $page->items[0]->redeemedAt?->format(\DateTimeInterface::ATOM));
+        self::assertSame('2026-12-14 17:21:13', $page->items[0]->redeemedAt->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'), 'read as UTC+8');
+        self::assertNull($page->items[2]->redeemedAt, 'an impossible date is not rolled over');
+        self::assertNull($page->items[3]->redeemedAt, 'a row without time keeps its code');
     }
 
     public function testHistoryPageNeverGoesBelowOne(): void

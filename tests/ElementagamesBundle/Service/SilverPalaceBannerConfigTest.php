@@ -47,6 +47,8 @@ class SilverPalaceBannerConfigTest extends TestCase
             array_column($groups, 'name'),
         );
         self::assertSame([80, 80, 100, 80, 50, 80, 80], array_column($groups, 's_max_pity'));
+        // The published soft pity of the four record banners; Debut Performance and unknown banners have none known
+        self::assertSame([66, 66, 66, 66, null, null, null], array_column($groups, 's_soft_pity'));
         self::assertSame([false, false, true, true, false, false, false], array_column($groups, 'rate_up'));
         self::assertSame(['2001'], $groups['2001']['categories']);
         self::assertSame('limited_repertoire', $groups['2001']['kind']);

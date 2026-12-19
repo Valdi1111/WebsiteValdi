@@ -17,7 +17,7 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Profile sync** | ✅ | Role list: role UID, nickname, level, server/region, avatar key (no avatar image is available); the profile icon is the game's icon |
 | **Session keep-alive** | ✅ | Weekly `fetchCurrentToken` moves the 30-day expiry forward; a refused session flags the account and notifies the owner |
 | **Code redemption** | ✅ | Manual, per profile, from the "Redeem Codes" page; a code already redeemed is reported, not an error |
-| **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in server time |
+| **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in the viewer's local time |
 | **Pull tracker (file import)** | ✅ | One silver-palace-exporter file per role holds every banner; live per-banner Mercure progress; shareable pulls card (site and chat `/pulls`) |
 | **PowerShell export script** | ✅ | Self-hosted script that reads the history while the game opens it and writes the same file on the player's PC (no token leaves it); run on Windows 11 / Windows PowerShell 5.1 against the live game |
 | Automatic code redemption | — | No code source for Silver Palace yet |
@@ -34,7 +34,7 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | `976` | Asia | ASIA | `Etc/GMT-8` |
 | other | America, Japan, Korea, SEA, TW/HK/MO (by English name) | NA, JP, KR, SEA, TW | `Etc/GMT+5`, `Etc/GMT-9`, `Etc/GMT-9`, `Etc/GMT-8`, `Etc/GMT-8` |
 
-Only the Europe server id is verified on a real account; the timezones are the usual server offsets and are not verified for Silver Palace yet (the game shows server times without offset). An unknown server gets no region and the `UTC` timezone.
+Only the Europe server id is verified on a real account. Its pull times matched the player's own clock in December 2026 (Italy, UTC+1, the offset above); whether they follow daylight saving time will show after the end of March 2027. The other offsets are the usual server offsets, not verified for Silver Palace. The code redemption history does not follow them: its clock is UTC+8 for every server (see [Code redemption](#code-redemption-elementagiftclient-elementagamesredeemservice)). An unknown server gets no region and the `UTC` timezone.
 
 ---
 
@@ -110,8 +110,8 @@ The Silver Palace code page (`silverpalace.elementagames.com/special/gift/`) cal
 | HTTP ≥ 400, not JSON | Elementa unreachable | `ElementagamesUnavailableException` (502) |
 
 - Every refused code (`-13` and the others) is logged on the `elementagames` channel ("Elementa Games code refused.", with `code`, `api_code` and the message), as the answer codes are not documented; a refused session and an outage are not.
-- Site API: `POST /accounts/{account}/gameProfiles/{profile}/codes/redeem {code}` → `{status, code, message}`; `GET …/codes/history?page=N` → `{items: [{id, code, redeemed_at}], total, page, limit}`. Codes are uppercased and trimmed, then must match `^[A-Z0-9]{4,32}$` (the official page's rule).
-- `created_at` is the server's wall clock without timezone (the in-game mail shows the same time): it is shown as is, labelled "server time", never converted.
+- Site API: `POST /accounts/{account}/gameProfiles/{profile}/codes/redeem {code}` → `{status, code, message}`; `GET …/codes/history?page=N` → `{items: [{id, code, redeemed_at}], total, page, limit}`, `redeemed_at` being ISO 8601 with its offset (`2026-12-15T01:21:13+08:00`) or null. Codes are uppercased and trimmed, then must match `^[A-Z0-9]{4,32}$` (the official page's rule).
+- `created_at` carries no timezone: it is the gift site's clock, UTC+8 for every server (a Europe role's history matches the in-game mail, which is in UTC+8; reported by the user, 2026-12-19). `GiftRedemption` reads it as UTC+8 (`GiftRedemption::TIMEZONE`; an impossible or missing time gives null), the endpoint sends it with its offset, and the page shows it in the viewer's local time, with the UTC+8 time of the in-game mail on hover.
 - The game service declares the capability (`HasCodeRedeemInterface`); the profile JSON exposes it as `supports_code_redeem`, which adds the "Redeem Codes" action (shared `profileActions` of the provider descriptor) to the profile card. The page also takes `?code=XXXX` to prefill the field, like the official page.
 - Codes are redeemed only on request: there is no automatic redemption, and nothing is stored on the site (the history is read from Elementa).
 
@@ -158,27 +158,30 @@ Each pool id is its own banner group (pity group): a pool id is a kind of banner
 
 The `unknown` pool is always labelled as such ("Unknown banner (<name of its records>)", or "Unknown banner"), so that it is never taken for the real pool of the same name; its pity limits still follow the kind read from that name.
 
-| Kind | 5★ hard pity | Rate-up |
-| :--- | :--- | :--- |
-| Debut Performance | 50 | no |
-| Standard Repertoire | 80 | no |
-| Standard Monologue | 80 | no |
-| Limited-Time Monologue | 80, towards the featured Motive | yes |
-| Limited-Time Repertoire (rate-up character) | 100, towards the featured character | yes |
+| Kind | 5★ base chance | Soft pity (`s_soft_pity`) | 5★ hard pity | Rate-up |
+| :--- | :--- | :--- | :--- | :--- |
+| Debut Performance | not published | not known | 50 | no |
+| Standard Repertoire | 0.8% | from the 66th pull, 35.8% on the 79th | 80 | no |
+| Standard Monologue | 0.8% | from the 66th pull, 35.8% on the 79th | 80 | no |
+| Limited-Time Monologue | 0.4% featured + 0.4% other | featured only, from the 66th pull, 14.4% on the 79th | 80, towards the featured Motive | yes |
+| Limited-Time Repertoire (rate-up character) | 0.4% featured + 0.4% other | featured only, from the 66th pull, 30% on the 99th | 100, towards the featured character | yes |
 
-Confirmed from the game by the user (2026-12-18):
-- the hard pities above;
-- on a limited banner every 5★ is a 50/50 for the featured item, with no "next one guaranteed" after a lost one: the featured item is guaranteed only at the hard pity;
+From the game's published drop rates ("Progressive Drop Rates", 2026-12-19), which confirm what the user had checked in game on 2026-12-18:
+- the chances and pities above. On the standard banners the chance rises by 2.5% a pull, which gives the published overall 1.8%. On Limited-Time Monologue the featured chance rises by 1% a pull, which gives the published 1.5% featured and 1.75% for any 5★ (the chance of the first 5★ of either kind). On Limited-Time Repertoire a steady rise from the 66th to the 99th pull does not give the published 1.4% / 1.63%, so the shape of that rise is not known; only the first raised pull is kept as data, never a per-pull chance;
+- on a limited banner only the featured chance rises, and only the featured item resets it: the featured 5★ and another 5★ start at the same chance (a 50/50 at the base rates), but over a whole cycle about 6 in 7 of the 5★ are the featured item. Nothing is guaranteed after another 5★: the featured item is guaranteed only at the hard pity;
 - a 5★ that is not the featured one does not reset that count;
-- the count is never reset between banners: it carries over to the next banner of the same kind. A pool id is a tab of the game's records, one per kind (its records carry the kind's name, such as "Limited-Time Repertoire", never the rotation's), so every rotation lands in the same pool and the count goes on. Should a later rotation ever come with a new pool id, its count would start again at 0: check it at the next rotation.
+- the count is never reset between banners: it carries over to the next banner of the same kind. A pool id is a tab of the game's records, one per kind (its records carry the kind's name, such as "Limited-Time Repertoire", never the rotation's), so every rotation lands in the same pool and the count goes on. Should a later rotation ever come with a new pool id, its count would start again at 0: check it at the next rotation;
+- Standard Repertoire also gives a 5★ Standard Repertoire character of the player's choice once per account, after 200 pulls on it ("Opening Act Curation"). It is a selector, expected not to appear in the records, so the tracker neither counts it nor shows the progress towards it.
 
-> ⚠️ **Still open**: the soft pity (not known yet); the 4★ guarantee (10, "a 4★ or better") is the usual value, not verified.
+The soft pity is in the banner groups (`s_soft_pity`) but not shown yet: the shared pulls JSON has no field for it.
+
+> ⚠️ **Still open**: the shape of the soft pity rise, the soft pity of Debut Performance, and the 4★ guarantee (10, "a 4★ or better", the usual value; the published rates say nothing about 4★).
 
 Implementation (`Service/Pull/SilverPalacePullStatsCalculator`, same JSON shape as the other providers so the shared pulls page and card work unchanged):
 - every record is one Revelation; the 4★ pity is the number of pulls since the last 4★ or 5★;
 - the 5★ pity is the number of pulls since the last 5★ of the banner group, or, on a limited banner, since its last featured 5★ (level 4): a 5★ of level 3 leaves it running, a 5★ of unknown rate-up resets it. No level 3 has been seen on a limited banner yet;
 - the pity of a 5★ is that count when it came; the average 5★ pity is taken over the 5★ that reset it (on a limited banner, the featured ones);
-- `is_up`: true for levels 2 and 4; false for levels 1 and 3 only in a banner with a featured item (a lost 50/50), null elsewhere, so a standard banner never shows "0/N UP" on the card;
+- `is_up`: true for levels 2 and 4; false for levels 1 and 3 only in a banner with a featured item (a lost rate-up), null elsewhere, so a standard banner never shows "0/N UP" on the card;
 - items have no id and no icon: the page and the card show their initials.
 
 ### Import (`SilverPalaceHistoryExportImporter`, `PullBackupImportService`)
@@ -186,7 +189,7 @@ Implementation (`Service/Pull/SilverPalacePullStatsCalculator`, same JSON shape 
 - Detection: `exporter` = `silver-palace-exporter` (or `websitevaldi-powershell`, [our script](#powershell-export-script)) or `game` = `silver_palace`; a `game` naming another game is refused; `format_version` must be 2 (any other value, or none, is refused with a clear message). One file per upload (5 MB at most, `PullBackupImporterManager::MAX_UPLOAD_BYTES`, shown by the modal through `max_size_mb`; a real six-month history is well under 1 MB), sent as `file` by the shared import modal.
 - A file whose `role_id` differs from the profile UID, or whose `world_id` differs from the profile server id, is refused at upload and again by the worker (a value missing on either side is not compared).
 - **Identity**: `(profile, pool id, date, position in the second)`, position 0 being the most recent record of that second (the first one listed). Positions are counted over the raw records, before unreadable ones are left out, so the next ones keep their slot.
-- **Times** are stored exactly as exported (game server time) in a `wall_clock_datetime_immutable` column, like the other providers' pulls.
+- **Times** are stored exactly as exported (game server time: for a Europe role the player's own clock, UTC+1 in December 2026) in a `wall_clock_datetime_immutable` column, like the other providers' pulls. Should the game ever change the offset of its times, a file exported afterwards would hold the same pulls under other identities.
 - A banner whose records are not sorted newest first, or holding a record without a readable date (or a year outside 2000–2099), fails alone (nothing of it is written): the positions of its seconds could not be trusted. So does a banner whose key is not a game pool id (digits, or exactly `unknown`: another key would not fit the column, or would share identities with another spelling, as the column compares case-insensitively) and one with more than 100 records in a single second. A `banners` list instead of an object keyed by pool id refuses the file. Records without a readable name or level (0-4) are left out with a counted warning and keep their slot.
 - **Merge, per banner (pool id)**:
   - a new identity is inserted; a stored row of the same identity is rewritten when its item, type, level or banner name differs (the file wins); with the same content nothing is written (not even `imported_at`), so re-importing the same file changes nothing;
@@ -325,13 +328,13 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 
 ### Known limitations and open points
 
-- **Server timezones** are not verified (only the Europe server id is). Times shown by the game carry no offset.
+- **Server timezones**: only the Europe one is checked (UTC+1 in December 2026, daylight saving time not known yet). Times shown by the game carry no offset; the code redemption history is UTC+8 for every server.
 - **Accounts created with Google, Apple or Facebook** need a password set in the Elementa User Center first.
 - **One Elementa account on two site users**: each user gets its own device id, and the latest login wins, so the two sessions end each other; the keep-alive then reports "Session Expired" to one of them. Add an Elementa account to one site user only.
 - **Undocumented SDK**: constants live in `ElementaSdkClient` and `ElementaEnvelopeCipher` (server key, platform, header values) and may change with an SDK update. Automated account access may be against the game terms of service: the bundle limits itself to login, the weekly keep-alive and the on-demand role list for the user's own account.
 - **Captcha from another IP**: the production server egresses on the same public IP as development, so the captcha behaviour seen in development should apply.
-- **Pull export format**: implemented from the exporter's description, without a real file. To confirm on the first real export: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time like the code history?), and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
-- **Pity rules**: soft pity and the 4★ guarantee still open; a new pool id for a later rotation would restart its count (see [§3](#banners-and-pity-rules)); keyword matching of banner names (pool ids other than the five known ones) is English only.
+- **Pull export format**: implemented from the exporter's description, without a real file. To confirm on the first real export: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time: the player's clock on a Europe role, unlike the UTC+8 code history), and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
+- **Pity rules**: the shape of the soft pity rise, Debut's soft pity and the 4★ guarantee still open, the soft pity not shown on the pulls page; a new pool id for a later rotation would restart its count (see [§3](#banners-and-pity-rules)); keyword matching of banner names (pool ids other than the five known ones) is English only.
 - **History window**: the game keeps about 6 months; export at least every few months.
 
 ### Possible future work

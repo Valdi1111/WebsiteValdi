@@ -25,9 +25,10 @@ use App\GamesBundle\Model\Pull\PullOrigin;
  * limited banner the featured ones: the pulls each featured item took). The 4★ pity is the number of pulls since the
  * last 4★, or 5★ of any kind when the rarity config says a 5★ resets it.
  *
- * Rate-up: a rate-up level (2 or 4) is shown as "UP"; a 4★/5★ that is not one is shown as a lost 50/50 (false) only in
- * a banner with a featured item, null elsewhere (a standard banner has no 50/50). Every 5★ of a limited banner is a new
- * 50/50: nothing is guaranteed after a lost one.
+ * Rate-up: a rate-up level (2 or 4) is shown as "UP"; a 4★/5★ that is not one is shown as a lost rate-up (false) only
+ * in a banner with a featured item, null elsewhere (a standard banner has none). On a limited banner the featured 5★
+ * and another 5★ start at the same chance, and only the featured one rises from the soft pity (see
+ * SilverPalaceService::BANNER_KINDS): nothing is guaranteed after another 5★ but the featured one at the hard pity.
  */
 class SilverPalacePullStatsCalculator
 {
@@ -35,7 +36,7 @@ class SilverPalacePullStatsCalculator
 
     /**
      * @param list<array<string, mixed>> $rows Rows of one pool, oldest first (ElementagamesPullRepository::findBannerRows())
-     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int, rate_up?: bool} $bannerGroup
+     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int, rate_up?: bool} $bannerGroup
      * @param array{plural: string, singular: string} $pullLabels Unit counted by the banner
      * @return array{
      *     summary: array<string, mixed>,
@@ -199,7 +200,7 @@ class SilverPalacePullStatsCalculator
     }
 
     /**
-     * The stored flag of a rate-up level, a lost 50/50 (false) only in a banner with a featured item.
+     * The stored flag of a rate-up level, a lost rate-up (false) only in a banner with a featured item.
      *
      * @param array<string, mixed> $row
      * @param array{rate_up?: bool} $bannerGroup

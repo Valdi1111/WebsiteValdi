@@ -23,9 +23,12 @@
         "core-js": "^3.49.0",
         "cropperjs": "^2.1.1",
         "dayjs": "^1.11.23",
+        "dictionary-en": "^4.0.0",
         "file-loader": "^6.2.0",
         "jquery": "^4.0.0",
+        "js-beautify": "^2.0.3",
         "luxon": "^3.7.2",
+        "nspell": "^2.1.5",
         "plyr": "^3.8.4",
         "prop-types": "^15.8.1",
         "qs": "^6.15.1",
@@ -37,7 +40,8 @@
         "swr": "^2.4.1",
         "webpack": "^5.82",
         "webpack-cli": "^7.0.0",
-        "webpack-notifier": "^1.17.0"
+        "webpack-notifier": "^1.17.0",
+        "xml-formatter": "^3.7.1"
     },
     "license": "UNLICENSED",
     "private": true,

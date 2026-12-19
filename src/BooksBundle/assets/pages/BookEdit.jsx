@@ -2,6 +2,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BookBrowser, { baseName } from "@BooksBundle/components/editor/BookBrowser";
 import BookPreviewDrawer from "@BooksBundle/components/editor/BookPreviewDrawer";
 import EditorContext from "@BooksBundle/components/editor/EditorContext";
+import { EDITOR_SPELLCHECK, useStoredFlag } from "@BooksBundle/components/editor/editorPrefs";
 import { elementAt, startTagPosition } from "@BooksBundle/components/editor/elementIndex";
 import EpubCheckPanel from "@BooksBundle/components/editor/EpubCheckPanel";
 import FindReplacePanel from "@BooksBundle/components/editor/FindReplacePanel";
@@ -9,6 +10,8 @@ import MediaFileView from "@BooksBundle/components/editor/MediaFileView";
 import MetadataDrawer from "@BooksBundle/components/editor/MetadataDrawer";
 import PreviewPane, { isPreviewable } from "@BooksBundle/components/editor/PreviewPane";
 import ProblemsPanel, { fetchProblems, NotWellFormedWarning } from "@BooksBundle/components/editor/ProblemsPanel";
+import { importedStyleSheets, linkedStyleSheets, reformatKind, reformatText } from "@BooksBundle/components/editor/reformat";
+import { isEnglish, readIgnoredWords, refreshSpellcheck, spellcheckExtension, writeIgnoredWords } from "@BooksBundle/components/editor/spellcheck";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
 import TocDrawer from "@BooksBundle/components/editor/TocDrawer";
 import { isXhtmlPath, xmlLintExtensions } from "@BooksBundle/components/editor/xmlLint";
@@ -16,6 +19,7 @@ import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import "@BooksBundle/styles/editor.css";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import {
+    AlignLeftOutlined,
     ArrowLeftOutlined,
     CheckCircleOutlined,
     CloseOutlined,
@@ -25,6 +29,7 @@ import {
     ExclamationCircleFilled,
     EyeInvisibleOutlined,
     EyeOutlined,
+    FileTextOutlined,
     FolderOpenOutlined,
     LoadingOutlined,
     MedicineBoxOutlined,
@@ -45,6 +50,19 @@ const { useBreakpoint } = Grid;
 
 /** Pause after a cursor move before the preview follows it (README §6.7, Sync) */
 const SYNC_DELAY = 250;
+
+/** The smallest change from one text to another (common start and end left out), so the cursor stays where it was */
+function minimalChange(from, to) {
+    let start = 0;
+    while (start < from.length && start < to.length && from[start] === to[start]) {
+        start++;
+    }
+    let end = 0;
+    while (end < from.length - start && end < to.length - start && from[from.length - 1 - end] === to[to.length - 1 - end]) {
+        end++;
+    }
+    return { from: start, to: from.length - end, insert: to.slice(start, to.length - end) };
+}
 
 /**
  * The text of the Save confirmation: what will be written, the .bak, and the annotations that have no text anchor
@@ -94,6 +112,8 @@ export default function BookEdit() {
     const [state, setState] = React.useState(null);
     const [error, setError] = React.useState(null);
     const [title, setTitle] = React.useState(null);
+    // The book's language (dc:language), for the spell check (English only)
+    const [language, setLanguage] = React.useState(null);
     const [tabs, setTabs] = React.useState([]);
     const [activePath, setActivePath] = React.useState(null);
     const [statuses, setStatuses] = React.useState({});
@@ -130,6 +150,16 @@ export default function BookEdit() {
     const pendingRevealRef = React.useRef(null);
     // The CodeMirror extensions of each open file, made once per path (a new array would reconfigure the editor)
     const extensionsRef = React.useRef(new Map());
+    // Spell check (README §6.15): the switch (remembered by the browser), on only for an English book; the words
+    // ignored in this book. The editors read both through refs at each check
+    const [spellcheck, setSpellcheck] = useStoredFlag(EDITOR_SPELLCHECK, false);
+    const spellcheckOn = spellcheck && isEnglish(language);
+    const spellcheckOnRef = React.useRef(spellcheckOn);
+    spellcheckOnRef.current = spellcheckOn;
+    const ignoredWordsRef = React.useRef(null);
+    if (ignoredWordsRef.current === null) {
+        ignoredWordsRef.current = readIgnoredWords(bookId);
+    }
 
     const filesByPath = React.useMemo(() => new Map((state?.files ?? []).map(file => [file.path, file])), [state]);
 
@@ -171,6 +201,7 @@ export default function BookEdit() {
         api.books().getMetadata(bookId).then(res => {
             if (active) {
                 setTitle(res.data.book_metadata?.title ?? null);
+                setLanguage(res.data.book_metadata?.language ?? null);
             }
         }, () => {});
         return () => {
@@ -210,7 +241,23 @@ export default function BookEdit() {
     onCursorRef.current = onCursor;
     React.useEffect(() => () => clearTimeout(syncTimer.current), []);
 
-    // The extensions of a file's editor: its lint (README §6.9) and the cursor listener of the Sync
+    // Asks every open editor to check its spelling again (switched, a word ignored)
+    const refreshSpelling = React.useCallback(() => {
+        viewsRef.current.forEach(view => view.dispatch({ effects: refreshSpellcheck.of(null) }));
+    }, []);
+    const ignoreWord = React.useCallback(word => {
+        ignoredWordsRef.current = new Set([...ignoredWordsRef.current, word]);
+        writeIgnoredWords(bookId, ignoredWordsRef.current);
+        refreshSpelling();
+    }, [bookId, refreshSpelling]);
+    const ignoreWordRef = React.useRef(ignoreWord);
+    ignoreWordRef.current = ignoreWord;
+    React.useEffect(() => {
+        refreshSpelling();
+    }, [spellcheckOn, refreshSpelling]);
+
+    // The extensions of a file's editor: its lint (README §6.9), the cursor listener of the Sync, and the spell check
+    // of the pages
     const extensionsFor = React.useCallback(path => {
         if (!extensionsRef.current.has(path)) {
             extensionsRef.current.set(path, [
@@ -220,6 +267,11 @@ export default function BookEdit() {
                         onCursorRef.current(path, update.view);
                     }
                 }),
+                ...(reformatKind(path) === "html" ? spellcheckExtension({
+                    enabled: () => spellcheckOnRef.current,
+                    ignored: () => ignoredWordsRef.current,
+                    ignore: word => ignoreWordRef.current(word),
+                }) : []),
             ]);
         }
         return extensionsRef.current.get(path);
@@ -350,6 +402,71 @@ export default function BookEdit() {
         }
     }, [filesByPath, openFile, revealInEditor]);
 
+    // Reformat (README §6.14): the text of the tab shown, reformatted and checked in the browser, then put into its
+    // buffer as one edit: the autosave writes it, Ctrl+Z undoes it
+    const activePathRef = React.useRef(activePath);
+    activePathRef.current = activePath;
+    const filesByPathRef = React.useRef(filesByPath);
+    filesByPathRef.current = filesByPath;
+    // The text of a style sheet of the book: its tab's buffer when it is open, else the working copy's file. One that
+    // cannot be read refuses the reformat: its white-space rules would not be checked
+    const readCssText = React.useCallback(path => {
+        const view = viewsRef.current.get(path);
+        if (view) {
+            return Promise.resolve(view.state.doc.toString());
+        }
+        return api.editor().readFile(bookId, path).then(
+            res => new TextDecoder("utf-8").decode(res.data),
+            () => Promise.reject(new Error(`The style sheet ${path} could not be read: the page is left as it is.`)),
+        );
+    }, [api, bookId]);
+    const reformat = React.useCallback(() => {
+        const path = activePathRef.current;
+        const view = viewsRef.current.get(path);
+        if (!view || !reformatKind(path)) {
+            return;
+        }
+        if (view.state.readOnly) {
+            message.warning("This file is read-only (not UTF-8): it cannot be reformatted.");
+            return;
+        }
+        const text = view.state.doc.toString();
+        const hide = message.loading("Reformatting…", 0);
+        // The style sheets the page links to, and those they or its <style> blocks @import, found as the server finds
+        // a file (exact, then another letter case): a file the book does not have has no rules
+        const cssTexts = async doc => {
+            const files = filesByPathRef.current;
+            const lower = new Map([...files.keys()].map(key => [key.normalize("NFC").toLowerCase(), key]));
+            const find = css => files.has(css) ? css : lower.get(css.normalize("NFC").toLowerCase());
+            const texts = [];
+            const seen = new Set();
+            let next = [
+                ...linkedStyleSheets(doc, path),
+                ...Array.from(doc.getElementsByTagName("style"), style => importedStyleSheets(style.textContent, path)).flat(),
+            ];
+            while (next.length > 0) {
+                const paths = next.map(find).filter(css => css && !seen.has(css));
+                paths.forEach(css => seen.add(css));
+                const read = await Promise.all(paths.map(readCssText));
+                texts.push(...read);
+                next = read.flatMap((css, index) => importedStyleSheets(css, paths[index]));
+            }
+            return texts;
+        };
+        reformatText(text, path, { cssTexts }).then(result => {
+            if (viewsRef.current.get(path) !== view) {
+                message.warning("The tab was reloaded while it was being reformatted: try again.");
+            } else if (view.state.doc.toString() !== text) {
+                message.warning("The file changed while it was being reformatted: try again.");
+            } else if (result === text) {
+                message.info("Already formatted: nothing to change.");
+            } else {
+                view.dispatch({ changes: minimalChange(text, result), userEvent: "input.reformat" });
+                message.success("Reformatted (Ctrl+Z undoes it).");
+            }
+        }, err => message.error(err.message ?? "The file could not be reformatted.", 6)).finally(hide);
+    }, [message, readCssText]);
+
     // Opens the problems panel with something to do (a new object each time, so the same request runs again). The
     // pending tabs are written first: opening the panel on a large screen moves the tabs in the layout, which mounts
     // them again (and reloads them from the working copy)
@@ -391,12 +508,18 @@ export default function BookEdit() {
         };
     }, [api, bookId]);
 
-    // Ctrl+Shift+F opens Find and replace (README §6.11), as in Sigil and most code editors
+    // Ctrl+Shift+F opens Find and replace (README §6.11), as in Sigil and most code editors; Shift+Alt+F reformats
+    // the file shown (README §6.14), as in VS Code
+    const reformatRef = React.useRef(reformat);
+    reformatRef.current = reformat;
     React.useEffect(() => {
         const onKeyDown = event => {
             if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
                 event.preventDefault();
                 setPanel("search");
+            } else if (event.shiftKey && event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyF") {
+                event.preventDefault();
+                reformatRef.current();
             }
         };
         window.addEventListener("keydown", onKeyDown);
@@ -546,6 +669,23 @@ export default function BookEdit() {
         }] : []),
         // Find and replace (README §6.11)
         { key: "search", label: "Find and replace (Ctrl+Shift+F)", icon: <SearchOutlined/>, onClick: () => setPanel("search") },
+        // Reformat (README §6.14)
+        ...(reformatKind(activePath) && filesByPath.get(activePath)?.text ? [{
+            key: "reformat",
+            label: `Reformat ${baseName(activePath)} (Shift+Alt+F)`,
+            icon: <AlignLeftOutlined/>,
+            onClick: reformat,
+        }] : []),
+        // Spell check (README §6.15)
+        {
+            key: "spellcheck",
+            label: isEnglish(language)
+                ? `Spell check: ${spellcheck ? "on" : "off"} (English)`
+                : "Spell check (English books only)",
+            icon: <FileTextOutlined/>,
+            disabled: !isEnglish(language),
+            onClick: () => setSpellcheck(!spellcheck),
+        },
         // Metadata and table of contents (README §6.12)
         { key: "metadata", label: "Metadata…", icon: <TagsOutlined/>, onClick: () => setMetadataOpen(true) },
         { key: "toc", label: "Table of contents…", icon: <UnorderedListOutlined/>, onClick: () => setTocOpen(true) },
@@ -640,7 +780,7 @@ export default function BookEdit() {
                     <Button icon={<BookOutlined/>} onClick={() => flushAll().catch(() => {}).finally(() => setBookPreviewOpen(true))}>Book preview</Button>
                     {tools.length > 0 && <Dropdown
                         trigger={["click"]}
-                        menu={{ items: tools.map(({ key, label, icon }) => ({ key, label, icon })), onClick: ({ key }) => tools.find(tool => tool.key === key)?.onClick() }}
+                        menu={{ items: tools.map(({ key, label, icon, disabled }) => ({ key, label, icon, disabled })), onClick: ({ key }) => tools.find(tool => tool.key === key)?.onClick() }}
                     >
                         <Button icon={<ToolOutlined/>}>Tools <DownOutlined/></Button>
                     </Dropdown>}
@@ -726,7 +866,10 @@ export default function BookEdit() {
             files={state.files}
             startPath={previewPath}
         />
-        <MetadataDrawer open={metadataOpen} onClose={() => setMetadataOpen(false)} onSaved={metadata => setTitle(metadata.title)}/>
+        <MetadataDrawer open={metadataOpen} onClose={() => setMetadataOpen(false)} onSaved={metadata => {
+            setTitle(metadata.title);
+            setLanguage(metadata.languages?.[0] ?? null);
+        }}/>
         <TocDrawer open={tocOpen} onClose={() => setTocOpen(false)}/>
     </Layout></EditorContext.Provider>;
 }

@@ -188,15 +188,15 @@ class EpubReferences
     }
 
     /**
-     * The forms in which a file may name the renamed ones: each file name as it is, in NFD, URL-encoded (as
-     * relativeHref() writes it, without the "./" it puts before a name with a colon, and fully), and each of those
-     * XML-escaped. Compared without letter case.
+     * The forms in which a file may name these files (the renamed ones, or those the reports would call unused,
+     * BookReports): each file name as it is, in NFD, URL-encoded (as relativeHref() writes it, without the "./" it puts
+     * before a name with a colon, and fully), and each of those XML-escaped. Compared without letter case.
      *
      * @param list<string> $names
      *
      * @return list<string>
      */
-    private static function mentionForms(array $names): array
+    public static function mentionForms(array $names): array
     {
         $forms = [];
         foreach ($names as $name) {

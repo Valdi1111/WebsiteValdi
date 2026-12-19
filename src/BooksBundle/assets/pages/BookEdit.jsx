@@ -11,6 +11,7 @@ import MetadataDrawer from "@BooksBundle/components/editor/MetadataDrawer";
 import PreviewPane, { isPreviewable } from "@BooksBundle/components/editor/PreviewPane";
 import ProblemsPanel, { fetchProblems, NotWellFormedWarning } from "@BooksBundle/components/editor/ProblemsPanel";
 import { importedStyleSheets, linkedStyleSheets, reformatKind, reformatText } from "@BooksBundle/components/editor/reformat";
+import ReportsPanel from "@BooksBundle/components/editor/ReportsPanel";
 import { isEnglish, readIgnoredWords, refreshSpellcheck, spellcheckExtension, writeIgnoredWords } from "@BooksBundle/components/editor/spellcheck";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
 import TocDrawer from "@BooksBundle/components/editor/TocDrawer";
@@ -29,6 +30,7 @@ import {
     ExclamationCircleFilled,
     EyeInvisibleOutlined,
     EyeOutlined,
+    FileSearchOutlined,
     FileTextOutlined,
     FolderOpenOutlined,
     LoadingOutlined,
@@ -137,6 +139,8 @@ export default function BookEdit() {
     // "Run EPUBCheck" of the Tools menu: the EPUBCheck panel starts a run while it is not 0, then puts it back
     const [epubCheckRequest, setEpubCheckRequest] = React.useState(0);
     const epubCheckRequestHandled = React.useCallback(() => setEpubCheckRequest(0), []);
+    // "Reports…" of the Tools menu (README §6.16): a new value checks the book again, also while the panel is open
+    const [reportsRequest, setReportsRequest] = React.useState(0);
     // path => {flush, hasPending, drop, reload} of every open text file
     const buffersRef = React.useRef(new Map());
     const refreshTimer = React.useRef(null);
@@ -686,6 +690,16 @@ export default function BookEdit() {
             disabled: !isEnglish(language),
             onClick: () => setSpellcheck(!spellcheck),
         },
+        // Reports (README §6.16)
+        {
+            key: "reports",
+            label: "Reports…",
+            icon: <FileSearchOutlined/>,
+            onClick: () => {
+                setReportsRequest(Date.now());
+                setPanel("reports");
+            },
+        },
         // Metadata and table of contents (README §6.12)
         { key: "metadata", label: "Metadata…", icon: <TagsOutlined/>, onClick: () => setMetadataOpen(true) },
         { key: "toc", label: "Table of contents…", icon: <UnorderedListOutlined/>, onClick: () => setTocOpen(true) },
@@ -704,6 +718,8 @@ export default function BookEdit() {
     const panels = {
         problems: { title: "Problems", content: <ProblemsPanel request={problemsRequest}/> },
         search: { title: "Find and replace", content: <FindReplacePanel currentPath={activePath}/> },
+        // Reports (README §6.16)
+        reports: { title: "Reports", content: <ReportsPanel request={reportsRequest}/> },
         // EPUBCheck (README §6.13)
         epubcheck: {
             title: "EPUBCheck",

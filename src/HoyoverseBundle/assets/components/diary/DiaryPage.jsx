@@ -3,6 +3,7 @@ import DiaryVisualBreakdown from "@HoyoverseBundle/components/diary/DiaryVisualB
 import DiaryLedgerTable from "@HoyoverseBundle/components/diary/DiaryLedgerTable";
 
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
+import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { Typography, Space, Button, Breadcrumb, Select, Spin, Empty, Grid } from "antd";
 import { ArrowLeftOutlined, CalendarOutlined } from "@ant-design/icons";
 import React, { useState, useEffect, useCallback, useRef } from "react";
@@ -136,11 +137,7 @@ export default function DiaryPage() {
     const isPrimaryGacha = meta?.currencies?.find((c) => c.value === selectedCurrency)?.api_type === 1;
 
     if (loadingMeta) {
-        return (
-            <div style={{ textAlign: "center", padding: 80 }}>
-                <Spin size="large" />
-            </div>
-        );
+        return <SpinComponent loading size="large" />;
     }
 
     if (!meta || !meta.periods || meta.periods.length === 0) {

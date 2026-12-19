@@ -7,11 +7,11 @@ import PullsBannerCard from "@GamesBundle/components/pulls/PullsBannerCard";
 import PullsMonthlyChart from "@GamesBundle/components/pulls/PullsMonthlyChart";
 import PullsBannerDetail from "@GamesBundle/components/pulls/PullsBannerDetail";
 import PullsShareModal from "@GamesBundle/components/pulls/PullsShareModal";
+import SpinComponent from "@CoreBundle/components/SpinComponent";
 import {
     ArrowLeftOutlined,
     SyncOutlined,
     ReloadOutlined,
-    AppstoreOutlined,
     ImportOutlined,
     DownOutlined,
     FileTextOutlined,
@@ -24,10 +24,10 @@ import {
     Breadcrumb,
     Row,
     Col,
-    Spin,
     Select,
     Dropdown,
     Grid,
+    Tooltip,
 } from "antd";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
@@ -242,11 +242,7 @@ export default function PullsPage() {
     };
 
     if (loadingOverview && !overview) {
-        return (
-            <div style={{ textAlign: "center", padding: 80 }}>
-                <Spin size="large" />
-            </div>
-        );
+        return <SpinComponent loading size="large" />;
     }
 
     const profile = overview?.profile;
@@ -347,23 +343,15 @@ export default function PullsPage() {
                         }}
                     >
                         {selectedBannerKey && (
-                            <>
-                                <Select
-                                    style={{ width: isMobile ? "100%" : 210 }}
-                                    value={selectedBannerKey}
-                                    onChange={(val) => handleSelectBanner(val)}
-                                    options={banners.map((b) => ({
-                                        label: `${b.name} (${b.total_pulls})`,
-                                        value: b.key,
-                                    }))}
-                                />
-                                <Button
-                                    icon={<AppstoreOutlined />}
-                                    onClick={() => setSelectedBannerKey(null)}
-                                >
-                                    All Banners
-                                </Button>
-                            </>
+                            <Select
+                                style={{ width: isMobile ? "100%" : 210 }}
+                                value={selectedBannerKey}
+                                onChange={(val) => handleSelectBanner(val)}
+                                options={banners.map((b) => ({
+                                    label: `${b.name} (${b.total_pulls})`,
+                                    value: b.key,
+                                }))}
+                            />
                         )}
 
                         {profile?.supports_pull_sync && (
@@ -389,29 +377,38 @@ export default function PullsPage() {
                             </Dropdown>
                         )}
 
+                        {/* Icon-only, on desktop too. A tap opens the tooltip and runs the action at once;
+                            the Share tooltip is kept closed while its modal is open, where it would float on top */}
                         {banners.some((b) => b.total_pulls > 0) && (
-                            <Button icon={<ShareAltOutlined />} onClick={() => setShareOpen(true)}>
-                                {!isMobile && "Share"}
-                            </Button>
+                            <Tooltip title="Share as image" open={shareOpen ? false : undefined}>
+                                <Button
+                                    icon={<ShareAltOutlined />}
+                                    aria-label="Share as image"
+                                    onClick={() => setShareOpen(true)}
+                                />
+                            </Tooltip>
                         )}
 
-                        <Button
-                            icon={<ReloadOutlined />}
-                            loading={loadingOverview || loadingDetail}
-                            onClick={handleRefresh}
-                        >
-                            {!isMobile && "Refresh"}
-                        </Button>
+                        <Tooltip title="Refresh">
+                            <Button
+                                icon={<ReloadOutlined />}
+                                aria-label="Refresh"
+                                loading={loadingOverview || loadingDetail}
+                                onClick={handleRefresh}
+                            />
+                        </Tooltip>
 
+                        {/* Back to the overview from a banner, to the provider page from the overview */}
                         <Button
                             icon={<ArrowLeftOutlined />}
+                            aria-label="Back"
                             onClick={() =>
                                 selectedBannerKey
                                     ? setSelectedBannerKey(null)
                                     : navigate(provider.basePath)
                             }
                         >
-                            {!isMobile && (selectedBannerKey ? "Back to Overview" : "Back")}
+                            {!isMobile && "Back"}
                         </Button>
                     </div>
                 </div>

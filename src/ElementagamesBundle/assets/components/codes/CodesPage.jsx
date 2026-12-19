@@ -1,4 +1,5 @@
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
+import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import { ArrowLeftOutlined, GiftOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -12,7 +13,6 @@ import {
     Grid,
     Input,
     Space,
-    Spin,
     Table,
     Tooltip,
     Typography,
@@ -262,11 +262,7 @@ export default function CodesPage() {
     const goBack = () => navigate(provider.basePath);
 
     if (loadingProfile) {
-        return (
-            <div style={{ textAlign: "center", padding: 80 }}>
-                <Spin size="large" />
-            </div>
-        );
+        return <SpinComponent loading size="large" />;
     }
 
     if (!profile || !supportsCodeRedeem) {

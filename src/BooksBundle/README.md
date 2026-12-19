@@ -660,6 +660,13 @@ Like Sigil's, over the files of the working copy, with a dry run before anything
 
   It is **all or nothing**: nothing is written when one file conflicts or fails, since a Replace that stopped halfway would leave the book half changed, with no way back but Discard. The answer is `{result: {replaced, files: [{path, replaced}]}, changed, state}`; the page shows how many matches were replaced, then searches again to show what is left.
 
+- **Saved searches** (in the panel, browser side only): **Save search…** keeps the form under a name: the search, the replacement, the mode, the scope and the options.
+  - They live in this browser's `localStorage` (`books.editor.savedSearches`), private to it (not on the server, nor on the user's other devices). The list is the same for every book.
+  - A name already used is replaced after a confirmation.
+  - The list next to **Find** fills the form with a saved search. Replace then waits for **Find**, as after any change of the form. The list shows the saved search the form holds, and the button next to it deletes that one.
+  - A value of `localStorage` that does not parse, or entries of another shape (an unknown scope), are left out, so they never break the panel. Another tab's changes show at once (the `storage` event).
+  - One search at a time: saved searches are not run in a row.
+
 ### 6.12 Metadata and table of contents
 
 Two tools of the **Tools** menu, each in a drawer on the right (`components/editor/MetadataDrawer.jsx`, `TocDrawer.jsx`). Both read the working copy when they open, after writing the pending tabs, and write through `runChange()`, so the open tabs of the files they change reload. A change is written into the working copy only: **Save** puts it into the `.epub` (§6.3), and the library reads the metadata again then.

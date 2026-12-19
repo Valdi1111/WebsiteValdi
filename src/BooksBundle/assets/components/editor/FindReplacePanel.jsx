@@ -1,8 +1,8 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { baseName } from "@BooksBundle/components/editor/BookBrowser";
 import { useEditor } from "@BooksBundle/components/editor/EditorContext";
-import { ExclamationCircleFilled, SearchOutlined, SwapOutlined, WarningFilled } from "@ant-design/icons";
-import { Alert, App, Button, Checkbox, Empty, Flex, Input, Popover, Segmented, Select, Table, Tooltip, Typography, theme } from "antd";
+import { DeleteOutlined, ExclamationCircleFilled, SaveOutlined, SearchOutlined, SwapOutlined, WarningFilled } from "@ant-design/icons";
+import { Alert, App, Button, Checkbox, Empty, Flex, Input, Modal, Popover, Segmented, Select, Table, Tooltip, Typography, theme } from "antd";
 import React from "react";
 
 const { Text } = Typography;
@@ -23,6 +23,70 @@ const DEFAULTS = {
  * typed. The results are not kept: the files may have changed meanwhile.
  */
 const remembered = new Map();
+
+/** The saved searches (README §6.11): per browser, private to it, the same list for every book */
+const SAVED_SEARCHES_KEY = "books.editor.savedSearches";
+const SCOPES = ["current", "html", "css", "opf", "ncx", "all"];
+const MAX_NAME_LENGTH = 100;
+
+/**
+ * The saved searches of this browser, by name: [{name, find, replace, regex, scope, caseSensitive, wholeWords,
+ * dotAll, minimal}], the values of the form under a name. A value localStorage cannot give, or that does not parse,
+ * is an empty list, and an entry that is not a search (another shape, an unknown scope) is left out: a damaged value
+ * never breaks the panel.
+ *
+ * @returns {Array<object>}
+ */
+function readSavedSearches() {
+    let parsed;
+    try {
+        parsed = JSON.parse(localStorage.getItem(SAVED_SEARCHES_KEY) ?? "[]");
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(parsed)) {
+        return [];
+    }
+    const searches = new Map();
+    parsed.forEach(entry => {
+        if (entry === null || typeof entry !== "object" || typeof entry.name !== "string" || entry.name.trim() === ""
+            || typeof entry.find !== "string" || typeof entry.replace !== "string" || !SCOPES.includes(entry.scope)) {
+            return;
+        }
+        const flag = key => typeof entry[key] === "boolean" ? entry[key] : DEFAULTS[key];
+        searches.set(entry.name, {
+            name: entry.name,
+            find: entry.find,
+            replace: entry.replace,
+            regex: flag("regex"),
+            scope: entry.scope,
+            caseSensitive: flag("caseSensitive"),
+            wholeWords: flag("wholeWords"),
+            dotAll: flag("dotAll"),
+            minimal: flag("minimal"),
+        });
+    });
+    return [...searches.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Writes the saved searches; false when the browser refuses (storage full or disabled)
+ */
+function writeSavedSearches(searches) {
+    try {
+        localStorage.setItem(SAVED_SEARCHES_KEY, JSON.stringify(searches));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The values of the form that a saved search holds (its name aside)
+ */
+function formOf(search) {
+    return Object.fromEntries(Object.keys(DEFAULTS).map(key => [key, search[key]]));
+}
 
 /**
  * The body of POST …/editor/search (EditorSearchInput) for the values of the form
@@ -49,6 +113,8 @@ function visible(text) {
     return text.replace(/\n/g, "↵").replace(/\t/g, "⇥");
 }
 
+const sameForm = (a, b) => Object.keys(DEFAULTS).every(key => a[key] === b[key]);
+
 function plural(count, word) {
     return `${count} ${word}${count === 1 ? "" : (word.endsWith("ch") ? "es" : "s")}`;
 }
@@ -64,7 +130,12 @@ function plural(count, word) {
  * - Replace (all, or the ticked matches) asks for a confirmation and runs through runChange(): the tabs are written
  *   first, the server replaces in the files of the dry run only if none changed since (else it answers 409 and the
  *   search runs again), and the open tabs of the changed files reload. The search then runs again to show what is
- *   left.
+ *   left;
+ * - saved searches: "Save search…" keeps the form (search, replacement, mode, scope, options) under a name, in this
+ *   browser's localStorage (private to it, the same list for every book; a name already used is replaced after a
+ *   confirmation); picking one fills the form, and Replace then waits for Find as after any change of the form.
+ *   The list shows the saved search the form holds, which the delete button deletes. One search at a time: saved
+ *   searches are not run in a row.
  *
  * @param {?string} currentPath the file of the tab shown, for the "current file" scope
  */
@@ -82,6 +153,11 @@ export default function FindReplacePanel({ currentPath }) {
     const [loading, setLoading] = React.useState(null);
     // Keys of the rows not to replace
     const [unticked, setUnticked] = React.useState(() => new Set());
+    // The saved searches of this browser, and the name typed in the "Save search" dialog (null while it is closed)
+    const [savedSearches, setSavedSearches] = React.useState(readSavedSearches);
+    const [naming, setNaming] = React.useState(null);
+    // The name of the saved search last picked or saved: two names may hold the same form
+    const [pickedName, setPickedName] = React.useState(null);
 
     const change = React.useCallback(patch => setValues(current => {
         const next = { ...current, ...patch };
@@ -99,6 +175,77 @@ export default function FindReplacePanel({ currentPath }) {
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
     }, []);
+
+    // Another tab of this browser changed the saved searches
+    React.useEffect(() => {
+        const onStorage = event => {
+            if (event.key === SAVED_SEARCHES_KEY || event.key === null) {
+                setSavedSearches(readSavedSearches());
+            }
+        };
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
+    }, []);
+
+    // The saved search the form holds now, if any: the one last picked or saved first
+    const currentSearch = savedSearches.find(search => search.name === pickedName && sameForm(search, values))
+        ?? savedSearches.find(search => sameForm(search, values))
+        ?? null;
+
+    const storeSearches = React.useCallback(searches => {
+        if (!writeSavedSearches(searches)) {
+            message.error("This browser did not keep the saved searches (its storage is full or disabled).");
+            return false;
+        }
+        setSavedSearches(readSavedSearches());
+        return true;
+    }, [message]);
+
+    // A saved search fills the form: Replace then waits for Find, as after any change of the form
+    const pickSearch = name => {
+        const search = savedSearches.find(candidate => candidate.name === name);
+        if (search) {
+            setPickedName(name);
+            change({ ...DEFAULTS, ...formOf(search) });
+            findRef.current?.focus();
+        }
+    };
+
+    const saveSearch = () => {
+        const name = (naming ?? "").trim();
+        if (name === "") {
+            return;
+        }
+        // From what the storage holds now: another tab may have changed it
+        const store = () => {
+            if (storeSearches([...readSavedSearches().filter(search => search.name !== name), { name, ...formOf(values) }])) {
+                message.success(`Search "${name}" saved in this browser`);
+                setPickedName(name);
+                setNaming(null);
+            }
+        };
+        if (savedSearches.some(search => search.name === name)) {
+            modal.confirm({
+                icon: <ExclamationCircleFilled/>,
+                title: `Replace the saved search "${name}"?`,
+                content: "It takes the search, the replacement, the mode, the scope and the options of the form.",
+                okText: "Replace",
+                onOk: store,
+            });
+        } else {
+            store();
+        }
+    };
+
+    const deleteSearch = name => modal.confirm({
+        icon: <ExclamationCircleFilled/>,
+        title: `Delete the saved search "${name}"?`,
+        okText: "Delete",
+        okButtonProps: { danger: true },
+        onOk: () => {
+            storeSearches(readSavedSearches().filter(search => search.name !== name));
+        },
+    });
 
     const request = requestOf(values, currentPath);
     // The form no longer says what the results show: Replace would not do what the table says
@@ -264,7 +411,27 @@ export default function FindReplacePanel({ currentPath }) {
                 <Tooltip title="Regex only: every quantifier matches as little as it can, as Sigil's Minimal Match">
                     <Checkbox disabled={!values.regex} checked={values.minimal} onChange={event => change({ minimal: event.target.checked })}>Minimal match</Checkbox>
                 </Tooltip>
-                <Flex gap={6} style={{ marginLeft: "auto" }}>
+                <Flex gap={6} style={{ marginLeft: "auto" }} wrap>
+                    <Select
+                        size="small"
+                        placeholder="Saved searches"
+                        value={currentSearch?.name ?? null}
+                        onChange={pickSearch}
+                        options={savedSearches.map(search => ({ value: search.name, label: search.name }))}
+                        notFoundContent={<Text type="secondary">No saved search yet: "Save search…" keeps the form under a name, in this browser.</Text>}
+                        style={{ minWidth: 150, maxWidth: 240 }}
+                        popupMatchSelectWidth={false}
+                        showSearch
+                        aria-label="Saved searches"
+                    />
+                    <Tooltip title={currentSearch ? `Delete "${currentSearch.name}"` : "Pick a saved search to delete it"}>
+                        <Button size="small" icon={<DeleteOutlined/>} onClick={() => deleteSearch(currentSearch.name)} disabled={!currentSearch} aria-label="Delete the saved search"/>
+                    </Tooltip>
+                    <Tooltip title="Keep this search under a name, in this browser">
+                        <Button size="small" icon={<SaveOutlined/>} onClick={() => setNaming(currentSearch?.name ?? values.find.slice(0, MAX_NAME_LENGTH))} disabled={values.find === ""}>
+                            Save search…
+                        </Button>
+                    </Tooltip>
                     <Tooltip title={values.scope === "current" && !currentFile?.text ? "Show a text file in a tab to search the current file" : null}>
                         <Button size="small" type="primary" icon={<SearchOutlined/>} onClick={search} loading={loading === "search"} disabled={!canSearch || loading === "replace"}>
                             Find
@@ -285,6 +452,31 @@ export default function FindReplacePanel({ currentPath }) {
                 </Flex>
             </Flex>
         </Flex>
+        <Modal
+            open={naming !== null}
+            title="Save the search"
+            okText="Save"
+            okButtonProps={{ disabled: (naming ?? "").trim() === "" }}
+            onOk={saveSearch}
+            onCancel={() => setNaming(null)}
+            destroyOnHidden
+        >
+            <Flex vertical gap={8}>
+                <Text type="secondary">
+                    The search, the replacement, the mode, the scope and the options are kept under this name, in this
+                    browser only (not on the server, nor on your other devices), for every book.
+                </Text>
+                <Input
+                    autoFocus
+                    placeholder="Name"
+                    maxLength={MAX_NAME_LENGTH}
+                    value={naming ?? ""}
+                    onChange={event => setNaming(event.target.value)}
+                    onPressEnter={saveSearch}
+                    aria-label="Name of the saved search"
+                />
+            </Flex>
+        </Modal>
         {error && <Alert type="error" showIcon banner title={error}/>}
         {result && <Flex gap={8} wrap align="center" style={{ padding: "4px 8px" }}>
             <Text type={stale ? "secondary" : undefined}>

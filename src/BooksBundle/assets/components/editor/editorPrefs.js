@@ -7,6 +7,7 @@ import React from "react";
  */
 export const PREVIEW_READER_THEME = "books.editor.previewReaderTheme";
 export const PREVIEW_SYNC = "books.editor.previewSync";
+export const EDITOR_SPELLCHECK = "books.editor.spellcheck";
 
 function readFlag(key, defaultValue) {
     try {

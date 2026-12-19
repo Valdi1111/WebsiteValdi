@@ -21,6 +21,8 @@ Encore
         '@ElementagamesBundle': path.resolve(import.meta.dirname, 'src/ElementagamesBundle/assets/'),
         '@KurogamesBundle': path.resolve(import.meta.dirname, 'src/KurogamesBundle/assets/'),
         '@VideosBundle': path.resolve(import.meta.dirname, 'src/VideosBundle/assets/'),
+        // The Hunspell files of the EPUB editor's spell check: the package exports only its Node loader (index.js)
+        '@dictionary-en': path.resolve(import.meta.dirname, 'node_modules/dictionary-en/'),
     })
     // directory where compiled assets will be stored
     .setOutputPath('public/build/')

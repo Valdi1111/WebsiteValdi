@@ -28,6 +28,11 @@ class ElementaGiftClient
     public const int CODE_ALREADY_REDEEMED = -19;
     /** "Verification Failed": the session was refused (e.g. replaced by a newer login from the same device). */
     public const int CODE_VERIFICATION_FAILED = -3;
+    /**
+     * "Sorry, you do not currently meet the requirements for this code.": the answer for an expired code, whether the
+     * role redeemed it before or not (2026-12-24). The wording is wider than that, so other conditions may share it.
+     */
+    public const int CODE_REQUIREMENTS_NOT_MET = -15;
 
     private const string LANG = 'en-us';
     private const string CHANNEL_NAME = 'email';
@@ -52,7 +57,8 @@ class ElementaGiftClient
      * Redeems a code for a role. A code the role already redeemed is not an error.
      *
      * @throws ElementagamesAuthException when the session is refused
-     * @throws ElementagamesApiException  when Elementa refuses the code (invalid, expired, …) with its own message
+     * @throws ElementagamesApiException  when Elementa refuses the code: an expired code with this site's message
+     *                                    (Elementa's one does not say so), any other refusal with Elementa's message
      */
     public function exchange(ElementaSession $session, string $passportId, string $roleId, string $worldId, string $code): RedeemResult
     {
@@ -67,6 +73,7 @@ class ElementaGiftClient
         return match ($answer['code']) {
             self::CODE_OK => new RedeemResult(RedeemResult::REDEEMED, $code, 'Code redeemed: the rewards arrive in the in-game mail.'),
             self::CODE_ALREADY_REDEEMED => new RedeemResult(RedeemResult::ALREADY_REDEEMED, $code, $answer['desc'] ?? 'This code was already redeemed.'),
+            self::CODE_REQUIREMENTS_NOT_MET => throw new ElementagamesApiException('This code cannot be redeemed: it has expired, or this role does not meet its requirements.', $answer['code']),
             default => throw $this->failure($answer, 'Code redemption failed'),
         };
     }

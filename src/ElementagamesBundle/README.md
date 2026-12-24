@@ -102,11 +102,12 @@ The Silver Palace code page (`silverpalace.elementagames.com/special/gift/`) cal
 
 | Answer code | Meaning | Mapped to |
 | :--- | :--- | :--- |
-| `0` | Redeemed | `redeemed` |
+| `0` | "Redemption Successful!", `data` empty: redeemed | `redeemed` |
 | `-19` | "you already own this item": the role already redeemed the code | `already_redeemed` (not an error) |
 | `-3` | "Verification Failed": session refused | `ElementagamesAuthException` (409), account flagged |
 | `-13` | "Invalid code. Please check and try again.": the code does not exist (a made-up code, 2026-12-18) | `ElementagamesApiException` (422) with that message |
-| other | Code refused (expired, used up, …) with Elementa's `desc` | `ElementagamesApiException` (422) with that message |
+| `-15` | "Sorry, you do not currently meet the requirements for this code.": the code has expired (two expired codes, 2026-12-24; one of them already redeemed by the role, so this check comes before `-19`) | `ElementagamesApiException` (422) with this site's message: "This code cannot be redeemed: it has expired, or this role does not meet its requirements." |
+| other | Code refused (used up, …) with Elementa's `desc` | `ElementagamesApiException` (422) with that message |
 | HTTP ≥ 400, not JSON | Elementa unreachable | `ElementagamesUnavailableException` (502) |
 
 - Every refused code (`-13` and the others) is logged on the `elementagames` channel ("Elementa Games code refused.", with `code`, `api_code` and the message), as the answer codes are not documented; a refused session and an outage are not.

@@ -98,6 +98,25 @@ class ElementaGiftClientTest extends TestCase
         }
     }
 
+    /**
+     * Real answer for an expired code, redeemed before or not: HTTP 200, code -15. Elementa's message does not say that
+     * the code expired, so this site's own message is shown.
+     */
+    public function testAnExpiredCodeIsRefusedWithAClearMessage(): void
+    {
+        $client = $this->createClient([self::json(['code' => -15, 'desc' => 'Sorry, you do not currently meet the requirements for this code.', 'data' => ''])]);
+
+        try {
+            $client->exchange(self::session(), '880000000001', '4000000001', '978', 'SILVERPALACESPB');
+            self::fail('Expected an ElementagamesApiException.');
+        } catch (ElementagamesApiException $e) {
+            self::assertNotInstanceOf(ElementagamesAuthException::class, $e);
+            self::assertSame('This code cannot be redeemed: it has expired, or this role does not meet its requirements.', $e->getMessage());
+            self::assertSame(ElementaGiftClient::CODE_REQUIREMENTS_NOT_MET, $e->getApiCode());
+            self::assertSame(422, $e->getStatusCode());
+        }
+    }
+
     public function testARefusalWithoutMessageNamesTheCode(): void
     {
         $client = $this->createClient([self::json(['code' => -8, 'data' => ''])]);

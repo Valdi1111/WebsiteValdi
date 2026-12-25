@@ -1,6 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { errorDetail } from "@BooksBundle/components/library/add/addBooks";
 import ShelfPreview from "@BooksBundle/components/library/shelves/ShelfPreview";
+import { errorDetail } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import FileManagerTreeSelect from "@CoreBundle/components/file-manager/FileManagerTreeSelect";
 import { FolderOpenOutlined, PlusOutlined } from "@ant-design/icons";

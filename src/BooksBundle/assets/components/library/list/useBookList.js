@@ -31,20 +31,27 @@ function fetchRange(api, query, offset, count) {
  * - New params start over from the first page. Until it answers there is nothing more to load, so a "load more"
  *   of the previous params cannot mix their books with the new ones; an answer to older params is ignored. If the
  *   first page fails, the list is emptied: the books of the previous params would look like results.
- * - loadMore() appends the next page; only one request runs at a time. When it fails the list stops loading by
+ * - loadMore() appends the next page; only one request runs at a time. A page that brings back a book already in the
+ *   list says that the order changed on the server meanwhile (a book opened on another device goes on top of "Recently
+ *   read", and nothing is published for it): the whole list is then loaded again, up to that page. When it fails the list stops loading by
  *   itself (`stalled`) until loadMore() is called again (the "Load more" button), so a server error cannot turn
  *   into a loop of requests.
  * - A book update of Mercure (add, recreate, remove) reloads every page loaded so far, with the current params,
  *   once the updates stop for half a second; more than 100 books are reloaded in several requests. A reconnection to
  *   the hub reloads them the same way: updates may have been missed while the stream was down. The subscription
  *   starts once the first page has loaded.
+ * - reload() does the same after a change nothing is published for, together with the updates that arrive meanwhile.
+ *   While `hold` is true the updates do nothing: an action on many books publishes one for each, and calls reload()
+ *   at its end.
  *
  * @param {{q?: string, sort?: string, order?: string, status?: string, shelf?: string}} params empty values are not sent
+ * @param {{hold?: boolean}} [options]
  * @returns {{books: Object[], booksCount: number, totalCount: number, loading: boolean, loadingMore: boolean,
- *            hasMore: boolean, stalled: boolean, loadMore: () => void, error: ?{message: string, kind: string}}}
+ *            hasMore: boolean, stalled: boolean, loadMore: () => void, reload: () => void,
+ *            error: ?{message: string, kind: string}}}
  *          `error.kind` is `reset` (the first page), `more` or `reload`
  */
-export default function useBookList(params) {
+export default function useBookList(params, { hold = false } = {}) {
     const api = useBackendApi();
     const { libraryId } = useLibrary();
     const [state, setState] = React.useState({ books: [], booksCount: 0, totalCount: 0 });
@@ -62,8 +69,8 @@ export default function useBookList(params) {
     const sequence = React.useRef(0);
     // The kind of the request running ('reset', 'more', 'reload'), null when none: read synchronously by loadMore
     const busy = React.useRef(null);
-    const latest = React.useRef({ query, count: 0 });
-    latest.current = { query, count: state.books.length };
+    const latest = React.useRef({ query, books: [] });
+    latest.current = { query, books: state.books };
 
     const load = React.useCallback((kind, offset, count) => {
         const request = ++sequence.current;
@@ -71,16 +78,24 @@ export default function useBookList(params) {
         return fetchRange(api, latest.current.query, offset, count)
             .then(data => {
                 if (request !== sequence.current) {
-                    return;
+                    return undefined;
+                }
+                if (offset > 0) {
+                    const known = new Set(latest.current.books.map(book => book.id));
+                    if (data.books.some(book => known.has(book.id))) {
+                        // Not just dropped: the list would stay one book short, and ask for the next page forever
+                        return load(kind, 0, offset + count);
+                    }
                 }
                 setState(previous => ({
-                    books: kind === 'more' ? [...previous.books, ...data.books] : data.books,
+                    books: offset > 0 ? [...previous.books, ...data.books] : data.books,
                     booksCount: data.books_count,
                     totalCount: data.total_count,
                 }));
                 setError(null);
                 setStalled(false);
                 setLoaded(true);
+                return undefined;
             }, err => {
                 if (request !== sequence.current) {
                     return;
@@ -113,19 +128,19 @@ export default function useBookList(params) {
             return;
         }
         setLoadingMore(true);
-        load('more', latest.current.count, BOOKS_PER_PAGE);
+        load('more', latest.current.books.length, BOOKS_PER_PAGE);
     }, [load]);
 
     // Every page loaded so far, again (the books may have moved between the pages)
     const reload = useDebouncedCallback(() => {
-        load('reload', 0, Math.max(latest.current.count, BOOKS_PER_PAGE));
+        load('reload', 0, Math.max(latest.current.books.length, BOOKS_PER_PAGE));
     }, 500);
 
     useMercureTopic(libraryTopics(libraryId).all, payload => {
-        if (BOOK_ACTIONS.includes(payload.action)) {
+        if (BOOK_ACTIONS.includes(payload.action) && !hold) {
             reload();
         }
-    }, loaded, reload);
+    }, loaded, () => hold || reload());
 
     return {
         books: state.books,
@@ -136,6 +151,7 @@ export default function useBookList(params) {
         hasMore: !loading && state.books.length < state.booksCount,
         stalled,
         loadMore,
+        reload,
         error,
     };
 }

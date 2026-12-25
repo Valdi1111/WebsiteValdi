@@ -174,11 +174,11 @@ class FileManagerRootTest extends TestCase
         self::assertRefused(400, fn () => $root->path('/../library'));
     }
 
-    public function testAMissingRootIsNotFoundAndNeverCreated(): void
+    public function testAMissingRootIsUnavailableAndNeverCreated(): void
     {
-        self::assertRefused(404, fn () => $this->root('missing'));
+        self::assertRefused(503, fn () => $this->root('missing'));
         self::assertDirectoryDoesNotExist($this->tempDir . '/missing');
-        self::assertRefused(404, fn () => $this->root('library/Saga/book.epub'), 'a file is not a root');
-        self::assertRefused(404, static fn () => new FileManagerRoot(''), 'an empty setting is not the current folder');
+        self::assertRefused(503, fn () => $this->root('library/Saga/book.epub'), 'a file is not a root');
+        self::assertRefused(503, static fn () => new FileManagerRoot(''), 'an empty setting is not the current folder');
     }
 }

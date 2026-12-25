@@ -10,12 +10,15 @@ import React from "react";
  * @property {(id: string|null) => void} [setSelectedFolder]
  * @property {string|null} [selectedFile]
  * @property {(key: string|null) => void} [setSelectedFile]
- * @property {Object|null} [clipboard]
+ * @property {import("@CoreBundle/components/file-manager/files/clipboard").FileClipboard|null} [clipboard]
  * @property {(data: Object|null) => void} [setClipboard]
+ * @property {(id: string, renamed?: Object|null) => void} [updateClipboard] every action that deletes (no `renamed`) or
+ *           renames a file or a folder calls it, so that the clipboard never holds a path that is gone
  * @property {Array.<Object>} [folders]
  * @property {() => Promise<axios.AxiosResponse<any>>} [reloadFolders]
  * @property {Array.<Object>} [files]
- * @property {() => Promise<axios.AxiosResponse<any>>} [reloadFiles]
+ * @property {() => Promise<?Array.<Object>>} [reloadFiles] loads the open folder again (the one open when it is called):
+ *           resolves to its files, or to null when a newer request took its place
  * @property {boolean} [filesLoading]
  * @property {boolean} [treeDrawerOpen]
  * @property {(data: boolean) => void} [setTreeDrawerOpen]
@@ -24,6 +27,8 @@ import React from "react";
  * @property {boolean} [showPreview]
  * @property {(data: boolean) => void} [setShowPreview]
  * @property {boolean} [readOnly]
+ * @property {(action: import("@CoreBundle/components/selection/useBulkAction").BulkAction) => void} [runBulkAction] the
+ *           dialog of an action on many files (useFileActions)
  */
 
 /**

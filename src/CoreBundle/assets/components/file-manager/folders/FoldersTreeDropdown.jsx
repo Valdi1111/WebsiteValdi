@@ -12,7 +12,7 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
     const [formRename] = Form.useForm();
     const { modal } = App.useApp();
 
-    const { api, reloadFolders, setSelectedFolder, readOnly } = useFileManager();
+    const { api, reloadFolders, setSelectedFolder, updateClipboard, readOnly } = useFileManager();
 
     const items = React.useMemo(() => [
         {
@@ -49,13 +49,14 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
             })
             .fmRenameFolder(node.id, data.name)
             .then(res => {
+                updateClipboard(node.id, res.data);
                 reloadFolders().then(() => setSelectedFolder(res.data));
                 setVisibleRename(false);
             })
             .finally(() => {
                 setConfirmLoadingRename(false);
             });
-    }, [node?.id, api, reloadFolders, setSelectedFolder]);
+    }, [node?.id, api, updateClipboard, reloadFolders, setSelectedFolder]);
 
     const onDelete = React.useCallback(() => {
         if (!node) return;
@@ -74,11 +75,12 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
                 })
                 .fmDeleteFolder(node.id)
                 .then(res => {
+                    updateClipboard(node.id);
                     // Revert selection back to root folder after deletion
                     reloadFolders().then(t => setSelectedFolder(t[0]));
                 }),
         });
-    }, [node, modal, api, reloadFolders, setSelectedFolder]);
+    }, [node, modal, api, updateClipboard, reloadFolders, setSelectedFolder]);
 
     if (readOnly) {
         return children ?? null;

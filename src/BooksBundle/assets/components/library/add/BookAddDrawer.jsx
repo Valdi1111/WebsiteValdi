@@ -1,7 +1,8 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { ADD_CONCURRENCY, errorDetail, settlePool } from "@BooksBundle/components/library/add/addBooks";
 import { compareNames, prepareFiles } from "@BooksBundle/components/library/add/bookAddFiles";
 import BookAddViews from "@BooksBundle/components/library/add/BookAddViews";
+import { BOOK_REQUESTS_AT_ONCE } from "@BooksBundle/constants";
+import { errorDetail, settlePool } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { PlusOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Drawer, Empty, Flex, Skeleton, Space, Typography } from "antd";
@@ -151,7 +152,7 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
         setProgress({ done: 0, total: paths.length });
 
         // The plain api: every outcome is collected and shown here, not one toast per error
-        const results = await settlePool(paths, ADD_CONCURRENCY, path => api.books().create(path), {
+        const results = await settlePool(paths, BOOK_REQUESTS_AT_ONCE, path => api.books().create(path), {
             shouldContinue: isCurrent,
             onSettled: () => {
                 if (isCurrent()) {

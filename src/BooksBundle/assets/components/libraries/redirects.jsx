@@ -3,7 +3,7 @@ import { useLibraries } from "@BooksBundle/components/libraries/LibrariesContext
 import LibrariesLayout from "@BooksBundle/components/libraries/LibrariesLayout";
 import { defaultLibraryId, libraryPaths, parseId } from "@BooksBundle/components/libraries/libraryPaths";
 import NoLibrary from "@BooksBundle/components/libraries/NoLibrary";
-import { errorDetail } from "@BooksBundle/components/library/add/addBooks";
+import { errorDetail } from "@CoreBundle/api-utils";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import { Alert, Button, Flex, Spin } from "antd";
 import React from "react";

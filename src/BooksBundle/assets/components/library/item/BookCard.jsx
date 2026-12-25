@@ -17,7 +17,7 @@ import {
     RedoOutlined,
     UndoOutlined,
 } from "@ant-design/icons";
-import { Button, Dropdown, Flex, theme as antdTheme, Typography } from "antd";
+import { Button, Checkbox, Dropdown, Flex, theme as antdTheme, Typography } from "antd";
 import { Link, useNavigate } from "react-router";
 import React from "react";
 import "./BookCard.css";
@@ -44,29 +44,18 @@ export function volumeLabel(book) {
 }
 
 /**
- * A book in a library grid, after Plex's posters: the cover (a click opens the reader) with the reading progress as
- * a bar at its bottom, or a check once read; the title (two lines at most) and one secondary line under it.
+ * The cover, the title and the actions of one book (see BookCard)
  *
- * - With a mouse, hovering the cover dims it and shows the "read" sign, the detail button (bottom left) and the
- *   menu (bottom right). On touch devices the menu button sits next to the title instead.
- * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Edit EPUB, Recreate and Delete for
- *   the admins.
- * - A book open in the EPUB editor with changes not saved into its file yet shows "Unsaved changes" on its cover.
- * - After "Check files" found no file for the book, "File missing" on its cover.
- *
- * @param {BookListItem} book
- * @param {'author'|'volume'} [subtitle] what the line under the title shows: the authors (the default), or the volume
- *        number when the book has one (inside a shelf, where the authors are all the same)
- * @param {boolean} [hideShelf] hides "Go to shelf" (inside a shelf)
- * @param {boolean} [fileMissing] the last "Check files" did not find the file
+ * Memoized apart from the selection: the menus are what a card costs, and "Select all" changes every card of the page.
  */
-export default function BookCard({ book, subtitle = 'author', hideShelf = false, fileMissing = false }) {
+const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, fileMissing }) {
     const { id, shelf_id } = book;
     const { cover, cover_url, title, creator } = book.book_metadata ?? {};
     const propFraction = book.book_progress?.fraction ?? 0;
-    // Mark as read / unread change it here: nothing is published for them
+    // Mark as read / unread change it here: nothing is published for them. Every time the list is loaded again (new
+    // `book` objects) what the server says counts, even when it is the value of the previous list
     const [fraction, setFraction] = React.useState(propFraction);
-    React.useEffect(() => setFraction(propFraction), [propFraction]);
+    React.useEffect(() => setFraction(propFraction), [book, propFraction]);
     const [menuOpen, setMenuOpen] = React.useState(false);
 
     const { token } = antdTheme.useToken();
@@ -145,7 +134,7 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
         />
     </Dropdown>;
 
-    return <div className="books-card">
+    return <>
         <div className={`books-card-cover${menuOpen ? ' is-menu-open' : ''}`} style={{ background: token.colorFillQuaternary }}>
             <Link to={paths.book(id)} aria-label={`Read ${title ?? 'this book'}`}>
                 <ItemCover coverUrl={cover ? cover_url : null} title={title} creator={creator}/>
@@ -174,7 +163,7 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
                 vertical
                 align="flex-start"
                 gap={4}
-                style={{ position: 'absolute', top: 6, left: 6 }}
+                className="books-card-badges"
             >
                 {fileMissing && badge(
                     <FileExclamationOutlined/>,
@@ -219,5 +208,60 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
             </div>
             {menuButton("books-card-menu-touch")}
         </div>
+    </>;
+});
+
+/**
+ * A book in a library grid, after Plex's posters: the cover (a click opens the reader) with the reading progress as
+ * a bar at its bottom, or a check once read; the title (two lines at most) and one secondary line under it.
+ *
+ * - With a mouse, hovering the cover dims it and shows the "read" sign, the detail button (bottom left) and the
+ *   menu (bottom right). On touch devices the menu button sits next to the title instead.
+ * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Edit EPUB, Recreate and Delete for
+ *   the admins.
+ * - A book open in the EPUB editor with changes not saved into its file yet shows "Unsaved changes" on its cover.
+ * - After "Check files" found no file for the book, "File missing" on its cover.
+ * - With `onSelect`, a checkbox at the top left of the cover: shown on hover, and on every card while the page is
+ *   selecting. The whole card then selects the book (shift+click: up to this one) and its other buttons are hidden.
+ *
+ * Memoized: selecting a book renders its card only, not the hundreds around it.
+ *
+ * @param {BookListItem} book
+ * @param {'author'|'volume'} [subtitle] what the line under the title shows: the authors (the default), or the volume
+ *        number when the book has one (inside a shelf, where the authors are all the same)
+ * @param {boolean} [hideShelf] hides "Go to shelf" (inside a shelf)
+ * @param {boolean} [fileMissing] the last "Check files" did not find the file
+ * @param {boolean} [selecting] the page is in selection mode (useSelection)
+ * @param {boolean} [selected]
+ * @param {(id: number, options: {range: boolean}) => void} [onSelect] must be stable
+ */
+function BookCard({
+    book, subtitle = 'author', hideShelf = false, fileMissing = false, selecting = false, selected = false, onSelect,
+}) {
+    const { token } = antdTheme.useToken();
+
+    // While selecting, a click anywhere on the card is for the selection (the checkbox answers by itself)
+    const selectInstead = event => {
+        if (!event.target.closest('.books-card-select')) {
+            event.preventDefault();
+            event.stopPropagation();
+            onSelect(book.id, { range: event.shiftKey });
+        }
+    };
+
+    return <div
+        className={['books-card', selecting && 'is-selecting', selected && 'is-selected'].filter(Boolean).join(' ')}
+        style={{ '--books-card-selected': token.colorPrimary }}
+        onClickCapture={selecting ? selectInstead : undefined}
+    >
+        {onSelect && <Checkbox
+            className="books-card-select"
+            checked={selected}
+            onChange={event => onSelect(book.id, { range: event.nativeEvent.shiftKey })}
+            aria-label={`Select ${book.book_metadata?.title ?? 'this book'}`}
+        />}
+        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} fileMissing={fileMissing}/>
     </div>;
 }
+
+export default React.memo(BookCard);

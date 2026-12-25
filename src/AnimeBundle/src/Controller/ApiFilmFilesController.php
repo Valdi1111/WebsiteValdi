@@ -12,8 +12,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The file manager of the films library (ANIME_FILM_FOLDER), the twin of ApiFilesController: the folder picker of a
- * films season folder browses it. Every route on the library answers 404 when there is no films library, or when its
- * folder does not exist (FileManagerRoot: it is never created here).
+ * films season folder browses it. Every route on the library answers 404 when there is no films library, and 503 when
+ * its folder does not exist (FileManagerRoot: it is never created here).
  */
 #[IsGranted('ROLE_USER_ANIME', null, 'Access Denied.')]
 #[Route('/api/film-files', name: 'api_film_files_', format: 'json')]

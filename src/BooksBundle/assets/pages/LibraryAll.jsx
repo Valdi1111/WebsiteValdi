@@ -2,12 +2,15 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
+import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useBookList from "@BooksBundle/components/library/list/useBookList";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
+import useSelection from "@CoreBundle/components/selection/useSelection";
 import {
     FileSearchOutlined,
     FilterOutlined,
@@ -42,6 +45,10 @@ const STATUSES = [
  * direction and the filters (reading status, shelf or no shelf) are applied by the server and kept in the URL
  * (?q=&sort=&order=&status=&shelf=), so the back button and a reload keep them. The default order is the books read
  * most recently first. Admins get "Add books" and "Check files" (useFileCheck).
+ *
+ * Several books can be selected, by every user, for the actions of useBookBulkActions. Only the books loaded so far:
+ * a search, a filter or a sort starts the list over, and the selected books its first page does not have are no longer
+ * selected.
  */
 export default function LibraryAll() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -57,15 +64,17 @@ export default function LibraryAll() {
         status: pick('status', value => STATUSES.some(s => s.value === value)),
         shelf: pick('shelf', value => /^(none|[1-9]\d{0,9})$/.test(value)),
     };
+    const { run, running, dialog } = useBulkAction();
     const {
-        books, booksCount, totalCount, loading, loadingMore, hasMore, stalled, loadMore, error,
-    } = useBookList(params);
+        books, booksCount, totalCount, loading, loadingMore, hasMore, stalled, loadMore, reload, error,
+    } = useBookList(params, { hold: running });
+    const selection = useSelection(books);
 
     const api = useBackendApi();
     const isMobile = useIsMobile();
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
-    const { missingFiles, checking, checkFiles } = useFileCheck();
+    const { missingFiles, checking, checkFiles, forgetMissing } = useFileCheck();
 
     // The shelves of the filter, loaded once
     const [shelves, setShelves] = React.useState(null);
@@ -166,6 +175,7 @@ export default function LibraryAll() {
                 title={error.kind === 'more' ? 'The next books could not be loaded' : 'The list could not be refreshed'}
                 description={error.message}
             />}
+            <MissingBooksAlert selection={selection} books={books} missingFiles={missingFiles} hasMore={hasMore}/>
             <BookGrid
                 itemCount={books.length}
                 hasMore={hasMore}
@@ -173,13 +183,28 @@ export default function LibraryAll() {
                 stalled={stalled}
                 loadMore={loadMore}
             >
-                {books.map(book => <BookCard key={book.id} book={book} fileMissing={missingFiles.has(book.id)}/>)}
+                {books.map(book => <BookCard
+                    key={book.id}
+                    book={book}
+                    fileMissing={missingFiles.has(book.id)}
+                    selecting={selection.selecting}
+                    selected={selection.keys.has(book.id)}
+                    onSelect={selection.toggle}
+                />)}
             </BookGrid>
         </Spin>;
     }
 
-    return <div style={{ overflowY: 'auto', width: '100%', padding: isMobile ? '12px 10px' : '16px 24px' }}>
+    return <SelectableBooksPage
+        selection={selection}
+        books={books}
+        total={booksCount}
+        run={run}
+        reload={reload}
+        forgetMissing={forgetMissing}
+    >
         <title>All books</title>
+        {dialog}
         <BooksToolbar
             title="All books"
             count={totalCount > 0 && <CountTag
@@ -188,15 +213,18 @@ export default function LibraryAll() {
                 compact={isMobile}
                 noun="books"
             />}
-            actions={isAdmin && <>
-                <Tooltip title="Looks for the books whose file is no longer in the library">
-                    <Button icon={<FileSearchOutlined/>} loading={checking} onClick={() => checkFiles()} aria-label="Check files">
-                        {isMobile ? null : 'Check files'}
+            actions={<>
+                <SelectBooksButton selection={selection} disabled={books.length === 0}/>
+                {isAdmin && <>
+                    <Tooltip title="Looks for the books whose file is no longer in the library">
+                        <Button icon={<FileSearchOutlined/>} loading={checking} onClick={() => checkFiles()} aria-label="Check files">
+                            {isMobile ? null : 'Check files'}
+                        </Button>
+                    </Tooltip>
+                    <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()} aria-label="Add books">
+                        {isMobile ? null : 'Add books'}
                     </Button>
-                </Tooltip>
-                <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()} aria-label="Add books">
-                    {isMobile ? null : 'Add books'}
-                </Button>
+                </>}
             </>}
         >
             <SearchBox
@@ -236,5 +264,5 @@ export default function LibraryAll() {
             </Button>}
         </Flex>}
         {content}
-    </div>;
+    </SelectableBooksPage>;
 }

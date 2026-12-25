@@ -419,6 +419,11 @@ class ApiBooksController extends AbstractController
     {
         $progress = $book->getBookProgress($user);
         if (!$progress) {
+            if ($type === 'unread') {
+                // Unread already. A progress created now would put the book on top of "Recently read", which "Mark as
+                // unread" on many books would do with all the ones never opened
+                return $this->json(['id' => $book->getId()]);
+            }
             $progress = new BookProgress()->setUser($user);
             $book->addBookProgress($progress);
         }

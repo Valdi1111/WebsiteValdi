@@ -71,7 +71,7 @@ trait FileManagerTrait
     /**
      * The checked root of the file manager.
      *
-     * @throws FileManagerException 404 when the folder does not exist
+     * @throws FileManagerException 503 when the folder does not exist
      */
     private function root(): FileManagerRoot
     {

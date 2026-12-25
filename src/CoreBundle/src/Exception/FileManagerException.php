@@ -5,8 +5,9 @@ namespace App\CoreBundle\Exception;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A request the file manager refuses: a path or a name it does not accept, a name already in use, something missing. The message is shown to
- * the user, also in production, so it never holds an absolute path of the server.
+ * A request the file manager refuses: a path or a name it does not accept, a name already in use, something missing,
+ * the root folder itself out of reach. The message is shown to the user, also in production, so it never holds an
+ * absolute path of the server.
  */
 class FileManagerException extends \RuntimeException implements UserFacingHttpExceptionInterface
 {
@@ -28,6 +29,15 @@ class FileManagerException extends \RuntimeException implements UserFacingHttpEx
     public static function conflict(string $message): self
     {
         return new self($message, Response::HTTP_CONFLICT);
+    }
+
+    /**
+     * Nothing can be done in this file manager for now, whatever the path: the pages stop an action on many files at
+     * this status.
+     */
+    public static function unavailable(string $message): self
+    {
+        return new self($message, Response::HTTP_SERVICE_UNAVAILABLE);
     }
 
     public function getStatusCode(): int

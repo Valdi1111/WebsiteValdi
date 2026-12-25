@@ -1,6 +1,8 @@
 /* Book card of the library grids: the cover opens the reader; on devices with a mouse, hovering the cover shows the
-   "read" sign, the detail button and the menu; on touch devices the menu sits next to the title instead. */
+   "read" sign, the detail button and the menu; on touch devices the menu sits next to the title instead. While books
+   are being selected the whole card selects its book, and only the checkbox stays on the cover. */
 .books-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -75,6 +77,65 @@
     background: rgba(255, 255, 255, 0.2);
 }
 
+/* Top left, under the checkbox when it shows */
+.books-card-badges {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    transition: top 0.15s ease-in-out;
+}
+
+/* On the corner of the cover. The padding is part of the label, so a click near the box counts too */
+.books-card-select.ant-checkbox-wrapper {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    padding: 8px 14px 14px 8px;
+    opacity: 0;
+    transition: opacity 0.15s ease-in-out;
+}
+
+/* Readable on any cover */
+.books-card-select .ant-checkbox {
+    transform: scale(1.25);
+    border-radius: 4px;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.books-card-select .ant-checkbox:not(.ant-checkbox-checked) {
+    background: rgba(0, 0, 0, 0.45);
+    border-color: #fff;
+}
+
+.books-card.is-selecting {
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.books-card.is-selecting .books-card-select {
+    opacity: 1;
+}
+
+.books-card.is-selecting .books-card-badges {
+    top: 34px;
+}
+
+.books-card.is-selecting .books-card-overlay,
+.books-card.is-selecting .books-card-menu-touch {
+    visibility: hidden;
+}
+
+.books-card.is-selected .books-card-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--books-card-selected);
+    border-radius: inherit;
+    pointer-events: none;
+}
+
 .books-card-meta {
     display: flex;
     align-items: flex-start;
@@ -119,10 +180,30 @@
     .books-card-cover.is-menu-open .books-card-overlay {
         opacity: 1;
     }
+
+    .books-card:hover .books-card-select,
+    .books-card:focus-within .books-card-select {
+        opacity: 1;
+    }
+
+    .books-card:hover .books-card-badges,
+    .books-card:focus-within .books-card-badges {
+        top: 34px;
+    }
+
+    /* The checkbox is over the cover, not in it */
+    .books-card-select:hover ~ .books-card-cover .books-card-overlay {
+        opacity: 1;
+    }
 }
 
 @media (hover: none) {
     .books-card-overlay {
+        display: none;
+    }
+
+    /* No hover: "Select" in the toolbar shows it */
+    .books-card:not(.is-selecting) .books-card-select {
         display: none;
     }
 

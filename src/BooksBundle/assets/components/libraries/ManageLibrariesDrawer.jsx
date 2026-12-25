@@ -1,10 +1,11 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import LibraryFolderInput from "@BooksBundle/components/libraries/LibraryFolderInput";
 import { useLibraries } from "@BooksBundle/components/libraries/LibrariesContext";
 import { libraryPaths, parseId } from "@BooksBundle/components/libraries/libraryPaths";
 import { errorDetail } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
-import { Alert, App, AutoComplete, Button, Divider, Drawer, Empty, Flex, Form, Input, Popconfirm, Skeleton, Space, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Divider, Drawer, Empty, Flex, Form, Input, Popconfirm, Skeleton, Space, Tag, Tooltip, Typography } from "antd";
 import React from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 
@@ -99,10 +100,10 @@ function LibraryItem({ library, unavailable, current, onOpen, onRename, onDelete
 }
 
 /**
- * The form of a new library: a name and a folder of the server, picked among the ones the server offers (the first
- * level of the allowed folders) or typed, for a deeper one. The name follows the folder until it is typed by hand.
+ * The form of a new library: a name and a folder of the server, chosen going down from the allowed folders level by
+ * level, or typed. The name follows the folder until it is typed by hand.
  *
- * @param {{roots: string[], ignored_roots: string[], folders: string[]}} overview
+ * @param {{roots: string[], ignored_roots: string[], folders: {path: string, contains_library: boolean}[]}} overview
  * @param {(name: string, folder: string) => Promise<void>} onAdd
  */
 function AddLibrary({ overview, onAdd }) {
@@ -173,12 +174,7 @@ function AddLibrary({ overview, onAdd }) {
                 extra={<>A folder that already exists below {overview.roots.join(', ')}. It cannot be changed later.</>}
                 rules={[{ required: true, whitespace: true, message: 'Choose the folder of the library.' }]}
             >
-                <AutoComplete
-                    options={overview.folders.map(folder => ({ value: folder }))}
-                    showSearch={{ filterOption: (typed, option) => option.value.toLowerCase().includes(typed.toLowerCase()) }}
-                    placeholder={`${overview.roots[0]}/…`}
-                    maxLength={255}
-                />
+                <LibraryFolderInput roots={overview.roots} folders={overview.folders}/>
             </Form.Item>
             <Form.Item
                 label="Name"

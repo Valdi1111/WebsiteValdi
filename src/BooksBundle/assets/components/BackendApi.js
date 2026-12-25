@@ -8,7 +8,9 @@ import axios from "axios";
  * @property {() => Promise<axios.AxiosResponse<any>>} getAll [{id, name, books_count, shelves_count, base_path?}], by
  *           name; base_path only for the books admins
  * @property {() => Promise<axios.AxiosResponse<any>>} manage {libraries, unavailable, roots, ignored_roots, folders}
- *           (books admins, like the three below)
+ *           (books admins, like the four below)
+ * @property {(folder: string) => Promise<axios.AxiosResponse<any>>} folders {folders: [{path, contains_library}]}: the
+ *           folders of the server right inside one, for a new library
  * @property {(name: string, folder: string) => Promise<axios.AxiosResponse<any>>} add {id}
  * @property {(id: string|number, name: string) => Promise<axios.AxiosResponse<any>>} rename
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete 409 while it has books or shelves
@@ -104,6 +106,7 @@ export default function (apiUrl, libraryId, { message }) {
     api._libraries = {};
     api._libraries.getAll = async () => axiosInstance.get('/libraries');
     api._libraries.manage = async () => axiosInstance.get('/libraries/manage');
+    api._libraries.folders = async (folder) => axiosInstance.get('/libraries/folders', { params: { folder } });
     api._libraries.add = async (name, folder) => axiosInstance.post('/libraries', { name, folder });
     api._libraries.rename = async (id, name) => axiosInstance.put(`/libraries/${id}`, { name });
     api._libraries.delete = async (id) => axiosInstance.delete(`/libraries/${id}`);

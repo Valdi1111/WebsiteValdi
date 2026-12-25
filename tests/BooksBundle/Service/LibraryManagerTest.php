@@ -5,6 +5,7 @@ namespace App\Tests\BooksBundle\Service;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Exception\InvalidLibraryFolderException;
 use App\BooksBundle\Exception\LibraryConflictException;
+use App\BooksBundle\Model\LibraryFolder;
 use App\BooksBundle\Model\LibrarySummary;
 use App\BooksBundle\Repository\LibraryRepository;
 use App\BooksBundle\Service\LibraryManager;
@@ -287,8 +288,31 @@ class LibraryManagerTest extends TestCase
         $this->assertSame([4], $overview->unavailable);
         $this->assertSame([$this->fixture->path('media'), $this->fixture->path('not mounted')], $overview->roots);
         $this->assertSame(['media'], $overview->ignoredRoots);
-        $this->assertSame([$this->fixture->path('media/Comics'), $this->fixture->path('media/Novel 2')], $overview->folders, 'Not the folder of a library');
+        $this->assertEquals(
+            [new LibraryFolder($this->fixture->path('media/Comics'), false), new LibraryFolder($this->fixture->path('media/Novel 2'), false)],
+            $overview->folders,
+            'Not the folder of a library',
+        );
         $this->assertSame(['read'], $this->calls);
         $this->assertDirectoryDoesNotExist($this->fixture->path('not mounted'));
+    }
+
+    public function testAFolderThatContainsALibraryLeadsToTheOthers(): void
+    {
+        foreach (['Novel/Inside', 'Manga', 'Mangaka'] as $folder) {
+            mkdir($this->fixture->path('media/Comics/' . $folder), recursive: true);
+        }
+        $this->library(1, 'Novels', $this->fixture->path('media/Comics/Novel'));
+        $this->library(2, 'Manga', $this->fixture->path('media/Comics/Manga'));
+        $manager = $this->manager();
+
+        $this->assertContainsEquals(new LibraryFolder($this->fixture->path('media/Comics'), true), $manager->overview()->folders);
+        $this->assertEquals(
+            [new LibraryFolder($this->fixture->path('media/Comics/Mangaka'), false)],
+            $manager->foldersIn($this->fixture->path('media/Comics')),
+            'Neither the folder of a library nor one that only starts with its name is mistaken',
+        );
+        $this->assertSame([], $manager->foldersIn($this->fixture->path('media/Comics/Novel')), 'Nothing inside a library');
+        $this->assertRefused(InvalidLibraryFolderException::class, 'This folder is not inside one of the allowed folders.', fn () => $manager->foldersIn($this->fixture->path('outside')));
     }
 }

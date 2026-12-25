@@ -40,6 +40,27 @@ Every path and name sent by the client goes through `FileManagerRoot`, the one p
 - **Control and invisible characters** (Unicode category C: a tab, a zero-width joiner) are not supported by Flysystem: a file with one in its name is listed, but every route that opens, changes or creates it answers `400`.
 - **The root** can be listed and written into, but not renamed, moved, copied or deleted (`400`).
 
+## Links: the open folder in the address
+
+The open folder of a file manager is the one in the address of its page, and is kept nowhere else (`useFolderAddress.js`). The page gives `FileManager` its own address (`address`, for example `/files/series`) and a route that also matches everything below it (`/files/*`); nothing in CoreBundle knows the sites.
+
+| Address | Opens |
+| :--- | :--- |
+| `/files` | The root |
+| `/files/Some%20Show/Stagione%201` | That folder: its path, one segment per folder, percent-encoded |
+| `/files/Some%20Show/Stagione%201?file=ep%2001.mkv` | The same folder with that file highlighted, brought into view, and its preview open (a panel on a computer, a drawer on a phone) |
+| `/files?path=/old.php/x` | A folder with `.php` in its path. Caddy answers `404` to every address whose path contains `.php` (`docker/caddy/Caddyfile`, `scripts/setup-server.sh`), so this one goes in the search |
+
+- **History**: opening a folder, from anywhere, adds an entry to the browser's history: Back and Forward move between folders, and a reload stays there. The tree unfolds down to the open folder and brings it into view. A link to a deep folder costs one request for its files and one for the tree, at the same time.
+- **Copy link**: in the menu of a row (files and folders), in the menu of the tree and in the header of the preview, for every user. It copies the absolute address, with a toast; where the page cannot write the clipboard (no HTTPS, or refused) it shows the address to copy. The copied address also encodes what a chat would cut off (`Suzume (2022)` would lose its bracket).
+- **A link gives no access**: the login and the role of the site come first, as for any page. After the login the browser goes on to the link.
+- **`?file=`** goes away, in place, once another file is chosen or the preview is closed. Another folder has an address of its own; going back shows the file again if it was still open.
+- **What is gone**: for a folder that does not exist (`404`), or a path that cannot be one (`400`), the nearest folder above it opens, with a message, and takes its place in the history. For a file that is not there its folder opens, with a message. When the root cannot be reached (`503`) the address stays, and Reload opens it once the disk is back.
+- **Renamed or deleted while open**, here or through a folder above: the address follows the new name, or goes to the parent folder, in place. Whatever deletes or renames an entry calls `entryChanged()`, which does this and updates the clipboard.
+- The clipboard stays while folders are opened, and ends with the page. A right click in the tree opens the menu of a folder without opening the folder.
+
+`address.js` writes and reads the addresses. It reads the raw path, not the parameters of react-router, which turn a `%2F` written in a name into a `/`.
+
 ## Several files at once
 
 There is no route for many entries: the page sends one request per entry to the routes above, so each keeps its own rules, checks and answer. Only who may write sees any of it (`readOnly` hides the checkboxes too).
@@ -48,7 +69,7 @@ There is no route for many entries: the page sends one request per entry to the 
 - **Actions** (`files/useFileActions.jsx`): `remove`, `copy`, `cut` and `paste` work on a list of entries, wherever it comes from. The menu of a row passes its own row (always only that one), the bar under the table the selected rows.
   - **Delete** counts files and folders apart in its confirmation, and says that a folder goes with everything inside it. Two requests at a time: the libraries are on a hard disk.
   - **Copy and cut** take files only, as `/copy` and `/move` do. The folders of the selection are left out and named in a message; with folders alone the two actions are disabled.
-  - **Paste**: while files are in the clipboard the bar shows them, with "Paste here" for the open folder (also in one that holds only folders, or none). One request at a time: the server looks for a free name before it writes. What fails, such as a `409` for a name already in use, stays in the clipboard. A file deleted while it waits there leaves the clipboard, and one renamed follows its new name, also through their folder: whatever deletes or renames an entry calls `updateClipboard()`. A single file is pasted in the background, with a toast.
+  - **Paste**: while files are in the clipboard the bar shows them, with "Paste here" for the open folder (also in one that holds only folders, or none). One request at a time: the server looks for a free name before it writes. What fails, such as a `409` for a name already in use, stays in the clipboard. A file deleted while it waits there leaves the clipboard, and one renamed follows its new name, also through their folder: whatever deletes or renames an entry calls `entryChanged()`. A single file is pasted in the background, with a toast.
 - **Progress and result**: the dialog of `useBulkAction` ([standard table guide](../../../assets/components/standard-table/README.md#selecting-rows-rowselection-bottombar)), with "Stop", the reason of each failure and "Try again". The files that failed stay selected. A missing root (`503`), a missing role or an expired session stop it at once.
 - At the end the open folder is loaded again once, and the folder tree when folders were deleted. An action that ends after another folder was opened shows that folder.
 
@@ -56,9 +77,9 @@ There is no route for many entries: the page sends one request per entry to the 
 
 A controller has one root, and the client never names a root in a request: a page with several folders has one controller (or one route prefix) for each, and `FileManagerRoots` (`assets/components/file-manager/FileManagerRoots.jsx`) to choose between them.
 
-- It takes the list of the roots (`key`, `label`, `icon`, `apiUrl`, `available`), the active key and `onChange`. The page keeps the key, usually in its URL. An unknown key shows the first root.
+- It takes the list of the roots (`key`, `label`, `icon`, `apiUrl`, `address`, `available`), the active key and `onChange`. The page keeps the key, usually in its URL. An unknown key shows the first root.
 - The selector is above the file manager and scrolls sideways when it does not fit; with a single root there is none.
-- Each root is a `FileManager` of its own, mounted again when the root changes: folder, selection and clipboard never pass from one root to another. Nothing is moved or copied between roots.
+- Each root is a `FileManager` of its own, mounted again when the root changes, on the folder of its own address: folder, selection and clipboard never pass from one root to another. Nothing is moved or copied between roots.
 - A root with `available: false` can be chosen, and shows a message with "Try again" (`onRetry`) in place of its file manager.
 
 The server tells the page which roots exist by key, never by path. Used by the "Files" page of `AnimeBundle` (`GET /api/file-roots`, see its [guide](../../../../AnimeBundle/README.md#10-file-managers)).
@@ -89,4 +110,5 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | `tests/CoreBundle/Model/FileManager/FileManagerRootTest` | Accepted and refused paths and names, links, a root that is a link, a missing root |
 | `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, search, roles |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the four controllers |
+| `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on the four pages, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |

@@ -1,3 +1,5 @@
+import { withErrorHandling } from "@CoreBundle/api-utils";
+import { isWithin, nearestInTree, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
 import FileManagerContext from "@CoreBundle/components/file-manager/FileManagerContext";
 import createFileManagerApi from "@CoreBundle/components/file-manager/FileManagerApi";
 import FilePreview from "@CoreBundle/components/file-manager/preview/FilePreview";
@@ -5,6 +7,7 @@ import FoldersTree from "@CoreBundle/components/file-manager/folders/FoldersTree
 import { clipboardAfterChange } from "@CoreBundle/components/file-manager/files/clipboard";
 import FilesTable from "@CoreBundle/components/file-manager/files/FilesTable";
 import FileManagerToolbar from "@CoreBundle/components/file-manager/FileManagerToolbar";
+import useFolderAddress from "@CoreBundle/components/file-manager/useFolderAddress";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import { Layout, Splitter, Drawer, Grid, App } from "antd";
 import React from "react";
@@ -16,14 +19,25 @@ const { useBreakpoint } = Grid;
 const PANEL_STYLE = { height: '100%', overflow: 'hidden', paddingLeft: 8, paddingRight: 8 };
 const HIDDEN_PANEL_STYLE = { height: '100%', overflow: 'hidden' };
 
+const NO_FILES = [];
+
 /**
  * Root File Manager component.
  * Manages global file system states, collapsible desktop panels, and responsive mobile drawers.
+ *
+ * The open folder is the one of the address of the page (useFolderAddress):
+ * - a folder that does not exist (deleted, renamed, or a wrong link) opens the nearest one above it that does, with a
+ *   message; the address follows;
+ * - ?file= highlights a file of the folder and opens its preview; it leaves the address once another file is chosen or
+ *   the preview is closed.
+ *
+ * @param {string} apiUrl the file manager routes of the server
+ * @param {string} address where the page is, without a "/" at its end. Its route must also match everything below it
+ * @param {boolean} [readOnly] hides what changes the files
  */
-export default function FileManager({ apiUrl, readOnly = false }) {
+export default function FileManager({ apiUrl, address, readOnly = false }) {
     const [info, setInfo] = React.useState(null);
     const [showPreview, setShowPreview] = React.useState(false);
-    const [selectedFolder, setSelectedFolder] = React.useState(null);
     const [selectedFile, setSelectedFile] = React.useState(null);
     const [clipboard, setClipboard] = React.useState(null);
     const [treeDrawerOpen, setTreeDrawerOpen] = React.useState(false);
@@ -40,8 +54,15 @@ export default function FileManager({ apiUrl, readOnly = false }) {
         children: [],
         isLeaf: false,
     }]);
-    const [files, setFiles] = React.useState([]);
-    const [filesLoading, setFilesLoading] = React.useState(false);
+    // The files of one folder: until the ones of the open folder are here, the ones of the previous folder do not count
+    const [listing, setListing] = React.useState({ folderId: null, files: NO_FILES, state: 'loading' });
+    // The file of the address once it was looked for: {visit, id}, id null when the folder does not have it
+    const [linkedFile, setLinkedFile] = React.useState(null);
+
+    const { folder: selectedFolder, fileName, visit, openFolder, dropFile, linkTo } = useFolderAddress(address);
+    const listed = listing.folderId === selectedFolder.id;
+    const files = listed ? listing.files : NO_FILES;
+    const filesLoading = !listed || listing.state === 'loading';
 
     const screens = useBreakpoint();
     // Screen widths below md (768px) are treated as mobile devices
@@ -51,7 +72,12 @@ export default function FileManager({ apiUrl, readOnly = false }) {
     const { run: runBulkAction, dialog: bulkActionDialog } = useBulkAction();
 
     const app = App.useApp();
-    const api = React.useMemo(() => createFileManagerApi(apiUrl, app), [apiUrl]);
+    // The same error once: with the disk not mounted every request of the page gives it
+    const message = React.useMemo(() => ({
+        ...app.message,
+        error: (content, duration) => app.message.open({ key: content, type: 'error', content, duration }),
+    }), [app.message]);
+    const api = React.useMemo(() => createFileManagerApi(apiUrl, { message }), [apiUrl]);
 
     // Fetch and synchronize root folder structure
     const reloadFolders = React.useCallback(() => {
@@ -71,54 +97,116 @@ export default function FileManager({ apiUrl, readOnly = false }) {
             });
     }, [api]);
 
+    // Where to go when the folder `id` does not exist. The tree tells, loaded again: the one of the page may not know the
+    // folders created meanwhile, and is out of date anyway. Null without a tree: then the root does not answer either (a
+    // library that does not exist), and there is nowhere to go
+    const findNearestFolder = React.useCallback(async (id) => {
+        try {
+            return nearestInTree(await reloadFolders(), id);
+        } catch {
+            return null;
+        }
+    }, [reloadFolders]);
+
     // The open folder, for the reloads at the end of an action: the user may have opened another one meanwhile
-    const openFolder = React.useRef(null);
-    openFolder.current = selectedFolder;
-    // Each request gets a number: only the answer to the latest one is shown
+    const openFolderId = React.useRef(null);
+    openFolderId.current = selectedFolder.id;
+    // Each request gets a number: only the answer to the latest one is shown, and none once the page is left
     const filesRequest = React.useRef(0);
-
-    // Fetch files belonging to the active directory. Resolves to them, or to null when another request took its place
-    const reloadFiles = React.useCallback(() => {
-        const request = ++filesRequest.current;
-        const isLatest = () => request === filesRequest.current;
-        setFiles([]);
-        if (!openFolder.current) return Promise.resolve(null);
-        setFilesLoading(true);
-        return api
-            .withErrorHandling()
-            .fmFiles(openFolder.current.id)
-            .then(res => {
-                if (!isLatest()) return null;
-                setFiles(res.data);
-                return res.data;
-            })
-            .finally(() => isLatest() && setFilesLoading(false));
-    }, [api]);
-
-    // To call after deleting or renaming an entry: the clipboard holds paths
-    const updateClipboard = React.useCallback((id, renamed = null) => {
-        setClipboard(previous => clipboardAfterChange(previous, id, renamed));
+    React.useEffect(() => () => {
+        filesRequest.current++;
     }, []);
 
-    // Initialize root directory and storage statistics on mount
+    // Fetch files belonging to the active directory. Resolves to them, or to null when they could not be loaded or
+    // another request took their place
+    const reloadFiles = React.useCallback(async () => {
+        const request = ++filesRequest.current;
+        const isLatest = () => request === filesRequest.current;
+        const folderId = openFolderId.current;
+        setListing({ folderId, files: NO_FILES, state: 'loading' });
+        try {
+            const { data } = await api.fmFiles(folderId);
+            if (!isLatest()) {
+                return null;
+            }
+            setListing({ folderId, files: data, state: 'loaded' });
+            return data;
+        } catch (error) {
+            // 404: no such folder; 400: a path that cannot be one. Each step goes up, so it ends at the root at the latest
+            const isMissing = folderId !== ROOT_ID && [400, 404].includes(error.response?.status);
+            const nearest = isLatest() && isMissing ? await findNearestFolder(folderId) : null;
+            if (!isLatest()) {
+                return null;
+            }
+            if (nearest !== null) {
+                app.message.warning(`The folder "${folderId}" does not exist: this is the nearest one that does`, 6);
+                openFolder(nearest, { replace: true });
+                return null;
+            }
+            setListing({ folderId, files: NO_FILES, state: 'failed' });
+            withErrorHandling(() => Promise.reject(error), message).catch(() => {});
+            return null;
+        }
+    }, [api, app.message, message, findNearestFolder, openFolder]);
+
+    // To call after an entry was deleted (no `renamed`) or renamed: the clipboard, the preview and the address hold
+    // paths. The address changes in place, since the old one leads nowhere
+    const entryChanged = React.useCallback((id, renamed = null) => {
+        setClipboard(previous => clipboardAfterChange(previous, id, renamed));
+        setSelectedFile(file => (file && isWithin(file.id, id) ? null : file));
+        const open = openFolderId.current;
+        if (isWithin(open, id)) {
+            openFolder(renamed ? renamed.id + open.slice(id.length) : parentId(id), { replace: true });
+        }
+    }, [openFolder]);
+
+    // Initialize the folder tree and storage statistics on mount
     React.useEffect(() => {
         setClipboard(null);
-        reloadFolders().then(t => setSelectedFolder(t[0]));
-        api.withErrorHandling().fmInfo().then(res => setInfo(res.data));
+        reloadFolders().catch(() => {});
+        api.withErrorHandling().fmInfo().then(res => setInfo(res.data), () => {});
     }, [api]);
 
-    // Refresh directory content when selection changes
+    // Another folder was opened, here or with the browser's back button
     React.useEffect(() => {
-        reloadFiles().then(() => setSelectedFile(null));
-    }, [selectedFolder?.id]);
+        setSelectedFile(null);
+        setLinkedFile(null);
+        if (isMobile) {
+            // Its drawer covers the page
+            setShowPreview(false);
+        }
+        reloadFiles();
+    }, [selectedFolder.id]);
 
-    // Update selected folder and automatically dismiss the mobile navigation drawer
+    // The file of the address, once the files of its folder are here
+    React.useEffect(() => {
+        if (fileName === null || !listed || listing.state !== 'loaded' || linkedFile?.visit === visit) {
+            return;
+        }
+        const file = files.find(entry => entry.type !== 'folder' && entry.title === fileName);
+        setLinkedFile({ visit, id: file?.id ?? null });
+        if (file) {
+            setSelectedFile(file);
+            setShowPreview(true);
+        } else {
+            app.message.warning(`The file "${fileName}" is not in this folder any more`, 6);
+        }
+    }, [fileName, visit, listed, listing, linkedFile]);
+
+    // Then the address keeps it only as long as it is the one shown
+    React.useEffect(() => {
+        if (fileName !== null && linkedFile?.visit === visit && (!showPreview || (selectedFile?.id ?? '') !== linkedFile.id)) {
+            dropFile();
+        }
+    }, [fileName, visit, linkedFile, showPreview, selectedFile, dropFile]);
+
+    // Open a folder and automatically dismiss the mobile navigation drawer
     const handleSelectFolder = React.useCallback((folder) => {
-        setSelectedFolder(folder);
+        openFolder(folder.id);
         if (isMobile) {
             setTreeDrawerOpen(false);
         }
-    }, [isMobile]);
+    }, [isMobile, openFolder]);
 
     // antd reports the three sizes in px
     const onSplitterResize = (sizes) => {
@@ -138,7 +226,9 @@ export default function FileManager({ apiUrl, readOnly = false }) {
             info, setInfo,
             selectedFolder, setSelectedFolder: handleSelectFolder,
             selectedFile, setSelectedFile,
-            clipboard, setClipboard, updateClipboard,
+            linkedFile, linkTo,
+            clipboard, setClipboard,
+            entryChanged,
             folders, reloadFolders,
             files, reloadFiles, filesLoading,
             treeDrawerOpen, setTreeDrawerOpen,

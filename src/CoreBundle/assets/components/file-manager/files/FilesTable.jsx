@@ -2,6 +2,8 @@ import React from "react";
 import FilesSelectionBar from "@CoreBundle/components/file-manager/files/FilesSelectionBar";
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
+import { folderFromId, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
+import scrollToElement from "@CoreBundle/components/file-manager/scrollToElement";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
 import { ArrowUpOutlined, CheckSquareOutlined, FolderFilled, MoreOutlined } from "@ant-design/icons";
@@ -48,13 +50,13 @@ const TABLE_COMPONENTS = { body: { row: FileRow } };
  */
 export default function FilesTable() {
     const {
-        folders,
         files,
         filesLoading,
         selectedFolder,
         setSelectedFolder,
         selectedFile,
         setSelectedFile,
+        linkedFile,
         setShowPreview,
         clipboard,
         isMobile,
@@ -63,28 +65,20 @@ export default function FilesTable() {
         readOnly,
     } = useFileManager();
 
-    const selection = useSelection(files, { scope: selectedFolder?.id ?? null, ready: !filesLoading });
+    const selection = useSelection(files, { scope: selectedFolder.id, ready: !filesLoading });
     const selectable = !readOnly && (!isMobile || selection.selecting);
 
     // Retrieve active theme tokens (Light or Dark) for row highlighting
     const { token: { controlItemBgActive, controlItemBgActiveHover } } = antdTheme.useToken();
 
-    // Traverse directory tree upwards to locate the immediate parent folder
-    const getParentNode = React.useCallback((selected, treeData) => {
-        if (!selected || !treeData) return null;
-        for (let node of treeData) {
-            if (node.children) {
-                if (node.children.some((child) => child.id === selected.id)) {
-                    return node;
-                }
-                const parent = getParentNode(selected, node.children);
-                if (parent) {
-                    return parent;
-                }
-            }
+    // The file the address asked for can be far down
+    const container = React.useRef(null);
+    React.useEffect(() => {
+        const row = linkedFile?.id && container.current.querySelector(`[data-row-key="${CSS.escape(linkedFile.id)}"]`);
+        if (row) {
+            scrollToElement(row);
         }
-        return null;
-    }, []);
+    }, [linkedFile]);
 
     const columns = [
         {
@@ -196,9 +190,7 @@ export default function FilesTable() {
         link.remove();
     }
 
-    const folderTitle = selectedFolder?.title || "Files";
-    const folderPath = selectedFolder?.id && selectedFolder.id !== "/" ? selectedFolder.id : "Root directory";
-    const isRoot = !selectedFolder || selectedFolder.id === "/";
+    const isRoot = selectedFolder.id === ROOT_ID;
 
     const extraActions = (
         <>
@@ -218,12 +210,7 @@ export default function FilesTable() {
                 <Button
                     icon={<ArrowUpOutlined />}
                     disabled={isRoot}
-                    onClick={() => {
-                        const parent = getParentNode(selectedFolder, folders);
-                        if (parent) {
-                            setSelectedFolder(parent);
-                        }
-                    }}
+                    onClick={() => setSelectedFolder(folderFromId(parentId(selectedFolder.id)))}
                 />
             </Tooltip>
         </>
@@ -241,6 +228,7 @@ export default function FilesTable() {
 
     return (
         <div
+            ref={container}
             style={{
                 height: "100%",
                 width: "100%",
@@ -255,8 +243,8 @@ export default function FilesTable() {
         >
             <LocalTable
                 rowKey="id"
-                title={folderTitle}
-                subtitle={folderPath}
+                title={selectedFolder.title}
+                subtitle={isRoot ? "Root directory" : selectedFolder.id}
                 columns={columns}
                 dataSource={files}
                 loading={filesLoading}

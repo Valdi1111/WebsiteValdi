@@ -84,8 +84,9 @@ export default function App() {
                                         <ListMangaTable/>
                                     </MainLayout>
                                 }/>
-                                {/* One route for every library, so that choosing another one keeps the page */}
-                                <Route path="/files/:library?" element={
+                                {/* One route for every library, so that choosing another one keeps the page. Below the
+                                    library comes the folder, which the file manager reads */}
+                                <Route path="/files/:library?/*" element={
                                     <MainLayout>
                                         <FilesPage/>
                                     </MainLayout>

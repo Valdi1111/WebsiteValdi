@@ -1,10 +1,13 @@
+import { parentId } from "@CoreBundle/components/file-manager/address";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
-import { DeleteOutlined, EditOutlined, ExclamationCircleFilled } from "@ant-design/icons";
+import useCopyLink from "@CoreBundle/components/file-manager/useCopyLink";
+import { DeleteOutlined, EditOutlined, ExclamationCircleFilled, ShareAltOutlined } from "@ant-design/icons";
 import { App, Dropdown, Form, Input, Modal } from "antd";
 import React from "react";
 
 /**
- * Context menu dropdown triggered by right-clicking folders in the tree view.
+ * Context menu dropdown triggered by right-clicking folders in the tree view: "Copy link" for every user, "Rename" and
+ * "Delete" for who may write. The folder does not have to be the open one; when it is, or holds it, the address follows.
  */
 export default function FoldersTreeDropdown({ children, node, posX, posY, open, onOpenChange }) {
     const [visibleRename, setVisibleRename] = React.useState(false);
@@ -12,24 +15,39 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
     const [formRename] = Form.useForm();
     const { modal } = App.useApp();
 
-    const { api, reloadFolders, setSelectedFolder, updateClipboard, readOnly } = useFileManager();
+    const { api, selectedFolder, reloadFolders, reloadFiles, entryChanged, readOnly } = useFileManager();
+    const copyLink = useCopyLink();
 
-    const items = React.useMemo(() => [
+    const items = [
         {
+            key: 'link',
+            label: 'Copy link',
+            icon: <ShareAltOutlined/>,
+            onClick: () => copyLink(node),
+        },
+        !readOnly && {
             key: 'rename',
             label: 'Rename',
             icon: <EditOutlined/>,
             extra: 'Ctrl+R',
             onClick: () => onRename(),
         },
-        {
+        !readOnly && {
             key: 'delete',
             label: 'Delete',
             icon: <DeleteOutlined/>,
             extra: 'Del / ←',
             onClick: () => onDelete(),
         },
-    ], [node?.id]);
+    ].filter(Boolean);
+
+    // The table shows the folder when its parent is the open one
+    const refresh = React.useCallback(() => {
+        reloadFolders().catch(() => {});
+        if (parentId(node.id) === selectedFolder.id) {
+            reloadFiles();
+        }
+    }, [node?.id, selectedFolder.id, reloadFolders, reloadFiles]);
 
     const onRename = React.useCallback(() => {
         if (!node) return;
@@ -49,14 +67,14 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
             })
             .fmRenameFolder(node.id, data.name)
             .then(res => {
-                updateClipboard(node.id, res.data);
-                reloadFolders().then(() => setSelectedFolder(res.data));
+                entryChanged(node.id, res.data);
+                refresh();
                 setVisibleRename(false);
             })
             .finally(() => {
                 setConfirmLoadingRename(false);
             });
-    }, [node?.id, api, updateClipboard, reloadFolders, setSelectedFolder]);
+    }, [node?.id, api, entryChanged, refresh]);
 
     const onDelete = React.useCallback(() => {
         if (!node) return;
@@ -74,17 +92,12 @@ export default function FoldersTreeDropdown({ children, node, posX, posY, open, 
                     successContent: 'Folder deleted successfully',
                 })
                 .fmDeleteFolder(node.id)
-                .then(res => {
-                    updateClipboard(node.id);
-                    // Revert selection back to root folder after deletion
-                    reloadFolders().then(t => setSelectedFolder(t[0]));
+                .then(() => {
+                    entryChanged(node.id);
+                    refresh();
                 }),
         });
-    }, [node, modal, api, updateClipboard, reloadFolders, setSelectedFolder]);
-
-    if (readOnly) {
-        return children ?? null;
-    }
+    }, [node, modal, api, entryChanged, refresh]);
 
     return (
         <>

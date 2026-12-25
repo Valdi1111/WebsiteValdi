@@ -39,7 +39,7 @@ Every page is below its library, `/libraries/{library}` (`…` here):
 | `…/shelves/{shelf}` | `pages/LibraryShelf.jsx` | One shelf, its books in one section per sub-folder; `none` for the books in no shelf, by folder (§4.6) |
 | `…/books/{book}` | `pages/BookId.jsx` | The reader (§5) |
 | `…/books/{book}/edit` | `pages/BookEdit.jsx` | The EPUB editor, books admins only (§6.6) |
-| `…/files` | `pages/LibraryFiles.jsx` (CoreBundle `FileManager`) | File manager of the library (§7) |
+| `…/files`, `…/files/{folder path}` | `pages/LibraryFiles.jsx` (CoreBundle `FileManager`) | File manager of the library, on that folder; `?file=` shows a file of it (§7) |
 | anything else | `NotFoundComponent` | "Back Home" to `/` |
 
 The addresses without a library, from before there were several, redirect (`components/libraries/redirects.jsx`); bookmarks, the installed PWA and its shortcuts use them:
@@ -1016,7 +1016,9 @@ Sigil's **Split at Cursor** and **Merge** (`BookSplitMerge`, `ApiBookEditorSplit
 - **Write** (`ROLE_ADMIN_BOOKS`): `ApiFilesController::getFileManagerWriteRole()` returns `ROLE_ADMIN_BOOKS`, which `FileManagerTrait` enforces as the first step of all 10 write actions (`POST /make-folder`, `/make-file`, `/text`, `/rename-folder`, `/rename-file`, `/copy`, `/move`, `/delete-folder`, `/delete-file`, `/upload`). The other file managers of the project work the same way, each with the admin role of its bundle.
 - **Inside the library**: every path and name sent by the client goes through CoreBundle's `FileManagerRoot`, with the rules `BookFileLocator` has for the book files (§5.1): `400` for a `.` or `..` segment, a `\` or a NUL byte; `404` for a link that leads outside the library or a broken one, which the listings leave out. The library folder itself cannot be renamed, moved, copied or deleted (`400`), and deleting a folder never deletes what a link in it points to.
 - **Missing library folder** (an unmounted disk): `503` on every route, like the routes of the books (§4.9), and the folder is never created. An empty one is a folder like any other here.
-- **UI**: `pages/LibraryFiles.jsx` passes `readOnly={!isAdmin}` (via `useIsBooksAdmin`) to CoreBundle's `FileManager`, hiding add/upload, edit, the selection of several files, copy/cut/paste, rename and delete actions for non-admins (and while `/api/me` is loading). Open, preview, download, refresh and parent-folder navigation stay available to everyone. It has no selector of its own: the one of the navbar changes the library, and the file manager opens on the folder of the new one. The folder picker of "Add shelf" only reads (no "+" button).
+- **UI**: `pages/LibraryFiles.jsx` passes `readOnly={!isAdmin}` (via `useIsBooksAdmin`) to CoreBundle's `FileManager`, hiding add/upload, edit, the selection of several files, copy/cut/paste, rename and delete actions for non-admins (and while `/api/me` is loading). Open, preview, download, refresh and parent-folder navigation stay available to everyone. It has no selector of its own: the one of the navbar changes the library, and the file manager opens on the folder of the new one.
+- **Links**: the open folder is in the address (`…/files/Overlord/Extra`), so Back, a reload and a shared address work, and "Copy link" gives the address of a folder or of a file (`?file=`), for every user. How, and what happens when the folder is gone, is in the [guide](../CoreBundle/src/Model/FileManager/README.md#links-the-open-folder-in-the-address).
+- The folder picker of "Add shelf" only reads (no "+" button).
 
 ---
 

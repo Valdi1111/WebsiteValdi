@@ -19,9 +19,10 @@ export default function App() {
         <BrowserRouter basename={ROOT_URL}>
             <Routes>
                 <Route path="/" element={<Navigate to="/files"/>}/>
-                <Route path="/files" element={
+                {/* Below it the folder, which the file manager reads */}
+                <Route path="/files/*" element={
                     <MainLayout>
-                        <FileManager apiUrl={api.fmUrl()} readOnly={!isVideosAdmin}/>
+                        <FileManager apiUrl={api.fmUrl()} address="/files" readOnly={!isVideosAdmin}/>
                     </MainLayout>
                 }/>
                 <Route path="/videos" element={

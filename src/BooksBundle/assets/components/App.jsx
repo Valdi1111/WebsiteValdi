@@ -46,7 +46,8 @@ export default function App() {
                                 <LibraryShelf/>
                             </MainLayout>
                         }/>
-                        <Route path="files" element={
+                        {/* Below it the folder, which the file manager reads */}
+                        <Route path="files/*" element={
                             <MainLayout>
                                 <LibraryFiles/>
                             </MainLayout>

@@ -18,6 +18,7 @@ import { SplitAtCursor } from "@BooksBundle/components/editor/SplitMerge";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
 import TocDrawer from "@BooksBundle/components/editor/TocDrawer";
 import { isXhtmlPath, xmlLintExtensions } from "@BooksBundle/components/editor/xmlLint";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import "@BooksBundle/styles/editor.css";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
@@ -49,7 +50,7 @@ import {
 import { EditorView } from "@uiw/react-codemirror";
 import { Alert, App, Badge, Button, Drawer, Dropdown, Empty, Flex, Grid, Layout, Result, Space, Spin, Splitter, Tabs, Tooltip, Typography, theme } from "antd";
 import React from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -90,7 +91,7 @@ function saveSummary(state) {
 }
 
 /**
- * The EPUB editor of a book (/books/:bookId/edit, books admins only; README §6.6), like Sigil:
+ * The EPUB editor of a book (…/books/:bookId/edit, books admins only; README §6.6), like Sigil:
  * - opening the page opens the editor on the server (the book is extracted into a working copy, or its session is
  *   taken up again);
  * - the Book Browser on the left, the open files in tabs (text in CodeMirror, written back into the working copy by
@@ -106,8 +107,8 @@ function saveSummary(state) {
 export default function BookEdit() {
     const { bookId } = useParams();
     const api = useBackendApi();
+    const { paths } = useLibrary();
     const navigate = useNavigate();
-    const location = useLocation();
     const { message, modal } = App.useApp();
     const { loading: userLoading } = useCurrentUser();
     const isAdmin = useIsBooksAdmin();
@@ -177,14 +178,15 @@ export default function BookEdit() {
 
     const filesByPath = React.useMemo(() => new Map((state?.files ?? []).map(file => [file.path, file])), [state]);
 
-    // Back where the editor was opened from, or to the library when it was opened directly
+    // Back where the editor was opened from, or to the library when it was opened directly. The index react-router
+    // keeps in the history tells, also after a redirect from an old address, which gives the location a new key
     const leave = React.useCallback(() => {
-        if (location.key !== "default") {
+        if (window.history.state?.idx > 0) {
             navigate(-1);
         } else {
-            navigate("/library/all");
+            navigate(paths.all);
         }
-    }, [location.key, navigate]);
+    }, [navigate, paths]);
 
     const openFile = React.useCallback(file => {
         setTabs(current => current.some(tab => tab.path === file.path) ? current : [...current, { path: file.path }]);

@@ -280,6 +280,29 @@ class ApiBooksAddControllerTest extends TestCase
         $this->assertSame([['library' => $this->library, 'path' => '/Saga']], $this->shelfLookups, 'Only the first folder names the shelf');
     }
 
+    public function testTheShelfOfAFolderThatOnlyLooksTheSameIsNotTaken(): void
+    {
+        $this->writeEpub('Cafe/Vol 1.epub');
+        // MySQL finds it for "/Cafe": the collation of the column ignores accents and letter case
+        $this->shelf = (new Shelf())->setPath('/Café')->setLibrary($this->library);
+        (new \ReflectionProperty(Shelf::class, 'id'))->setValue($this->shelf, 5);
+
+        $response = $this->add('/Cafe/Vol 1.epub');
+
+        $this->assertSame(['id' => 42, 'shelf_id' => null], json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    public function testALibraryWithoutItsFolderIsUnavailable(): void
+    {
+        $this->library->setBasePath($this->fixture->path('not mounted'));
+
+        $response = $this->add('/Saga/Vol 2.epub');
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        $this->assertSame([], $this->persisted);
+        $this->assertDirectoryDoesNotExist($this->fixture->path('not mounted'));
+    }
+
     public function testThePathIsStoredNormalized(): void
     {
         $this->writeEpub('Saga/Vol 2.epub');

@@ -31,9 +31,26 @@ class BooksTopicProviderTest extends TestCase
         };
         $covered = static fn(string $topic): bool => $matches(Channel::LIBRARY_LIST_TEMPLATE, $topic) || $matches(Channel::LIBRARY_SHELF_TEMPLATE, $topic);
 
-        foreach ([Channel::LIBRARY_ALL, Channel::LIBRARY_SHELVES, Channel::LIBRARY_NOT_IN_SHELVES, sprintf(Channel::LIBRARY_SHELVES_ID, 12)] as $topic) {
-            self::assertTrue($covered($topic), $topic);
+        foreach ([1, 4] as $library) {
+            foreach ([sprintf(Channel::LIBRARY_ALL, $library), sprintf(Channel::LIBRARY_NOT_IN_SHELVES, $library), sprintf(Channel::LIBRARY_SHELVES_ID, $library, 12)] as $topic) {
+                self::assertTrue($covered($topic), $topic);
+            }
         }
-        self::assertFalse($covered('https://books.valdi.ovh/other/all'));
+        self::assertFalse($covered('https://books.valdi.ovh/other/1/all'));
+        self::assertFalse($covered('https://books.valdi.ovh/libraries/1/shelves/12/more'));
+    }
+
+    public function testThePagesListenToTheSameTopics(): void
+    {
+        // useMercureTopic.js repeats the topics of Channel
+        $script = (string) file_get_contents(dirname(__DIR__, 3) . '/src/BooksBundle/assets/components/library/list/useMercureTopic.js');
+
+        foreach ([
+            sprintf(str_replace('%d', '%s', Channel::LIBRARY_ALL), '${libraryId}'),
+            sprintf(str_replace('%d', '%s', Channel::LIBRARY_NOT_IN_SHELVES), '${libraryId}'),
+            sprintf(str_replace('%d', '%s', Channel::LIBRARY_SHELVES_ID), '${libraryId}', '${shelfId}'),
+        ] as $topic) {
+            self::assertStringContainsString("`$topic`", $script);
+        }
     }
 }

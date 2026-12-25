@@ -3,8 +3,8 @@
 namespace App\Tests\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Book;
+use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
-use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use PHPUnit\Framework\TestCase;
@@ -14,8 +14,8 @@ use Symfony\Component\Mercure\Update;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
- * The Mercure update sent when a book is added, re-read or removed: private, on "All books" plus the topic of its
- * shelf (or "Not in shelves"), with the book as the library lists show it; a removed book is only its id.
+ * The Mercure update sent when a book is added, re-read or removed: private, on "All books" of its library plus the
+ * topic of its shelf (or "Not in shelves" of that library), with the book as the library lists show it; a removed book is only its id.
  */
 class BookUpdatePublisherTest extends TestCase
 {
@@ -45,7 +45,9 @@ class BookUpdatePublisherTest extends TestCase
 
     private function book(?int $shelfId = null): Book
     {
-        $book = (new Book())->setUrl('/Saga/Vol 1.epub');
+        $library = new Library();
+        (new \ReflectionProperty(Library::class, 'id'))->setValue($library, 3);
+        $book = (new Book())->setUrl('/Saga/Vol 1.epub')->setLibrary($library);
         (new \ReflectionProperty(Book::class, 'id'))->setValue($book, 7);
         if ($shelfId !== null) {
             $shelf = new Shelf();
@@ -64,7 +66,7 @@ class BookUpdatePublisherTest extends TestCase
 
         $this->assertCount(1, $this->updates);
         $update = $this->updates[0];
-        $this->assertSame(['https://books.valdi.ovh/library/shelves/5', Channel::LIBRARY_ALL], $update->getTopics());
+        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all'], $update->getTopics());
         $this->assertTrue($update->isPrivate());
         $this->assertSame(['action' => 'book:add', 'book' => ['id' => 7, 'url' => '/Saga/Vol 1.epub']], json_decode($update->getData(), true, 512, JSON_THROW_ON_ERROR));
 
@@ -78,9 +80,16 @@ class BookUpdatePublisherTest extends TestCase
     {
         $this->publisher()->publish($this->book(), BookUpdatePublisher::RECREATE);
 
-        $this->assertSame([Channel::LIBRARY_NOT_IN_SHELVES, Channel::LIBRARY_ALL], $this->updates[0]->getTopics());
+        $this->assertSame(['https://books.valdi.ovh/libraries/3/not-in-shelves', 'https://books.valdi.ovh/libraries/3/all'], $this->updates[0]->getTopics());
         $this->assertTrue($this->updates[0]->isPrivate());
         $this->assertSame('book:recreate', json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR)['action']);
+    }
+
+    public function testABookInNoLibraryIsOnNoPage(): void
+    {
+        $this->publisher()->publish($this->book(5)->setLibrary(null), BookUpdatePublisher::RECREATE);
+
+        $this->assertSame([], $this->updates);
     }
 
     public function testARemovedBookIsOnlyItsId(): void
@@ -92,7 +101,7 @@ class BookUpdatePublisherTest extends TestCase
         $this->publisher()->publish($book, BookUpdatePublisher::REMOVE, 7);
 
         $this->assertSame(['action' => 'book:remove', 'book' => ['id' => 7]], json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR));
-        $this->assertSame(['https://books.valdi.ovh/library/shelves/5', Channel::LIBRARY_ALL], $this->updates[0]->getTopics());
+        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all'], $this->updates[0]->getTopics());
         $this->assertSame([], $this->normalized, 'A removed book is not normalized');
     }
 

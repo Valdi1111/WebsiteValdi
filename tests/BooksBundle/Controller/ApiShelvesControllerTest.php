@@ -27,7 +27,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * The shelf routes (ApiShelvesController) on a temporary library, the actions called directly like the other
@@ -37,11 +36,13 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  *   with the normalized path, the trimmed name and this library, with every book below its folder;
  * - preview: the same answers as add for the folder, and the books that would join (ShelfCreatorTest covers which ones,
  *   ApiShelvesPreviewTest the route over HTTP);
- * - edit: 409 when another shelf has the name, its own name is fine, 404 for a shelf of another library;
- * - delete: 404 for a shelf of another library;
- * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves`; 404 for
- *   a shelf of another library (the Mercure cookie is set by the page, see the CoreBundle Mercure README);
+ * - edit: 409 when another shelf has the name, its own name is fine;
+ * - delete;
+ * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves` (the
+ *   Mercure cookie is set by the page, see the CoreBundle Mercure README);
  * - index: the summaries of ShelfSummaryBuilder.
+ *
+ * A shelf of another library is refused before the action runs (LibraryRoutesTest).
  *
  * With an empty container, AbstractController::json() falls back to json_encode(), which writes an entity (private
  * properties only) as {}: the structure, the groups and the counts are checked that way, and three tests put the
@@ -133,7 +134,8 @@ class ApiShelvesControllerTest extends KernelTestCase
         $repository = $this->createStub(ShelfRepository::class);
         $repository->method('findOneBy')->willReturnCallback(function (array $criteria): ?Shelf {
             $this->shelfLookups[] = $criteria;
-            $key = array_key_first($criteria) . ':' . $criteria[array_key_first($criteria)];
+            $field = array_key_last($criteria);
+            $key = $field . ':' . $criteria[$field];
 
             return $this->existing[$key] ?? null;
         });
@@ -159,20 +161,12 @@ class ApiShelvesControllerTest extends KernelTestCase
     }
 
 
-    private function shelf(int $id, string $name, string $path, ?Library $library = null): Shelf
+    private function shelf(int $id, string $name, string $path): Shelf
     {
-        $shelf = (new Shelf())->setName($name)->setPath($path)->setLibrary($library ?? $this->library);
+        $shelf = (new Shelf())->setName($name)->setPath($path)->setLibrary($this->library);
         (new \ReflectionProperty(Shelf::class, 'id'))->setValue($shelf, $id);
 
         return $shelf;
-    }
-
-    private function otherLibrary(): Library
-    {
-        $library = (new Library())->setName('Other library')->setBasePath($this->fixture->getDir());
-        (new \ReflectionProperty(Library::class, 'id'))->setValue($library, self::LIBRARY_ID + 1);
-
-        return $library;
     }
 
     private function book(int $id, string $url, ?string $title = null): Book
@@ -200,25 +194,6 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame([], $this->persisted, 'Nothing is saved');
         $this->assertSame([], $this->removed, 'Nothing is removed');
         $this->assertSame(0, $this->flushes);
-    }
-
-    /**
-     * @param callable(): mixed $action
-     */
-    private function assertFails(int $status, callable $action, ?string $message = null): void
-    {
-        try {
-            $action();
-        } catch (HttpExceptionInterface $e) {
-            $this->assertSame($status, $e->getStatusCode(), $e->getMessage());
-            if ($message !== null) {
-                $this->assertSame($message, $e->getMessage());
-            }
-            $this->assertNothingSaved();
-
-            return;
-        }
-        $this->fail(sprintf('The request must fail with status %d.', $status));
     }
 
     /**
@@ -277,7 +252,7 @@ class ApiShelvesControllerTest extends KernelTestCase
             $this->assertSame($shelf, $book->getShelf());
         }
         $this->assertSame([[$this->library, '/Overlord']], $this->pathLookups, 'The books below the folder, in this library');
-        $this->assertSame([['path' => '/Overlord'], ['name' => 'Overlord']], $this->shelfLookups, 'Both checks use the stored forms');
+        $this->assertSame([['library' => $this->library, 'path' => '/Overlord'], ['library' => $this->library, 'name' => 'Overlord']], $this->shelfLookups, 'Both checks use the stored forms');
     }
 
     public function testTheNewShelfAsTheBrowserGetsIt(): void
@@ -367,8 +342,19 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertRefused(Response::HTTP_CONFLICT, 'This folder already has a shelf.', $this->add('/Overlord', 'Another name'));
         $this->assertRefused(Response::HTTP_CONFLICT, 'This folder already has a shelf.', $this->preview('/Overlord'));
-        $this->assertSame([['path' => '/Overlord'], ['path' => '/Overlord']], $this->shelfLookups);
+        $this->assertSame([['library' => $this->library, 'path' => '/Overlord'], ['library' => $this->library, 'path' => '/Overlord']], $this->shelfLookups);
         $this->assertSame([], $this->pathLookups);
+    }
+
+    public function testALibraryWithoutItsFolderIsUnavailable(): void
+    {
+        $this->library->setBasePath($this->fixture->path('not mounted'));
+        $detail = 'The folder of the library cannot be reached: its disk may not be mounted.';
+
+        $this->assertRefused(Response::HTTP_SERVICE_UNAVAILABLE, $detail, $this->add('/Overlord', 'Overlord'));
+        $this->assertRefused(Response::HTTP_SERVICE_UNAVAILABLE, $detail, $this->preview('/Overlord'));
+        $this->assertSame([], $this->shelfLookups);
+        $this->assertDirectoryDoesNotExist($this->fixture->path('not mounted'));
     }
 
     public function testANameThatAnotherShelfHasIsAConflict(): void
@@ -376,7 +362,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->existing['name:Saga'] = $this->shelf(6, 'Saga', '/Saga');
 
         $this->assertRefused(Response::HTTP_CONFLICT, 'Another shelf already has this name.', $this->add('/Overlord', ' Saga '));
-        $this->assertSame([['path' => '/Overlord'], ['name' => 'Saga']], $this->shelfLookups, 'The trimmed name is looked up');
+        $this->assertSame([['library' => $this->library, 'path' => '/Overlord'], ['library' => $this->library, 'name' => 'Saga']], $this->shelfLookups, 'The trimmed name is looked up');
         $this->assertSame([], $this->pathLookups);
     }
 
@@ -395,7 +381,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame('The Overlord', $shelf->getName());
         $this->assertSame('/Overlord', $shelf->getPath(), 'The folder never changes');
         $this->assertSame(1, $this->flushes);
-        $this->assertSame([['name' => 'The Overlord']], $this->shelfLookups);
+        $this->assertSame([['library' => $this->library, 'name' => 'The Overlord']], $this->shelfLookups);
     }
 
     public function testRenamingAShelfToItsOwnNameIsFine(): void
@@ -408,7 +394,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('Overlord', $shelf->getName());
         $this->assertSame(1, $this->flushes);
-        $this->assertSame([['name' => 'Overlord']], $this->shelfLookups);
+        $this->assertSame([['library' => $this->library, 'name' => 'Overlord']], $this->shelfLookups);
     }
 
     public function testRenamingAShelfToTheNameOfAnotherIsAConflict(): void
@@ -420,15 +406,6 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame('Overlord', $shelf->getName(), 'The name does not change');
     }
 
-    public function testEditingAShelfOfAnotherLibraryIsNotFound(): void
-    {
-        $shelf = $this->shelf(5, 'Overlord', '/Overlord', $this->otherLibrary());
-
-        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->edit($shelf, 'Renamed'), 'Shelf not found.');
-        $this->assertSame('Overlord', $shelf->getName());
-        $this->assertSame([], $this->shelfLookups);
-    }
-
     public function testDeletesAShelf(): void
     {
         $shelf = $this->shelf(5, 'Overlord', '/Overlord');
@@ -438,13 +415,6 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame([], self::decode($response));
         $this->assertSame([$shelf], $this->removed);
         $this->assertSame(1, $this->flushes);
-    }
-
-    public function testDeletingAShelfOfAnotherLibraryIsNotFound(): void
-    {
-        $shelf = $this->shelf(5, 'Overlord', '/Overlord', $this->otherLibrary());
-
-        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->controller()->apiShelvesDelete($shelf), 'Shelf not found.');
     }
 
     private function shelfBooks(Shelf $shelf, string $query = '', ?Container $container = null): Response
@@ -519,14 +489,6 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertTrue(array_is_list($data));
         $this->assertCount(4, $data);
-    }
-
-    public function testTheBooksOfAShelfOfAnotherLibraryAreNotFound(): void
-    {
-        $shelf = $this->shelf(5, 'Overlord', '/Overlord', $this->otherLibrary());
-
-        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->shelfBooks($shelf), 'Shelf not found.');
-        $this->assertSame([], $this->shelfBookLookups);
     }
 
     public function testTheIndexOfTheShelves(): void

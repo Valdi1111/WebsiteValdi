@@ -27,7 +27,7 @@ Each bundle declares its topics in a service implementing `App\CoreBundle\Servic
 
 | Provider | Role | Topics |
 | :--- | :--- | :--- |
-| `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/library/{list}` and `https://books.valdi.ovh/library/shelves/{id}`: every list of every library (every reader may read every library) |
+| `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/libraries/{library}/{list}` and `https://books.valdi.ovh/libraries/{library}/shelves/{id}`: every list of every library (every reader may read every library) |
 | `AnimeBundle\Service\Live\AnimeTopicProvider` | `ROLE_USER_ANIME`, and `ROLE_ADMIN_ANIME` for the failures | `https://anime.valdi.ovh/downloads` (changes and progress of the downloads) and `https://anime.valdi.ovh/downloads/failures` (downloads that gave up) |
 | `GryphlineBundle`, `HoyoverseBundle`, `PerfectworldBundle`, `ElementagamesBundle`, `KurogamesBundle` `Service\Pull\PullTopicProvider` (`GamesBundle\Service\AbstractPullTopicProvider`) | The provider's role (`games.providers`) | `https://<games domain>/<provider>/users/<user id>/pulls/progress`: one per user, whatever the number of profiles. The tracker publishes the operations of every profile on the topic of its owner, and the pulls page keeps those of its profile |
 
@@ -62,7 +62,7 @@ The Books list routes no longer set it: the page load and the renewals are enoug
 
 ## 4. Hub requirements, and what breaks with Mercure 1.x
 
-The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` cookie, a JWT with the claim `mercure.subscribe`, and **URI templates** as topic selectors (`{list}`, `{id}`: simple expansions, one path segment each).
+The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` cookie, a JWT with the claim `mercure.subscribe`, and **URI templates** as topic selectors (`{library}`, `{list}`, `{id}`: simple expansions, one path segment each).
 
 **Hubs that support it:**
 - Mercure **0.x**: production runs Mercure.rocks 0.19.2;
@@ -71,7 +71,7 @@ The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` co
 **Do not remove `protocol_version_compatibility 8` when upgrading the hub.** The day the compatibility goes away (removed by hand, or dropped by a future Mercure), all of it stops working, not only the templates:
 - **No 0.x mechanisms:** the `mercureAuthorization` cookie, the `mercure.subscribe` claim and the `authorization` query parameter no longer exist.
 - **New token format:** the token needs `authorization_details`, with exact topics as `{"match": "…"}`.
-- **Books templates:** they become URL patterns, `https://books.valdi.ovh/library/:list` and `https://books.valdi.ovh/library/shelves/:id`.
+- **Books templates:** they become URL patterns, `https://books.valdi.ovh/libraries/:library/:list` and `https://books.valdi.ovh/libraries/:library/shelves/:id`.
 - **Token factory:** `symfony/mercure` 0.7.2 cannot generate those tokens: a token factory of our own, or a newer library.
 
 ## 5. The pages (`useMercureSubscription`)

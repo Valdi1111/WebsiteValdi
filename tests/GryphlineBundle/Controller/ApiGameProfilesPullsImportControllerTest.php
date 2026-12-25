@@ -312,7 +312,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             $this->createStub(PullItemIconUrlBuilder::class),
             new PullBackupImporterManager([]),
             $tracker,
-            $this->mercureCookie('https://books.valdi.ovh/library/{list}'),
+            $this->mercureCookie('https://books.valdi.ovh/libraries/{library}/{list}'),
         );
 
         $this->assertNull(json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR)['mercure_topic']);

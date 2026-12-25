@@ -461,7 +461,7 @@ class ApiGameProfilesPullsControllerTest extends TestCase
         [$manager] = $this->createImportServices();
 
         // The cookie could not carry the topic (no cookie at all, or another bundle's topics only): the page polls
-        foreach ([$this->mercureCookie(), $this->mercureCookie('https://books.valdi.ovh/library/{list}')] as $cookie) {
+        foreach ([$this->mercureCookie(), $this->mercureCookie('https://books.valdi.ovh/libraries/{library}/{list}')] as $cookie) {
             $response = $this->createController()->apiGameProfilePullsOverview(Request::create('https://games.test/api/kurogames/accounts/1/gameProfiles/5/pulls/overview'), $account, $profile, $repository, $calculator, $iconUrlBuilder, $manager, $this->tracker, $cookie);
 
             $this->assertNull(json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR)['mercure_topic']);

@@ -10,6 +10,8 @@ use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
 use League\Flysystem\Config;
 use League\Flysystem\Filesystem;
+use League\Flysystem\StorageAttributes;
+use League\Flysystem\UnableToListContents;
 use League\Flysystem\UnableToSetVisibility;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use PHPUnit\Framework\TestCase;
@@ -17,7 +19,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * The adapter of the shared folders (the file managers, the anime library, the books libraries): the chmod() Flysystem does after a write may fail on a file that
  * another user owns (only the owner may change a mode), and that is not an error; on a file of this process the
- * mode is set as before, and any other failure still throws.
+ * mode is set as before, and any other failure still throws. A root folder that is not there is created, and a symbolic
+ * link breaks a listing, unless the caller asks otherwise.
  */
 class SharedFolderAdapterTest extends TestCase
 {
@@ -94,6 +97,32 @@ class SharedFolderAdapterTest extends TestCase
         $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue(new AnimeStorage(new LibraryRoots($this->dir, $this->dir))->of(AnimeLibrary::series)));
         $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue(new AnimeStorage(new LibraryRoots($this->dir, $this->dir))->of(AnimeLibrary::films)));
         $this->assertInstanceOf(SharedFolderAdapter::class, $adapter->getValue((new Library())->setName('Test')->setBasePath($this->dir)->getFilesystem()));
+    }
+
+    public function testARootThatIsNotThereIsCreatedOnlyWhenAsked(): void
+    {
+        $missing = $this->dir . '/not mounted';
+
+        $lazy = new Filesystem(new SharedFolderAdapter($missing, lazyRootCreation: true));
+        $this->assertFalse($lazy->directoryExists('Saga'));
+        $this->assertSame([], $lazy->listContents('/', true)->toArray());
+        $this->assertDirectoryDoesNotExist($missing, 'Reading creates nothing');
+
+        new SharedFolderAdapter($missing);
+        $created = is_dir($missing);
+        rmdir($missing);
+        $this->assertTrue($created, 'The default of Flysystem, which the file managers and the anime library keep');
+    }
+
+    public function testLinksCanBeLeftOutOfAListing(): void
+    {
+        touch($this->dir . '/notes.txt');
+        symlink($this->dir . '/notes.txt', $this->dir . '/link.txt');
+        $paths = static fn (Filesystem $filesystem): array => array_map(static fn (StorageAttributes $item): string => $item->path(), $filesystem->listContents('/')->toArray());
+
+        $this->assertSame(['notes.txt'], $paths(new Filesystem(new SharedFolderAdapter($this->dir, linkHandling: SharedFolderAdapter::SKIP_LINKS))));
+        $this->expectException(UnableToListContents::class);
+        $paths(new Filesystem(new SharedFolderAdapter($this->dir)));
     }
 
     public function testAFailureOnAMissingFileStillThrows(): void

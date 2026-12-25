@@ -17,7 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  * GET /api/libraries/{library}/books/find-new on a temporary library: the .epub files not registered yet, any letter
  * case of the extension, as a flat list by path, each with its folder ("/" at the root), file name, size,
  * modification time (RFC 3339, UTC whatever the PHP time zone) and the shelf of its first-level folder, which is the
- * shelf POST /books will put it on (deeper files of that folder too). The action is called directly, as in
+ * shelf POST /books will put it on (deeper files of that folder too). Symbolic links are left out, and a library whose
+ * folder is not there answers 503. The action is called directly, as in
  * ApiBooksAddControllerTest.
  */
 class ApiBooksFindNewTest extends TestCase
@@ -68,6 +69,18 @@ class ApiBooksFindNewTest extends TestCase
      */
     private function findNew(array $registered = []): array
     {
+        $response = $this->request($registered);
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+
+        return json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @param list<string> $registered
+     */
+    private function request(array $registered = []): Response
+    {
         $bookRepository = $this->createStub(BookRepository::class);
         $bookRepository->method('getRegisteredPaths')->willReturnCallback(function (Library $library) use ($registered): array {
             $this->registeredLookups[] = $library;
@@ -78,11 +91,7 @@ class ApiBooksFindNewTest extends TestCase
         $controller->setLibrary($this->library);
         $controller->setContainer(new Container());
 
-        $response = $controller->apiBooksFindNew($bookRepository);
-
-        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
-
-        return json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        return $controller->apiBooksFindNew($bookRepository);
     }
 
     public function testTheNewFilesOfTheLibrary(): void
@@ -170,6 +179,34 @@ class ApiBooksFindNewTest extends TestCase
         $this->file('/Root.epub', 'root', 86400);
 
         $this->assertSame(['files' => []], $this->findNew(['/Root.epub']));
+    }
+
+    public function testSymbolicLinksAreLeftOut(): void
+    {
+        $this->file('/Saga/Vol 1.epub', 'saga', 86400);
+        $outside = dirname($this->fixture->createFile('outside/Secret.epub', 'secret'));
+        symlink($outside, $this->fixture->path('library/Linked folder'));
+        symlink($outside . '/Secret.epub', $this->fixture->path('library/Saga/Linked.epub'));
+        symlink($outside . '/gone.epub', $this->fixture->path('library/Saga/Broken.epub'));
+        // A loop
+        symlink($this->fixture->path('library'), $this->fixture->path('library/Saga/Loop'));
+
+        $this->assertSame(['/Saga/Vol 1.epub'], array_column($this->findNew()['files'], 'path'));
+    }
+
+    public function testALibraryWithoutItsFolderIsUnavailable(): void
+    {
+        $this->library->setBasePath($this->fixture->path('not mounted'));
+
+        $response = $this->request();
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode(), 'Not an empty list: nothing was looked at');
+        $this->assertSame([
+            'title' => 'Service Unavailable',
+            'status' => 503,
+            'detail' => 'The folder of the library cannot be reached: its disk may not be mounted.',
+        ], json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
+        $this->assertDirectoryDoesNotExist($this->fixture->path('not mounted'), 'An empty folder would hide the disk once mounted');
     }
 
     public function testAnEmptyLibrary(): void

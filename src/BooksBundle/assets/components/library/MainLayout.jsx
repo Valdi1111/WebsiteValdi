@@ -1,4 +1,7 @@
 import { BookOutlined, FolderOpenOutlined, GroupOutlined } from "@ant-design/icons";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
+import LibrarySelector from "@BooksBundle/components/libraries/LibrarySelector";
+import useManageLibrariesItem from "@BooksBundle/components/libraries/useManageLibrariesItem";
 import BookAddDrawer from "@BooksBundle/components/library/add/BookAddDrawer";
 import { BookAddContext } from "@BooksBundle/components/library/BookAddContext";
 import BookDetailProvider from "@BooksBundle/components/library/detail/BookDetailProvider";
@@ -6,33 +9,39 @@ import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import { Link, useLocation } from "react-router";
 import React from "react";
 
-const NAVBAR_ITEMS = [
+/**
+ * @param {import("@BooksBundle/components/libraries/libraryPaths").LibraryPaths} paths
+ */
+const navbarItems = paths => [
     {
         key: 1,
-        label: <Link to="/library/all">All books</Link>,
-        pathname_regex: /^\/library\/all$/,
+        label: <Link to={paths.all}>All books</Link>,
+        pathname_regex: /^\/libraries\/\d+\/all$/,
         icon: <BookOutlined/>
     },
     {
         key: 2,
-        label: <Link to="/library/shelves">Shelves</Link>,
+        label: <Link to={paths.shelves}>Shelves</Link>,
         // "Not in shelves" is a pseudo-shelf of the index
-        pathname_regex: /^\/library\/shelves(?:\/(?:\d+|none))?$/,
+        pathname_regex: /^\/libraries\/\d+\/shelves(?:\/(?:\d+|none))?$/,
         icon: <GroupOutlined/>
     },
     {
         key: 4,
-        label: <Link to="/files">Files</Link>,
-        pathname_regex: /^\/files$/,
+        label: <Link to={paths.files}>Files</Link>,
+        pathname_regex: /^\/libraries\/\d+\/files$/,
         icon: <FolderOpenOutlined/>
     },
 ];
 
 /**
- * Layout of the library pages: the navbar (All books, Shelves, Files), the book detail drawer and the "Add books"
- * drawer, which the pages open from their toolbar (useBookAdd).
+ * Layout of the pages of a library: the navbar (All books, Shelves, Files) with the library selector, the book detail
+ * drawer and the "Add books" drawer, which the pages open from their toolbar (useBookAdd).
  */
 export default function MainLayout({ children }) {
+    const { paths } = useLibrary();
+    const items = React.useMemo(() => navbarItems(paths), [paths]);
+    const manageItem = useManageLibrariesItem();
     // {folder} while the "Add books" drawer is open (folder null for the whole library), null when closed
     const [addTarget, setAddTarget] = React.useState(null);
 
@@ -55,7 +64,9 @@ export default function MainLayout({ children }) {
     return <BookAddContext value={bookAdd}>
         <BookDetailProvider>
             <PageLayout
-                navbarItems={NAVBAR_ITEMS}
+                navbarItems={items}
+                navbarExtra={<LibrarySelector/>}
+                dropdownItems={manageItem}
                 childrenPre={<BookAddDrawer
                     open={addTarget !== null}
                     folder={addTarget?.folder ?? null}

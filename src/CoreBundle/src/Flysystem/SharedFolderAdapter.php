@@ -21,9 +21,19 @@ class SharedFolderAdapter extends LocalFilesystemAdapter
 {
     private readonly PathPrefixer $locationPrefixer;
 
-    public function __construct(string $location, ?VisibilityConverter $visibility = null)
-    {
-        parent::__construct($location, $visibility);
+    /**
+     * @param int  $linkHandling     what listing a folder does with the symbolic links in it: DISALLOW_LINKS throws on
+     *                               the first one, SKIP_LINKS leaves them out
+     * @param bool $lazyRootCreation true: the root folder is created by the first write only, not here; reading never
+     *                               makes an empty folder where a disk is not mounted
+     */
+    public function __construct(
+        string               $location,
+        ?VisibilityConverter $visibility = null,
+        int                  $linkHandling = self::DISALLOW_LINKS,
+        bool                 $lazyRootCreation = false,
+    ) {
+        parent::__construct($location, $visibility, linkHandling: $linkHandling, lazyRootCreation: $lazyRootCreation);
         $this->locationPrefixer = new PathPrefixer($location, DIRECTORY_SEPARATOR);
     }
 

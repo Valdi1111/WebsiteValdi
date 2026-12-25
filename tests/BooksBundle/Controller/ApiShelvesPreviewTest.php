@@ -60,7 +60,7 @@ class ApiShelvesPreviewTest extends WebTestCase
         $shelf = (new Shelf())->setName('Saga')->setPath('/Saga')->setLibrary($library);
         (new \ReflectionProperty(Shelf::class, 'id'))->setValue($shelf, 5);
         $shelves = $this->createStub(ShelfRepository::class);
-        $shelves->method('findOneBy')->willReturnCallback(static fn (array $criteria): ?Shelf => in_array($criteria, [['path' => '/Saga'], ['name' => 'Saga']], true) ? $shelf : null);
+        $shelves->method('findOneBy')->willReturnCallback(static fn (array $criteria): ?Shelf => in_array($criteria, [['library' => $library, 'path' => '/Saga'], ['library' => $library, 'name' => 'Saga']], true) ? $shelf : null);
         static::getContainer()->set(ShelfRepository::class, $shelves);
 
         $book = (new Book())->setUrl('/Overlord/Vol 1.epub')->setLibrary($library)->setShelf($shelf);

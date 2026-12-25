@@ -16,7 +16,17 @@ const ADMIN_USERS_URL = '/admin/users';
 const MOBILE_HEADER_PADDING = '0 8px';
 const MOBILE_MENU_THEME = { components: { Menu: { itemPaddingInline: 10, iconMarginInlineEnd: 6 } } };
 
-export default function PageLayout({ navbarItems = [], dropdownItems = [], childrenPre, children, childrenPost }) {
+/**
+ * Layout of the pages of a bundle: the header with the navbar and the avatar menu, and the page below it.
+ *
+ * @param {Object[]} [navbarItems] items of the horizontal menu, each with the `pathname_regex` of its pages
+ * @param {React.ReactNode} [navbarExtra] shown in the header between the navbar and the avatar (a selector)
+ * @param {Object[]} [dropdownItems] items added to the avatar menu
+ * @param {React.ReactNode} [childrenPre]
+ * @param {React.ReactNode} children
+ * @param {React.ReactNode} [childrenPost]
+ */
+export default function PageLayout({ navbarItems = [], navbarExtra = null, dropdownItems = [], childrenPre, children, childrenPost }) {
     const { token: { colorBgContainer } } = antdTheme.useToken();
     const screens = Grid.useBreakpoint();
     const isMobile = screens.sm === false;
@@ -59,8 +69,12 @@ export default function PageLayout({ navbarItems = [], dropdownItems = [], child
                     items={navbarItems}
                 />
             </ConfigProvider>
+            {navbarExtra}
             <Dropdown
                 arrow
+                // With a tap, the hover trigger would open the menu again after an item closed it, over what the item
+                // opened. The pointer decides, not the width: tablets and phones on their side are wide
+                trigger={[window.matchMedia('(hover: none)').matches ? 'click' : 'hover']}
                 menu={{
                     items: [
                         // Who is logged in, once /api/me answered

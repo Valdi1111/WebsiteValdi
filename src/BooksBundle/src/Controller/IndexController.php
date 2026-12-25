@@ -62,6 +62,7 @@ class IndexController extends AbstractController
                     "purpose" => "maskable"
                 ],
             ],
+            // Without a library, like start_url: the page redirects to the one shown last
             "shortcuts" => [
                 [
                     "name" => "All books",

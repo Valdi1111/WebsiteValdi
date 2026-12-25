@@ -6,6 +6,8 @@ use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\EpisodeFileLink;
+use App\AnimeBundle\Model\ProviderEpisode;
+use App\AnimeBundle\Model\ProviderEpisodeList;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Model\TrackerIdentifier;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -134,44 +136,64 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
 
     /**
      * @inheritDoc
+     *
+     * The page has every episode, also of a long series (it only shows them in ranges).
+     */
+    public function listEpisodes(string $pagePath): ProviderEpisodeList
+    {
+        $page = $this->fetchPage($pagePath);
+
+        $trackers = [];
+        $malId = $this->scrapeIdFromButton($page, 'mal-button');
+        if ($malId !== null) {
+            $trackers[] = TrackerIdentifier::fromMyAnimeList($malId);
+        }
+        $alId = $this->scrapeIdFromButton($page, 'anilist-button');
+        if ($alId !== null) {
+            $trackers[] = TrackerIdentifier::fromAniList($alId);
+        }
+
+        $episodes = $page->filter("div.server.active ul.episodes.range li.episode a")->each(
+            static fn(Crawler $link): ProviderEpisode => new ProviderEpisode(
+                (string) $link->attr("data-episode-num"),
+                (string) $link->attr("href"),
+                $link->matches(".active"),
+            ),
+        );
+
+        return new ProviderEpisodeList($episodes, $trackers);
+    }
+
+    /**
+     * @inheritDoc
      */
     public function scrapeEpisodes(EpisodeDownloadRequest $downloadReq): array
     {
-        // TODO add option to download missed episodes
-        $globalCrawler = $this->fetchPage($downloadReq->getUrlPath());
-        $malId = $this->scrapeIdFromButton($globalCrawler, 'mal-button');
-        $alId = $this->scrapeIdFromButton($globalCrawler, 'anilist-button');
+        $page = $this->listEpisodes($downloadReq->getUrlPath());
 
         $episodes = [];
-        // Only the episode of the URL, unless every episode or a choice of episodes is asked
-        $items = $globalCrawler->filter("div.server.active ul.episodes.range li.episode a" . ($downloadReq->looksAtAllEpisodes() ? "" : ".active"));
-
-        foreach ($items as $item) {
-            $itemCrawler = new Crawler($item);
-            $episodeUrl = $itemCrawler->attr("href");
+        foreach ($page->episodes as $listed) {
+            // Only the episode of the URL, unless every episode or a choice of episodes is asked
+            if (!$listed->current && !$downloadReq->looksAtAllEpisodes()) {
+                continue;
+            }
             // Not chosen: skipped before resolving its link (one request to the node service per episode)
-            if (!$downloadReq->wantsEpisode((string) $episodeUrl)) {
+            if (!$downloadReq->wantsEpisode($listed->episodeUrl)) {
                 continue;
             }
 
             $episode = new ScrapedEpisode()
                 ->setProvider(self::PROVIDER_NAME)
-                ->setEpisodeUrl($episodeUrl)
-                ->setEpisodeNumber($itemCrawler->attr("data-episode-num"));
+                ->setEpisodeUrl($listed->episodeUrl)
+                ->setEpisodeNumber($listed->number)
+                ->setTrackers($page->trackers);
 
             // A missing link (episode announced before its file is online) only affects this episode
             try {
-                $link = $this->resolveEpisodeFile($episodeUrl);
+                $link = $this->resolveEpisodeFile($listed->episodeUrl);
                 $episode->setDownloadUrl($link->getDownloadUrl())->setFilename($link->getFilename());
             } catch (ScrapeParsingException $e) {
                 $episode->setLinkError($e->getMessage());
-            }
-
-            if ($malId !== null) {
-                $episode->addTracker(TrackerIdentifier::fromMyAnimeList($malId));
-            }
-            if ($alId !== null) {
-                $episode->addTracker(TrackerIdentifier::fromAniList($alId));
             }
 
             $episodes[] = $episode;

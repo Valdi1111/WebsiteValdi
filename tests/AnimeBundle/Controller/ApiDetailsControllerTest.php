@@ -4,6 +4,9 @@ namespace App\Tests\AnimeBundle\Controller;
 
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Model\SeasonGaps\MissingEpisodes;
+use App\AnimeBundle\Model\SeasonGaps\MissingReason;
+use App\AnimeBundle\Model\SeasonGaps\SeasonGapsReport;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\SeasonFolderDetails;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
@@ -29,6 +32,7 @@ class ApiDetailsControllerTest extends WebTestCase
             'title' => 'Shinigami Bocchan to Kuro Maid 3rd Season',
             'shared' => [['id' => 49858, 'title' => 'Shinigami Bocchan to Kuro Maid 2nd Season', 'episode_offset' => 12]],
             'plexmatch' => ['folder' => '/ShinigamiBocchanToKuroMaid', 'status' => 'present', 'content' => "Title: Shinigami Bocchan to Kuro Maid\n"],
+            'missing' => new SeasonGapsReport(diskRead: true, first: 25, last: 28, rows: [new MissingEpisodes([26, 27], MissingReason::never_downloaded, 56738)], total: 36)->toArray(),
             'downloads' => ['total' => 0, 'by_state' => [], 'recent' => [], 'limit' => 50],
         ] : null);
 
@@ -40,6 +44,17 @@ class ApiDetailsControllerTest extends WebTestCase
         self::assertSame(24, $json['season']['episode_offset']);
         self::assertSame(12, $json['shared'][0]['episode_offset']);
         self::assertSame('present', $json['plexmatch']['status']);
+        self::assertSame([
+            'skipped' => null,
+            'disk_read' => true,
+            'first' => 25,
+            'last' => 28,
+            'count' => 2,
+            'episodes' => '26-27',
+            'rows' => [['episodes' => '26-27', 'count' => 2, 'reason' => 'never_downloaded', 'hole' => true, 'anime_id' => 56738, 'download_id' => null, 'state' => null]],
+            'starts_at' => 25,
+            'after' => ['count' => 8, 'episodes' => '29-36', 'total' => 36],
+        ], $json['missing']);
         self::assertSame(50, $json['downloads']['limit']);
     }
 

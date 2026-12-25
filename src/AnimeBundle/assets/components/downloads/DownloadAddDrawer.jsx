@@ -45,29 +45,44 @@ const MAX_CHOSEN = 500;
 const small = { fontSize: 12 };
 const noMargin = { marginInlineEnd: 0 };
 
-const INITIAL_VALUES = { url: "", all: false, filter: true };
+const INITIAL_VALUES = { url: "", all: false, filter: true, chosen: false };
 
-const PREVIEW_LOADING_TEXT = "Reading the page resolves the download link of every episode it reads: with \"All episodes of the page\" on, or on an AnimeUnity page (which always lists every episode), this can take a while.";
+/**
+ * @typedef {Object} DownloadAddPrefill what a view that already knows the episodes opens the drawer with
+ * @property {string} url the provider episode page
+ * @property {string[]} episodeUrls the episodes of that page to preview (the "episode_url" of the preview rows)
+ * @property {string} label what they are, for the switch that limits the preview to them ("Only the missing episodes")
+ * @property {?React.ReactNode} [note] shown above the inputs
+ */
+
+const PREVIEW_LOADING_TEXT = "Reading the page resolves the download link of every episode it reads: with \"All episodes of the page\" on, or on an AnimeUnity page (every episode it lists is read), this can take a while.";
 const SAVE_LOADING_TEXT = "Saving the chosen episodes: their download links are resolved again, this can take a while.";
 
 /**
- * The inputs of a request as the server gets them (the URL trimmed), from the form values
+ * The inputs of a request as the server gets them (the URL trimmed), from the form values. The episodes the drawer was
+ * opened with ("prefill") only apply to their own page: with another URL they would all be missing from it.
  *
- * @returns {{url: string, all: boolean, filter: boolean}}
+ * @param {?{url: string, episodeUrls: string[]}} prefill
+ * @returns {{url: string, all: boolean, filter: boolean, episode_urls: string[]|undefined}}
  */
-function requestOf(values) {
+function requestOf(values, prefill) {
+    const url = String(values?.url ?? "").trim();
+    const chosen = prefill !== null && values?.chosen === true && url === prefill.url;
     return {
-        url: String(values?.url ?? "").trim(),
-        all: values?.all === true,
+        url,
+        // The server ignores it with a choice of episodes
+        all: !chosen && values?.all === true,
         filter: values?.filter !== false,
+        episode_urls: chosen ? prefill.episodeUrls : undefined,
     };
 }
 
 /**
- * Whether two requests have the same inputs (a preview is only valid for the inputs it was loaded with)
+ * Whether two requests have the same inputs (a preview is only valid for the inputs it was loaded with). The chosen
+ * episodes are always the array of the prefill, or none
  */
 function sameRequest(a, b) {
-    return !!a && !!b && a.url === b.url && a.all === b.all && a.filter === b.filter;
+    return !!a && !!b && a.url === b.url && a.all === b.all && a.filter === b.filter && a.episode_urls === b.episode_urls;
 }
 
 /**
@@ -170,7 +185,7 @@ function describeError(err, request, saving) {
                 detail,
                 hint: saving
                     ? "Choose fewer episodes and try again. Some may have been saved anyway: check the Downloads page first."
-                    : "Reading every episode of a long series can go past the time limit of the server. On AnimeWorld, turn off \"All episodes of the page\" to read only the episode of the URL; an AnimeUnity page always lists every episode. Or try again later.",
+                    : "Reading every episode of a long series can go past the time limit of the server. On AnimeWorld, turn off \"All episodes of the page\" to read only the episode of the URL; on AnimeUnity every episode the page lists is read. Or try again later.",
             };
         default:
             return { title: saving ? "The download failed" : "The preview failed", detail, hint: null };
@@ -460,6 +475,10 @@ function DownloadConfirmSummary({ rows }) {
  *
  * - Inputs: the URL of an episode page, "All episodes of the page" (off: only the episode of the URL) and "Only anime
  *   in my lists" (on: the anime must be in a cached tracker list).
+ * - Opened with a `prefill` (the missing episodes of a season folder) it starts from its URL and previews at once, only
+ *   the episodes of the prefill (the "episode_urls" of the request). The switch that limits the preview to them is on;
+ *   off, or with another URL, the drawer works as without prefill. More episodes than the server takes at once are
+ *   cut to the first ones, and it says so.
  * - "Preview" is mandatory: POST /downloads with save false lists what the download would do to each provider episode,
  *   one row per episode (its "episode_url" is the key), with its outcome (never the simulated download state). A
  *   preview of other inputs replaces one still loading (the late answer is dropped; the same inputs again do not
@@ -477,20 +496,22 @@ function DownloadConfirmSummary({ rows }) {
  * - "Download (N)" asks for a confirmation with what happens per outcome (one confirmation at a time), then POSTs save
  *   true with the same inputs and the chosen rows' episode_urls; at most 500 rows, the server limit (the counter says
  *   so when more are ticked). The drawer then shows the real outcomes; a row with a download opens its
- *   details. Chosen episodes the page no longer has ("missing") are listed, with "Preview again".
+ *   details. Chosen episodes the page no longer has ("missing") are listed, with "Preview again"; a preview of the
+ *   episodes of a prefill lists them too.
  * - Errors are shown in the drawer with the server message and what to do; a 409 also asks the recovery banner to
  *   check again.
  * - The drawer cannot be closed while the download is being saved. Closing it after a download was sent calls
  *   `onSaved` once, right away (the page reloads its table; not after the closing animation, which a new opening
  *   would cut short).
  *
- * The page builds a new drawer (a new key) for each opening, so each one starts empty.
+ * The page builds a new drawer (a new key) for each opening, so each one starts empty, or from its prefill.
  *
  * @param {boolean} open
  * @param {(open: boolean) => void} setOpen
+ * @param {?DownloadAddPrefill} [prefill] read once, when the drawer is built
  * @param {() => void} [onSaved] called once when the drawer is closed, if a download was sent
  */
-export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
+export default function DownloadAddDrawer({ open, setOpen, prefill: givenPrefill = null, onSaved }) {
     const api = useBackendApi();
     const { modal } = App.useApp();
     const { openDetail, libraryVersion, downloadsVersion, notifyLibraryChanged, requestPendingCheck } = useDetailDrawer();
@@ -499,15 +520,25 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
     const { size, resizable } = useDrawerSize("min(95vw, max(1300px, 70vw))");
     const [form] = Form.useForm();
 
+    // Kept as it was at the opening: its array of episodes tells whether two requests are the same (sameRequest)
+    const [prefill] = React.useState(() => givenPrefill && {
+        ...givenPrefill,
+        episodeUrls: givenPrefill.episodeUrls.slice(0, MAX_CHOSEN),
+        cut: Math.max(0, givenPrefill.episodeUrls.length - MAX_CHOSEN),
+    });
+    const [initialValues] = React.useState(() => prefill ? { ...INITIAL_VALUES, url: prefill.url, chosen: true } : INITIAL_VALUES);
+
     // The current inputs, compared with the ones of the shown preview
     const watchedUrl = Form.useWatch("url", form);
     const watchedAll = Form.useWatch("all", form);
     const watchedFilter = Form.useWatch("filter", form);
+    const watchedChosen = Form.useWatch("chosen", form);
     const current = requestOf({
-        url: watchedUrl ?? INITIAL_VALUES.url,
-        all: watchedAll ?? INITIAL_VALUES.all,
-        filter: watchedFilter ?? INITIAL_VALUES.filter,
-    });
+        url: watchedUrl ?? initialValues.url,
+        all: watchedAll ?? initialValues.all,
+        filter: watchedFilter ?? initialValues.filter,
+        chosen: watchedChosen ?? initialValues.chosen,
+    }, prefill);
 
     // {request, rows, missing}: the shown preview and the exact inputs it was loaded with
     const [preview, setPreview] = React.useState(null);
@@ -563,7 +594,7 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
         if (saving.current) {
             return;
         }
-        const request = requestOf(values);
+        const request = requestOf(values, prefill);
         // A preview still loading is replaced by one of other inputs; the same inputs again (Enter pressed twice)
         // would only restart it, unless the library changed since it was sent
         if (sameRequest(loadingRequest.current, request) && changedSinceRef.current === null) {
@@ -601,7 +632,16 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                     setLoading(null);
                 }
             });
-    }, [api, failed]);
+    }, [api, failed, prefill]);
+
+    // With a prefill the inputs are complete: the preview runs at once (it saves nothing)
+    const previewedAtOpening = React.useRef(false);
+    React.useEffect(() => {
+        if (prefill && !previewedAtOpening.current) {
+            previewedAtOpening.current = true;
+            runPreview(initialValues);
+        }
+    }, [prefill, initialValues, runPreview]);
 
     // After a season folder was associated: the library changed, and the files of the anime now go to its folder. The
     // preview runs again by itself, so this change does not mark it out of date
@@ -847,6 +887,14 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                                     : 'A download was retried or switched to another provider, so its outcome may be different now: run "Preview" again to download.'}
                         />
                     )}
+                    {preview.missing.length > 0 && (
+                        <Alert
+                            type="warning"
+                            showIcon
+                            title={`${preview.missing.length} episode(s) are not on the page any more`}
+                            description="The page changed since its episodes were read: close this drawer and look for them again."
+                        />
+                    )}
                     {preview.rows.length === 0 ? (
                         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="The page has no episode to download." />
                     ) : (
@@ -903,11 +951,20 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                 }
             >
                 <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+                    {prefill?.note}
+                    {prefill?.cut > 0 && (
+                        <Alert
+                            type="info"
+                            showIcon
+                            title={`Only the first ${MAX_CHOSEN} episodes`}
+                            description={`A download takes at most ${MAX_CHOSEN} episodes: look for the other ${prefill.cut} again after this one.`}
+                        />
+                    )}
                     <Form
                         form={form}
                         layout="vertical"
                         name="add_download"
-                        initialValues={INITIAL_VALUES}
+                        initialValues={initialValues}
                         disabled={result !== null || loading === "save"}
                         onFinish={runPreview}
                     >
@@ -917,18 +974,29 @@ export default function DownloadAddDrawer({ open, setOpen, onSaved }) {
                             rules={[{ required: true, whitespace: true, message: "Enter the URL of an episode page." }]}
                             extra={`An episode page of ${Object.values(PROVIDER_CATALOG).map(provider => provider.text).join(" or ")}.`}
                         >
-                            <Input prefix={<GlobalOutlined />} placeholder="https://..." allowClear autoFocus />
+                            <Input prefix={<GlobalOutlined />} placeholder="https://..." allowClear autoFocus={!prefill} />
                         </Form.Item>
+                        {prefill && (
+                            <Form.Item
+                                label={`${prefill.label} (${prefill.episodeUrls.length})`}
+                                name="chosen"
+                                valuePropName="checked"
+                                extra="On: the preview reads only these episodes of the page. Off, or with another URL: the choice below applies."
+                            >
+                                <Switch />
+                            </Form.Item>
+                        )}
                         <Row gutter={16}>
                             <Col xs={24} md={12}>
                                 <Form.Item
                                     label="All episodes of the page"
                                     name="all"
                                     valuePropName="checked"
-                                    extra="On: every episode listed on the page. Off: only the episode of the URL (AnimeUnity always lists every episode)."
+                                    extra="On: every episode listed on the page. Off: only the episode of the URL (on AnimeUnity, always every episode the page lists)."
                                     style={{ marginBottom: 0 }}
                                 >
-                                    <Switch />
+                                    {/* Left out, not false: a "disabled" of its own would replace the one of the form */}
+                                    <Switch {...(current.episode_urls ? { disabled: true } : {})} />
                                 </Form.Item>
                             </Col>
                             <Col xs={24} md={12}>

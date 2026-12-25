@@ -233,6 +233,15 @@ class SeasonFolderSuggesterTest extends AnimeDownloadTestCase
         ], $this->summary($result));
     }
 
+    public function testAResolutionAfterTheEpisodeOfAFileIsNoRange(): void
+    {
+        $this->folders('/Show/Stagione 1');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_12-1080p.mp4');
+        $this->series = [$this->own('1', 'Show2_Ep_01_SUB_ITA.mp4')];
+
+        self::assertContains(['continue', '/Show/Stagione 1', 12, '12', null], $this->summary($this->suggest()));
+    }
+
     public function testTrailingDigitsOfATitleAreNoSeasonWithoutSuchASeries(): void
     {
         $this->series = [$this->own('1', 'MobPsycho100_Ep_01_SUB_ITA.mp4')];

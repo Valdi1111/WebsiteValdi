@@ -2,7 +2,9 @@
 
 namespace App\Tests\AnimeBundle\Provider;
 
+use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\ProviderEpisode;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Service\Provider\AnimeUnityProvider;
 use PHPUnit\Framework\TestCase;
@@ -11,7 +13,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * The episodes of an AnimeUnity anime page: every episode of the page, or only a choice of them, whose links are the
- * only ones resolved.
+ * only ones resolved; or their list alone, with no link resolved.
  */
 class AnimeUnityProviderTest extends TestCase
 {
@@ -47,11 +49,38 @@ class AnimeUnityProviderTest extends TestCase
         self::assertNotNull($episodes[0]->getLinkError());
     }
 
-    private function provider(): AnimeUnityProvider
+    public function testTheEpisodesAreListedWithoutResolvingAnyLink(): void
     {
-        $client = new MockHttpClient(function (string $method, string $url): MockResponse {
+        $list = $this->provider()->listEpisodes('/anime/1-show/10');
+
+        self::assertSame([['1', '/anime/1-show/10', true], ['2', '/anime/1-show/11', false], ['3', '/anime/1-show/12', false]],
+            array_map(static fn(ProviderEpisode $e): array => [$e->number, $e->episodeUrl, $e->current], $list->episodes));
+        self::assertSame(4242, $list->trackerId('myanimelist'));
+        self::assertNull($list->trackerId('anilist'));
+        self::assertFalse($list->partial);
+        self::assertSame(['https://www.animeunity.so/anime/1-show/10'], $this->requested);
+    }
+
+    public function testAFullPageMayLeaveEpisodesOut(): void
+    {
+        $episodes = array_map(static fn(int $n): array => ['id' => $n, 'number' => (string) $n], range(1, AnimeUnityProvider::EPISODES_PER_PAGE));
+        $page = sprintf('<html><body><video-player anime=\'{"id":1,"slug":"show"}\' episodes=\'%s\' episode=\'{"id":1}\'></video-player></body></html>', json_encode($episodes));
+
+        self::assertTrue($this->provider($page)->listEpisodes('/anime/1-show/10')->partial);
+    }
+
+    public function testAPageWithoutThePlayerCannotBeRead(): void
+    {
+        $this->expectException(ScrapeParsingException::class);
+
+        $this->provider('<html><body><div id="app"></div></body></html>')->listEpisodes('/anime/1-show/10');
+    }
+
+    private function provider(string $page = self::PAGE): AnimeUnityProvider
+    {
+        $client = new MockHttpClient(function (string $method, string $url) use ($page): MockResponse {
             $this->requested[] = $url;
-            $html = $url === 'https://www.animeunity.so/anime/1-show/10' ? self::PAGE : '<html><body></body></html>';
+            $html = $url === 'https://www.animeunity.so/anime/1-show/10' ? $page : '<html><body></body></html>';
 
             return new MockResponse($html, ['response_headers' => ['content-type' => 'text/html; charset=utf-8']]);
         });

@@ -4,6 +4,7 @@ namespace App\AnimeBundle\Repository;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
+use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryRecord;
@@ -146,13 +147,70 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     }
 
     /**
+     * The most recently accepted download of a series, the one that gives its provider (see the bundle README, "One
+     * provider per series"): by acceptance time, else creation time (EpisodeDownload::getAcceptanceTime()), then id.
+     */
+    public function findLatestAccepted(string $tracker, int $trackerId): ?EpisodeDownload
+    {
+        return $this->seriesQuery($tracker, $trackerId, true)
+            ->addSelect('COALESCE(e.acceptedAt, e.created) AS HIDDEN acceptanceTime')
+            ->andWhere('e.state NOT IN (:rejected)')
+            ->setParameter('rejected', array_values(array_filter(EpisodeDownloadState::cases(), static fn(EpisodeDownloadState $s): bool => $s->isRejected())))
+            ->orderBy('acceptanceTime', \SortDirection::Descending)
+            ->addOrderBy('e.id', \SortDirection::Descending)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
      * Every download with the values the library check needs, in one query: no entity is loaded.
      *
      * @return list<LibraryRecord> ordered by id
      */
     public function findLibraryRecords(): array
     {
-        $rows = $this->createQueryBuilder('e')
+        return $this->libraryRecords($this->createQueryBuilder('e'));
+    }
+
+    /**
+     * The records whose folder is exactly $folder of $library (byte for byte, see findByFolderAndFile()), any state, in
+     * one query: no entity is loaded.
+     *
+     * @return list<LibraryRecord> ordered by id
+     */
+    public function findFolderRecords(Library $library, string $folder): array
+    {
+        $records = $this->libraryRecords($this->createQueryBuilder('e')
+            ->andWhere('e.library = :library')
+            ->andWhere('e.folder = :folder')
+            ->setParameter('library', $library)
+            ->setParameter('folder', $folder));
+
+        return array_values(array_filter($records, static fn(LibraryRecord $record): bool => $record->folder === $folder));
+    }
+
+    /**
+     * The records in the season folders of a tracker, all of them in one query: no entity is loaded. The collation
+     * ignores case, so a record may be in a folder that differs from the season folder by case: compare them.
+     *
+     * @return list<LibraryRecord> ordered by id
+     */
+    public function findSeasonFolderRecords(string $tracker): array
+    {
+        return $this->libraryRecords($this->createQueryBuilder('e')
+            ->andWhere('EXISTS (SELECT s.id FROM ' . SeasonFolder::class . ' s WHERE s.tracker = :tracker AND s.library = e.library AND s.folder = e.folder)')
+            ->setParameter('tracker', $tracker));
+    }
+
+    /**
+     * The downloads of $query (root alias "e") as library records.
+     *
+     * @return list<LibraryRecord> ordered by id
+     */
+    private function libraryRecords(QueryBuilder $query): array
+    {
+        $rows = $query
             ->select('e.id, e.state, e.provider, e.episodeUrl, e.library, e.folder, e.file, e.episode, e.originalEpisode, e.originalFile, e.removedAt, t.tracker, t.trackerId')
             ->addSelect('(SELECT COUNT(a.id) FROM ' . EpisodeDownloadAttempt::class . ' a WHERE a.episodeDownload = e AND a.state = :completed) AS completedAttempts')
             ->leftJoin('e.trackers', 't', 'WITH', 't.isTrigger = true')

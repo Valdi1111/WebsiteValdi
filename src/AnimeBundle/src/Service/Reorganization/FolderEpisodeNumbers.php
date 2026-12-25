@@ -4,6 +4,7 @@ namespace App\AnimeBundle\Service\Reorganization;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Model\Library\LibraryEntry;
 use App\AnimeBundle\Model\Reorganization\TakenEpisodes;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -14,6 +15,8 @@ use App\AnimeBundle\Service\Library\LibraryScanner;
  * "Season folders"). One source for both readers, so that they never disagree:
  * - the "Continue" suggestions (SeasonFolderSuggester) start after the highest of them;
  * - the preview (SeasonFolderReorganizer) warns when the anime's numbers overlap them.
+ * The missing episodes of a folder (SeasonGaps) need the state of each record, so they read the records themselves, and
+ * take only the files without record from here (withoutRecord()).
  *
  * Counted:
  * - every download record whose folder is exactly the folder (byte for byte), in any state but refused, the ones
@@ -75,14 +78,27 @@ readonly class FolderEpisodeNumbers
             );
         }
 
-        $entries = $this->scanner->listFolder($library, $folder) ?? [];
+        return [...$taken, ...$this->withoutRecord($this->scanner->listFolder($library, $folder) ?? [], $owned)];
+    }
+
+    /**
+     * The video files of a folder that no record uses, with their numbers. A name may have been written by hand, so a
+     * range is only believed when it is plausible ("Show_Ep_05-1080p.mp4" is episode 5).
+     *
+     * @param array<string, LibraryEntry> $entries the names of the folder (LibraryScanner::listFolder())
+     * @param array<string, true> $owned the file names of its records, as keys
+     * @return list<TakenEpisodes> in natural order of their names; a name without episode number is left out
+     */
+    public function withoutRecord(array $entries, array $owned): array
+    {
+        $taken = [];
         $names = array_map('strval', array_keys($entries));
         natcasesort($names);
         foreach ($names as $name) {
             if ($entries[$name]->link || !LibraryScanner::isVideoName($name) || isset($owned[$name]) || isset($entries[$name . '.part'])) {
                 continue;
             }
-            $numbers = $this->calculator->parseEpisodes($this->calculator->parseFileName($name)?->number);
+            $numbers = $this->calculator->parsePlausibleEpisodes($this->calculator->parseFileName($name)?->number);
             if ($numbers !== []) {
                 // The name goes in preview messages, which are JSON: a name in another encoding must not break them
                 $taken[] = new TakenEpisodes($numbers, null, null, null, mb_scrub($name, 'UTF-8'));

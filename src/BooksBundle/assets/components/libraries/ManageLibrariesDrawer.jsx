@@ -1,7 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useLibraries } from "@BooksBundle/components/libraries/LibrariesContext";
 import { libraryPaths, parseId } from "@BooksBundle/components/libraries/libraryPaths";
-import { errorDetail } from "@BooksBundle/components/library/add/addBooks";
+import { errorDetail } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { Alert, App, AutoComplete, Button, Divider, Drawer, Empty, Flex, Form, Input, Popconfirm, Skeleton, Space, Tag, Tooltip, Typography } from "antd";

@@ -33,7 +33,7 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
  * FileManagerTrait across all the controllers that mount it (Books, Anime series, Anime films, Videos):
  * - every non-GET route (found by reflection, so a new write action without the guard makes the suite fail) refuses a
  *   regular user of the site with AccessDeniedException and leaves the disk untouched, and works for its admin;
- * - every route answers 404 when the root folder is missing, and none creates it.
+ * - every route answers 503 when the root folder is missing, and none creates it.
  *
  * Books is also tried action by action: an admin can write, a regular user keeps read access. The paths and names the
  * routes accept are tried by CoreBundle's FileManagerConfinementTest.
@@ -271,7 +271,7 @@ class ApiFilesControllerTest extends TestCase
      * @param class-string<AbstractController> $controllerClass
      */
     #[DataProvider('fileManagers')]
-    public function testAMissingRootIsNotFoundAndNeverCreated(string $controllerClass, string $userRole, string $adminRole): void
+    public function testAMissingRootIsUnavailableAndNeverCreated(string $controllerClass, string $userRole, string $adminRole): void
     {
         $root = $this->tempDir . '/unmounted/library';
         $read = Request::create('/', 'GET', ['id' => '/']);
@@ -291,9 +291,9 @@ class ApiFilesControllerTest extends TestCase
         foreach ($calls as $action => $arguments) {
             try {
                 $this->controller($controllerClass, $root, $adminRole)->{$action}(...$arguments);
-                $this->fail(sprintf('%s::%s() must answer 404 without its root folder.', $controllerClass, $action));
+                $this->fail(sprintf('%s::%s() must answer 503 without its root folder.', $controllerClass, $action));
             } catch (FileManagerException $e) {
-                $this->assertSame(Response::HTTP_NOT_FOUND, $e->getStatusCode());
+                $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $e->getStatusCode());
                 $this->assertStringContainsString('is its disk mounted?', $e->getMessage());
                 $this->assertStringNotContainsString($this->tempDir, $e->getMessage(), 'The message must not show the path of the server.');
             }

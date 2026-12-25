@@ -40,6 +40,18 @@ Every path and name sent by the client goes through `FileManagerRoot`, the one p
 - **Control and invisible characters** (Unicode category C: a tab, a zero-width joiner) are not supported by Flysystem: a file with one in its name is listed, but every route that opens, changes or creates it answers `400`.
 - **The root** can be listed and written into, but not renamed, moved, copied or deleted (`400`).
 
+## Several files at once
+
+There is no route for many entries: the page sends one request per entry to the routes above, so each keeps its own rules, checks and answer. Only who may write sees any of it (`readOnly` hides the checkboxes too).
+
+- **Selection** (`files/FilesTable.jsx`, `useSelection`): checkboxes, ctrl+click and shift+click on a computer, where a plain click still opens the preview; on a phone "Select" in the header of the table shows the checkboxes, and until it is over a tap on a row selects it instead of opening it. The selection survives sorting, filters, the preview and a reload, and ends when another folder is opened. Rows hidden by a filter stay selected: the bar says how many they are.
+- **Actions** (`files/useFileActions.jsx`): `remove`, `copy`, `cut` and `paste` work on a list of entries, wherever it comes from. The menu of a row passes its own row (always only that one), the bar under the table the selected rows.
+  - **Delete** counts files and folders apart in its confirmation, and says that a folder goes with everything inside it. Two requests at a time: the libraries are on a hard disk.
+  - **Copy and cut** take files only, as `/copy` and `/move` do. The folders of the selection are left out and named in a message; with folders alone the two actions are disabled.
+  - **Paste**: while files are in the clipboard the bar shows them, with "Paste here" for the open folder (also in one that holds only folders, or none). One request at a time: the server looks for a free name before it writes. What fails, such as a `409` for a name already in use, stays in the clipboard. A file deleted while it waits there leaves the clipboard, and one renamed follows its new name, also through their folder: whatever deletes or renames an entry calls `updateClipboard()`. A single file is pasted in the background, with a toast.
+- **Progress and result**: the dialog of `useBulkAction` ([standard table guide](../../../assets/components/standard-table/README.md#selecting-rows-rowselection-bottombar)), with "Stop", the reason of each failure and "Try again". The files that failed stay selected. A missing root (`503`), a missing role or an expired session stop it at once.
+- At the end the open folder is loaded again once, and the folder tree when folders were deleted. An action that ends after another folder was opened shows that folder.
+
 ## Several roots in one page
 
 A controller has one root, and the client never names a root in a request: a page with several folders has one controller (or one route prefix) for each, and `FileManagerRoots` (`assets/components/file-manager/FileManagerRoots.jsx`) to choose between them.
@@ -60,11 +72,11 @@ The server tells the page which roots exist by key, never by path. Used by the "
 
 ## Missing root
 
-A root folder that does not exist (typically an unmounted disk) answers `404` on every route that uses it, with a message that asks whether the disk is mounted, without the path of the server. The file manager never creates it: a folder made again under the mount point would take the next files. An unmounted disk whose root is the mount point itself cannot be told from an empty folder.
+A root folder that does not exist (typically an unmounted disk) answers `503` on every route that uses it, with a message that asks whether the disk is mounted, without the path of the server. It is not a `404`, which speaks of one path: here nothing can work, and the pages stop an action on several files at the first such answer. It is not logged, like every `FileManagerException`: the page shows the reason. The file manager never creates it: a folder made again under the mount point would take the next files. An unmounted disk whose root is the mount point itself cannot be told from an empty folder.
 
 ## Errors
 
-`FileManagerException` (`400`, `404`, `409`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination or a name already in use, whatever uses it: a file, a folder or a link.
+`FileManagerException` (`400`, `404`, `409`, `503`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination or a name already in use, whatever uses it: a file, a folder or a link.
 
 ## Cost of a listing
 

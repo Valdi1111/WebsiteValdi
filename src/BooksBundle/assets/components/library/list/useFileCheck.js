@@ -1,19 +1,19 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { formatCount } from "@CoreBundle/format-utils";
 import { App } from "antd";
 import React from "react";
 
 const MESSAGE_KEY = 'books-file-check';
-
-const plural = (count, noun) => `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
 
 /**
  * "Check files" of the library pages (admins): asks the server which registered books have no file any more, and says
  * how many. The lists never look at the disk by themselves, so the result lasts until the page is left or checked
  * again. When the library cannot be reached, one message says so and no book is marked: their files are probably fine.
  *
- * @returns {{missingFiles: Set<number>, checking: boolean, checkFiles: (shown?: number[]) => void}} missingFiles: the
- *          ids of the books without file, of the whole library; shown: the ids of the books of a page that shows only a
- *          part of the library, to say how many of them are missing
+ * @returns {{missingFiles: Set<number>, checking: boolean, checkFiles: (shown?: number[]) => void,
+ *            forgetMissing: (ids: number[]) => void}} missingFiles: the ids of the books without file, of the whole
+ *          library; shown: the ids of the books of a page that shows only a part of the library, to say how many of
+ *          them are missing; forgetMissing: takes out books whose file was read since (or that were deleted)
  */
 export default function useFileCheck() {
     const api = useBackendApi();
@@ -37,10 +37,10 @@ export default function useFileCheck() {
                 } else if (missing.size === 0) {
                     say('success', "Every book has its file");
                 } else if (shown === null) {
-                    say('warning', `${plural(missing.size, 'book')} without file: marked "File missing" in the list`);
+                    say('warning', `${formatCount(missing.size, 'book')} without file: marked "File missing" in the list`);
                 } else {
                     const here = shown.filter(id => missing.has(id)).length;
-                    say('warning', `${plural(here, 'book')} without file here, ${missing.size.toLocaleString()} in the whole library`);
+                    say('warning', `${formatCount(here, 'book')} without file here, ${missing.size.toLocaleString()} in the whole library`);
                 }
             }, err => {
                 console.error("Could not check the files:", err);
@@ -49,5 +49,9 @@ export default function useFileCheck() {
             .finally(() => setChecking(false));
     }, [api, message]);
 
-    return { missingFiles, checking, checkFiles };
+    const forgetMissing = React.useCallback(ids => setMissingFiles(previous => (
+        ids.some(id => previous.has(id)) ? new Set([...previous].filter(id => !ids.includes(id))) : previous
+    )), []);
+
+    return { missingFiles, checking, checkFiles, forgetMissing };
 }

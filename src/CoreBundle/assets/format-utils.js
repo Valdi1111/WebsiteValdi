@@ -55,3 +55,14 @@ export function formatBytes(bytes) {
     const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
     return (bytes / Math.pow(1024, i)).toFixed(2) * 1 + ' ' + sizes[i];
 }
+
+/**
+ * "1 book", "1,234 books": a number with its noun, for the nouns whose plural only takes an "s"
+ *
+ * @param {number} count
+ * @param {string} noun singular
+ * @returns {string}
+ */
+export function formatCount(count, noun) {
+    return `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
+}

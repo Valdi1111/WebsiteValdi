@@ -2,7 +2,7 @@ import BookCard from "@BooksBundle/components/library/item/BookCard";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
 import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import { CaretRightOutlined, FolderOutlined } from "@ant-design/icons";
-import { Button, Flex, Select, Tag, theme as antdTheme, Typography } from "antd";
+import { Button, Checkbox, Flex, Select, Tag, theme as antdTheme, Typography } from "antd";
 import React from "react";
 
 // A label that shrinks with its container and ends in "…" instead of pushing it wider
@@ -55,22 +55,41 @@ function afterKeyboardCloses(callback) {
  * section, and the top of the list jumps to a section: a row of chips (a long name ends in "…" within the width of
  * the page), or on a phone a searchable "Jump to…" select, which stays one line however many folders there are.
  *
+ * While books are being selected each header has a checkbox for all the books of its folder and says how many of them
+ * are selected, also when it is folded.
+ *
  * @param {BookGroup[]} groups
  * @param {(group: BookGroup) => string} label
  * @param {(group: BookGroup) => React.ReactNode} [extra] buttons at the end of a header (e.g. "Create shelf")
  * @param {Object} [cardProps] props of every BookCard
  * @param {Set<number>} [missingFiles] the books without file (useFileCheck)
+ * @param {import("@CoreBundle/components/selection/useSelection").Selection} selection of the books of every group
  * @param {boolean} [alwaysShowHeaders] a header (with `extra`) even for a single group
  */
-export default function BookGroupSections({ groups, label, extra, cardProps = {}, missingFiles, alwaysShowHeaders = false }) {
+export default function BookGroupSections({ groups, label, extra, cardProps = {}, missingFiles, selection, alwaysShowHeaders = false }) {
     const { token } = antdTheme.useToken();
     const isMobile = useIsMobile();
     const [folded, setFolded] = React.useState({});
     const sections = React.useRef({});
     const jumpSelect = React.useRef(null);
 
+    // A range (shift+click) leaves out the folders folded in between: their books are not on screen. Read through a ref,
+    // so that folding a folder does not render every card again
+    const { toggle } = selection;
+    const shown = React.useRef([]);
+    shown.current = groups.filter(group => folded[group.folder] !== true).flatMap(group => group.books.map(book => book.id));
+    const onSelect = React.useCallback((id, options) => toggle(id, { ...options, shown: shown.current }), [toggle]);
+
     const grid = group => <CardGrid>
-        {group.books.map(book => <BookCard key={book.id} book={book} fileMissing={missingFiles?.has(book.id)} {...cardProps}/>)}
+        {group.books.map(book => <BookCard
+            key={book.id}
+            book={book}
+            fileMissing={missingFiles?.has(book.id)}
+            selecting={selection.selecting}
+            selected={selection.keys.has(book.id)}
+            onSelect={onSelect}
+            {...cardProps}
+        />)}
     </CardGrid>;
 
     if (groups.length === 1 && !alwaysShowHeaders) {
@@ -126,6 +145,8 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
         {jumpTo}
         {groups.map(group => {
             const isFolded = folded[group.folder] === true;
+            const ids = group.books.map(book => book.id);
+            const selected = ids.filter(id => selection.keys.has(id)).length;
             return <section key={group.folder} ref={element => { sections.current[group.folder] = element; }}
                             style={{ scrollMarginTop: 8 }}>
                 <Flex
@@ -145,11 +166,17 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
                         aria-label={isFolded ? 'Show the books' : 'Hide the books'}
                         aria-expanded={!isFolded}
                     />
+                    {selection.selecting && <Checkbox
+                        checked={selected === ids.length}
+                        indeterminate={selected > 0 && selected < ids.length}
+                        onChange={event => (event.target.checked ? selection.add(ids) : selection.remove(ids))}
+                        aria-label={`Select the books of ${label(group)}`}
+                    />}
                     <FolderOutlined style={{ color: token.colorTextSecondary }}/>
                     <Typography.Text strong ellipsis title={group.folder} style={{ flex: '0 1 auto', minWidth: 0 }}>
                         {label(group)}
                     </Typography.Text>
-                    <Tag style={{ marginInlineEnd: 0 }}>{group.books.length}</Tag>
+                    <Tag style={{ marginInlineEnd: 0 }}>{selected > 0 ? `${selected} / ${ids.length}` : ids.length}</Tag>
                     <div style={{ marginLeft: 'auto', flexShrink: 0 }}>{extra?.(group)}</div>
                 </Flex>
                 {!isFolded && grid(group)}

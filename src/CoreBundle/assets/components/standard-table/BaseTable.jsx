@@ -38,11 +38,14 @@ export default function BaseTable({
                                       collapseHeaderActionsOnMobile = true,
                                       // Custom Ant Design Table passthrough props
                                       onRow,
+                                      rowSelection,
                                       components,
                                       rowClassName,
                                       scroll = { x: "max-content" },
                                       sticky = false,
                                       size = "middle",
+                                      // Strip under the rows (the actions on the selected ones); see the README
+                                      bottomBar = null,
                                   }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
@@ -184,6 +187,9 @@ export default function BaseTable({
                 />
             )}
 
+            {/* Before the rows for the keyboard, under them on screen: the rows do not move when it appears */}
+            {fillHeight && bottomBar && <div style={{ order: 1, flexShrink: 0, paddingTop: 8 }}>{bottomBar}</div>}
+
             {/* Ant Design Table container */}
             <div
                 style={
@@ -223,11 +229,14 @@ export default function BaseTable({
                     scroll={scroll}
                     sticky={sticky}
                     onRow={onRow}
+                    rowSelection={rowSelection}
                     components={components}
                     rowClassName={rowClassName}
                     style={styles.tableStyle}
                 />
             </div>
+
+            {!fillHeight && bottomBar && <div style={{ paddingTop: 8 }}>{bottomBar}</div>}
 
             {/* Mobile Drawer for Column Filters */}
             {isMobile && (

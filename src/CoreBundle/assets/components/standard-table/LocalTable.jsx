@@ -21,11 +21,13 @@ export default function LocalTable({
                                        collapseHeaderActionsOnMobile = true,
                                        onReload,
                                        onRow,
+                                       rowSelection,
                                        components,
                                        rowClassName,
                                        scroll,
                                        sticky,
                                        size = "middle",
+                                       bottomBar = null,
                                    }) {
     const isPaginationEnabled = initialPagination !== false;
 
@@ -185,12 +187,16 @@ export default function LocalTable({
             onClearAllFilters={handleClearAllFilters}
             onApplyMobileFilters={handleApplyMobileFilters}
             onClearMobileFilters={handleClearMobileFilters}
-            onRow={onRow}
+            // The rows shown, filtered and sorted as the user sees them, for a selection from one row to another
+            onRow={onRow && ((record, index) => onRow(record, index, sortedData))}
+            // The rows of another page, or hidden by a filter, stay selected
+            rowSelection={rowSelection && { preserveSelectedRowKeys: true, ...rowSelection }}
             components={components}
             rowClassName={rowClassName}
             scroll={scroll}
             sticky={sticky}
             size={size}
+            bottomBar={typeof bottomBar === "function" ? bottomBar(sortedData) : bottomBar}
         />
     );
 }

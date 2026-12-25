@@ -1,8 +1,10 @@
 import React from "react";
+import FilesSelectionBar from "@CoreBundle/components/file-manager/files/FilesSelectionBar";
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
+import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
-import { ArrowUpOutlined, FolderFilled, MoreOutlined } from "@ant-design/icons";
+import { ArrowUpOutlined, CheckSquareOutlined, FolderFilled, MoreOutlined } from "@ant-design/icons";
 import { Button, Flex, Tooltip, theme as antdTheme } from "antd";
 import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
 import "./FilesTable.css";
@@ -36,6 +38,13 @@ const TABLE_COMPONENTS = { body: { row: FileRow } };
 /**
  * File manager table component powered by LocalTable for client-side sorting,
  * multi-condition filtering, and responsive mobile drawers.
+ *
+ * The admins can select several rows (FilesSelectionBar holds the actions on them):
+ * - on desktop with the checkboxes, or with ctrl+click and shift+click on the rows; a plain click still shows the
+ *   preview and selects nothing;
+ * - on a phone with "Select", which shows the checkboxes: until the bar is closed a tap selects the row instead of
+ *   opening it.
+ * The selection stays while the rows are sorted, filtered or loaded again, and ends when another folder is opened.
  */
 export default function FilesTable() {
     const {
@@ -47,10 +56,15 @@ export default function FilesTable() {
         selectedFile,
         setSelectedFile,
         setShowPreview,
+        clipboard,
         isMobile,
         api,
         reloadFiles,
+        readOnly,
     } = useFileManager();
+
+    const selection = useSelection(files, { scope: selectedFolder?.id ?? null, ready: !filesLoading });
+    const selectable = !readOnly && (!isMobile || selection.selecting);
 
     // Retrieve active theme tokens (Light or Dark) for row highlighting
     const { token: { controlItemBgActive, controlItemBgActiveHover } } = antdTheme.useToken();
@@ -143,7 +157,11 @@ export default function FilesTable() {
         },
     ];
 
-    function onRowClick(record) {
+    function onRowClick(record, event, shown) {
+        if (selectable && (isMobile || event.ctrlKey || event.metaKey || event.shiftKey)) {
+            selection.toggle(record.id, { range: event.shiftKey, shown: shown.map((row) => row.id) });
+            return;
+        }
         if (isMobile) {
             if (record.type === "folder") {
                 // Directly navigate into folder on mobile to avoid double-tap issues
@@ -156,11 +174,16 @@ export default function FilesTable() {
             return;
         }
 
-        // Desktop default: select row on single click
+        // Desktop default: highlight the row and show its preview on single click. A range can start from it
+        selection.setAnchor(record.id);
         setSelectedFile(record);
     }
 
-    function onRowDoubleClick(record) {
+    function onRowDoubleClick(record, event) {
+        // Two quick clicks that select
+        if (selectable && (isMobile || event.ctrlKey || event.metaKey || event.shiftKey)) {
+            return;
+        }
         if (record.type === "folder") {
             setSelectedFolder(record);
             return;
@@ -178,19 +201,43 @@ export default function FilesTable() {
     const isRoot = !selectedFolder || selectedFolder.id === "/";
 
     const extraActions = (
-        <Tooltip title="Go to parent folder">
-            <Button
-                icon={<ArrowUpOutlined />}
-                disabled={isRoot}
-                onClick={() => {
-                    const parent = getParentNode(selectedFolder, folders);
-                    if (parent) {
-                        setSelectedFolder(parent);
-                    }
-                }}
-            />
-        </Tooltip>
+        <>
+            {!readOnly && isMobile && (
+                <Tooltip title="Select">
+                    <Button
+                        icon={<CheckSquareOutlined />}
+                        type={selection.selecting ? "primary" : "default"}
+                        disabled={files.length === 0}
+                        onClick={selection.selecting ? selection.stop : selection.start}
+                        aria-label="Select files"
+                        aria-pressed={selection.selecting}
+                    />
+                </Tooltip>
+            )}
+            <Tooltip title="Go to parent folder">
+                <Button
+                    icon={<ArrowUpOutlined />}
+                    disabled={isRoot}
+                    onClick={() => {
+                        const parent = getParentNode(selectedFolder, folders);
+                        if (parent) {
+                            setSelectedFolder(parent);
+                        }
+                    }}
+                />
+            </Tooltip>
+        </>
     );
+
+    const rowSelection = {
+        selectedRowKeys: [...selection.keys],
+        onChange: (keys) => selection.replace(keys),
+        onSelect: (record) => selection.setAnchor(record.id),
+        columnWidth: 40,
+        fixed: true,
+        getCheckboxProps: (record) => ({ "aria-label": `Select ${record.title}` }),
+        getTitleCheckboxProps: () => ({ "aria-label": "Select every row shown" }),
+    };
 
     return (
         <div
@@ -225,10 +272,16 @@ export default function FilesTable() {
                 scroll={{ x: 600 }}
                 onReload={reloadFiles}
                 rowClassName={(record) => (record.id === selectedFile?.id ? "fm-table-row-selected" : "")}
-                onRow={(record, rowIndex) => ({
+                rowSelection={selectable ? rowSelection : undefined}
+                bottomBar={(shown) => !readOnly && (selection.selecting || clipboard) && <FilesSelectionBar
+                    key={selection.selecting ? "selection" : "clipboard"}
+                    selection={selection}
+                    shown={shown}
+                />}
+                onRow={(record, rowIndex, shown) => ({
                     record,
-                    onClick: (e) => onRowClick(record, rowIndex, e),
-                    onDoubleClick: (e) => onRowDoubleClick(record, rowIndex, e),
+                    onClick: (e) => onRowClick(record, e, shown),
+                    onDoubleClick: (e) => onRowDoubleClick(record, e),
                 })}
                 components={TABLE_COMPONENTS}
             />

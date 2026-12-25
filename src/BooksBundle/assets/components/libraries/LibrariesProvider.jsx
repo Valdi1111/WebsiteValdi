@@ -1,7 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { LibrariesContext } from "@BooksBundle/components/libraries/LibrariesContext";
 import ManageLibrariesDrawer from "@BooksBundle/components/libraries/ManageLibrariesDrawer";
-import { errorDetail } from "@BooksBundle/components/library/add/addBooks";
+import { errorDetail } from "@CoreBundle/api-utils";
 import React from "react";
 import { useLocation } from "react-router";
 

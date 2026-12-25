@@ -1,13 +1,13 @@
 import CodeEditorModal from "@CoreBundle/components/file-manager/editor/CodeEditorModal"; // Adjust path as needed
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
-import { App, Dropdown, Form, Input, Modal } from "antd";
+import useFileActions from "@CoreBundle/components/file-manager/files/useFileActions";
+import { Dropdown, Form, Input, Modal } from "antd";
 import {
     CodeOutlined,
     CopyOutlined,
     DeleteOutlined,
     DownloadOutlined,
     EditOutlined,
-    ExclamationCircleFilled,
     EyeOutlined,
     FolderOpenOutlined,
     LinkOutlined,
@@ -19,26 +19,26 @@ import React from "react";
 /**
  * Context menu and action dropdown wrapper for file manager table rows.
  * Supports both right-click context menus on desktop and tap-triggered popups on mobile.
+ * The menu always acts on its own row, also when other rows are selected: their actions are in the selection bar.
  */
 export default function FilesTableRowDropdown({ children, row, trigger = ['contextMenu'] }) {
     const [visibleRename, setVisibleRename] = React.useState(false);
     const [visibleEditor, setVisibleEditor] = React.useState(false);
     const [confirmLoadingRename, setConfirmLoadingRename] = React.useState(false);
     const [formRename] = Form.useForm();
-    const { modal } = App.useApp();
 
     const {
         api,
-        selectedFolder,
         setSelectedFolder,
         setSelectedFile,
         reloadFolders,
         reloadFiles,
         clipboard,
-        setClipboard,
+        updateClipboard,
         setShowPreview,
         readOnly,
     } = useFileManager();
+    const { remove, copy, cut, paste } = useFileActions();
 
     // Directly opens a file in a new tab or enters into the folder
     const openItem = React.useCallback(() => {
@@ -54,6 +54,47 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         link.remove();
     }, [row, api, setSelectedFolder]);
 
+    const onDownload = React.useCallback(() => {
+        if (!row) return;
+        console.debug("Downloading", row.id);
+        api
+            .withErrorHandling()
+            .fmDownload(row.id);
+    }, [row, api]);
+
+    const onRename = React.useCallback(() => {
+        if (!row) return;
+        console.debug("Renaming", row.id);
+        formRename.setFieldValue("name", row.title);
+        setVisibleRename(true);
+    }, [row, formRename]);
+
+    const handleRename = React.useCallback((data) => {
+        if (!row) return;
+        const backendFunction = row.type === 'folder' ? 'fmRenameFolder' : 'fmRenameFile';
+        setConfirmLoadingRename(true);
+        api
+            .withLoadingMessage({
+                key: 'file-rename-loader',
+                loadingContent: 'Renaming...',
+                successContent: 'Renamed successfully',
+            })
+            [backendFunction](row.id, data.name)
+            .then(res => {
+                updateClipboard(row.id, res.data);
+                if (row.type === 'folder') {
+                    reloadFolders();
+                    reloadFiles();
+                } else {
+                    reloadFiles().then(() => setSelectedFile(res.data));
+                }
+                setVisibleRename(false);
+            })
+            .finally(() => {
+                setConfirmLoadingRename(false);
+            });
+    }, [row, api, updateClipboard, reloadFolders, reloadFiles, setSelectedFile]);
+
     // Build context menu options dynamically based on item type (file vs folder)
     const items = React.useMemo(() => {
         const pasteItem = {
@@ -61,7 +102,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             label: 'Paste',
             icon: <SnippetsOutlined/>,
             extra: 'Ctrl+V',
-            onClick: () => onPaste(),
+            onClick: paste,
             disabled: !clipboard,
         };
         if (!row) return readOnly ? [] : [pasteItem];
@@ -102,7 +143,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                 label: 'Download',
                 icon: <DownloadOutlined/>,
                 extra: 'Ctrl+D',
-                onClick: () => onDownload(),
+                onClick: onDownload,
             });
 
             if (!readOnly) {
@@ -114,14 +155,14 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                         label: 'Copy',
                         icon: <CopyOutlined/>,
                         extra: 'Ctrl+C',
-                        onClick: () => onCopy(),
+                        onClick: () => copy([row]),
                     },
                     {
                         key: 'cut',
                         label: 'Cut',
                         icon: <ScissorOutlined/>,
                         extra: 'Ctrl+X',
-                        onClick: () => onCut(),
+                        onClick: () => cut([row]),
                     },
                     pasteItem,
                     { type: 'divider' }
@@ -137,148 +178,19 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                     label: 'Rename',
                     icon: <EditOutlined/>,
                     extra: 'Ctrl+R',
-                    onClick: () => onRename(),
+                    onClick: onRename,
                 },
                 {
                     key: 'delete',
                     label: 'Delete',
                     icon: <DeleteOutlined/>,
                     extra: 'Del / ←',
-                    onClick: () => onDelete(),
+                    onClick: () => remove([row]),
                 },
             );
         }
         return out;
-    }, [row, clipboard, readOnly, openItem, setSelectedFile, setShowPreview]);
-
-    const onDownload = React.useCallback(() => {
-        if (!row) return;
-        console.debug("Downloading", row.id);
-        api
-            .withErrorHandling()
-            .fmDownload(row.id);
-    }, [row, api]);
-
-    const onCopy = React.useCallback(() => {
-        if (!row) return;
-        console.debug("Copying", row.id);
-        setClipboard({
-            action: 'copy',
-            item: row,
-        });
-    }, [row, setClipboard]);
-
-    const handleCopy = React.useCallback(id => {
-        api
-            .withLoadingMessage({
-                key: 'file-copy-loader',
-                loadingContent: 'Copying file...',
-                successContent: 'File copied successfully',
-            })
-            .fmCopy(id, selectedFolder.id)
-            .then(res => {
-                setClipboard(null);
-                reloadFiles().then(() => setSelectedFile(res.data));
-                setVisibleRename(false);
-            });
-    }, [api, selectedFolder?.id, setClipboard, reloadFiles, setSelectedFile]);
-
-    const onCut = React.useCallback(() => {
-        if (!row) return;
-        console.debug("Cutting", row.id);
-        setClipboard({
-            action: 'cut',
-            item: row,
-        });
-    }, [row, setClipboard]);
-
-    const handleMove = React.useCallback(id => {
-        api
-            .withLoadingMessage({
-                key: 'file-move-loader',
-                loadingContent: 'Moving file...',
-                successContent: 'File moved successfully',
-            })
-            .fmMove(id, selectedFolder.id)
-            .then(res => {
-                setClipboard(null);
-                reloadFiles().then(() => setSelectedFile(res.data));
-                setVisibleRename(false);
-            });
-    }, [api, selectedFolder?.id, setClipboard, reloadFiles, setSelectedFile]);
-
-    const onPaste = React.useCallback(() => {
-        if (!clipboard) return;
-        console.debug("Pasting", clipboard);
-        if (clipboard.action === 'copy') {
-            handleCopy(clipboard.item.id);
-        }
-        if (clipboard.action === 'cut') {
-            handleMove(clipboard.item.id);
-        }
-    }, [clipboard, handleCopy, handleMove]);
-
-    const onRename = React.useCallback(() => {
-        if (!row) return;
-        console.debug("Renaming", row.id);
-        formRename.setFieldValue("name", row.title);
-        setVisibleRename(true);
-    }, [row, formRename]);
-
-    const handleRename = React.useCallback((data) => {
-        if (!row) return;
-        const backendFunction = row.type === 'folder' ? 'fmRenameFolder' : 'fmRenameFile';
-        setConfirmLoadingRename(true);
-        api
-            .withLoadingMessage({
-                key: 'file-rename-loader',
-                loadingContent: 'Renaming...',
-                successContent: 'Renamed successfully',
-            })
-            [backendFunction](row.id, data.name)
-            .then(res => {
-                if (row.type === 'folder') {
-                    reloadFolders();
-                    reloadFiles();
-                } else {
-                    reloadFiles().then(() => setSelectedFile(res.data));
-                }
-                setVisibleRename(false);
-            })
-            .finally(() => {
-                setConfirmLoadingRename(false);
-            });
-    }, [row, api, reloadFolders, reloadFiles, setSelectedFile]);
-
-    const onDelete = React.useCallback(() => {
-        if (!row) return;
-        console.debug("Delete", row.id);
-        const backendFunction = row.type === 'folder' ? 'fmDeleteFolder' : 'fmDeleteFile';
-        const itemType = row.type === 'folder' ? 'folder' : 'file';
-
-        modal.confirm({
-            icon: <ExclamationCircleFilled/>,
-            title: `Are you sure you want to delete this ${itemType}?`,
-            content: <ul>
-                <li>{row.title}</li>
-            </ul>,
-            onOk: () => api
-                .withLoadingMessage({
-                    key: 'file-delete-loader',
-                    loadingContent: `Deleting ${itemType}...`,
-                    successContent: `${row.type === 'folder' ? 'Folder' : 'File'} deleted successfully`,
-                })
-                [backendFunction](row.id)
-                .then(res => {
-                    if (row.type === 'folder') {
-                        reloadFolders();
-                        reloadFiles();
-                    } else {
-                        reloadFiles().then(() => setSelectedFile(res.data));
-                    }
-                }),
-        });
-    }, [row, modal, api, reloadFolders, reloadFiles, setSelectedFile]);
+    }, [row, clipboard, readOnly, openItem, setSelectedFile, setShowPreview, onDownload, onRename, copy, cut, paste, remove]);
 
     if (items.length === 0) {
         return children ?? null;

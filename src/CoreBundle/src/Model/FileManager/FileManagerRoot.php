@@ -18,7 +18,7 @@ final readonly class FileManagerRoot
     private string $realFolder;
 
     /**
-     * @throws FileManagerException 404 when the folder does not exist: it is never created here, since a folder made
+     * @throws FileManagerException 503 when the folder does not exist: it is never created here, since a folder made
      *                              again under an unmounted disk would take the next files
      */
     public function __construct(string $folder)
@@ -27,7 +27,7 @@ final readonly class FileManagerRoot
         clearstatcache(true);
         $realFolder = realpath($folder);
         if ($folder === '' || $realFolder === false || !is_dir($realFolder)) {
-            throw FileManagerException::notFound('The folder of this file manager does not exist: is its disk mounted?');
+            throw FileManagerException::unavailable('The folder of this file manager does not exist: is its disk mounted?');
         }
         $this->folder = rtrim($folder, '/');
         $this->realFolder = rtrim($realFolder, '/');

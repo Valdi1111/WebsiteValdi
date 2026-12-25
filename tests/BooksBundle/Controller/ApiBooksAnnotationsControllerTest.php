@@ -32,7 +32,8 @@ use Symfony\Component\Serializer\SerializerInterface;
  * - notes: add stores the anchor and the colour; edit changes the colour alone, clears the comment with an empty
  *   string, moves the CFI with its anchor; the same ownership checks;
  * - position: the progress is created when missing, the anchor is stored and replaced as a whole, "update: false"
- *   leaves last_read alone; mark-read and mark-unread clear the position and its anchor.
+ *   leaves last_read alone; mark-read and mark-unread clear the position and its anchor, and
+ *   mark-unread creates nothing for a book never opened.
  *
  * The actions are called directly, like in ApiBooksAddControllerTest: no database, the entity manager is a stub that
  * counts the flushes and the serializer a stub that records what the action answers with.
@@ -667,10 +668,9 @@ class ApiBooksAnnotationsControllerTest extends TestCase
         $this->assertAnswersWithTheBookId($response);
     }
 
-    #[DataProvider('marks')]
-    public function testMarkingABookNeverOpenedCreatesItsProgress(string $type, float $fraction): void
+    public function testMarkingABookNeverOpenedAsReadCreatesItsProgress(): void
     {
-        $this->controller()->apiBooksIdMarkRead($this->user, $this->book, $type);
+        $this->controller()->apiBooksIdMarkRead($this->user, $this->book, 'read');
 
         $this->assertCount(1, $this->book->getBookProgresses());
         $progress = $this->book->getBookProgresses()->first();
@@ -680,12 +680,24 @@ class ApiBooksAnnotationsControllerTest extends TestCase
             'position' => null,
             'current' => 0,
             'total' => 0,
-            'fraction' => $fraction,
+            'fraction' => 1.0,
             'text' => null,
             'prefix' => null,
             'suffix' => null,
             'section_href' => null,
         ], self::progressState($progress));
         $this->assertSame(1, $this->flushes);
+    }
+
+    /**
+     * A progress made now would count as "read recently".
+     */
+    public function testMarkingABookNeverOpenedAsUnreadLeavesItWithoutProgress(): void
+    {
+        $response = $this->controller()->apiBooksIdMarkRead($this->user, $this->book, 'unread');
+
+        $this->assertCount(0, $this->book->getBookProgresses());
+        $this->assertSame(0, $this->flushes);
+        $this->assertAnswersWithTheBookId($response);
     }
 }

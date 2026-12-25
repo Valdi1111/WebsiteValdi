@@ -217,6 +217,8 @@ When a user filters a column with `filterType: "text"` using partial matching op
 | `size` | `'small' \| 'middle' \| 'large'` | `'middle'` | Ant Design table size. |
 | `onRow` | `(record) => Object` | `undefined` | Ant Design `onRow` callback (e.g. click listeners). |
 
+`RemoteTable` has no row selection: it only knows the rows of the current page.
+
 ### Silent reloads (`reloadSignal`)
 
 A page that learns that its rows changed on the server (a live update, e.g. the Mercure events of the anime downloads) passes a value that changes each time, typically a counter: `reloadSignal={changesVersion}`.
@@ -368,6 +370,59 @@ export default function AnimeRemoteLibrary() {
 | `title` | `ReactNode` | `undefined` | Header title string or component. |
 | `subtitle` | `ReactNode` | `undefined` | Header subtitle description. |
 | `onReload` | `Function` | `undefined` | Callback invoked when clicking the toolbar reload button. |
+| `onRow` | `(record, index, shownRows) => Object` | `undefined` | Ant Design `onRow` callback. `shownRows` are all the rows as the user sees them, filtered and sorted, of every page: what a shift+click needs to select from one row to another. |
+| `rowSelection` | `Object` | `undefined` | Ant Design `rowSelection`: a column of checkboxes (see [Selecting rows](#selecting-rows-rowselection-bottombar)). Nothing changes for a table without it. |
+| `bottomBar` | `ReactNode \| (shownRows) => ReactNode` | `null` | A strip under the rows. With `fillHeight` it stays in view at the bottom of the card, and in the document it comes before the rows, so the keyboard reaches it without going through them. It never moves the rows when it appears. |
+
+### Selecting rows (`rowSelection`, `bottomBar`)
+
+`BaseTable` hands `rowSelection` to the Ant Design table as it is; `LocalTable` adds `preserveSelectedRowKeys`, so the rows hidden by a filter, or on another page, stay selected. Pass `selectedRowKeys` and `onChange` (a controlled selection), and `getCheckboxProps` / `getTitleCheckboxProps` to give each checkbox an `aria-label`. Shift+click on the checkboxes is Ant Design's own.
+
+The table does not hold the selection. `useSelection` (`@CoreBundle/components/selection/useSelection`) does, by key:
+
+* it survives sorting, filters, reloads and everything else that renders the table again;
+* a row that is no longer in the data leaves it for good. While the data is empty only because it is loading, pass `ready: false`, or a reload would clear it;
+* `scope` says what the rows belong to (a folder): when it changes the selection starts from nothing.
+
+The rest of `components/selection` goes with it, also for lists that are not tables (the book cards):
+
+| Module | What it does |
+| --- | --- |
+| `SelectionBar` | The count, "Select all" / "Clear", the actions, and a cross that leaves the selection, as Escape does. On a phone (`compact`) it is one line with the actions in one menu. |
+| `useBulkAction` | Runs one request per item, a few at a time, in one dialog: the confirmation (how many, the first names), the progress with "Stop", and what failed with the server's message and "Try again". It stops by itself at an error every other item would get too (no answer, `401`, `403`, `503`). `onFinish({ done, left })` runs once per run: load the list there, and keep `left` selected with `selection.finish(...)`. |
+
+```jsx
+const selection = useSelection(files, { scope: folder.id, ready: !loading });
+const { run, dialog } = useBulkAction();
+
+const remove = () => run({
+    items: selection.items,
+    atOnce: 2,
+    task: file => api.delete(file.id), // no toast of its own
+    noun: "file",
+    past: "deleted",
+    doing: count => `Deleting ${count} files`,
+    nameOf: file => file.title,
+    confirm: { title: `Delete ${selection.count} files?`, okText: "Delete", danger: true },
+    onFinish: ({ done }) => {
+        selection.finish(done.map(file => file.id));
+        reload();
+    },
+});
+
+<LocalTable
+    dataSource={files}
+    rowSelection={{ selectedRowKeys: [...selection.keys], onChange: selection.replace }}
+    bottomBar={shown => selection.selecting && <SelectionBar
+        label={`${selection.count} selected`}
+        actions={[{ key: "delete", label: "Delete", icon: <DeleteOutlined />, danger: true, onClick: remove }]}
+        onSelectAll={() => selection.add(shown.map(file => file.id))}
+        onCancel={selection.stop}
+    />}
+/>
+```
+
+The files table (`components/file-manager/files/FilesTable.jsx`) is the complete example, with ctrl+click and shift+click on the rows. `selection.count` also counts the rows a filter hides: say so in the bar (`note`) when an action can reach them.
 
 ### Complete `LocalTable` Implementation
 

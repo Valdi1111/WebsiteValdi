@@ -2,8 +2,10 @@ import FileManagerContext from "@CoreBundle/components/file-manager/FileManagerC
 import createFileManagerApi from "@CoreBundle/components/file-manager/FileManagerApi";
 import FilePreview from "@CoreBundle/components/file-manager/preview/FilePreview";
 import FoldersTree from "@CoreBundle/components/file-manager/folders/FoldersTree";
+import { clipboardAfterChange } from "@CoreBundle/components/file-manager/files/clipboard";
 import FilesTable from "@CoreBundle/components/file-manager/files/FilesTable";
 import FileManagerToolbar from "@CoreBundle/components/file-manager/FileManagerToolbar";
+import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import { Layout, Splitter, Drawer, Grid, App } from "antd";
 import React from "react";
 import "./FileManager.css";
@@ -45,6 +47,9 @@ export default function FileManager({ apiUrl, readOnly = false }) {
     // Screen widths below md (768px) are treated as mobile devices
     const isMobile = !screens.md;
 
+    // The dialog of the actions on several files is here, above the rows and menus that start them
+    const { run: runBulkAction, dialog: bulkActionDialog } = useBulkAction();
+
     const app = App.useApp();
     const api = React.useMemo(() => createFileManagerApi(apiUrl, app), [apiUrl]);
 
@@ -66,17 +71,34 @@ export default function FileManager({ apiUrl, readOnly = false }) {
             });
     }, [api]);
 
-    // Fetch files belonging to the active directory
+    // The open folder, for the reloads at the end of an action: the user may have opened another one meanwhile
+    const openFolder = React.useRef(null);
+    openFolder.current = selectedFolder;
+    // Each request gets a number: only the answer to the latest one is shown
+    const filesRequest = React.useRef(0);
+
+    // Fetch files belonging to the active directory. Resolves to them, or to null when another request took its place
     const reloadFiles = React.useCallback(() => {
+        const request = ++filesRequest.current;
+        const isLatest = () => request === filesRequest.current;
         setFiles([]);
-        if (!selectedFolder) return Promise.resolve(null);
+        if (!openFolder.current) return Promise.resolve(null);
         setFilesLoading(true);
         return api
             .withErrorHandling()
-            .fmFiles(selectedFolder.id)
-            .then(res => setFiles(res.data))
-            .finally(() => setFilesLoading(false));
-    }, [api, selectedFolder?.id]);
+            .fmFiles(openFolder.current.id)
+            .then(res => {
+                if (!isLatest()) return null;
+                setFiles(res.data);
+                return res.data;
+            })
+            .finally(() => isLatest() && setFilesLoading(false));
+    }, [api]);
+
+    // To call after deleting or renaming an entry: the clipboard holds paths
+    const updateClipboard = React.useCallback((id, renamed = null) => {
+        setClipboard(previous => clipboardAfterChange(previous, id, renamed));
+    }, []);
 
     // Initialize root directory and storage statistics on mount
     React.useEffect(() => {
@@ -91,12 +113,12 @@ export default function FileManager({ apiUrl, readOnly = false }) {
     }, [selectedFolder?.id]);
 
     // Update selected folder and automatically dismiss the mobile navigation drawer
-    const handleSelectFolder = (folder) => {
+    const handleSelectFolder = React.useCallback((folder) => {
         setSelectedFolder(folder);
         if (isMobile) {
             setTreeDrawerOpen(false);
         }
-    };
+    }, [isMobile]);
 
     // antd reports the three sizes in px
     const onSplitterResize = (sizes) => {
@@ -116,7 +138,7 @@ export default function FileManager({ apiUrl, readOnly = false }) {
             info, setInfo,
             selectedFolder, setSelectedFolder: handleSelectFolder,
             selectedFile, setSelectedFile,
-            clipboard, setClipboard,
+            clipboard, setClipboard, updateClipboard,
             folders, reloadFolders,
             files, reloadFiles, filesLoading,
             treeDrawerOpen, setTreeDrawerOpen,
@@ -125,7 +147,9 @@ export default function FileManager({ apiUrl, readOnly = false }) {
             isMobile,
             readOnly,
             api,
+            runBulkAction,
         }}>
+            {bulkActionDialog}
             {/* Full-height container without document-level scrollbars */}
             <Layout style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                 <div style={{ flexShrink: 0 }}>

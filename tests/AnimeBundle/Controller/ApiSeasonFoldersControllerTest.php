@@ -118,7 +118,9 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
 
         $client->request('GET', self::url('anime.domain_name', '/api/film-files/folders'), ['id' => '/']);
 
-        self::assertResponseStatusCodeSame(404);
+        self::assertResponseStatusCodeSame(503);
+        // Through HTTP: the message reaches the page
+        self::assertStringContainsString('is its disk mounted?', self::jsonResponse($client)['detail']);
         self::assertDirectoryDoesNotExist($missing);
     }
 

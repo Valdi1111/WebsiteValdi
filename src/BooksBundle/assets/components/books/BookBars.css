@@ -1,0 +1,39 @@
+/* The header and the footer on a phone on its side: over the text, which has the whole window, so that showing and
+   hiding them moves nothing (BookId.jsx says when) */
+#book-header.book-bar-over.ant-layout-header,
+#book-footer.book-bar-over.ant-layout-footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    transition: transform 0.2s, visibility 0.2s;
+}
+
+#book-header.book-bar-over.ant-layout-header {
+    top: 0;
+}
+
+#book-footer.book-bar-over.ant-layout-footer {
+    bottom: 0;
+}
+
+#book-header.book-bar-hidden {
+    transform: translateY(-100%);
+    visibility: hidden;
+}
+
+/* "Back to page N" is above the footer, so it stays on the screen */
+#book-footer.book-bar-hidden {
+    transform: translateY(100%);
+}
+
+#book-footer.book-bar-hidden > :not(#book-jump-back) {
+    visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #book-header.book-bar-over.ant-layout-header,
+    #book-footer.book-bar-over.ant-layout-footer {
+        transition: none;
+    }
+}

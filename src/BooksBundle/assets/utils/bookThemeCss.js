@@ -10,6 +10,7 @@ import {
     BIONIC_READING
 } from "@BooksBundle/components/books/BookConstants";
 import { BIONIC_TAG, BIONIC_TEXT_TAG } from "@BooksBundle/utils/bionicReading";
+import { PICTURE_ATTRIBUTE, PICTURE_CSS } from "@BooksBundle/utils/bookPictures";
 
 /**
  * Build raw CSS string for book theme to ensure clean overrides
@@ -35,13 +36,16 @@ export function buildBookThemeCss(settings, tokens) {
             font-family: ${fontFamily} ${isForceFont ? '!important' : ''};
             font-size: ${fontSize}px ${isForceFontSize ? '!important' : ''};
             line-height: ${spacing} !important;
-            text-align: ${textAlign} !important;
         }
         /* Explicitly apply text-align and line-height to elements to override book styling */
         p, div, li, span, h1, h2, h3, h4, h5, h6 {
-            text-align: ${textAlign} !important;
             line-height: ${spacing} !important;
         }
+        /* Not to what holds only a picture: the book says where it goes */
+        html, :is(body, p, div, li, span, h1, h2, h3, h4, h5, h6):where(:not([${PICTURE_ATTRIBUTE}])) {
+            text-align: ${textAlign} !important;
+        }
+        ${PICTURE_CSS}
         a {
             color: ${colorLink} !important;
         }

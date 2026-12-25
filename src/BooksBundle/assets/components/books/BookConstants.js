@@ -72,21 +72,10 @@ function range(start, end) {
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 }
 
+/** The reading modes. columns: null when it depends on the room; utils/bookLayout.js decides what is really shown */
 export const LAYOUTS = {
-    auto: {
-        name: 'Automatic (1 or 2 cols)',
-        settings: { flow: 'paginated', maxColumnCount: 2 }
-    },
-    single: {
-        name: 'Single column',
-        settings: { flow: 'paginated', maxColumnCount: 1 }
-    },
-    double: {
-        name: 'Double column',
-        settings: { flow: 'paginated', maxColumnCount: 2 }
-    },
-    scrolled: {
-        name: 'Continuous scroll',
-        settings: { flow: 'scrolled', maxColumnCount: 1 }
-    }
+    auto: { name: 'Automatic (1 or 2 cols)', flow: 'paginated', columns: null },
+    single: { name: 'Single column', flow: 'paginated', columns: 1 },
+    double: { name: 'Double column', flow: 'paginated', columns: 2 },
+    scrolled: { name: 'Continuous scroll', flow: 'scrolled', columns: 1 }
 };

@@ -49,6 +49,19 @@
     text-align: center;
 }
 
+/* One column, or the continuous scroll: as wide as the text (BookFooter.jsx gives the width) */
+@media (min-width: 769px) {
+    #book-footer.one-column.ant-layout-footer {
+        padding-inline: max(10px, calc((100% - var(--book-text-width)) / 2));
+    }
+
+    #book-footer.one-column #book-footer-chapter {
+        flex: 0 1 auto;
+        max-width: 35%;
+        text-align: right;
+    }
+}
+
 /* Over the blank margin at the bottom of the page */
 #book-jump-back {
     position: absolute;

@@ -495,6 +495,20 @@ import axios from "axios";
  */
 
 /**
+ * A library with a file manager (series: fmUrl(), films: fmFilmUrl()).
+ *
+ * @typedef {Object} FileRoot
+ * @property {'series'|'films'} key
+ * @property {boolean} available false when its folder does not exist or cannot be read (an unmounted disk)
+ */
+
+/**
+ * @typedef {Object} FilesAPI
+ * @property {() => Promise<axios.AxiosResponse<FileRoot[]>>} roots
+ *           the libraries of the "Files" page: the films one only when it is configured
+ */
+
+/**
  * @typedef {Object} AnimeBundleAPI
  * @property {() => string} [fmUrl]
  * @property {() => string} [fmFilmUrl] the file manager of the films library
@@ -506,6 +520,7 @@ import axios from "axios";
  * @property {() => SeasonFoldersAPI} [seasonFolders]
  * @property {() => SeasonFolderOperationsAPI} [seasonFolderOperations]
  * @property {() => LibraryCheckAPI} [libraryCheck]
+ * @property {() => FilesAPI} [files]
  *
  * @property {() => AnimeBundleAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => AnimeBundleAPI} [withLoadingMessage]
@@ -574,6 +589,9 @@ export default function (apiUrl, { message }) {
     api._libraryCheck.removedPreview = async (data) => axiosInstance.post(`/library-check/removed/preview`, data);
     api._libraryCheck.removed = async (data) => axiosInstance.post(`/library-check/removed`, data);
 
+    api._files = {};
+    api._files.roots = async () => axiosInstance.get(`/file-roots`);
+
     return {
         ...api,
         tracker: () => api._tracker,
@@ -583,6 +601,7 @@ export default function (apiUrl, { message }) {
         seasonFolders: () => api._seasonFolders,
         seasonFolderOperations: () => api._seasonFolderOperations,
         libraryCheck: () => api._libraryCheck,
+        files: () => api._files,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

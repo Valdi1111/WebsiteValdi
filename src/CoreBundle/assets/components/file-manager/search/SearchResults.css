@@ -1,0 +1,71 @@
+/* The results of a search: cards in as many columns as fit */
+.fm-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fm-result {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 4px 8px 10px;
+    border: 1px solid var(--fm-result-border);
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.fm-result:hover {
+    border-color: var(--fm-result-active);
+}
+
+.fm-result.is-shown,
+.fm-result.is-selected {
+    background: var(--fm-selected-bg);
+    border-color: var(--fm-result-active);
+}
+
+.fm-result-text {
+    flex: 1;
+    min-width: 0;
+}
+
+/* The name is a button for the keyboard; the whole card does the same with a click */
+.fm-result-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: inherit;
+}
+
+/* As wide as its text, so that a click next to it is one on the card. A long path loses its beginning: the last folders
+   say the most */
+.fm-result-path {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.5;
+    direction: rtl;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

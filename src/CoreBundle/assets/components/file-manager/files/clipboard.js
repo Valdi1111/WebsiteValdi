@@ -6,7 +6,7 @@ import { isWithin } from "@CoreBundle/components/file-manager/address";
  * @typedef {Object} FileClipboard
  * @property {'copy'|'cut'} action
  * @property {import("@CoreBundle/components/file-manager/files/useFileActions").FileEntry[]} items
- * @property {?string} from the folder open when they were copied or cut
+ * @property {?string} from the folder they are all in, null when they are in several
  */
 
 /**

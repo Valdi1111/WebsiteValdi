@@ -6,6 +6,7 @@ use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
 use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
+use App\CoreBundle\Service\FileManager\FileSearcher;
 use League\Flysystem\Config;
 use League\Flysystem\CorruptedPathDetected;
 use League\Flysystem\Filesystem;
@@ -262,6 +263,40 @@ trait FileManagerTrait
             }
         }
         return $this->json([...$folders, ...$files]);
+    }
+
+    /**
+     * The files and folders below the folder `id` with every word of `q` in their name or in the folders above, at least
+     * one in the name, the best matches first (FileSearcher). `total` counts them all, `truncated` says that some are left out, `incomplete` that the time
+     * ended before every folder was read.
+     */
+    #[IsGranted('ROLE_USER', null, 'Access Denied.')]
+    #[Route('/search', name: 'search', methods: ['GET'])]
+    public function fmSearch(Request $req, FileSearcher $searcher): Response
+    {
+        $path = $this->root()->folder($req->query->getString('id'));
+        // The session is locked while a request uses it (PdoSessionHandler): the other requests of the user would wait
+        // for the end of the search
+        if ($req->hasSession() && $req->getSession()->isStarted()) {
+            $req->getSession()->save();
+        }
+
+        $result = $searcher->search($this->root(), $path, $req->query->getString('q'));
+        $entries = [];
+        foreach ($result->entries as ['folder' => $folder, 'entry' => $entry, 'isFolder' => $isFolder]) {
+            try {
+                $entries[] = $isFolder ? $this->jsonFolder($folder, $entry, false) : $this->jsonFile($folder, $entry, false);
+            } catch (\RuntimeException) {
+                // Deleted meanwhile
+            }
+        }
+
+        return $this->json([
+            'entries' => $entries,
+            'total' => $result->total,
+            'truncated' => $result->isTruncated(),
+            'incomplete' => $result->incomplete,
+        ]);
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]

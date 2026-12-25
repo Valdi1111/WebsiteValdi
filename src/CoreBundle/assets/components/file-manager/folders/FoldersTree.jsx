@@ -59,7 +59,7 @@ function getAllKeys(nodes) {
     return keys;
 }
 
-export default function FoldersTree({ inDrawer = false }) {
+function FoldersTree({ inDrawer = false }) {
     const screens = useBreakpoint();
     const isMobile = inDrawer || !screens.sm;
 
@@ -265,3 +265,5 @@ export default function FoldersTree({ inDrawer = false }) {
         </Card>
     );
 }
+
+export default React.memo(FoldersTree);

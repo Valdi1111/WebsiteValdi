@@ -1018,6 +1018,7 @@ Sigil's **Split at Cursor** and **Merge** (`BookSplitMerge`, `ApiBookEditorSplit
 - **Missing library folder** (an unmounted disk): `503` on every route, like the routes of the books (§4.9), and the folder is never created. An empty one is a folder like any other here.
 - **UI**: `pages/LibraryFiles.jsx` passes `readOnly={!isAdmin}` (via `useIsBooksAdmin`) to CoreBundle's `FileManager`, hiding add/upload, edit, the selection of several files, copy/cut/paste, rename and delete actions for non-admins (and while `/api/me` is loading). Open, preview, download, refresh and parent-folder navigation stay available to everyone. It has no selector of its own: the one of the navbar changes the library, and the file manager opens on the folder of the new one.
 - **Links**: the open folder is in the address (`…/files/Overlord/Extra`), so Back, a reload and a shared address work, and "Copy link" gives the address of a folder or of a file (`?file=`), for every user. How, and what happens when the folder is gone, is in the [guide](../CoreBundle/src/Model/FileManager/README.md#links-the-open-folder-in-the-address).
+- **Search**: the field in the header finds files and folders by name in the whole library, or only in the open folder ([guide](../CoreBundle/src/Model/FileManager/README.md#search)).
 - The folder picker of "Add shelf" only reads (no "+" button).
 
 ---

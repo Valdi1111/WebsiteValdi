@@ -11,17 +11,27 @@ import React from "react";
  * @property {(folder: {id: string}) => void} [setSelectedFolder] opens a folder: a new entry in the browser's history
  * @property {?{id: ?string}} [linkedFile] the file the address asked for, once it was looked for (id null: not there)
  * @property {(entry: Object) => string} [linkTo] the absolute address of a file or a folder (useCopyLink)
+ * @property {(folder: Object, fileName?: ?string) => Object} [addressOf] where a link of the page to a folder goes
+ * @property {(entry: Object) => void} [openFolderOf] opens the folder a file is in, with the file highlighted
+ * @property {?string} [query] the text being searched, null without a search
+ * @property {boolean} [searching] whether the results of a search are shown, in place of the tree and the table
+ * @property {boolean} [searchInFolder] whether only in the open folder
+ * @property {(query: string, inFolder?: boolean) => void} [search]
+ * @property {() => void} [closeSearch]
+ * @property {import("@CoreBundle/components/file-manager/search/useFileSearch").FileSearch} [searchResults]
  * @property {string|null} [selectedFile]
  * @property {(key: string|null) => void} [setSelectedFile]
  * @property {import("@CoreBundle/components/file-manager/files/clipboard").FileClipboard|null} [clipboard]
  * @property {(data: Object|null) => void} [setClipboard]
  * @property {(id: string, renamed?: Object|null) => void} [entryChanged] every action that deletes (no `renamed`) or
- *           renames a file or a folder calls it, so that the clipboard and the address never hold a path that is gone
+ *           renames a file or a folder calls it, so that the clipboard, the results of the search and the address never
+ *           hold a path that is gone
  * @property {Array.<Object>} [folders]
  * @property {() => Promise<axios.AxiosResponse<any>>} [reloadFolders]
  * @property {Array.<Object>} [files]
  * @property {() => Promise<?Array.<Object>>} [reloadFiles] loads the open folder again (the one open when it is called):
- *           resolves to its files, or to null when they could not be loaded or a newer request took their place
+ *           resolves to its files, or to null when they could not be loaded or a newer request took their place. During a
+ *           search it only marks them as old: they are loaded when the folder is shown again
  * @property {boolean} [filesLoading]
  * @property {boolean} [treeDrawerOpen]
  * @property {(data: boolean) => void} [setTreeDrawerOpen]

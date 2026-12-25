@@ -7,6 +7,8 @@ import FoldersTree from "@CoreBundle/components/file-manager/folders/FoldersTree
 import { clipboardAfterChange } from "@CoreBundle/components/file-manager/files/clipboard";
 import FilesTable from "@CoreBundle/components/file-manager/files/FilesTable";
 import FileManagerToolbar from "@CoreBundle/components/file-manager/FileManagerToolbar";
+import SearchResults from "@CoreBundle/components/file-manager/search/SearchResults";
+import useFileSearch from "@CoreBundle/components/file-manager/search/useFileSearch";
 import useFolderAddress from "@CoreBundle/components/file-manager/useFolderAddress";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import { Layout, Splitter, Drawer, Grid, App } from "antd";
@@ -19,6 +21,10 @@ const { useBreakpoint } = Grid;
 const PANEL_STYLE = { height: '100%', overflow: 'hidden', paddingLeft: 8, paddingRight: 8 };
 const HIDDEN_PANEL_STYLE = { height: '100%', overflow: 'hidden' };
 
+// The files table during a search: out of sight, but with its size, so that it does not lose its place. Not with
+// `visibility`, which antd sets again on some of its icons
+const HIDDEN_TABLE_STYLE = { position: 'absolute', inset: 0, opacity: 0, pointerEvents: 'none' };
+
 const NO_FILES = [];
 
 /**
@@ -28,8 +34,11 @@ const NO_FILES = [];
  * The open folder is the one of the address of the page (useFolderAddress):
  * - a folder that does not exist (deleted, renamed, or a wrong link) opens the nearest one above it that does, with a
  *   message; the address follows;
- * - ?file= highlights a file of the folder and opens its preview; it leaves the address once another file is chosen or
- *   the preview is closed.
+ * - ?file= highlights a file of the folder and opens its preview (not when it comes from "Open folder" of a search
+ *   result, where the preview stays as it is); it leaves the address once another file is chosen or
+ *   the preview is closed;
+ * - ?q= searches: the results (SearchResults) take the place of the tree and the table, which are kept as they are. A
+ *   link to a search loads nothing else until the folder is shown.
  *
  * @param {string} apiUrl the file manager routes of the server
  * @param {string} address where the page is, without a "/" at its end. Its route must also match everything below it
@@ -38,7 +47,9 @@ const NO_FILES = [];
 export default function FileManager({ apiUrl, address, readOnly = false }) {
     const [info, setInfo] = React.useState(null);
     const [showPreview, setShowPreview] = React.useState(false);
-    const [selectedFile, setSelectedFile] = React.useState(null);
+    // The file chosen in the table and the one chosen in the results of a search: closing the search shows the first again
+    const [folderFile, setFolderFile] = React.useState(null);
+    const [resultFile, setResultFile] = React.useState(null);
     const [clipboard, setClipboard] = React.useState(null);
     const [treeDrawerOpen, setTreeDrawerOpen] = React.useState(false);
     const [showTree, setShowTree] = React.useState(true); // Controls desktop directory tree collapse state
@@ -59,7 +70,17 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     // The file of the address once it was looked for: {visit, id}, id null when the folder does not have it
     const [linkedFile, setLinkedFile] = React.useState(null);
 
-    const { folder: selectedFolder, fileName, visit, openFolder, dropFile, linkTo } = useFolderAddress(address);
+    const {
+        folder: selectedFolder, fileName, fromPage, query, inFolder: searchInFolder, visit,
+        openFolder, dropFile, search, moveSearch, closeSearch, addressOf, linkTo,
+    } = useFolderAddress(address);
+    const searching = query !== null;
+    const searchingRef = React.useRef(searching);
+    searchingRef.current = searching;
+    // Until a result is chosen the preview keeps the file it had
+    const selectedFile = searching ? resultFile ?? folderFile : folderFile;
+    const setSelectedFile = React.useCallback(file => (searchingRef.current ? setResultFile : setFolderFile)(file), []);
+
     const listed = listing.folderId === selectedFolder.id;
     const files = listed ? listing.files : NO_FILES;
     const filesLoading = !listed || listing.state === 'loading';
@@ -79,8 +100,14 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     }), [app.message]);
     const api = React.useMemo(() => createFileManagerApi(apiUrl, { message }), [apiUrl]);
 
+    const searchResults = useFileSearch(api, query, searchInFolder ? selectedFolder.id : ROOT_ID);
+
+    // A link to a search does not need the tree until the search is closed
+    const treeAsked = React.useRef(false);
+
     // Fetch and synchronize root folder structure
     const reloadFolders = React.useCallback(() => {
+        treeAsked.current = true;
         return api
             .withErrorHandling()
             .fmFolders()
@@ -121,6 +148,10 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     // another request took their place
     const reloadFiles = React.useCallback(async () => {
         const request = ++filesRequest.current;
+        if (searchingRef.current) {
+            setListing({ folderId: null, files: NO_FILES, state: 'loading' });
+            return null;
+        }
         const isLatest = () => request === filesRequest.current;
         const folderId = openFolderId.current;
         setListing({ folderId, files: NO_FILES, state: 'loading' });
@@ -149,34 +180,61 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         }
     }, [api, app.message, message, findNearestFolder, openFolder]);
 
-    // To call after an entry was deleted (no `renamed`) or renamed: the clipboard, the preview and the address hold
-    // paths. The address changes in place, since the old one leads nowhere
+    // To call after an entry was deleted (no `renamed`), or renamed or moved: the clipboard, the results of the search,
+    // the preview and the address hold paths. The address changes in place, since the old one leads nowhere
+    const { entryChanged: resultChanged } = searchResults;
     const entryChanged = React.useCallback((id, renamed = null) => {
         setClipboard(previous => clipboardAfterChange(previous, id, renamed));
-        setSelectedFile(file => (file && isWithin(file.id, id) ? null : file));
+        resultChanged(id, renamed);
+        const unlessGone = file => (file && isWithin(file.id, id) ? null : file);
+        setFolderFile(unlessGone);
+        setResultFile(unlessGone);
         const open = openFolderId.current;
         if (isWithin(open, id)) {
-            openFolder(renamed ? renamed.id + open.slice(id.length) : parentId(id), { replace: true });
+            const next = renamed ? renamed.id + open.slice(id.length) : parentId(id);
+            if (searchingRef.current) {
+                moveSearch(next);
+            } else {
+                openFolder(next, { replace: true });
+            }
         }
-    }, [openFolder]);
+    }, [openFolder, moveSearch, resultChanged]);
 
-    // Initialize the folder tree and storage statistics on mount
+    const openFolderOf = React.useCallback(
+        entry => openFolder(parentId(entry.id), { fileName: entry.type === 'folder' ? null : entry.title }),
+        [openFolder],
+    );
+
+    // Initialize the storage statistics on mount
     React.useEffect(() => {
         setClipboard(null);
-        reloadFolders().catch(() => {});
         api.withErrorHandling().fmInfo().then(res => setInfo(res.data), () => {});
     }, [api]);
 
     // Another folder was opened, here or with the browser's back button
     React.useEffect(() => {
-        setSelectedFile(null);
+        setFolderFile(null);
         setLinkedFile(null);
+    }, [selectedFolder.id]);
+
+    // What the page shows: the folder, or the results
+    React.useEffect(() => {
         if (isMobile) {
             // Its drawer covers the page
             setShowPreview(false);
         }
-        reloadFiles();
-    }, [selectedFolder.id]);
+        setResultFile(null);
+        if (searching) {
+            return;
+        }
+        if (!treeAsked.current) {
+            reloadFolders().catch(() => {});
+        }
+        // Not when a search is closed: the files are still there
+        if (!listed || listing.state === 'failed') {
+            reloadFiles();
+        }
+    }, [selectedFolder.id, searching]);
 
     // The file of the address, once the files of its folder are here
     React.useEffect(() => {
@@ -186,8 +244,10 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         const file = files.find(entry => entry.type !== 'folder' && entry.title === fileName);
         setLinkedFile({ visit, id: file?.id ?? null });
         if (file) {
-            setSelectedFile(file);
-            setShowPreview(true);
+            setFolderFile(file);
+            if (!fromPage) {
+                setShowPreview(true);
+            }
         } else {
             app.message.warning(`The file "${fileName}" is not in this folder any more`, 6);
         }
@@ -195,10 +255,10 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
 
     // Then the address keeps it only as long as it is the one shown
     React.useEffect(() => {
-        if (fileName !== null && linkedFile?.visit === visit && (!showPreview || (selectedFile?.id ?? '') !== linkedFile.id)) {
+        if (fileName !== null && linkedFile?.visit === visit && (!showPreview || (folderFile?.id ?? '') !== linkedFile.id)) {
             dropFile();
         }
-    }, [fileName, visit, linkedFile, showPreview, selectedFile, dropFile]);
+    }, [fileName, visit, linkedFile, showPreview, folderFile, dropFile]);
 
     // Open a folder and automatically dismiss the mobile navigation drawer
     const handleSelectFolder = React.useCallback((folder) => {
@@ -208,11 +268,13 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         }
     }, [isMobile, openFolder]);
 
+    const treeShown = showTree && !searching;
+
     // antd reports the three sizes in px
     const onSplitterResize = (sizes) => {
         const total = sizes.reduce((sum, size) => sum + size, 0);
         const percentage = (size) => `${(size / total) * 100}%`;
-        if (showTree) {
+        if (treeShown) {
             setTreeSize(percentage(sizes[0]));
         }
         if (showPreview) {
@@ -220,25 +282,45 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         }
     };
 
+    const contextValue = {
+        // TODO use the flags of the info to turn some settings on or off
+        info, setInfo,
+        selectedFolder, setSelectedFolder: handleSelectFolder,
+        selectedFile, setSelectedFile,
+        linkedFile, linkTo, addressOf, openFolderOf,
+        query, searching, searchInFolder, search, closeSearch, searchResults,
+        clipboard, setClipboard,
+        entryChanged,
+        folders, reloadFolders,
+        files, reloadFiles, filesLoading,
+        treeDrawerOpen, setTreeDrawerOpen,
+        showTree, setShowTree,
+        showPreview, setShowPreview,
+        isMobile,
+        readOnly,
+        api,
+        runBulkAction,
+    };
+    // The tree and the table keep the context they had while a search is shown over them: they are memoized, so a folder
+    // of hundreds of files does not render again at every change of the results
+    const folderContext = React.useRef(contextValue);
+    if (!searching) {
+        folderContext.current = contextValue;
+    }
+
+    const filesPane = (
+        <div style={{ position: 'relative', height: '100%', minWidth: 0 }}>
+            <div inert={searching} style={searching ? HIDDEN_TABLE_STYLE : { height: '100%' }}>
+                <FileManagerContext value={folderContext.current}>
+                    <FilesTable />
+                </FileManagerContext>
+            </div>
+            {searching && <SearchResults />}
+        </div>
+    );
+
     return (
-        <FileManagerContext value={{
-            // TODO sfruttare l'info, mostrare la pienezza del disco e usare i flag per abilitare o no certe impostazioni
-            info, setInfo,
-            selectedFolder, setSelectedFolder: handleSelectFolder,
-            selectedFile, setSelectedFile,
-            linkedFile, linkTo,
-            clipboard, setClipboard,
-            entryChanged,
-            folders, reloadFolders,
-            files, reloadFiles, filesLoading,
-            treeDrawerOpen, setTreeDrawerOpen,
-            showTree, setShowTree,
-            showPreview, setShowPreview,
-            isMobile,
-            readOnly,
-            api,
-            runBulkAction,
-        }}>
+        <FileManagerContext value={contextValue}>
             {bulkActionDialog}
             {/* Full-height container without document-level scrollbars */}
             <Layout style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -251,7 +333,7 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
                         <>
                             {/* Mobile layout: Primary table view */}
                             <div style={{ flex: 1, paddingLeft: 8, paddingRight: 8, paddingBottom: 8, height: '100%', width: '100%', overflow: 'hidden' }}>
-                                <FilesTable />
+                                {filesPane}
                             </div>
 
                             {/* Mobile directory navigation drawer */}
@@ -299,18 +381,24 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
                             {/* Folders tree panel */}
                             <Splitter.Panel
                                 className="fm-side-panel"
-                                style={showTree ? PANEL_STYLE : HIDDEN_PANEL_STYLE}
-                                size={showTree ? treeSize : 0}
+                                style={treeShown ? PANEL_STYLE : HIDDEN_PANEL_STYLE}
+                                size={treeShown ? treeSize : 0}
                                 min={200}
                                 max="40%"
-                                resizable={showTree}
+                                resizable={treeShown}
                             >
-                                {showTree && <FoldersTree />}
+                                {showTree && (
+                                    <div inert={searching} style={{ height: '100%' }}>
+                                        <FileManagerContext value={folderContext.current}>
+                                            <FoldersTree />
+                                        </FileManagerContext>
+                                    </div>
+                                )}
                             </Splitter.Panel>
 
                             {/* Files table main pane: it takes the space left by the other two */}
                             <Splitter.Panel style={{ ...PANEL_STYLE, minWidth: 0 }}>
-                                <FilesTable />
+                                {filesPane}
                             </Splitter.Panel>
 
                             {/* Right-hand file preview panel */}

@@ -6,8 +6,10 @@ import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useBookList from "@BooksBundle/components/library/list/useBookList";
+import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import {
+    FileSearchOutlined,
     FilterOutlined,
     PlusOutlined,
     SortAscendingOutlined,
@@ -39,7 +41,7 @@ const STATUSES = [
  * Every book of the library, in a grid of cards loaded page by page (infinite scroll). The search, the sort, its
  * direction and the filters (reading status, shelf or no shelf) are applied by the server and kept in the URL
  * (?q=&sort=&order=&status=&shelf=), so the back button and a reload keep them. The default order is the books read
- * most recently first.
+ * most recently first. Admins get "Add books" and "Check files" (useFileCheck).
  */
 export default function LibraryAll() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -63,6 +65,7 @@ export default function LibraryAll() {
     const isMobile = useIsMobile();
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
+    const { missingFiles, checking, checkFiles } = useFileCheck();
 
     // The shelves of the filter, loaded once
     const [shelves, setShelves] = React.useState(null);
@@ -170,7 +173,7 @@ export default function LibraryAll() {
                 stalled={stalled}
                 loadMore={loadMore}
             >
-                {books.map(book => <BookCard key={book.id} book={book}/>)}
+                {books.map(book => <BookCard key={book.id} book={book} fileMissing={missingFiles.has(book.id)}/>)}
             </BookGrid>
         </Spin>;
     }
@@ -185,9 +188,16 @@ export default function LibraryAll() {
                 compact={isMobile}
                 noun="books"
             />}
-            actions={isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()} aria-label="Add books">
-                {isMobile ? null : 'Add books'}
-            </Button>}
+            actions={isAdmin && <>
+                <Tooltip title="Looks for the books whose file is no longer in the library">
+                    <Button icon={<FileSearchOutlined/>} loading={checking} onClick={() => checkFiles()} aria-label="Check files">
+                        {isMobile ? null : 'Check files'}
+                    </Button>
+                </Tooltip>
+                <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()} aria-label="Add books">
+                    {isMobile ? null : 'Add books'}
+                </Button>
+            </>}
         >
             <SearchBox
                 value={params.q}

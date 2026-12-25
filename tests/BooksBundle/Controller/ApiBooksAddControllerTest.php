@@ -31,8 +31,9 @@ use Symfony\Component\Validator\Validation;
 /**
  * POST /api/libraries/{library}/books ("Add book"), "Recreate" and the two routes that serve the file, on a temporary
  * library with the real locator, extractor and metadata updater:
- * - add: 400 for a path that could leave the library, 404 for a missing file, 409 for a file already registered,
- *   422 for a file that is not a readable EPUB, and nothing is saved in any of those cases; on success the Book is
+ * - add: 400 for a path that could leave the library, 404 for a missing file, 503 when the library folder cannot be
+ *   reached, 409 for a file already registered, 422 for a file that is not a readable EPUB, and nothing is saved in any
+ *   of those cases; on success the Book is
  *   persisted with the metadata read from the file, on the shelf of its first folder looked up in this library;
  * - recreate: reads the file again and drops the thumbnails; a book of another library is "not found";
  * - the file routes: confined to the library, 404 for a book of another library;
@@ -165,19 +166,38 @@ class ApiBooksAddControllerTest extends TestCase
         return $this->controller()->apiBooksAdd(new BookAddInput($url), $this->user, $bookRepository, $shelfRepository, $this->updater(), $this->publisher());
     }
 
-    private function assertAddFails(int $status, string $url): HttpExceptionInterface
+    /**
+     * Status and message of an action that fails: thrown as an HTTP exception, or answered when the file is not there
+     * (thrown, its message would not reach the user without debug).
+     *
+     * @param callable(): Response $action
+     *
+     * @return array{int, string}
+     */
+    private function failureOf(callable $action): array
     {
         try {
-            $this->add($url);
+            $response = $action();
         } catch (HttpExceptionInterface $e) {
-            $this->assertSame($status, $e->getStatusCode(), $e->getMessage());
-            $this->assertSame([], $this->persisted, 'Nothing is saved');
-            $this->assertSame(0, $this->flushes);
-            $this->assertSame([], $this->published, 'Nothing is announced');
-
-            return $e;
+            return [$e->getStatusCode(), $e->getMessage()];
         }
-        $this->fail(sprintf('Adding "%s" must fail with status %d.', $url, $status));
+        $this->assertContains($response->getStatusCode(), [Response::HTTP_NOT_FOUND, Response::HTTP_SERVICE_UNAVAILABLE], 'The action must fail');
+        $problem = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($response->getStatusCode(), $problem['status']);
+        $this->assertStringNotContainsString($this->fixture->getDir(), $problem['detail'], 'The folders of the server are not shown');
+
+        return [$response->getStatusCode(), $problem['detail']];
+    }
+
+    private function assertAddFails(int $status, string $url): string
+    {
+        [$actual, $message] = $this->failureOf(fn (): Response => $this->add($url));
+        $this->assertSame($status, $actual, $message);
+        $this->assertSame([], $this->persisted, 'Nothing is saved');
+        $this->assertSame(0, $this->flushes);
+        $this->assertSame([], $this->published, 'Nothing is announced');
+
+        return $message;
     }
 
     private function registeredBook(string $url, ?Library $library = null): Book
@@ -290,7 +310,19 @@ class ApiBooksAddControllerTest extends TestCase
 
     public function testAMissingFileIsNotFound(): void
     {
-        $this->assertAddFails(Response::HTTP_NOT_FOUND, '/Saga/Vol 9.epub');
+        $this->writeEpub('Saga/Vol 2.epub');
+
+        $this->assertStringContainsString('no longer in the library', $this->assertAddFails(Response::HTTP_NOT_FOUND, '/Saga/Vol 9.epub'));
+        $this->assertSame([], $this->bookLookups);
+    }
+
+    public function testALibraryThatCannotBeReachedIsUnavailable(): void
+    {
+        // An empty folder: the mount point of a disk that is not mounted
+        $this->assertStringContainsString('may not be mounted', $this->assertAddFails(Response::HTTP_SERVICE_UNAVAILABLE, '/Saga/Vol 2.epub'));
+
+        $this->library->setBasePath($this->fixture->path('gone'));
+        $this->assertAddFails(Response::HTTP_SERVICE_UNAVAILABLE, '/Saga/Vol 2.epub');
         $this->assertSame([], $this->bookLookups);
     }
 
@@ -330,8 +362,8 @@ class ApiBooksAddControllerTest extends TestCase
     {
         $this->fixture->createFile('library/Saga/Fake.epub', 'This is plain text, not a zip archive.');
 
-        $exception = $this->assertAddFails(Response::HTTP_UNPROCESSABLE_ENTITY, '/Saga/Fake.epub');
-        $this->assertStringContainsString('not a readable EPUB', $exception->getMessage());
+        $message = $this->assertAddFails(Response::HTTP_UNPROCESSABLE_ENTITY, '/Saga/Fake.epub');
+        $this->assertStringContainsString('not a readable EPUB', $message);
     }
 
     public function testAZipWithoutContainerIsUnprocessable(): void
@@ -397,15 +429,28 @@ class ApiBooksAddControllerTest extends TestCase
 
     public function testRecreateOfAMissingFileIsNotFound(): void
     {
+        $this->writeEpub('Saga/Vol 2.epub');
         $book = $this->registeredBook('/Gone.epub');
 
-        try {
-            $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher());
-            $this->fail('A missing file must be reported.');
-        } catch (HttpExceptionInterface $e) {
-            $this->assertSame(Response::HTTP_NOT_FOUND, $e->getStatusCode());
-        }
+        [$status, $message] = $this->failureOf(fn (): Response => $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher()));
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $status);
+        $this->assertStringContainsString('no longer in the library', $message);
         $this->assertSame(0, $this->flushes);
+        $this->assertSame([], $this->published);
+    }
+
+    public function testRecreateWithoutTheLibraryFolderIsUnavailable(): void
+    {
+        $book = $this->registeredBook('/Saga/Vol 2.epub');
+
+        [$status, $message] = $this->failureOf(fn (): Response => $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher()));
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $status);
+        $this->assertStringContainsString('may not be mounted', $message);
+        $this->assertSame(0, $this->flushes);
+        $this->assertSame([], $this->published);
+        $this->assertSame([], $this->removedThumbnails);
     }
 
     public function testServesTheFileOfABook(): void
@@ -453,12 +498,17 @@ class ApiBooksAddControllerTest extends TestCase
         $this->writeEpub('Saga/Vol 2.epub');
         $this->writeEpub('../outside/Secret.epub');
 
-        try {
-            $this->controller()->apiEpubId($this->registeredBook($url));
-            $this->fail(sprintf('"%s" must not be served.', $url));
-        } catch (HttpExceptionInterface $e) {
-            $this->assertSame($status, $e->getStatusCode(), $e->getMessage());
-        }
+        [$actual, $message] = $this->failureOf(fn (): Response => $this->controller()->apiEpubId($this->registeredBook($url)));
+
+        $this->assertSame($status, $actual, $message);
+    }
+
+    public function testTheFileOfABookIsUnavailableWithoutTheLibraryFolder(): void
+    {
+        [$status, $message] = $this->failureOf(fn (): Response => $this->controller()->apiEpubId($this->registeredBook('/Saga/Vol 2.epub')));
+
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $status);
+        $this->assertStringContainsString('may not be mounted', $message);
     }
 
     /**

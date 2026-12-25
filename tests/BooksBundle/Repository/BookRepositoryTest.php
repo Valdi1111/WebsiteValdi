@@ -30,8 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *   the placeholders of each DQL; LIKE wildcards in a search word are escaped; the page has the offset and the limit;
  * - getWithPath() (the books of a new shelf): LIKE wildcards of the folder are escaped, the metadata and the shelf come
  *   with the books, and the books the collation takes for the folder ("/abc" for "/Abc") are left out;
- * - findByShelf(), findNotInShelves(), shelfStatistics() and findIdsWithCover() (the books with a cover, by id) compile
- *   too.
+ * - findByShelf(), findNotInShelves(), shelfStatistics(), findIdsWithCover() (the books with a cover, by id) and
+ *   getFilePaths() (the id and path of every book of the library) compile too.
  */
 class BookRepositoryTest extends KernelTestCase
 {
@@ -407,6 +407,22 @@ class BookRepositoryTest extends KernelTestCase
         $this->assertSame('SELECT b.id FROM App\BooksBundle\Entity\Book b INNER JOIN b.bookMetadata bm WHERE bm.cover = :cover ORDER BY b.id ASC', $dql);
         $this->assertSame(['cover' => true], $this->recordedParameters[0]);
         $this->assertParametersMatchPlaceholders($dql, $this->recordedParameters[0]);
+        $compiled = $this->compile($dql);
+        $this->assertSame([], $compiled['deprecations']);
+        $this->assertStringContainsString('FROM book ', $compiled['sql']);
+    }
+
+    public function testTheFilePathsOfALibraryCompile(): void
+    {
+        $library = $this->library();
+        $repository = new BookRepository($this->searchRegistry());
+
+        $this->assertSame([], $repository->getFilePaths($library));
+
+        $this->assertCount(1, $this->recordedDql);
+        $dql = $this->recordedDql[0];
+        $this->assertSame('SELECT b.id, b.url FROM App\BooksBundle\Entity\Book b WHERE b.library = :library ORDER BY b.id ASC', $dql);
+        $this->assertSame(['library' => $library], $this->recordedParameters[0]);
         $compiled = $this->compile($dql);
         $this->assertSame([], $compiled['deprecations']);
         $this->assertStringContainsString('FROM book ', $compiled['sql']);

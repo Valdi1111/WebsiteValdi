@@ -2,6 +2,7 @@ import BookHeader from "@BooksBundle/components/books/BookHeader";
 import BookFooter from "@BooksBundle/components/books/BookFooter";
 import BookBody from "@BooksBundle/components/books/BookBody";
 import BookContext from "@BooksBundle/components/books/BookContext";
+import BookOpenError, { openErrorKind } from "@BooksBundle/components/books/BookOpenError";
 import SelectionFloatingMenu from "@BooksBundle/components/books/SelectionFloatingMenu";
 import NoteModal from "@BooksBundle/components/books/modals/NoteModal.jsx";
 import ImageViewModal from "@BooksBundle/components/books/modals/ImageViewModal.jsx";
@@ -28,6 +29,10 @@ import { makeHttpRangeReader } from "@BooksBundle/utils/httpRangeReader.js";
 import { drawBookmarkMarker, collapseRangeToFirstChar, getParagraphStartRange } from "@BooksBundle/utils/bookOverlayer.js";
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
 import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
+import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
+
+/** Page turns after which "Back to page N" goes away by itself */
+const PAGE_TURNS_WITH_BACK = 3;
 
 export default function BookId() {
     const { token: { colorBgElevated, colorText, colorLink, colorLinkHover, colorPrimary } } = antdTheme.useToken();
@@ -46,7 +51,13 @@ export default function BookId() {
     // State for loading screen
     const [loading, setLoading] = React.useState(true);
 
-    // Unified book location (position, current/total pages and progress fraction)
+    // Why the book could not be opened: {kind, detail, path} (BookOpenError), null when it could
+    const [openError, setOpenError] = React.useState(null);
+    // Bumped by "Try again"
+    const [attempt, setAttempt] = React.useState(0);
+
+    // Unified book location (position, current/total pages and progress fraction). displayedBook is the id of the book
+    // when foliate reported the location, so that a page of it was displayed; without it, it is the saved one
     const [location, setLocation] = React.useState({
         position: null,
         current: 0,
@@ -59,6 +70,8 @@ export default function BookId() {
     // Book data
     const [title, setTitle] = React.useState('');
     const [navigation, setNavigation] = React.useState([]);
+    // Right-to-left book: its next page is on the left
+    const [rtl, setRtl] = React.useState(false);
     const [chapter, setChapter] = React.useState(null);
     const [section, setSection] = React.useState(null);
     const chapterRef = React.useRef(null);
@@ -390,6 +403,51 @@ export default function BookId() {
             });
     }, [bookId, renderNoteAnnotation, message]);
 
+    // Where the reader was before a jump with the slider or to a page: {position, page}, for "Back to page N"
+    const [jumpOrigin, setJumpOrigin] = React.useState(null);
+    const turnsSinceJumpRef = React.useRef(0);
+
+    // While the slider is being dragged the book ignores the pointer: over its iframe, the page would not get the
+    // mouse events that move and end the drag
+    const [sliding, setSliding] = React.useState(false);
+
+    /**
+     * Runs a jump, then offers the way back to where the reader was, since the new position is saved by itself. After
+     * several jumps in a row it is still the page the first one left.
+     * @param {(view: object) => Promise<void>} go
+     */
+    const jump = React.useCallback(async (go) => {
+        const view = renditionRef.current;
+        const { position, current } = locationRef.current;
+        if (!view || !position) {
+            return;
+        }
+        clearActiveSelections();
+        try {
+            await go(view);
+        } catch (e) {
+            console.error("Could not jump:", e);
+        }
+        const reached = view.lastLocation?.cfi;
+        turnsSinceJumpRef.current = 0;
+        setJumpOrigin(origin => {
+            const from = origin ?? { position, page: current + 1 };
+            return !reached || reached === from.position ? null : from;
+        });
+    }, [clearActiveSelections]);
+
+    const seekToFraction = React.useCallback(fraction => jump(view => goToFraction(view, fraction)), [jump]);
+    const seekToPage = React.useCallback(page => jump(view => goToPage(view, page)), [jump]);
+
+    const jumpBack = React.useCallback(() => {
+        if (jumpOrigin) {
+            clearActiveSelections();
+            renditionRef.current?.goTo(jumpOrigin.position);
+        }
+        setJumpOrigin(null);
+    }, [jumpOrigin, clearActiveSelections]);
+    const dismissJumpBack = React.useCallback(() => setJumpOrigin(null), []);
+
     /**
      * Go to the previous page
      */
@@ -418,6 +476,10 @@ export default function BookId() {
         }
     }, [clearActiveSelections]);
 
+    // The page on the left or on the right: in a right-to-left book the next page is the one on the left
+    const turnLeft = React.useCallback(() => (book.current?.dir === 'rtl' ? next() : prev()), [prev, next]);
+    const turnRight = React.useCallback(() => (book.current?.dir === 'rtl' ? prev() : next()), [prev, next]);
+
     /**
      * Handle arrow right/left to navigate book pages
      * @param e event
@@ -440,12 +502,12 @@ export default function BookId() {
         }
 
         if (code === 37 || key === 'ArrowLeft') {
-            prev();
+            turnLeft();
         }
         if (code === 39 || key === 'ArrowRight') {
-            next();
+            turnRight();
         }
-    }, [prev, next, clearActiveSelections]);
+    }, [turnLeft, turnRight, clearActiveSelections]);
 
     // Attach global keyboard listener with cleanup
     React.useEffect(() => {
@@ -455,7 +517,7 @@ export default function BookId() {
         };
     }, [onKeyDown]);
 
-    const updatePage = React.useCallback((detail) => {
+    const updatePage = React.useCallback((detail, displayedBook) => {
         if (!detail || !book.current) {
             return;
         }
@@ -483,7 +545,8 @@ export default function BookId() {
             current: loc?.current ?? 0,
             total: loc?.total ?? 100,
             fraction: fraction,
-            anchor: pointAnchorRef.current(null)
+            anchor: pointAnchorRef.current(null),
+            displayedBook
         });
     }, []);
 
@@ -615,13 +678,33 @@ export default function BookId() {
      */
     React.useEffect(() => {
         setLoading(true);
+        setOpenError(null);
+        setJumpOrigin(null);
         let active = true;
         annotationsReadyRef.current = false;
+        // What could not be saved for another book is not a position of this one
+        pendingLocationRef.current = null;
 
+        const disposeView = () => {
+            const view = renditionRef.current;
+            renditionRef.current = null;
+            book.current = null;
+            activeDocsRef.current.clear();
+            try {
+                view?.close?.();
+            } catch (e) {
+                // foliate's renderer cannot be closed before it has displayed a section
+                console.debug("The book was closed before a page of it was displayed");
+            }
+            view?.remove?.();
+        };
+
+        // Without error toasts: an error shows in place of the book
+        const books = apiRef.current.books();
         Promise.all([
-            apiRef.current.withErrorHandling().books().getId(bookId),
-            apiRef.current.withErrorHandling().books().getBookmarks(bookId),
-            apiRef.current.withErrorHandling().books().getNotes(bookId),
+            books.getId(bookId),
+            books.getBookmarks(bookId),
+            books.getNotes(bookId),
         ])
             .then(async ([res, bookmarksRes, notesRes]) => {
                 if (!active) {
@@ -639,6 +722,12 @@ export default function BookId() {
                     total: res.data.book_progress?.total ?? 100,
                     fraction: res.data.book_progress?.fraction ?? 0
                 });
+
+                if (res.data.file_status !== 'available') {
+                    setOpenError({ kind: res.data.file_status, path: res.data.url });
+                    setLoading(false);
+                    return;
+                }
 
                 const area = viewerRef.current;
                 if (!area || isRendering.current) {
@@ -734,8 +823,11 @@ export default function BookId() {
 
                 // Listen to relocate events using ref to decouple handler from dependency array
                 foliateView.addEventListener('relocate', (e) => {
+                    if (!active) {
+                        return;
+                    }
                     setSelectionMenu(prev => prev.open ? { ...prev, open: false } : prev);
-                    updatePageRef.current?.(e.detail);
+                    updatePageRef.current?.(e.detail, bookId);
                 });
 
                 // Emitted by the view when a section gets its overlayer ("create-overlayer" is the renderer's own event)
@@ -968,10 +1060,10 @@ export default function BookId() {
                                 const hr = (end.screenX - start.screenX) / bound.width;
                                 const vr = Math.abs(end.screenY - start.screenY) / bound.height;
                                 if (hr > 0.1 && vr < 0.1) {
-                                    prev();
+                                    turnLeft();
                                 }
                                 if (hr < -0.1 && vr < 0.1) {
-                                    next();
+                                    turnRight();
                                 }
                             }
                         };
@@ -1005,11 +1097,33 @@ export default function BookId() {
 
                 // 2. Create book model
                 const bookModel = await makeBook(rangeReader);
-                book.current = bookModel;
+
+                if (!active) {
+                    return;
+                }
 
                 // 3. Pass opened book model to foliate-view
                 await foliateView.open(bookModel);
+                if (!active) {
+                    return;
+                }
                 book.current = foliateView.book;
+                setRtl(foliateView.book.dir === 'rtl');
+
+                // Page turns, whatever made them (buttons, keys, wheel, foliate's own swipes, the continuous scroll),
+                // for "Back to page N". A swipe or a tap can report the same page again
+                let turnedTo = null;
+                foliateView.renderer.addEventListener('relocate', e => {
+                    const cfi = foliateView.lastLocation?.cfi;
+                    // No reason: a turn with the buttons or the keys in the continuous scroll
+                    if ([null, 'page', 'snap', 'scroll'].includes(e.detail.reason) && cfi !== turnedTo) {
+                        turnsSinceJumpRef.current += 1;
+                        if (turnsSinceJumpRef.current >= PAGE_TURNS_WITH_BACK) {
+                            setJumpOrigin(null);
+                        }
+                    }
+                    turnedTo = cfi;
+                });
 
                 // Extract navigation TOC if available from book structure
                 if (foliateView.book?.toc) {
@@ -1031,41 +1145,61 @@ export default function BookId() {
                     console.error("Could not check the saved position against the book:", e);
                     target = res.data.book_progress?.position ? { cfi: res.data.book_progress.position } : { fraction: 0 };
                 }
+                // A section the server did not send looks like one without the text: the book would open near the saved
+                // position, and save that place over it
+                if (rangeReader.failure) {
+                    throw rangeReader.failure;
+                }
                 if (target.cfi) {
                     await foliateView.goTo(target.cfi);
                 } else if (target.fraction > 0) {
-                    await foliateView.goToFraction(target.fraction);
+                    // Not goToFraction(), which throws when the section cannot be loaded
+                    await foliateView.goTo({ fraction: target.fraction });
                 } else {
                     await foliateView.goTo(0);
+                }
+
+                // foliate only logs a section it cannot load, and reports a location once it displays one. If the
+                // section is damaged the book opens on the next one that works; not if the server did not answer,
+                // because the saved position would be replaced
+                const { sections } = foliateView.book;
+                const wanted = foliateView.resolveNavigation(target.cfi ?? { fraction: target.fraction ?? 0 })?.index ?? 0;
+                const others = [...sections.keys()].filter(index => index !== wanted && sections[index].linear !== 'no');
+                for (const index of [...others.filter(index => index > wanted), ...others.filter(index => index < wanted)]) {
+                    if (!active || foliateView.lastLocation || rangeReader.failure) {
+                        break;
+                    }
+                    await foliateView.goTo(index);
+                }
+                if (!active) {
+                    return;
+                }
+                if (!foliateView.lastLocation) {
+                    throw rangeReader.failure ?? new Error("None of its pages can be displayed.");
                 }
 
                 repairAnnotations();
 
                 isRendering.current = false;
-                if (active) {
-                    setLoading(false);
-                }
+                setLoading(false);
             })
             .catch(err => {
+                if (!active) {
+                    return;
+                }
                 console.error("Failed to load book:", err);
                 isRendering.current = false;
-                if (active) {
-                    setLoading(false);
-                }
+                disposeView();
+                setOpenError({ kind: openErrorKind(err), detail: err.response?.data?.detail || err.message });
+                setLoading(false);
             });
 
         return () => {
             active = false;
-            activeDocsRef.current.clear();
-            if (renditionRef.current) {
-                renditionRef.current.close?.();
-                renditionRef.current.remove?.();
-                renditionRef.current = null;
-            }
-            book.current = null;
+            disposeView();
             isRendering.current = false;
         };
-    }, [bookId]); // Depend strictly on bookId to prevent infinite loop
+    }, [bookId, attempt]); // Depend strictly on bookId (and "Try again") to prevent infinite loop
 
     /**
      * Handle size, margin and layout updates dynamically
@@ -1127,7 +1261,9 @@ export default function BookId() {
      * Debounced position update + guaranteed flush on unmount and page exit
      */
     React.useEffect(() => {
-        if (!location.position || loading) {
+        // Only a location reported by the open book: saving the one read from the server back would clear its text
+        // anchor and count as a reading, even when the book did not open
+        if (!location.position || location.displayedBook !== bookId || loading) {
             return;
         }
 
@@ -1142,7 +1278,7 @@ export default function BookId() {
         return () => {
             clearTimeout(timer);
         };
-    }, [location, loading, flushPositionUpdate]);
+    }, [location, loading, bookId, flushPositionUpdate]);
 
     /**
      * Handle browser tab close, window reload or external navigation
@@ -1285,6 +1421,13 @@ export default function BookId() {
         renditionRef.current.goTo(href).then(() => console.debug("Navigate", href));
     }, []);
 
+    if (openError) {
+        return <>
+            <title>{title || "Book"}</title>
+            <BookOpenError error={openError} title={title} onRetry={() => setAttempt(count => count + 1)}/>
+        </>;
+    }
+
     return (
         <BookContext value={{
             title, setTitle,
@@ -1293,7 +1436,10 @@ export default function BookId() {
             section, setSection,
             location, setLocation,
             navigateTo, search,
-            prev, next,
+            ready: !loading, rtl,
+            turnLeft, turnRight,
+            seekToFraction, seekToPage, setSliding,
+            jumpOrigin, jumpBack, dismissJumpBack,
             contentsDrawerOpen, setContentsDrawerOpen,
             settingsDrawerOpen, setSettingsDrawerOpen,
             bookmarks, addBookmark, deleteBookmark,
@@ -1328,7 +1474,7 @@ export default function BookId() {
                 onCloseMenu={clearActiveSelections}
             />
 
-            <BookBody loading={loading} viewerRef={viewerRef}/>
+            <BookBody loading={loading} viewerRef={viewerRef} ignorePointer={sliding}/>
             <BookFooter/>
 
             <ImageViewModal

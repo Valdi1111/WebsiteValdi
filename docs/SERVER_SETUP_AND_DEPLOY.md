@@ -366,7 +366,7 @@ The command prints counts only, never values, and can be run again at any time. 
 ### 4.1 Role in the Project
 The shared folder (typically mounted under `/media/...`) acts as a centralized local storage area shared across the Symfony web app, background workers, external media servers (such as Plex), and LAN clients (via Samba). It is primarily used for:
 - **Anime Downloads (`AnimeBundle`):** Messenger workers download and store anime episodes and season folders under `ANIME_BASE_FOLDER` inside the shared folder, making them immediately available for in-browser playback and external media servers like Plex.
-- **Web File Managers (`BooksBundle`, `AnimeBundle`, `VideosBundle`):** all three bundles embed the shared `CoreBundle` `FileManager` (`FileManagerTrait`) to browse, upload, move, rename, edit, and stream files from their configured root paths (`Library::$basePath`, `ANIME_BASE_FOLDER`, `VIDEOS_BASE_FOLDER`).
+- **Web File Managers (`BooksBundle`, `AnimeBundle`, `VideosBundle`):** all three bundles embed the shared `CoreBundle` `FileManager` (`FileManagerTrait`) to browse, upload, move, rename, edit, and stream files from their configured root paths (`Library::$basePath`, `ANIME_BASE_FOLDER` and `ANIME_FILM_FOLDER`, `VIDEOS_BASE_FOLDER`). They stay inside those folders ([guide](../src/CoreBundle/src/Model/FileManager/README.md)): a symbolic link that leads out of a root is neither listed nor opened, and a root that does not exist (an unmounted disk) is an error, never created.
 
 ### 4.2 Setup with `setup-shared-folder.sh`
 ```bash

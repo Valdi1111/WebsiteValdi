@@ -12,6 +12,11 @@ export const WIDTH = 'width';
 export const FONT_SIZE = 'font-size';
 export const FORCE_FONT_SIZE = 'force-font-size';
 export const JUSTIFY = 'justify';
+/**
+ * The first letters of each word in bold (utils/bionicReading.js)
+ * @type {string}
+ */
+export const BIONIC_READING = 'bionic-reading';
 export const LAYOUT = 'layout';
 export const UPDATE_LAST_READ = 'update-last-read';
 
@@ -31,6 +36,7 @@ export const SETTING_DEFAULTS = {
     [WIDTH]: 1700,
     [LAYOUT]: 'auto',
     [JUSTIFY]: true,
+    [BIONIC_READING]: false,
     [UPDATE_LAST_READ]: true
 };
 

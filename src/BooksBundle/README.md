@@ -15,7 +15,8 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Library views** | All books (search, sort, reading-status and shelf filters on the server, infinite scroll), the shelves index, one page per shelf; Plex-like cards whose size a slider sets; live refresh through Mercure |
 | **Covers** | Found in the EPUB package (four rules, raster images only), checked by their bytes, resized to WebP and cached by LiipImagine; the URL changes when the cover changes; `books:covers:warmup` generates the cached images ahead of time (§4.8) |
 | **Reader** | foliate-js in the browser. The file is read with HTTP `Range` requests, never downloaded whole. Paginated (one or two columns) or continuous scroll |
-| **Reading settings** | Font, size, line spacing, justification, width, column gap, layout, forced colours. Stored per browser (localStorage) |
+| **Reading settings** | Font, size, line spacing, justification, bionic reading, width, column gap, layout, forced colours. Stored per browser (localStorage) |
+| **Bionic reading** | The first letters of each word in bold, in the pages shown only: the `.epub`, the positions, the bookmarks and the notes do not depend on it (§5.3) |
 | **Page slider and "Go to page"** | A slider in the footer scrolls through the book, a click on "12 of 345 · 3%" asks for a page, and "Back to page N" returns to where the reader was (§5.4) |
 | **Progress** | Per user: CFI, location, fraction, last read. Saved 800 ms after each page turn and when the page is hidden |
 | **Missing files** | A book whose `.epub` is gone, or whose library folder cannot be reached (a disk not mounted), says so in the reader and in the detail drawer; admins look for all of them with **Check files** (§4.9) |
@@ -393,10 +394,19 @@ The gear button opens the settings drawer. Values are stored in **localStorage**
 | Font size | 6–30 px (19) | `font-size` |
 | Line spacing | ≥ 1, step 0.05 (1.4) | `line-height` (always `!important`) |
 | Justify text | on | `text-align: justify` or `left` (always `!important`) |
+| Bionic reading | off | The first letters of each word in bold (below) |
 | Force font / Force font size / Force color | on | Adds `!important` rules that override the book's own CSS (`p, span, div, li` for the size) |
 | `update-last-read` | `true`, no UI | Sent as `update` with the position (§5.7) |
 
 **Theme CSS** (`utils/bookThemeCss.js`): one stylesheet built from the settings and the antd theme tokens (background, text and link colours of the site's light/dark theme) is applied both through foliate's `renderer.setStyles()` and as a `<style id="epub-dynamic-theme">` appended to every loaded section document, on every section load and on every settings or theme change. The reader follows the site theme and has no switch of its own.
+
+**Bionic reading** (`utils/bionicReading.js`) wraps the first letters of each word in a `<bionic-start>` element, styled by the theme CSS: a name of its own because the theme forces the size of `span` and books style `b`. It is done in the document shown, when a section loads and before its first layout; the `.epub` is never changed.
+
+- **How many letters**: one in words of up to three letters, else half of them, rounded down. Apostrophes and soft hyphens do not end a word and are not counted; a hyphen does. An accent written as a separate character stays with its letter. Numbers, and words with digits in them, stay as they are.
+- **Left alone**: `pre`, `code`, `kbd`, `samp`, `textarea`, `rt`, `rp`, SVG and MathML; scripts without spaces between the words or whose letters join (Chinese, Japanese, Thai, Korean, Arabic, Indic): only Latin, Greek, Cyrillic, Armenian, Georgian and Hebrew words are touched; fixed-layout books; blocks of more than 8,000 words (below).
+- **CFIs do not change**: a CFI counts elements and characters, so `ignoreWrappersInCfis()` replaces `getCFI()` and `resolveCFI()` of the open view with ones that pass a node filter to foliate's `epubcfi.js`: the children of a wrapper count as children of its parent. A position, bookmark or note saved with the setting on is the same as with it off, and the other way round. foliate resolves an offset between two pieces of a word to the end of the first one: the range is moved to the start of the second, the character it stands for.
+- **Switching it** with the book open changes the section shown, goes back to the same place and draws notes, bookmarks and search matches again. The text is split while the page has no layout: `text-transform: capitalize` would otherwise put a capital in the middle of the words ("HeLlo"). Switched off, the theme CSS takes the bold away and the wrappers stay until the section is loaded again: taking them out blocked the page for 7-15 s in the chapter below, because the browser corrects every `Range` of the document at each change and foliate makes thousands of them. Switching it back without turning the page returns to the page of before.
+- **Cost**, measured in headless Chromium: a chapter of 500 KB in paragraphs (65,000 words) opens in 1.3 s instead of 0.3 s, its page turns take about 5 ms more, and switching the setting there takes less than 1 s. Browsers lay out a block whole, in a time that grows with the square of its pieces: the same text in a single `<div>` with `<br/>` took more than a minute, hence the limit per block.
 
 ### 5.4 Navigation
 
@@ -434,7 +444,7 @@ Each bookmark is drawn as a red ribbon next to its first character (`utils/bookO
 
 **Selection menu**: selecting text (mouse or touch) shows a floating toolbar with five colour swatches (yellow, green, blue, pink, orange: one tap creates a highlight without comment), **Add Note** (opens the note modal), **Bookmark Exact Selection**, **Copy**, **Translate** (Google Translate to Italian in a new tab) and close.
 
-**Notes** (`{cfi, text, note, color, chapter, prefix, suffix, section_href}` → `POST …/notes`; the Notes tab lists them in reading order, by CFI) are drawn with foliate's `Overlayer.highlight` in their colour. Clicking a highlight opens the note modal: quoted text, colour, comment, **Save** (`PUT …/notes/{id}` with `{note, color}`; an empty comment clears it) and **Delete**. Annotations are drawn once they have been checked against the book (§5.9), then again when a section gets its overlayer (the view's `create-overlay` event) and after every section load.
+**Notes** (`{cfi, text, note, color, chapter, prefix, suffix, section_href}` → `POST …/notes`; the Notes tab lists them in reading order, by CFI) are drawn with foliate's `Overlayer.highlight` in their colour (the boxes that touch on a line are joined first, `joinLineRects()`: with bionic reading a word is two pieces of text). Clicking a highlight opens the note modal: quoted text, colour, comment, **Save** (`PUT …/notes/{id}` with `{note, color}`; an empty comment clears it) and **Delete**. Annotations are drawn once they have been checked against the book (§5.9), then again when a section gets its overlayer (the view's `create-overlay` event) and after every section load.
 
 On the backend every bookmark and note belongs to one user: the list routes return only the current user's rows, and edit/delete refuse rows of another user or another book (`403`).
 
@@ -1007,6 +1017,7 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - Anchors (§5.9) find text that moved, not text that changed: a fixed typo inside a highlight makes it lost. A Current View bookmark on a page without text (an illustration) has no text to check.
 - A lost bookmark or note is searched again at every open, in every section of the book (each parsed once, read through the range reader): a cost that grows with the book until it is deleted.
 - Pick mode outlines only `h1`–`h3` while the click accepts `h1`–`h6`; the font dropdown preview uses ids (`sans_serif`) as font families; switching to/from continuous scroll changes the wheel behaviour only at the next section.
+- Bionic reading (§5.3): a word split by the book's own markup (a drop cap, `mo<b>re</b>over`) counts as one word per piece; kerning and ligatures between the bold letters and the rest are lost; Greek capitals shown in lower case by the book (`text-transform: lowercase`) can get a final sigma in the middle of a word; a rule of the book that depends on the position of an element among its siblings (`:first-child`, `b + i`) can stop matching, or match another one, because of the elements added.
 - **File missing** on a card is the answer of the last **Check files**: a file put back in its place, or a "Recreate" after it, does not clear it before the next check.
 - Unused files: `displays/BookSection.jsx`, `styles/iframe.css`.
 - The Translate action is fixed to Italian (`tl=it`).

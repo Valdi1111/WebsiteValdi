@@ -3,6 +3,7 @@ import SettingsFontSize from "@BooksBundle/components/books/settings/SettingsFon
 import SettingsForceFont from "@BooksBundle/components/books/settings/SettingsForceFont";
 import SettingsForceFontSize from "@BooksBundle/components/books/settings/SettingsForceFontSize";
 import SettingsFullJustification from "@BooksBundle/components/books/settings/SettingsFullJustification";
+import SettingsBionicReading from "@BooksBundle/components/books/settings/SettingsBionicReading";
 import SettingsSpacing from "@BooksBundle/components/books/settings/SettingsSpacing";
 import SettingsGap from "@BooksBundle/components/books/settings/SettingsGap.jsx";
 import SettingsWidth from "@BooksBundle/components/books/settings/SettingsWidth";
@@ -42,6 +43,7 @@ export default function BookSettings() {
                     <SettingsForceTextColor />
                     <SettingsFullJustification />
                     <SettingsSpacing />
+                    <SettingsBionicReading />
                     <Divider titlePlacement="start" style={{ margin: 0 }}>Layout / Page Style</Divider>
                     <SettingsGap />
                     <SettingsWidth />

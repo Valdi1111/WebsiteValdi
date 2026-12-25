@@ -2,6 +2,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
+import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
 import ShelfAddModal from "@BooksBundle/components/library/shelves/ShelfAddModal";
@@ -12,6 +13,7 @@ import {
     DeleteOutlined,
     EditOutlined,
     ExclamationCircleFilled,
+    FileSearchOutlined,
     MoreOutlined,
     PlusOutlined,
 } from "@ant-design/icons";
@@ -55,8 +57,8 @@ const SORTS = {
  * - The books are shown in one section per folder (BookGroupSections): the sub-folders of the shelf, or the
  *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
  * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
- * - Admins get "Add books" (the new files of the shelf's folder), "Edit" and "Delete" in the header; on a phone
- *   "Edit" and "Delete" go to a menu.
+ * - Admins get "Add books" (the new files of the shelf's folder), "Check files" (useFileCheck), "Edit" and "Delete" in
+ *   the header; on a phone all but the first go to a menu. "Not in shelves" has only "Check files".
  * - The page follows the Mercure updates of its shelf (or of "Not in shelves"): a book update reloads the shelf once
  *   the updates stop for half a second, and so does a reconnection to the hub (updates may have been missed while the
  *   stream was down).
@@ -79,6 +81,7 @@ export default function LibraryShelf() {
     const isMobile = useIsMobile();
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
+    const { missingFiles, checking, checkFiles } = useFileCheck();
 
     // Each request gets a number: moving to another shelf ignores the answer for the previous one
     const sequence = React.useRef(0);
@@ -159,13 +162,23 @@ export default function LibraryShelf() {
         </Flex>;
     }
 
+    const checkShelfFiles = () => checkFiles(groups.flatMap(group => group.books.map(book => book.id)));
+    const checkButton = <Tooltip title="Looks for the books whose file is no longer in the library">
+        <Button icon={<FileSearchOutlined/>} loading={checking} onClick={checkShelfFiles} aria-label="Check files">
+            {isMobile ? null : 'Check files'}
+        </Button>
+    </Tooltip>;
+
     let actions = null;
-    if (isAdmin && shelf) {
+    if (isAdmin && notInShelves && data) {
+        actions = checkButton;
+    } else if (isAdmin && shelf) {
         actions = isMobile
             ? <>
                 <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)} aria-label="Add books"/>
                 <Dropdown trigger={['click']} menu={{
                     items: [
+                        { key: 'check', label: 'Check files', icon: <FileSearchOutlined/>, disabled: checking, onClick: checkShelfFiles },
                         { key: 'edit', label: 'Edit shelf', icon: <EditOutlined/>, onClick: () => setEditOpen(true) },
                         { key: 'delete', label: 'Delete shelf', icon: <DeleteOutlined/>, danger: true, onClick: confirmDelete },
                     ],
@@ -175,6 +188,7 @@ export default function LibraryShelf() {
             </>
             : <>
                 <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)}>Add books</Button>
+                {checkButton}
                 <Button icon={<EditOutlined/>} onClick={() => setEditOpen(true)}>Edit</Button>
                 <Button danger icon={<DeleteOutlined/>} onClick={confirmDelete}>Delete</Button>
             </>;
@@ -201,6 +215,7 @@ export default function LibraryShelf() {
                 </Button>
                 : undefined}
             cardProps={notInShelves ? {} : { subtitle: 'volume', hideShelf: true }}
+            missingFiles={missingFiles}
             // Each folder of "Not in shelves" is a shelf to create, even when it is the only one
             alwaysShowHeaders={notInShelves}
         />;

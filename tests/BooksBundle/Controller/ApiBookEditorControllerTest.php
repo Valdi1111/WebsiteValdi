@@ -11,6 +11,7 @@ use App\BooksBundle\Exception\EditorException;
 use App\BooksBundle\Exception\EditorNotFoundException;
 use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
+use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Model\Api\EditorFileInput;
 use App\BooksBundle\Model\Api\EditorSaveInput;
 use App\BooksBundle\Service\Editor\BookEditor;
@@ -23,7 +24,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 /**
  * The editor routes on top of BookEditor (replaced here, BookEditorTest covers it; the real one for a 422 that must
  * not show the server's folders): a book of another library is "not found", the editor's exceptions become
- * 400/404/409/422 (409 with its reason), a write needs If-Match, and the files are served with their media type,
+ * 400/404/409/422/503 (409 with its reason), a write needs If-Match, and the files are served with their media type,
  * the CSP, nosniff, no-cache and their ETag (304 while unchanged).
  *
  * The actions are called directly, like the other controller tests: a WebTestCase would need a database.
@@ -83,7 +84,8 @@ class ApiBookEditorControllerTest extends TestCase
         yield 'refused' => [new EditorException('The book is protected by DRM.'), 422, 'Unprocessable Content', 'The book is protected by DRM.'];
         yield 'not a zip' => [new EpubReadException('Not a zip.'), 422, 'Unprocessable Content', 'Not a zip.'];
         yield 'unsafe path' => [new InvalidBookPathException('Invalid book path.'), 400, 'Bad Request', 'Invalid book path.'];
-        yield 'no file' => [new BookFileNotFoundException('File "/a/b.epub" not found in library "Test".'), 404, 'Not Found', 'Epub file not found.'];
+        yield 'no file' => [new BookFileNotFoundException('File "/a/b.epub" not found in library "Test".'), 404, 'Not Found', 'The file of the book is no longer in the library: it was moved, renamed or deleted.'];
+        yield 'no library folder' => [new LibraryUnavailableException('The folder of library "Test" does not exist.'), 503, 'Service Unavailable', 'The folder of the library cannot be reached: its disk may not be mounted.'];
     }
 
     /**

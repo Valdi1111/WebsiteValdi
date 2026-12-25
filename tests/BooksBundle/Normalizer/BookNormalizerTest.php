@@ -3,6 +3,7 @@
 namespace App\Tests\BooksBundle\Normalizer;
 
 use App\BooksBundle\Entity\Book;
+use App\BooksBundle\Model\BookFileStatus;
 use App\BooksBundle\Normalizer\BookNormalizer;
 use App\BooksBundle\Repository\BookEditSessionRepository;
 use PHPUnit\Framework\TestCase;
@@ -10,11 +11,15 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * `edit_dirty` on the books of the lists: true for the books open in the editor with changes to save, added only
- * in the book:list group, and read with one query for a whole list (again after reset()).
+ * in the book:list group, and read with one query for a whole list (again after reset()). `file_status` on a single
+ * book, when the controller gives it.
  */
 class BookNormalizerTest extends TestCase
 {
     private int $lookups = 0;
+
+    /** @var array<string, mixed> context given to the inner normalizer */
+    private array $innerContext = [];
 
     public function testListBooksTellWhetherTheyHaveUnsavedEditorChanges(): void
     {
@@ -31,6 +36,14 @@ class BookNormalizerTest extends TestCase
 
         $this->assertSame(['id' => 7], $normalizer->normalize(self::book(7), null, ['groups' => ['book:metadata']]));
         $this->assertSame(0, $this->lookups);
+    }
+
+    public function testTheFileStatusOfTheContextIsAdded(): void
+    {
+        $json = $this->normalizer([])->normalize(self::book(7), null, ['groups' => ['book:metadata'], BookNormalizer::FILE_STATUS => BookFileStatus::LibraryUnavailable]);
+
+        $this->assertSame(['id' => 7, 'file_status' => 'library_unavailable'], $json);
+        $this->assertArrayNotHasKey(BookNormalizer::FILE_STATUS, $this->innerContext, 'Not for the books nested in this one');
     }
 
     public function testResetReadsTheIdsAgain(): void
@@ -52,7 +65,11 @@ class BookNormalizerTest extends TestCase
     private function normalizer(array $dirtyIds): BookNormalizer
     {
         $inner = $this->createStub(NormalizerInterface::class);
-        $inner->method('normalize')->willReturnCallback(static fn (Book $book): array => ['id' => $book->getId()]);
+        $inner->method('normalize')->willReturnCallback(function (Book $book, ?string $format = null, array $context = []): array {
+            $this->innerContext = $context;
+
+            return ['id' => $book->getId()];
+        });
         $sessions = $this->createStub(BookEditSessionRepository::class);
         $sessions->method('findDirtyBookIds')->willReturnCallback(function () use ($dirtyIds): array {
             ++$this->lookups;

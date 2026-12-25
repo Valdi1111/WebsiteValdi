@@ -21,14 +21,15 @@ import axios from "axios";
  * @property {() => Promise<axios.AxiosResponse<any>>} getNotInShelf every book in no shelf, by first-level folder:
  *           {groups, books_count}
  * @property {() => Promise<axios.AxiosResponse<any>>} findNew {files: [{path, folder, file, size, modified, shelf}]}
+ * @property {() => Promise<axios.AxiosResponse<any>>} fileStatus {library_available, missing: [ids of the books without file]}
  * @property {(id: string|number) => string} epubUrl
  * @property {(id: string|number) => string} coverUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} markRead
  * @property {(id: string|number, position: string, current: number, total: number, fraction: number, update?: boolean, anchor?: ?Object) => Promise<axios.AxiosResponse<any>>} updatePosition
  * @property {(id: string|number) => string} updatePositionUrl
- * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getMetadata
- * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getMetadata with file_status: available, missing or library_unavailable
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId with file_status
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
  * @property {(url: string) => Promise<axios.AxiosResponse<any>>} create
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} recreate
@@ -93,6 +94,7 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.getAll = async (params) => axiosInstance.get(`/libraries/${libraryId}/books/all`, { params });
     api._books.getNotInShelf = async () => axiosInstance.get(`/libraries/${libraryId}/books/not-in-shelves`);
     api._books.findNew = async () => axiosInstance.get(`/libraries/${libraryId}/books/find-new`)
+    api._books.fileStatus = async () => axiosInstance.get(`/libraries/${libraryId}/books/file-status`);
     api._books.epubUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/book.epub` });
     api._books.coverUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/cover` });
     api._books.markUnread = async (id) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/mark-unread`);

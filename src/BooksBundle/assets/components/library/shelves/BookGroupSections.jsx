@@ -59,9 +59,10 @@ function afterKeyboardCloses(callback) {
  * @param {(group: BookGroup) => string} label
  * @param {(group: BookGroup) => React.ReactNode} [extra] buttons at the end of a header (e.g. "Create shelf")
  * @param {Object} [cardProps] props of every BookCard
+ * @param {Set<number>} [missingFiles] the books without file (useFileCheck)
  * @param {boolean} [alwaysShowHeaders] a header (with `extra`) even for a single group
  */
-export default function BookGroupSections({ groups, label, extra, cardProps = {}, alwaysShowHeaders = false }) {
+export default function BookGroupSections({ groups, label, extra, cardProps = {}, missingFiles, alwaysShowHeaders = false }) {
     const { token } = antdTheme.useToken();
     const isMobile = useIsMobile();
     const [folded, setFolded] = React.useState({});
@@ -69,7 +70,7 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
     const jumpSelect = React.useRef(null);
 
     const grid = group => <CardGrid>
-        {group.books.map(book => <BookCard key={book.id} book={book} {...cardProps}/>)}
+        {group.books.map(book => <BookCard key={book.id} book={book} fileMissing={missingFiles?.has(book.id)} {...cardProps}/>)}
     </CardGrid>;
 
     if (groups.length === 1 && !alwaysShowHeaders) {

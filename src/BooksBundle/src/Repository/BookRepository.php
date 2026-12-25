@@ -233,6 +233,22 @@ class BookRepository extends ServiceEntityRepository
     }
 
     /**
+     * The id and the path of every book of the library, without hydrating the books, for the check of their files.
+     *
+     * @return list<array{id: int, url: string}>
+     */
+    public function getFilePaths(Library $library): array
+    {
+        return $this->createQueryBuilder('b')
+            ->select('b.id', 'b.url')
+            ->andWhere('b.library = :library')
+            ->setParameter('library', $library)
+            ->orderBy('b.id', \SortDirection::Ascending)
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
      * @param Library $library
      * @param string $path
      * @return Book[]

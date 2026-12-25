@@ -9,7 +9,7 @@ import {
     DetailSection,
 } from "@CoreBundle/components/detail/DetailDrawer";
 import { BookOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
-import { Alert, Button, Col, Flex, Image, Row, Spin, Typography } from "antd";
+import { Alert, Button, Col, Flex, Image, Row, Spin, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import React from "react";
 import { useNavigate } from "react-router";
@@ -62,6 +62,27 @@ function seriesLabel(series, index) {
     }
     return index != null ? `${series} #${Number(index)}` : series;
 }
+
+/**
+ * What is said of a book whose file cannot be read, by file_status (none for "available"). Deleting removes only the
+ * record of the book, with the position, bookmarks and notes of every reader: right for a file that is gone for good,
+ * a loss for one on a disk that will be mounted again.
+ */
+const FILE_PROBLEMS = {
+    missing: {
+        tag: 'File missing',
+        color: 'error',
+        text: "The .epub is no longer at the path below: it was moved, renamed or deleted. Put it back and the book works again, with every reader's position, bookmarks and notes.",
+        adminText: "If it is gone for good, Delete removes the book from the library.",
+    },
+    library_unavailable: {
+        tag: 'Library unavailable',
+        color: 'warning',
+        text: "The folder of the library cannot be reached: its disk may not be mounted. The file is probably still there.",
+        adminText: "Do not delete the book for this: mount the disk and check again.",
+        deleteWarning: "The library cannot be reached now, but the file is probably still there. Deleting the book also deletes every reader's position, bookmarks and notes.",
+    },
+};
 
 /**
  * A value of the descriptions, or a grey "-" when the book has none
@@ -117,13 +138,16 @@ function BookDetailCover({ coverUrl, fullUrl }) {
  * (path, identifier, rights). The header carries the actions: Read, Download (the .epub file), and for the admins
  * Edit EPUB, Recreate and Delete.
  *
+ * When the file cannot be read (file_status) a tag and a message say why, and only Delete still works; "Check again"
+ * reads the detail again.
+ *
  * @param {number} id
  * @param {() => void} onClose closes the drawer (after Delete)
  */
 export default function BookDetail({ id, onClose }) {
     const [data, setData] = React.useState(null);
     const [error, setError] = React.useState(null);
-    // Bumped after Recreate: the metadata and the cover were read again
+    // Bumped after Recreate (the metadata and the cover were read again) and by "Check again"
     const [version, setVersion] = React.useState(0);
 
     const api = useBackendApi();
@@ -152,24 +176,29 @@ export default function BookDetail({ id, onClose }) {
         };
     }, [api, id, version]);
 
+    const reload = () => setVersion(v => v + 1);
+
     const metadata = data?.book_metadata ?? {};
     const title = metadata.title || null;
 
+    const fileProblem = FILE_PROBLEMS[data?.file_status] ?? null;
+    const unreadable = fileProblem !== null;
+
     const actions = data ? <>
-        <Button size="small" type="primary" icon={<ReadOutlined/>} onClick={() => navigate(`/books/${id}`)}>
+        <Button size="small" type="primary" icon={<ReadOutlined/>} disabled={unreadable} onClick={() => navigate(`/books/${id}`)}>
             Read
         </Button>
-        <Button size="small" icon={<DownloadOutlined/>} href={api.books().epubUrl(id)} target="_blank">
+        <Button size="small" icon={<DownloadOutlined/>} disabled={unreadable} href={api.books().epubUrl(id)} target="_blank">
             Download
         </Button>
         {isAdmin && <>
-            <Button size="small" icon={<EditOutlined/>} onClick={() => navigate(`/books/${id}/edit`)}>
+            <Button size="small" icon={<EditOutlined/>} disabled={unreadable} onClick={() => navigate(`/books/${id}/edit`)}>
                 Edit EPUB
             </Button>
-            <Button size="small" icon={<RedoOutlined/>} onClick={() => confirmRecreate(id, title, () => setVersion(v => v + 1))}>
+            <Button size="small" icon={<RedoOutlined/>} disabled={unreadable} onClick={() => confirmRecreate(id, title, reload)}>
                 Recreate
             </Button>
-            <Button size="small" danger icon={<DeleteOutlined/>} onClick={() => confirmDelete(id, title, onClose)}>
+            <Button size="small" danger icon={<DeleteOutlined/>} onClick={() => confirmDelete(id, title, onClose, fileProblem?.deleteWarning)}>
                 Delete
             </Button>
         </>}
@@ -207,6 +236,7 @@ export default function BookDetail({ id, onClose }) {
     return <DetailLayout
         icon={<BookOutlined/>}
         title={title ?? 'About this book'}
+        tags={fileProblem && <Tag color={fileProblem.color} style={{ marginInlineEnd: 0 }}>{fileProblem.tag}</Tag>}
         actions={actions}
         loading={!data && !error}
         // Only when nothing was loaded: a failed reload (after Recreate) keeps the detail, with the error above it
@@ -217,6 +247,14 @@ export default function BookDetail({ id, onClose }) {
             showIcon
             title="The details could not be loaded again: they may be out of date"
             description={error}
+            style={{ marginBottom: 16 }}
+        />}
+        {fileProblem && <Alert
+            type={fileProblem.color}
+            showIcon
+            title={fileProblem.tag}
+            description={isAdmin ? `${fileProblem.text} ${fileProblem.adminText}` : fileProblem.text}
+            action={<Button size="small" onClick={reload}>Check again</Button>}
             style={{ marginBottom: 16 }}
         />}
         <Row gutter={[24, 16]}>

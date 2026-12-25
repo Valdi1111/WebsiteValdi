@@ -10,6 +10,7 @@ use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Exception\BookFileNotFoundException;
 use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
+use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Model\Api\BookAddInput;
 use App\BooksBundle\Model\Api\BookListQuery;
 use App\BooksBundle\Model\Api\BookmarkInput;
@@ -19,6 +20,7 @@ use App\BooksBundle\Model\Api\NoteUpdateInput;
 use App\BooksBundle\Model\Api\PositionInput;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
+use App\BooksBundle\Normalizer\BookNormalizer;
 use App\BooksBundle\Repository\BookBookmarkRepository;
 use App\BooksBundle\Repository\BookNoteRepository;
 use App\BooksBundle\Repository\BookRepository;
@@ -57,6 +59,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/api/libraries/{library}', name: 'api_libraries_id_', requirements: ['library' => '\d+'], format: 'json')]
 class ApiBooksController extends AbstractController
 {
+    use BookProblemTrait;
 
     private Library $library;
 
@@ -92,11 +95,16 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * Serves a file of the library inline, confined to its folder (BookFileLocator), with Range support.
+     * Serves a file of the library inline, confined to its folder (BookFileLocator), with Range support. 404 when it is
+     * missing, 503 when the library cannot be reached.
      */
     private function serveEpub(string $relativePath): Response
     {
-        $fullPath = $this->locateOrFail($relativePath);
+        try {
+            $fullPath = $this->locate($relativePath);
+        } catch (BookFileNotFoundException $e) {
+            return $this->fileProblem($e);
+        }
 
         // BinaryFileResponse automatically handles Range headers (HTTP 206 Partial Content)
         $response = $this->file(
@@ -112,16 +120,16 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * Absolute path of a file of the current library: 400 for a path that could leave it, 404 when it does not exist.
+     * Absolute path of a file of the current library: 400 for a path that could leave it.
+     *
+     * @throws BookFileNotFoundException when it does not exist, or the library cannot be reached (see fileProblem())
      */
-    private function locateOrFail(string $relativePath): string
+    private function locate(string $relativePath): string
     {
         try {
             return $this->locator->locate($this->getLibrary(), $relativePath);
         } catch (InvalidBookPathException $e) {
             throw new BadRequestHttpException($e->getMessage(), $e);
-        } catch (BookFileNotFoundException $e) {
-            throw new NotFoundHttpException('Epub file not found.', $e);
         }
     }
 
@@ -242,7 +250,11 @@ class ApiBooksController extends AbstractController
         } catch (InvalidBookPathException $e) {
             throw new BadRequestHttpException($e->getMessage(), $e);
         }
-        $this->locateOrFail($url);
+        try {
+            $this->locate($url);
+        } catch (BookFileNotFoundException $e) {
+            return $this->fileProblem($e);
+        }
         if ($bookRepo->findOneBy(['library' => $this->getLibrary(), 'url' => $url]) !== null) {
             throw new ConflictHttpException('This file is already in the library.');
         }
@@ -254,7 +266,11 @@ class ApiBooksController extends AbstractController
         if (count($splits) > 2) {
             $book->setShelf($shelfRepo->findOneBy(['library' => $this->getLibrary(), 'path' => '/' . $splits[1]]));
         }
-        $this->readMetadata($metadataUpdater, $book);
+        try {
+            $this->readMetadata($metadataUpdater, $book);
+        } catch (BookFileNotFoundException $e) {
+            return $this->fileProblem($e);
+        }
         $book->addBookProgress(new BookProgress()->setUser($user));
 
         $this->entityManager->persist($book);
@@ -267,6 +283,8 @@ class ApiBooksController extends AbstractController
 
     /**
      * Reads the metadata of the book from its file: 422 when it is not a readable EPUB.
+     *
+     * @throws BookFileNotFoundException when there is no file to read (see fileProblem())
      */
     private function readMetadata(BookMetadataUpdater $metadataUpdater, Book $book, bool $refreshCover = false): void
     {
@@ -274,18 +292,38 @@ class ApiBooksController extends AbstractController
             $metadataUpdater->update($book, $refreshCover);
         } catch (InvalidBookPathException $e) {
             throw new BadRequestHttpException($e->getMessage(), $e);
-        } catch (BookFileNotFoundException $e) {
-            throw new NotFoundHttpException('Epub file not found.', $e);
         } catch (EpubReadException $e) {
             throw new UnprocessableEntityHttpException('The file is not a readable EPUB: ' . $e->getMessage(), $e);
         }
     }
 
+    /**
+     * "Check files": the registered books whose file is missing, looked for on disk one by one, only when an admin asks
+     * (the lists never look at the disk). Answers {library_available, missing: [ids]}; when the library cannot be
+     * reached no book is reported, since nothing can be said of their files.
+     */
+    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
+    #[Route('/books/file-status', name: 'books_file_status', methods: ['GET'])]
+    public function apiBooksFileStatus(BookRepository $bookRepo): Response
+    {
+        try {
+            $missing = $this->locator->findMissing($this->getLibrary(), $bookRepo->getFilePaths($this->getLibrary()));
+        } catch (LibraryUnavailableException) {
+            return $this->json(['library_available' => false, 'missing' => []]);
+        }
+
+        return $this->json(['library_available' => true, 'missing' => $missing]);
+    }
+
+    /**
+     * One book, with `file_status` (BookFileStatus): whether its file can be read now.
+     */
     #[Route('/books/{book}', name: 'books_id_get', requirements: ['book' => '\d+'], methods: ['GET'])]
     public function apiBooksIdGet(#[MapEntity(message: "Book not found.")] Book $book): Response
     {
         return $this->json($book, context: [
-            BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_COVER
+            BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_COVER,
+            BookNormalizer::FILE_STATUS => $this->locator->status($book),
         ]);
     }
 
@@ -301,7 +339,11 @@ class ApiBooksController extends AbstractController
     ): Response
     {
         $this->assertBookInLibrary($book);
-        $this->readMetadata($metadataUpdater, $book, refreshCover: true);
+        try {
+            $this->readMetadata($metadataUpdater, $book, refreshCover: true);
+        } catch (BookFileNotFoundException $e) {
+            return $this->fileProblem($e);
+        }
         $this->entityManager->flush();
 
         $publisher->publish($book, BookUpdatePublisher::RECREATE);
@@ -341,6 +383,9 @@ class ApiBooksController extends AbstractController
         try {
             $binary = $bookCoverLoader->find($book->getId());
         } catch (NotLoadableException $e) {
+            if ($e->getPrevious() instanceof BookFileNotFoundException) {
+                return $this->fileProblem($e->getPrevious());
+            }
             throw $this->createNotFoundException("Cover file not found.");
         } catch (\Exception $e) {
             throw new BadRequestHttpException("Unknown error loading cover file.");
@@ -375,11 +420,15 @@ class ApiBooksController extends AbstractController
         return $this->json(['id' => $book->getId()]);
     }
 
+    /**
+     * The details of one book (the detail drawer), with `file_status` like GET /books/{book}.
+     */
     #[Route('/books/{book}/metadata', name: 'books_id_metadata', requirements: ['book' => '\d+'], methods: ['GET'])]
     public function apiBooksIdMetadata(#[MapEntity(message: "Book not found.")] Book $book): Response
     {
         return $this->json($book, context: [
             BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_COVER,
+            BookNormalizer::FILE_STATUS => $this->locator->status($book),
             'groups' => ['book:metadata']
         ]);
     }

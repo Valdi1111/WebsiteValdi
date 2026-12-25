@@ -12,7 +12,6 @@ use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -28,14 +27,17 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * Every action runs through handle(), which checks that the book is one of the library and turns the editor's
  * exceptions into HTTP answers, a JSON body {title, status, detail} whose detail is the exception's message (the
  * book's file named without the server's folders):
- * - 400 a path that could leave the library, 404 no session / no such file / no file for the book,
+ * - 400 a path that could leave the library, 404 no session / no such file / no file for the book, 503 the folder of
+ *   the library cannot be reached,
  * - 409 a conflict (with its reason: etag_mismatch or source_changed), 422 a refusal (DRM, unsafe zip, not a text
  *   file, a broken package at Save, or any EditorException of a tool).
- * Answered here rather than thrown as HTTP exceptions: without debug, Symfony's error page puts the status text in
- * detail instead of the message, and the editor shows the message ("The book is protected by DRM…").
+ * Answered here rather than thrown as HTTP exceptions (BookProblemTrait): the editor shows the message ("The book is
+ * protected by DRM…").
  */
 abstract class AbstractBookEditorController extends AbstractController
 {
+    use BookProblemTrait;
+
     protected Library $library;
 
     public function setLibrary(#[MapEntity(id: 'library', message: "Library not found.")] Library $library): void
@@ -83,9 +85,8 @@ abstract class AbstractBookEditorController extends AbstractController
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $this->detail($book, $e));
         } catch (InvalidBookPathException $e) {
             return $this->problem(Response::HTTP_BAD_REQUEST, $this->detail($book, $e));
-        } catch (BookFileNotFoundException) {
-            // Its message names the library's folders: the editor only needs to know the file is gone
-            return $this->problem(Response::HTTP_NOT_FOUND, 'Epub file not found.');
+        } catch (BookFileNotFoundException $e) {
+            return $this->fileProblem($e);
         }
     }
 
@@ -104,15 +105,5 @@ abstract class AbstractBookEditorController extends AbstractController
         }
 
         return strtr($exception->getMessage(), $names);
-    }
-
-    /**
-     * An error answer with its message, the same shape as Symfony's problem details: {title, status, detail, ...}.
-     *
-     * @param array<string, mixed> $extra more fields ("reason" of a conflict)
-     */
-    protected function problem(int $status, string $detail, array $extra = []): JsonResponse
-    {
-        return new JsonResponse(['title' => Response::$statusTexts[$status] ?? 'Error', 'status' => $status, 'detail' => $detail] + $extra, $status);
     }
 }

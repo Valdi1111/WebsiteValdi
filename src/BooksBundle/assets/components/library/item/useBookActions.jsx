@@ -1,6 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { ExclamationCircleFilled } from "@ant-design/icons";
-import { App } from "antd";
+import { Alert, App, Flex } from "antd";
 import React from "react";
 
 /**
@@ -13,10 +13,10 @@ import React from "react";
  *
  * @returns {{
  *     confirmRecreate: (id: number, title: ?string, onDone?: () => void) => void,
- *     confirmDelete: (id: number, title: ?string, onDone?: () => void) => void,
+ *     confirmDelete: (id: number, title: ?string, onDone?: () => void, warning?: React.ReactNode) => void,
  *     markRead: (id: number, onDone?: () => void) => void,
  *     markUnread: (id: number, onDone?: () => void) => void,
- * }} onDone runs after the action succeeded (not when it failed or was cancelled)
+ * }} onDone runs after the action succeeded (not when it failed or was cancelled); warning: shown in the confirmation
  */
 export default function useBookActions() {
     const { modal } = App.useApp();
@@ -42,11 +42,14 @@ export default function useBookActions() {
         });
     }, [modal, api]);
 
-    const confirmDelete = React.useCallback((id, title, onDone = () => {}) => {
+    const confirmDelete = React.useCallback((id, title, onDone = () => {}, warning = null) => {
         modal.confirm({
             icon: <ExclamationCircleFilled/>,
             title: 'Are you sure you want to delete this book?',
-            content: title,
+            content: warning ? <Flex vertical gap={8}>
+                <span>{title}</span>
+                <Alert type="warning" showIcon title={warning}/>
+            </Flex> : title,
             okButtonProps: { danger: true },
             onOk: () => api
                 .withLoadingMessage({

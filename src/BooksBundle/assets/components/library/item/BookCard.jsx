@@ -9,13 +9,14 @@ import {
     DownloadOutlined,
     EditOutlined,
     ExportOutlined,
+    FileExclamationOutlined,
     InfoCircleOutlined,
     MoreOutlined,
     ReadOutlined,
     RedoOutlined,
     UndoOutlined,
 } from "@ant-design/icons";
-import { Button, Dropdown, theme as antdTheme, Typography } from "antd";
+import { Button, Dropdown, Flex, theme as antdTheme, Typography } from "antd";
 import { Link, useNavigate } from "react-router";
 import React from "react";
 import "./BookCard.css";
@@ -50,13 +51,15 @@ export function volumeLabel(book) {
  * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Edit EPUB, Recreate and Delete for
  *   the admins.
  * - A book open in the EPUB editor with changes not saved into its file yet shows "Unsaved changes" on its cover.
+ * - After "Check files" found no file for the book, "File missing" on its cover.
  *
  * @param {BookListItem} book
  * @param {'author'|'volume'} [subtitle] what the line under the title shows: the authors (the default), or the volume
  *        number when the book has one (inside a shelf, where the authors are all the same)
  * @param {boolean} [hideShelf] hides "Go to shelf" (inside a shelf)
+ * @param {boolean} [fileMissing] the last "Check files" did not find the file
  */
-export default function BookCard({ book, subtitle = 'author', hideShelf = false }) {
+export default function BookCard({ book, subtitle = 'author', hideShelf = false, fileMissing = false }) {
     const { id, shelf_id } = book;
     const { cover, cover_url, title, creator } = book.book_metadata ?? {};
     const propFraction = book.book_progress?.fraction ?? 0;
@@ -109,6 +112,21 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false 
         return { items };
     }, [id, title, read, hideShelf, shelf_id, isAdmin, api, navigate, openBookDetail, markRead, markUnread, confirmRecreate, confirmDelete]);
 
+    const badge = (icon, text, title, color) => <span
+        title={title}
+        style={{
+            padding: '0 6px',
+            borderRadius: token.borderRadiusSM,
+            fontSize: 11,
+            lineHeight: '18px',
+            color: '#fff',
+            background: color,
+            boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.35)',
+        }}
+    >
+        {icon} {text}
+    </span>;
+
     const menuButton = (className, extra = {}) => <Dropdown
         menu={menu}
         trigger={['click']}
@@ -150,23 +168,25 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false 
             >
                 <CheckOutlined/>
             </span>}
-            {book.edit_dirty && <span
-                title="Open in the EPUB editor with changes not saved into the .epub"
-                style={{
-                    position: 'absolute',
-                    top: 6,
-                    left: 6,
-                    padding: '0 6px',
-                    borderRadius: token.borderRadiusSM,
-                    fontSize: 11,
-                    lineHeight: '18px',
-                    color: '#fff',
-                    background: token.colorWarning,
-                    boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.35)',
-                }}
+            {(fileMissing || book.edit_dirty) && <Flex
+                vertical
+                align="flex-start"
+                gap={4}
+                style={{ position: 'absolute', top: 6, left: 6 }}
             >
-                <EditOutlined/> Unsaved changes
-            </span>}
+                {fileMissing && badge(
+                    <FileExclamationOutlined/>,
+                    "File missing",
+                    "The .epub is no longer in the library: it was moved, renamed or deleted",
+                    token.colorError,
+                )}
+                {book.edit_dirty && badge(
+                    <EditOutlined/>,
+                    "Unsaved changes",
+                    "Open in the EPUB editor with changes not saved into the .epub",
+                    token.colorWarning,
+                )}
+            </Flex>}
             {fraction > 0 && fraction < 1 && <div
                 title={`${Math.round(fraction * 100)}% read`}
                 style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, background: 'rgba(0, 0, 0, 0.55)' }}

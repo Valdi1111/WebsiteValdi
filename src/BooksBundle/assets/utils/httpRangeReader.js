@@ -1,16 +1,38 @@
 /**
+ * A request for the file that failed: its HTTP status (404: the file is missing, 503: the library cannot be reached),
+ * 0 when there was no answer.
+ */
+export class FileRequestError extends Error {
+    constructor(message, status) {
+        super(message);
+        this.name = 'FileRequestError';
+        this.status = status;
+    }
+}
+
+async function request(url, options) {
+    try {
+        return await fetch(url, options);
+    } catch (e) {
+        throw new FileRequestError("The server could not be reached.", 0);
+    }
+}
+
+/**
  * Creates a Blob/File-like random-access reader for remote EPUB files using HTTP Range requests.
  * Buffers data in 256 KB chunks with a local LRU cache to eliminate micro-requests on images and metadata.
  *
  * @param {string} url The remote endpoint URL (e.g. .../books/676/book.epub)
  * @param {number} chunkSize Chunk size in bytes (default 256 KB)
- * @returns {Promise<File>} Compatible file-like object for foliate-js
+ * @returns {Promise<File & {failure: ?FileRequestError}>} Compatible file-like object for foliate-js. failure: the last
+ *          read that failed, since foliate only logs the errors of a section
+ * @throws {FileRequestError} here and from the reads of the returned object
  */
 export async function makeHttpRangeReader(url, chunkSize = 256 * 1024) {
     // 1. Fetch headers to retrieve size and check range support
-    const headResponse = await fetch(url, { method: 'HEAD' });
+    const headResponse = await request(url, { method: 'HEAD' });
     if (!headResponse.ok) {
-        throw new Error(`Failed to fetch file headers: HTTP ${headResponse.status}`);
+        throw new FileRequestError(`Failed to fetch file headers: HTTP ${headResponse.status}`, headResponse.status);
     }
 
     const contentLength = headResponse.headers.get('Content-Length');
@@ -26,6 +48,8 @@ export async function makeHttpRangeReader(url, chunkSize = 256 * 1024) {
     // In-memory cache for downloaded chunks (max 32 chunks = ~8 MB)
     const chunkCache = new Map();
 
+    let failure = null;
+
     async function fetchChunk(chunkIndex) {
         if (chunkCache.has(chunkIndex)) {
             return chunkCache.get(chunkIndex);
@@ -34,18 +58,23 @@ export async function makeHttpRangeReader(url, chunkSize = 256 * 1024) {
         const start = chunkIndex * chunkSize;
         const end = Math.min(start + chunkSize, totalSize) - 1;
 
-        const res = await fetch(url, {
-            headers: {
-                'Range': `bytes=${start}-${end}`
+        let uint8;
+        try {
+            const res = await request(url, {
+                headers: {
+                    'Range': `bytes=${start}-${end}`
+                }
+            });
+
+            if (res.status !== 206 && res.status !== 200) {
+                throw new FileRequestError(`Range request failed: HTTP ${res.status}`, res.status);
             }
-        });
 
-        if (res.status !== 206 && res.status !== 200) {
-            throw new Error(`Range request failed: HTTP ${res.status}`);
+            uint8 = new Uint8Array(await res.arrayBuffer());
+        } catch (e) {
+            failure = e instanceof FileRequestError ? e : new FileRequestError("The answer of the server was interrupted.", 0);
+            throw failure;
         }
-
-        const buffer = await res.arrayBuffer();
-        const uint8 = new Uint8Array(buffer);
 
         // Simple LRU eviction to prevent memory growth
         if (chunkCache.size >= 32) {
@@ -61,6 +90,9 @@ export async function makeHttpRangeReader(url, chunkSize = 256 * 1024) {
         name: fileName,
         type: contentType,
         size: totalSize,
+        get failure() {
+            return failure;
+        },
         slice(start = 0, end = totalSize) {
             const sliceStart = Math.max(0, start);
             const sliceEnd = Math.min(totalSize, end);

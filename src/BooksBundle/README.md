@@ -16,7 +16,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Covers** | Found in the EPUB package (four rules, raster images only), checked by their bytes, resized to WebP and cached by LiipImagine; the URL changes when the cover changes; `books:covers:warmup` generates the cached images ahead of time (§4.8) |
 | **Reader** | foliate-js in the browser. The file is read with HTTP `Range` requests, never downloaded whole. Paginated (one or two columns) or continuous scroll |
 | **Reading settings** | Font, size, line spacing, justification, bionic reading, width, column gap, layout, forced colours. Stored per browser (localStorage) |
-| **Bionic reading** | The first letters of each word in bold, in the pages shown only: the `.epub`, the positions, the bookmarks and the notes do not depend on it (§5.3) |
+| **Bionic reading** | The first letters of each word in bold (light, medium or strong), in the pages shown only: the `.epub`, the positions, the bookmarks and the notes do not depend on it (§5.3) |
 | **Several books at once** | Select books on All books or on a shelf to mark them as read or unread, and for the admins to recreate or delete them, with the progress and what failed; "Select missing" after **Check files** (§4.6) |
 | **Page slider and "Go to page"** | A slider in the footer scrolls through the book, a click on "12 of 345 · 3%" asks for a page, and "Back to page N" returns to where the reader was (§5.4) |
 | **Progress** | Per user: CFI, location, fraction, last read. Saved 800 ms after each page turn and when the page is hidden |
@@ -435,18 +435,28 @@ The gear button opens the settings drawer. Values are stored in **localStorage**
 | Line spacing | ≥ 1, step 0.05 (1.4) | `line-height` (always `!important`) |
 | Justify text | on | `text-align: justify` or `left` (always `!important`) |
 | Bionic reading | off | The first letters of each word in bold (below) |
+| Intensity | Light, Medium (default), Strong; shown while bionic reading is on | How much of each word is bold: 30, 50 or 70 % |
 | Force font / Force font size / Force color | on | Adds `!important` rules that override the book's own CSS (`p, span, div, li` for the size) |
 | `update-last-read` | `true`, no UI | Sent as `update` with the position (§5.7) |
 
 **Theme CSS** (`utils/bookThemeCss.js`): one stylesheet built from the settings and the antd theme tokens (background, text and link colours of the site's light/dark theme) is applied both through foliate's `renderer.setStyles()` and as a `<style id="epub-dynamic-theme">` appended to every loaded section document, on every section load and on every settings or theme change. The reader follows the site theme and has no switch of its own.
 
-**Bionic reading** (`utils/bionicReading.js`) wraps the first letters of each word in a `<bionic-start>` element, styled by the theme CSS: a name of its own because the theme forces the size of `span` and books style `b`. It is done in the document shown, when a section loads and before its first layout; the `.epub` is never changed.
+**Bionic reading** (`utils/bionicReading.js`) wraps the first letters of each word in a `<bionic-start>` element, styled by the theme CSS: a name of its own because the theme forces the size of `span` and books style `b`. The pieces of one text of the book are together in a `<bionic-text>`. It is done in the document shown, when a section loads and before its first layout; the `.epub` is never changed.
 
-- **How many letters**: one in words of up to three letters, else half of them, rounded down. Apostrophes and soft hyphens do not end a word and are not counted; a hyphen does. An accent written as a separate character stays with its letter. Numbers, and words with digits in them, stay as they are.
+- **How many letters**: `max(1, floor(n × p / 100))` of the `n` letters of a word, where `p` is the intensity:
+
+  | Intensity | `p` | the (3) | word (4) | reading (7) | understanding (13) |
+  | :--- | :--- | :--- | :--- | :--- | :--- |
+  | Light | 30 | **t**he | **w**ord | **re**ading | **und**erstanding |
+  | Medium | 50 | **t**he | **wo**rd | **rea**ding | **unders**tanding |
+  | Strong | 70 | **th**e | **wo**rd | **read**ing | **understan**ding |
+
+  Apostrophes and soft hyphens do not end a word and are not counted; a hyphen does. An accent written as a separate character stays with its letter. Numbers, and words with digits in them, stay as they are.
 - **Left alone**: `pre`, `code`, `kbd`, `samp`, `textarea`, `rt`, `rp`, SVG and MathML; scripts without spaces between the words or whose letters join (Chinese, Japanese, Thai, Korean, Arabic, Indic): only Latin, Greek, Cyrillic, Armenian, Georgian and Hebrew words are touched; fixed-layout books; blocks of more than 8,000 words (below).
-- **CFIs do not change**: a CFI counts elements and characters, so `ignoreWrappersInCfis()` replaces `getCFI()` and `resolveCFI()` of the open view with ones that pass a node filter to foliate's `epubcfi.js`: the children of a wrapper count as children of its parent. A position, bookmark or note saved with the setting on is the same as with it off, and the other way round. foliate resolves an offset between two pieces of a word to the end of the first one: the range is moved to the start of the second, the character it stands for.
-- **Switching it** with the book open changes the section shown, goes back to the same place and draws notes, bookmarks and search matches again. The text is split while the page has no layout: `text-transform: capitalize` would otherwise put a capital in the middle of the words ("HeLlo"). Switched off, the theme CSS takes the bold away and the wrappers stay until the section is loaded again: taking them out blocked the page for 7-15 s in the chapter below, because the browser corrects every `Range` of the document at each change and foliate makes thousands of them. Switching it back without turning the page returns to the page of before.
-- **Cost**, measured in headless Chromium: a chapter of 500 KB in paragraphs (65,000 words) opens in 1.3 s instead of 0.3 s, its page turns take about 5 ms more, and switching the setting there takes less than 1 s. Browsers lay out a block whole, in a time that grows with the square of its pieces: the same text in a single `<div>` with `<br/>` took more than a minute, hence the limit per block.
+- **CFIs do not change**: a CFI counts elements and characters, so `ignoreWrappersInCfis()` replaces `getCFI()` and `resolveCFI()` of the open view with ones that pass a node filter to foliate's `epubcfi.js`: the children of a wrapper count as children of its parent. A position, bookmark or note is the same with the setting off and at every intensity. foliate resolves an offset between two pieces of a word to the end of the first one: the range is moved to the start of the second, the character it stands for.
+- **Switching it, or changing the intensity,** with the book open changes the section shown, goes back to the same place and draws notes, bookmarks and search matches again. The text is split while the page has no layout: `text-transform: capitalize` would otherwise put a capital in the middle of the words ("HeLlo"). Switched off, the theme CSS takes the bold away and the wrappers stay until the section is loaded again; switched on with another intensity, they are made again. Going back to the first setting without turning the page returns to the page of before (in the continuous scroll, within a line or so).
+- **One change per text, not per word**: another intensity replaces each `<bionic-text>` whole. The browser corrects every `Range` of the document at each change, and foliate makes thousands of them while the pages are turned: moving the end of each `<bionic-start>` blocked the page for 6 s in a chapter of 10,000 words after 80 page turns, and for 43 s in the one below.
+- **Cost**, measured in headless Chromium: a chapter of 500 KB in paragraphs (65,000 words) opens in 1.3 s instead of 0.3 s, its page turns take about 5 ms more, and switching the setting or changing the intensity there takes 1-1.5 s after 80 page turns (half a second in a chapter of 10,000 words). Browsers lay out a block whole, in a time that grows with the square of its pieces: the same text in a single `<div>` with `<br/>` took more than a minute, hence the limit per block.
 
 ### 5.4 Navigation
 
@@ -1058,6 +1068,7 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - A lost bookmark or note is searched again at every open, in every section of the book (each parsed once, read through the range reader): a cost that grows with the book until it is deleted.
 - Pick mode outlines only `h1`–`h3` while the click accepts `h1`–`h6`; the font dropdown preview uses ids (`sans_serif`) as font families; switching to/from continuous scroll changes the wheel behaviour only at the next section.
 - Bionic reading (§5.3): a word split by the book's own markup (a drop cap, `mo<b>re</b>over`) counts as one word per piece; kerning and ligatures between the bold letters and the rest are lost; Greek capitals shown in lower case by the book (`text-transform: lowercase`) can get a final sigma in the middle of a word; a rule of the book that depends on the position of an element among its siblings (`:first-child`, `b + i`) can stop matching, or match another one, because of the elements added.
+- Changing the intensity of bionic reading in a huge chapter (500 KB) right after hundreds of page turns without a pause can take 6-8 s, once: the browser has not yet dropped the ranges foliate left behind. At a reading pace, or after a pause, it takes about one second.
 - **File missing** on a card is the answer of the last **Check files**: a file put back in its place, or a "Recreate" from the card's own menu, does not clear it before the next check ("Recreate" on the selected books does).
 - Unused files: `displays/BookSection.jsx`, `styles/iframe.css`.
 - The Translate action is fixed to Italian (`tl=it`).

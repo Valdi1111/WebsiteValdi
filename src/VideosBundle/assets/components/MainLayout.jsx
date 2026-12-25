@@ -10,7 +10,8 @@ export default function MainLayout({ children }) {
             {
                 key: 1,
                 label: <Link to="/files">Files</Link>,
-                pathname_regex: /^\/files$/,
+                // With the open folder after it
+                pathname_regex: /^\/files(\/|$)/,
                 icon: <FolderOpenOutlined/>
             },
         ]}

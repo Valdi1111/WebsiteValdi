@@ -29,7 +29,8 @@ const navbarItems = paths => [
     {
         key: 4,
         label: <Link to={paths.files}>Files</Link>,
-        pathname_regex: /^\/libraries\/\d+\/files$/,
+        // With the open folder after it
+        pathname_regex: /^\/libraries\/\d+\/files(\/|$)/,
         icon: <FolderOpenOutlined/>
     },
 ];

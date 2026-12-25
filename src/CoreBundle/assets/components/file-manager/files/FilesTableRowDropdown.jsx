@@ -1,6 +1,7 @@
 import CodeEditorModal from "@CoreBundle/components/file-manager/editor/CodeEditorModal"; // Adjust path as needed
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import useFileActions from "@CoreBundle/components/file-manager/files/useFileActions";
+import useCopyLink from "@CoreBundle/components/file-manager/useCopyLink";
 import { Dropdown, Form, Input, Modal } from "antd";
 import {
     CodeOutlined,
@@ -12,6 +13,7 @@ import {
     FolderOpenOutlined,
     LinkOutlined,
     ScissorOutlined,
+    ShareAltOutlined,
     SnippetsOutlined
 } from "@ant-design/icons";
 import React from "react";
@@ -34,11 +36,12 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         reloadFolders,
         reloadFiles,
         clipboard,
-        updateClipboard,
+        entryChanged,
         setShowPreview,
         readOnly,
     } = useFileManager();
     const { remove, copy, cut, paste } = useFileActions();
+    const copyLink = useCopyLink();
 
     // Directly opens a file in a new tab or enters into the folder
     const openItem = React.useCallback(() => {
@@ -81,7 +84,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             })
             [backendFunction](row.id, data.name)
             .then(res => {
-                updateClipboard(row.id, res.data);
+                entryChanged(row.id, res.data);
                 if (row.type === 'folder') {
                     reloadFolders();
                     reloadFiles();
@@ -93,7 +96,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             .finally(() => {
                 setConfirmLoadingRename(false);
             });
-    }, [row, api, updateClipboard, reloadFolders, reloadFiles, setSelectedFile]);
+    }, [row, api, entryChanged, reloadFolders, reloadFiles, setSelectedFile]);
 
     // Build context menu options dynamically based on item type (file vs folder)
     const items = React.useMemo(() => {
@@ -115,6 +118,13 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             label: row.type === 'folder' ? 'Open folder' : 'Open file',
             icon: row.type === 'folder' ? <FolderOpenOutlined /> : <LinkOutlined />,
             onClick: openItem,
+        });
+
+        out.push({
+            key: 'link',
+            label: 'Copy link',
+            icon: <ShareAltOutlined />,
+            onClick: () => copyLink(row),
         });
 
         // 2. File-specific actions (Code Edit, Preview, Download, Clipboard)
@@ -190,7 +200,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             );
         }
         return out;
-    }, [row, clipboard, readOnly, openItem, setSelectedFile, setShowPreview, onDownload, onRename, copy, cut, paste, remove]);
+    }, [row, clipboard, readOnly, openItem, setSelectedFile, setShowPreview, onDownload, onRename, copyLink, copy, cut, paste, remove]);
 
     if (items.length === 0) {
         return children ?? null;

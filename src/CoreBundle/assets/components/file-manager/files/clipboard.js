@@ -1,3 +1,5 @@
+import { isWithin } from "@CoreBundle/components/file-manager/address";
+
 /**
  * The files waiting to be pasted. Never folders: the server copies and moves files only.
  *
@@ -19,7 +21,7 @@
  */
 export function clipboardAfterChange(clipboard, id, renamed = null) {
     const isFolder = id.endsWith("/");
-    const isChanged = path => (isFolder ? path.startsWith(id) : path === id);
+    const isChanged = path => isWithin(path, id);
     if (!clipboard?.items.some(item => isChanged(item.id))) {
         return clipboard;
     }
@@ -38,6 +40,6 @@ export function clipboardAfterChange(clipboard, id, renamed = null) {
         return null;
     }
     // The open folder may be the renamed one, or be inside it
-    const from = renamed && isFolder && clipboard.from?.startsWith(id) ? moved(clipboard.from) : clipboard.from;
+    const from = renamed && isFolder && clipboard.from && isChanged(clipboard.from) ? moved(clipboard.from) : clipboard.from;
     return { ...clipboard, items, from };
 }

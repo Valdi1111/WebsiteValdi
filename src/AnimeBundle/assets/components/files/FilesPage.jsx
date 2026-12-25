@@ -15,7 +15,8 @@ const LIBRARY_ICONS = {
 
 /**
  * The "Files" page (/files, /files/series, /files/films): the file manager of the library in the URL, the series one
- * without any. The server says which libraries exist (GET /api/file-roots: the films one only when it is configured)
+ * without any. The open folder follows the library in the URL (/files/series/Show/Stagione 1), and ?file= shows a file
+ * of it (useFolderAddress of CoreBundle); choosing another library opens its root. The server says which libraries exist (GET /api/file-roots: the films one only when it is configured)
  * and whether their folders can be reached; without a films library there is no selector. A library that does not exist
  * goes back to /files.
  *
@@ -67,6 +68,7 @@ export default function FilesPage() {
                 label: LIBRARY_CATALOG[key]?.label ?? key,
                 icon: LIBRARY_ICONS[key],
                 apiUrl: key === FILMS_LIBRARY ? api.fmFilmUrl() : api.fmUrl(),
+                address: `/files/${key}`,
             }))}
             activeKey={library ?? SERIES_LIBRARY}
             onChange={key => navigate(`/files/${key}`)}

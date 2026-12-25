@@ -1,7 +1,8 @@
 import FilePreviewContent from "@CoreBundle/components/file-manager/preview/FilePreviewContent";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
+import useCopyLink from "@CoreBundle/components/file-manager/useCopyLink";
 import {Button, Card, ConfigProvider, Divider, Flex, Image, Space, Tooltip, Typography} from "antd";
-import { CloseOutlined, DownloadOutlined, LinkOutlined } from "@ant-design/icons";
+import { CloseOutlined, DownloadOutlined, LinkOutlined, ShareAltOutlined } from "@ant-design/icons";
 import React from "react";
 import FilePreviewInfo from "@CoreBundle/components/file-manager/preview/FilePreviewInfo";
 import FilePreviewExtraInfo from "@CoreBundle/components/file-manager/preview/FilePreviewExtraInfo";
@@ -14,6 +15,7 @@ const { Text } = Typography;
  */
 export default function FilePreview() {
     const { api, selectedFile, setShowPreview, isMobile } = useFileManager();
+    const copyLink = useCopyLink();
 
     // Trigger direct file download / opening in a separate browser tab
     const onOpenFile = React.useCallback(() => {
@@ -92,6 +94,14 @@ export default function FilePreview() {
                     </Tooltip>
                 </>
             )}
+            <Tooltip title="Copy link">
+                <Button
+                    type="text"
+                    icon={<ShareAltOutlined />}
+                    onClick={() => copyLink(selectedFile)}
+                    aria-label="Copy link"
+                />
+            </Tooltip>
             <Tooltip title="Close preview">
                 <Button
                     type="text"

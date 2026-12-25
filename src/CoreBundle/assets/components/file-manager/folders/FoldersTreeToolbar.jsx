@@ -1,4 +1,5 @@
 import FoldersTreeAddNew from "@CoreBundle/components/file-manager/folders/FoldersTreeAddNew";
+import { ancestorIds, ROOT_ID } from "@CoreBundle/components/file-manager/address";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import { Flex, Input, Button, Tooltip, Space } from "antd";
 import { SearchOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -9,36 +10,22 @@ import React from "react";
  * directory reload trigger, and quick-add button.
  */
 export default function FoldersTreeToolbar({ searchText, setSearchText, setExpandedIds, style = {} }) {
-    const { reloadFolders, selectedFolder, setSelectedFolder, setClipboard, reloadFiles, setSelectedFile } = useFileManager();
+    const { reloadFolders, selectedFolder, setClipboard, reloadFiles, setSelectedFile } = useFileManager();
 
     // Handle real-time query updates and clear behavior
     const handleChange = React.useCallback((e) => {
         const val = e.target.value;
         setSearchText(val);
-        // Reset to root expansion when search is cleared
+        // Back to the branch of the open folder when search is cleared
         if (!val && setExpandedIds) {
-            setExpandedIds(["/"]);
+            setExpandedIds([ROOT_ID, ...ancestorIds(selectedFolder.id)]);
         }
-    }, [setSearchText, setExpandedIds]);
-
-    const findFolderInTree = (nodes, id) => {
-        for (let node of nodes) {
-            if (node.id === id) return node;
-            if (node.children?.length) {
-                const found = findFolderInTree(node.children, id);
-                if (found) return found;
-            }
-        }
-        return null;
-    };
+    }, [setSearchText, setExpandedIds, selectedFolder.id]);
 
     const handleRefresh = () => {
         setClipboard(null);
-        reloadFolders().then((freshTree) => {
-            const currentId = selectedFolder?.id;
-            const targetFolder = currentId ? findFolderInTree(freshTree, currentId) : null;
-            setSelectedFolder(targetFolder || freshTree[0]);
-        });
+        reloadFolders().catch(() => {});
+        // If the open folder is gone, this opens the nearest one
         reloadFiles().then(() => setSelectedFile(null));
     };
 

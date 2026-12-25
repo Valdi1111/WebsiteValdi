@@ -4,13 +4,21 @@ import Highlighter from "react-highlight-words";
 import FoldersTreeDropdown from "@CoreBundle/components/file-manager/folders/FoldersTreeDropdown";
 import FoldersTreeToolbar from "@CoreBundle/components/file-manager/folders/FoldersTreeToolbar";
 import FoldersTreeInfo from "@CoreBundle/components/file-manager/folders/FoldersTreeInfo";
+import { ancestorIds, isInTree, ROOT_ID } from "@CoreBundle/components/file-manager/address";
+import scrollToElement from "@CoreBundle/components/file-manager/scrollToElement";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 
 const { useBreakpoint } = Grid;
 
+// How long antd takes to unfold a folder: the ones inside it have no place before
+const UNFOLD_MS = 300;
+
 /**
  * Directory navigation tree component.
  * Rendered inside a styled Card on desktop, or without Card when on mobile / inside a drawer.
+ *
+ * It unfolds down to the open folder and brings it into view, however it was opened: here, from the table, with a link
+ * or with the back button. A right click opens the menu of a folder without opening the folder.
  */
 
 // Recursively filter tree nodes, preserving ancestors only if they match or contain matching descendants
@@ -55,13 +63,38 @@ export default function FoldersTree({ inDrawer = false }) {
     const screens = useBreakpoint();
     const isMobile = inDrawer || !screens.sm;
 
-    const [expandedIds, setExpandedIds] = React.useState(["/"]);
+    const [expandedIds, setExpandedIds] = React.useState([ROOT_ID]);
     const [searchText, setSearchText] = React.useState("");
-    const [dropdownOpen, setDropdownOpen] = React.useState(null);
+    const [dropdownOpen, setDropdownOpen] = React.useState(false);
+    // The folder of the menu
+    const [menuFolder, setMenuFolder] = React.useState(null);
     const [dropdownPosition, setDropdownPosition] = React.useState({ x: 0, y: 0 });
 
     const { folders, selectedFolder, setSelectedFolder, setSelectedFile } = useFileManager();
     const { token: { controlItemBgActiveHover, colorBorderSecondary } } = antdTheme.useToken();
+
+    // Once per folder opened, as soon as the tree has it: a tree loaded again must not open what the user closed, or move
+    // away from what they are looking at. Only folders of the tree: antd would animate for ever one it does not have
+    const openId = selectedFolder.id;
+    const container = React.useRef(null);
+    const shownId = React.useRef(null);
+    React.useEffect(() => {
+        if (shownId.current === openId || !isInTree(folders, openId)) {
+            return undefined;
+        }
+        setExpandedIds(previous => {
+            const closed = ancestorIds(openId).filter(id => !previous.includes(id));
+            return closed.length === 0 ? previous : [...previous, ...closed];
+        });
+        const timer = setTimeout(() => {
+            shownId.current = openId;
+            const node = container.current?.querySelector('.ant-tree-treenode-selected');
+            if (node) {
+                scrollToElement(node);
+            }
+        }, UNFOLD_MS);
+        return () => clearTimeout(timer);
+    }, [openId, folders]);
 
     // Filtered tree structure based on current search query to exclude non-matching siblings
     const filteredFolders = React.useMemo(() => {
@@ -108,11 +141,11 @@ export default function FoldersTree({ inDrawer = false }) {
     }
 
     function onRightClick({ event, node }) {
-        setSelectedFolder(node);
         // Prevent opening the context menu on the root folder
-        if (node.id === "/") {
+        if (node.id === ROOT_ID) {
             return;
         }
+        setMenuFolder(node);
         setDropdownPosition({ x: event.clientX, y: event.clientY });
         setDropdownOpen(true);
     }
@@ -121,7 +154,7 @@ export default function FoldersTree({ inDrawer = false }) {
     const treeContent = (
         <>
             <FoldersTreeDropdown
-                node={selectedFolder}
+                node={menuFolder}
                 posX={dropdownPosition.x}
                 posY={dropdownPosition.y}
                 open={dropdownOpen}
@@ -130,6 +163,7 @@ export default function FoldersTree({ inDrawer = false }) {
 
             {/* Scrollable tree container */}
             <div
+                ref={container}
                 style={{
                     flex: 1,
                     minHeight: 0,
@@ -144,7 +178,7 @@ export default function FoldersTree({ inDrawer = false }) {
                     onExpand={(newExpandedIds) => setExpandedIds(newExpandedIds)}
                     expandedKeys={expandedIds}
                     defaultSelectedKeys={["/"]}
-                    selectedKeys={selectedFolder ? [selectedFolder.id] : []}
+                    selectedKeys={[selectedFolder.id]}
                     onSelect={onSelect}
                     titleRender={titleRender}
                     onRightClick={onRightClick}

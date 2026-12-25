@@ -11,6 +11,7 @@ import React from "react";
  * @property {string} label
  * @property {React.ReactNode} [icon]
  * @property {string} apiUrl the file manager routes of this root
+ * @property {string} address the page of this root, see FileManager
  * @property {boolean} [available] false when its folder cannot be reached right now (an unmounted disk)
  */
 
@@ -63,7 +64,7 @@ export default function FileManagerRoots({ roots, activeKey, onChange, onRetry, 
                         extra={onRetry && <Button onClick={onRetry} loading={retrying}>Try again</Button>}
                     />
                 ) : (
-                    <FileManager key={active.key} apiUrl={active.apiUrl} readOnly={readOnly} />
+                    <FileManager key={active.key} apiUrl={active.apiUrl} address={active.address} readOnly={readOnly} />
                 )}
             </div>
         </Flex>

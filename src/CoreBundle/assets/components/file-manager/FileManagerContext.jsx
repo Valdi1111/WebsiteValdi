@@ -6,19 +6,22 @@ import React from "react";
  * @property {FileManagerAPI} [api]
  * @property {Object|null} [info]
  * @property {(data: Object|null) => void} [setInfo]
- * @property {string|null} [selectedFolder]
- * @property {(id: string|null) => void} [setSelectedFolder]
+ * @property {{id: string, key: string, title: string, type: string}} [selectedFolder] the open folder, the one of the
+ *           address of the page (useFolderAddress)
+ * @property {(folder: {id: string}) => void} [setSelectedFolder] opens a folder: a new entry in the browser's history
+ * @property {?{id: ?string}} [linkedFile] the file the address asked for, once it was looked for (id null: not there)
+ * @property {(entry: Object) => string} [linkTo] the absolute address of a file or a folder (useCopyLink)
  * @property {string|null} [selectedFile]
  * @property {(key: string|null) => void} [setSelectedFile]
  * @property {import("@CoreBundle/components/file-manager/files/clipboard").FileClipboard|null} [clipboard]
  * @property {(data: Object|null) => void} [setClipboard]
- * @property {(id: string, renamed?: Object|null) => void} [updateClipboard] every action that deletes (no `renamed`) or
- *           renames a file or a folder calls it, so that the clipboard never holds a path that is gone
+ * @property {(id: string, renamed?: Object|null) => void} [entryChanged] every action that deletes (no `renamed`) or
+ *           renames a file or a folder calls it, so that the clipboard and the address never hold a path that is gone
  * @property {Array.<Object>} [folders]
  * @property {() => Promise<axios.AxiosResponse<any>>} [reloadFolders]
  * @property {Array.<Object>} [files]
  * @property {() => Promise<?Array.<Object>>} [reloadFiles] loads the open folder again (the one open when it is called):
- *           resolves to its files, or to null when a newer request took its place
+ *           resolves to its files, or to null when they could not be loaded or a newer request took their place
  * @property {boolean} [filesLoading]
  * @property {boolean} [treeDrawerOpen]
  * @property {(data: boolean) => void} [setTreeDrawerOpen]

@@ -59,7 +59,7 @@ function entryName(entry) {
  */
 export default function useFileActions() {
     const {
-        api, selectedFolder, setSelectedFile, reloadFolders, reloadFiles, clipboard, setClipboard, updateClipboard, runBulkAction,
+        api, selectedFolder, setSelectedFile, reloadFolders, reloadFiles, clipboard, setClipboard, entryChanged, runBulkAction,
     } = useFileManager();
     const { message } = App.useApp();
     const folderId = selectedFolder?.id ?? null;
@@ -90,9 +90,7 @@ export default function useFileActions() {
                 />,
             },
             onFinish: outcome => {
-                const deleted = new Set(outcome.done.map(entry => entry.id));
-                setSelectedFile(file => (deleted.has(file?.id) ? null : file));
-                deleted.forEach(id => updateClipboard(id));
+                outcome.done.forEach(entry => entryChanged(entry.id));
                 if (outcome.done.some(isFolder)) {
                     reloadFolders();
                 }
@@ -100,7 +98,7 @@ export default function useFileActions() {
                 onFinish?.(outcome);
             },
         });
-    }, [api, runBulkAction, setSelectedFile, updateClipboard, reloadFolders, reloadFiles]);
+    }, [api, runBulkAction, entryChanged, reloadFolders, reloadFiles]);
 
     const putInClipboard = React.useCallback((action, entries) => {
         const files = entries.filter(entry => !isFolder(entry));

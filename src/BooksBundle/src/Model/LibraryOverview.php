@@ -14,7 +14,7 @@ readonly class LibraryOverview
      * @param list<int>            $unavailable  ids of the libraries whose folder is not there now (a disk not mounted)
      * @param list<string>         $roots        folders below which a library can be added; empty = adding is off
      * @param list<string>         $ignoredRoots entries of BOOKS_LIBRARY_ROOTS that are not used: relative paths and "/"
-     * @param list<string>         $folders      folders that can be added: the first level of the roots
+     * @param list<LibraryFolder>  $folders      the first level of the roots, without the folders of the libraries
      */
     public function __construct(
         #[Groups([LibrarySummary::ADMIN_GROUP])]

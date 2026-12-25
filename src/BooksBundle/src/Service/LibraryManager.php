@@ -5,6 +5,7 @@ namespace App\BooksBundle\Service;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Exception\InvalidLibraryFolderException;
 use App\BooksBundle\Exception\LibraryConflictException;
+use App\BooksBundle\Model\LibraryFolder;
 use App\BooksBundle\Model\LibraryOverview;
 use App\BooksBundle\Model\LibrarySummary;
 use App\BooksBundle\Repository\LibraryRepository;
@@ -46,11 +47,20 @@ class LibraryManager
             unavailable: array_column(array_filter($libraries, static fn (LibrarySummary $library): bool => !is_dir($library->basePath)), 'id'),
             roots: $this->roots->roots(),
             ignoredRoots: $this->roots->ignored(),
-            folders: array_values(array_filter(
-                $this->roots->folders(),
-                fn (string $folder): bool => $this->overlap($folder, $libraries) === null,
-            )),
+            folders: $this->offered($this->roots->folders(), $libraries),
         );
+    }
+
+    /**
+     * The folders right inside another one, to go down to the one of a new library level by level.
+     *
+     * @return list<LibraryFolder>
+     *
+     * @throws InvalidLibraryFolderException for a folder that is not below the allowed ones, or cannot be read
+     */
+    public function foldersIn(string $folder): array
+    {
+        return $this->offered($this->roots->foldersIn($folder), $this->libraries->findSummaries());
     }
 
     /**
@@ -140,6 +150,40 @@ class LibraryManager
     }
 
     /**
+     * The folders that can be added or lead to one that can: not the folder of a library, nor the ones inside it.
+     *
+     * @param list<string>         $folders   links resolved
+     * @param list<LibrarySummary> $libraries
+     *
+     * @return list<LibraryFolder>
+     */
+    private function offered(array $folders, array $libraries): array
+    {
+        $taken = array_map(self::folderOf(...), $libraries);
+        $offered = [];
+        foreach ($folders as $folder) {
+            if (!array_any($taken, static fn (string $library): bool => Path::isBasePath($library, $folder))) {
+                $offered[] = new LibraryFolder(
+                    $folder,
+                    containsLibrary: array_any($taken, static fn (string $library): bool => Path::isBasePath($folder, $library)),
+                );
+            }
+        }
+
+        return $offered;
+    }
+
+    /**
+     * The folder of a library with its links resolved; as it is stored when its disk is not mounted.
+     */
+    private static function folderOf(LibrarySummary $library): string
+    {
+        $folder = Path::canonicalize($library->basePath);
+
+        return realpath($folder) ?: $folder;
+    }
+
+    /**
      * Why a folder (links resolved) cannot be added next to the libraries; null when it can.
      *
      * @param list<LibrarySummary> $libraries
@@ -147,9 +191,7 @@ class LibraryManager
     private function overlap(string $folder, array $libraries): ?string
     {
         foreach ($libraries as $library) {
-            $other = Path::canonicalize($library->basePath);
-            // A disk that is not mounted: its path as it is stored
-            $other = realpath($other) ?: $other;
+            $other = self::folderOf($library);
             if ($folder === $other) {
                 return sprintf('This folder is already the library "%s".', $library->name);
             }

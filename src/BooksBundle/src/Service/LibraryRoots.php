@@ -98,31 +98,61 @@ readonly class LibraryRoots
     }
 
     /**
-     * The first-level folders of the roots that resolve() accepts, by name; hidden ones are left out.
+     * The first-level folders of the roots, as foldersIn() lists them.
      *
      * @return list<string>
      */
     public function folders(): array
     {
-        $folders = [];
-        foreach ($this->realRoots() as $root) {
-            try {
-                foreach (new \FilesystemIterator($root, \FilesystemIterator::KEY_AS_FILENAME | \FilesystemIterator::SKIP_DOTS) as $name => $file) {
-                    // A name that is not UTF-8 cannot be sent as JSON
-                    if (str_starts_with($name, '.') || !mb_check_encoding($name, 'UTF-8') || !$file->isDir()) {
-                        continue;
-                    }
-                    try {
-                        $folders[] = $this->resolve($file->getPathname());
-                    } catch (InvalidLibraryFolderException) {
-                        // A link that leads out, or a folder the server cannot read (lost+found)
-                    }
+        return self::sorted(array_merge(...array_map($this->children(...), $this->realRoots())));
+    }
+
+    /**
+     * The folders right inside one that resolve() accepts, by name: only the ones it accepts too, without the hidden
+     * ones.
+     *
+     * @return list<string>
+     *
+     * @throws InvalidLibraryFolderException when $folder itself is not accepted
+     */
+    public function foldersIn(string $folder): array
+    {
+        return self::sorted($this->children($this->resolve($folder)));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function children(string $folder): array
+    {
+        $children = [];
+        try {
+            foreach (new \FilesystemIterator($folder, \FilesystemIterator::KEY_AS_FILENAME | \FilesystemIterator::SKIP_DOTS) as $name => $file) {
+                // A name that is not UTF-8 cannot be sent as JSON
+                if (str_starts_with($name, '.') || !mb_check_encoding($name, 'UTF-8') || !$file->isDir()) {
+                    continue;
                 }
-            } catch (\UnexpectedValueException) {
-                // A root that cannot be read has nothing to offer
+                try {
+                    $children[] = $this->resolve($file->getPathname());
+                } catch (InvalidLibraryFolderException) {
+                    // A link that leads out, or a folder the server cannot read (lost+found)
+                }
             }
+        } catch (\UnexpectedValueException) {
+            // A folder that cannot be read has nothing to offer
         }
-        $folders = array_values(array_unique($folders));
+
+        return $children;
+    }
+
+    /**
+     * @param list<string> $folders
+     *
+     * @return list<string> each folder once: a link and its target are the same one
+     */
+    private static function sorted(array $folders): array
+    {
+        $folders = array_unique($folders);
         natcasesort($folders);
 
         return array_values($folders);

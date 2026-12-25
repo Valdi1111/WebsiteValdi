@@ -113,8 +113,22 @@ class ApiLibrariesControllerTest extends WebTestCase
             'unavailable' => [4],
             'roots' => [$this->fixture->getDir()],
             'ignored_roots' => ['relative'],
-            'folders' => [$this->fixture->path('Comics')],
+            'folders' => [['path' => $this->fixture->path('Comics'), 'contains_library' => false]],
         ], self::jsonResponse($client));
+    }
+
+    public function testTheFoldersInsideAnotherOne(): void
+    {
+        mkdir($this->fixture->path('Comics/Manga'));
+        $client = $this->request('ROLE_ADMIN_BOOKS', 'GET', '/api/libraries/folders?' . http_build_query(['folder' => $this->fixture->path('Comics')]));
+
+        $this->assertSame(Response::HTTP_OK, $client->getResponse()->getStatusCode());
+        $this->assertSame(['folders' => [['path' => $this->fixture->path('Comics/Manga'), 'contains_library' => false]]], self::jsonResponse($client));
+
+        self::ensureKernelShutdown();
+        $client = $this->request('ROLE_ADMIN_BOOKS', 'GET', '/api/libraries/folders?folder=/etc');
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $client->getResponse()->getStatusCode());
+        $this->assertSame('This folder is not inside one of the allowed folders.', self::jsonResponse($client)['detail']);
     }
 
     /**
@@ -123,6 +137,7 @@ class ApiLibrariesControllerTest extends WebTestCase
     public static function adminRequests(): iterable
     {
         yield 'the drawer' => ['GET', '/api/libraries/manage', null];
+        yield 'the folders' => ['GET', '/api/libraries/folders?folder=/x', null];
         yield 'add' => ['POST', '/api/libraries', ['name' => 'Comics', 'folder' => '/x']];
         yield 'rename' => ['PUT', '/api/libraries/3', ['name' => 'Other']];
         yield 'delete' => ['DELETE', '/api/libraries/3', null];

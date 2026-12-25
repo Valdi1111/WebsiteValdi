@@ -8,6 +8,7 @@ use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Exception\InvalidLibraryFolderException;
 use App\BooksBundle\Exception\LibraryConflictException;
 use App\BooksBundle\Model\Api\LibraryEditInput;
+use App\BooksBundle\Model\Api\LibraryFoldersQuery;
 use App\BooksBundle\Model\Api\LibraryInput;
 use App\BooksBundle\Model\LibrarySummary;
 use App\BooksBundle\Repository\LibraryRepository;
@@ -15,6 +16,7 @@ use App\BooksBundle\Service\LibraryManager;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -51,6 +53,20 @@ class ApiLibrariesController extends AbstractController
     public function apiLibrariesManage(LibraryManager $manager): Response
     {
         return $this->json($manager->overview(), context: ['groups' => [LibrarySummary::GROUP, LibrarySummary::ADMIN_GROUP]]);
+    }
+
+    /**
+     * The folders right inside {folder}, to choose the one of a new library level by level: {folders: [{path,
+     * contains_library}]}. 400 for a folder that is not below the allowed ones, as when it is added.
+     */
+    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
+    #[Route('/libraries/folders', name: 'libraries_folders', methods: ['GET'])]
+    public function apiLibrariesFolders(#[MapQueryString] LibraryFoldersQuery $query, LibraryManager $manager): Response
+    {
+        return $this->handle(fn (): Response => $this->json(
+            ['folders' => $manager->foldersIn($query->folder)],
+            context: ['groups' => [LibrarySummary::ADMIN_GROUP]],
+        ));
     }
 
     /**

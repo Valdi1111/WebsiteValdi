@@ -183,4 +183,37 @@ class LibraryRootsTest extends KernelTestCase
             'media/novel 10',
         ]), $folders, 'The first level only: no file, no hidden folder, no link out, a linked folder once');
     }
+
+    public function testTheFoldersInsideAnotherOne(): void
+    {
+        foreach (['Saga 10', '.hidden', 'Saga/Volume 1'] as $folder) {
+            mkdir($this->fixture->path('media/Novel 2/' . $folder), recursive: true);
+        }
+        symlink($this->fixture->path('outside'), $this->fixture->path('media/Novel 2/Linked out'));
+        $roots = $this->roots('media');
+
+        $this->assertSame(
+            [$this->fixture->path('media/Novel 2/Saga'), $this->fixture->path('media/Novel 2/Saga 10')],
+            $roots->foldersIn($this->fixture->path('media/Novel 2') . '/'),
+            'One level, with the rules of the first one',
+        );
+        $this->assertSame([$this->fixture->path('media/Novel 2/Saga/Volume 1')], $roots->foldersIn($this->fixture->path('media/Novel 2/Saga')));
+        $this->assertSame([], $roots->foldersIn($this->fixture->path('media/Novel')));
+        $this->assertSame($roots->folders(), $roots->foldersIn($this->fixture->path('media')));
+    }
+
+    public function testNothingOutsideTheRootsIsListed(): void
+    {
+        symlink($this->fixture->path('outside'), $this->fixture->path('media/Linked out'));
+        $roots = $this->roots('media');
+
+        foreach (['outside', 'media2', 'media/../outside', 'media/Linked out', 'media/Missing', 'media/notes.txt'] as $folder) {
+            try {
+                $roots->foldersIn($this->fixture->path($folder));
+                $this->fail(sprintf('The folders of "%s" must not be listed.', $folder));
+            } catch (InvalidLibraryFolderException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

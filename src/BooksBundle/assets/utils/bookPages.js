@@ -99,9 +99,10 @@ async function goToByte(view, byte, page = null) {
     }
     // The renderer keeps the fraction, and would show other text after a new layout (font size, window, a phone turned
     // on its side): from here on it keeps to the text of the screen. In the continuous scroll the fraction does, and
-    // the text would move by a few pixels
+    // the text would move by a few pixels. So it does on a screen with nothing on it (a tall empty block): foliate then
+    // reports the body, whose start is the start of the section
     const { range } = view.lastLocation ?? {};
-    if (range && !renderer.scrolled) {
+    if (range && !renderer.scrolled && range.startContainer !== range.startContainer.ownerDocument.body) {
         await renderer.scrollToAnchor(range);
     }
 }

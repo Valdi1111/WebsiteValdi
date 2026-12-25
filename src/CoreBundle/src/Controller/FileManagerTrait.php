@@ -2,9 +2,12 @@
 
 namespace App\CoreBundle\Controller;
 
+use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
+use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use League\Flysystem\Config;
+use League\Flysystem\CorruptedPathDetected;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
@@ -19,17 +22,22 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
+ * The routes of a file manager on one folder of the server (getBaseFolder()).
+ *
+ * Every path and name sent by the client goes through FileManagerRoot before anything else uses it: an action never
+ * joins a request value to the folder by itself.
+ *
  * @mixin AbstractController
  */
 trait FileManagerTrait
 {
     private ?Filesystem $filesystem = null;
+    private ?FileManagerRoot $fileManagerRoot = null;
 
     public static function getFileType(string $extension): string
     {
@@ -50,10 +58,7 @@ trait FileManagerTrait
      * Role required for write actions (create, edit, rename, copy, move, delete, upload).
      * Returning null leaves write actions open to anyone who can open the file manager.
      */
-    protected function getFileManagerWriteRole(): ?string
-    {
-        return null;
-    }
+    protected abstract function getFileManagerWriteRole(): ?string;
 
     private function denyAccessUnlessWriteGranted(): void
     {
@@ -63,11 +68,22 @@ trait FileManagerTrait
         }
     }
 
+    /**
+     * The checked root of the file manager.
+     *
+     * @throws FileManagerException 404 when the folder does not exist
+     */
+    private function root(): FileManagerRoot
+    {
+        return $this->fileManagerRoot ??= new FileManagerRoot($this->getBaseFolder());
+    }
+
     public function getFilesystem(): Filesystem
     {
         if (!$this->filesystem) {
+            // Through root(), which checks that the folder exists: the adapter would create a missing one.
             // The library folders are shared through a group: a file another user owns can be written, not chmod-ed
-            $adapter = new SharedFolderAdapter($this->getBaseFolder(), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
+            $adapter = new SharedFolderAdapter($this->root()->absolute('/'), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
             $this->filesystem = new Filesystem($adapter, [
                 Config::OPTION_DIRECTORY_VISIBILITY => 'public',
                 Config::OPTION_VISIBILITY => 'public',
@@ -78,29 +94,57 @@ trait FileManagerTrait
 
     private function checkFolderOrException(string $path, bool $exists = true, $message = null): void
     {
-        if ($exists && !$this->getFilesystem()->directoryExists($path)) {
-            throw new ConflictHttpException($message ?? 'Folder not found!');
+        try {
+            $found = $this->getFilesystem()->directoryExists($path);
+        } catch (CorruptedPathDetected $e) {
+            throw FileManagerException::badRequest('The name contains characters that are not supported.', $e);
         }
-        if (!$exists && $this->getFilesystem()->directoryExists($path)) {
-            throw new ConflictHttpException($message ?? 'Folder already exists!');
+        if ($exists && !$found) {
+            throw FileManagerException::conflict($message ?? 'Folder not found!');
+        }
+        if (!$exists && $found) {
+            throw FileManagerException::conflict($message ?? 'Folder already exists!');
+        }
+        if (!$exists) {
+            $this->checkNameIsFree($path);
         }
     }
 
     private function checkFileOrException(string $path, bool $exists = true, $message = null): void
     {
-        if ($exists && !$this->getFilesystem()->fileExists($path)) {
-            throw new ConflictHttpException($message ?? 'File not found!');
+        try {
+            $found = $this->getFilesystem()->fileExists($path);
+        } catch (CorruptedPathDetected $e) {
+            throw FileManagerException::badRequest('The name contains characters that are not supported.', $e);
         }
-        if (!$exists && $this->getFilesystem()->fileExists($path)) {
-            throw new ConflictHttpException($message ?? 'File already exists!');
+        if ($exists && !$found) {
+            throw FileManagerException::conflict($message ?? 'File not found!');
+        }
+        if (!$exists && $found) {
+            throw FileManagerException::conflict($message ?? 'File already exists!');
+        }
+        if (!$exists) {
+            $this->checkNameIsFree($path);
         }
     }
 
-    public function jsonFolder(string $relativeFolder, SplFileInfo|array $folder, bool $response = true): JsonResponse|array
+    /**
+     * The name may also belong to an entry of the other kind, or to a link, which a rename would silently replace.
+     */
+    private function checkNameIsFree(string $path): void
     {
-        if (is_array($folder)) {
-            $folder = new File(Path::join($folder[0], $folder[1]), false);
+        if ($this->root()->isTaken($path)) {
+            throw FileManagerException::conflict('This name is already in use!');
         }
+    }
+
+    private function fileInfo(string $path): SplFileInfo
+    {
+        return new SplFileInfo($this->root()->absolute($path));
+    }
+
+    public function jsonFolder(string $relativeFolder, SplFileInfo $folder, bool $response = true): JsonResponse|array
+    {
         $json = [
             'id' => Path::join($relativeFolder, $folder->getFilename()) . "/",
             'key' => Path::join($relativeFolder, $folder->getFilename()),
@@ -114,11 +158,8 @@ trait FileManagerTrait
         return $this->json($json);
     }
 
-    public function jsonFile(string $relativeFolder, SplFileInfo|array $file, bool $response = true): JsonResponse|array
+    public function jsonFile(string $relativeFolder, SplFileInfo $file, bool $response = true): JsonResponse|array
     {
-        if (is_array($file)) {
-            $file = new File(Path::join($file[0], $file[1]), false);
-        }
         $json = [
             'id' => Path::join($relativeFolder, $file->getFilename()),
             'key' => Path::join($relativeFolder, $file->getFilename()),
@@ -134,24 +175,41 @@ trait FileManagerTrait
         return $this->json($json);
     }
 
-    private function finder(string $relativePath): Finder
+    /**
+     * The entries of an existing folder, without the links that lead outside the root and the broken ones.
+     */
+    private function finder(string $path): Finder
     {
         return new Finder()
             ->ignoreDotFiles(false)
             ->depth('== 0')
-            ->in(Path::join($this->getBaseFolder(), $relativePath))
-            ->sortByCaseInsensitiveName();
+            ->in($this->root()->absolute($path))
+            ->filter($this->root()->shows(...))
+            // Not sortByCaseInsensitiveName(): it resolves the real path of every entry
+            ->sort(static fn (SplFileInfo $a, SplFileInfo $b): int => strcasecmp($a->getFilename(), $b->getFilename()));
     }
 
-    private function listDirectories(string $path, int $depth = -1, bool $ignoreLastLevelLeaves = false): array
+    /**
+     * @param list<string> $linkedFrom real paths of the folders whose links were followed to get here
+     */
+    private function listDirectories(string $path, int $depth = -1, bool $ignoreLastLevelLeaves = false, array $linkedFrom = []): array
     {
         $finder = $this->finder($path)->directories();
         $folders = [];
         foreach ($finder as $folder) {
             $serialized = $this->jsonFolder($path, $folder, false);
             $childPath = Path::join($path, $folder->getFilename());
+            $childLinkedFrom = $linkedFrom;
+            if ($folder->isLink()) {
+                $childLinkedFrom[] = (string) realpath($folder->getPath());
+                if ($this->leadsBack((string) realpath($folder->getPathname()), $childLinkedFrom)) {
+                    // Shown, but not entered: the tree would have no end
+                    $folders[] = [...$serialized, 'children' => [], 'isLeaf' => true];
+                    continue;
+                }
+            }
             if ($depth === -1 || $depth > 0) {
-                $serialized['children'] = $this->listDirectories($childPath, $depth === -1 ? -1 : $depth - 1, $ignoreLastLevelLeaves);
+                $serialized['children'] = $this->listDirectories($childPath, $depth === -1 ? -1 : $depth - 1, $ignoreLastLevelLeaves, $childLinkedFrom);
                 $serialized['isLeaf'] = empty($serialized['children']);
             } else {
                 $serialized['children'] = [];
@@ -162,12 +220,22 @@ trait FileManagerTrait
         return $folders;
     }
 
+    /**
+     * Whether the target of a link is one of the folders already gone through, or contains one of them.
+     *
+     * @param list<string> $linkedFrom
+     */
+    private function leadsBack(string $target, array $linkedFrom): bool
+    {
+        return array_any($linkedFrom, static fn (string $folder): bool => str_starts_with($folder . '/', $target . '/'));
+    }
+
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/folders', name: 'folders', methods: ['GET'])]
     public function fmFolders(Request $req): Response
     {
         $folders = $this->listDirectories(
-            $req->query->getString('id', '/'),
+            $this->root()->folder($req->query->getString('id', '/')),
             $req->query->getInt('depth', -1),
             $req->query->getBoolean('ignoreLastLevelLeaves')
         );
@@ -178,30 +246,31 @@ trait FileManagerTrait
     #[Route('/files', name: 'files', methods: ['GET'])]
     public function fmFiles(Request $req): Response
     {
-        $path = $req->query->getString('id');
+        $path = $this->root()->folder($req->query->getString('id'));
         $search = $req->query->getString('search');
-        $json = [];
-        $filesFinder = $this->finder($path)->files();
-        if (empty($search)) {
-            $foldersFinder = $this->finder($path)->directories();
-            foreach ($foldersFinder as $f) {
-                $json[] = $this->jsonFolder($path, $f, false);
+        $folders = [];
+        $files = [];
+        // One pass for both: every entry of a long folder is looked at once
+        foreach ($this->finder($path) as $entry) {
+            if ($entry->isDir()) {
+                // A search looks for files only
+                if ($search === '') {
+                    $folders[] = $this->jsonFolder($path, $entry, false);
+                }
+            } elseif ($entry->isFile() && ($search === '' || mb_stripos($entry->getFilename(), $search) !== false)) {
+                $files[] = $this->jsonFile($path, $entry, false);
             }
-        } else {
-            $filesFinder->name("/(?i)($search)/");
         }
-        foreach ($filesFinder as $f) {
-            $json[] = $this->jsonFile($path, $f, false);
-        }
-        return $this->json($json);
+        return $this->json([...$folders, ...$files]);
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/info', name: 'info', methods: ['GET'])]
     public function fmInfo(Request $req, FileMetadataReader $metadataReader): Response
     {
-        $free = disk_free_space($this->getBaseFolder());
-        $total = disk_total_space($this->getBaseFolder());
+        $folder = $this->root()->absolute('/');
+        $free = disk_free_space($folder);
+        $total = disk_total_space($folder);
         return $this->json([
             'stats' => [
                 'free' => $free,
@@ -222,9 +291,9 @@ trait FileManagerTrait
     #[Route('/meta', name: 'meta', methods: ['GET'])]
     public function fmMeta(Request $req, FileMetadataReader $metadataReader): Response
     {
-        $path = $req->query->getString('id');
+        $path = $this->root()->path($req->query->getString('id'));
         $this->checkFileOrException($path);
-        $file = new File(Path::join($this->getBaseFolder(), $path));
+        $file = new File($this->root()->absolute($path));
         $type = self::getFileType($file->getExtension());
 
         return $this->json($metadataReader->read($file->getPathname(), $type));
@@ -236,9 +305,8 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
-        $name = $req->getPayload()->getString('name');
-        $newPath = Path::join($path, $name);
+        $path = $this->root()->path($req->getPayload()->getString('id'));
+        $newPath = $this->root()->child($path, $req->getPayload()->getString('name'));
 
         // Ensure the folder does not already exist
         $this->checkFolderOrException($newPath, false);
@@ -250,7 +318,7 @@ trait FileManagerTrait
             throw new HttpException(500, "Error creating folder", $e);
         }
 
-        return $this->jsonFolder($path, [$this->getBaseFolder(), $newPath]);
+        return $this->jsonFolder($path, $this->fileInfo($newPath));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -259,9 +327,8 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
-        $name = $req->getPayload()->getString('name');
-        $newPath = Path::join($path, $name);
+        $path = $this->root()->path($req->getPayload()->getString('id'));
+        $newPath = $this->root()->child($path, $req->getPayload()->getString('name'));
 
         // Ensure the file does not already exist
         $this->checkFileOrException($newPath, false);
@@ -273,18 +340,18 @@ trait FileManagerTrait
             throw new HttpException(500, "Error creating file", $e);
         }
 
-        return $this->jsonFile($path, [$this->getBaseFolder(), $newPath]);
+        return $this->jsonFile($path, $this->fileInfo($newPath));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/direct', name: 'direct', methods: ['GET'])]
     public function fmDirect(Request $req): Response
     {
-        $path = $req->query->getString('id');
+        $path = $this->root()->path($req->query->getString('id'));
         $this->checkFileOrException($path);
         $download = $req->query->getBoolean('download');
         return $this->file(
-            new File(Path::join($this->getBaseFolder(), $path)),
+            new File($this->root()->absolute($path)),
             disposition: $download ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE
         );
     }
@@ -293,12 +360,12 @@ trait FileManagerTrait
     #[Route('/preview', name: 'preview', methods: ['GET'])]
     public function fmPreview(Request $req): Response
     {
-        $path = $req->query->getString('id');
+        $path = $this->root()->path($req->query->getString('id'));
         $this->checkFileOrException($path);
         $width = $req->query->getInt('width');
         $height = $req->query->getInt('height');
         return $this->file(
-            new File(Path::join($this->getBaseFolder(), $path)),
+            new File($this->root()->absolute($path)),
             disposition: ResponseHeaderBag::DISPOSITION_INLINE
         );
     }
@@ -307,7 +374,7 @@ trait FileManagerTrait
     #[Route('/text', name: 'text_get', methods: ['GET'])]
     public function fmTextGet(Request $req): Response
     {
-        $path = $req->query->getString('id');
+        $path = $this->root()->path($req->query->getString('id'));
         $this->checkFileOrException($path);
         try {
             $content = $this->getFilesystem()->read($path);
@@ -323,7 +390,7 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
+        $path = $this->root()->path($req->getPayload()->getString('id'));
         $content = $req->getPayload()->get('content');
         $this->checkFileOrException($path);
         try {
@@ -331,7 +398,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error writing file", $e);
         }
-        return $this->jsonFile(Path::getDirectory($path), [$this->getBaseFolder(), $path]);
+        return $this->jsonFile(Path::getDirectory($path), $this->fileInfo($path));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -356,14 +423,14 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
+        $path = $this->root()->entry($req->getPayload()->getString('id'));
         $name = $req->getPayload()->getString('name');
 
         // Ensure source directory exists
         $this->checkFolderOrException($path);
 
         $folder = Path::getDirectory($path);
-        $newPath = Path::join($folder, $name);
+        $newPath = $this->root()->child($folder, $name);
         $currentName = basename($path);
 
         // Perform rename only if the new name differs from the current one
@@ -377,7 +444,7 @@ trait FileManagerTrait
             }
         }
 
-        return $this->jsonFolder($folder, [$this->getBaseFolder(), $newPath]);
+        return $this->jsonFolder($folder, $this->fileInfo($newPath));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -386,14 +453,14 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
+        $path = $this->root()->entry($req->getPayload()->getString('id'));
         $name = $req->getPayload()->getString('name');
 
         // Ensure source file exists
         $this->checkFileOrException($path);
 
         $folder = Path::getDirectory($path);
-        $newPath = Path::join($folder, $name);
+        $newPath = $this->root()->child($folder, $name);
         $currentName = basename($path);
 
         // Perform rename only if the new name differs from the current one
@@ -407,7 +474,7 @@ trait FileManagerTrait
             }
         }
 
-        return $this->jsonFile($folder, [$this->getBaseFolder(), $newPath]);
+        return $this->jsonFile($folder, $this->fileInfo($newPath));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -416,14 +483,14 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
-        $to = $req->getPayload()->getString('to');
+        $path = $this->root()->entry($req->getPayload()->getString('id'));
+        $to = $this->root()->path($req->getPayload()->getString('to'));
 
         // Verify source file and destination directory exist
         $this->checkFileOrException($path);
         $this->checkFolderOrException($to, message: 'Destination folder not found!');
 
-        $file = new File(Path::join($this->getBaseFolder(), $path));
+        $file = new File($this->root()->absolute($path));
         $newPath = Path::join($to, $file->getFilename());
 
         // Prepare filename components to handle name collisions
@@ -433,8 +500,8 @@ trait FileManagerTrait
             $extension = "." . $extension;
         }
 
-        // Generate an incremental suffix (e.g., "file (1).txt") if the destination file already exists
-        while ($this->getFilesystem()->fileExists($newPath)) {
+        // Generate an incremental suffix (e.g., "file (1).txt") if the destination name is already taken
+        while ($this->root()->isTaken($newPath)) {
             $newPath = Path::join($to, Path::getFilenameWithoutExtension($file->getPathname()) . " ($i)" . $extension);
             $i++;
         }
@@ -446,7 +513,7 @@ trait FileManagerTrait
             throw new HttpException(500, "Error copying file", $e);
         }
 
-        return $this->jsonFile($to, [$this->getBaseFolder(), $newPath]);
+        return $this->jsonFile($to, $this->fileInfo($newPath));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -455,8 +522,8 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
-        $to = $req->getPayload()->getString('to');
+        $path = $this->root()->entry($req->getPayload()->getString('id'));
+        $to = $this->root()->path($req->getPayload()->getString('to'));
 
         // Verify source file and destination directory exist
         $this->checkFileOrException($path);
@@ -466,12 +533,14 @@ trait FileManagerTrait
         $newPath = Path::join($to, $fileName);
 
         // Return early if the destination matches the source path
-        if (Path::canonicalize($path) === Path::canonicalize($newPath)) {
-            return $this->jsonFile($to, [$this->getBaseFolder(), $newPath]);
+        if ($path === $newPath) {
+            return $this->jsonFile($to, $this->fileInfo($newPath));
         }
 
-        // Ensure the target file does not already exist
-        $this->checkFileOrException($newPath, false, 'A file with this name already exists in destination!');
+        // Ensure the name is free: a rename would replace a link, whatever it points to
+        if ($this->root()->isTaken($newPath)) {
+            throw FileManagerException::conflict('A file with this name already exists in destination!');
+        }
 
         try {
             $this->getFilesystem()->move($path, $newPath);
@@ -479,7 +548,7 @@ trait FileManagerTrait
             throw new HttpException(500, "Error moving file", $e);
         }
 
-        return $this->jsonFile($to, [$this->getBaseFolder(), $newPath]);
+        return $this->jsonFile($to, $this->fileInfo($newPath));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -488,14 +557,19 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
+        $path = $this->root()->entry($req->getPayload()->getString('id'));
 
         // Ensure the folder exists before attempting deletion
         $this->checkFolderOrException($path);
 
-        // Recursively delete the directory and its contents
+        // Recursively delete the directory and its contents. A link is deleted and never what it points to: the
+        // adapter does so for the links inside the folder, but would empty the target when the folder itself is one
         try {
-            $this->getFilesystem()->deleteDirectory($path);
+            if ($this->root()->isLink($path)) {
+                $this->getFilesystem()->delete($path);
+            } else {
+                $this->getFilesystem()->deleteDirectory($path);
+            }
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error deleting folder", $e);
         }
@@ -509,7 +583,7 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->getPayload()->getString('id');
+        $path = $this->root()->entry($req->getPayload()->getString('id'));
 
         // Ensure the file exists before attempting deletion
         $this->checkFileOrException($path);
@@ -530,12 +604,12 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $req->query->getString('id');
+        $path = $this->root()->path($req->query->getString('id'));
 
         /** @var UploadedFile $upload */
         $upload = $req->files->get('file');
-        $originalPath = $req->getPayload()->getString('original_path');
-        $newPath = Path::join($path, $originalPath);
+        // The name of the file, with its sub-folders when a whole folder is uploaded
+        $newPath = $this->root()->descendant($path, $req->getPayload()->getString('original_path'));
 
         // Ensure no file exists at destination to prevent accidental overwrites
         $this->checkFileOrException($newPath, false);

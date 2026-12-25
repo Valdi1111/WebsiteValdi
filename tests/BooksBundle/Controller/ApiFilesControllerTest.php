@@ -7,6 +7,7 @@ use App\AnimeBundle\Controller\ApiFilmFilesController as AnimeApiFilmFilesContro
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\BooksBundle\Controller\ApiFilesController as BooksApiFilesController;
 use App\BooksBundle\Entity\Library;
+use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -29,19 +30,22 @@ use Symfony\Component\Security\Core\Role\RoleHierarchy;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
- * FileManagerTrait write-role enforcement across all controllers that mount it:
- * - Books: every non-GET route (found by reflection, so a new write action without the guard makes the suite fail)
- *   refuses a regular books user (ROLE_USER_BOOKS without ROLE_ADMIN_BOOKS) with AccessDeniedException and leaves
- *   the disk untouched; a books admin (ROLE_ADMIN_BOOKS) can write; a regular user keeps read access;
- * - Anime series, Anime films and Videos: the same reflection sweep refuses nothing, locking in that their behaviour
- *   does not change.
+ * FileManagerTrait across all the controllers that mount it (Books, Anime series, Anime films, Videos):
+ * - every non-GET route (found by reflection, so a new write action without the guard makes the suite fail) refuses a
+ *   regular user of the site with AccessDeniedException and leaves the disk untouched, and works for its admin;
+ * - every route answers 404 when the root folder is missing, and none creates it.
+ *
+ * Books is also tried action by action: an admin can write, a regular user keeps read access. The paths and names the
+ * routes accept are tried by CoreBundle's FileManagerConfinementTest.
  */
 class ApiFilesControllerTest extends TestCase
 {
     private const array ROLE_HIERARCHY = [
         'ROLE_ADMIN_BOOKS' => ['ROLE_USER_BOOKS'],
         'ROLE_USER_BOOKS' => ['ROLE_USER'],
+        'ROLE_ADMIN_ANIME' => ['ROLE_USER_ANIME'],
         'ROLE_USER_ANIME' => ['ROLE_USER'],
+        'ROLE_ADMIN_VIDEOS' => ['ROLE_USER_VIDEOS'],
         'ROLE_USER_VIDEOS' => ['ROLE_USER'],
     ];
 
@@ -129,6 +133,35 @@ class ApiFilesControllerTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{class-string<AbstractController>, string, string}> controller, regular role, admin role
+     */
+    public static function fileManagers(): iterable
+    {
+        yield 'Books' => [BooksApiFilesController::class, 'ROLE_USER_BOOKS', 'ROLE_ADMIN_BOOKS'];
+        yield 'Anime series' => [AnimeApiFilesController::class, 'ROLE_USER_ANIME', 'ROLE_ADMIN_ANIME'];
+        yield 'Anime films' => [AnimeApiFilmFilesController::class, 'ROLE_USER_ANIME', 'ROLE_ADMIN_ANIME'];
+        yield 'Videos' => [VideosApiFilesController::class, 'ROLE_USER_VIDEOS', 'ROLE_ADMIN_VIDEOS'];
+    }
+
+    /**
+     * @param class-string<AbstractController> $controllerClass
+     */
+    private function controller(string $controllerClass, string $root, string $role): AbstractController
+    {
+        if ($controllerClass === BooksApiFilesController::class) {
+            return $this->booksController($root, [$role]);
+        }
+        $controller = match ($controllerClass) {
+            AnimeApiFilesController::class => new AnimeApiFilesController($root),
+            AnimeApiFilmFilesController::class => new AnimeApiFilmFilesController(new LibraryRoots($this->tempDir, $root)),
+            VideosApiFilesController::class => new VideosApiFilesController($root),
+        };
+        $controller->setContainer($this->containerWithRoles([$role]));
+
+        return $controller;
+    }
+
+    /**
      * Finds every public action on $controllerClass whose #[Route] accepts any method other than GET (or HEAD).
      *
      * @param class-string<AbstractController> $controllerClass
@@ -189,27 +222,82 @@ class ApiFilesControllerTest extends TestCase
         );
     }
 
-    public function testBooksNonGetActionsAreDeniedToRegularUsersAndLeaveDiskUntouched(): void
+    /**
+     * @param class-string<AbstractController> $controllerClass
+     */
+    #[DataProvider('fileManagers')]
+    public function testNonGetActionsAreDeniedToRegularUsersAndLeaveDiskUntouched(string $controllerClass, string $userRole, string $adminRole): void
     {
-        $actions = self::nonGetRouteActions(BooksApiFilesController::class);
+        $actions = self::nonGetRouteActions($controllerClass);
         $this->assertGreaterThanOrEqual(10, count($actions), 'Expected at least the 10 FileManagerTrait write actions.');
 
         foreach ($actions as $action) {
-            $root = $this->createFixtureRoot('books-user-' . $action);
+            $root = $this->createFixtureRoot('user-' . $action);
             $before = $this->snapshot($root);
-            $controller = $this->booksController($root, ['ROLE_USER_BOOKS']);
+            $controller = $this->controller($controllerClass, $root, $userRole);
 
             try {
                 $controller->{$action}($this->writeRequestFor($action));
-                $this->fail(sprintf('Books %s() must throw AccessDeniedException for ROLE_USER_BOOKS without ROLE_ADMIN_BOOKS.', $action));
+                $this->fail(sprintf('%s::%s() must throw AccessDeniedException for %s without %s.', $controllerClass, $action, $userRole, $adminRole));
             } catch (AccessDeniedException) {
             }
 
             $this->assertSame(
                 $before,
                 $this->snapshot($root),
-                sprintf('Books %s() must not modify the library folder on disk when access is denied.', $action),
+                sprintf('%s::%s() must not modify the folder on disk when access is denied.', $controllerClass, $action),
             );
+        }
+    }
+
+    /**
+     * @param class-string<AbstractController> $controllerClass
+     */
+    #[DataProvider('fileManagers')]
+    public function testNonGetActionsWorkForAdmins(string $controllerClass, string $userRole, string $adminRole): void
+    {
+        foreach (self::nonGetRouteActions($controllerClass) as $action) {
+            $root = $this->createFixtureRoot('admin-' . $action);
+            $before = $this->snapshot($root);
+
+            $response = $this->controller($controllerClass, $root, $adminRole)->{$action}($this->writeRequestFor($action));
+
+            $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), sprintf('%s::%s() must work for %s.', $controllerClass, $action, $adminRole));
+            $this->assertNotSame($before, $this->snapshot($root), sprintf('%s::%s() did nothing.', $controllerClass, $action));
+        }
+    }
+
+    /**
+     * @param class-string<AbstractController> $controllerClass
+     */
+    #[DataProvider('fileManagers')]
+    public function testAMissingRootIsNotFoundAndNeverCreated(string $controllerClass, string $userRole, string $adminRole): void
+    {
+        $root = $this->tempDir . '/unmounted/library';
+        $read = Request::create('/', 'GET', ['id' => '/']);
+        $calls = [
+            'fmFolders' => [$read],
+            'fmFiles' => [$read],
+            'fmInfo' => [$read, new FileMetadataReader()],
+            'fmMeta' => [$read, new FileMetadataReader()],
+            'fmDirect' => [$read],
+            'fmPreview' => [$read],
+            'fmTextGet' => [$read],
+        ];
+        foreach (self::nonGetRouteActions($controllerClass) as $action) {
+            $calls[$action] = [$this->writeRequestFor($action)];
+        }
+
+        foreach ($calls as $action => $arguments) {
+            try {
+                $this->controller($controllerClass, $root, $adminRole)->{$action}(...$arguments);
+                $this->fail(sprintf('%s::%s() must answer 404 without its root folder.', $controllerClass, $action));
+            } catch (FileManagerException $e) {
+                $this->assertSame(Response::HTTP_NOT_FOUND, $e->getStatusCode());
+                $this->assertStringContainsString('is its disk mounted?', $e->getMessage());
+                $this->assertStringNotContainsString($this->tempDir, $e->getMessage(), 'The message must not show the path of the server.');
+            }
+            $this->assertDirectoryDoesNotExist($this->tempDir . '/unmounted', sprintf('%s::%s() created the root folder.', $controllerClass, $action));
         }
     }
 
@@ -290,42 +378,5 @@ class ApiFilesControllerTest extends TestCase
 
         $info = $controller->fmInfo(Request::create('/info', 'GET'), new FileMetadataReader());
         $this->assertSame(Response::HTTP_OK, $info->getStatusCode());
-    }
-
-    /**
-     * @return iterable<string, array{class-string<AbstractController>, string}>
-     */
-    public static function unchangedControllers(): iterable
-    {
-        yield 'Anime series' => [AnimeApiFilesController::class, 'ROLE_USER_ANIME'];
-        yield 'Anime films' => [AnimeApiFilmFilesController::class, 'ROLE_USER_ANIME'];
-        yield 'Videos' => [VideosApiFilesController::class, 'ROLE_USER_VIDEOS'];
-    }
-
-    /**
-     * @param class-string<AbstractController> $controllerClass
-     */
-    #[DataProvider('unchangedControllers')]
-    public function testOtherFileManagerControllersKeepWriteAccessForRegularUsers(string $controllerClass, string $role): void
-    {
-        $actions = self::nonGetRouteActions($controllerClass);
-        $this->assertGreaterThanOrEqual(10, count($actions));
-
-        foreach ($actions as $action) {
-            $root = $this->createFixtureRoot('unchanged-' . md5($controllerClass . ':' . $action));
-            $controller = match ($controllerClass) {
-                AnimeApiFilesController::class => new AnimeApiFilesController($root),
-                AnimeApiFilmFilesController::class => new AnimeApiFilmFilesController(new LibraryRoots($this->tempDir, $root)),
-                VideosApiFilesController::class => new VideosApiFilesController($root),
-            };
-            $controller->setContainer($this->containerWithRoles([$role]));
-
-            $response = $controller->{$action}($this->writeRequestFor($action));
-            $this->assertSame(
-                Response::HTTP_OK,
-                $response->getStatusCode(),
-                sprintf('%s::%s() must remain writable for %s.', $controllerClass, $action, $role),
-            );
-        }
     }
 }

@@ -1,0 +1,458 @@
+<?php
+
+namespace App\Tests\CoreBundle\Controller;
+
+use App\CoreBundle\Controller\FileManagerTrait;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * The file manager stays inside its folder: the routes of FileManagerTrait through the whole stack, on the videos
+ * host.
+ *
+ * The actions are found by reflection and described in actions(): a new one makes the suite fail until it is added
+ * there with the paths and names it reads, and is then tried with every value the others are tried with.
+ */
+class FileManagerConfinementTest extends WebTestCase
+{
+    use WithoutDatabaseClientTrait;
+
+    private const string ENV = 'VIDEOS_BASE_FOLDER';
+
+    private const array REFUSED_PATHS = ['..', '/..', '/../outside', '/dir/../../outside', '/dir/..', '/./dir', '/dir\\file.txt', "/dir\0"];
+    private const array REFUSED_NAMES = ['', ' ', '.', '..', '../new.txt', 'dir/new.txt', 'dir\\new.txt', "new\0.txt"];
+    private const array REFUSED_UPLOADS = ['', '..', '../new.txt', 'dir/../../new.txt', './new.txt', 'dir/', 'dir\\new.txt'];
+
+    private string $tempDir;
+    private string $root;
+    private string $outside;
+    private Filesystem $fs;
+
+    /** @var array{server: mixed, env: mixed} */
+    private array $previousEnv;
+
+    protected function setUp(): void
+    {
+        $this->fs = new Filesystem();
+        $this->tempDir = sys_get_temp_dir() . '/file-manager-confinement-' . bin2hex(random_bytes(4));
+        $this->root = $this->tempDir . '/root';
+        $this->outside = $this->tempDir . '/outside';
+        $this->previousEnv = ['server' => $_SERVER[self::ENV] ?? null, 'env' => $_ENV[self::ENV] ?? null];
+        $this->useRoot($this->root);
+        $this->seed();
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        $this->fs->remove($this->tempDir);
+        foreach (['server' => '_SERVER', 'env' => '_ENV'] as $key => $global) {
+            if ($this->previousEnv[$key] === null) {
+                unset($GLOBALS[$global][self::ENV]);
+            } else {
+                $GLOBALS[$global][self::ENV] = $this->previousEnv[$key];
+            }
+        }
+    }
+
+    private function useRoot(string $folder): void
+    {
+        $_SERVER[self::ENV] = $_ENV[self::ENV] = $folder;
+    }
+
+    private function seed(): void
+    {
+        $this->fs->remove([$this->root, $this->outside]);
+        $this->fs->dumpFile($this->root . '/dir/file.txt', 'in dir');
+        $this->fs->mkdir([$this->root . '/dir/sub', $this->root . '/target']);
+        $this->fs->dumpFile($this->root . '/note.txt', 'note');
+        $this->fs->dumpFile($this->outside . '/secret.txt', 'secret');
+    }
+
+    private function client(string $role = 'ROLE_ADMIN_VIDEOS'): KernelBrowser
+    {
+        $client = $this->createClientWithoutDatabase();
+        // The routes also need ROLE_USER, which every logged-in user has
+        $this->logIn($client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', $role]));
+
+        return $client;
+    }
+
+    /**
+     * Every action with a request that works, and the kind of each value it reads from the client.
+     *
+     * @return array<string, array{method: string, route: string, values: array<string, string>, kinds: array<string, 'path'|'entry'|'name'|'upload'>}>
+     */
+    private static function actions(): array
+    {
+        return [
+            'fmFolders' => ['method' => 'GET', 'route' => '/folders', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
+            'fmFiles' => ['method' => 'GET', 'route' => '/files', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
+            'fmInfo' => ['method' => 'GET', 'route' => '/info', 'values' => [], 'kinds' => []],
+            'fmMeta' => ['method' => 'GET', 'route' => '/meta', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmDirect' => ['method' => 'GET', 'route' => '/direct', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmPreview' => ['method' => 'GET', 'route' => '/preview', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmTextGet' => ['method' => 'GET', 'route' => '/text', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmTextPost' => ['method' => 'POST', 'route' => '/text', 'values' => ['id' => '/note.txt', 'content' => 'new'], 'kinds' => ['id' => 'path']],
+            'fmMakeFolder' => ['method' => 'POST', 'route' => '/make-folder', 'values' => ['id' => '/dir', 'name' => 'new'], 'kinds' => ['id' => 'path', 'name' => 'name']],
+            'fmMakeFile' => ['method' => 'POST', 'route' => '/make-file', 'values' => ['id' => '/dir', 'name' => 'new.txt'], 'kinds' => ['id' => 'path', 'name' => 'name']],
+            'fmRenameFolder' => ['method' => 'POST', 'route' => '/rename-folder', 'values' => ['id' => '/dir', 'name' => 'new'], 'kinds' => ['id' => 'entry', 'name' => 'name']],
+            'fmRenameFile' => ['method' => 'POST', 'route' => '/rename-file', 'values' => ['id' => '/note.txt', 'name' => 'new.txt'], 'kinds' => ['id' => 'entry', 'name' => 'name']],
+            'fmCopy' => ['method' => 'POST', 'route' => '/copy', 'values' => ['id' => '/note.txt', 'to' => '/target'], 'kinds' => ['id' => 'entry', 'to' => 'path']],
+            'fmMove' => ['method' => 'POST', 'route' => '/move', 'values' => ['id' => '/note.txt', 'to' => '/target'], 'kinds' => ['id' => 'entry', 'to' => 'path']],
+            'fmDeleteFolder' => ['method' => 'POST', 'route' => '/delete-folder', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'entry']],
+            'fmDeleteFile' => ['method' => 'POST', 'route' => '/delete-file', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'entry']],
+            'fmUpload' => ['method' => 'POST', 'route' => '/upload', 'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt'], 'kinds' => ['id' => 'path', 'original_path' => 'upload']],
+            // The icons of the bundle: it reads nothing of the folder
+            'fmIcons' => ['method' => 'GET', 'route' => '/icons/small/file/none.svg', 'values' => [], 'kinds' => []],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $values
+     */
+    private function send(KernelBrowser $client, string $action, array $values): int
+    {
+        ['method' => $method, 'route' => $route] = self::actions()[$action];
+        $url = self::url('videos.domain_name', '/api/files' . $route);
+        if ($action === 'fmUpload') {
+            $source = $this->tempDir . '/upload.txt';
+            $this->fs->dumpFile($source, 'uploaded');
+            $client->request('POST', $url . '?' . http_build_query(['id' => $values['id']]), ['original_path' => $values['original_path']], ['file' => new UploadedFile($source, 'upload.txt', 'text/plain', null, true)]);
+        } elseif ($method === 'POST') {
+            $client->jsonRequest('POST', $url, $values);
+        } else {
+            $client->request($method, $url, $values);
+        }
+
+        return $client->getResponse()->getStatusCode();
+    }
+
+    /**
+     * Every entry of the two folders, with the bytes of the files and the targets of the links.
+     *
+     * @return array<string, string|null>
+     */
+    private function snapshot(): array
+    {
+        clearstatcache();
+        $entries = [];
+        foreach ([$this->root, $this->outside] as $folder) {
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($folder, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+            foreach ($iterator as $item) {
+                /** @var \SplFileInfo $item */
+                $entries[substr($item->getPathname(), strlen($this->tempDir) + 1)] = match (true) {
+                    $item->isLink() => '-> ' . readlink($item->getPathname()),
+                    $item->isDir() => null,
+                    default => (string) file_get_contents($item->getPathname()),
+                };
+            }
+        }
+        ksort($entries);
+
+        return $entries;
+    }
+
+    /**
+     * Sends every action once per value of $candidates of the kind of each parameter, and expects $status with the
+     * disk as it was.
+     *
+     * @param array<'path'|'entry'|'name'|'upload', list<string>> $candidates
+     */
+    private function assertEveryActionAnswers(int $status, array $candidates): void
+    {
+        $client = $this->client();
+        $before = $this->snapshot();
+        $tried = 0;
+        foreach (self::actions() as $action => ['values' => $values, 'kinds' => $kinds]) {
+            foreach ($kinds as $parameter => $kind) {
+                foreach ($candidates[$kind] ?? [] as $candidate) {
+                    $description = sprintf('%s with %s = %s', $action, $parameter, json_encode($candidate));
+                    self::assertSame($status, $this->send($client, $action, [...$values, $parameter => $candidate]), $description);
+                    self::assertNotSame('', self::jsonResponse($client)['detail'], $description);
+                    self::assertSame($before, $this->snapshot(), $description . ' changed the disk');
+                    ++$tried;
+                }
+            }
+        }
+        self::assertGreaterThan(0, $tried);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function titles(KernelBrowser $client): array
+    {
+        return array_column(self::jsonResponse($client), 'title');
+    }
+
+    public function testEveryActionIsDescribedAndWorks(): void
+    {
+        $actions = [];
+        foreach ((new \ReflectionClass(FileManagerTrait::class))->getMethods() as $method) {
+            if ($method->getAttributes(Route::class) !== []) {
+                $actions[] = $method->getName();
+            }
+        }
+        self::assertEqualsCanonicalizing($actions, array_keys(self::actions()), 'Describe the new action in actions(), with every path and name it reads.');
+
+        $client = $this->client();
+        foreach (self::actions() as $action => ['values' => $values]) {
+            if ($action === 'fmIcons') {
+                continue; // relative to public/, which is not the current folder of the tests
+            }
+            $this->seed();
+            self::assertSame(200, $this->send($client, $action, $values), $action);
+        }
+    }
+
+    public function testPathsThatAreNotPlainAreRefusedByEveryAction(): void
+    {
+        $this->assertEveryActionAnswers(400, [
+            'path' => self::REFUSED_PATHS,
+            'entry' => self::REFUSED_PATHS,
+            'name' => self::REFUSED_NAMES,
+            'upload' => self::REFUSED_UPLOADS,
+        ]);
+    }
+
+    public function testTheRootCannotBeRenamedMovedCopiedOrDeleted(): void
+    {
+        $this->assertEveryActionAnswers(400, ['entry' => ['/', '', '//', '.']]);
+    }
+
+    public function testLinksThatLeadOutsideAndBrokenLinksDoNotExistForAnyAction(): void
+    {
+        symlink($this->outside, $this->root . '/outside-dir');
+        symlink($this->outside . '/secret.txt', $this->root . '/outside.txt');
+        symlink($this->outside . '/created.txt', $this->root . '/broken');
+        foreach (['outside.txt' => '/secret.txt', 'broken' => '/created.txt'] as $name => $target) {
+            symlink($this->outside . $target, $this->root . '/dir/' . $name);
+        }
+        symlink($this->outside, $this->root . '/dir/outside-dir');
+
+        $paths = ['/outside-dir', '/outside-dir/secret.txt', '/outside-dir/created.txt', '/outside.txt', '/broken'];
+        $this->assertEveryActionAnswers(404, [
+            'path' => $paths,
+            'entry' => $paths,
+            'upload' => ['outside-dir/created.txt', 'outside.txt', 'broken'],
+        ]);
+        // The rename works in the root and the creations in /dir: the same names are in both
+        $this->assertNamesAreRefused(['outside-dir', 'outside.txt', 'broken']);
+    }
+
+    /**
+     * @param list<string> $names
+     */
+    private function assertNamesAreRefused(array $names): void
+    {
+        self::ensureKernelShutdown();
+        $this->assertEveryActionAnswers(404, ['name' => $names]);
+    }
+
+    public function testListingsLeaveOutTheLinksThatLeadOutsideAndTheBrokenOnes(): void
+    {
+        symlink($this->root . '/dir', $this->root . '/inside-dir');
+        symlink('note.txt', $this->root . '/inside.txt');
+        symlink($this->outside, $this->root . '/outside-dir');
+        symlink($this->outside . '/secret.txt', $this->root . '/outside.txt');
+        symlink($this->root . '/nothing', $this->root . '/broken');
+        symlink($this->outside, $this->root . '/target/outside-dir');
+
+        $client = $this->client();
+        self::assertSame(200, $this->send($client, 'fmFiles', ['id' => '/']));
+        self::assertSame(['dir', 'inside-dir', 'target', 'inside.txt', 'note.txt'], self::titles($client));
+        self::assertSame(200, $this->send($client, 'fmFiles', ['id' => '/', 'search' => 't']));
+        self::assertSame(['inside.txt', 'note.txt'], self::titles($client));
+
+        self::assertSame(200, $this->send($client, 'fmFolders', ['id' => '/']));
+        self::assertSame(['dir', 'inside-dir', 'target'], self::titles($client));
+        self::assertSame(['/dir/sub/', '/inside-dir/sub/'], [
+            self::jsonResponse($client)[0]['children'][0]['id'],
+            self::jsonResponse($client)[1]['children'][0]['id'],
+        ]);
+        // "target" only holds a link that is not shown: nothing to expand, at any depth
+        self::assertTrue(self::jsonResponse($client)[2]['isLeaf']);
+        self::assertSame(200, $this->send($client, 'fmFolders', ['id' => '/', 'depth' => '0']));
+        self::assertSame([false, false, true], array_column(self::jsonResponse($client), 'isLeaf'));
+
+        // A link that stays inside works like the folder it points to
+        self::assertSame(200, $this->send($client, 'fmTextGet', ['id' => '/inside-dir/file.txt']));
+        self::assertSame('in dir', $client->getResponse()->getContent());
+    }
+
+    public function testTheFolderTreeEndsWithLinksThatLeadBack(): void
+    {
+        symlink($this->root, $this->root . '/dir/sub/up');
+        symlink($this->root . '/target', $this->root . '/dir/to-target');
+        symlink($this->root . '/dir', $this->root . '/target/to-dir');
+
+        $client = $this->client();
+        self::assertSame(200, $this->send($client, 'fmFolders', ['id' => '/']));
+
+        $ids = [];
+        $collect = static function (array $folders) use (&$collect, &$ids): void {
+            foreach ($folders as $folder) {
+                $ids[] = $folder['id'];
+                $collect($folder['children']);
+            }
+        };
+        $collect(self::jsonResponse($client));
+        self::assertSame([
+            '/dir/', '/dir/sub/', '/dir/sub/up/', '/dir/to-target/', '/dir/to-target/to-dir/',
+            '/target/', '/target/to-dir/', '/target/to-dir/sub/', '/target/to-dir/sub/up/', '/target/to-dir/to-target/',
+        ], $ids);
+    }
+
+    public function testDeletingAFolderNeverDeletesWhatItsLinksPointTo(): void
+    {
+        $this->fs->mkdir($this->root . '/holder/deep');
+        symlink($this->root . '/dir', $this->root . '/holder/inside');
+        symlink($this->outside, $this->root . '/holder/deep/outside');
+        symlink($this->outside . '/secret.txt', $this->root . '/holder/secret.txt');
+        symlink($this->root . '/nothing', $this->root . '/holder/broken');
+
+        $client = $this->client();
+        self::assertSame(200, $this->send($client, 'fmDeleteFolder', ['id' => '/holder/']));
+
+        self::assertDirectoryDoesNotExist($this->root . '/holder');
+        self::assertSame('in dir', file_get_contents($this->root . '/dir/file.txt'));
+        self::assertSame('secret', file_get_contents($this->outside . '/secret.txt'));
+    }
+
+    public function testDeletingALinkedFolderDeletesTheLink(): void
+    {
+        symlink($this->root . '/dir', $this->root . '/link');
+
+        $client = $this->client();
+        self::assertSame(200, $this->send($client, 'fmDeleteFolder', ['id' => '/link/']));
+
+        self::assertFalse(is_link($this->root . '/link'));
+        self::assertSame('in dir', file_get_contents($this->root . '/dir/file.txt'));
+        self::assertDirectoryExists($this->root . '/dir/sub');
+    }
+
+    public function testCopyAndMoveDoNotTouchALinkWithTheNameOfTheFile(): void
+    {
+        symlink($this->outside . '/secret.txt', $this->root . '/target/note.txt');
+        symlink($this->outside . '/created.txt', $this->root . '/target/note (1).txt');
+
+        $client = $this->client();
+        self::assertSame(200, $this->send($client, 'fmCopy', ['id' => '/note.txt', 'to' => '/target']));
+        self::assertSame('/target/note (2).txt', self::jsonResponse($client)['id']);
+        self::assertSame(409, $this->send($client, 'fmMove', ['id' => '/note.txt', 'to' => '/target']));
+
+        self::assertFileExists($this->root . '/note.txt');
+        self::assertTrue(is_link($this->root . '/target/note.txt'));
+        self::assertSame('secret', file_get_contents($this->outside . '/secret.txt'));
+        self::assertFileDoesNotExist($this->outside . '/created.txt');
+    }
+
+    public function testANameInUseIsRefusedWhateverUsesIt(): void
+    {
+        symlink($this->root . '/target', $this->root . '/folder-link');
+        symlink($this->root . '/note.txt', $this->root . '/file-link');
+        $before = $this->snapshot();
+
+        $client = $this->client();
+        foreach (['folder-link', 'file-link', 'target', 'note.txt'] as $name) {
+            $requests = [
+                'fmMakeFile' => ['id' => '/', 'name' => $name],
+                'fmMakeFolder' => ['id' => '/', 'name' => $name],
+                'fmRenameFolder' => ['id' => '/dir', 'name' => $name],
+                'fmUpload' => ['id' => '/', 'original_path' => $name],
+            ];
+            if ($name !== 'note.txt') {
+                $requests['fmRenameFile'] = ['id' => '/note.txt', 'name' => $name];
+            }
+            foreach ($requests as $action => $values) {
+                self::assertSame(409, $this->send($client, $action, $values), $action . ' ' . $name);
+                self::assertMatchesRegularExpression('/already (exists|in use)/', self::jsonResponse($client)['detail'], $action . ' ' . $name);
+                self::assertSame($before, $this->snapshot(), $action . ' ' . $name . ' changed the disk');
+            }
+        }
+    }
+
+    public function testEveryFormOfAPathGivesTheSameIds(): void
+    {
+        $client = $this->client();
+        foreach (['/dir', 'dir', '/dir/', 'dir/'] as $path) {
+            self::assertSame(200, $this->send($client, 'fmFiles', ['id' => $path]), $path);
+            self::assertSame(['/dir/sub/', '/dir/file.txt'], array_column(self::jsonResponse($client), 'id'), $path);
+        }
+        foreach (['/', ''] as $path) {
+            self::assertSame(200, $this->send($client, 'fmMakeFile', ['id' => $path, 'name' => 'I see.. Dragon' . strlen($path) . '.epub']));
+            self::assertSame('/I see.. Dragon' . strlen($path) . '.epub', self::jsonResponse($client)['id']);
+        }
+        self::assertSame(200, $this->send($client, 'fmUpload', ['id' => '/', 'original_path' => 'Saga/Volume 1/a.txt']));
+        self::assertSame('uploaded', file_get_contents($this->root . '/Saga/Volume 1/a.txt'));
+    }
+
+    public function testAMissingFolderAndAnUnsupportedNameAreCleanErrors(): void
+    {
+        $client = $this->client();
+        self::assertSame(404, $this->send($client, 'fmFolders', ['id' => '/nothing']));
+        self::assertSame(404, $this->send($client, 'fmFiles', ['id' => '/nothing']));
+        self::assertSame(404, $this->send($client, 'fmFiles', ['id' => '/d*']));
+        self::assertSame(409, $this->send($client, 'fmDirect', ['id' => '/nothing.txt']));
+        // Control characters, which Flysystem does not take
+        self::assertSame(400, $this->send($client, 'fmMakeFile', ['id' => '/', 'name' => "a\tb.txt"]));
+        self::assertSame(400, $this->send($client, 'fmMakeFolder', ['id' => '/', 'name' => "a\nb"]));
+        self::assertSame(400, $this->send($client, 'fmRenameFile', ['id' => '/note.txt', 'name' => "a\tb.txt"]));
+    }
+
+    public function testSearchIsPlainTextWhateverItsCase(): void
+    {
+        foreach (['Città (2024).txt', 'a+b [x].txt', 'price$0.txt', 'one/deep.txt'] as $file) {
+            $this->fs->dumpFile($this->root . '/search/' . $file, '');
+        }
+
+        $client = $this->client();
+        $expected = [
+            '' => ['one', 'a+b [x].txt', 'Città (2024).txt', 'price$0.txt'],
+            'CITTÀ (' => ['Città (2024).txt'],
+            '(' => ['Città (2024).txt'],
+            '[X]' => ['a+b [x].txt'],
+            'a+b' => ['a+b [x].txt'],
+            '$0' => ['price$0.txt'],
+            '0' => ['Città (2024).txt', 'price$0.txt'],
+            '.*' => [],
+            'a|b' => [],
+            '/' => [],
+            '\\' => [],
+            'one' => [],
+        ];
+        foreach ($expected as $search => $titles) {
+            self::assertSame(200, $this->send($client, 'fmFiles', ['id' => '/search', 'search' => (string) $search]), (string) $search);
+            self::assertSame($titles, self::titles($client), (string) $search);
+        }
+    }
+
+    public function testTheRootMayBeALink(): void
+    {
+        symlink($this->root, $this->tempDir . '/link');
+        $this->useRoot($this->tempDir . '/link');
+
+        $client = $this->client();
+        self::assertSame(200, $this->send($client, 'fmFiles', ['id' => '/']));
+        self::assertSame(['dir', 'target', 'note.txt'], self::titles($client));
+        self::assertSame(200, $this->send($client, 'fmMakeFolder', ['id' => '/dir/', 'name' => 'new']));
+        self::assertDirectoryExists($this->root . '/dir/new');
+    }
+
+    public function testRegularUsersReadAndDoNotWrite(): void
+    {
+        $client = $this->client('ROLE_USER_VIDEOS');
+        $before = $this->snapshot();
+        foreach (self::actions() as $action => ['method' => $method, 'values' => $values]) {
+            if ($action !== 'fmIcons') {
+                self::assertSame($method === 'GET' ? 200 : 403, $this->send($client, $action, $values), $action);
+            }
+        }
+        self::assertSame($before, $this->snapshot());
+    }
+}

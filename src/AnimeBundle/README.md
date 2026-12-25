@@ -19,7 +19,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | **Films library** | An optional second root (`ANIME_FILM_FOLDER`, "Anime Film" next to "Anime"): a season folder can be a film, in its own "Title (Year)" folder, without offset nor `.plexmatch`, and a film split by the provider in parts gets "<name>_part<N>" names so that Plex joins them (§6.10) |
 | **Missing episodes** | The holes between the first and the last episode of a season folder, counted in the Season folders table and listed with their reasons in its detail; "Download missing" finds the ones never downloaded on the provider page and opens "Add download" with them (§6.11) |
 | **Library check** | Comparison of the download records with the files on disk, series by series, with the reasons and proposals (`anime:library:check`, "Library check" page); from the page, Relink points records to files found on disk and the removed mark keeps downloads whose file is gone on purpose |
-| **File manager** | Browse the library (`/api/files`, shared `FileManagerTrait`), and the films library (`/api/film-files`) |
+| **File manager** | Browse the library (`/api/files`, shared `FileManagerTrait`), and the films library (`/api/film-files`); only admins write (§10) |
 
 ---
 
@@ -42,7 +42,7 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 
 `LibraryRoots` is the one place that turns a library and a folder into an absolute path (`absolute(library, folder, name)`): every service that touches the disk goes through it. A place is always a library **and** a folder: the same path in the two libraries is two different places, also in every byte-for-byte comparison of records (`findByFolderAndFile(library, folder, file)`).
 
-**Roles:** `ROLE_USER_ANIME` reads everything; `ROLE_ADMIN_ANIME` adds downloads, retries them, refreshes the lists and edits season folders. The pages hide the admin actions (and the Library check page) from the other users (`assets/components/useIsAnimeAdmin.js`); the server checks the role on every action anyway.
+**Roles:** `ROLE_USER_ANIME` reads everything; `ROLE_ADMIN_ANIME` adds downloads, retries them, refreshes the lists, edits season folders and writes in the file managers (§10). The pages hide the admin actions (and the Library check page) from the other users (`assets/components/useIsAnimeAdmin.js`); the server checks the role on every action anyway.
 
 **Logs** (prod, `var/log/`): `anime-cache.log` (channel `anime.cache`), `anime-episode-downloader.log` (`anime.episode_downloader`), `anime-aw-handler.log` (`anime.aw_handler`).
 
@@ -98,7 +98,7 @@ Two kinds of Symfony locks (`LOCK_DSN`, flock files in `/tmp`, shared by php-fpm
 
 **Release.** When a process releases the guard (its outermost run), `AnimeLibraryGuardReleasedEvent` is dispatched: the live download updates collected holding it go out then (§4.11). A listener that fails never hides the result or the exception of the operation.
 
-The file manager (`/api/files`) is outside the guard: moving or renaming files of a series by hand is at the user's risk.
+The file managers (`/api/files` and `/api/film-files`, §10) are outside the guard: they take no lock and do not know the download records, so an admin who moves or renames files of a series by hand does it at their own risk (the library check finds them again, §8).
 
 ### 4.4 Creating downloads (`EpisodeDownloadManager::processDownloadRequest`)
 
@@ -261,7 +261,7 @@ The pages resynchronize by themselves (a counter that moves without an update re
 
 - AnimeUnity has no home reader: its episodes are only added by hand.
 - **AnimeUnity pages cannot be read today** (seen on 2026-12-25): the configured host (`animeunity.so`) redirects to what looks like a parked domain, and the site, now on another domain, was rewritten. Its pages have no `video-player` any more: the data is JSON in the `data-page` attribute of `#app`, with 120 episodes per page and the total. `AnimeUnityProvider` must be written again for it, also to read the other pages of a long series.
-- The file manager is outside the guard (§4.3).
+- The file managers are outside the guard (§4.3).
 
 ### 4.13 Progress of `yt-dlp` (`YtDlpProgressParser`)
 
@@ -425,7 +425,7 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 
 ### 6.6 Limits
 
-- The file manager (`/api/files`) is outside the guard: moving or renaming files of a series by hand while an operation runs is at the user's risk.
+- The file managers (§10) are outside the guard: moving or renaming files of a series by hand while an operation runs is at the admin's risk.
 - A republished episode keeps its old file name (§4.4); the next edit of the association aligns it.
 - With `fs.protected_hardlinks=1` (the Linux default), `link()` needs write access to the file: a file the web server cannot write makes the operation fail and undo itself, which the preview cannot predict. The shared folder setup gives the group write access, so this should not happen.
 - The journal table is created by a migration: during the deploy, code that runs before it simply sees no pending operation. The `created_folders` and `created_plexmatch` columns come with another migration; older operations created no folder.
@@ -508,12 +508,12 @@ The films are in their own Plex library, "Anime Film", next to "Anime" on the sa
 - **Single file**: a film keeps its provider file name inside its folder (Plex finds it there).
 - **Film in parts** (`season_folder.parts`, "Film in parts" in the drawer): the provider split the film into several episodes of one page. Each part is named `<name>_part<N>` (§5), N its position among the accepted downloads of the anime not marked as removed, by provider episode (equal episodes in the order of the records). Creation, preview, library check and relink number them the same way; when a provider episode is not a number, the film has no part numbers at all: new parts keep their provider names and the preview blocks (`part_number`). The preview also warns when the names of the parts differ by more than `part<N>` (`parts_differ`, e.g. one with `_FHD`: Plex would not join them), and when a film with several downloads is not marked as in parts (`parts_suggested`). A part that arrives after the others is named as its part at once. An earlier part arriving after a later one would take the later part's name: it keeps its provider name instead (never refused as a collision), and applying the season folder again renumbers every part. When the film was not marked as in parts yet, editing the season folder, ticking "Film in parts" and applying renames the first file too.
 - **The temp folder is in the series library only**: a film without season folder is downloaded there, so associating it with the films library moves its file from one library to the other, and deleting a films season folder back to the temp folder moves it back. Moves between the libraries are `link()` + `unlink()` like every move: they need one filesystem, checked by the preview (`cross_device`) and by the recovery (§6.4). Nothing is ever copied.
-- **The root of the films library** is never a film folder (`folder_not_allowed`) and is **never created** by the site: a films library whose folder is missing or unreadable refuses every operation that goes there (`library_unreachable`), and the series library is checked with it (an empty films library is fine, a new one is; the series one catches an unmounted disk). `LibraryRoots::existingRoot()` guards every write: `AnimeStorage::of(films)` (the local Flysystem adapter would create a missing root), yt-dlp (it creates missing folders) and `/api/film-files` (404). A missing or unconfigured films library raises `LibraryUnavailableException`, a kind of `AnimeLibraryBusyException`: the 5-minute check tries the page again at the next run, the API answers 409, and a worker postpones its download like during a pending recovery.
+- **The root of the films library** is never a film folder (`folder_not_allowed`) and is **never created** by the site: a films library whose folder is missing or unreadable refuses every operation that goes there (`library_unreachable`), and the series library is checked with it (an empty films library is fine, a new one is; the series one catches an unmounted disk). `LibraryRoots::existingRoot()` guards every write: `AnimeStorage::of(films)` (the local Flysystem adapter would create a missing root), yt-dlp (it creates missing folders). The file manager of the films library has the check of every file manager (§10): `404`, nothing created. A missing or unconfigured films library raises `LibraryUnavailableException`, a kind of `AnimeLibraryBusyException`: the 5-minute check tries the page again at the next run, the API answers 409, and a worker postpones its download like during a pending recovery.
 - **`ANIME_FILM_FOLDER` emptied** while season folders or downloads are in the films library: their previews show `library_unreachable` (a deletion keeping the files still works), downloads of those anime wait as above, and the library check reports their records as missing (it stops with `library_unreachable` only when the films library is configured but its folder is missing).
 - **Old films moved by hand**: a film moved by hand into its folder of the films library, keeping its provider name (or named as its part), is found by the library check (§8.3), also when the name has a number of its own (the films of a numbered series, `_Movie_04_`), and relinked there (§8.7); the library check then proposes the films season folder that fits it (§8.4), which moves no file.
 - **Plex**: moving a film that was matched by hand in Plex may lose that match: try one first.
 
-Without `ANIME_FILM_FOLDER` there is no films library: the choice is not offered, `/api/film-files` answers 404, and everything works as before. `LibraryRoots` knows both roots; `LibraryScanner::unreachableReason(library)` checks each one.
+Without `ANIME_FILM_FOLDER` there is no films library: the choice is not offered, `/api/film-files` answers 404 (`/icons` excepted: it uses no folder), and everything works as before. `LibraryRoots` knows both roots; `LibraryScanner::unreachableReason(library)` checks each one.
 
 ### 6.11 Missing episodes (`SeasonGaps`)
 
@@ -722,5 +722,27 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | `POST /library-check/relink/preview`, `POST /library-check/relink` (admin) | Relink records to files found on disk (§8.7) |
 | `GET /library-check/unowned-files?folder=&library=` (admin) | Video files of a folder of a library that no record uses, for a manual pick (§8.7) |
 | `POST /library-check/removed/preview`, `POST /library-check/removed` (admin) | Mark, unmark or redownload downloads whose file is gone on purpose (§8.8) |
-| `/files/*` | File manager of the series library |
-| `/film-files/*` | File manager of the films library (404 without `ANIME_FILM_FOLDER`): the folder picker of a films season folder (§6.10) |
+| `GET /files/*`, `POST /files/*` (admin) | File manager of the series library (§10) |
+| `GET /film-files/*`, `POST /film-files/*` (admin) | File manager of the films library (404 without `ANIME_FILM_FOLDER`): the folder picker of a films season folder (§6.10, §10) |
+
+---
+
+## 10. File Managers
+
+Two controllers mount the shared CoreBundle `FileManagerTrait`, one per library:
+
+| Controller | Routes | Root | Used by |
+| :--- | :--- | :--- | :--- |
+| `ApiFilesController` | `/api/files/*` | `ANIME_BASE_FOLDER` | The "Files" page, the video player (`/files/direct`), the folder picker of a series season folder (§6.7) and of Relink (§8.7) |
+| `ApiFilmFilesController` | `/api/film-files/*` | `ANIME_FILM_FOLDER` | The folder picker of a films season folder (§6.10) and of Relink |
+
+The routes, their parameters and their rules are in the [file manager guide](../CoreBundle/src/Model/FileManager/README.md). In short:
+
+- **Read** (`ROLE_USER_ANIME`): the folder tree, the files of a folder, the metadata, the preview, the download, the content of a text file, the free space of the disk. This includes the temp folder, which is inside the series library.
+- **Write** (`ROLE_ADMIN_ANIME`, `getFileManagerWriteRole()`; `403` for the others): create folders and files, edit a text file (a `.plexmatch`), rename, copy or move a file, rename or delete a folder, delete a file, upload. The "Files" page passes `readOnly={!isAdmin}` (`useIsAnimeAdmin`) to `FileManager`, which hides these actions from the other users and while the user is loading.
+- **Folder pickers**: the season folder drawer has a "+" that creates a folder (`POST …/make-folder`); the picker of Relink only reads. Both are in drawers and pages for admins only, so nobody sees a button that the server would refuse.
+- **Inside the library**: every path and name goes through CoreBundle's `FileManagerRoot`. A path that is not plain (`.` or `..` segments, a `\`) is a `400`. A symbolic link is followed only while it stays inside the library, like in the library check (`LibraryScanner::isInsideLibrary()`): a link that leads outside, or a broken one, is not listed and answers `404`. This holds for each library by itself: a link from the series library to the films library leads outside. The root of a library cannot be renamed, moved, copied or deleted (`400`).
+- **Missing library folder** (an unmounted disk): `404`, and nothing is created, for both libraries. Without `ANIME_FILM_FOLDER`, the films routes answer `404` too.
+- **No link with the records**: the file managers take no lock (§4.3) and do not update the download records or the season folders. After a change by hand, the library check (§8) shows what no longer matches.
+
+Tests: `tests/BooksBundle/Controller/ApiFilesControllerTest` (roles and missing folder, on both controllers), `tests/AnimeBundle/Controller/ApiSeasonFoldersControllerTest` (the films routes without a films library, and with its folder missing) and the CoreBundle tests of the guide.

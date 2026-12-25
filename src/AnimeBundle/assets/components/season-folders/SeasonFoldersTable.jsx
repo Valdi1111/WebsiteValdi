@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import { Button, Grid } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
+import { MissingCount } from "@AnimeBundle/components/season-folders/MissingEpisodes";
 import SeasonFolderModal from "@AnimeBundle/components/season-folders/SeasonFolderModal";
 import { formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
@@ -13,14 +14,22 @@ import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
 
 const { useBreakpoint } = Grid;
 
+// The only value of the filter on the "Missing" column: the folders with missing episodes
+const MISSING_FILTER_CATALOG = { missing: { text: "Missing episodes", color: "orange" } };
+
 /**
  * The season folders of the tracker selected in the page. A row opens the season folder detail in the detail drawer
  * (for this tracker), where admins edit or delete it; "Add Folder" (admins only) opens SeasonFolderModal to create one.
  *
+ * The "Missing" column counts the episodes missing between the first and the last one of each folder, with a filter for
+ * the folders that miss some. It comes from the downloads only (the table never reads the disk): the detail also looks
+ * at the files. Nothing for a film.
+ *
  * The table reloads after every library change (a season folder created, edited or deleted, here or in a detail, and
  * a recovery). Above it, the banner of a season folder operation left half done, with "Run recovery" for admins: it
  * is checked when the page opens, when the add dialog closes (its preview may have met such an operation), when the
- * detail drawer closes, after a failed operation and after every library change.
+ * detail drawer closes, after a failed operation and after every library change. A download changed from a detail (a
+ * retry, "Download missing") reloads it silently, keeping its page and filters: only the missing episodes may differ.
  */
 export default function SeasonFoldersTable() {
     const screens = useBreakpoint();
@@ -30,7 +39,7 @@ export default function SeasonFoldersTable() {
     const [addModalOpen, setAddModalOpen] = useState(false);
     const api = useBackendApi();
     const isAdmin = useIsAnimeAdmin();
-    const { openDetail, libraryVersion, notifyLibraryChanged } = useDetailDrawer();
+    const { openDetail, libraryVersion, downloadsVersion, notifyLibraryChanged } = useDetailDrawer();
     const pendingOperation = usePendingOperation();
     const reloadPending = pendingOperation.reload;
 
@@ -75,6 +84,14 @@ export default function SeasonFoldersTable() {
             // A film has no offset
             render: (value, record) => record.library === FILMS_LIBRARY ? (record.parts ? "Film in parts" : "Film") : formatOffset(value),
         },
+        {
+            title: "Missing",
+            dataIndex: "missing",
+            align: "center",
+            filterType: "tags",
+            tagCatalog: MISSING_FILTER_CATALOG,
+            render: missing => <MissingCount missing={missing} />,
+        },
     ];
 
     return (
@@ -101,7 +118,11 @@ export default function SeasonFoldersTable() {
                 title="Season Folders"
                 subtitle="Local filesystem directory mappings for automated series organizing"
                 columns={columns}
-                fetchData={(params) => api.withErrorHandling().seasonFolders().table(tracker, params)}
+                reloadSignal={downloadsVersion}
+                // A silent reload shows no error toast: the rows shown stay
+                fetchData={(params, options) => options?.silent
+                    ? api.seasonFolders().table(tracker, params)
+                    : api.withErrorHandling().seasonFolders().table(tracker, params)}
                 extraToolbarActions={
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <TrackerSelector />

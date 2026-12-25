@@ -191,11 +191,17 @@ import axios from "axios";
  *
  * @typedef {Object} SeasonFoldersAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
+ *           each row has "missing": {count, episodes, own} (episodes missing from the folder, their ranges, how many of
+ *           them belong to the anime of the row), from the download records only; null for a film or the temp folder
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
  *           the season folder of an anime ({id, tracker, folder, episode_offset, created}); 404 when it has none.
  *           It is also the lookup of the season folder buttons (findSeasonFolder): keep it cheap
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<SeasonFolderDetails>>} details
  *           what the season folder detail shows; 404 when the anime has no season folder
+ * @property {(tracker: string, id: string|number, url?: ?string) => Promise<axios.AxiosResponse<MissingEpisodesSearch>>} missingEpisodes
+ *           looks for the missing episodes of the anime on its provider page (admin): the page of its latest accepted
+ *           download, or `url`. One page read, no download link resolved, nothing saved. 400 for a URL of no provider,
+ *           404 when the anime has no season folder, 422 for an invalid URL; a page that cannot be used is an answer
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<SeasonFolderSuggestions>>} suggestions
  *           folder and offset suggestions of the create/edit dialog, for an anime with or without a season folder
  *           (read-only; the first call can take a few seconds: the tracker is read, then cached for a day); 403 for a
@@ -218,7 +224,50 @@ import axios from "axios";
  *           the ".plexmatch" of the series folder (the parent of the season folder; null when there is none):
  *           unavailable when the season folder is at the library root or in the temp folder, unreachable when the
  *           library cannot be read; content only when present (at most 64 KB)
+ * @property {SeasonFolderMissing} missing the episodes missing from the folder
  * @property {DownloadsSummary} downloads the downloads whose trigger tracker is this anime
+ */
+
+/**
+ * @typedef {Object} SeasonFolderMissing the episodes missing between the first and the last known one of a folder
+ * @property {?('film'|'temp')} skipped why the folder is not looked at, null when it is
+ * @property {boolean} disk_read false: the library could not be read, so this comes from the download records only
+ * @property {?number} first the lowest known episode, null when no episode of the folder has a number
+ * @property {?number} last the highest known episode
+ * @property {number} count how many episodes are missing (rows with "hole")
+ * @property {string} episodes the same as ranges ("8, 11-16")
+ * @property {MissingEpisodesRow[]} rows every episode in between that is not available, by number
+ * @property {?number} starts_at the first known episode when the folder does not start from its first one
+ * @property {?{count: number, episodes: string, total: number}} after the episodes after the last known one, up to the
+ *           total the tracker list gives; null when it is unknown or reached. They may not have aired yet
+ */
+
+/**
+ * @typedef {Object} MissingEpisodesRow consecutive episodes that are not available for the same reason
+ * @property {string} episodes "8", or "11-16"
+ * @property {number} count
+ * @property {'never_downloaded'|'failed'|'file_missing'|'in_progress'|'removed'} reason
+ * @property {boolean} hole whether they count as missing (not in progress, not removed on purpose)
+ * @property {?number} anime_id the anime they belong to when more share the folder (by its download, else by the
+ *           offsets); null when no anime of the folder starts that low
+ * @property {?number} download_id the download that has them, null when never downloaded
+ * @property {?string} state the state of that download
+ */
+
+/**
+ * @typedef {Object} MissingEpisodesSearch the episodes never downloaded of an anime, looked for on its provider page
+ * @property {'ready'|'nothing_missing'|'library_unreachable'|'no_page'|'unreadable'|'other_anime'} status whether the
+ *           page could be used
+ * @property {?string} message why it could not, in English
+ * @property {?string} provider
+ * @property {?string} page_url the page that was read
+ * @property {string} missing the episodes looked for, as ranges
+ * @property {{episode_url: string, provider_episode: string, episodes: string}[]} episodes the episodes of the page
+ *           that fill them (episode_url is the one of a preview row)
+ * @property {string} found the missing episodes the page has, as ranges
+ * @property {string} not_found the ones it does not have, as ranges
+ * @property {number} listed how many episodes the page lists
+ * @property {boolean} partial the page may leave out episodes the site has (a long series on AnimeUnity)
  */
 
 /**
@@ -553,6 +602,7 @@ export default function (apiUrl, { message }) {
     api._seasonFolders.table = async (tracker, params) => axiosInstance.get(`/${tracker}/season-folders/table`, { params });
     api._seasonFolders.getId = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}`);
     api._seasonFolders.details = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}/details`);
+    api._seasonFolders.missingEpisodes = async (tracker, id, url = null) => axiosInstance.post(`/${tracker}/season-folders/${id}/missing-episodes`, { url });
     api._seasonFolders.suggestions = async (tracker, id) => axiosInstance.get(`/${tracker}/anime/${id}/season-folder-suggestions`);
     api._seasonFolders.preview = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders/preview`, data);
     api._seasonFolders.add = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders`, data);

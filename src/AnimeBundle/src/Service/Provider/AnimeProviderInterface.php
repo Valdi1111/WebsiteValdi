@@ -7,6 +7,7 @@ use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\EpisodeFileLink;
+use App\AnimeBundle\Model\ProviderEpisodeList;
 use App\AnimeBundle\Model\ScrapedEpisode;
 
 interface AnimeProviderInterface
@@ -27,6 +28,17 @@ interface AnimeProviderInterface
      * @throws ProviderFetchException
      */
     public function fetchLatestEpisodeUrls(): array;
+
+    /**
+     * The episodes an anime page lists, with their number and URL: one page read, no download link resolved. A page
+     * without episodes gives an empty list.
+     *
+     * @param string $pagePath path of an episode page of the anime, as stored in EpisodeDownload::getEpisodeUrl()
+     * @throws SiteUnavailableException when the anime page cannot be reached
+     * @throws ProviderFetchException when the anime page answers with an error
+     * @throws ScrapeParsingException when the anime page cannot be parsed
+     */
+    public function listEpisodes(string $pagePath): ProviderEpisodeList;
 
     /**
      * Scrape episode metadata and download references.

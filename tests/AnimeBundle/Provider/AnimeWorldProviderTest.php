@@ -4,6 +4,7 @@ namespace App\Tests\AnimeBundle\Provider;
 
 use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\ProviderEpisode;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Service\Provider\AnimeWorldProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,7 +15,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * The download link and file name of an AnimeWorld episode, from the URL the node service extracts from the player,
- * and which episodes of an anime page are read: the one of the URL, or a choice of episodes (only those resolved).
+ * and which episodes of an anime page are read: the one of the URL, or a choice of episodes (only those resolved), or the
+ * list of all of them with no link resolved.
  */
 class AnimeWorldProviderTest extends TestCase
 {
@@ -66,6 +68,28 @@ class AnimeWorldProviderTest extends TestCase
         self::assertSame('Show_Ep_03_SUB_ITA.mp4', $episodes[0]->getFilename());
         // Only the chosen episode asked the node service for its link
         self::assertSame(['ep3'], $resolved->getArrayCopy());
+    }
+
+    public function testTheEpisodesAreListedWithoutResolvingAnyLink(): void
+    {
+        [$provider, $resolved] = $this->pageProvider();
+
+        $list = $provider->listEpisodes('/play/show.ab12/ep1');
+
+        self::assertSame([['1', '/play/show.ab12/ep1', true], ['2', '/play/show.ab12/ep2', false], ['3', '/play/show.ab12/ep3', false]],
+            array_map(static fn(ProviderEpisode $e): array => [$e->number, $e->episodeUrl, $e->current], $list->episodes));
+        self::assertSame(4242, $list->trackerId('myanimelist'));
+        self::assertNull($list->trackerId('anilist'));
+        self::assertFalse($list->partial);
+        self::assertSame([], $resolved->getArrayCopy());
+    }
+
+    public function testAPageWithoutEpisodesIsAnEmptyList(): void
+    {
+        $site = new MockHttpClient(new MockResponse('<html><body><p>Not found</p></body></html>', ['response_headers' => ['content-type' => 'text/html; charset=utf-8']]));
+        $provider = new AnimeWorldProvider($site, new MockHttpClient(), '/^https:\/\/www\.animeworld\.ac/', 'https://www.animeworld.ac');
+
+        self::assertSame([], $provider->listEpisodes('/play/show.ab12/ep1')->episodes);
     }
 
     /**

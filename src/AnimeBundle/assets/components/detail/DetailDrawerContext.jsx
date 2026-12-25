@@ -21,9 +21,10 @@ import React from "react";
  * @property {number} libraryVersion bumped after a season folder was created, edited or deleted and after a recovery
  *           (files and records moved): tables, banners and open details reload when it changes
  * @property {() => void} notifyLibraryChanged bumps libraryVersion
- * @property {number} downloadsVersion bumped when a download changed (retry, provider switch) without any file moving:
- *           only the views that show what a download request would do listen to it (the "Add download" preview);
- *           the tables do not reload on it, so they keep their page and filters
+ * @property {number} downloadsVersion bumped when a download changed (retry, provider switch, "Add download" from a
+ *           detail) without any file moving. The views that depend on the downloads listen to it: the "Add download"
+ *           preview (out of date), the season folder detail and the season folders table (missing episodes). A table
+ *           never remounts on it, so it keeps its page and filters
  * @property {() => void} notifyDownloadsChanged bumps downloadsVersion
  * @property {number} pendingCheckVersion bumped when a season folder operation may have been left waiting for its
  *           recovery (a failed operation, a 409 of a retry or provider switch, the detail drawer closing): the
@@ -42,6 +43,9 @@ DetailDrawerContext.displayName = "DetailDrawerContext";
  *           explicit tracker, above the detail
  * @property {(tracker: string, season: Object) => void} openSeasonFolderDelete opens the delete drawer of a season
  *           folder of that tracker, above the detail
+ * @property {(prefill: DownloadAddPrefill, returnTo?: ?DetailTarget) => void} openDownloadAdd opens "Add download" with
+ *           these episodes already chosen, above the detail. returnTo is the detail opened again when "Add download"
+ *           closes and no detail is open any more (one opened from its rows was closed)
  */
 
 /** @type {React.Context<?DetailHostState>} */
@@ -62,8 +66,8 @@ export function useDetailDrawer() {
 }
 
 /**
- * The provider around an anime detail content: the season folder dialogs, which are rendered next to the drawer (not
- * inside it) so that they and their confirmations appear above it.
+ * The provider around an anime detail content: the season folder dialogs and "Add download", which are rendered next to
+ * the drawer (not inside it) so that they and their confirmations appear above it.
  *
  * @returns {DetailHostState}
  */

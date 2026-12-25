@@ -24,6 +24,12 @@ readonly class EpisodeNumberCalculator
      */
     private const string FILE_TOKEN_REGEX = '/^(?<head>(?:.*[_.\- ])?)(?<marker>Episodio|Episode|Special|Movie|OVA|Ep)(?<separator>[_.\- ]?)(?<number>\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?)(?<tail>(?![0-9]).*)$/is';
 
+    /** A higher number is no episode, but a date or a typo (see parsePlausibleEpisodes()) */
+    public const int MAX_EPISODE = 10000;
+
+    /** One file with more episodes than this is not plausible: its second number is something else */
+    private const int MAX_RANGE = 100;
+
     /** Separators of a file name: the ones the token expression accepts around a marker */
     private const string SEPARATORS = '_.- ';
 
@@ -198,6 +204,27 @@ readonly class EpisodeNumberCalculator
         }
 
         return [$this->normalizeNumber($start), $this->normalizeNumber($end)];
+    }
+
+    /**
+     * parseEpisodes() for a number that no provider page confirms, as the one of a file added by hand: a range is only
+     * believed when it is plausible. Otherwise the second number is something else (a resolution, a date) and only the
+     * first one counts: "05-1080" (from "Show_Ep_05-1080p.mp4") -> [5], "01-20241231" -> [1].
+     *
+     * Not for compute(): the numbering of a download follows its provider, whatever it says.
+     *
+     * @return list<int|float>
+     */
+    public function parsePlausibleEpisodes(?string $rawEpisode): array
+    {
+        // The two ends are read before anything is expanded: a date as an end would be millions of numbers
+        $ends = preg_split('/\s*[-_]\s*/', trim((string) $rawEpisode));
+        if (count($ends) === 2 && is_numeric($ends[0]) && is_numeric($ends[1])
+            && ((float) $ends[1] > self::MAX_EPISODE || (float) $ends[1] - (float) $ends[0] >= self::MAX_RANGE)) {
+            return $this->parseEpisodes($ends[0]);
+        }
+
+        return $this->parseEpisodes($rawEpisode);
     }
 
     /**

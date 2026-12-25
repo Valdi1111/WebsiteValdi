@@ -7,6 +7,7 @@ use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Reorganization\PlexmatchPlan;
+use App\AnimeBundle\Model\SeasonGaps\SeasonGapsReport;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
@@ -16,8 +17,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * What the detail views show beyond the season folder record itself (see the bundle README, "Detail views"): the
- * title from the cached list, the other season folders of the same folder, the ".plexmatch" of the series folder and
- * a summary of the downloads of the anime.
+ * title from the cached list, the other season folders of the same folder, the ".plexmatch" of the series folder, the
+ * episodes missing from the folder and a summary of the downloads of the anime.
  *
  * Read-only and without the library guard: a ".plexmatch" written at the same moment may show its old content, which
  * the next opening corrects.
@@ -42,6 +43,7 @@ readonly class SeasonFolderDetails
         private EpisodeDownloadRepository $downloads,
         private LibraryFiles              $files,
         private LibraryScanner            $scanner,
+        private SeasonGaps                $gaps,
         #[Autowire(param: 'anime.temp_folder')]
         private string                    $tempFolder,
     ) {
@@ -50,7 +52,7 @@ readonly class SeasonFolderDetails
     /**
      * Details of the season folder of $tracker/$id, or null when the anime has none.
      *
-     * @return array{season: SeasonFolder, title: ?string, shared: list<array{id: int, title: ?string, episode_offset: int}>, plexmatch: array{folder: ?string, status: string, content: ?string}, downloads: array}|null
+     * @return array{season: SeasonFolder, title: ?string, shared: list<array{id: int, title: ?string, episode_offset: int}>, plexmatch: array{folder: ?string, status: string, content: ?string}, missing: array, downloads: array}|null
      */
     public function details(string $tracker, int $id): ?array
     {
@@ -58,30 +60,34 @@ readonly class SeasonFolderDetails
         if ($season === null) {
             return null;
         }
-        $folder = (string) $season->getFolder();
-
-        // The collation ignores case, the filesystem does not: only the exact same folder is shared
-        $shared = array_values(array_filter(
-            $this->seasonFolders->findBy(['tracker' => $tracker, 'library' => $season->getLibrary(), 'folder' => $folder]),
-            static fn(SeasonFolder $other): bool => $other->getId() !== $season->getId() && $other->getFolder() === $folder,
-        ));
-        usort($shared, static fn(SeasonFolder $a, SeasonFolder $b): int => [(int) $a->getEpisodeOffset(), $a->getId()] <=> [(int) $b->getEpisodeOffset(), $b->getId()]);
-        $titles = $this->titles($tracker, [$season->getId(), ...array_map(static fn(SeasonFolder $s): ?int => $s->getId(), $shared)]);
+        $shared = $this->shared($season);
+        $listed = $this->listed($season, $shared);
 
         return [
             'season' => $season,
-            'title' => $titles[$season->getId()] ?? null,
+            'title' => ($listed[$season->getId()] ?? null)?->getTitle(),
             'shared' => array_map(static fn(SeasonFolder $other): array => [
                 'id' => (int) $other->getId(),
-                'title' => $titles[$other->getId()] ?? null,
+                'title' => ($listed[$other->getId()] ?? null)?->getTitle(),
                 'episode_offset' => (int) $other->getEpisodeOffset(),
             ], $shared),
             'plexmatch' => $season->getLibrary() === Library::films
                 ? ['folder' => null, 'status' => self::PLEXMATCH_NOT_USED, 'content' => null]
-                : $this->plexmatch($folder),
+                : $this->plexmatch((string) $season->getFolder()),
+            'missing' => $this->gapsOf($season, $shared, $listed)->toArray(),
             // Only the downloads the season folder applies to: the ones whose trigger tracker is this anime
             'downloads' => $this->downloadsSummary($tracker, $id, true),
         ];
+    }
+
+    /**
+     * The episodes missing from the folder of $season (see SeasonGaps), as the detail shows them.
+     */
+    public function gaps(SeasonFolder $season): SeasonGapsReport
+    {
+        $shared = $this->shared($season);
+
+        return $this->gapsOf($season, $shared, $this->listed($season, $shared));
     }
 
     /**
@@ -133,17 +139,46 @@ readonly class SeasonFolderDetails
     }
 
     /**
-     * @param list<?int> $ids
-     * @return array<int, string> titles of the cached list, by id
+     * The other season folders of the same tracker with exactly the same folder, by offset then id.
+     *
+     * @return list<SeasonFolder>
      */
-    private function titles(string $tracker, array $ids): array
+    private function shared(SeasonFolder $season): array
     {
-        $titles = [];
-        foreach ($this->listAnime->findBy(['tracker' => $tracker, 'id' => array_values(array_filter($ids))]) as $anime) {
-            /** @var ListAnime $anime */
-            $titles[$anime->getId()] = (string) $anime->getTitle();
+        $folder = (string) $season->getFolder();
+        // The collation ignores case, the filesystem does not: only the exact same folder is shared
+        $shared = array_values(array_filter(
+            $this->seasonFolders->findBy(['tracker' => $season->getTracker(), 'library' => $season->getLibrary(), 'folder' => $folder]),
+            static fn(SeasonFolder $other): bool => $other->getId() !== $season->getId() && $other->getFolder() === $folder,
+        ));
+        usort($shared, static fn(SeasonFolder $a, SeasonFolder $b): int => [(int) $a->getEpisodeOffset(), $a->getId()] <=> [(int) $b->getEpisodeOffset(), $b->getId()]);
+
+        return $shared;
+    }
+
+    /**
+     * The anime of these season folders that are in the cached list, by id.
+     *
+     * @param list<SeasonFolder> $shared
+     * @return array<int, ListAnime>
+     */
+    private function listed(SeasonFolder $season, array $shared): array
+    {
+        $ids = array_map(static fn(SeasonFolder $s): ?int => $s->getId(), [$season, ...$shared]);
+        $listed = [];
+        foreach ($this->listAnime->findBy(['tracker' => $season->getTracker(), 'id' => $ids]) as $anime) {
+            $listed[$anime->getId()] = $anime;
         }
 
-        return $titles;
+        return $listed;
+    }
+
+    /**
+     * @param list<SeasonFolder> $shared
+     * @param array<int, ListAnime> $listed
+     */
+    private function gapsOf(SeasonFolder $season, array $shared, array $listed): SeasonGapsReport
+    {
+        return $this->gaps->forSeason($season, $shared, array_map(static fn(ListAnime $anime): int => (int) $anime->getNumEpisodes(), $listed));
     }
 }

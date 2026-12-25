@@ -63,7 +63,7 @@ The column definition object extends the standard Ant Design `TableColumnType` w
 | `title` | `ReactNode` | *(Required)* | Header label. Automatically enhanced with an active rules count badge when filtered. |
 | `key` | `string` | `col.dataIndex` | Unique React key identifier. |
 | `hidden` | `boolean` | `false` | When `true`, column is hidden by default but can be toggled on via the Column Settings popover. |
-| `sorter` | `boolean \| Function` | `false` | Enables sorting. In `RemoteTable`, set to `true` to delegate to backend. In `LocalTable`, set to `true` for standard comparison or pass a custom comparator `(a, b) => number`. |
+| `sorter` | `boolean \| Function` | `false` | Enables sorting. In `RemoteTable`, set to `true` to delegate to backend. In `LocalTable`, set to `true` for standard comparison or pass a custom comparator `(a, b, order) => number`: its result is reversed in descending order, `order` (`"ascend"` or `"descend"`) lets it keep some rows on top in both directions. |
 | `defaultSortOrder` | `'ascend' \| 'descend'` | `undefined` | Initial sort direction on mount. |
 | `align` | `'left' \| 'center' \| 'right'` | `'left'` | Column text alignment. |
 | `width` | `number \| string` | `undefined` | Explicit column width (e.g. `120`, `"15%"`). |
@@ -106,7 +106,7 @@ Renders `MultiFilterDropdown` on desktop and the mobile drawer on small screens.
 | --- | --- | --- |
 | `'text'` | `like`, `notLike`, `startsWith`, `endsWith`, `exact`, `neq`, `empty`, `notEmpty` | Ant Design `Input` |
 | `'number'` | `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `between` | Ant Design `InputNumber` (dual inputs for `between`) |
-| `'date'` | `dateRange`, `dateExact`, `fromDate`, `toDate` | Ant Design `DatePicker` / `RangePicker` |
+| `'date'` | `dateRange`, `dateExact`, `fromDate`, `toDate` | Ant Design `DatePicker` / `RangePicker`; the rule holds `YYYY-MM-DD` strings (a pair for `dateRange`) |
 
 > **Operator Whitelist (`filterOperators`)**: By passing an array of operator keys (e.g. `["eq", "gt", "lt"]`), you can restrict the options available in the operator dropdown.
 

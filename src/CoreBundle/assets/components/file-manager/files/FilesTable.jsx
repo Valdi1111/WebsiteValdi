@@ -8,6 +8,32 @@ import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
 import "./FilesTable.css";
 
 /**
+ * Comparator that keeps the folders above the files in both directions: LocalTable reverses the result in descending
+ * order, so the folders-first part is reversed here beforehand.
+ */
+const foldersFirst = (compare) => (a, b, order) => {
+    const aIsFolder = a.type === "folder";
+    if (aIsFolder !== (b.type === "folder")) {
+        return aIsFolder === (order === "descend") ? 1 : -1;
+    }
+    return compare(a, b);
+};
+
+/**
+ * Table row with its context menu. `record` comes from onRow (the row of the empty table has none). Defined once,
+ * outside the table: a component created at every render would remount all the rows each time.
+ */
+function FileRow({ record, className, ...props }) {
+    return (
+        <FilesTableRowDropdown row={record}>
+            <tr {...props} className={`${className ?? ""} fm-table-tr`} />
+        </FilesTableRowDropdown>
+    );
+}
+
+const TABLE_COMPONENTS = { body: { row: FileRow } };
+
+/**
  * File manager table component powered by LocalTable for client-side sorting,
  * multi-condition filtering, and responsive mobile drawers.
  */
@@ -53,12 +79,7 @@ export default function FilesTable() {
             filterType: "text",
             defaultSortOrder: "ascend",
             sortDirections: ["ascend", "descend", "ascend"],
-            sorter: (a, b) => {
-                // Ensure folders always precede regular files
-                if (a.type === "folder" && b.type !== "folder") return -1;
-                if (a.type !== "folder" && b.type === "folder") return 1;
-                return (a.title || "").localeCompare(b.title || "", "it");
-            },
+            sorter: foldersFirst((a, b) => (a.title || "").localeCompare(b.title || "", "it")),
             render: (text, row) => {
                 const icon = row.type === "folder" ? (
                     <FolderFilled style={{ fontSize: 24, color: "#faad14", flexShrink: 0 }} />
@@ -88,12 +109,7 @@ export default function FilesTable() {
             width: 130,
             render: (size, row) => (row.type === "folder" ? "-" : formatBytes(size)),
             sortDirections: ["ascend", "descend"],
-            sorter: (a, b) => {
-                // Keep folders on top even when sorting by file size
-                if (a.type === "folder" && b.type !== "folder") return -1;
-                if (a.type !== "folder" && b.type === "folder") return 1;
-                return (a.size || 0) - (b.size || 0);
-            },
+            sorter: foldersFirst((a, b) => (a.size || 0) - (b.size || 0)),
             className: "fm-table-size-td",
         },
         {
@@ -102,12 +118,7 @@ export default function FilesTable() {
             filterType: "date",
             width: 170,
             sortDirections: ["ascend", "descend"],
-            sorter: (a, b) => {
-                // Keep folders on top even when sorting by modification timestamp
-                if (a.type === "folder" && b.type !== "folder") return -1;
-                if (a.type !== "folder" && b.type === "folder") return 1;
-                return (a.date || 0) - (b.date || 0);
-            },
+            sorter: foldersFirst((a, b) => (a.date || 0) - (b.date || 0)),
             render: formatDateFromTimestamp,
             className: "fm-table-date-td",
         },
@@ -215,21 +226,11 @@ export default function FilesTable() {
                 onReload={reloadFiles}
                 rowClassName={(record) => (record.id === selectedFile?.id ? "fm-table-row-selected" : "")}
                 onRow={(record, rowIndex) => ({
+                    record,
                     onClick: (e) => onRowClick(record, rowIndex, e),
                     onDoubleClick: (e) => onRowDoubleClick(record, rowIndex, e),
                 })}
-                components={{
-                    body: {
-                        row: (props) => {
-                            const row = files.find((f) => f.id === props["data-row-key"]);
-                            return (
-                                <FilesTableRowDropdown row={row}>
-                                    <tr {...props} className={`${props.className ?? ""} fm-table-tr`} />
-                                </FilesTableRowDropdown>
-                            );
-                        },
-                    },
-                }}
+                components={TABLE_COMPONENTS}
             />
         </div>
     );

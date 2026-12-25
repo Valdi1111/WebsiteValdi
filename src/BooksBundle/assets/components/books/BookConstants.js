@@ -17,6 +17,11 @@ export const JUSTIFY = 'justify';
  * @type {string}
  */
 export const BIONIC_READING = 'bionic-reading';
+/**
+ * How many of the letters, one of BIONIC_STRENGTHS
+ * @type {string}
+ */
+export const BIONIC_STRENGTH = 'bionic-strength';
 export const LAYOUT = 'layout';
 export const UPDATE_LAST_READ = 'update-last-read';
 
@@ -37,7 +42,20 @@ export const SETTING_DEFAULTS = {
     [LAYOUT]: 'auto',
     [JUSTIFY]: true,
     [BIONIC_READING]: false,
+    [BIONIC_STRENGTH]: 'medium',
     [UPDATE_LAST_READ]: true
+};
+
+/** Levels of bionic reading: how much of each word is bold */
+export const BIONIC_STRENGTHS = {
+    light: { name: 'Light', percent: 30 },
+    medium: { name: 'Medium', percent: 50 },
+    strong: { name: 'Strong', percent: 70 }
+};
+
+/** The settings whose stored value must be one of a list: any other one counts as the default */
+export const SETTING_CHOICES = {
+    [BIONIC_STRENGTH]: BIONIC_STRENGTHS
 };
 
 export const FONTS = {

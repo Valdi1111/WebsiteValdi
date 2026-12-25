@@ -7,21 +7,27 @@ import * as CFI from "@foliate/epubcfi.js";
  * The letters are wrapped in an element of their own, BIONIC_TAG, styled by the theme (bookThemeCss.js): not <span>,
  * whose font size the theme forces, nor <b>, which books style. The wrapping happens when a section has loaded, before
  * its first layout, or on the section already shown when the setting is switched on. Switching it off leaves the
- * wrappers there, without the bold, until the section is loaded again: taking them out one by one can block the page for
- * seconds, because the browser corrects every Range of the document at each change and foliate makes thousands of them.
+ * wrappers there, without the bold, until the section is loaded again.
+ *
+ * The pieces of a text of the book are together in one BIONIC_TEXT_TAG, so another strength takes one change per text
+ * and not one per word. The browser corrects every Range of the document at each change, and foliate makes tens of
+ * thousands of them while the pages are turned: word by word, a chapter of 10,000 words blocked the page for 6 seconds.
  *
  * A CFI counts the elements and the characters of the document, so the wrappers would change every position, bookmark
  * and note. ignoreWrappersInCfis() makes the view see through them: a CFI is the same with the setting on or off, and
  * the same as without this module.
  */
 
+/** The first letters of a word */
 export const BIONIC_TAG = 'bionic-start';
+/** A whole text of the book, split into the first letters of its words and the rest */
+export const BIONIC_TEXT_TAG = 'bionic-text';
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
 
 /** Elements whose text stays as it is (SVG and MathML too, by their namespace) */
 const SKIPPED_TAGS = new Set([
-    'pre', 'code', 'kbd', 'samp', 'script', 'style', 'textarea', 'select', 'button', 'rt', 'rp', BIONIC_TAG,
+    'pre', 'code', 'kbd', 'samp', 'script', 'style', 'textarea', 'select', 'button', 'rt', 'rp',
 ]);
 
 /** Elements inside a line of text: what contains them is the block the text belongs to */
@@ -51,18 +57,17 @@ const LEADING_JOINERS = new RegExp(`^[${JOINERS}]+`, 'u');
 const WORD = new RegExp(`^(?:${LETTER}[${JOINERS}]*)+$`, 'u');
 const LETTERS = new RegExp(LETTER, 'gu');
 
-/**
- * How many letters of a word are bold: one up to three letters, then half of them, rounded down (40-50%).
- */
-const boldLetters = count => (count <= 3 ? 1 : Math.floor(count / 2));
+/** How many letters of a word are bold: a percentage of them, rounded down, but at least one */
+const boldLetters = (count, percent) => Math.max(1, Math.floor(count * percent / 100));
 
 /**
  * The parts of a text to put in bold, as [start, end] offsets.
  *
  * @param {string} text
+ * @param {number} percent how much of each word, from 1 to 100
  * @returns {Array<[number, number]>}
  */
-export function wordStarts(text) {
+export function wordStarts(text, percent) {
     const starts = [];
     for (const { 0: run, index } of text.matchAll(RUN)) {
         const skipped = LEADING_JOINERS.exec(run)?.[0].length ?? 0;
@@ -72,29 +77,48 @@ export function wordStarts(text) {
             continue;
         }
         const letters = [...word.matchAll(LETTERS)];
-        const last = letters[boldLetters(letters.length) - 1];
+        const last = letters[boldLetters(letters.length, percent) - 1];
         starts.push([index + skipped, index + skipped + last.index + last[0].length]);
     }
     return starts;
 }
 
-const isWrapper = node => node?.localName === BIONIC_TAG;
+const isWrapper = node => node?.localName === BIONIC_TAG || node?.localName === BIONIC_TEXT_TAG;
 
-const isWrapped = doc => doc.body.querySelector(BIONIC_TAG) !== null;
+/** The documents already wrapped, with their percentage */
+const wrappedAt = new WeakMap();
 
 /**
- * Wraps the first letters of every word of a document.
+ * Wraps the first letters of every word of a document, or wraps them again when it was done with another percentage.
  *
- * Each text node stays in its place with the end of its text, and what comes before is put before it: the ranges foliate
- * keeps on the whole body stay right. Ranges inside the text do not: they must be resolved again from their CFI.
+ * Ranges inside the text do not hold afterwards: they must be resolved again from their CFI.
  *
  * @param {Document} doc
+ * @param {number} percent how much of each word, from 1 to 100
  */
-export function wrapWordStarts(doc) {
-    // Already done: the ends of the words would be taken for words
-    if (!doc?.body || isWrapped(doc)) {
+export function wrapWordStarts(doc, percent) {
+    if (!doc?.body || wrappedAt.get(doc) === percent) {
         return;
     }
+    if (wrappedAt.has(doc)) {
+        for (const old of doc.body.querySelectorAll(BIONIC_TEXT_TAG)) {
+            const text = old.textContent;
+            replaceNode(old, splitText(doc, text, wordStarts(text, percent)));
+        }
+    } else {
+        for (const { node, starts } of textsToWrap(doc, percent)) {
+            replaceNode(node, splitText(doc, node.data, starts));
+        }
+    }
+    wrappedAt.set(doc, percent);
+}
+
+/**
+ * The texts of a document with words to wrap, and where. All read before the document changes under the walker.
+ *
+ * @returns {Array<{node: Text, starts: Array<[number, number]>}>}
+ */
+function textsToWrap(doc, percent) {
     const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
         if (node.nodeType === Node.TEXT_NODE) {
             return NodeFilter.FILTER_ACCEPT;
@@ -103,11 +127,10 @@ export function wrapWordStarts(doc) {
             ? NodeFilter.FILTER_REJECT
             : NodeFilter.FILTER_SKIP;
     });
-    // The texts with words in them, by block; all read before the document changes under the walker
     const blocks = new Map();
     while (walker.nextNode()) {
         const node = walker.currentNode;
-        const starts = wordStarts(node.data);
+        const starts = wordStarts(node.data, percent);
         if (starts.length === 0) {
             continue;
         }
@@ -120,29 +143,32 @@ export function wrapWordStarts(doc) {
         content.texts.push({ node, starts });
         blocks.set(block, content);
     }
-    for (const { words, texts } of blocks.values()) {
-        if (words <= MAX_WORDS_PER_BLOCK) {
-            texts.forEach(({ node, starts }) => wrapText(doc, node, starts));
-        }
-    }
+    return [...blocks.values()].filter(({ words }) => words <= MAX_WORDS_PER_BLOCK).flatMap(({ texts }) => texts);
 }
 
-/** Splits a text node, with a wrapper for each [start, end] of its text */
-function wrapText(doc, node, starts) {
-    const text = node.data;
-    const pieces = doc.createDocumentFragment();
+/** A text in a BIONIC_TEXT_TAG, with a BIONIC_TAG around each [start, end] of it */
+function splitText(doc, text, starts) {
+    const whole = doc.createElement(BIONIC_TEXT_TAG);
     let done = 0;
     for (const [start, end] of starts) {
         if (start > done) {
-            pieces.append(text.slice(done, start));
+            whole.append(text.slice(done, start));
         }
         const wrapper = doc.createElement(BIONIC_TAG);
         wrapper.textContent = text.slice(start, end);
-        pieces.append(wrapper);
+        whole.append(wrapper);
         done = end;
     }
-    node.data = text.slice(done);
-    node.before(pieces);
+    if (done < text.length) {
+        whole.append(text.slice(done));
+    }
+    return whole;
+}
+
+/** Not replaceWith(), which removes first: the range foliate keeps on the whole body would lose its last node */
+function replaceNode(node, replacement) {
+    node.before(replacement);
+    node.remove();
 }
 
 /**
@@ -150,19 +176,30 @@ function wrapText(doc, node, starts) {
  * text-transform: capitalize as they lay a text out, and would take the rest of a split word for a word ("HeLlo").
  *
  * @param {Document} doc
+ * @param {number} percent
  */
-export function wrapShownWordStarts(doc) {
-    if (!doc?.body || isWrapped(doc)) {
+export function wrapShownWordStarts(doc, percent) {
+    if (!doc?.body || wrappedAt.get(doc) === percent) {
         return;
     }
     doc.body.style.setProperty('display', 'none', 'important');
     void doc.body.offsetWidth;
-    wrapWordStarts(doc);
+    wrapWordStarts(doc, percent);
     doc.body.style.removeProperty('display');
 }
 
 /** Node filter of foliate's CFI functions: the children of a wrapper count as children of its parent */
 const throughWrappers = node => (isWrapper(node) ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT);
+
+/** The point of a text node where a point in a wrapper is; any other point as it is */
+function intoText(node, offset) {
+    while (isWrapper(node)) {
+        const child = node.childNodes[offset];
+        node = child ?? node.lastChild;
+        offset = child ? 0 : (isWrapper(node) ? node.childNodes : node).length;
+    }
+    return [node, offset];
+}
 
 /**
  * The same range with its ends in text nodes where they were in a wrapper: the wrapper has no place in a CFI. The start
@@ -172,23 +209,17 @@ function outOfWrappers(range) {
     if (!isWrapper(range.startContainer) && !isWrapper(range.endContainer)) {
         return range;
     }
-    const intoText = (node, offset) => (isWrapper(node)
-        ? [node.firstChild, offset > 0 ? node.firstChild.length : 0]
-        : [node, offset]);
     const moved = range.cloneRange();
     moved.setStart(...intoText(range.startContainer, range.startOffset));
     moved.setEnd(...intoText(range.endContainer, range.endOffset));
     return moved;
 }
 
-/** The text that follows a text node across the border of a wrapper, null when nothing was split there */
+/** The piece of a split text that follows another one, null after the last and in a text not split */
 function nextPiece(node) {
-    const inside = isWrapper(node.parentNode);
-    const next = (inside ? node.parentNode : node).nextSibling;
-    if (isWrapper(next)) {
-        return next.firstChild;
-    }
-    return inside && next?.nodeType === Node.TEXT_NODE && next.length > 0 ? next : null;
+    const { parentNode } = node;
+    const next = isWrapper(parentNode) ? (parentNode.localName === BIONIC_TAG ? parentNode : node).nextSibling : null;
+    return isWrapper(next) ? next.firstChild : next;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { SETTING_DEFAULTS } from "@BooksBundle/components/books/BookConstants";
+import { SETTING_CHOICES, SETTING_DEFAULTS } from "@BooksBundle/components/books/BookConstants";
 
 /**
  * The reader settings as localStorage keeps them, read back with their types (README §5.3). BookLayout is the only
@@ -26,7 +26,8 @@ export function parseSetting(key, raw) {
         const n = Number(raw);
         return raw === '' || !Number.isFinite(n) ? def : n;
     }
-    return String(raw);
+    const choices = SETTING_CHOICES[key];
+    return choices && !Object.hasOwn(choices, raw) ? def : String(raw);
 }
 
 /**

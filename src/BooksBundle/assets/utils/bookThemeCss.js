@@ -9,7 +9,7 @@ import {
     JUSTIFY,
     BIONIC_READING
 } from "@BooksBundle/components/books/BookConstants";
-import { BIONIC_TAG } from "@BooksBundle/utils/bionicReading";
+import { BIONIC_TAG, BIONIC_TEXT_TAG } from "@BooksBundle/utils/bionicReading";
 
 /**
  * Build raw CSS string for book theme to ensure clean overrides
@@ -50,8 +50,10 @@ export function buildBookThemeCss(settings, tokens) {
         }
         /* The first letters of a word (bionic reading): like the text around them whatever the book's rules, but bolder.
            They stay in the page when the setting is switched off */
-        ${BIONIC_TAG} {
+        ${BIONIC_TEXT_TAG}, ${BIONIC_TAG} {
             all: unset !important;
+        }
+        ${BIONIC_TAG} {
             font-weight: ${settings[BIONIC_READING] ? 'bolder' : 'inherit'} !important;
         }
         /* Visual hover feedback when user is in paragraph bookmark pick mode */

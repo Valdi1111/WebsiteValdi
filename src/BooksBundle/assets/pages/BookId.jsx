@@ -15,7 +15,7 @@ import React from "react";
 import {
     FORCE_TEXT_COLOR, FONT, FONT_SIZE,
     SPACING, GAP, WIDTH,
-    FORCE_FONT, FORCE_FONT_SIZE, JUSTIFY, BIONIC_READING,
+    FORCE_FONT, FORCE_FONT_SIZE, JUSTIFY, BIONIC_READING, BIONIC_STRENGTH, BIONIC_STRENGTHS,
     LAYOUT, LAYOUTS,
     UPDATE_LAST_READ
 } from "@BooksBundle/components/books/BookConstants";
@@ -931,7 +931,7 @@ export default function BookId() {
 
                         // Before the first layout of the section
                         if (settingsRef.current[BIONIC_READING] && !foliateView.isFixedLayout) {
-                            wrapWordStarts(doc);
+                            wrapWordStarts(doc, BIONIC_STRENGTHS[settingsRef.current[BIONIC_STRENGTH]].percent);
                         }
 
                         setTimeout(() => {
@@ -1249,12 +1249,12 @@ export default function BookId() {
         updateThemeStyles
     ]);
 
-    // Where the reader was when bionic reading was last switched, and the page shown there since
+    // Where the reader was when bionic reading was last changed, and the page shown there since
     const bionicPlaceRef = React.useRef({ wanted: null, shown: null });
 
     /**
-     * Applies "Bionic reading" to the section shown when the setting changes (the next ones get it as they load), and
-     * goes back to the same place: the lines break elsewhere, and the ranges foliate keeps no longer hold once the text
+     * Applies "Bionic reading" to the section shown when it is switched or its strength changes (the next ones get it as
+     * they load), and goes back to the same place: the lines break elsewhere, and the ranges foliate keeps no longer hold once the text
      * is split. Switched off, the theme CSS above has already taken the bold away.
      */
     const applyBionicReading = React.useCallback(async () => {
@@ -1263,14 +1263,15 @@ export default function BookId() {
         if (contents.length === 0) {
             return;
         }
-        // Switched again without turning the page: the same place as before, or every switch would go back a little
+        // Changed again without turning the page: the same place as before, or every change would go back a little
         const { wanted, shown } = bionicPlaceRef.current;
         const current = view.lastLocation?.cfi ?? null;
         const place = current !== null && current === shown ? wanted : current;
 
         clearActiveSelections();
         if (settingsRef.current[BIONIC_READING]) {
-            contents.forEach(({ doc }) => wrapShownWordStarts(doc));
+            const { percent } = BIONIC_STRENGTHS[settingsRef.current[BIONIC_STRENGTH]];
+            contents.forEach(({ doc }) => wrapShownWordStarts(doc, percent));
         }
         if (place === null) {
             return;
@@ -1289,8 +1290,8 @@ export default function BookId() {
     }, [clearActiveSelections, renderNoteAnnotation, renderBookmarkAnnotation]);
 
     React.useEffect(() => {
-        applyBionicReading().catch(e => console.error("Could not switch bionic reading:", e));
-    }, [settings[BIONIC_READING], applyBionicReading]);
+        applyBionicReading().catch(e => console.error("Could not change bionic reading:", e));
+    }, [settings[BIONIC_READING], settings[BIONIC_STRENGTH], applyBionicReading]);
 
     /**
      * Flush/save position immediately to backend

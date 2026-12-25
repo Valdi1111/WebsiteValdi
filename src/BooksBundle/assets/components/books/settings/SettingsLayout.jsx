@@ -15,7 +15,6 @@ export default function SettingsLayout() {
     return (
         <Flex vertical gap="small">
             <Radio.Group
-                style={{ width: 160 }}
                 // Ant Design Radio.Group provides an event object with target.value
                 onChange={e => setSetting(LAYOUT, e.target.value)}
                 value={settings[LAYOUT]}

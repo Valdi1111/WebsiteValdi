@@ -466,6 +466,67 @@ export default function BookId() {
      * several jumps in a row it is still the page the first one left.
      * @param {(view: object) => Promise<void>} go
      */
+    // The place being read (a CFI), while only the layout changes around it; null once the reader moves. What the page
+    // shown starts with is not enough: another layout has it in the middle of a page, and going back to the start of
+    // that one each time would slip backwards
+    const placeRef = React.useRef(null);
+    // The return to it in progress, {renderer}, which is not a movement of the reader
+    const returningRef = React.useRef(null);
+    // The jump in progress, which wins over the place held
+    const navigationRef = React.useRef(null);
+    // goTo() of foliate's view: view.goTo() goes through navigate(), also for the links foliate follows by itself
+    const viewGoToRef = React.useRef(null);
+
+    /**
+     * Makes a jump. Another renderer can take the place of the one it runs on (the reading mode changes, or the book
+     * turns out to have vertical lines): then it is made again from the start on the new one.
+     *
+     * @param {(view: object) => Promise<*>} go reads view.renderer by itself
+     */
+    const navigate = React.useCallback(async go => {
+        const navigation = {};
+        navigationRef.current = navigation;
+        returningRef.current = null;
+        placeRef.current = null;
+        const isCurrent = () => navigationRef.current === navigation && Boolean(renditionRef.current);
+        try {
+            let result;
+            let renderer = null;
+            while (isCurrent() && renditionRef.current.renderer !== renderer) {
+                ({ renderer } = renditionRef.current);
+                result = await go(renditionRef.current);
+            }
+            return result;
+        } finally {
+            if (navigationRef.current === navigation) {
+                navigationRef.current = null;
+            }
+        }
+    }, []);
+
+    /**
+     * The place to go back to after a change of layout; null when there is none, or a jump is going elsewhere
+     */
+    const holdPlace = React.useCallback(() => {
+        if (navigationRef.current) {
+            return null;
+        }
+        placeRef.current ??= renditionRef.current?.lastLocation?.cfi ?? null;
+        return placeRef.current;
+    }, []);
+
+    const returnTo = React.useCallback(async place => {
+        const returning = { renderer: renditionRef.current?.renderer };
+        returningRef.current = returning;
+        try {
+            await viewGoToRef.current?.(place);
+        } finally {
+            if (returningRef.current === returning) {
+                returningRef.current = null;
+            }
+        }
+    }, []);
+
     const jump = React.useCallback(async (go) => {
         const view = renditionRef.current;
         const { position, current } = locationRef.current;
@@ -474,7 +535,7 @@ export default function BookId() {
         }
         clearActiveSelections();
         try {
-            await go(view);
+            await navigate(go);
         } catch (e) {
             console.error("Could not jump:", e);
         }
@@ -484,7 +545,7 @@ export default function BookId() {
             const from = origin ?? { position, page: current + 1 };
             return !reached || reached === from.position ? null : from;
         });
-    }, [clearActiveSelections]);
+    }, [clearActiveSelections, navigate]);
 
     const seekToFraction = React.useCallback(fraction => jump(view => goToFraction(view, fraction)), [jump]);
     const seekToPage = React.useCallback(page => jump(view => goToPage(view, page)), [jump]);
@@ -539,8 +600,10 @@ export default function BookId() {
         }
         turns.running = true;
         try {
+            const { renderer } = renditionRef.current ?? {};
             await turnOnce(direction, true);
-            while (turns.waiting !== 0) {
+            // The ones asked in another reading mode are not for this one
+            while (turns.waiting !== 0 && renditionRef.current?.renderer === renderer) {
                 const next = Math.sign(turns.waiting);
                 turns.waiting -= next;
                 await turnOnce(next, false);
@@ -722,29 +785,6 @@ export default function BookId() {
         });
     }, [getComputedCssString, colorBgElevated]);
 
-    // The place being read (a CFI), while only the layout changes around it; null once the reader moves. What the page
-    // shown starts with is not enough: another layout has it in the middle of a page, and going back to the start of
-    // that one each time would slip backwards
-    const placeRef = React.useRef(null);
-    const returningRef = React.useRef(0);
-
-    const holdPlace = React.useCallback(() => {
-        placeRef.current ??= renditionRef.current?.lastLocation?.cfi ?? null;
-        return placeRef.current;
-    }, []);
-
-    /**
-     * Goes to the place held, which does not count as a movement of the reader
-     */
-    const returnTo = React.useCallback(async place => {
-        returningRef.current += 1;
-        try {
-            await renditionRef.current?.goTo(place);
-        } finally {
-            returningRef.current -= 1;
-        }
-    }, []);
-
     /**
      * Lays the pages out for the settings and the size of the reading area
      */
@@ -811,6 +851,8 @@ export default function BookId() {
                 console.debug("The book was closed before a page of it was displayed");
             }
             view?.remove?.();
+            renderersRef.current?.closed();
+            renderersRef.current = null;
         };
 
         const atEdge = direction => {
@@ -1293,6 +1335,8 @@ export default function BookId() {
                     return;
                 }
                 renderers.opened();
+                viewGoToRef.current = foliateView.goTo.bind(foliateView);
+                foliateView.goTo = place => navigate(() => viewGoToRef.current(place));
                 renderers.on('unload', ({ detail }) => activeDocsRef.current.delete(detail.doc));
                 renderers.on('vertical', () => {
                     renderers.hasVerticalLines = true;
@@ -1307,16 +1351,19 @@ export default function BookId() {
                 let turnedTo = null;
                 renderers.on('relocate', e => {
                     const cfi = foliateView.lastLocation?.cfi;
-                    if (e.detail.reason !== 'anchor' && !returningRef.current && cfi !== turnedTo) {
+                    const { reason } = e.detail;
+                    // No reason: a turn with the buttons or the keys in foliate's own scroll
+                    const moved = [null, 'page', 'snap', 'scroll', 'scrolling'].includes(reason) && cfi !== turnedTo;
+                    const returning = returningRef.current?.renderer === foliateView.renderer;
+                    if (moved || (reason === 'navigation' && !returning)) {
                         placeRef.current = null;
                     }
-                    if (e.detail.reason === 'scrolling') {
+                    if (reason === 'scrolling') {
                         // In the middle of a movement, which counts once it is over
                         setBarsShown(false);
                         return;
                     }
-                    // No reason: a turn with the buttons or the keys in foliate's own scroll
-                    if ([null, 'page', 'snap', 'scroll'].includes(e.detail.reason) && cfi !== turnedTo) {
+                    if (moved) {
                         setBarsShown(false);
                         turnsSinceJumpRef.current += 1;
                         if (turnsSinceJumpRef.current >= PAGE_TURNS_WITH_BACK) {
@@ -1369,19 +1416,14 @@ export default function BookId() {
                 if (rangeReader.failure) {
                     throw rangeReader.failure;
                 }
-                let renderer;
-                do {
-                    ({ renderer } = foliateView);
-                    if (target.cfi) {
-                        await foliateView.goTo(target.cfi);
-                    } else if (target.fraction > 0) {
-                        // Not goToFraction(), which throws when the section cannot be loaded
-                        await foliateView.goTo({ fraction: target.fraction });
-                    } else {
-                        await foliateView.goTo(0);
-                    }
-                    // Another one took its place meanwhile: the book has vertical lines
-                } while (active && foliateView.renderer !== renderer);
+                if (target.cfi) {
+                    await foliateView.goTo(target.cfi);
+                } else if (target.fraction > 0) {
+                    // Not goToFraction(), which throws when the section cannot be loaded
+                    await foliateView.goTo({ fraction: target.fraction });
+                } else {
+                    await foliateView.goTo(0);
+                }
 
                 // foliate only logs a section it cannot load, and reports a location once it displays one. If the
                 // section is damaged the book opens on the next one that works; not if the server did not answer,
@@ -1499,15 +1541,14 @@ export default function BookId() {
             const { percent } = BIONIC_STRENGTHS[settingsRef.current[BIONIC_STRENGTH]];
             contents.forEach(({ doc }) => wrapShownWordStarts(doc, percent));
         }
-        if (place === null) {
-            return;
-        }
         if (line) {
             const { doc } = contents.find(({ index }) => index === line.index);
             view.renderer.holdLine(view.resolveCFI(lineCfi).anchor(doc));
         } else {
             // First the place, then the new layout, which keeps to it
-            await returnTo(place);
+            if (place) {
+                await returnTo(place);
+            }
             view.renderer.render?.();
         }
 

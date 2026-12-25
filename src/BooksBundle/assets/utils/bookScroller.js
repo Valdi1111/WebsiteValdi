@@ -88,13 +88,21 @@ function firstLineFrom(text, y, ruler) {
 }
 
 /**
+ * A place in a document is a character of a text, or an element with offset 0. Never an element with the offset of a
+ * child: a CFI, which is what becomes of it, drops that offset, and would lead to the start of the element, for the
+ * body the start of the file.
+ *
+ * @typedef {[Node, number]} Place
+ */
+
+/**
  * The first place of a document from y down: a line of text or a picture that starts there, or a picture that starts
  * above but is still what fills the window.
  *
  * @param {Document} doc
  * @param {number} y pixels from the top of the document
  * @param {number} [much] how much of a picture must be left, in pixels, for it to count when it starts above
- * @returns {?[Node, number]}
+ * @returns {?Place}
  */
 function placeAt(doc, y, much = Infinity) {
     const ruler = doc.createRange();
@@ -136,7 +144,7 @@ function placeAt(doc, y, much = Infinity) {
                 }
             } else if (node.matches(PICTURES)) {
                 if (box.top >= y || box.bottom - y >= much) {
-                    return [parent, i];
+                    return [node, 0];
                 }
             } else {
                 const place = search(node);
@@ -150,24 +158,38 @@ function placeAt(doc, y, much = Infinity) {
     return search(doc.body);
 }
 
-/** The top of an element or of the first character of a range, in its document */
-function topOf(place) {
-    let target = place;
-    if (place.startContainer) {
-        const { startContainer: node, startOffset: offset } = place;
-        if (isText(node)) {
-            target = node.ownerDocument.createRange();
-            const start = Math.min(offset, Math.max(0, node.length - 1));
-            target.setStart(node, start);
-            target.setEnd(node, Math.min(start + 1, node.length));
-        } else {
-            target = node.childNodes[offset] ?? node;
-            if (isText(target)) {
-                const range = node.ownerDocument.createRange();
-                range.selectNodeContents(target);
-                target = range;
-            }
+/**
+ * The last place of a document: its last character, or a picture after it.
+ *
+ * @param {Document} doc
+ * @returns {?Place} null when nothing in it can be seen
+ */
+function lastPlaceOf(doc) {
+    const ruler = doc.createRange();
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node =>
+        // What is inside a drawing is not a place of the text
+        (node.parentElement.closest('svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+    while (walker.lastChild()) {
+        // Down to the last node
+    }
+    for (let node = walker.currentNode; node && node !== doc.body; node = walker.previousNode()) {
+        if ((isText(node) || node.matches(PICTURES)) && boxOf(node, ruler)) {
+            return isText(node) ? [node, node.data.trimEnd().length - 1] : [node, 0];
         }
+    }
+    return null;
+}
+
+/** The top of the place where a range starts, in its document */
+function topOf({ startContainer: node, startOffset: offset }) {
+    // What a range from outside can start with: a child of an element
+    let target = offset > 0 && !isText(node) ? node.childNodes[offset] ?? node : node;
+    if (isText(target)) {
+        const start = target === node ? Math.min(offset, Math.max(0, node.length - 1)) : 0;
+        const range = node.ownerDocument.createRange();
+        range.setStart(target, start);
+        range.setEnd(target, Math.min(start + 1, target.length));
+        target = range;
     }
     const boxes = [...target.getClientRects?.() ?? []];
     const box = boxes.find(({ width, height }) => width > 0 && height > 0) ?? boxes[0];
@@ -224,6 +246,9 @@ export class BookScroller extends HTMLElement {
     #current = null;
 
     #loading = null;
+    /** The file whose frame is loading: a frame taken out of the page never says that it has loaded */
+    #loadingFile = null;
+    #stopLoading = null;
     #jump = 0;
     #destroyed = false;
 
@@ -238,6 +263,8 @@ export class BookScroller extends HTMLElement {
     #retryTimer = null;
     #tellTimer = null;
     #toldAt = 0;
+    /** The last movement ended on a file not loaded yet, so there was no place to tell */
+    #untold = false;
 
     connectedCallback() {
         Object.assign(this.style, {
@@ -287,6 +314,7 @@ export class BookScroller extends HTMLElement {
         window.removeEventListener('pointerup', this.#releaseScrollbar);
         window.removeEventListener('pointermove', this.#releaseScrollbar);
         this.#files.forEach(file => this.#unload(file));
+        this.#stopLoading?.();
         this.#files = [];
         this.#anchor = null;
         this.#current = null;
@@ -480,22 +508,34 @@ export class BookScroller extends HTMLElement {
             return;
         }
         this.#current = first;
+        const holdOn = (file, place) => {
+            const range = file.doc.createRange();
+            range.setStart(...place);
+            this.#anchor = { file, place: range };
+            this.#anchor.at = file.top + this.#anchorOffset();
+        };
         for (const file of this.#files.slice(first.index)) {
+            if (!file.shown) {
+                continue;
+            }
             if (file.top >= end || !file.doc) {
                 break;
             }
             const place = placeAt(file.doc, line - file.top - this.#layout.margin - 1, this.clientHeight / 2);
             if (place) {
-                const range = file.doc.createRange();
-                range.setStart(...place);
-                this.#anchor = { file, place: range };
-                this.#anchor.at = file.top + this.#anchorOffset();
+                holdOn(file, place);
                 // The picture or the blank above it are not what is being read
                 if (this.#anchor.at < end) {
                     this.#current = file;
                 }
                 return;
             }
+        }
+        // The last line of a file is leaving the window, and the next file is not there yet
+        const last = first.doc && lastPlaceOf(first.doc);
+        if (last) {
+            holdOn(first, last);
+            return;
         }
         this.#anchor = {
             file: first,
@@ -589,7 +629,7 @@ export class BookScroller extends HTMLElement {
         if (place.startContainer) {
             range.setStart(place.startContainer, place.startOffset);
         } else {
-            range.setStartBefore(place);
+            range.setStart(place, 0);
         }
         range.collapse(true);
         return range;
@@ -608,7 +648,9 @@ export class BookScroller extends HTMLElement {
     }
 
     async #loadNearby() {
-        while (!this.#loading && !this.#destroyed) {
+        // Before the first jump the window is at the start of the book, where the reader most often is not: what is
+        // there would only make the right file wait
+        while (this.#current && !this.#loading && !this.#destroyed) {
             const file = this.#nextToLoad();
             if (!file) {
                 return;
@@ -667,13 +709,16 @@ export class BookScroller extends HTMLElement {
         page.append(frame);
         file.box.append(page);
 
+        this.#loadingFile = file;
         await new Promise(resolve => {
+            this.#stopLoading = resolve;
             frame.addEventListener('load', resolve, { once: true });
             frame.src = source;
             // In the order of the book, for the screen readers
             const after = this.#files.slice(file.index + 1).find(({ box }) => box);
             this.#canvas.insertBefore(file.box, after?.box ?? null);
         });
+        this.#loadingFile = this.#stopLoading = null;
         const doc = frame.contentDocument;
         if (this.#destroyed || !doc?.body) {
             file.section.unload?.();
@@ -713,9 +758,9 @@ export class BookScroller extends HTMLElement {
         const wasPart = this.#anchor?.file === file;
         this.#hold();
         if (wasPart) {
-            // The window was on a blank: now there is a line to hold on to
+            // The window was on a blank: now there is a line to hold on to, and the movement that led here to tell
             this.#look();
-            this.#tell('anchor');
+            this.#tell(this.#moving ? 'scrolling' : this.#untold ? 'scroll' : 'anchor');
         }
         frame.style.visibility = '';
         this.#showSign();
@@ -839,7 +884,7 @@ export class BookScroller extends HTMLElement {
 
     #unloadFar() {
         const far = KEPT * this.clientHeight;
-        this.#files.filter(file => file.box
+        this.#files.filter(file => file.box && file !== this.#loadingFile
             && (file.bottom < this.scrollTop - far || file.top > this.scrollTop + this.clientHeight + far)
             && !(file.doc && file.doc.getSelection()?.type === 'Range'))
             .forEach(file => this.#unload(file));
@@ -889,6 +934,7 @@ export class BookScroller extends HTMLElement {
         this.#look();
         this.#settle();
         this.#showSign();
+        this.#untold = !this.#current?.doc;
         this.#tell('scroll');
         this.#unloadFar();
         this.#loadNearby();
@@ -946,18 +992,17 @@ export class BookScroller extends HTMLElement {
         }
         const { margin } = this.#layout;
         const line = this.scrollTop + READING_LINE - file.top - margin - 1;
+        const [lastNode, lastOffset] = lastPlaceOf(file.doc) ?? [file.doc.body, 0];
         const range = file.doc.createRange();
         if (this.#anchor?.file === file && this.#anchor.place) {
             const { startContainer, startOffset } = this.#anchor.place;
             range.setStart(startContainer, startOffset);
         } else {
-            range.setStart(...(placeAt(file.doc, line, this.clientHeight / 2) ?? [file.doc.body, 0]));
+            range.setStart(...(placeAt(file.doc, line, this.clientHeight / 2) ?? [lastNode, lastOffset]));
         }
-        const next = placeAt(file.doc, this.end - margin);
-        if (next && range.comparePoint(...next) > 0) {
-            range.setEnd(...next);
-        } else {
-            range.setEnd(file.doc.body, file.doc.body.childNodes.length);
+        const end = placeAt(file.doc, this.end - margin) ?? [lastNode, isText(lastNode) ? lastOffset + 1 : 0];
+        if (range.comparePoint(...end) > 0) {
+            range.setEnd(...end);
         }
 
         const partOf = (one, y) => (one.height > 0 ? Math.max(0, Math.min((y - one.top) / one.height, 1)) : 0);
@@ -970,6 +1015,7 @@ export class BookScroller extends HTMLElement {
             + partOf(last, bottom) * bytes(last) - fraction * bytes(file);
         const size = bytes(file) > 0 ? Math.max(0, between / bytes(file)) : 0;
 
+        this.#untold = false;
         this.dispatchEvent(new CustomEvent('relocate', { detail: { reason, range, index: file.index, fraction, size } }));
     }
 }

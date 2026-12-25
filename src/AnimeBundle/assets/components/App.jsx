@@ -1,10 +1,10 @@
-import FileManager from "@CoreBundle/components/file-manager/FileManager";
 import VideoPlayer from "@CoreBundle/components/VideoPlayer";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import DownloadsTable from "@AnimeBundle/components/downloads/DownloadsTable";
 import SeasonFoldersTable from "@AnimeBundle/components/season-folders/SeasonFoldersTable";
 import LibraryCheckPage from "@AnimeBundle/components/library-check/LibraryCheckPage";
+import FilesPage from "@AnimeBundle/components/files/FilesPage";
 import ListAnimeTable from "@AnimeBundle/components/list-anime/ListAnimeTable";
 import ListMangaTable from "@AnimeBundle/components/list-manga/ListMangaTable";
 import MainLayout from "@AnimeBundle/components/MainLayout";
@@ -15,7 +15,7 @@ import { TrackerProvider } from "@AnimeBundle/components/TrackerContext";
 import DetailDrawerProvider from "@AnimeBundle/components/detail/DetailDrawerProvider";
 import DownloadFailureNotifier from "@AnimeBundle/components/downloads/live/DownloadFailureNotifier";
 import DownloadsLiveProvider from "@AnimeBundle/components/downloads/live/DownloadsLiveProvider";
-import useIsAnimeAdmin, { isAnimeAdmin } from "@AnimeBundle/components/useIsAnimeAdmin";
+import { isAnimeAdmin } from "@AnimeBundle/components/useIsAnimeAdmin";
 import { API_URL, ROOT_URL } from "@AnimeBundle/constants";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { App as AntdApp } from "antd";
@@ -47,7 +47,6 @@ function AnimeAdminOnly({ children }) {
 export default function App() {
     const app = AntdApp.useApp();
     const api = React.useMemo(() => createBackendApi(API_URL, app), []);
-    const isAdmin = useIsAnimeAdmin();
 
     return (
         <BackendApiContext value={api}>
@@ -85,9 +84,10 @@ export default function App() {
                                         <ListMangaTable/>
                                     </MainLayout>
                                 }/>
-                                <Route path="/files" element={
+                                {/* One route for every library, so that choosing another one keeps the page */}
+                                <Route path="/files/:library?" element={
                                     <MainLayout>
-                                        <FileManager apiUrl={api.fmUrl()} readOnly={!isAdmin}/>
+                                        <FilesPage/>
                                     </MainLayout>
                                 }/>
                                 <Route path="/videos" element={

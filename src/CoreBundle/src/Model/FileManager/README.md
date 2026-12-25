@@ -40,6 +40,17 @@ Every path and name sent by the client goes through `FileManagerRoot`, the one p
 - **Control and invisible characters** (Unicode category C: a tab, a zero-width joiner) are not supported by Flysystem: a file with one in its name is listed, but every route that opens, changes or creates it answers `400`.
 - **The root** can be listed and written into, but not renamed, moved, copied or deleted (`400`).
 
+## Several roots in one page
+
+A controller has one root, and the client never names a root in a request: a page with several folders has one controller (or one route prefix) for each, and `FileManagerRoots` (`assets/components/file-manager/FileManagerRoots.jsx`) to choose between them.
+
+- It takes the list of the roots (`key`, `label`, `icon`, `apiUrl`, `available`), the active key and `onChange`. The page keeps the key, usually in its URL. An unknown key shows the first root.
+- The selector is above the file manager and scrolls sideways when it does not fit; with a single root there is none.
+- Each root is a `FileManager` of its own, mounted again when the root changes: folder, selection and clipboard never pass from one root to another. Nothing is moved or copied between roots.
+- A root with `available: false` can be chosen, and shows a message with "Try again" (`onRetry`) in place of its file manager.
+
+The server tells the page which roots exist by key, never by path. Used by the "Files" page of `AnimeBundle` (`GET /api/file-roots`, see its [guide](../../../../AnimeBundle/README.md#10-file-managers)).
+
 ## Symbolic links
 
 - A link is followed only when its real target is inside the real root; the root itself may be a link. For something that does not exist yet, the nearest existing folder is checked.

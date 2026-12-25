@@ -1,3 +1,4 @@
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { FolderOpenOutlined, InboxOutlined } from "@ant-design/icons";
 import { Flex, Progress, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";
@@ -54,12 +55,13 @@ function progressLabel(shelf) {
  */
 export default function ShelfRow({ shelf }) {
     const { token } = antdTheme.useToken();
+    const { paths } = useLibrary();
     const [hover, setHover] = React.useState(false);
     const notInShelves = shelf.id === null;
     const percent = shelf.books_count ? Math.round(shelf.read_count / shelf.books_count * 100) : 0;
 
     return <Link
-        to={`/library/shelves/${notInShelves ? 'none' : shelf.id}`}
+        to={paths.shelf(notInShelves ? 'none' : shelf.id)}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         style={{

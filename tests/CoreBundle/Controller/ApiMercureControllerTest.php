@@ -35,7 +35,7 @@ class ApiMercureControllerTest extends WebTestCase
         $cookie = $this->mercureCookie($client);
         self::assertSame('.valdi.ovh', $cookie->getDomain());
         self::assertSame(
-            ['https://books.valdi.ovh/library/{list}', 'https://books.valdi.ovh/library/shelves/{id}'],
+            ['https://books.valdi.ovh/libraries/{library}/{list}', 'https://books.valdi.ovh/libraries/{library}/shelves/{id}'],
             self::claims($cookie)['mercure']['subscribe'],
         );
     }

@@ -24,13 +24,17 @@ export default function useMercureTopic(topic, onUpdate, enabled = true, onRecon
 }
 
 /**
- * Topics of the library lists (the hub only checks them as identifiers: they keep the production host on dev too)
+ * Topics of the lists of a library, the same as Model/Channel on the server (the hub only checks them as identifiers:
+ * they keep the production host on dev too)
+ *
+ * @param {number} libraryId
+ * @returns {{all: string, notInShelves: string, shelf: (shelfId: number|string) => string}}
  */
-export const TOPICS = {
-    all: "https://books.valdi.ovh/library/all",
-    notInShelves: "https://books.valdi.ovh/library/not-in-shelves",
-    shelf: id => `https://books.valdi.ovh/library/shelves/${id}`,
-};
+export const libraryTopics = libraryId => ({
+    all: `https://books.valdi.ovh/libraries/${libraryId}/all`,
+    notInShelves: `https://books.valdi.ovh/libraries/${libraryId}/not-in-shelves`,
+    shelf: shelfId => `https://books.valdi.ovh/libraries/${libraryId}/shelves/${shelfId}`,
+});
 
 /** The book updates that change a list */
 export const BOOK_ACTIONS = ['book:add', 'book:recreate', 'book:remove'];

@@ -33,7 +33,8 @@ use PHPUnit\Framework\TestCase;
  * - The preview and the creation take the same books, whatever the folder is called: not the ones of a folder that
  *   starts with the same name, of a folder whose name the wildcards or the collation would match, of another library;
  *   the books of another shelf move, and the preview names the shelf they leave.
- * - The same refusals for both, and nothing saved then nor by a preview.
+ * - The same refusals for both, and nothing saved then nor by a preview. The name and the folder of a shelf of another
+ *   library are free.
  * - The .epub files not registered yet are counted in that folder only; links and folders that cannot be read do not
  *   break the preview.
  */
@@ -75,9 +76,9 @@ class ShelfCreatorTest extends TestCase
         return $library;
     }
 
-    private function shelf(int $id, string $name, string $path): Shelf
+    private function shelf(int $id, string $name, string $path, ?Library $library = null): Shelf
     {
-        $shelf = (new Shelf())->setName($name)->setPath($path)->setLibrary($this->library);
+        $shelf = (new Shelf())->setName($name)->setPath($path)->setLibrary($library ?? $this->library);
         (new \ReflectionProperty(Shelf::class, 'id'))->setValue($shelf, $id);
 
         return $this->shelves[] = $shelf;
@@ -163,8 +164,9 @@ class ShelfCreatorTest extends TestCase
         $shelves = $this->createStub(ShelfRepository::class);
         $shelves->method('findOneBy')->willReturnCallback(fn (array $criteria): ?Shelf => array_find(
             $this->shelves,
-            static fn (Shelf $shelf): bool => array_all($criteria, static fn (string $value, string $field): bool => self::collate($value)
-                === self::collate((string) ($field === 'path' ? $shelf->getPath() : $shelf->getName()))),
+            static fn (Shelf $shelf): bool => array_all($criteria, static fn (string|Library $value, string $field): bool => $value instanceof Library
+                ? $field === 'library' && $shelf->getLibrary() === $value
+                : self::collate($value) === self::collate((string) ($field === 'path' ? $shelf->getPath() : $shelf->getName()))),
         ));
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
@@ -277,6 +279,22 @@ class ShelfCreatorTest extends TestCase
         $this->expectException(ShelfConflictException::class);
         $this->expectExceptionMessage('Another shelf already has this name.');
         $creator->create($this->library, '/Saga', ' Saga ');
+    }
+
+    public function testAnotherLibraryMayHaveTheSameShelf(): void
+    {
+        $this->book('/Saga/Vol 1.epub');
+        $theirs = $this->shelf(5, 'Saga', '/Saga', $this->otherLibrary);
+        $creator = $this->creator();
+
+        $this->assertTrue($creator->preview($this->library, '/Saga')->nameAvailable);
+        $shelf = $creator->create($this->library, '/Saga', 'Saga');
+
+        $this->assertSame($this->library, $shelf->getLibrary());
+        $this->assertSame([$shelf], $this->persisted);
+        $creator->assertNameIsFree($this->otherLibrary, 'Saga', $theirs);
+        $this->expectException(ShelfConflictException::class);
+        $creator->assertNameIsFree($this->otherLibrary, 'Saga');
     }
 
     /**

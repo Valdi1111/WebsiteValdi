@@ -2,7 +2,18 @@ import { createProxy, withErrorHandling, withLoadingMessage } from "@CoreBundle/
 import axios from "axios";
 
 /**
+ * The libraries themselves: the only calls that need no library.
+ *
  * @typedef {Object} LibrariesAPI
+ * @property {() => Promise<axios.AxiosResponse<any>>} getAll [{id, name, books_count, shelves_count, base_path?}], by
+ *           name; base_path only for the books admins
+ * @property {() => Promise<axios.AxiosResponse<any>>} manage {libraries, unavailable, roots, ignored_roots, folders}
+ *           (books admins, like the three below)
+ * @property {(name: string, folder: string) => Promise<axios.AxiosResponse<any>>} add {id}
+ * @property {(id: string|number, name: string) => Promise<axios.AxiosResponse<any>>} rename
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete 409 while it has books or shelves
+ * @property {(bookId: string|number) => Promise<axios.AxiosResponse<any>>} ofBook {library_id}
+ * @property {(shelfId: string|number) => Promise<axios.AxiosResponse<any>>} ofShelf {library_id}
  */
 
 /**
@@ -74,7 +85,12 @@ import axios from "axios";
  * @property {(messageData: MessageData) => BooksBundleAPI} [withLoadingMessage]
  */
 
-/** @type {BooksBundleAPI} */
+/**
+ * @param {string} apiUrl
+ * @param {?number} libraryId the library of every call but libraries(); null outside the pages of a library
+ * @param {{message: Object}} app
+ * @returns {BooksBundleAPI}
+ */
 export default function (apiUrl, libraryId, { message }) {
 
     const axiosInstance = axios.create({
@@ -84,6 +100,15 @@ export default function (apiUrl, libraryId, { message }) {
     const api = {};
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/libraries/${libraryId}/files` });
+
+    api._libraries = {};
+    api._libraries.getAll = async () => axiosInstance.get('/libraries');
+    api._libraries.manage = async () => axiosInstance.get('/libraries/manage');
+    api._libraries.add = async (name, folder) => axiosInstance.post('/libraries', { name, folder });
+    api._libraries.rename = async (id, name) => axiosInstance.put(`/libraries/${id}`, { name });
+    api._libraries.delete = async (id) => axiosInstance.delete(`/libraries/${id}`);
+    api._libraries.ofBook = async (bookId) => axiosInstance.get(`/books/${bookId}/library`);
+    api._libraries.ofShelf = async (shelfId) => axiosInstance.get(`/shelves/${shelfId}/library`);
 
     api._shelves = {};
     api._shelves.get = async () => axiosInstance.get(`/libraries/${libraryId}/shelves`);
@@ -150,6 +175,7 @@ export default function (apiUrl, libraryId, { message }) {
 
     return {
         ...api,
+        libraries: () => api._libraries,
         shelves: () => api._shelves,
         books: () => api._books,
         editor: () => api._editor,

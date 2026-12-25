@@ -1,4 +1,5 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import missingCoverUrl from "@BooksBundle/images/books-missing-cover.png";
@@ -151,6 +152,7 @@ export default function BookDetail({ id, onClose }) {
     const [version, setVersion] = React.useState(0);
 
     const api = useBackendApi();
+    const { paths } = useLibrary();
     const navigate = useNavigate();
     const { confirmRecreate, confirmDelete } = useBookActions();
     const isAdmin = useIsBooksAdmin();
@@ -185,14 +187,14 @@ export default function BookDetail({ id, onClose }) {
     const unreadable = fileProblem !== null;
 
     const actions = data ? <>
-        <Button size="small" type="primary" icon={<ReadOutlined/>} disabled={unreadable} onClick={() => navigate(`/books/${id}`)}>
+        <Button size="small" type="primary" icon={<ReadOutlined/>} disabled={unreadable} onClick={() => navigate(paths.book(id))}>
             Read
         </Button>
         <Button size="small" icon={<DownloadOutlined/>} disabled={unreadable} href={api.books().epubUrl(id)} target="_blank">
             Download
         </Button>
         {isAdmin && <>
-            <Button size="small" icon={<EditOutlined/>} disabled={unreadable} onClick={() => navigate(`/books/${id}/edit`)}>
+            <Button size="small" icon={<EditOutlined/>} disabled={unreadable} onClick={() => navigate(paths.bookEdit(id))}>
                 Edit EPUB
             </Button>
             <Button size="small" icon={<RedoOutlined/>} disabled={unreadable} onClick={() => confirmRecreate(id, title, reload)}>

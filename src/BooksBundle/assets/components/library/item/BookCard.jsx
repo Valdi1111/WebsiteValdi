@@ -1,4 +1,5 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { useBookDetail } from "@BooksBundle/components/library/detail/BookDetailContext";
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
@@ -70,6 +71,7 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
 
     const { token } = antdTheme.useToken();
     const api = useBackendApi();
+    const { paths } = useLibrary();
     const navigate = useNavigate();
     const isAdmin = useIsBooksAdmin();
     const { openBookDetail } = useBookDetail();
@@ -82,7 +84,7 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
 
     const menu = React.useMemo(() => {
         const items = [
-            { key: 'read', label: 'Read', icon: <ReadOutlined/>, onClick: () => navigate(`/books/${id}`) },
+            { key: 'read', label: 'Read', icon: <ReadOutlined/>, onClick: () => navigate(paths.book(id)) },
             { key: 'details', label: 'Details', icon: <InfoCircleOutlined/>, onClick: () => openBookDetail(id) },
             read
                 ? { key: 'unread', label: 'Mark as unread', icon: <UndoOutlined/>, onClick: () => markUnread(id, () => setFraction(0)) }
@@ -93,7 +95,7 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
                 key: 'shelf',
                 label: 'Go to shelf',
                 icon: <ExportOutlined/>,
-                onClick: () => navigate(`/library/shelves/${shelf_id}`),
+                onClick: () => navigate(paths.shelf(shelf_id)),
             });
         }
         items.push({
@@ -104,13 +106,13 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
         if (isAdmin) {
             items.push(
                 { type: 'divider' },
-                { key: 'edit', label: 'Edit EPUB', icon: <EditOutlined/>, onClick: () => navigate(`/books/${id}/edit`) },
+                { key: 'edit', label: 'Edit EPUB', icon: <EditOutlined/>, onClick: () => navigate(paths.bookEdit(id)) },
                 { key: 'recreate', label: 'Recreate', icon: <RedoOutlined/>, onClick: () => confirmRecreate(id, title) },
                 { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => confirmDelete(id, title) },
             );
         }
         return { items };
-    }, [id, title, read, hideShelf, shelf_id, isAdmin, api, navigate, openBookDetail, markRead, markUnread, confirmRecreate, confirmDelete]);
+    }, [id, title, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, confirmRecreate, confirmDelete]);
 
     const badge = (icon, text, title, color) => <span
         title={title}
@@ -145,7 +147,7 @@ export default function BookCard({ book, subtitle = 'author', hideShelf = false,
 
     return <div className="books-card">
         <div className={`books-card-cover${menuOpen ? ' is-menu-open' : ''}`} style={{ background: token.colorFillQuaternary }}>
-            <Link to={`/books/${id}`} aria-label={`Read ${title ?? 'this book'}`}>
+            <Link to={paths.book(id)} aria-label={`Read ${title ?? 'this book'}`}>
                 <ItemCover coverUrl={cover ? cover_url : null} title={title} creator={creator}/>
             </Link>
             {read && <span

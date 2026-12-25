@@ -27,7 +27,7 @@ class QuickHubTest extends TestCase
         });
         $hub = new QuickHub(new HubRegistry(new Hub('https://mercure.valdi.ovh/.well-known/mercure', new StaticTokenProvider('publisher.jwt.token'))), $client);
 
-        self::assertSame('urn:uuid:1', $hub->publish(new Update('https://books.valdi.ovh/library/all', '{}', true)));
+        self::assertSame('urn:uuid:1', $hub->publish(new Update('https://books.valdi.ovh/libraries/1/all', '{}', true)));
         self::assertSame('https://mercure.valdi.ovh/.well-known/mercure', $sent[0]['url']);
         self::assertSame(QuickHub::TIMEOUT, $sent[0]['options']['timeout']);
         self::assertSame(QuickHub::MAX_DURATION, $sent[0]['options']['max_duration']);

@@ -134,7 +134,8 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * The {book} of the URL must belong to its {library}.
+     * The {book} of the URL must belong to its {library}. BookLibraryListener checks it for every action: the calls
+     * here came first.
      */
     private function assertBookInLibrary(Book $book): void
     {
@@ -181,7 +182,8 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * The .epub files of the library (any letter case of the extension), with their size and modification time
+     * The .epub files of the library (any letter case of the extension), with their size and modification time.
+     * Symbolic links are left out (Library::getFilesystem()).
      *
      * @return list<FileAttributes>
      */
@@ -196,12 +198,15 @@ class ApiBooksController extends AbstractController
     /**
      * The .epub files of the library that are not registered yet, by path. Each comes with its folder ("/" at the
      * root), size, modification time (RFC 3339, UTC) and the shelf it will join when it is added: the shelf of its
-     * first-level folder, as POST /books picks it.
+     * first-level folder, as POST /books picks it. 503 when the folder of the library is not there.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/books/find-new', name: 'books_find_new', methods: ['GET'])]
     public function apiBooksFindNew(BookRepository $bookRepo): Response
     {
+        if (!$this->getLibrary()->isAvailable()) {
+            return $this->libraryUnavailable();
+        }
         $registered = array_flip($bookRepo->getRegisteredPaths($this->getLibrary()));
         $shelves = [];
         foreach ($this->getLibrary()->getShelves() as $shelf) {
@@ -230,6 +235,11 @@ class ApiBooksController extends AbstractController
         return $this->json(['files' => $files]);
     }
 
+    private function libraryUnavailable(): Response
+    {
+        return $this->problem(Response::HTTP_SERVICE_UNAVAILABLE, 'The folder of the library cannot be reached: its disk may not be mounted.');
+    }
+
     /**
      * Registers an .epub file of the library: its metadata and cover are read from the file here, and it goes to the
      * shelf of its first folder when there is one.
@@ -245,6 +255,9 @@ class ApiBooksController extends AbstractController
         BookUpdatePublisher               $publisher,
     ): Response
     {
+        if (!$this->getLibrary()->isAvailable()) {
+            return $this->libraryUnavailable();
+        }
         try {
             $url = $this->locator->normalize($input->url);
         } catch (InvalidBookPathException $e) {
@@ -264,7 +277,9 @@ class ApiBooksController extends AbstractController
             ->setLibrary($this->getLibrary());
         $splits = explode('/', $url);
         if (count($splits) > 2) {
-            $book->setShelf($shelfRepo->findOneBy(['library' => $this->getLibrary(), 'path' => '/' . $splits[1]]));
+            $shelf = $shelfRepo->findOneBy(['library' => $this->getLibrary(), 'path' => '/' . $splits[1]]);
+            // MySQL ignores letter case and accents: the shelf of "/Café" is not the one of "/Cafe"
+            $book->setShelf($shelf?->getPath() === '/' . $splits[1] ? $shelf : null);
         }
         try {
             $this->readMetadata($metadataUpdater, $book);

@@ -14,7 +14,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * Tells the open library pages that a book was added, re-read or removed (private Mercure updates on the topics of
- * Model\Channel): "All books", plus its shelf or "Not in shelves".
+ * Model\Channel): "All books" of its library, plus its shelf or "Not in shelves". A book in no library is on no page.
  *
  * Called after the change is saved: a hub that is down or slow (QuickHub gives up after a few seconds) is logged and
  * never fails the request or the command, whose change is already in the database.
@@ -39,6 +39,10 @@ class BookUpdatePublisher
      */
     public function publish(Book $book, string $action, ?int $bookId = null): void
     {
+        $libraryId = $book->getLibraryId();
+        if ($libraryId === null) {
+            return;
+        }
         $data = $action === self::REMOVE
             ? ['id' => $bookId ?? $book->getId()]
             : $this->normalizer->normalize($book, null, [
@@ -49,8 +53,10 @@ class BookUpdatePublisher
         try {
             $this->hub->publish(new Update(
                 [
-                    $book->getShelfId() ? sprintf(Channel::LIBRARY_SHELVES_ID, $book->getShelfId()) : Channel::LIBRARY_NOT_IN_SHELVES,
-                    Channel::LIBRARY_ALL,
+                    $book->getShelfId()
+                        ? sprintf(Channel::LIBRARY_SHELVES_ID, $libraryId, $book->getShelfId())
+                        : sprintf(Channel::LIBRARY_NOT_IN_SHELVES, $libraryId),
+                    sprintf(Channel::LIBRARY_ALL, $libraryId),
                 ],
                 json_encode(['action' => $action, 'book' => $data], JSON_THROW_ON_ERROR),
                 true,

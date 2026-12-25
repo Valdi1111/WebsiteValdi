@@ -1,6 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { BOOKS_PER_PAGE } from "@BooksBundle/constants";
-import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
+import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import React from "react";
 
 /** The largest page GET …/books/all accepts (BookListQuery) */
@@ -45,6 +46,7 @@ function fetchRange(api, query, offset, count) {
  */
 export default function useBookList(params) {
     const api = useBackendApi();
+    const { libraryId } = useLibrary();
     const [state, setState] = React.useState({ books: [], booksCount: 0, totalCount: 0 });
     const [loading, setLoading] = React.useState(true);
     const [loadingMore, setLoadingMore] = React.useState(false);
@@ -119,7 +121,7 @@ export default function useBookList(params) {
         load('reload', 0, Math.max(latest.current.count, BOOKS_PER_PAGE));
     }, 500);
 
-    useMercureTopic(TOPICS.all, payload => {
+    useMercureTopic(libraryTopics(libraryId).all, payload => {
         if (BOOK_ACTIONS.includes(payload.action)) {
             reload();
         }

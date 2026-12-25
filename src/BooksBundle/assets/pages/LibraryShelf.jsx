@@ -1,9 +1,10 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
-import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
+import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfEditModal from "@BooksBundle/components/library/shelves/ShelfEditModal";
@@ -52,7 +53,7 @@ const SORTS = {
 };
 
 /**
- * A shelf (`/library/shelves/:shelfId`), or the books in no shelf (`/library/shelves/none`).
+ * A shelf (`/libraries/:libraryId/shelves/:shelfId`), or the books in no shelf (`…/shelves/none`).
  *
  * - The books are shown in one section per folder (BookGroupSections): the sub-folders of the shelf, or the
  *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
@@ -76,6 +77,7 @@ export default function LibraryShelf() {
     const sort = SORTS[searchParams.get('sort')] ? searchParams.get('sort') : 'volume';
 
     const api = useBackendApi();
+    const { libraryId, paths } = useLibrary();
     const navigate = useNavigate();
     const { modal } = App.useApp();
     const isMobile = useIsMobile();
@@ -113,7 +115,8 @@ export default function LibraryShelf() {
     }, [load]);
 
     const reload = useDebouncedCallback(load, 500);
-    useMercureTopic(notInShelves ? TOPICS.notInShelves : TOPICS.shelf(shelfId), payload => {
+    const topics = libraryTopics(libraryId);
+    useMercureTopic(notInShelves ? topics.notInShelves : topics.shelf(shelfId), payload => {
         if (BOOK_ACTIONS.includes(payload.action)) {
             reload();
         }
@@ -143,11 +146,11 @@ export default function LibraryShelf() {
             })
             .shelves()
             .delete(shelf.id)
-            .then(() => navigate('/library/shelves')),
+            .then(() => navigate(paths.shelves)),
     });
 
     const back = <Tooltip title="Shelves">
-        <Button type="text" icon={<ArrowLeftOutlined/>} onClick={() => navigate('/library/shelves')} aria-label="Back to the shelves"/>
+        <Button type="text" icon={<ArrowLeftOutlined/>} onClick={() => navigate(paths.shelves)} aria-label="Back to the shelves"/>
     </Tooltip>;
 
     if (notFound) {
@@ -157,7 +160,7 @@ export default function LibraryShelf() {
                 status="404"
                 title="Shelf not found"
                 subTitle="It may have been deleted."
-                extra={<Button type="primary" onClick={() => navigate('/library/shelves')}>Back to the shelves</Button>}
+                extra={<Button type="primary" onClick={() => navigate(paths.shelves)}>Back to the shelves</Button>}
             />
         </Flex>;
     }

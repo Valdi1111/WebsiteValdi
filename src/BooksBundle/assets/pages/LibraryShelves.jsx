@@ -1,7 +1,8 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
-import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
+import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
@@ -59,6 +60,7 @@ export default function LibraryShelves() {
     const sort = COMPARATORS[searchParams.get('sort')] ? searchParams.get('sort') : 'name';
 
     const api = useBackendApi();
+    const { libraryId, paths } = useLibrary();
     const navigate = useNavigate();
     const isMobile = useIsMobile();
     const isAdmin = useIsBooksAdmin();
@@ -76,7 +78,7 @@ export default function LibraryShelves() {
     }, [load]);
 
     const reload = useDebouncedCallback(load, 500);
-    useMercureTopic(TOPICS.all, payload => {
+    useMercureTopic(libraryTopics(libraryId).all, payload => {
         if (BOOK_ACTIONS.includes(payload.action)) {
             reload();
         }
@@ -125,7 +127,7 @@ export default function LibraryShelves() {
         <ShelfAddDrawer
             open={addOpen}
             onClose={() => setAddOpen(false)}
-            onAdded={shelf => navigate(`/library/shelves/${shelf.id}`)}
+            onAdded={shelf => navigate(paths.shelf(shelf.id))}
         />
         <BooksToolbar
             title="Shelves"

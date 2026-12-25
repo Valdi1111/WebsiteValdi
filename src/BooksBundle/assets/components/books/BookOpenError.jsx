@@ -1,3 +1,4 @@
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { FileRequestError } from "@BooksBundle/utils/httpRangeReader";
 import { Button, Flex, Result, Typography, theme as antdTheme } from "antd";
 import React from "react";
@@ -67,6 +68,7 @@ export function openErrorKind(error) {
 export default function BookOpenError({ error, title, onRetry }) {
     const { token: { colorBgContainer } } = antdTheme.useToken();
     const navigate = useNavigate();
+    const { paths } = useLibrary();
     const { status, title: heading, text, detail, retry } = ERRORS[error.kind] ?? ERRORS.request;
 
     return <Flex justify="center" align="center" style={{ height: '100%', overflow: 'auto', background: colorBgContainer }}>
@@ -81,7 +83,7 @@ export default function BookOpenError({ error, title, onRetry }) {
             </Flex>}
             extra={<Flex gap={8} justify="center" wrap>
                 {retry && <Button type="primary" onClick={onRetry}>Try again</Button>}
-                <Button type={retry ? 'default' : 'primary'} onClick={() => navigate('/library/all')}>Back to the library</Button>
+                <Button type={retry ? 'default' : 'primary'} onClick={() => navigate(paths.all)}>Back to the library</Button>
             </Flex>}
         />
     </Flex>;

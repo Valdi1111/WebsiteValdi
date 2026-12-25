@@ -1,6 +1,7 @@
 import BookContents from "@BooksBundle/components/books/contents/BookContents";
 import BookTitle from "@BooksBundle/components/books/displays/BookTitle";
 import BookSettings from "@BooksBundle/components/books/settings/BookSettings";
+import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { EditOutlined } from "@ant-design/icons";
 import { Button, Flex, Layout, Tooltip, theme as antdTheme } from "antd";
@@ -14,6 +15,7 @@ import { useNavigate, useParams } from "react-router";
 export default function BookHeader() {
     const { token: { colorBgContainer, colorBorderSecondary } } = antdTheme.useToken();
     const { bookId } = useParams();
+    const { paths } = useLibrary();
     const navigate = useNavigate();
     const isAdmin = useIsBooksAdmin();
 
@@ -31,7 +33,7 @@ export default function BookHeader() {
         <BookTitle/>
         <Flex gap={8} align="center">
             {isAdmin && <Tooltip title="Edit EPUB">
-                <Button icon={<EditOutlined/>} aria-label="Edit EPUB" onClick={() => navigate(`/books/${bookId}/edit`)}/>
+                <Button icon={<EditOutlined/>} aria-label="Edit EPUB" onClick={() => navigate(paths.bookEdit(bookId))}/>
             </Tooltip>}
             <BookSettings/>
         </Flex>

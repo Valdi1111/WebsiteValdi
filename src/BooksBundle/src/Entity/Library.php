@@ -115,11 +115,31 @@ class Library
         return $this->getShelves()->count();
     }
 
+    /**
+     * Whether the folder of the library is there: false when it is gone or its disk is not mounted.
+     */
+    #[Ignore]
+    public function isAvailable(): bool
+    {
+        return $this->basePath !== null && is_dir($this->basePath);
+    }
+
+    /**
+     * The folder of the library. It is never created here: a library whose disk is not mounted stays without a folder
+     * (isAvailable()). Symbolic links are left out of the listings, as "Add books" would refuse the ones that lead out
+     * of the library.
+     */
+    #[Ignore]
     public function getFilesystem(): Filesystem
     {
         if (!$this->filesystem) {
             // A shared folder (group "condivisi"): see SharedFolderAdapter. Only read today (find-new, shelf folders)
-            $adapter = new SharedFolderAdapter($this->getBasePath(), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
+            $adapter = new SharedFolderAdapter(
+                (string) $this->getBasePath(),
+                new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775),
+                SharedFolderAdapter::SKIP_LINKS,
+                lazyRootCreation: true,
+            );
             $this->filesystem = new Filesystem($adapter);
         }
         return $this->filesystem;

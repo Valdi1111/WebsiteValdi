@@ -20,7 +20,8 @@ use Symfony\Component\Finder\Finder;
  * way (checkFolder()) and take the same books (BookRepository::getWithPath()), so the preview shows what the creation
  * does.
  *
- * The lookups of a shelf by folder and by name, which decide what is already taken, are only here.
+ * The lookups of a shelf by folder and by name, which decide what is already taken, are only here. Both are per
+ * library: two libraries may each have a shelf "Saga" on "/Saga".
  */
 class ShelfCreator
 {
@@ -47,7 +48,7 @@ class ShelfCreator
         return new ShelfPreview(
             path: $path,
             name: $name,
-            nameAvailable: $this->isNameFree($name),
+            nameAvailable: $this->isNameFree($library, $name),
             books: array_map($this->previewBook(...), $books),
             unregisteredCount: $this->countUnregistered($library, $path, $books),
         );
@@ -65,7 +66,7 @@ class ShelfCreator
     {
         $path = $this->checkFolder($library, $path);
         $name = trim($name);
-        $this->assertNameIsFree($name);
+        $this->assertNameIsFree($library, $name);
 
         $shelf = new Shelf()
             ->setPath($path)
@@ -83,18 +84,18 @@ class ShelfCreator
     /**
      * @param ?Shelf $except the shelf being renamed, which may keep its name
      *
-     * @throws ShelfConflictException when another shelf has the name
+     * @throws ShelfConflictException when another shelf of the library has the name
      */
-    public function assertNameIsFree(string $name, ?Shelf $except = null): void
+    public function assertNameIsFree(Library $library, string $name, ?Shelf $except = null): void
     {
-        if (!$this->isNameFree($name, $except)) {
+        if (!$this->isNameFree($library, $name, $except)) {
             throw new ShelfConflictException('Another shelf already has this name.');
         }
     }
 
-    private function isNameFree(string $name, ?Shelf $except = null): bool
+    private function isNameFree(Library $library, string $name, ?Shelf $except = null): bool
     {
-        $existing = $this->shelves->findOneBy(['name' => $name]);
+        $existing = $this->shelves->findOneBy(['library' => $library, 'name' => $name]);
 
         return $existing === null || $existing === $except;
     }
@@ -118,7 +119,7 @@ class ShelfCreator
         if (!$library->getFilesystem()->directoryExists($path)) {
             throw new ShelfFolderNotFoundException('This folder does not exist in the library.');
         }
-        if ($this->shelves->findOneBy(['path' => $path]) !== null) {
+        if ($this->shelves->findOneBy(['library' => $library, 'path' => $path]) !== null) {
             throw new ShelfConflictException('This folder already has a shelf.');
         }
 

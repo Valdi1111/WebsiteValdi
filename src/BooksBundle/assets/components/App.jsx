@@ -1,65 +1,82 @@
-import FileManager from "@CoreBundle/components/file-manager/FileManager";
-import MainLayout from "@BooksBundle/components/library/MainLayout";
 import BookLayout from "@BooksBundle/components/books/BookLayout";
-import LibraryAll from "@BooksBundle/pages/LibraryAll";
-import LibraryShelves from "@BooksBundle/pages/LibraryShelves";
-import LibraryShelf from "@BooksBundle/pages/LibraryShelf";
-import BookId from "@BooksBundle/pages/BookId";
-import BookEdit from "@BooksBundle/pages/BookEdit";
-import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import BackendApiContext from "@BooksBundle/components/BackendApiContext";
 import createBackendApi from "@BooksBundle/components/BackendApi";
-import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import LibrariesProvider from "@BooksBundle/components/libraries/LibrariesProvider";
+import LibraryRoute from "@BooksBundle/components/libraries/LibraryRoute";
+import { AllBooksRedirect, BookRedirect, LibraryRedirect, ShelfRedirect, UnknownAddress } from "@BooksBundle/components/libraries/redirects";
+import MainLayout from "@BooksBundle/components/library/MainLayout";
+import BookId from "@BooksBundle/pages/BookId";
+import BookEdit from "@BooksBundle/pages/BookEdit";
+import LibraryAll from "@BooksBundle/pages/LibraryAll";
+import LibraryFiles from "@BooksBundle/pages/LibraryFiles";
+import LibraryShelf from "@BooksBundle/pages/LibraryShelf";
+import LibraryShelves from "@BooksBundle/pages/LibraryShelves";
+import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import { API_URL, ROOT_URL } from "@BooksBundle/constants";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { App as AntdApp } from "antd";
 import React from "react";
 
+/**
+ * Every page is below its library (libraryPaths.js, README §1); the addresses without one redirect. Outside
+ * LibraryRoute the API client has no library: only its libraries() can be used.
+ */
 export default function App() {
-    const [libraryId, setLibraryId] = React.useState(1);
     const app = AntdApp.useApp();
-    const api = React.useMemo(() => createBackendApi(API_URL, libraryId, app), [libraryId]);
-    const isBooksAdmin = useIsBooksAdmin();
+    const api = React.useMemo(() => createBackendApi(API_URL, null, app), []);
 
     return <BackendApiContext value={api}>
         <BrowserRouter basename={ROOT_URL}>
-            <Routes>
-                <Route path="/" element={<Navigate to="/library/all"/>}/>
-                <Route path="/library/all" element={
-                    <MainLayout>
-                        <LibraryAll/>
-                    </MainLayout>
-                }/>
-                {/* The old page of the books in no shelf, kept for bookmarks: now a pseudo-shelf */}
-                <Route path="/library/not-in-shelves" element={<Navigate to="/library/shelves/none" replace/>}/>
-                <Route path="/library/shelves" element={
-                    <MainLayout>
-                        <LibraryShelves/>
-                    </MainLayout>
-                }/>
-                <Route path="/library/shelves/:shelfId" element={
-                    <MainLayout>
-                        <LibraryShelf/>
-                    </MainLayout>
-                }/>
-                <Route path="/books/:bookId" element={
-                    <BookLayout>
-                        <BookId/>
-                    </BookLayout>
-                }/>
-                {/* The EPUB editor, books admins only (README §6.6) */}
-                <Route path="/books/:bookId/edit" element={<BookEdit/>}/>
-                <Route path="/files" element={
-                    <MainLayout>
-                        <FileManager apiUrl={api.fmUrl()} readOnly={!isBooksAdmin}/>
-                    </MainLayout>
-                }/>
-                <Route path="*" element={
-                    <MainLayout>
-                        <NotFoundComponent redirectPath="/library/all" redirectText="Back Home"/>
-                    </MainLayout>
-                }/>
-            </Routes>
+            <LibrariesProvider>
+                <Routes>
+                    <Route path="/libraries/:libraryId" element={<LibraryRoute/>}>
+                        <Route index element={<Navigate to="all" replace/>}/>
+                        <Route path="all" element={
+                            <MainLayout>
+                                <LibraryAll/>
+                            </MainLayout>
+                        }/>
+                        <Route path="shelves" element={
+                            <MainLayout>
+                                <LibraryShelves/>
+                            </MainLayout>
+                        }/>
+                        <Route path="shelves/:shelfId" element={
+                            <MainLayout>
+                                <LibraryShelf/>
+                            </MainLayout>
+                        }/>
+                        <Route path="files" element={
+                            <MainLayout>
+                                <LibraryFiles/>
+                            </MainLayout>
+                        }/>
+                        <Route path="books/:bookId" element={
+                            <BookLayout>
+                                <BookId/>
+                            </BookLayout>
+                        }/>
+                        {/* The EPUB editor, books admins only (README §6.6) */}
+                        <Route path="books/:bookId/edit" element={<BookEdit/>}/>
+                        <Route path="*" element={
+                            <MainLayout>
+                                <NotFoundComponent redirectPath="/" redirectText="Back Home"/>
+                            </MainLayout>
+                        }/>
+                    </Route>
+                    {/* The addresses without a library: bookmarks, the PWA and its shortcuts */}
+                    <Route path="/" element={<LibraryRedirect to={paths => paths.all}/>}/>
+                    <Route path="/library/all" element={<AllBooksRedirect/>}/>
+                    <Route path="/library/shelves" element={<LibraryRedirect to={paths => paths.shelves}/>}/>
+                    <Route path="/library/shelves/none" element={<LibraryRedirect to={paths => paths.shelf('none')}/>}/>
+                    <Route path="/library/shelves/:shelfId" element={<ShelfRedirect/>}/>
+                    <Route path="/library/not-in-shelves" element={<LibraryRedirect to={paths => paths.shelf('none')}/>}/>
+                    <Route path="/files" element={<LibraryRedirect to={paths => paths.files}/>}/>
+                    <Route path="/books/:bookId" element={<BookRedirect/>}/>
+                    <Route path="/books/:bookId/edit" element={<BookRedirect edit/>}/>
+                    <Route path="*" element={<UnknownAddress/>}/>
+                </Routes>
+            </LibrariesProvider>
         </BrowserRouter>
     </BackendApiContext>;
 

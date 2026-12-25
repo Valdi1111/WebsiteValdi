@@ -44,13 +44,13 @@ class MercureCookieTest extends TestCase
         $request = $this->request();
 
         $granted = $this->cookie(
-            $this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS'),
+            $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'),
             $this->provider(['https://games.valdi.ovh/gryphline/users/42/pulls/progress'], role: 'ROLE_USER_GRYPHLINE'),
             // Inherited through the hierarchy
             $this->provider(['https://site.valdi.ovh/news'], role: 'ROLE_USER'),
         )->set($request);
 
-        self::assertSame(['https://books.valdi.ovh/library/{list}', 'https://site.valdi.ovh/news'], $granted);
+        self::assertSame(['https://books.valdi.ovh/libraries/{library}/{list}', 'https://site.valdi.ovh/news'], $granted);
         $cookie = $this->issued($request);
         self::assertSame('mercureAuthorization', $cookie->getName());
         self::assertSame('.valdi.ovh', $cookie->getDomain(), 'shared by every site of the domain');
@@ -65,7 +65,7 @@ class MercureCookieTest extends TestCase
     {
         $request = $this->request();
 
-        $granted = $this->cookie($this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS'))->set($request);
+        $granted = $this->cookie($this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'))->set($request);
 
         self::assertSame([], $granted);
         self::assertTrue($this->issued($request)->isCleared());
@@ -74,7 +74,7 @@ class MercureCookieTest extends TestCase
     public function testNobodyLoggedInAndApiTokenRequestsGetNoCookie(): void
     {
         $this->grant('ROLE_USER_BOOKS');
-        $provider = $this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS');
+        $provider = $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS');
 
         $script = $this->request();
         $script->headers->set('Authorization', 'Bearer abc');
@@ -95,9 +95,9 @@ class MercureCookieTest extends TestCase
         $failing->method('topicsFor')->willThrowException(new \RuntimeException('database down'));
         $request = $this->request();
 
-        $granted = $this->cookie($failing, $this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS'))->set($request);
+        $granted = $this->cookie($failing, $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'))->set($request);
 
-        self::assertSame(['https://books.valdi.ovh/library/{list}'], $granted);
+        self::assertSame(['https://books.valdi.ovh/libraries/{library}/{list}'], $granted);
         self::assertStringContainsString('could not be read', $this->logged('error')[0]);
     }
 
@@ -117,7 +117,7 @@ class MercureCookieTest extends TestCase
     {
         // Authorization throws on a second cookie in one request
         $this->grant('ROLE_USER_BOOKS');
-        $cookie = $this->cookie($this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS'));
+        $cookie = $this->cookie($this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'));
         $request = $this->request();
 
         $first = $cookie->set($request);
@@ -129,7 +129,7 @@ class MercureCookieTest extends TestCase
     public function testAHubThatCannotGiveTheCookieNeverBreaksThePage(): void
     {
         $this->grant('ROLE_USER_BOOKS');
-        $provider = $this->provider(['https://books.valdi.ovh/library/{list}'], role: 'ROLE_USER_BOOKS');
+        $provider = $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS');
 
         // A hub on another domain cannot get a cookie from this host; a hub without JWT factory cannot sign one
         self::assertNull($this->cookieWith([$provider], hubPublicUrl: 'https://mercure.example.com/.well-known/mercure')->set($this->request()));

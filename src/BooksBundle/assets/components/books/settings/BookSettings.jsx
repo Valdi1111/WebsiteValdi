@@ -10,12 +10,12 @@ import SettingsWidth from "@BooksBundle/components/books/settings/SettingsWidth"
 import SettingsLayout from "@BooksBundle/components/books/settings/SettingsLayout";
 import { useBook } from "@BooksBundle/components/books/BookContext";
 import { SettingOutlined } from "@ant-design/icons";
-import { Button, Divider, Drawer, Flex } from "antd";
+import { Button, Divider, Drawer, Flex, Typography } from "antd";
 import React from "react";
 import SettingsForceTextColor from "@BooksBundle/components/books/settings/SettingsForceTextColor.jsx";
 
 export default function BookSettings() {
-    const { settingsDrawerOpen, setSettingsDrawerOpen } = useBook();
+    const { settingsDrawerOpen, setSettingsDrawerOpen, pageLayout } = useBook();
 
     return (
         <>
@@ -43,12 +43,18 @@ export default function BookSettings() {
                     <SettingsForceTextColor />
                     <SettingsFullJustification />
                     <SettingsSpacing />
-                    <SettingsBionicReading />
+                    {!pageLayout?.fixed && <SettingsBionicReading />}
                     <Divider titlePlacement="start" style={{ margin: 0 }}>Layout / Page Style</Divider>
-                    <SettingsGap />
-                    <SettingsWidth />
-                    <Divider titlePlacement="start" style={{ margin: 0 }}>Reading Mode / Pagination</Divider>
-                    <SettingsLayout />
+                    {pageLayout?.fixed ? (
+                        <Typography.Text type="secondary">
+                            The pages of this book are fixed: it has no columns, widths or reading modes to choose.
+                        </Typography.Text>
+                    ) : <>
+                        <SettingsGap />
+                        <SettingsWidth />
+                        <Divider titlePlacement="start" style={{ margin: 0 }}>Reading Mode / Pagination</Divider>
+                        <SettingsLayout />
+                    </>}
                 </Flex>
             </Drawer>
         </>

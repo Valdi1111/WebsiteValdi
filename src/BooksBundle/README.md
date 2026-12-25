@@ -18,6 +18,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Reading settings** | Font, size, line spacing, justification, bionic reading, width, column gap, layout, forced colours. Stored per browser (localStorage) |
 | **Bionic reading** | The first letters of each word in bold (light, medium or strong), in the pages shown only: the `.epub`, the positions, the bookmarks and the notes do not depend on it (§5.3) |
 | **Several books at once** | Select books on All books or on a shelf to mark them as read or unread, and for the admins to recreate or delete them, with the progress and what failed; "Select missing" after **Check files** (§4.6) |
+| **Reading modes** | Automatic (one or two columns, by the room there is), single column, two columns, continuous scroll; pages turn with the keys, the wheel, a trackpad, a swipe or a tap on the edges (§5.3, §5.4) |
 | **Page slider and "Go to page"** | A slider in the footer scrolls through the book, a click on "12 of 345 · 3%" asks for a page, and "Back to page N" returns to where the reader was (§5.4) |
 | **Progress** | Per user: CFI, location, fraction, last read. Saved 800 ms after each page turn and when the page is hidden |
 | **Missing files** | A book whose `.epub` is gone, or whose library folder cannot be reached (a disk not mounted), says so in the reader and in the detail drawer; admins look for all of them with **Check files** (§4.9) |
@@ -427,9 +428,9 @@ The gear button opens the settings drawer. Values are stored in **localStorage**
 
 | Setting | Values (default) | Effect |
 | :--- | :--- | :--- |
-| Layout | Automatic 1–2 columns (default), Single column, Two columns, Continuous scroll | Paginator `flow`, `max-column-count`, `max-inline-size` |
-| Width | 500–3000 px (1700) | Max width of the page and of each column |
-| Column gap | 0–25 % (4) | Paginator `gap` |
+| Reading mode | Automatic (default), Single column, Double column, Continuous scroll | How many columns are shown (below) |
+| Width | 500–3000 px (1700) | The width of the text, from the first letter to the last: with two columns, both and the gap between them |
+| Column gap, or Side margins with one column | 0–25 % (4) | The space between the columns, and the least on the sides of the text |
 | Font | Serif (default), Sans-serif, Calibri, Monospace, System-ui | `font-family` |
 | Font size | 6–30 px (19) | `font-size` |
 | Line spacing | ≥ 1, step 0.05 (1.4) | `line-height` (always `!important`) |
@@ -438,6 +439,16 @@ The gear button opens the settings drawer. Values are stored in **localStorage**
 | Intensity | Light, Medium (default), Strong; shown while bionic reading is on | How much of each word is bold: 30, 50 or 70 % |
 | Force font / Force font size / Force color | on | Adds `!important` rules that override the book's own CSS (`p, span, div, li` for the size) |
 | `update-last-read` | `true`, no UI | Sent as `update` with the position (§5.7) |
+
+**Reading modes** (`utils/bookLayout.js`, the only place that knows the mode, how many columns are really shown and how wide the text is; `pageLayout` in `BookContext` for the components). The layout is computed from the settings and the size of the reading area, again whenever the window changes, and given to foliate's paginator as its attributes:
+
+- **Automatic**: two columns when each has room for about 45 characters of the chosen font, else one. **Double**: two in every window wider than tall. In an upright one foliate always shows one (`--_max-column-count-portrait`, inside its closed shadow root): the settings say so under the choice.
+- **Width** is a wish: the text is never wider than the window, and a single column (also in the continuous scroll) stops at 52 times the font size, about 990 px with the default one, since longer lines are hard to follow; the settings then give the limit.
+- **Column gap**: never less than twice the font size, so that the lines of the two columns do not touch, and never so much, nor the width so little, that a column has fewer than 30 characters (45 for the two columns of Automatic), if the window has the room.
+- **Above and below** the text there is 7 % of the height, from 12 to 48 px: a phone on its side keeps its lines.
+- **Fixed-layout books** have none of this: the settings say so instead of offering the choices, and hide bionic reading.
+
+**Pictures** (`utils/bookPictures.js`): the theme aligns the text, but not the elements that hold a picture and no text, which `markPictures()` marks with `data-reader-picture` (attributes change no CFI): there the alignment of the book wins. A file that is only a picture (a cover, an illustration) takes the whole page, over both columns and in the middle, without being enlarged (not in the books with vertical lines, where foliate fits it). In the continuous scroll the pictures are kept within the window.
 
 **Theme CSS** (`utils/bookThemeCss.js`): one stylesheet built from the settings and the antd theme tokens (background, text and link colours of the site's light/dark theme) is applied both through foliate's `renderer.setStyles()` and as a `<style id="epub-dynamic-theme">` appended to every loaded section document, on every section load and on every settings or theme change. The reader follows the site theme and has no switch of its own.
 
@@ -460,15 +471,27 @@ The gear button opens the settings drawer. Values are stored in **localStorage**
 
 ### 5.4 Navigation
 
-- Footer: the page turns at the two ends, `{current} of {total} · {percentage}` and the slider in the left half, the current chapter in the right one (the two halves match the two columns of the book). Under 768 px the slider has a row of its own above the rest, and the chapter is hidden. Header: contents button, book title, settings button. No fullscreen, no button back to the library.
+- Footer: the page turns at the two ends, `{current} of {total} · {percentage}`, the slider, the current chapter. It follows the columns really shown: with two it is in two halves, the slider in the left one and the chapter in the right one; with one it is as wide as the text, and the slider takes the free space. In the continuous scroll the arrows point up and down. Under 768 px the slider has a row of its own above the rest, and the chapter is hidden. Header: contents button, book title, settings button. No fullscreen, no button back to the library.
+- **On a phone on its side** (a touch screen wider than tall, up to 500 px high) the header and the footer are hidden while reading: a tap in the middle shows them, another one or a page turn hides them. They are over the text (`BookBars.css`), which has the whole window, so nothing moves. "Back to page N" stays.
 - **Page numbers** are foliate locations: 1 location = 1500 bytes of the sections in the reading order, whatever the font and the window. The number shown is the one of the start of the screen, so with large screens some numbers never show, and with small ones several screens share a number. The percentage is where the screen ends (100% on the last one).
 - **Slider** (`displays/BookSlider.jsx`): follows the page turns; while it is dragged a tooltip shows the percentage, and the book jumps when it is released. During a drag the book ignores the pointer, since its iframe would keep the mouse events for itself.
 - **Go to page**: a click on the page number opens a small popover with a number field (Enter or **Go**). The jump (`utils/bookPages.js`) does not use foliate's `goToFraction()`, which can land a screen or more away: it chooses the screen once the section is laid out and the number of its screens is known, so the page shown is the one typed whenever a screen starts in that page, else the screen that contains its start (a lower number). In the continuous scroll the end of a section cannot reach the top of the window, so its last pages show a lower number. After the jump the paginated layouts keep to the text of the screen, so another font size or window does not move it away (a screen with nothing on it is kept by its place in the section).
 - **Back to page N** (`displays/BookJumpBack.jsx`): after a jump with the slider or to a page, a small button above the footer returns to the exact position left (its CFI), since the new one is saved by itself. After several jumps it is still the page the first one left. It goes away once used, dismissed, or after three page turns.
-- **Right-to-left books** (`page-progression-direction="rtl"`): the next page is on the left, so the left button, the ← key and a swipe to the right go forward, and the slider goes from right to left.
-- Keyboard: ← / → turn pages (also with the focus on the slider), Esc cancels paragraph-pick mode and clears the selection (ignored inside inputs).
-- Mouse wheel: one page per wheel event in the paginated layouts.
-- Touch: horizontal swipe longer than 10 % of the width (and with less than 10 % vertical movement) turns the page, unless text is selected.
+- **Right-to-left books** (`page-progression-direction="rtl"`): the next page is on the left, so the left button, the ← key and a tap on the left edge go forward, and the slider goes from right to left. A swipe moves the text itself, so it follows the direction of the text; in fixed-layout books a swipe to the right goes forward.
+- **Turning pages** (`utils/pageTurns.js`): a turn lasts 300 ms (foliate's animation, none with `prefers-reduced-motion`). What is asked meanwhile waits, up to five turns, and follows without animation.
+
+  | | Pages | Continuous scroll |
+  | :--- | :--- | :--- |
+  | ← / → | The page on that side (also with the focus on the slider) | A screen back or on |
+  | ↑ / ↓ | Previous or next page | Two lines |
+  | PageUp / PageDown, Shift+Space / Space | Previous or next page | A screen less two lines, so that a line cut at the bottom is seen whole |
+  | Home / End | Start or end of the file (of the book, with fixed pages) | The same |
+  | Mouse wheel | A page for each notch | Scrolls; three quick notches at the end of a file go on to the next one |
+  | Trackpad | A page for each movement, inertia included | Scrolls; a new movement at the end of a file goes on to the next one |
+  | Swipe | A page, followed by foliate itself | Scrolls; a new one at the end of a file goes on to the next one |
+  | Tap on the left or right quarter of the window | The page on that side | Nothing |
+
+  The keys are left alone with Ctrl, Alt or Meta, in a field, and while a drawer, a dialog or a popover is open; Ctrl+wheel stays the zoom of the browser. The wheel and the taps also work on the margins around the text. A tap is for a finger only, and links, notes, ribbons, pictures, and the tap that closes a selection or a popover come first; a long press or a swipe is not a tap. Esc cancels paragraph-pick mode and clears the selection (ignored inside inputs).
 - The mouse cursor hides after 3 s without movement over the page.
 
 ### 5.5 Contents drawer
@@ -1068,7 +1091,9 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 - A bookmark and a highlight on the exact same selection share the overlay key, so one hides the other.
 - Anchors (§5.9) find text that moved, not text that changed: a fixed typo inside a highlight makes it lost. A Current View bookmark on a page without text (an illustration) has no text to check.
 - A lost bookmark or note is searched again at every open, in every section of the book (each parsed once, read through the range reader): a cost that grows with the book until it is deleted.
-- Pick mode outlines only `h1`–`h3` while the click accepts `h1`–`h6`; the font dropdown preview uses ids (`sans_serif`) as font families; switching to/from continuous scroll changes the wheel behaviour only at the next section.
+- Pick mode outlines only `h1`–`h3` while the click accepts `h1`–`h6`; the font dropdown preview uses ids (`sans_serif`) as font families.
+- The continuous scroll shows one file of the EPUB at a time, as foliate's paginator does: at its end the next one takes a movement of its own (§5.4).
+- In a fixed-layout book, whose pages are pictures, a tap opens the picture and does not turn the page; on a phone on its side only once the header and the footer are shown, since a tap must be able to show them.
 - Bionic reading (§5.3): a word split by the book's own markup (a drop cap, `mo<b>re</b>over`) counts as one word per piece; kerning and ligatures between the bold letters and the rest are lost; Greek capitals shown in lower case by the book (`text-transform: lowercase`) can get a final sigma in the middle of a word; a rule of the book that depends on the position of an element among its siblings (`:first-child`, `b + i`) can stop matching, or match another one, because of the elements added.
 - Changing the intensity of bionic reading in a huge chapter (500 KB) right after hundreds of page turns without a pause can take 6-8 s, once: the browser has not yet dropped the ranges foliate left behind. At a reading pace, or after a pause, it takes about one second.
 - **File missing** on a card is the answer of the last **Check files**: a file put back in its place, or a "Recreate" from the card's own menu, does not clear it before the next check ("Recreate" on the selected books does).

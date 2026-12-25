@@ -2,6 +2,7 @@ import BookHeader from "@BooksBundle/components/books/BookHeader";
 import BookFooter from "@BooksBundle/components/books/BookFooter";
 import BookBody from "@BooksBundle/components/books/BookBody";
 import BookContext from "@BooksBundle/components/books/BookContext";
+import useMediaQuery from "@BooksBundle/components/books/useMediaQuery";
 import BookOpenError, { openErrorKind } from "@BooksBundle/components/books/BookOpenError";
 import SelectionFloatingMenu from "@BooksBundle/components/books/SelectionFloatingMenu";
 import NoteModal from "@BooksBundle/components/books/modals/NoteModal.jsx";
@@ -16,7 +17,7 @@ import {
     FORCE_TEXT_COLOR, FONT, FONT_SIZE,
     SPACING, GAP, WIDTH,
     FORCE_FONT, FORCE_FONT_SIZE, JUSTIFY, BIONIC_READING, BIONIC_STRENGTH, BIONIC_STRENGTHS,
-    LAYOUT, LAYOUTS,
+    LAYOUT,
     UPDATE_LAST_READ
 } from "@BooksBundle/components/books/BookConstants";
 import {theme as antdTheme, App} from "antd";
@@ -33,9 +34,31 @@ import {
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
 import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
 import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
+import {
+    applyLayout, computeLayout, hasFile, hasVerticalText, isAtEdge, scrollContainer
+} from "@BooksBundle/utils/bookLayout.js";
+import { fitPictures, markPictures } from "@BooksBundle/utils/bookPictures.js";
+import { keyAction, listenToTouches, WheelGestures } from "@BooksBundle/utils/pageTurns.js";
 
 /** Page turns after which "Back to page N" goes away by itself */
 const PAGE_TURNS_WITH_BACK = 3;
+
+/** Page turns that can wait for the one in progress: more would go on after the keys are released */
+const MOST_WAITING_TURNS = 5;
+
+/** The part of the window, on each side, where a tap turns the page */
+const TAP_EDGE = 0.25;
+
+/** Pixels a finger must move past the end of a file, in the continuous scroll, to go on to the next one */
+const TOUCH_PUSH = 120;
+
+/** A phone on its side: the header and the footer would take a third of the window */
+const PHONE_ON_ITS_SIDE = '(pointer: coarse) and (orientation: landscape) and (max-height: 500px)';
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+/** Whether the pages slide: for the turns of the reader, and for the end of a swipe, which foliate does by itself */
+const animate = (renderer, animated) => renderer.toggleAttribute('animated', animated && !window.matchMedia(REDUCED_MOTION).matches);
 
 /** foliate's draw functions, with the boxes of the same line joined (see joinLineRects()) */
 const drawHighlight = (rects, options) => Overlayer.highlight(joinLineRects(rects), options);
@@ -57,6 +80,17 @@ export default function BookId() {
     const renditionRef = React.useRef(null);
     const viewerRef = React.useRef(null);
     const isRendering = React.useRef(false);
+
+    // How the pages are laid out now (PageLayout of bookLayout.js; {fixed: true} for a book with fixed pages), null
+    // until a book is open
+    const [pageLayout, setPageLayout] = React.useState(null);
+
+    // On a phone on its side the header and the footer are over the text, hidden until a tap in the middle of it
+    const barsOver = useMediaQuery(PHONE_ON_ITS_SIDE);
+    const [barsShown, setBarsShown] = React.useState(false);
+    React.useEffect(() => setBarsShown(false), [barsOver]);
+    const barsHiddenRef = React.useRef(false);
+    barsHiddenRef.current = barsOver && !barsShown;
 
     // State for loading screen
     const [loading, setLoading] = React.useState(true);
@@ -461,66 +495,120 @@ export default function BookId() {
     }, [jumpOrigin, clearActiveSelections]);
     const dismissJumpBack = React.useCallback(() => setJumpOrigin(null), []);
 
-    /**
-     * Go to the previous page
-     */
-    const prev = React.useCallback(() => {
-        clearActiveSelections();
-        const view = renditionRef.current;
-        if (!view) return;
-        if (view.renderer?.prev) {
-            view.renderer.prev();
-        } else {
-            view.prev();
-        }
-    }, [clearActiveSelections]);
+    // A turn lasts as long as its animation, and foliate ignores what it is asked meanwhile: the next ones wait here
+    const turnsRef = React.useRef({ running: false, waiting: 0 });
 
     /**
-     * Go to the next page
+     * One page turn: a screen in the pages, almost a screen in the continuous scroll
      */
-    const next = React.useCallback(() => {
-        clearActiveSelections();
+    const turnOnce = React.useCallback(async (direction, animated) => {
         const view = renditionRef.current;
-        if (!view) return;
-        if (view.renderer?.next) {
-            view.renderer.next();
-        } else {
-            view.next();
+        const renderer = view?.renderer;
+        if (!renderer) {
+            return;
         }
-    }, [clearActiveSelections]);
+        let distance;
+        if (renderer.scrolled) {
+            // foliate fails past the first and the last file, and then never moves again
+            if (isAtEdge(view, direction) && !hasFile(view, direction)) {
+                return;
+            }
+            // Two lines are seen again: the last one may have been cut by the end of the screen
+            distance = renderer.size - 2 * settingsRef.current[FONT_SIZE] * settingsRef.current[SPACING];
+        }
+        animate(renderer, animated);
+        try {
+            await (direction > 0 ? renderer.next(distance) : renderer.prev(distance));
+        } finally {
+            animate(renderer, true);
+        }
+    }, []);
+
+    /**
+     * Turns the page: 1 for the next one, -1 for the previous one
+     */
+    const turnPage = React.useCallback(async (direction) => {
+        clearActiveSelections();
+        const turns = turnsRef.current;
+        if (turns.running) {
+            turns.waiting = Math.max(-MOST_WAITING_TURNS, Math.min(turns.waiting + direction, MOST_WAITING_TURNS));
+            return;
+        }
+        turns.running = true;
+        try {
+            await turnOnce(direction, true);
+            while (turns.waiting !== 0) {
+                const next = Math.sign(turns.waiting);
+                turns.waiting -= next;
+                await turnOnce(next, false);
+            }
+        } catch (e) {
+            console.error("Could not turn the page:", e);
+        } finally {
+            turnsRef.current = { running: false, waiting: 0 };
+        }
+    }, [clearActiveSelections, turnOnce]);
 
     // The page on the left or on the right: in a right-to-left book the next page is the one on the left
-    const turnLeft = React.useCallback(() => (book.current?.dir === 'rtl' ? next() : prev()), [prev, next]);
-    const turnRight = React.useCallback(() => (book.current?.dir === 'rtl' ? prev() : next()), [prev, next]);
+    const turnLeft = React.useCallback(() => turnPage(book.current?.dir === 'rtl' ? 1 : -1), [turnPage]);
+    const turnRight = React.useCallback(() => turnPage(book.current?.dir === 'rtl' ? -1 : 1), [turnPage]);
 
     /**
-     * Handle arrow right/left to navigate book pages
+     * Goes to the start or to the end of the file shown; of the book, when each file is a page
+     */
+    const goToEdge = React.useCallback(end => jump(view => {
+        const index = view.isFixedLayout
+            ? (end ? view.book.sections.length - 1 : 0)
+            : view.renderer.getContents()[0]?.index ?? 0;
+        return view.renderer.goTo({ index, anchor: () => (end ? 1 : 0) });
+    }), [jump]);
+
+    const selectionMenuOpenRef = React.useRef(false);
+    selectionMenuOpenRef.current = selectionMenu.open;
+
+    // Something is open over the book, which then does not listen to the keys and the taps
+    const coveredRef = React.useRef(false);
+    coveredRef.current = contentsDrawerOpen || settingsDrawerOpen || noteModal.open || imageModal.open;
+
+    /**
+     * The keys of the reader, from the page and from the sections of the book
      * @param e event
      */
     const onKeyDown = React.useCallback((e) => {
-        const activeTag = document.activeElement?.tagName?.toLowerCase();
-        if (activeTag === 'input' || activeTag === 'textarea') {
-            return;
-        }
-
-        const code = e.keyCode || e.which;
-        const key = e.key;
-
-        if (key === 'Escape') {
-            if (bookmarkPickModeRef.current) {
-                setBookmarkPickMode(false);
+        if (e.key === 'Escape') {
+            const activeTag = document.activeElement?.tagName?.toLowerCase();
+            if (activeTag !== 'input' && activeTag !== 'textarea') {
+                if (bookmarkPickModeRef.current) {
+                    setBookmarkPickMode(false);
+                }
+                clearActiveSelections();
             }
-            clearActiveSelections();
             return;
         }
 
-        if (code === 37 || key === 'ArrowLeft') {
-            turnLeft();
+        const view = renditionRef.current;
+        const action = keyAction(e);
+        if (!action || !view?.renderer || coveredRef.current) {
+            return;
         }
-        if (code === 39 || key === 'ArrowRight') {
-            turnRight();
+        e.preventDefault();
+        const turn = go => {
+            // A key held down goes on at the pace of the pages, and stops when it is released
+            if (!e.repeat || !turnsRef.current.running) {
+                go();
+            }
+        };
+        if (view.renderer.scrolled && (action === 'up' || action === 'down')) {
+            const lines = 2 * settingsRef.current[FONT_SIZE] * settingsRef.current[SPACING];
+            scrollContainer(view)?.scrollBy(0, action === 'down' ? lines : -lines);
+        } else if (action === 'start' || action === 'end') {
+            goToEdge(action === 'end');
+        } else if (action === 'left' || action === 'right') {
+            turn(action === 'left' ? turnLeft : turnRight);
+        } else {
+            turn(() => turnPage(action === 'down' || action === 'next' ? 1 : -1));
         }
-    }, [turnLeft, turnRight, clearActiveSelections]);
+    }, [turnPage, turnLeft, turnRight, goToEdge, clearActiveSelections]);
 
     // Attach global keyboard listener with cleanup
     React.useEffect(() => {
@@ -632,56 +720,31 @@ export default function BookId() {
     }, [getComputedCssString, colorBgElevated]);
 
     /**
-     * Apply layout configuration to foliate renderer
+     * Lays the pages out for the settings and the size of the reading area
      */
     const applyLayoutSettings = React.useCallback(() => {
         const view = renditionRef.current;
-        if (!view?.renderer) {
+        const { clientWidth: width = 0, clientHeight: height = 0 } = viewerRef.current ?? {};
+        if (!view?.renderer || width === 0 || height === 0) {
             return;
         }
-
-        const layoutKey = settingsRef.current[LAYOUT] || 'auto';
-        const layoutConfig = LAYOUTS[layoutKey]?.settings || LAYOUTS.auto.settings;
-        const maxColumnCount = layoutConfig.maxColumnCount ?? 2;
-        const flow = layoutConfig.flow || 'paginated';
-
-        const gapPercent = Math.max(0, Math.min(Math.round(settingsRef.current[GAP]), 30));
-        const gapAttr = `${gapPercent}%`;
-
-        const totalWidth = settingsRef.current[WIDTH];
-
-        // Constrain container and foliate-view elements
-        if (viewerRef.current) {
-            viewerRef.current.style.maxWidth = `${totalWidth}px`;
-            viewerRef.current.style.width = '100%';
-            viewerRef.current.style.height = '100%';
-            viewerRef.current.style.margin = '0 auto';
-        }
-        view.style.maxWidth = `${totalWidth}px`;
         view.style.width = '100%';
         view.style.height = '100%';
-        view.style.margin = '0 auto';
 
-        const renderer = view.renderer;
-
-        // Set flow, gap and column count attributes on Foliate renderer
-        renderer.setAttribute('flow', flow);
-        renderer.setAttribute('gap', gapAttr);
-        renderer.setAttribute('max-column-count', String(maxColumnCount));
-
-        // Compute column width (max-inline-size in foliate-js represents per-column width)
-        if (flow === 'scrolled') {
-            const scrollWidth = Math.min(totalWidth, 900);
-            renderer.setAttribute('max-inline-size', `${scrollWidth}px`);
-        } else if (maxColumnCount === 1) {
-            const singleWidth = Math.min(totalWidth, 1000);
-            renderer.setAttribute('max-inline-size', `${singleWidth}px`);
+        let layout;
+        if (view.isFixedLayout) {
+            layout = { fixed: true, scrolled: false, columns: width > height ? 2 : 1, textWidth: width };
         } else {
-            const availableContentWidth = totalWidth * (1 - (gapPercent / 100));
-            const doubleColWidth = Math.floor(availableContentWidth / 2);
-            renderer.setAttribute('max-inline-size', `${doubleColWidth}px`);
+            layout = computeLayout(settingsRef.current, { width, height });
+            applyLayout(view.renderer, layout, { width, height, vertical: hasVerticalText(view) });
+            view.renderer.getContents().forEach(({ doc }) => fitPictures(doc, layout));
         }
+        pageLayoutRef.current = layout;
+        setPageLayout(current => (JSON.stringify(current) === JSON.stringify(layout) ? current : layout));
     }, []);
+
+    // The same, for the sections that load later
+    const pageLayoutRef = React.useRef(null);
 
     const applyLayoutSettingsRef = React.useRef(applyLayoutSettings);
     applyLayoutSettingsRef.current = applyLayoutSettings;
@@ -711,6 +774,64 @@ export default function BookId() {
             }
             view?.remove?.();
         };
+
+        const atEdge = direction => {
+            const view = renditionRef.current;
+            return Boolean(view?.renderer?.scrolled) && isAtEdge(view, direction) && hasFile(view, direction);
+        };
+
+        const wheel = new WheelGestures(direction => turnPage(direction), atEdge);
+        const onWheel = event => {
+            const { renderer } = renditionRef.current ?? {};
+            if (renderer) {
+                wheel.handle(event, Boolean(renderer.scrolled));
+            }
+        };
+
+        // The fingers. In the pages foliate follows them by itself and turns one page for each swipe; here is what it
+        // leaves out: the books with fixed pages, the end of a file in the continuous scroll, and the taps
+        let edges = {};
+        let annotationShownAt = -Infinity;
+        const startTouch = () => {
+            edges = { 1: atEdge(1), [-1]: atEdge(-1) };
+            // The tap that closes something is not for the page
+            return selectionMenuOpenRef.current || document.querySelector('.ant-popover:not(.ant-popover-hidden)') !== null;
+        };
+        const endTouch = ({ dx, dy, still }) => {
+            const view = renditionRef.current;
+            const bound = viewerRef.current?.getBoundingClientRect();
+            if (!view?.renderer || !bound || window.visualViewport?.scale > 1) {
+                return;
+            }
+            if (still) {
+                // At the end of every touch foliate slides to the nearest page, in the next frame: after a tap this
+                // would last longer than the turn, also than the one of the tap before, and undo it
+                const { renderer } = view;
+                animate(renderer, false);
+                requestAnimationFrame(() => animate(renderer, true));
+                return;
+            }
+            if (view.isFixedLayout && Math.abs(dx) > bound.width * 0.1 && Math.abs(dy) < bound.height * 0.1) {
+                (dx > 0 ? turnLeft : turnRight)();
+            } else if (Math.abs(dy) >= TOUCH_PUSH && edges[-Math.sign(dy)]) {
+                turnPage(-Math.sign(dy));
+            }
+        };
+        const onTap = x => {
+            if (coveredRef.current || bookmarkPickModeRef.current || performance.now() - annotationShownAt < 300
+                // Zoomed in with two fingers, a little more than 1 to allow for one that goes back to it
+                || window.visualViewport?.scale > 1.01) {
+                return;
+            }
+            const side = x < TAP_EDGE ? -1 : x > 1 - TAP_EDGE ? 1 : 0;
+            if (side === 0) {
+                setBarsShown(shown => !shown);
+            } else if (!renditionRef.current?.renderer?.scrolled) {
+                // After what foliate does at the end of a touch (see endTouch)
+                requestAnimationFrame(() => (side < 0 ? turnLeft : turnRight)());
+            }
+        };
+        let stopListening = () => {};
 
         // Without error toasts: an error shows in place of the book
         const books = apiRef.current.books();
@@ -750,6 +871,14 @@ export default function BookId() {
 
                 // Ensure container is clean
                 area.innerHTML = '';
+
+                // On the margins around the text; each section has its own listeners
+                area.addEventListener('wheel', onWheel, { passive: false });
+                const stopTouches = listenToTouches(area, { onStart: startTouch, onEnd: endTouch, onTap });
+                stopListening = () => {
+                    area.removeEventListener('wheel', onWheel);
+                    stopTouches();
+                };
 
                 const foliateView = document.createElement('foliate-view');
                 // Ensure custom element is treated as block to correctly compute dimensions
@@ -887,6 +1016,7 @@ export default function BookId() {
                 // Handle clicking an existing note highlight in the book (bookmarks are handled exclusively by their icon)
                 foliateView.addEventListener('show-annotation', (e) => {
                     const { value } = e.detail;
+                    annotationShownAt = performance.now();
 
                     const existingNote = notesRef.current.find(n => n.cfi === value);
                     if (existingNote) {
@@ -930,6 +1060,10 @@ export default function BookId() {
                         injectStylesheetToDoc(doc, cssStringRef.current, colorBgElevated, bookmarkPickModeRef.current);
 
                         // Before the first layout of the section
+                        if (!foliateView.isFixedLayout && pageLayoutRef.current) {
+                            markPictures(doc);
+                            fitPictures(doc, pageLayoutRef.current);
+                        }
                         if (settingsRef.current[BIONIC_READING] && !foliateView.isFixedLayout) {
                             wrapWordStarts(doc, BIONIC_STRENGTHS[settingsRef.current[BIONIC_STRENGTH]].percent);
                         }
@@ -1022,6 +1156,12 @@ export default function BookId() {
                                 }
                             }
 
+                            // Pages that are pictures leave no other place for the tap that shows the header and the
+                            // footer; the next one opens the picture
+                            if (foliateView.isFixedLayout && barsHiddenRef.current) {
+                                return;
+                            }
+
                             if (tag === 'img') {
                                 evt.preventDefault();
                                 setImageModal({
@@ -1044,47 +1184,23 @@ export default function BookId() {
                             }
                         });
 
-                        // Turn page on mouse wheel
-                        if (settingsRef.current[LAYOUT] === 'auto' || settingsRef.current[LAYOUT] === 'single' || settingsRef.current[LAYOUT] === 'double') {
-                            doc.documentElement.onwheel = wheelEvt => {
-                                if (wheelEvt.deltaY < 0) {
-                                    prev();
+                        doc.addEventListener('wheel', onWheel, { passive: false });
+                        listenToTouches(doc, {
+                            onStart: () => {
+                                isTouching = true;
+                                return startTouch() || !(doc.getSelection()?.isCollapsed ?? true);
+                            },
+                            onEnd: touch => {
+                                isTouching = false;
+                                const selection = doc.getSelection();
+                                if (selection && !selection.isCollapsed && selection.toString().trim().length > 0) {
+                                    updateSelectionMenu();
+                                } else {
+                                    endTouch(touch);
                                 }
-                                if (wheelEvt.deltaY > 0) {
-                                    next();
-                                }
-                            };
-                        }
-
-                        // Turn page on touch swipe (guarded against active text selection on mobile)
-                        let start, end;
-                        doc.documentElement.ontouchstart = touchEvt => {
-                            isTouching = true;
-                            start = touchEvt.changedTouches[0];
-                        };
-                        doc.documentElement.ontouchend = touchEvt => {
-                            isTouching = false;
-
-                            const selection = doc.getSelection();
-                            if (selection && !selection.isCollapsed && selection.toString().trim().length > 0) {
-                                updateSelectionMenu();
-                                return;
-                            }
-
-                            end = touchEvt.changedTouches[0];
-                            const boundArea = viewerRef.current;
-                            if (boundArea && start && end) {
-                                const bound = boundArea.getBoundingClientRect();
-                                const hr = (end.screenX - start.screenX) / bound.width;
-                                const vr = Math.abs(end.screenY - start.screenY) / bound.height;
-                                if (hr > 0.1 && vr < 0.1) {
-                                    turnLeft();
-                                }
-                                if (hr < -0.1 && vr < 0.1) {
-                                    turnRight();
-                                }
-                            }
-                        };
+                            },
+                            onTap,
+                        });
 
                         // Hide cursor after 3 seconds
                         let cursorVisible = true;
@@ -1136,6 +1252,7 @@ export default function BookId() {
                     const cfi = foliateView.lastLocation?.cfi;
                     // No reason: a turn with the buttons or the keys in the continuous scroll
                     if ([null, 'page', 'snap', 'scroll'].includes(e.detail.reason) && cfi !== turnedTo) {
+                        setBarsShown(false);
                         turnsSinceJumpRef.current += 1;
                         if (turnsSinceJumpRef.current >= PAGE_TURNS_WITH_BACK) {
                             setJumpOrigin(null);
@@ -1144,12 +1261,30 @@ export default function BookId() {
                     turnedTo = cfi;
                 });
 
+                // In the continuous scroll foliate takes the first movement after a jump for the jump itself, and does not
+                // tell where it ends. A scroll event once it is over makes it look again
+                let toldStart = 0;
+                let scrollTimer = null;
+                foliateView.renderer.addEventListener('relocate', () => {
+                    toldStart = foliateView.renderer.start;
+                });
+                foliateView.renderer.addEventListener('scroll', () => {
+                    clearTimeout(scrollTimer);
+                    scrollTimer = setTimeout(() => {
+                        const { renderer } = renditionRef.current ?? {};
+                        if (renderer?.scrolled && Math.abs(renderer.start - toldStart) > 1) {
+                            scrollContainer(foliateView)?.dispatchEvent(new Event('scroll'));
+                        }
+                    }, 300);
+                });
+
                 // Extract navigation TOC if available from book structure
                 if (foliateView.book?.toc) {
                     setNavigation(foliateView.book.toc);
                 }
 
                 // Apply initial layout settings
+                animate(foliateView.renderer, true);
                 applyLayoutSettingsRef.current();
                 if (foliateView.renderer?.setStyles) {
                     foliateView.renderer.setStyles(cssStringRef.current);
@@ -1215,6 +1350,7 @@ export default function BookId() {
 
         return () => {
             active = false;
+            stopListening();
             disposeView();
             isRendering.current = false;
         };
@@ -1225,7 +1361,30 @@ export default function BookId() {
      */
     React.useEffect(() => {
         applyLayoutSettings();
-    }, [settings[GAP], settings[WIDTH], settings[LAYOUT], applyLayoutSettings]);
+    }, [
+        settings[GAP], settings[WIDTH], settings[LAYOUT],
+        // The room for two columns is counted in characters
+        settings[FONT], settings[FONT_SIZE],
+        applyLayoutSettings
+    ]);
+
+    // The preference about the animations can change with the book open
+    const reducedMotion = useMediaQuery(REDUCED_MOTION);
+    React.useEffect(() => {
+        if (renditionRef.current?.renderer) {
+            animate(renditionRef.current.renderer, true);
+        }
+    }, [reducedMotion]);
+
+    // The window has changed, or the phone has been turned
+    React.useEffect(() => {
+        if (!viewerRef.current) {
+            return;
+        }
+        const observer = new ResizeObserver(() => applyLayoutSettingsRef.current());
+        observer.observe(viewerRef.current);
+        return () => observer.disconnect();
+    }, [openError]);
 
     /**
      * Handle theme/style changes on the fly
@@ -1489,6 +1648,8 @@ export default function BookId() {
         renditionRef.current.goTo(href).then(() => console.debug("Navigate", href));
     }, []);
 
+    const barsClass = !barsOver ? '' : barsShown || loading ? 'book-bar-over' : 'book-bar-over book-bar-hidden';
+
     if (openError) {
         return <>
             <title>{title || "Book"}</title>
@@ -1505,7 +1666,8 @@ export default function BookId() {
             location, setLocation,
             navigateTo, search,
             ready: !loading, rtl,
-            turnLeft, turnRight,
+            turnLeft, turnRight, turnPage,
+            pageLayout, barsClass,
             seekToFraction, seekToPage, setSliding,
             jumpOrigin, jumpBack, dismissJumpBack,
             contentsDrawerOpen, setContentsDrawerOpen,

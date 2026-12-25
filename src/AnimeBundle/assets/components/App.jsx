@@ -15,7 +15,7 @@ import { TrackerProvider } from "@AnimeBundle/components/TrackerContext";
 import DetailDrawerProvider from "@AnimeBundle/components/detail/DetailDrawerProvider";
 import DownloadFailureNotifier from "@AnimeBundle/components/downloads/live/DownloadFailureNotifier";
 import DownloadsLiveProvider from "@AnimeBundle/components/downloads/live/DownloadsLiveProvider";
-import { isAnimeAdmin } from "@AnimeBundle/components/useIsAnimeAdmin";
+import useIsAnimeAdmin, { isAnimeAdmin } from "@AnimeBundle/components/useIsAnimeAdmin";
 import { API_URL, ROOT_URL } from "@AnimeBundle/constants";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { App as AntdApp } from "antd";
@@ -47,6 +47,7 @@ function AnimeAdminOnly({ children }) {
 export default function App() {
     const app = AntdApp.useApp();
     const api = React.useMemo(() => createBackendApi(API_URL, app), []);
+    const isAdmin = useIsAnimeAdmin();
 
     return (
         <BackendApiContext value={api}>
@@ -86,7 +87,7 @@ export default function App() {
                                 }/>
                                 <Route path="/files" element={
                                     <MainLayout>
-                                        <FileManager apiUrl={api.fmUrl()}/>
+                                        <FileManager apiUrl={api.fmUrl()} readOnly={!isAdmin}/>
                                     </MainLayout>
                                 }/>
                                 <Route path="/videos" element={

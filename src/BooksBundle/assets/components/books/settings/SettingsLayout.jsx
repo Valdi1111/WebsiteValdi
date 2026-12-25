@@ -22,6 +22,11 @@ export default function SettingsLayout() {
                 options={options}
                 vertical
             />
+            {pageLayout?.fileByFile && (
+                <Typography.Text type="secondary">
+                    This book has vertical lines: it scrolls sideways, one file at a time.
+                </Typography.Text>
+            )}
             {pageLayout?.mode === 'double' && pageLayout.columns === 1 && (
                 <Typography.Text type="secondary">
                     This window is upright, too narrow for two columns: one is shown.

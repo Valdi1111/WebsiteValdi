@@ -139,11 +139,15 @@ export function freeVerticalLines(doc) {
 }
 
 /**
- * @param {HTMLElement} renderer foliate's paginator
+ * @param {HTMLElement} renderer foliate's paginator, or the BookScroller
  * @param {PageLayout} layout
  * @param {{width: number, height: number}} area
  */
 export function applyLayout(renderer, layout, area) {
+    if (renderer.continuous) {
+        renderer.setLayout(layout);
+        return;
+    }
     renderer.style.setProperty(VERTICAL_INLINE_SIZE, `${area.height}px`);
     const changed = Object.entries(paginatorAttributes(layout, area.width))
         .filter(([name, value]) => renderer.getAttribute(name) !== value);
@@ -154,17 +158,21 @@ export function applyLayout(renderer, layout, area) {
 }
 
 /**
- * The element foliate scrolls. It is in a closed shadow root, but the frame of the section shown is inside it.
+ * The element that scrolls. The one of foliate's paginator is in a closed shadow root, but the frame of the section
+ * shown is inside it.
  *
  * @param {object} view the foliate-view
  * @returns {?HTMLElement}
  */
 export function scrollContainer(view) {
+    if (view.renderer?.continuous) {
+        return view.renderer;
+    }
     return view.renderer?.getContents()[0]?.doc?.defaultView?.frameElement?.parentElement?.parentElement ?? null;
 }
 
 /**
- * In the continuous scroll, whether the end (or the start) of the file is on the screen.
+ * In the scroll of foliate's paginator, whether the end (or the start) of the file is on the screen.
  *
  * @param {object} view the foliate-view
  * @param {number} direction 1 for the end, -1 for the start

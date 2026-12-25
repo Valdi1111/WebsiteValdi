@@ -9,8 +9,9 @@ import React from "react";
 import "./BookFooter.css";
 
 /**
- * The reader's footer: the page turns at the two ends, the page and percentage ("Go to page" on click), the slider and
- * the chapter. On small screens the slider has a row of its own and the chapter is hidden (BookFooter.css).
+ * The reader's footer: the page turns at the two ends, the page and percentage ("Go to page" on click) with the slider
+ * in the left half, the chapter in the right one. On small screens the slider has a row of its own and the chapter is
+ * hidden (BookFooter.css).
  */
 export default function BookFooter() {
     const { token: { colorBgContainer, colorBorderSecondary } } = antdTheme.useToken();
@@ -22,11 +23,13 @@ export default function BookFooter() {
     }}>
         <BookJumpBack/>
         <Button color="default" variant="filled" icon={<LeftOutlined/>} onClick={turnLeft} style={{ flexShrink: 0 }}/>
-        <div id="book-footer-location">
-            <BookLocation/>
-        </div>
-        <div id="book-footer-slider">
-            <BookSlider/>
+        <div id="book-footer-progress">
+            <div id="book-footer-location">
+                <BookLocation/>
+            </div>
+            <div id="book-footer-slider">
+                <BookSlider/>
+            </div>
         </div>
         <div id="book-footer-chapter">
             <BookChapter/>

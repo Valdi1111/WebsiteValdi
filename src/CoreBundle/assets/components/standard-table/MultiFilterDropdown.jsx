@@ -1,9 +1,37 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Button, Select, Input, InputNumber, DatePicker, Space, Flex, Divider, Tooltip, theme } from "antd";
 import { PlusOutlined, DeleteOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
 import { getAvailableOperators } from "@CoreBundle/components/standard-table/filterCatalog";
 
 const { RangePicker } = DatePicker;
+
+// The date rules hold plain strings (what the backend and the ribbon read), the pickers want dayjs objects
+const DATE_FORMAT = "YYYY-MM-DD";
+const toPickerDate = (value) => (value ? dayjs(value) : null);
+const toRuleDate = (date) => (date ? date.format(DATE_FORMAT) : null);
+
+/**
+ * Range picker of a "dateRange" rule. The dayjs pair is rebuilt only when its strings change: the picker resets a
+ * selection in progress whenever it receives another array, and a live table re-renders at any time.
+ *
+ * @param {Object} props
+ * @param {?string[]} props.value Pair of "YYYY-MM-DD" strings, null when empty
+ * @param {(value: ?string[]) => void} props.onChange
+ */
+function RuleRangePicker({ value, onChange, ...props }) {
+    const from = value?.[0] ?? null;
+    const to = value?.[1] ?? null;
+    const dates = useMemo(() => (from && to ? [toPickerDate(from), toPickerDate(to)] : null), [from, to]);
+
+    return (
+        <RangePicker
+            {...props}
+            value={dates}
+            onChange={(picked) => onChange(picked?.[0] && picked[1] ? picked.map(toRuleDate) : null)}
+        />
+    );
+}
 
 /**
  * Dropdown component supporting multiple conditions per column with operator selection.
@@ -269,19 +297,17 @@ export default function MultiFilterDropdown({
 
                                         {col.filterType === "date" && (
                                             rule.operator === "dateRange" ? (
-                                                <RangePicker
+                                                <RuleRangePicker
                                                     size={isMobile ? "middle" : "small"}
-                                                    onChange={(_, dateStrings) =>
-                                                        updateRule(idx, { value: dateStrings[0] ? dateStrings : null })
-                                                    }
+                                                    value={rule.value}
+                                                    onChange={(value) => updateRule(idx, { value })}
                                                     style={{ width: "100%" }}
                                                 />
                                             ) : (
                                                 <DatePicker
                                                     size={isMobile ? "middle" : "small"}
-                                                    onChange={(_, dateString) =>
-                                                        updateRule(idx, { value: dateString || null })
-                                                    }
+                                                    value={toPickerDate(rule.value)}
+                                                    onChange={(date) => updateRule(idx, { value: toRuleDate(date) })}
                                                     style={{ width: "100%" }}
                                                 />
                                             )

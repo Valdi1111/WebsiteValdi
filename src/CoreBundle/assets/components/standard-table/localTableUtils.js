@@ -200,7 +200,9 @@ export function filterRecordsLocally(data = [], filters = {}, columns = []) {
 
 /**
  * Sorts an array of records in-memory according to the current active sorter.
- * Supports custom column `sorter: (a, b) => number` functions as well as standard field comparisons.
+ * Supports custom column `sorter: (a, b, order) => number` functions as well as standard field comparisons. As in
+ * antd, the result of a custom comparator is reversed in descending order: `order` ("ascend" | "descend") is there for
+ * the comparators that keep some rows in place whatever the direction (e.g. folders on top).
  *
  * @param {Array<Object>} data
  * @param {Object} sorter Active sorter state { field, order }
@@ -216,9 +218,9 @@ export function sortRecordsLocally(data = [], sorter = {}, columns = []) {
     const orderMultiplier = sorter.order === "descend" ? -1 : 1;
     const sorted = [...data];
 
-    // If a custom comparator function is defined on the column (e.g. keeping folders on top)
+    // If a custom comparator function is defined on the column
     if (typeof col?.sorter === "function") {
-        return sorted.sort((a, b) => col.sorter(a, b) * orderMultiplier);
+        return sorted.sort((a, b) => col.sorter(a, b, sorter.order) * orderMultiplier);
     }
 
     // Default comparator

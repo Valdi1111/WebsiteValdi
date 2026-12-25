@@ -1,0 +1,5 @@
+/* The bar next to a hidden side panel (size 0) has nothing to resize */
+.fm-splitter > .fm-side-panel.ant-splitter-panel-hidden + .ant-splitter-bar,
+.fm-splitter > .ant-splitter-bar:has(+ .fm-side-panel.ant-splitter-panel-hidden) {
+    display: none;
+}

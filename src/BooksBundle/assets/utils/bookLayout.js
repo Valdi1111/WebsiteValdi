@@ -95,32 +95,20 @@ export function computeLayout(settings, area, character = characterWidth(setting
 }
 
 /**
- * Whether the lines of a book are vertical, as in the Japanese books whose pages go from right to left.
- *
- * @param {object} view the foliate-view, with its book open
- * @returns {boolean}
- */
-export function hasVerticalText({ book, language }) {
-    return book?.dir === 'rtl' && Boolean(language?.isCJK);
-}
-
-/**
  * The attributes of foliate's paginator that give a layout. Its container is `max-inline-size` × columns wide, and its
  * `gap` a percentage p from which it makes p / (1 - p) of the container: half of it goes on each side of a column.
  *
  * @param {PageLayout} layout
- * @param {{width: number, height: number, vertical?: boolean}} area vertical: see hasVerticalText()
+ * @param {number} areaWidth
  * @returns {Object<string, string>}
  */
-export function paginatorAttributes({ scrolled, columns, textWidth, gap, margin }, { width, height, vertical = false }) {
-    const container = scrolled ? width : textWidth + gap;
-    const inlineSize = scrolled ? textWidth : container / columns;
+export function paginatorAttributes({ scrolled, columns, textWidth, gap, margin }, areaWidth) {
+    const container = scrolled ? areaWidth : textWidth + gap;
     return {
         gap: `${100 * gap / (container + gap)}%`,
         margin: `${margin}px`,
         'max-column-count': String(columns),
-        // Along the lines: with vertical ones it is the height of the page, which has no reason to be less than the area
-        'max-inline-size': `${vertical ? Math.max(inlineSize, height) : inlineSize}px`,
+        'max-inline-size': `${scrolled ? textWidth : container / columns}px`,
         flow: scrolled ? 'scrolled' : 'paginated',
     };
 }
@@ -128,13 +116,36 @@ export function paginatorAttributes({ scrolled, columns, textWidth, gap, margin 
 /** These make the paginator lay the section out again as soon as they are set */
 const LAID_OUT_AT_ONCE = ['max-inline-size', 'flow'];
 
+/** What `max-inline-size` is for a section with vertical lines (see freeVerticalLines()) */
+const VERTICAL_INLINE_SIZE = '--reader-vertical-inline-size';
+
+/**
+ * Lets the vertical lines of a book be as long as the page is tall. `max-inline-size` goes along the lines, so for them
+ * the width of the text would limit the height of the page. Which sections have them only foliate knows, one by one: it
+ * marks its own element with a class.
+ *
+ * @param {Document} doc a section that foliate's paginator has loaded
+ */
+export function freeVerticalLines(doc) {
+    // The shadow root of the paginator is closed, but the frame of the section is inside it
+    const root = doc.defaultView?.frameElement?.getRootNode();
+    if (!root?.getElementById?.('top') || root.getElementById('reader-vertical')) {
+        return;
+    }
+    const style = document.createElement('style');
+    style.id = 'reader-vertical';
+    style.textContent = `#top.vertical { --_max-inline-size: var(${VERTICAL_INLINE_SIZE}) !important; }`;
+    root.append(style);
+}
+
 /**
  * @param {HTMLElement} renderer foliate's paginator
  * @param {PageLayout} layout
- * @param {{width: number, height: number, vertical?: boolean}} area
+ * @param {{width: number, height: number}} area
  */
 export function applyLayout(renderer, layout, area) {
-    const changed = Object.entries(paginatorAttributes(layout, area))
+    renderer.style.setProperty(VERTICAL_INLINE_SIZE, `${area.height}px`);
+    const changed = Object.entries(paginatorAttributes(layout, area.width))
         .filter(([name, value]) => renderer.getAttribute(name) !== value);
     changed.forEach(([name, value]) => renderer.setAttribute(name, value));
     if (changed.length > 0 && !changed.some(([name]) => LAID_OUT_AT_ONCE.includes(name))) {

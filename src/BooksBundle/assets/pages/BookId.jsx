@@ -35,7 +35,7 @@ import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/boo
 import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
 import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
 import {
-    applyLayout, computeLayout, hasFile, hasVerticalText, isAtEdge, scrollContainer
+    applyLayout, computeLayout, freeVerticalLines, hasFile, isAtEdge, scrollContainer
 } from "@BooksBundle/utils/bookLayout.js";
 import { fitPictures, markPictures } from "@BooksBundle/utils/bookPictures.js";
 import { keyAction, listenToTouches, WheelGestures } from "@BooksBundle/utils/pageTurns.js";
@@ -736,7 +736,7 @@ export default function BookId() {
             layout = { fixed: true, scrolled: false, columns: width > height ? 2 : 1, textWidth: width };
         } else {
             layout = computeLayout(settingsRef.current, { width, height });
-            applyLayout(view.renderer, layout, { width, height, vertical: hasVerticalText(view) });
+            applyLayout(view.renderer, layout, { width, height });
             view.renderer.getContents().forEach(({ doc }) => fitPictures(doc, layout));
         }
         pageLayoutRef.current = layout;
@@ -1061,6 +1061,7 @@ export default function BookId() {
 
                         // Before the first layout of the section
                         if (!foliateView.isFixedLayout && pageLayoutRef.current) {
+                            freeVerticalLines(doc);
                             markPictures(doc);
                             fitPictures(doc, pageLayoutRef.current);
                         }

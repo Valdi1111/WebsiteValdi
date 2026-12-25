@@ -446,6 +446,7 @@ The gear button opens the settings drawer. Values are stored in **localStorage**
 - **Width** is a wish: the text is never wider than the window, and a single column (also in the continuous scroll) stops at 52 times the font size, about 990 px with the default one, since longer lines are hard to follow; the settings then give the limit.
 - **Column gap**: never less than twice the font size, so that the lines of the two columns do not touch, and never so much, nor the width so little, that a column has fewer than 30 characters (45 for the two columns of Automatic), if the window has the room.
 - **Above and below** the text there is 7 % of the height, from 12 to 48 px: a phone on its side keeps its lines.
+- **Vertical lines** (Chinese, Japanese): the sections that have them, which only foliate knows, use the whole height of the page, whatever the width of the text (`freeVerticalLines()`).
 - **Fixed-layout books** have none of this: the settings say so instead of offering the choices, and hide bionic reading.
 
 **Pictures** (`utils/bookPictures.js`): the theme aligns the text, but not the elements that hold a picture and no text, which `markPictures()` marks with `data-reader-picture` (attributes change no CFI): there the alignment of the book wins. A file that is only a picture (a cover, an illustration) takes the whole page, over both columns and in the middle, without being enlarged (not in the books with vertical lines, where foliate fits it). In the continuous scroll the pictures are kept within the window.

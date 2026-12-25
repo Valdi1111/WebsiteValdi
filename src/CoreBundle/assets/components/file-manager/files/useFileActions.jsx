@@ -1,3 +1,4 @@
+import { parentId } from "@CoreBundle/components/file-manager/address";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import { formatCount } from "@CoreBundle/format-utils";
 import { FolderFilled } from "@ant-design/icons";
@@ -41,6 +42,7 @@ function entryName(entry) {
  * The actions on a list of entries of the file manager: delete, copy, cut and paste. They do not know where the
  * entries come from (the menu of a row, the rows selected in the table), and they work on one entry or on many.
  *
+ * - `open` opens a folder, or a file in another tab.
  * - `remove` asks first, then deletes a few at a time with the progress (useBulkAction). `onFinish` tells what is left.
  * - `copy` and `cut` put the files in the clipboard; the folders among the entries are left out, with a message that
  *   names them.
@@ -51,18 +53,31 @@ function entryName(entry) {
  * Every action loads the open folder again once, at its end, and the tree when folders were deleted.
  *
  * @returns {{
+ *     open: (entry: FileEntry) => void,
  *     remove: (entries: FileEntry[], onFinish?: (outcome: {done: FileEntry[], left: FileEntry[]}) => void) => void,
  *     copy: (entries: FileEntry[]) => void,
  *     cut: (entries: FileEntry[]) => void,
  *     paste: () => void,
- * }} remove, copy and cut are stable
+ * }} open, remove, copy and cut are stable
  */
 export default function useFileActions() {
     const {
-        api, selectedFolder, setSelectedFile, reloadFolders, reloadFiles, clipboard, setClipboard, entryChanged, runBulkAction,
+        api, selectedFolder, setSelectedFolder, setSelectedFile, reloadFolders, reloadFiles, clipboard, setClipboard, entryChanged, runBulkAction,
     } = useFileManager();
     const { message } = App.useApp();
     const folderId = selectedFolder?.id ?? null;
+
+    const open = React.useCallback(entry => {
+        if (isFolder(entry)) {
+            setSelectedFolder(entry);
+            return;
+        }
+        const link = document.createElement('a');
+        link.href = api.fmDirectUrl(entry.id);
+        link.target = '_blank';
+        link.click();
+        link.remove();
+    }, [api, setSelectedFolder]);
 
     const remove = React.useCallback((entries, onFinish) => {
         const folders = entries.filter(isFolder);
@@ -107,9 +122,11 @@ export default function useFileActions() {
             message.warning(`Only files can be copied or moved. Left out: ${folders.map(folder => folder.title).join(', ')}`, 6);
         }
         if (files.length > 0) {
-            setClipboard({ action, items: files, from: folderId });
+            // The results of a search can be in many folders
+            const from = parentId(files[0].id);
+            setClipboard({ action, items: files, from: files.every(file => parentId(file.id) === from) ? from : null });
         }
-    }, [message, setClipboard, folderId]);
+    }, [message, setClipboard]);
 
     const copy = React.useCallback(entries => putInClipboard('copy', entries), [putInClipboard]);
     const cut = React.useCallback(entries => putInClipboard('cut', entries), [putInClipboard]);
@@ -120,7 +137,12 @@ export default function useFileActions() {
         }
         const { action, items } = clipboard;
         const copying = action === 'copy';
-        const transfer = client => entry => copying ? client.fmCopy(entry.id, folderId) : client.fmMove(entry.id, folderId);
+        const transfer = client => entry => copying
+            ? client.fmCopy(entry.id, folderId)
+            : client.fmMove(entry.id, folderId).then(res => {
+                entryChanged(entry.id, res.data);
+                return res;
+            });
 
         if (items.length === 1) {
             // Out of the clipboard at once, so that it is not pasted twice while a large file is being copied
@@ -156,7 +178,7 @@ export default function useFileActions() {
                 reloadFiles();
             },
         });
-    }, [api, clipboard, folderId, selectedFolder?.title, setClipboard, setSelectedFile, reloadFiles, runBulkAction]);
+    }, [api, clipboard, folderId, selectedFolder?.title, setClipboard, setSelectedFile, entryChanged, reloadFiles, runBulkAction]);
 
-    return { remove, copy, cut, paste };
+    return { open, remove, copy, cut, paste };
 }

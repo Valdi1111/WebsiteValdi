@@ -17,6 +17,7 @@ A controller that uses the trait implements two methods: `getBaseFolder()` and `
 | :--- | :--- | :--- | :--- |
 | `GET` | `/folders` | `id`, `depth` (`-1`: the whole tree), `ignoreLastLevelLeaves` | Folder tree: `id`, `key`, `title`, `date`, `type`, `children`, `isLeaf` |
 | `GET` | `/files` | `id`, `search` | Folders, then files, of one folder. With `search`, only its files whose name contains that text: plain text, whatever its case |
+| `GET` | `/search` | `id`, `q` | The files and folders below the folder `id` that match the words of `q`: `{entries, total, truncated, incomplete}` (see [Search](#search)) |
 | `GET` | `/info` | | Free and total space of the disk, features |
 | `GET` | `/meta` | `id` | Metadata of an image, video or audio file (`FileMetadataReader`) |
 | `GET` | `/direct`, `/preview` | `id`, `download` (`/direct`) | The file itself (`Range` requests, `X-Accel-Redirect` behind Caddy) |
@@ -49,6 +50,7 @@ The open folder of a file manager is the one in the address of its page, and is 
 | `/files` | The root |
 | `/files/Some%20Show/Stagione%201` | That folder: its path, one segment per folder, percent-encoded |
 | `/files/Some%20Show/Stagione%201?file=ep%2001.mkv` | The same folder with that file highlighted, brought into view, and its preview open (a panel on a computer, a drawer on a phone) |
+| `/files/Some%20Show?q=time%20loop` | The results of a [search](#search) in the whole file manager; with `&in=folder`, only in that folder. Closing it shows the folder |
 | `/files?path=/old.php/x` | A folder with `.php` in its path. Caddy answers `404` to every address whose path contains `.php` (`docker/caddy/Caddyfile`, `scripts/setup-server.sh`), so this one goes in the search |
 
 - **History**: opening a folder, from anywhere, adds an entry to the browser's history: Back and Forward move between folders, and a reload stays there. The tree unfolds down to the open folder and brings it into view. A link to a deep folder costs one request for its files and one for the tree, at the same time.
@@ -56,10 +58,31 @@ The open folder of a file manager is the one in the address of its page, and is 
 - **A link gives no access**: the login and the role of the site come first, as for any page. After the login the browser goes on to the link.
 - **`?file=`** goes away, in place, once another file is chosen or the preview is closed. Another folder has an address of its own; going back shows the file again if it was still open.
 - **What is gone**: for a folder that does not exist (`404`), or a path that cannot be one (`400`), the nearest folder above it opens, with a message, and takes its place in the history. For a file that is not there its folder opens, with a message. When the root cannot be reached (`503`) the address stays, and Reload opens it once the disk is back.
-- **Renamed or deleted while open**, here or through a folder above: the address follows the new name, or goes to the parent folder, in place. Whatever deletes or renames an entry calls `entryChanged()`, which does this and updates the clipboard.
+- **Renamed or deleted while open**, here or through a folder above: the address follows the new name, or goes to the parent folder, in place. Whatever deletes or renames an entry calls `entryChanged()`, which does this and updates the clipboard and the results of a search.
 - The clipboard stays while folders are opened, and ends with the page. A right click in the tree opens the menu of a folder without opening the folder.
 
 `address.js` writes and reads the addresses. It reads the raw path, not the parameters of react-router, which turn a `%2F` written in a name into a `/`.
+
+## Search
+
+`GET /search` (`Service/FileManager/FileSearcher`) finds files and folders by **name**, for who can read the file manager.
+
+- **What matches**: every word of the text is in the name or in the name of a folder above, in any order, whatever the case and the accents ("citta" finds "Città"). "frieren 03" finds `03.mkv` in the folder "Frieren". At least one word is in the name itself: the name of a series alone finds its folder, not each of its episodes. The folders above are all the ones below the root of the file manager, also when only one folder is searched.
+- **Order**: the names that start with the text, then the others with every word, then the ones that need the folders above; among them the ones in fewer folders first, then the natural order ("Loop 2" before "Loop 10").
+- **Limits**: 2 to 200 characters (`400` otherwise); at most 200 entries, with `truncated` and the `total` found; at most 5 seconds, then `incomplete`. The folders are read level by level, so an incomplete search has left out the deepest ones. A search the page gave up (a new text, the page left) goes on until its end, since PHP does not notice: at most these 5 seconds, over the same folders in the same order as the next one, which finds them already read.
+- **Cost**: the libraries are on hard disks. A folder is read once and its entries are told apart by what the directory itself says, with no `stat` per file; only the entries returned are looked at one by one. The words found in the folders are known on the way down, so a file is compared with the others only. 20,000 files in 2,000 folders take about 0.1 s once the directories are in the memory of the system; the first time it depends on the disk.
+- **Links** are shown as in the listings. A linked folder is searched only when its target was not already, and never when it leads back above the folder searched: nothing is found twice, and there are no loops. A folder that cannot be read is skipped.
+- **Not found**, as in the listings: the folders of version control systems (`.git`, `.svn`...) and what is neither a file nor a folder (a pipe, a socket). A folder whose name is not UTF-8 is not searched: its path cannot be written in the answer.
+- **Session**: the request closes the session before it searches. The sessions are locked in the database, so the other requests of the user would wait for it.
+
+In the page (`search/`):
+
+- The field is in the header. It searches 400 ms after the last key, or at once with Enter, which also repeats a search that has ended; a new text stops the request of the one before. The whole search is one entry of the browser's history: Back, Escape and the cross lead to the folder, with its table (sorting, filters, selection, position) and its tree as they were.
+- The results (`SearchResults.jsx`) are cards in place of the tree and the table: the name and the folder with the words marked (a click on the folder opens it with the file highlighted), size and date. A click shows a file in the preview when it is open (a phone opens it), a double click opens the file, a folder opens with a click. The menu has the actions of a row, plus "Open folder" and without "Paste". They can be selected and copied, cut or deleted together, like the rows.
+- "In this folder" searches only the open folder and what is below it.
+- What is renamed, moved or deleted changes in the results without a new search; an entry with a new name stays also when it no longer matches. Going back to the results from a folder asks nothing.
+- A link to a search loads only the search; the folder and the tree come when it is closed.
+- While the results are shown the table and the tree stay mounted, `inert` and with the context they had (`folderContext` in `FileManager.jsx`), so that they do not render at every change of the results.
 
 ## Several files at once
 
@@ -108,7 +131,8 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | Test | Covers |
 | :--- | :--- |
 | `tests/CoreBundle/Model/FileManager/FileManagerRootTest` | Accepted and refused paths and names, links, a root that is a link, a missing root |
-| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, search, roles |
+| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, search (also with the session closed), roles |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the four controllers |
+| `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on the four pages, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |

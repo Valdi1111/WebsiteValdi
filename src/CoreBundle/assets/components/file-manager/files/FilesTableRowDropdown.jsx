@@ -22,8 +22,13 @@ import React from "react";
  * Context menu and action dropdown wrapper for file manager table rows.
  * Supports both right-click context menus on desktop and tap-triggered popups on mobile.
  * The menu always acts on its own row, also when other rows are selected: their actions are in the selection bar.
+ *
+ * @param {Object} [row]
+ * @param {string[]} [trigger]
+ * @param {boolean} [inResults] for a result of the search: with "Open folder" for a file, without "Paste", which works
+ *        in the open folder
  */
-export default function FilesTableRowDropdown({ children, row, trigger = ['contextMenu'] }) {
+export default function FilesTableRowDropdown({ children, row, trigger = ['contextMenu'], inResults = false }) {
     const [visibleRename, setVisibleRename] = React.useState(false);
     const [visibleEditor, setVisibleEditor] = React.useState(false);
     const [confirmLoadingRename, setConfirmLoadingRename] = React.useState(false);
@@ -31,7 +36,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
 
     const {
         api,
-        setSelectedFolder,
+        openFolderOf,
         setSelectedFile,
         reloadFolders,
         reloadFiles,
@@ -40,22 +45,8 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         setShowPreview,
         readOnly,
     } = useFileManager();
-    const { remove, copy, cut, paste } = useFileActions();
+    const { open, remove, copy, cut, paste } = useFileActions();
     const copyLink = useCopyLink();
-
-    // Directly opens a file in a new tab or enters into the folder
-    const openItem = React.useCallback(() => {
-        if (!row) return;
-        if (row.type === 'folder') {
-            setSelectedFolder(row);
-            return;
-        }
-        const link = document.createElement('a');
-        link.href = api.fmDirectUrl(row.id);
-        link.target = '_blank';
-        link.click();
-        link.remove();
-    }, [row, api, setSelectedFolder]);
 
     const onDownload = React.useCallback(() => {
         if (!row) return;
@@ -117,8 +108,17 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             key: 'open',
             label: row.type === 'folder' ? 'Open folder' : 'Open file',
             icon: row.type === 'folder' ? <FolderOpenOutlined /> : <LinkOutlined />,
-            onClick: openItem,
+            onClick: () => open(row),
         });
+
+        if (inResults && row.type !== 'folder') {
+            out.push({
+                key: 'folder',
+                label: 'Open folder',
+                icon: <FolderOpenOutlined />,
+                onClick: () => openFolderOf(row),
+            });
+        }
 
         out.push({
             key: 'link',
@@ -174,7 +174,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                         extra: 'Ctrl+X',
                         onClick: () => cut([row]),
                     },
-                    pasteItem,
+                    !inResults && pasteItem,
                     { type: 'divider' }
                 );
             }
@@ -199,8 +199,8 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                 },
             );
         }
-        return out;
-    }, [row, clipboard, readOnly, openItem, setSelectedFile, setShowPreview, onDownload, onRename, copyLink, copy, cut, paste, remove]);
+        return out.filter(Boolean);
+    }, [row, clipboard, readOnly, inResults, open, openFolderOf, setSelectedFile, setShowPreview, onDownload, onRename, copyLink, copy, cut, paste, remove]);
 
     if (items.length === 0) {
         return children ?? null;

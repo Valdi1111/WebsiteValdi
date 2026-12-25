@@ -1,12 +1,13 @@
 import React from "react";
+import EntryIcon from "@CoreBundle/components/file-manager/files/EntryIcon";
 import FilesSelectionBar from "@CoreBundle/components/file-manager/files/FilesSelectionBar";
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
+import useFileActions from "@CoreBundle/components/file-manager/files/useFileActions";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
-import { folderFromId, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
 import scrollToElement from "@CoreBundle/components/file-manager/scrollToElement";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
-import { ArrowUpOutlined, CheckSquareOutlined, FolderFilled, MoreOutlined } from "@ant-design/icons";
+import { CheckSquareOutlined, MoreOutlined } from "@ant-design/icons";
 import { Button, Flex, Tooltip, theme as antdTheme } from "antd";
 import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
 import "./FilesTable.css";
@@ -47,8 +48,10 @@ const TABLE_COMPONENTS = { body: { row: FileRow } };
  * - on a phone with "Select", which shows the checkboxes: until the bar is closed a tap selects the row instead of
  *   opening it.
  * The selection stays while the rows are sorted, filtered or loaded again, and ends when another folder is opened.
+ *
+ * During a search the table is hidden, not removed: its sorting, filters, selection and position are there afterwards.
  */
-export default function FilesTable() {
+function FilesTable() {
     const {
         files,
         filesLoading,
@@ -60,10 +63,10 @@ export default function FilesTable() {
         setShowPreview,
         clipboard,
         isMobile,
-        api,
         reloadFiles,
         readOnly,
     } = useFileManager();
+    const { open } = useFileActions();
 
     const selection = useSelection(files, { scope: selectedFolder.id, ready: !filesLoading });
     const selectable = !readOnly && (!isMobile || selection.selecting);
@@ -88,26 +91,14 @@ export default function FilesTable() {
             defaultSortOrder: "ascend",
             sortDirections: ["ascend", "descend", "ascend"],
             sorter: foldersFirst((a, b) => (a.title || "").localeCompare(b.title || "", "it")),
-            render: (text, row) => {
-                const icon = row.type === "folder" ? (
-                    <FolderFilled style={{ fontSize: 24, color: "#faad14", flexShrink: 0 }} />
-                ) : (
-                    <img
-                        src={api.fmIconUrl("small", row.type, row.extension)}
-                        alt=""
-                        style={{ width: 24, height: 24, objectFit: "contain", flexShrink: 0 }}
-                    />
-                );
-
-                return (
-                    <Flex align="center" gap={10} style={{ minWidth: 0, paddingLeft: 8 }}>
-                        {icon}
-                        <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {text}
-                        </div>
-                    </Flex>
-                );
-            },
+            render: (text, row) => (
+                <Flex align="center" gap={10} style={{ minWidth: 0, paddingLeft: 8 }}>
+                    <EntryIcon entry={row} />
+                    <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {text}
+                    </div>
+                </Flex>
+            ),
             className: "fm-table-title-td",
         },
         {
@@ -178,42 +169,20 @@ export default function FilesTable() {
         if (selectable && (isMobile || event.ctrlKey || event.metaKey || event.shiftKey)) {
             return;
         }
-        if (record.type === "folder") {
-            setSelectedFolder(record);
-            return;
-        }
-        // Direct download / open link in a new browser tab on desktop double-click
-        const link = document.createElement("a");
-        link.href = api.fmDirectUrl(record.id);
-        link.target = "_blank";
-        link.click();
-        link.remove();
+        open(record);
     }
 
-    const isRoot = selectedFolder.id === ROOT_ID;
-
-    const extraActions = (
-        <>
-            {!readOnly && isMobile && (
-                <Tooltip title="Select">
-                    <Button
-                        icon={<CheckSquareOutlined />}
-                        type={selection.selecting ? "primary" : "default"}
-                        disabled={files.length === 0}
-                        onClick={selection.selecting ? selection.stop : selection.start}
-                        aria-label="Select files"
-                        aria-pressed={selection.selecting}
-                    />
-                </Tooltip>
-            )}
-            <Tooltip title="Go to parent folder">
-                <Button
-                    icon={<ArrowUpOutlined />}
-                    disabled={isRoot}
-                    onClick={() => setSelectedFolder(folderFromId(parentId(selectedFolder.id)))}
-                />
-            </Tooltip>
-        </>
+    const extraActions = !readOnly && isMobile && (
+        <Tooltip title="Select">
+            <Button
+                icon={<CheckSquareOutlined />}
+                type={selection.selecting ? "primary" : "default"}
+                disabled={files.length === 0}
+                onClick={selection.selecting ? selection.stop : selection.start}
+                aria-label="Select files"
+                aria-pressed={selection.selecting}
+            />
+        </Tooltip>
     );
 
     const rowSelection = {
@@ -243,8 +212,8 @@ export default function FilesTable() {
         >
             <LocalTable
                 rowKey="id"
+                // Its path is in the header of the page
                 title={selectedFolder.title}
-                subtitle={isRoot ? "Root directory" : selectedFolder.id}
                 columns={columns}
                 dataSource={files}
                 loading={filesLoading}
@@ -276,3 +245,5 @@ export default function FilesTable() {
         </div>
     );
 }
+
+export default React.memo(FilesTable);

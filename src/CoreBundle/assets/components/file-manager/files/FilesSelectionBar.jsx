@@ -13,15 +13,17 @@ import React from "react";
  * @param {import("@CoreBundle/components/selection/useSelection").Selection} selection
  * @param {import("@CoreBundle/components/file-manager/files/useFileActions").FileEntry[]} shown the rows shown,
  *        without the ones a filter hides
+ * @param {boolean} [inResults] under the results of a search, where there is no open folder to paste into
  */
-export default function FilesSelectionBar({ selection, shown }) {
-    const { clipboard, setClipboard, selectedFolder, filesLoading, isMobile } = useFileManager();
+export default function FilesSelectionBar({ selection, shown, inResults = false }) {
+    const { clipboard, setClipboard, selectedFolder, filesLoading, searchResults, isMobile } = useFileManager();
+    const loading = inResults ? searchResults.status === 'loading' : filesLoading;
     const { remove, copy, cut, paste } = useFileActions();
 
     if (selection.selecting) {
         const { items, count } = selection;
         const shownKeys = shown.map(entry => entry.id);
-        const hidden = filesLoading ? 0 : count - shownKeys.filter(key => selection.keys.has(key)).length;
+        const hidden = loading ? 0 : count - shownKeys.filter(key => selection.keys.has(key)).length;
         const nothing = count === 0 ? 'Select something first' : null;
         const noFile = nothing ?? (items.every(isFolder) ? 'Folders cannot be copied or moved, only files' : null);
         const toClipboard = put => () => {
@@ -50,7 +52,7 @@ export default function FilesSelectionBar({ selection, shown }) {
             onClear={selection.clear}
             onCancel={selection.stop}
             compact={isMobile}
-            disabled={filesLoading}
+            disabled={loading}
             autoFocus={selection.started}
             ariaLabel="Selected files"
         />;
@@ -60,6 +62,12 @@ export default function FilesSelectionBar({ selection, shown }) {
         return null;
     }
     const { action, items, from } = clipboard;
+    let disabledReason = null;
+    if (inResults) {
+        disabledReason = 'Open the folder to paste them in';
+    } else if (action === 'cut' && from === selectedFolder.id) {
+        disabledReason = 'Open the folder to move them to';
+    }
     return <SelectionBar
         label={`${formatCount(items.length, 'file')} to ${action === 'copy' ? 'copy' : 'move'}`}
         note={items.map(file => file.title).join(', ')}
@@ -69,7 +77,7 @@ export default function FilesSelectionBar({ selection, shown }) {
             icon: <SnippetsOutlined/>,
             primary: true,
             onClick: paste,
-            disabledReason: action === 'cut' && from === selectedFolder?.id ? 'Open the folder to move them to' : null,
+            disabledReason,
         }]}
         onCancel={() => setClipboard(null)}
         cancelLabel="Do not paste them"

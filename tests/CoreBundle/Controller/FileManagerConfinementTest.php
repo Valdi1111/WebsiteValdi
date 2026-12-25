@@ -3,6 +3,8 @@
 namespace App\Tests\CoreBundle\Controller;
 
 use App\CoreBundle\Controller\FileManagerTrait;
+use App\CoreBundle\Service\FileManager\FileSearcher;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -92,6 +94,7 @@ class FileManagerConfinementTest extends WebTestCase
         return [
             'fmFolders' => ['method' => 'GET', 'route' => '/folders', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
             'fmFiles' => ['method' => 'GET', 'route' => '/files', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
+            'fmSearch' => ['method' => 'GET', 'route' => '/search', 'values' => ['id' => '/dir', 'q' => 'file'], 'kinds' => ['id' => 'path']],
             'fmInfo' => ['method' => 'GET', 'route' => '/info', 'values' => [], 'kinds' => []],
             'fmMeta' => ['method' => 'GET', 'route' => '/meta', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmDirect' => ['method' => 'GET', 'route' => '/direct', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
@@ -430,6 +433,66 @@ class FileManagerConfinementTest extends WebTestCase
             self::assertSame(200, $this->send($client, 'fmFiles', ['id' => '/search', 'search' => (string) $search]), (string) $search);
             self::assertSame($titles, self::titles($client), (string) $search);
         }
+    }
+
+    public function testTheSearchAnswersWithTheEntriesOfTheListings(): void
+    {
+        $this->fs->dumpFile($this->root . '/dir/sub/Notes (2024).txt', 'abc');
+        $this->fs->mkdir($this->root . '/dir/notes');
+        symlink($this->outside . '/secret.txt', $this->root . '/dir/note outside.txt');
+        // A path that cannot be written in JSON must not cost the other results
+        $this->fs->dumpFile($this->root . "/dir/caf\xe9/note.txt", '');
+        $client = $this->client('ROLE_USER_VIDEOS');
+
+        self::assertSame(200, $this->send($client, 'fmSearch', ['id' => '/', 'q' => 'NOTE']));
+        $answer = self::jsonResponse($client);
+        self::assertSame(['/note.txt', '/dir/notes/', '/dir/sub/Notes (2024).txt'], array_column($answer['entries'], 'id'));
+        self::assertSame([3, false, false], [$answer['total'], $answer['truncated'], $answer['incomplete']]);
+        // The same entry, however it was found
+        self::assertSame(200, $this->send($client, 'fmFiles', ['id' => '/dir/sub']));
+        self::assertSame(self::jsonResponse($client)[0], $answer['entries'][2]);
+
+        self::assertSame(200, $this->send($client, 'fmSearch', ['id' => '/dir/', 'q' => 'note']));
+        self::assertSame(['/dir/notes/', '/dir/sub/Notes (2024).txt'], array_column(self::jsonResponse($client)['entries'], 'id'));
+
+        self::assertSame(400, $this->send($client, 'fmSearch', ['id' => '/', 'q' => 'n']));
+        self::assertSame('Type at least 2 characters to search.', self::jsonResponse($client)['detail']);
+        self::assertSame(400, $this->send($client, 'fmSearch', ['id' => '/']));
+        self::assertSame(404, $this->send($client, 'fmSearch', ['id' => '/nothing', 'q' => 'note']));
+        self::assertSame(404, $this->send($client, 'fmSearch', ['id' => '/note.txt', 'q' => 'note']));
+    }
+
+    /**
+     * The sessions are locked in the database: with the session open, every other request of the user would wait for the
+     * end of the search.
+     */
+    public function testTheSearchDoesNotKeepTheSessionOpen(): void
+    {
+        $client = $this->client();
+        $requests = static::getContainer()->get('request_stack');
+        // The searcher looks at the clock while it works
+        $clock = new class($requests) implements ClockInterface {
+            /** @var list<bool> */
+            public array $sessionOpen = [];
+
+            public function __construct(private readonly \Symfony\Component\HttpFoundation\RequestStack $requests)
+            {
+            }
+
+            public function now(): \DateTimeImmutable
+            {
+                $this->sessionOpen[] = $this->requests->getSession()->isStarted();
+
+                return new \DateTimeImmutable('@0');
+            }
+        };
+        static::getContainer()->set(FileSearcher::class, new FileSearcher($clock));
+
+        self::assertSame(200, $this->send($client, 'fmSearch', ['id' => '/', 'q' => 'note']));
+        self::assertNotSame([], $clock->sessionOpen);
+        self::assertNotContains(true, $clock->sessionOpen);
+        // Still logged in afterwards
+        self::assertSame(200, $this->send($client, 'fmSearch', ['id' => '/', 'q' => 'note']));
     }
 
     public function testTheRootMayBeALink(): void

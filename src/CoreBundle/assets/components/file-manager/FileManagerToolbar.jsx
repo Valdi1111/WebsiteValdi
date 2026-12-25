@@ -1,37 +1,39 @@
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
-import {Button, Flex, Input, Segmented, Tooltip} from "antd";
+import FolderPath from "@CoreBundle/components/file-manager/FolderPath";
+import FileSearchBox from "@CoreBundle/components/file-manager/search/FileSearchBox";
 import {
-    AppstoreOutlined,
-    BarsOutlined,
+    ArrowLeftOutlined,
     EyeInvisibleOutlined,
     EyeOutlined,
     NodeCollapseOutlined,
     NodeExpandOutlined,
+    SearchOutlined,
 } from "@ant-design/icons";
+import { Button, Flex, Tooltip } from "antd";
 import React from "react";
 
 /**
- * Global control toolbar for navigation, tree collapse toggle, search, and view switches.
+ * The header of the file manager, one row: the folder tree, where the open folder is, the search and the preview.
+ *
+ * On a phone the search is a button that puts its field in place of the whole row; the arrow next to the field closes
+ * the search and gives the row back.
  */
 export default function FileManagerToolbar() {
-    const [loadingSearch, setLoadingSearch] = React.useState(false);
-
     const {
         treeDrawerOpen, setTreeDrawerOpen,
         showTree, setShowTree,
         showPreview, setShowPreview,
+        searching, closeSearch,
         isMobile,
     } = useFileManager();
-
-    function onSearch(value, e, info) {
-        // TODO: Implement backend file search integration
-        setLoadingSearch(true);
-        setTimeout(() => setLoadingSearch(false), 3000);
-    }
-
-    function togglePreview() {
-        setShowPreview(!showPreview);
-    }
+    // The field of the phone, open before anything is typed
+    const [fieldOpen, setFieldOpen] = React.useState(false);
+    React.useEffect(() => {
+        // From here on the search keeps it open, until another folder is opened
+        if (searching) {
+            setFieldOpen(false);
+        }
+    }, [searching]);
 
     // Unified tree collapse/expand toggle: toggles drawer on mobile, collapses Splitter panel on desktop
     const handleToggleTree = () => {
@@ -43,47 +45,58 @@ export default function FileManagerToolbar() {
     };
 
     const isTreeActive = isMobile ? treeDrawerOpen : showTree;
+    const treeLabel = isTreeActive ? "Collapse folder tree" : "Expand folder tree";
+    const previewLabel = showPreview ? "Hide file preview" : "Show file preview";
+
+    if (isMobile && (fieldOpen || searching)) {
+        return (
+            <Flex style={{ width: "100%", padding: 8 }} align="center" gap={8}>
+                <Button
+                    icon={<ArrowLeftOutlined />}
+                    onClick={() => {
+                        setFieldOpen(false);
+                        closeSearch();
+                    }}
+                    aria-label="Close the search"
+                />
+                <FileSearchBox
+                    autoFocus={fieldOpen}
+                    onEmpty={() => setFieldOpen(true)}
+                    onEscape={() => setFieldOpen(false)}
+                    style={{ flex: 1, minWidth: 0, width: "auto" }}
+                />
+            </Flex>
+        );
+    }
 
     return (
-        <Flex
-            style={{ width: "100%", padding: 8 }}
-            justify="space-between"
-            align="center"
-            gap="small"
-            wrap="nowrap"
-        >
-            {/* Folder tree toggle button */}
-            <Tooltip title={isTreeActive ? "Collapse folder tree" : "Expand folder tree"}>
+        <Flex style={{ width: "100%", padding: 8 }} align="center" gap={8}>
+            {/* The results take the place of the tree on desktop */}
+            <Tooltip title={searching ? "The tree is back when the search is closed" : treeLabel}>
                 <Button
                     icon={isTreeActive ? <NodeCollapseOutlined /> : <NodeExpandOutlined />}
                     onClick={handleToggleTree}
+                    disabled={searching}
+                    aria-label={treeLabel}
                 />
             </Tooltip>
 
-            {/* Global file and folder search input: positioned inline between tree toggle and view switchers */}
-            <div style={{ flex: 1, minWidth: 0 }}>
-                <Input.Search placeholder="Search..." allowClear onSearch={onSearch} />
-            </div>
+            <FolderPath />
 
-            <Flex gap="small" align="center" style={{ flexShrink: 0 }}>
-                {/* Preview pane toggle: visible only on desktop */}
-                {!isMobile && (
-                    <Tooltip title={showPreview ? "Hide file preview" : "Show file preview"}>
+            {isMobile ? (
+                <Button icon={<SearchOutlined />} onClick={() => setFieldOpen(true)} aria-label="Search files" />
+            ) : (
+                <>
+                    <FileSearchBox style={{ flexShrink: 0 }} />
+                    <Tooltip title={previewLabel}>
                         <Button
                             icon={showPreview ? <EyeOutlined /> : <EyeInvisibleOutlined />}
-                            onClick={togglePreview}
+                            onClick={() => setShowPreview(!showPreview)}
+                            aria-label={previewLabel}
                         />
                     </Tooltip>
-                )}
-
-                {/* Layout display switcher */}
-                <Segmented
-                    options={[
-                        { value: "List", icon: <BarsOutlined /> },
-                        { value: "Kanban", icon: <AppstoreOutlined /> },
-                    ]}
-                />
-            </Flex>
+                </>
+            )}
         </Flex>
     );
 }

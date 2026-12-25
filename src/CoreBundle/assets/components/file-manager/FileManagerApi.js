@@ -15,6 +15,8 @@ import axios from "axios";
  * @property {() => Promise<axios.AxiosResponse<any>>} fmInfo
  * @property {(id?: string|number, depth?: int, ignoreLastLevelLeaves?: boolean) => Promise<axios.AxiosResponse<any>>} fmFolders
  * @property {(id?: string|number) => Promise<axios.AxiosResponse<any>>} fmFiles
+ * @property {(id: string, q: string, signal?: AbortSignal) => Promise<axios.AxiosResponse<any>>} fmSearch below a folder:
+ *           {entries, total, truncated, incomplete}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmMeta
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirect
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirectHead
@@ -49,6 +51,7 @@ export default function (apiUrl, { message }) {
     api.fmInfo = async () => axiosInstance.get(`/info`);
     api.fmFolders = async (id = '/', depth = -1, ignoreLastLevelLeaves = false) => axiosInstance.get(`/folders`, { params: { id, depth, ignoreLastLevelLeaves } });
     api.fmFiles = async (id = '/') => axiosInstance.get(`/files`, { params: { id } });
+    api.fmSearch = async (id, q, signal) => axiosInstance.get(`/search`, { params: { id, q }, signal });
     api.fmMeta = async (id) => axiosInstance.get(`/meta`, { params: { id } });
     api.fmDirect = async (id, download = false) => axiosInstance.get(`/direct`, { params: { id, download } });
     api.fmDirectHead = async (id, download = false) => axiosInstance.head(`/direct`, { params: { id, download } });

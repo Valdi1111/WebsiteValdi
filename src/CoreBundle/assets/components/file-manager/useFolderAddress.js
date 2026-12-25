@@ -3,44 +3,91 @@ import React from "react";
 import { useHref, useLocation, useNavigate } from "react-router";
 
 /**
+ * State of a visit that comes from the page itself, not from a link someone sent: its file is highlighted, and the
+ * preview stays open or closed as it is
+ */
+export const FROM_PAGE = { fromPage: true };
+
+/**
  * The open folder of a file manager, kept in the address of the page (address.js) and nowhere else: opening a folder
  * adds an entry to the history, so the back button, a reload and a copied address all work.
+ *
+ * A search is in the address too, over the folder it was started from. The whole search is one entry of the history,
+ * whatever is typed meanwhile: going back leads to the folder.
  *
  * @param {string} address where the page of the file manager is, without a "/" at its end; its route must also match
  *        everything below ("/files/*")
  * @returns {{
  *     folder: {id: string, key: string, title: string, type: string},
  *     fileName: ?string,
+ *     fromPage: boolean,
+ *     query: ?string,
+ *     inFolder: boolean,
  *     visit: string,
- *     openFolder: (id: string, options?: {replace?: boolean}) => void,
+ *     openFolder: (id: string, options?: {replace?: boolean, fileName?: ?string}) => void,
  *     dropFile: () => void,
+ *     search: (query: string, inFolder?: boolean) => void,
+ *     moveSearch: (folderId: string) => void,
+ *     closeSearch: () => void,
+ *     addressOf: (folder: {id: string}, fileName?: ?string) => {pathname: string, search: string},
  *     linkTo: (entry: {id: string, title: string, type: string}) => string,
- * }} `fileName`: the file the address asks to show; `visit`: changes at every entry of the history; `dropFile`: takes
- *          the file out of the address, in place; `linkTo`: the absolute address of a file or a folder. The functions
- *          are stable
+ * }} `fileName`: the file the address asks to show, `fromPage`: see FROM_PAGE; `query`: the text searched, null without
+ *          a search, and `inFolder` whether only in the open folder; `visit`: changes at every entry of the history; `dropFile`: takes the file
+ *          out of the address, in place; `addressOf`: of a folder, for a link of the page; `linkTo`: the absolute
+ *          address of a file or a folder, to share. The functions are stable
  */
 export default function useFolderAddress(address) {
     const location = useLocation();
     const navigate = useNavigate();
-    const { folderId, fileName } = parseAddress(address, location);
+    const { folderId, fileName, query, inFolder } = parseAddress(address, location);
     const folder = React.useMemo(() => folderFromId(folderId), [folderId]);
     // With the base name of the router
     const base = useHref(address);
 
     const latest = React.useRef(null);
-    latest.current = { navigate, address, base, folderId, visit: location.key };
-    // The visit openFolder() is leaving. The router renders an address a little after it is in the browser's bar:
-    // dropFile() in between would write the old folder over the new one
+    latest.current = { navigate, address, base, folderId, query, inFolder, visit: location.key, state: location.state };
+    // The visit openFolder() or closeSearch() is leaving. The router renders an address a little after it is in the
+    // browser's bar: in between, dropFile() would write the old folder over the new one, and a search closed twice (a
+    // double click) would go back twice
     const leaving = React.useRef(null);
     React.useEffect(() => {
         leaving.current = null;
     }, [location.key]);
 
-    const openFolder = React.useCallback((id, { replace = false } = {}) => {
-        const { navigate: go, address: page, folderId: open, visit } = latest.current;
-        if (id !== open) {
+    const openFolder = React.useCallback((id, { replace = false, fileName: file = null } = {}) => {
+        const { navigate: go, address: page, folderId: open, query: searched, visit } = latest.current;
+        if (id !== open || searched !== null || file !== null) {
             leaving.current = visit;
-            go(folderAddress(page, id), { replace });
+            go(folderAddress(page, id, { fileName: file }), { replace, state: FROM_PAGE });
+        }
+    }, []);
+
+    // Another folder under the same search, when the one it was started from is renamed or deleted. Without its state:
+    // the entry before has the old folder, so closing the search must not go back to it
+    const moveSearch = React.useCallback(id => {
+        const { navigate: go, address: page, query: searched, inFolder: only } = latest.current;
+        go(folderAddress(page, id, { query: searched, inFolder: only }), { replace: true });
+    }, []);
+
+    const search = React.useCallback((text, only = latest.current.inFolder) => {
+        const { navigate: go, address: page, folderId: open, query: searched, state } = latest.current;
+        go(
+            folderAddress(page, open, { query: text, inFolder: only }),
+            searched === null ? { state: { fromFolder: true } } : { replace: true, state },
+        );
+    }, []);
+
+    const closeSearch = React.useCallback(() => {
+        const { navigate: go, address: page, folderId: open, query: searched, visit, state } = latest.current;
+        if (searched === null || leaving.current === visit) {
+            return;
+        }
+        leaving.current = visit;
+        if (state?.fromFolder) {
+            // The entry before is the folder as it was, with the file that was shown
+            go(-1);
+        } else {
+            go(folderAddress(page, open), { replace: true });
         }
     }, []);
 
@@ -51,15 +98,20 @@ export default function useFolderAddress(address) {
         }
     }, []);
 
+    const addressOf = React.useCallback((target, file = null) => folderAddress(latest.current.address, target.id, { fileName: file }), []);
+
     const linkTo = React.useCallback(entry => {
         const isFolder = entry.type === "folder";
         const { pathname, search } = folderAddress(
             latest.current.base,
             isFolder ? entry.id : parentId(entry.id),
-            isFolder ? null : entry.title,
+            { fileName: isFolder ? null : entry.title },
         );
         return window.location.origin + shareable(pathname + search);
     }, []);
 
-    return { folder, fileName, visit: location.key, openFolder, dropFile, linkTo };
+    return {
+        folder, fileName, fromPage: Boolean(location.state?.fromPage), query, inFolder, visit: location.key,
+        openFolder, dropFile, search, moveSearch, closeSearch, addressOf, linkTo,
+    };
 }

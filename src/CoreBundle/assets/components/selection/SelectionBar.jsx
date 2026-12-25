@@ -1,44 +1,9 @@
+import useEscape from "@CoreBundle/components/selection/useEscape";
 import { CloseOutlined, DownOutlined } from "@ant-design/icons";
 import { Button, Dropdown, Flex, theme as antdTheme, Tooltip, Typography } from "antd";
 import React from "react";
 
 const { Text } = Typography;
-
-// What Escape closes by itself: the bar leaves the key to it
-const OPEN_POPUPS = [
-    '.ant-modal-wrap:not([style*="display: none"])',
-    '.ant-drawer-open',
-    '.ant-image-preview',
-    '.ant-dropdown:not(.ant-dropdown-hidden)',
-    '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
-    '.ant-popover:not(.ant-popover-hidden)',
-].join(', ');
-
-/**
- * Runs `callback` on Escape, unless the key is for something else: a field being typed in, or an open menu, drawer or
- * dialog
- *
- * @param {() => void} callback
- * @param {boolean} enabled
- */
-function useEscape(callback, enabled) {
-    const latest = React.useRef(callback);
-    latest.current = callback;
-    React.useEffect(() => {
-        if (!enabled) {
-            return undefined;
-        }
-        const onKeyDown = event => {
-            const typing = event.target.closest?.('input:not([type="checkbox"]), textarea, [contenteditable="true"]');
-            if (event.key === 'Escape' && !event.isComposing && !typing && !document.querySelector(OPEN_POPUPS)) {
-                latest.current();
-            }
-        };
-        // Before the popups hear it: they are still open here when the key is for them
-        window.addEventListener('keydown', onKeyDown, true);
-        return () => window.removeEventListener('keydown', onKeyDown, true);
-    }, [enabled]);
-}
 
 /**
  * @typedef {Object} BarAction
@@ -97,7 +62,8 @@ export default function SelectionBar({
 }) {
     const { token } = antdTheme.useToken();
     const bar = React.useRef(null);
-    useEscape(onCancel, cancelOnEscape);
+    // Not while its list is behind something else (the files table during a search)
+    useEscape(() => bar.current?.closest('[inert]') || onCancel(), cancelOnEscape);
 
     React.useEffect(() => {
         if (autoFocus) {

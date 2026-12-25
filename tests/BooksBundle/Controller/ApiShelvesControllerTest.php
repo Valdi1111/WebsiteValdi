@@ -9,12 +9,14 @@ use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\Api\ShelfEditInput;
 use App\BooksBundle\Model\Api\ShelfInput;
+use App\BooksBundle\Model\Api\ShelfPreviewQuery;
 use App\BooksBundle\Repository\BookEditSessionRepository;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\CoreBundle\Entity\User;
 use App\Tests\BooksBundle\Epub\EpubFixture;
@@ -31,8 +33,10 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  * The shelf routes (ApiShelvesController) on a temporary library, the actions called directly like the other
  * controller tests (a WebTestCase would need a database for #[ResolveEntityFromRoute] and #[MapEntity]):
  * - add: 400 for a path that could leave the library, 404 for a folder missing on disk, 409 when the folder or the
- *   name already has a shelf, and nothing saved then; on success the shelf is saved with the normalized path, the
- *   trimmed name and this library, with every book below its folder;
+ *   name already has a shelf, each with its message in `detail`, and nothing saved then; on success the shelf is saved
+ *   with the normalized path, the trimmed name and this library, with every book below its folder;
+ * - preview: the same answers as add for the folder, and the books that would join (ShelfCreatorTest covers which ones,
+ *   ApiShelvesPreviewTest the route over HTTP);
  * - edit: 409 when another shelf has the name, its own name is fine, 404 for a shelf of another library;
  * - delete: 404 for a shelf of another library;
  * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves`; 404 for
@@ -103,11 +107,25 @@ class ApiShelvesControllerTest extends KernelTestCase
         $entityManager->method('flush')->willReturnCallback(function (): void {
             ++$this->flushes;
         });
-        $controller = new ApiShelvesController($entityManager, new BookFileLocator());
+        $controller = new ApiShelvesController($entityManager, new ShelfCreator(
+            $entityManager,
+            new BookFileLocator(),
+            $this->bookRepository(),
+            $this->shelfRepository(),
+            $this->coverUrlGenerator(),
+        ));
         $controller->setLibrary($this->library);
         $controller->setContainer($container ?? new Container());
 
         return $controller;
+    }
+
+    private function coverUrlGenerator(): BookCoverUrlGenerator
+    {
+        $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "https://books.test/media/cache/resolve/$filter/$path");
+
+        return new BookCoverUrlGenerator($cacheManager);
     }
 
     private function shelfRepository(): ShelfRepository
@@ -203,9 +221,25 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->fail(sprintf('The request must fail with status %d.', $status));
     }
 
+    /**
+     * The refusals of ShelfCreator are answered, not thrown: without debug, the error page would put "Conflict" in
+     * `detail` instead of the message.
+     */
+    private function assertRefused(int $status, string $detail, Response $response): void
+    {
+        $this->assertSame($status, $response->getStatusCode());
+        $this->assertSame(['title' => Response::$statusTexts[$status], 'status' => $status, 'detail' => $detail], self::decode($response));
+        $this->assertNothingSaved();
+    }
+
     private function add(string $path, string $name, ?Container $container = null): Response
     {
-        return $this->controller($container)->apiShelvesAdd(new ShelfInput($path, $name), $this->bookRepository(), $this->shelfRepository());
+        return $this->controller($container)->apiShelvesAdd(new ShelfInput($path, $name));
+    }
+
+    private function preview(string $path, ?Container $container = null): Response
+    {
+        return $this->controller($container)->apiShelvesPreview(new ShelfPreviewQuery($path));
     }
 
     /**
@@ -281,7 +315,8 @@ class ApiShelvesControllerTest extends KernelTestCase
     #[DataProvider('traversals')]
     public function testAPathThatCouldLeaveTheLibraryIsABadRequest(string $path): void
     {
-        $this->assertFails(Response::HTTP_BAD_REQUEST, fn () => $this->add($path, 'Name'), 'Invalid shelf path.');
+        $this->assertRefused(Response::HTTP_BAD_REQUEST, 'Invalid shelf path.', $this->add($path, 'Name'));
+        $this->assertRefused(Response::HTTP_BAD_REQUEST, 'Invalid shelf path.', $this->preview($path));
         $this->assertSame([], $this->shelfLookups);
         $this->assertSame([], $this->pathLookups);
     }
@@ -312,7 +347,8 @@ class ApiShelvesControllerTest extends KernelTestCase
     #[DataProvider('deeperFolders')]
     public function testAShelfOnAFolderBelowTheRootIsABadRequest(string $path): void
     {
-        $this->assertFails(Response::HTTP_BAD_REQUEST, fn () => $this->add($path, 'Name'), 'A shelf must be a folder at the root of the library.');
+        $this->assertRefused(Response::HTTP_BAD_REQUEST, 'A shelf must be a folder at the root of the library.', $this->add($path, 'Name'));
+        $this->assertRefused(Response::HTTP_BAD_REQUEST, 'A shelf must be a folder at the root of the library.', $this->preview($path));
         $this->assertSame([], $this->shelfLookups);
         $this->assertSame([], $this->pathLookups);
     }
@@ -320,7 +356,8 @@ class ApiShelvesControllerTest extends KernelTestCase
     #[DataProvider('missingFolders')]
     public function testAFolderMissingOnDiskIsNotFound(string $path): void
     {
-        $this->assertFails(Response::HTTP_NOT_FOUND, fn () => $this->add($path, 'Name'), 'This folder does not exist in the library.');
+        $this->assertRefused(Response::HTTP_NOT_FOUND, 'This folder does not exist in the library.', $this->add($path, 'Name'));
+        $this->assertRefused(Response::HTTP_NOT_FOUND, 'This folder does not exist in the library.', $this->preview($path));
         $this->assertSame([], $this->shelfLookups);
     }
 
@@ -328,8 +365,9 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $this->existing['path:/Overlord'] = $this->shelf(5, 'Overlord', '/Overlord');
 
-        $this->assertFails(Response::HTTP_CONFLICT, fn () => $this->add('/Overlord', 'Another name'), 'This folder already has a shelf.');
-        $this->assertSame([['path' => '/Overlord']], $this->shelfLookups);
+        $this->assertRefused(Response::HTTP_CONFLICT, 'This folder already has a shelf.', $this->add('/Overlord', 'Another name'));
+        $this->assertRefused(Response::HTTP_CONFLICT, 'This folder already has a shelf.', $this->preview('/Overlord'));
+        $this->assertSame([['path' => '/Overlord'], ['path' => '/Overlord']], $this->shelfLookups);
         $this->assertSame([], $this->pathLookups);
     }
 
@@ -337,14 +375,14 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $this->existing['name:Saga'] = $this->shelf(6, 'Saga', '/Saga');
 
-        $this->assertFails(Response::HTTP_CONFLICT, fn () => $this->add('/Overlord', ' Saga '), 'Another shelf already has this name.');
+        $this->assertRefused(Response::HTTP_CONFLICT, 'Another shelf already has this name.', $this->add('/Overlord', ' Saga '));
         $this->assertSame([['path' => '/Overlord'], ['name' => 'Saga']], $this->shelfLookups, 'The trimmed name is looked up');
         $this->assertSame([], $this->pathLookups);
     }
 
     private function edit(Shelf $shelf, string $name): Response
     {
-        return $this->controller()->apiShelvesEdit($shelf, new ShelfEditInput($name), $this->shelfRepository());
+        return $this->controller()->apiShelvesEdit($shelf, new ShelfEditInput($name));
     }
 
     public function testRenamesAShelf(): void
@@ -378,7 +416,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $shelf = $this->shelf(5, 'Overlord', '/Overlord');
         $this->existing['name:Saga'] = $this->shelf(6, 'Saga', '/Saga');
 
-        $this->assertFails(Response::HTTP_CONFLICT, fn () => $this->edit($shelf, ' Saga'), 'Another shelf already has this name.');
+        $this->assertRefused(Response::HTTP_CONFLICT, 'Another shelf already has this name.', $this->edit($shelf, ' Saga'));
         $this->assertSame('Overlord', $shelf->getName(), 'The name does not change');
     }
 
@@ -507,9 +545,7 @@ class ApiShelvesControllerTest extends KernelTestCase
                 ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'cover' => false, 'coverVersion' => null, 'fraction' => null, 'lastRead' => null],
             ];
         });
-        $cacheManager = $this->createStub(CacheManager::class);
-        $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "https://books.test/media/cache/resolve/$filter/$path");
-        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager)));
+        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder($this->coverUrlGenerator()));
 
         $this->assertSame([
             'shelves' => [

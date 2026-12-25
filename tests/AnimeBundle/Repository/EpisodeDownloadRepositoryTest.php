@@ -3,13 +3,15 @@
 namespace App\Tests\AnimeBundle\Repository;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\Tests\CoreBundle\Doctrine\RepositoryDqlTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The download summary queries of the detail views as Doctrine reads them, without a database: the trigger tracker
- * only for a season folder, any tracker row for an anime, counts per state and the latest downloads first.
+ * The queries of the detail views and of the missing episodes as Doctrine reads them, without a database: the trigger
+ * tracker only for a season folder, any tracker row for an anime, counts per state and the latest downloads first; one
+ * query for the records of a folder or of every season folder.
  */
 class EpisodeDownloadRepositoryTest extends KernelTestCase
 {
@@ -60,6 +62,45 @@ class EpisodeDownloadRepositoryTest extends KernelTestCase
     public function testNoCountsGiveAnEmptyMap(): void
     {
         $this->assertSame([], $this->repository()->countSeriesDownloadsByState('myanimelist', 1, false));
+    }
+
+    public function testTheRecordsOfEverySeasonFolderAreOneQuery(): void
+    {
+        $this->assertSame([], $this->repository()->findSeasonFolderRecords('myanimelist'));
+
+        $this->assertCount(1, $this->recordedDql);
+        $dql = $this->recordedDql[0];
+        $this->assertStringContainsString('s.tracker = :tracker AND s.library = e.library AND s.folder = e.folder', $dql);
+        $this->assertStringContainsString('completedAttempts', $dql);
+        $this->assertCompiles($dql);
+    }
+
+    public function testTheRecordsOfOneFolderAreOneQuery(): void
+    {
+        $this->assertSame([], $this->repository()->findFolderRecords(Library::series, '/Show/Stagione 1'));
+
+        $this->assertCount(1, $this->recordedDql);
+        $this->assertStringContainsString('WHERE e.library = :library AND e.folder = :folder', $this->recordedDql[0]);
+        $this->assertCompiles($this->recordedDql[0]);
+    }
+
+    public function testTheLibraryCheckStillReadsEveryRecord(): void
+    {
+        $this->repository()->findLibraryRecords();
+
+        $this->assertStringNotContainsString('e.folder =', $this->recordedDql[0]);
+        $this->assertCompiles($this->recordedDql[0]);
+    }
+
+    public function testTheLatestAcceptedDownloadIsNeverARefusedOne(): void
+    {
+        $this->assertNull($this->repository()->findLatestAccepted('myanimelist', 52991));
+
+        $dql = $this->recordedDql[0];
+        $this->assertStringContainsString('t.isTrigger = true', $dql);
+        $this->assertStringContainsString('e.state NOT IN (:rejected)', $dql);
+        $this->assertStringEndsWith('ORDER BY acceptanceTime DESC, e.id DESC', $dql);
+        $this->assertCompiles($dql);
     }
 
     private function assertCompiles(string $dql): void

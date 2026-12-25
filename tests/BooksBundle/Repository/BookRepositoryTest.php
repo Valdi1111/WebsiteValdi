@@ -28,6 +28,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *   of the library) compile against the mapping without Doctrine deprecations; the progress is joined on the current
  *   user in the join condition (a WHERE would drop the books only other users have read); the bound parameters match
  *   the placeholders of each DQL; LIKE wildcards in a search word are escaped; the page has the offset and the limit;
+ * - getWithPath() (the books of a new shelf): LIKE wildcards of the folder are escaped, the metadata and the shelf come
+ *   with the books, and the books the collation takes for the folder ("/abc" for "/Abc") are left out;
  * - findByShelf(), findNotInShelves(), shelfStatistics(), findIdsWithCover() (the books with a cover, by id) and
  *   getFilePaths() (the id and path of every book of the library) compile too.
  */
@@ -44,6 +46,9 @@ class BookRepositoryTest extends KernelTestCase
 
     /** @var array<int, array{first: ?int, max: ?int}> offset and limit of each recorded DQL, by index */
     private array $recordedLimits = [];
+
+    /** @var list<Book> what the queries of searchRegistry() that return entities find */
+    private array $foundBooks = [];
 
     /**
      * Like RepositoryDqlTrait::recordingRegistry(), and also records the parameters, the offset and the limit given to
@@ -80,7 +85,7 @@ class BookRepositoryTest extends KernelTestCase
                 return $query;
             });
             $query->method('setHint')->willReturnSelf();
-            $query->method('getResult')->willReturn([]);
+            $query->method('getResult')->willReturn($this->foundBooks);
             $query->method('getArrayResult')->willReturn([]);
             $query->method('getSingleScalarResult')->willReturn(str_contains($dql, 'COUNT(DISTINCT') ? self::MATCHING_COUNT : self::LIBRARY_COUNT);
 
@@ -369,6 +374,26 @@ class BookRepositoryTest extends KernelTestCase
         $compiled = $this->compileDql($dql);
         $this->assertSame([], $compiled['deprecations']);
         $this->assertStringContainsString('shelf_id IS NULL', $compiled['sql']);
+    }
+
+    public function testTheBooksBelowAFolder(): void
+    {
+        $library = $this->library();
+        $below = [(new Book())->setUrl('/50%_A\\b/Vol 1.epub'), (new Book())->setUrl('/50%_A\\b/Part 2/Vol 1.epub')];
+        // What a LIKE that ignores letter case and accents also finds: other folders on disk
+        $this->foundBooks = [(new Book())->setUrl('/50%_a\\b/Vol 1.epub'), ...$below, (new Book())->setUrl('/50%_À\\b/Vol 1.epub')];
+        $repository = new BookRepository($this->searchRegistry());
+
+        $this->assertSame($below, $repository->getWithPath($library, '/50%_A\\b'));
+
+        $this->assertCount(1, $this->recordedDql);
+        $dql = $this->recordedDql[0];
+        $this->assertSame('SELECT b, bm, s FROM App\BooksBundle\Entity\Book b LEFT JOIN b.bookMetadata bm LEFT JOIN b.shelf s WHERE b.library = :library AND b.url LIKE :path ORDER BY b.url ASC', $dql);
+        $this->assertSame(['library' => $library, 'path' => '/50\\%\\_A\\\\b/%'], $this->recordedParameters[0], 'The wildcards of the folder match themselves');
+        $this->assertParametersMatchPlaceholders($dql, $this->recordedParameters[0]);
+        $compiled = $this->compile($dql);
+        $this->assertSame([], $compiled['deprecations']);
+        $this->assertStringContainsString('LEFT JOIN shelf ', $compiled['sql']);
     }
 
     public function testTheBooksWithACoverCompile(): void

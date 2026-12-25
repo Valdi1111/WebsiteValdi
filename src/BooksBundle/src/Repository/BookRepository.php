@@ -249,19 +249,30 @@ class BookRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param Library $library
-     * @param string $path
-     * @return Book[]
+     * Books of the library below a folder ("/Overlord/Vol 1.epub" and "/Overlord/Part 2/Vol 1.epub" for "/Overlord"),
+     * with their metadata and their shelf, by path.
+     *
+     * The query only narrows them down: the collation of the column ignores letter case and accents, so its LIKE also
+     * finds the books of "/overlord", which is another folder on disk. The exact prefix is checked here.
+     *
+     * @return list<Book>
      */
     public function getWithPath(Library $library, string $path): array
     {
-        return $this->createQueryBuilder('b')
+        $books = $this->createQueryBuilder('b')
+            // Without the fetch joins the metadata (the inverse side of a one-to-one) and the shelf are loaded book by book
+            ->addSelect('bm', 's')
+            ->leftJoin('b.bookMetadata', 'bm')
+            ->leftJoin('b.shelf', 's')
             ->andWhere('b.library = :library')
-            ->andWhere("b.url LIKE :path")
+            ->andWhere('b.url LIKE :path')
             ->setParameter('library', $library)
-            ->setParameter("path", addcslashes($path, '%_\\') . '/%')
+            ->setParameter('path', addcslashes($path, '%_\\') . '/%')
+            ->addOrderBy('b.url', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
+
+        return array_values(array_filter($books, static fn (Book $book): bool => str_starts_with((string) $book->getUrl(), $path . '/')));
     }
 
 }

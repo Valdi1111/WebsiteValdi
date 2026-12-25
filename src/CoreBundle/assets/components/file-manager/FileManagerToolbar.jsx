@@ -68,7 +68,7 @@ export default function FileManagerToolbar() {
             <Flex gap="small" align="center" style={{ flexShrink: 0 }}>
                 {/* Preview pane toggle: visible only on desktop */}
                 {!isMobile && (
-                    <Tooltip title={showPreview ? "Show file preview" : "Hide file preview"}>
+                    <Tooltip title={showPreview ? "Hide file preview" : "Show file preview"}>
                         <Button
                             icon={showPreview ? <EyeOutlined /> : <EyeInvisibleOutlined />}
                             onClick={togglePreview}

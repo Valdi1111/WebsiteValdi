@@ -1,4 +1,5 @@
 import { DetailDrawerContext, DetailHostContext } from "@AnimeBundle/components/detail/DetailDrawerContext";
+import DownloadAddDrawer from "@AnimeBundle/components/downloads/DownloadAddDrawer";
 import DownloadDetail from "@AnimeBundle/components/downloads/DownloadDetail";
 import ListAnimeDetail from "@AnimeBundle/components/list-anime/ListAnimeDetail";
 import ListMangaDetail from "@AnimeBundle/components/list-manga/ListMangaDetail";
@@ -50,14 +51,19 @@ function DetailContent({ entry }) {
  *   modals of useReorganizationApply, which would open behind it. As siblings, each opening is a new drawer appended
  *   after the detail one, so it stacks above it, and its confirmation above it in turn; closing it shows the detail
  *   again.
+ * - "Add download" opened from a detail with its episodes already chosen (openDownloadAdd, the missing episodes of a
+ *   season folder) is a sibling too. Its rows open download details: the detail drawer is then below it, so it is built
+ *   again to come out above (its stack stays: "Back" returns to the season folder). Closing that detail shows "Add
+ *   download" again; closing "Add download" shows the detail it was opened from.
  * - After a season folder was created, edited or deleted from a detail the library counts as changed
  *   (notifyLibraryChanged): the open detail, the tables and the banners reload. A deleted season folder leaves the
  *   stack (the previous detail shows again, or the drawer closes when it was the only one).
  * - A failed season folder operation, and the drawer closing, ask the recovery banners to check the pending
  *   operation again (requestPendingCheck): an operation may have been left waiting for its recovery.
- * - A successful retry or provider switch from a download detail counts as a download change (notifyDownloadsChanged,
- *   downloadsVersion), not as a library change: no file moved, so the tables keep their page and filters; only the
- *   "Add download" preview becomes out of date.
+ * - A successful retry or provider switch from a detail, and "Add download" closed after a download (or replaced by a
+ *   new one while still open below a detail), count as a download change (notifyDownloadsChanged, downloadsVersion), not
+ *   as a library change: no file moved, so the tables keep their page and filters; the "Add download" preview becomes
+ *   out of date, and the season folder detail and table read the missing episodes again.
  */
 export default function DetailDrawerProvider({ children }) {
     // The details opened in this drawer, the shown one last: {key, type, tracker, id}
@@ -66,6 +72,16 @@ export default function DetailDrawerProvider({ children }) {
     // Read by openDetail and afterOpenChange, which must see the latest value (not the one of their render)
     const openRef = React.useRef(false);
     const sequence = React.useRef(0);
+    // "Add download" above the details: {key, prefill, returnTo}; a new key builds a new drawer for each opening
+    const [addTarget, setAddTarget] = React.useState(null);
+    const [addOpen, setAddOpen] = React.useState(false);
+    // Read by openDownloadAdd, which must see the latest value (not the one of its render)
+    const addOpenRef = React.useRef(false);
+    const addSequence = React.useRef(0);
+    // It was opened above the detail drawer, which is still open below it
+    const coveredByAdd = React.useRef(false);
+    // A new key builds the detail drawer again, above the drawers opened meanwhile
+    const [drawerKey, setDrawerKey] = React.useState(0);
 
     const [libraryVersion, setLibraryVersion] = React.useState(0);
     const [pendingCheckVersion, setPendingCheckVersion] = React.useState(0);
@@ -78,6 +94,10 @@ export default function DetailDrawerProvider({ children }) {
     const openDetail = React.useCallback(({ type, tracker = null, id }) => {
         const entry = { key: ++sequence.current, type, tracker, id };
         const fromDetail = openRef.current;
+        if (fromDetail && coveredByAdd.current) {
+            coveredByAdd.current = false;
+            setDrawerKey(key => key + 1);
+        }
         setStack(current => {
             if (!fromDetail) {
                 return [entry];
@@ -138,6 +158,30 @@ export default function DetailDrawerProvider({ children }) {
         notifyLibraryChanged();
     }, [deleteTarget, removeTarget, notifyLibraryChanged]);
 
+    const openDownloadAdd = React.useCallback((prefill, returnTo = null) => {
+        // One still open (below a detail opened from its rows) is replaced without being closed, and only its closing
+        // says that it sent a download: say it here. Together with the new drawer, which then starts from this version:
+        // later, its preview would be out of date at once
+        if (addOpenRef.current) {
+            notifyDownloadsChanged();
+        }
+        addOpenRef.current = true;
+        coveredByAdd.current = openRef.current;
+        setAddTarget({ key: ++addSequence.current, prefill, returnTo });
+        setAddOpen(true);
+    }, [notifyDownloadsChanged]);
+    const onAddOpenChange = React.useCallback(opened => {
+        addOpenRef.current = opened;
+        setAddOpen(opened);
+        if (!opened) {
+            coveredByAdd.current = false;
+            // A detail opened from its rows took the place of the one below, and was closed
+            if (!openRef.current && addTarget?.returnTo) {
+                openDetail(addTarget.returnTo);
+            }
+        }
+    }, [addTarget, openDetail]);
+
     const value = React.useMemo(() => ({
         openDetail,
         libraryVersion,
@@ -156,6 +200,9 @@ export default function DetailDrawerProvider({ children }) {
         if (shownPathname.current !== pathname) {
             shownPathname.current = pathname;
             close();
+            coveredByAdd.current = false;
+            addOpenRef.current = false;
+            setAddOpen(false);
         }
     }, [pathname, close]);
 
@@ -168,12 +215,13 @@ export default function DetailDrawerProvider({ children }) {
     const host = React.useMemo(() => ({
         seasonFolderDialog: { openDialog, checkAndOpen, checking },
         openSeasonFolderDelete,
-    }), [openDialog, checkAndOpen, checking, openSeasonFolderDelete]);
+        openDownloadAdd,
+    }), [openDialog, checkAndOpen, checking, openSeasonFolderDelete, openDownloadAdd]);
 
     return (
         <DetailDrawerContext value={value}>
             {children}
-            <DetailDrawer open={open} onClose={close} afterOpenChange={afterOpenChange} canGoBack={canGoBack} onBack={back}>
+            <DetailDrawer key={drawerKey} open={open} onClose={close} afterOpenChange={afterOpenChange} canGoBack={canGoBack} onBack={back}>
                 <DetailHostContext value={host}>
                     {/* Keyed by the stack entry: each detail starts from scratch, also when Back shows it again */}
                     {current && <DetailContent key={current.key} entry={current} />}
@@ -181,6 +229,15 @@ export default function DetailDrawerProvider({ children }) {
             </DetailDrawer>
             {/* Siblings of the drawer, not children: see above */}
             {seasonFolderDialog.dialog}
+            {addTarget && (
+                <DownloadAddDrawer
+                    key={addTarget.key}
+                    open={addOpen}
+                    setOpen={onAddOpenChange}
+                    prefill={addTarget.prefill}
+                    onSaved={notifyDownloadsChanged}
+                />
+            )}
             {deleteTarget && (
                 <SeasonFolderDeleteModal
                     key={deleteTarget.key}

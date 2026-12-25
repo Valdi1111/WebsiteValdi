@@ -3,6 +3,7 @@
 namespace App\Tests\AnimeBundle\Service;
 
 use App\AnimeBundle\Model\Library\Library;
+use App\AnimeBundle\Model\Library\LibraryRecord;
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\SeasonFolder;
@@ -10,14 +11,18 @@ use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
+use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use App\AnimeBundle\Service\Library\LibraryScanner;
+use App\AnimeBundle\Service\Reorganization\FolderEpisodeNumbers;
 use App\AnimeBundle\Service\Reorganization\LibraryFiles;
 use App\AnimeBundle\Service\SeasonFolderDetails;
+use App\AnimeBundle\Service\SeasonGaps;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
 
 /**
  * The season folder detail on a real library: the ".plexmatch" in its four states, the other season folders of the
- * same folder (exact name only), titles from the cached list and the download summaries.
+ * same folder (exact name only), titles from the cached list, the missing episodes (see SeasonGapsTest) and the download
+ * summaries.
  */
 class SeasonFolderDetailsTest extends AnimeDownloadTestCase
 {
@@ -27,6 +32,8 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
     private array $seasons = [];
     /** @var list<ListAnime> */
     private array $list = [];
+    /** @var list<LibraryRecord> the records of the folder */
+    private array $records = [];
     /** @var list<array{tracker: string, id: int, triggerOnly: bool}> */
     private array $summaryCalls = [];
     /** @var list<array> criteria of the season folder lookups by folder */
@@ -151,6 +158,29 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
         $this->assertSame([['tracker' => 'anilist', 'id' => 154587, 'triggerOnly' => false]], $this->summaryCalls);
     }
 
+    public function testTheMissingEpisodesOfTheFolder(): void
+    {
+        $this->season(49858, '/Show/Stagione 1');
+        $this->season(56738, '/Show/Stagione 1', 12);
+        $this->listed(49858, 'Show');
+        $this->listed(56738, 'Show 2nd Season', 12);
+        foreach ([[49858, '12'], [56738, '14']] as $i => [$anime, $episode]) {
+            $this->writeFile('/Show/Stagione 1', "Show_Ep_$episode.mp4");
+            $this->records[] = new LibraryRecord($i + 1, EpisodeDownloadState::completed, 'animeworld', "/play/show/$i", '/Show/Stagione 1', "Show_Ep_$episode.mp4", $episode, $episode, null, true, 'myanimelist', $anime);
+        }
+
+        $missing = $this->details()->details('myanimelist', 49858)['missing'];
+
+        $this->assertTrue($missing['disk_read']);
+        $this->assertSame('13', $missing['episodes']);
+        // Episode 13 is the first one of the anime that starts after 12
+        $this->assertSame(56738, $missing['rows'][0]['anime_id']);
+        $this->assertSame(12, $missing['starts_at']);
+        // Its 12 episodes end at 24
+        $this->assertSame(['count' => 10, 'episodes' => '15-24', 'total' => 24], $missing['after']);
+        $this->assertSame([13], $this->details()->gaps($this->seasons[0])->holes());
+    }
+
     private function details(): SeasonFolderDetails
     {
         $seasons = $this->createStub(SeasonFolderRepository::class);
@@ -185,8 +215,13 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
                 'file' => 'SousouNoFrieren_Ep_28_SUB_ITA.mp4', 'created' => null, 'completed' => null, 'removed_at' => null],
         ]);
 
-        return new SeasonFolderDetails($seasons, $list, $downloads, new LibraryFiles(new LibraryRoots($this->libraryDir)),
-            new LibraryScanner(new LibraryRoots($this->libraryDir), self::TEMP), self::TEMP);
+        $downloads->method('findFolderRecords')->willReturnCallback(fn(): array => $this->records);
+
+        $scanner = new LibraryScanner(new LibraryRoots($this->libraryDir), self::TEMP);
+        $calculator = new EpisodeNumberCalculator();
+        $gaps = new SeasonGaps($seasons, $downloads, new FolderEpisodeNumbers($downloads, $scanner, $calculator), $scanner, $calculator);
+
+        return new SeasonFolderDetails($seasons, $list, $downloads, new LibraryFiles(new LibraryRoots($this->libraryDir)), $scanner, $gaps, self::TEMP);
     }
 
     private function season(int $id, string $folder, int $offset = 0): void
@@ -194,8 +229,8 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
         $this->seasons[] = new SeasonFolder()->setId($id)->setTracker('myanimelist')->setFolder($folder)->setEpisodeOffset($offset);
     }
 
-    private function listed(int $id, string $title): void
+    private function listed(int $id, string $title, int $numEpisodes = 0): void
     {
-        $this->list[] = new ListAnime()->setId($id)->setTracker('myanimelist')->setTitle($title);
+        $this->list[] = new ListAnime()->setId($id)->setTracker('myanimelist')->setTitle($title)->setNumEpisodes($numEpisodes);
     }
 }

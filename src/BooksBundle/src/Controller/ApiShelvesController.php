@@ -5,25 +5,27 @@ namespace App\BooksBundle\Controller;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Exception\InvalidBookPathException;
+use App\BooksBundle\Exception\ShelfConflictException;
+use App\BooksBundle\Exception\ShelfFolderNotFoundException;
 use App\BooksBundle\Model\Api\ShelfEditInput;
 use App\BooksBundle\Model\Api\ShelfInput;
+use App\BooksBundle\Model\Api\ShelfPreviewQuery;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
-use App\BooksBundle\Repository\ShelfRepository;
-use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -39,7 +41,7 @@ class ApiShelvesController extends AbstractController
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly BookFileLocator        $locator,
+        private readonly ShelfCreator           $shelfCreator,
     )
     {
     }
@@ -65,6 +67,31 @@ class ApiShelvesController extends AbstractController
     }
 
     /**
+     * Runs an action and turns the refusals of ShelfCreator into answers with their message, {title, status, detail}.
+     * Answered here rather than thrown as HTTP exceptions: without debug, Symfony's error page puts the status text in
+     * detail instead of the message, and the pages show the message.
+     *
+     * @param callable(): Response $action
+     */
+    private function handle(callable $action): Response
+    {
+        try {
+            return $action();
+        } catch (InvalidBookPathException $e) {
+            return $this->problem(Response::HTTP_BAD_REQUEST, $e);
+        } catch (ShelfFolderNotFoundException $e) {
+            return $this->problem(Response::HTTP_NOT_FOUND, $e);
+        } catch (ShelfConflictException $e) {
+            return $this->problem(Response::HTTP_CONFLICT, $e);
+        }
+    }
+
+    private function problem(int $status, \Throwable $e): JsonResponse
+    {
+        return new JsonResponse(['title' => Response::$statusTexts[$status], 'status' => $status, 'detail' => $e->getMessage()], $status);
+    }
+
+    /**
      * The shelves index: every shelf of the library by name, and the books in no shelf, each with its counts, the
      * progress of the user and a cover (ShelfSummary). The page also listens to "All books" to refresh the counts.
      */
@@ -82,56 +109,28 @@ class ApiShelvesController extends AbstractController
     }
 
     /**
-     * Creates a shelf on a first-level folder of the library and attaches every book below that folder. 400 for a
-     * path that could leave the library or a deeper folder, 404 for a folder that does not exist, 409 when the name
-     * or the folder already has a shelf (both are unique across the libraries).
-     *
-     * Only first-level folders: "Add books" and "find new" give a new book the shelf of its first-level folder, so a
-     * shelf on "/A/B" would never get the books added later, and would take its books away from the shelf of "/A".
+     * What creating a shelf on a folder would do (ShelfPreview): the books that would join it and the shelves they
+     * would leave, the suggested name, the files not registered yet. The same errors as the creation.
+     */
+    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
+    #[Route('/shelves/preview', name: 'shelves_preview', methods: ['GET'])]
+    public function apiShelvesPreview(
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_UNPROCESSABLE_ENTITY, mapWhenEmpty: true)] ShelfPreviewQuery $query,
+    ): Response
+    {
+        return $this->handle(fn (): Response => $this->json($this->shelfCreator->preview($this->getLibrary(), $query->path)));
+    }
+
+    /**
+     * Creates a shelf on a first-level folder of the library and attaches every book below that folder
+     * (ShelfCreator::create()). 400 for a path that could leave the library or a deeper folder, 404 for a folder that
+     * does not exist, 409 when the name or the folder already has a shelf (both are unique across the libraries).
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves', name: 'shelves_add', methods: ['POST'])]
-    public function apiShelvesAdd(
-        #[MapRequestPayload] ShelfInput $input,
-        BookRepository $bookRepo,
-        ShelfRepository $shelfRepo,
-    ): Response
+    public function apiShelvesAdd(#[MapRequestPayload] ShelfInput $input): Response
     {
-        try {
-            $path = $this->locator->normalize($input->path);
-        } catch (InvalidBookPathException $e) {
-            throw new BadRequestHttpException('Invalid shelf path.', $e);
-        }
-        if (substr_count($path, '/') !== 1) {
-            throw new BadRequestHttpException('A shelf must be a folder at the root of the library.');
-        }
-        if (!$this->getLibrary()->getFilesystem()->directoryExists($path)) {
-            throw new NotFoundHttpException('This folder does not exist in the library.');
-        }
-        $name = trim($input->name);
-        if ($shelfRepo->findOneBy(['path' => $path]) !== null) {
-            throw new ConflictHttpException('This folder already has a shelf.');
-        }
-        $this->assertNameIsFree($shelfRepo, $name);
-
-        $shelf = new Shelf()
-            ->setPath($path)
-            ->setName($name)
-            ->setLibrary($this->getLibrary());
-        foreach ($bookRepo->getWithPath($this->getLibrary(), $shelf->getPath()) as $book) {
-            $shelf->addBook($book);
-        }
-        $this->entityManager->persist($shelf);
-        $this->entityManager->flush();
-        return $this->json($shelf);
-    }
-
-    private function assertNameIsFree(ShelfRepository $shelfRepo, string $name, ?Shelf $except = null): void
-    {
-        $existing = $shelfRepo->findOneBy(['name' => $name]);
-        if ($existing !== null && $existing !== $except) {
-            throw new ConflictHttpException('Another shelf already has this name.');
-        }
+        return $this->handle(fn (): Response => $this->json($this->shelfCreator->create($this->getLibrary(), $input->path, $input->name)));
     }
 
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
@@ -139,15 +138,16 @@ class ApiShelvesController extends AbstractController
     public function apiShelvesEdit(
         #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
         #[MapRequestPayload] ShelfEditInput $input,
-        ShelfRepository $shelfRepo,
     ): Response
     {
         $this->assertShelfInLibrary($shelf);
-        $name = trim($input->name);
-        $this->assertNameIsFree($shelfRepo, $name, $shelf);
-        $shelf->setName($name);
-        $this->entityManager->flush();
-        return $this->json($shelf);
+        return $this->handle(function () use ($shelf, $input): Response {
+            $name = trim($input->name);
+            $this->shelfCreator->assertNameIsFree($name, $shelf);
+            $shelf->setName($name);
+            $this->entityManager->flush();
+            return $this->json($shelf);
+        });
     }
 
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]

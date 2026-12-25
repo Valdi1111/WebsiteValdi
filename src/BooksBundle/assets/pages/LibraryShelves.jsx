@@ -2,7 +2,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
-import ShelfAddModal from "@BooksBundle/components/library/shelves/ShelfAddModal";
+import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { PlusOutlined } from "@ant-design/icons";
@@ -122,7 +122,7 @@ export default function LibraryShelves() {
 
     return <div style={{ overflowY: 'auto', width: '100%', padding: isMobile ? '12px 10px' : '16px 24px' }}>
         <title>Shelves</title>
-        <ShelfAddModal
+        <ShelfAddDrawer
             open={addOpen}
             onClose={() => setAddOpen(false)}
             onAdded={shelf => navigate(`/library/shelves/${shelf.id}`)}

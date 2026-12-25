@@ -5,7 +5,7 @@ import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useMercureTopic, { BOOK_ACTIONS, TOPICS, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
-import ShelfAddModal from "@BooksBundle/components/library/shelves/ShelfAddModal";
+import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfEditModal from "@BooksBundle/components/library/shelves/ShelfEditModal";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import {
@@ -232,7 +232,7 @@ export default function LibraryShelf() {
             // The name is also the one of the first section
             onSaved={load}
         />}
-        <ShelfAddModal
+        <ShelfAddDrawer
             open={createFolder !== null}
             initialPath={createFolder}
             onClose={() => setCreateFolder(null)}

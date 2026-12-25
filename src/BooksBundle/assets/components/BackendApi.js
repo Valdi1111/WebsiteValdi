@@ -9,6 +9,8 @@ import axios from "axios";
  * @typedef {Object} ShelvesAPI
  * @property {() => Promise<axios.AxiosResponse<any>>} get {shelves: ShelfSummary[], not_in_shelves: ShelfSummary}
  * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks {shelf, groups, books_count}
+ * @property {(path: string) => Promise<axios.AxiosResponse<any>>} preview what a shelf on a folder would hold:
+ *           {path, name, name_available, books: [{id, title, url, cover_url, shelf}], unregistered_count}
  * @property {(path:string, name: string) => Promise<axios.AxiosResponse<any>>} add
  * @property {(id: string|number, name: string) => Promise<axios.AxiosResponse<any>>} edit
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
@@ -86,6 +88,7 @@ export default function (apiUrl, libraryId, { message }) {
     api._shelves = {};
     api._shelves.get = async () => axiosInstance.get(`/libraries/${libraryId}/shelves`);
     api._shelves.getBooks = async (id, withSubShelves = true) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}/books`, { params: { withSubShelves } });
+    api._shelves.preview = async (path) => axiosInstance.get(`/libraries/${libraryId}/shelves/preview`, { params: { path } });
     api._shelves.add = async (path, name) => axiosInstance.post(`/libraries/${libraryId}/shelves`, { path, name });
     api._shelves.edit = async (id, name) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}`, { name });
     api._shelves.delete = async (id) => axiosInstance.delete(`/libraries/${libraryId}/shelves/${id}`);

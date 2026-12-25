@@ -12,8 +12,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The file manager of the films library (ANIME_FILM_FOLDER), the twin of ApiFilesController: the folder picker of a
- * films season folder browses it. Every route answers 404 when there is no films library, or when its folder does not
- * exist (it is never created here).
+ * films season folder browses it. Every route on the library answers 404 when there is no films library, or when its
+ * folder does not exist (FileManagerRoot: it is never created here).
  */
 #[IsGranted('ROLE_USER_ANIME', null, 'Access Denied.')]
 #[Route('/api/film-files', name: 'api_film_files_', format: 'json')]
@@ -32,13 +32,13 @@ class ApiFilmFilesController extends AbstractController
         if (!$this->roots->isEnabled(Library::films)) {
             throw new NotFoundHttpException('There is no films library (ANIME_FILM_FOLDER is empty).');
         }
-        // The file manager adapter would create a missing root: an unmounted disk must stay empty
-        $root = $this->roots->root(Library::films);
-        if (!is_dir($root)) {
-            throw new NotFoundHttpException(sprintf('The films library folder %s does not exist: is the disk mounted?', $root));
-        }
 
-        return $root;
+        return $this->roots->root(Library::films);
+    }
+
+    protected function getFileManagerWriteRole(): ?string
+    {
+        return 'ROLE_ADMIN_ANIME';
     }
 
 }

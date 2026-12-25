@@ -132,6 +132,34 @@ class EpisodeNumberCalculatorTest extends TestCase
         self::assertSame($expected, $this->calculator->parseEpisodes($raw));
     }
 
+    /**
+     * @return iterable<string, array{0: ?string, 1: list<int|float>}>
+     */
+    public static function plausibleProvider(): iterable
+    {
+        yield 'integer' => ['07', [7]];
+        yield 'range' => ['7-9', [7, 8, 9]];
+        yield 'decimal range' => ['7.5-8', [7.5, 8]];
+        yield 'longest range' => ['1-100', range(1, 100)];
+        yield 'too many episodes' => ['1-101', [1]];
+        yield 'resolution' => ['05-1080', [5]];
+        yield 'date' => ['01-20241231', [1]];
+        yield 'end too big for range()' => ['01-9999999999', [1]];
+        yield 'above the limit, close to its start' => ['10000-10001', [10000]];
+        yield 'descending range' => ['9-7', []];
+        yield 'text' => ['OVA', []];
+        yield 'null' => [null, []];
+    }
+
+    /**
+     * @param list<int|float> $expected
+     */
+    #[DataProvider('plausibleProvider')]
+    public function testARangeIsOnlyBelievedWhenPlausible(?string $raw, array $expected): void
+    {
+        self::assertSame($expected, $this->calculator->parsePlausibleEpisodes($raw));
+    }
+
     public function testParseFileNameSplitsTheLastToken(): void
     {
         $calculator = new EpisodeNumberCalculator();

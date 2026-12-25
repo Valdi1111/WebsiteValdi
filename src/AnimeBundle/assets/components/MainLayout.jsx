@@ -84,7 +84,7 @@ export default function MainLayout({ children }) {
             {
                 key: 6,
                 label: <Link to="/files">Files</Link>,
-                pathname_regex: /^\/files$/,
+                pathname_regex: /^\/files(\/|$)/,
                 icon: <FolderOpenOutlined/>
             },
         ].filter(Boolean)}

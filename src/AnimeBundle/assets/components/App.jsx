@@ -1,10 +1,10 @@
-import FileManager from "@CoreBundle/components/file-manager/FileManager";
 import VideoPlayer from "@CoreBundle/components/VideoPlayer";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import DownloadsTable from "@AnimeBundle/components/downloads/DownloadsTable";
 import SeasonFoldersTable from "@AnimeBundle/components/season-folders/SeasonFoldersTable";
 import LibraryCheckPage from "@AnimeBundle/components/library-check/LibraryCheckPage";
+import FilesPage from "@AnimeBundle/components/files/FilesPage";
 import ListAnimeTable from "@AnimeBundle/components/list-anime/ListAnimeTable";
 import ListMangaTable from "@AnimeBundle/components/list-manga/ListMangaTable";
 import MainLayout from "@AnimeBundle/components/MainLayout";
@@ -84,9 +84,10 @@ export default function App() {
                                         <ListMangaTable/>
                                     </MainLayout>
                                 }/>
-                                <Route path="/files" element={
+                                {/* One route for every library, so that choosing another one keeps the page */}
+                                <Route path="/files/:library?" element={
                                     <MainLayout>
-                                        <FileManager apiUrl={api.fmUrl()}/>
+                                        <FilesPage/>
                                     </MainLayout>
                                 }/>
                                 <Route path="/videos" element={

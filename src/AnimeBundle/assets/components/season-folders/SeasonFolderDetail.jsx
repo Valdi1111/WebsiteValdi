@@ -6,6 +6,7 @@ import { useDetailDrawer, useDetailHost } from "@AnimeBundle/components/detail/D
 import DownloadsSummary from "@AnimeBundle/components/detail/DownloadsSummary";
 import { TRACKER_TAG_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { joinPath } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
+import MissingEpisodes from "@AnimeBundle/components/season-folders/MissingEpisodes";
 import { ContentBlock } from "@AnimeBundle/components/season-folders/PlexmatchSection";
 import { CatalogTag, errorDetail, formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import {
@@ -128,13 +129,16 @@ function PlexmatchInfo({ plexmatch }) {
 /**
  * The detail of a season folder, in the detail drawer, for an explicit tracker (a season folder opened from a
  * download is the one of its trigger tracker, whatever the page shows). It loads
- * GET /{tracker}/season-folders/{id}/details when it opens and after every library change.
+ * GET /{tracker}/season-folders/{id}/details when it opens, after every library change and after a download changed (a
+ * retry, or "Add download" closed after a download: the missing episodes and the downloads may be others).
  *
  * - Header: the title of the anime (from the cached list; the tracker and id when it is not in the list any more)
  *   and the tracker tag. Admin actions: Edit (the season folder dialog, in edit mode) and Delete (the delete drawer):
  *   both open above the detail; after an edit the detail reloads, after a delete it leaves the stack.
  * - The tracker link, the creation date, the episode offset and the folder (copyable).
  * - "Same folder": the other season folders of the tracker with exactly this folder, each opening its own detail.
+ * - "Missing episodes": the holes of the folder with their reasons, and "Download missing" (see MissingEpisodes); not
+ *   for a film.
  * - ".plexmatch": present, missing, unavailable (no series folder) or unreachable (library not readable), with its
  *   path and content.
  * - Downloads: the downloads whose trigger tracker is this anime (the ones the season folder applies to), counted
@@ -145,7 +149,7 @@ function PlexmatchInfo({ plexmatch }) {
  */
 export default function SeasonFolderDetail({ tracker, id }) {
     const api = useBackendApi();
-    const { libraryVersion } = useDetailDrawer();
+    const { libraryVersion, downloadsVersion } = useDetailDrawer();
     const { seasonFolderDialog, openSeasonFolderDelete } = useDetailHost();
     const isAdmin = useIsAnimeAdmin();
     const trackerConfig = TRACKER_CATALOG[tracker];
@@ -153,6 +157,9 @@ export default function SeasonFolderDetail({ tracker, id }) {
 
     const [data, setData] = React.useState(null);
     const [error, setError] = React.useState(null);
+    // Bumped when the missing episodes shown turn out to be out of date
+    const [reloadToken, setReloadToken] = React.useState(0);
+    const reload = React.useCallback(() => setReloadToken(token => token + 1), []);
 
     React.useEffect(() => {
         let active = true;
@@ -176,7 +183,7 @@ export default function SeasonFolderDetail({ tracker, id }) {
         return () => {
             active = false;
         };
-    }, [api, tracker, id, libraryVersion]);
+    }, [api, tracker, id, libraryVersion, downloadsVersion, reloadToken]);
 
     const season = data?.season ?? null;
 
@@ -268,6 +275,20 @@ export default function SeasonFolderDetail({ tracker, id }) {
                     {data.shared?.length > 0 && (
                         <DetailSection title={`Same folder (${data.shared.length})`}>
                             <SharedFolders tracker={tracker} shared={data.shared} />
+                        </DetailSection>
+                    )}
+                    {/* The numbers of a film's files say nothing about missing episodes */}
+                    {data.missing && data.missing.skipped !== "film" && (
+                        <DetailSection title="Missing episodes">
+                            <MissingEpisodes
+                                tracker={tracker}
+                                id={Number(id)}
+                                title={data.title}
+                                folder={data.season.folder}
+                                shared={data.shared ?? []}
+                                missing={data.missing}
+                                onReload={reload}
+                            />
                         </DetailSection>
                     )}
                     {/* Films have no .plexmatch: Plex finds them by their "Title (Year)" folder */}

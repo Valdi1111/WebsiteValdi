@@ -6,8 +6,13 @@ import FilesTable from "@CoreBundle/components/file-manager/files/FilesTable";
 import FileManagerToolbar from "@CoreBundle/components/file-manager/FileManagerToolbar";
 import { Layout, Splitter, Drawer, Grid, App } from "antd";
 import React from "react";
+import "./FileManager.css";
 
 const { useBreakpoint } = Grid;
+
+// Side panels of the desktop splitter, shown or hidden (size 0). A hidden panel has no padding, or it would keep a width
+const PANEL_STYLE = { height: '100%', overflow: 'hidden', paddingLeft: 8, paddingRight: 8 };
+const HIDDEN_PANEL_STYLE = { height: '100%', overflow: 'hidden' };
 
 /**
  * Root File Manager component.
@@ -21,6 +26,10 @@ export default function FileManager({ apiUrl, readOnly = false }) {
     const [clipboard, setClipboard] = React.useState(null);
     const [treeDrawerOpen, setTreeDrawerOpen] = React.useState(false);
     const [showTree, setShowTree] = React.useState(true); // Controls desktop directory tree collapse state
+    // Widths of the side panels of the desktop splitter, kept while they are hidden. Always percentages: antd limits the
+    // sizes only while dragging, so with px widths a narrower window would leave no room for the files table
+    const [treeSize, setTreeSize] = React.useState("20%");
+    const [previewSize, setPreviewSize] = React.useState("25%");
 
     const [folders, setFolders] = React.useState([{
         id: "/",
@@ -89,6 +98,18 @@ export default function FileManager({ apiUrl, readOnly = false }) {
         }
     };
 
+    // antd reports the three sizes in px
+    const onSplitterResize = (sizes) => {
+        const total = sizes.reduce((sum, size) => sum + size, 0);
+        const percentage = (size) => `${(size / total) * 100}%`;
+        if (showTree) {
+            setTreeSize(percentage(sizes[0]));
+        }
+        if (showPreview) {
+            setPreviewSize(percentage(sizes[2]));
+        }
+    };
+
     return (
         <FileManagerContext value={{
             // TODO sfruttare l'info, mostrare la pienezza del disco e usare i flag per abilitare o no certe impostazioni
@@ -153,41 +174,42 @@ export default function FileManager({ apiUrl, readOnly = false }) {
                             </Drawer>
                         </>
                     ) : (
-                        /* Desktop layout: Multi-panel resizable Splitter */
+                        /* Desktop layout: Multi-panel resizable Splitter. The three panels are always there, a hidden one has
+                           size 0: adding or removing a panel (or a key on the Splitter) would remount the files table, which
+                           would lose its sorting, filters and scroll position */
                         <Splitter
-                            key={`splitter-${showTree ? 'tree' : 'no-tree'}-${showPreview ? 'preview' : 'no-preview'}`}
+                            className="fm-splitter"
                             style={{ height: '100%', width: '100%', paddingBottom: 8 }}
+                            onResize={onSplitterResize}
                         >
-                            {/* Folders tree panel: rendered only when showTree is true */}
-                            {showTree && (
-                                <Splitter.Panel
-                                    style={{ height: '100%', overflow: 'hidden', paddingLeft: 8, paddingRight: 8 }}
-                                    defaultSize="20%"
-                                    min="200px"
-                                    max="350px"
-                                >
-                                    <FoldersTree />
-                                </Splitter.Panel>
-                            )}
-
-                            {/* Files table main pane */}
+                            {/* Folders tree panel */}
                             <Splitter.Panel
-                                style={{ height: '100%', overflow: 'hidden', paddingLeft: 8, paddingRight: 8, minWidth: 0 }}
+                                className="fm-side-panel"
+                                style={showTree ? PANEL_STYLE : HIDDEN_PANEL_STYLE}
+                                size={showTree ? treeSize : 0}
+                                min={200}
+                                max="40%"
+                                resizable={showTree}
                             >
+                                {showTree && <FoldersTree />}
+                            </Splitter.Panel>
+
+                            {/* Files table main pane: it takes the space left by the other two */}
+                            <Splitter.Panel style={{ ...PANEL_STYLE, minWidth: 0 }}>
                                 <FilesTable />
                             </Splitter.Panel>
 
-                            {/* Right-hand file preview panel: rendered only when showPreview is true */}
-                            {showPreview && (
-                                <Splitter.Panel
-                                    style={{ height: '100%', overflow: 'hidden', paddingLeft: 8, paddingRight: 8 }}
-                                    defaultSize="25%"
-                                    min="200px"
-                                    max="350px"
-                                >
-                                    <FilePreview />
-                                </Splitter.Panel>
-                            )}
+                            {/* Right-hand file preview panel */}
+                            <Splitter.Panel
+                                className="fm-side-panel"
+                                style={showPreview ? PANEL_STYLE : HIDDEN_PANEL_STYLE}
+                                size={showPreview ? previewSize : 0}
+                                min={200}
+                                max="40%"
+                                resizable={showPreview}
+                            >
+                                {showPreview && <FilePreview />}
+                            </Splitter.Panel>
                         </Splitter>
                     )}
                 </Layout.Content>

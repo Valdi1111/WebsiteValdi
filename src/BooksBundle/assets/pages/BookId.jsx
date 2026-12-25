@@ -15,7 +15,7 @@ import React from "react";
 import {
     FORCE_TEXT_COLOR, FONT, FONT_SIZE,
     SPACING, GAP, WIDTH,
-    FORCE_FONT, FORCE_FONT_SIZE, JUSTIFY,
+    FORCE_FONT, FORCE_FONT_SIZE, JUSTIFY, BIONIC_READING,
     LAYOUT, LAYOUTS,
     UPDATE_LAST_READ
 } from "@BooksBundle/components/books/BookConstants";
@@ -26,13 +26,23 @@ import { makeBook } from "@foliate/view.js";
 import { Overlayer } from "@foliate/overlayer.js";
 import { compare as compareCfi } from "@foliate/epubcfi.js";
 import { makeHttpRangeReader } from "@BooksBundle/utils/httpRangeReader.js";
-import { drawBookmarkMarker, collapseRangeToFirstChar, getParagraphStartRange } from "@BooksBundle/utils/bookOverlayer.js";
+import { ignoreWrappersInCfis, wrapShownWordStarts, wrapWordStarts } from "@BooksBundle/utils/bionicReading.js";
+import {
+    drawBookmarkMarker, collapseRangeToFirstChar, getParagraphStartRange, joinLineRects
+} from "@BooksBundle/utils/bookOverlayer.js";
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
 import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
 import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
 
 /** Page turns after which "Back to page N" goes away by itself */
 const PAGE_TURNS_WITH_BACK = 3;
+
+/** foliate's draw functions, with the boxes of the same line joined (see joinLineRects()) */
+const drawHighlight = (rects, options) => Overlayer.highlight(joinLineRects(rects), options);
+const drawMatch = (rects, options) => Overlayer.outline(joinLineRects(rects), options);
+
+/** How foliate names the annotation of a search match, before its CFI */
+const SEARCH_PREFIX = 'foliate-search:';
 
 export default function BookId() {
     const { token: { colorBgElevated, colorText, colorLink, colorLinkHover, colorPrimary } } = antdTheme.useToken();
@@ -116,6 +126,9 @@ export default function BookId() {
 
     // Bookmarks and notes are drawn only once checked against the book (see repairAnnotations)
     const annotationsReadyRef = React.useRef(false);
+
+    // CFIs of the search matches outlined in the book
+    const matchesRef = React.useRef([]);
 
     // Note creation / editing modal state
     const [noteModal, setNoteModal] = React.useState({
@@ -867,7 +880,7 @@ export default function BookId() {
                             }
                         });
                     } else {
-                        draw(Overlayer.highlight, { color: annotation.color || '#ffeb3b' });
+                        draw(drawHighlight, { color: annotation.color || '#ffeb3b' });
                     }
                 });
 
@@ -915,6 +928,11 @@ export default function BookId() {
                         }
 
                         injectStylesheetToDoc(doc, cssStringRef.current, colorBgElevated, bookmarkPickModeRef.current);
+
+                        // Before the first layout of the section
+                        if (settingsRef.current[BIONIC_READING] && !foliateView.isFixedLayout) {
+                            wrapWordStarts(doc);
+                        }
 
                         setTimeout(() => {
                             applyAllAnnotationsToView();
@@ -1108,6 +1126,7 @@ export default function BookId() {
                     return;
                 }
                 book.current = foliateView.book;
+                ignoreWrappersInCfis(foliateView);
                 setRtl(foliateView.book.dir === 'rtl');
 
                 // Page turns, whatever made them (buttons, keys, wheel, foliate's own swipes, the continuous scroll),
@@ -1221,6 +1240,7 @@ export default function BookId() {
         settings[FORCE_FONT_SIZE],
         settings[FORCE_TEXT_COLOR],
         settings[JUSTIFY],
+        settings[BIONIC_READING],
         settings[SPACING],
         colorBgElevated,
         colorText,
@@ -1228,6 +1248,49 @@ export default function BookId() {
         colorLinkHover,
         updateThemeStyles
     ]);
+
+    // Where the reader was when bionic reading was last switched, and the page shown there since
+    const bionicPlaceRef = React.useRef({ wanted: null, shown: null });
+
+    /**
+     * Applies "Bionic reading" to the section shown when the setting changes (the next ones get it as they load), and
+     * goes back to the same place: the lines break elsewhere, and the ranges foliate keeps no longer hold once the text
+     * is split. Switched off, the theme CSS above has already taken the bold away.
+     */
+    const applyBionicReading = React.useCallback(async () => {
+        const view = renditionRef.current;
+        const contents = view?.renderer && !view.isFixedLayout ? view.renderer.getContents() : [];
+        if (contents.length === 0) {
+            return;
+        }
+        // Switched again without turning the page: the same place as before, or every switch would go back a little
+        const { wanted, shown } = bionicPlaceRef.current;
+        const current = view.lastLocation?.cfi ?? null;
+        const place = current !== null && current === shown ? wanted : current;
+
+        clearActiveSelections();
+        if (settingsRef.current[BIONIC_READING]) {
+            contents.forEach(({ doc }) => wrapShownWordStarts(doc));
+        }
+        if (place === null) {
+            return;
+        }
+        // First the place, then the new layout, which keeps to it
+        await view.goTo(place);
+        view.renderer.render?.();
+        bionicPlaceRef.current = { wanted: place, shown: view.lastLocation?.cfi ?? null };
+
+        // Drawn again on the new text
+        if (annotationsReadyRef.current) {
+            notesRef.current.filter(note => !note.lost).forEach(note => renderNoteAnnotation(note));
+            bookmarksRef.current.filter(bookmark => !bookmark.lost).forEach(bookmark => renderBookmarkAnnotation(bookmark));
+        }
+        matchesRef.current.forEach(cfi => view.addAnnotation({ value: SEARCH_PREFIX + cfi }));
+    }, [clearActiveSelections, renderNoteAnnotation, renderBookmarkAnnotation]);
+
+    React.useEffect(() => {
+        applyBionicReading().catch(e => console.error("Could not switch bionic reading:", e));
+    }, [settings[BIONIC_READING], applyBionicReading]);
 
     /**
      * Flush/save position immediately to backend
@@ -1332,6 +1395,7 @@ export default function BookId() {
         }
 
         view.clearSearch();
+        matchesRef.current = [];
     }, []);
 
     /**
@@ -1359,7 +1423,7 @@ export default function BookId() {
         const results = [];
 
         try {
-            const searchIterator = view.search({ query });
+            const searchIterator = view.search({ query, draw: drawMatch });
 
             if (!searchIterator) {
                 return [];
@@ -1372,6 +1436,9 @@ export default function BookId() {
                 }
 
                 const sectionLabel = result.label || null;
+
+                // foliate has outlined every match of the section, also the ones left out of the list below
+                matchesRef.current.push(...result.subitems.filter(item => item?.cfi).map(item => item.cfi));
 
                 for (const item of result.subitems) {
                     if (!item || !item.cfi) {

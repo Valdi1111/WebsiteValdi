@@ -8,9 +8,41 @@ export const HIGHLIGHT_COLORS = [
     { label: 'Orange', value: '#ffcc80' }
 ];
 
+/** Pixels two boxes of the same line may differ by: a bold font can be a little taller, and boxes have fractions */
+const SAME_LINE_TOLERANCE = 2;
+
+/**
+ * Joins the boxes that touch on the same line. A range has a box for every piece of text in it: with bionic reading a
+ * word is two pieces, and drawn one by one they would show a seam, or an outline around each.
+ *
+ * @param {DOMRectList|DOMRect[]} rects in the order of the text
+ * @returns {Array<{left: number, top: number, right: number, bottom: number, width: number, height: number}>}
+ */
+export function joinLineRects(rects) {
+    const joined = [];
+    for (const { left, top, right, bottom } of rects) {
+        const last = joined.at(-1);
+        const touches = last
+            && Math.abs(last.top - top) <= SAME_LINE_TOLERANCE && Math.abs(last.bottom - bottom) <= SAME_LINE_TOLERANCE
+            && left <= last.right + 1 && right >= last.left - 1;
+        const box = touches ? {
+            left: Math.min(last.left, left),
+            top: Math.min(last.top, top),
+            right: Math.max(last.right, right),
+            bottom: Math.max(last.bottom, bottom),
+        } : { left, top, right, bottom };
+        if (touches) {
+            joined.pop();
+        }
+        joined.push({ ...box, width: box.right - box.left, height: box.bottom - box.top });
+    }
+    return joined;
+}
+
 /**
  * Normalizes any DOM Range (whole page, paragraph element, or text selection)
- * into a 1-character Range positioned at the very first visible character.
+ * into a 1-character Range positioned at the very first visible character: the first one that is not white space from
+ * the start of the range on, in whatever text node it is.
  *
  * @param {Document} doc
  * @param {Range} range
@@ -20,43 +52,32 @@ export function collapseRangeToFirstChar(doc, range) {
     if (!doc || !range) return range;
 
     const charRange = doc.createRange();
-    let startNode = range.startContainer;
-    let startOffset = range.startOffset;
-
-    // If the range starts on an Element node (e.g. <p>), descend to its first non-empty text node
-    if (startNode.nodeType === Node.ELEMENT_NODE) {
-        const child = startNode.childNodes[startOffset] || startNode;
-        const walker = doc.createTreeWalker(child, NodeFilter.SHOW_TEXT, {
-            acceptNode: (node) => node.textContent.trim().length > 0
-                ? NodeFilter.FILTER_ACCEPT
-                : NodeFilter.FILTER_SKIP
-        });
-        const firstText = walker.nextNode();
-        if (firstText) {
-            const firstNonSpace = firstText.textContent.search(/\S/);
-            const offset = firstNonSpace >= 0 ? firstNonSpace : 0;
-            charRange.setStart(firstText, offset);
-            charRange.setEnd(firstText, Math.min(firstText.textContent.length, offset + 1));
-            return charRange;
-        }
+    const { startContainer, startOffset } = range;
+    const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT);
+    let node;
+    let offset = 0;
+    if (startContainer.nodeType === Node.TEXT_NODE) {
+        walker.currentNode = startContainer;
+        node = startContainer;
+        offset = startOffset;
+    } else {
+        // An element: the first text from the child at the offset on (nextNode() enters the current node)
+        const child = startContainer.childNodes[startOffset];
+        walker.currentNode = child ?? startContainer;
+        node = child?.nodeType === Node.TEXT_NODE ? child : walker.nextNode();
     }
 
-    // If the range already starts inside a Text node, skip leading whitespace and select 1 char
-    if (startNode.nodeType === Node.TEXT_NODE) {
-        const text = startNode.textContent || '';
-        const slice = text.slice(startOffset);
-        const firstNonSpaceOffset = slice.search(/\S/);
-        const offset = firstNonSpaceOffset >= 0 ? startOffset + firstNonSpaceOffset : startOffset;
-
-        if (offset < text.length) {
-            charRange.setStart(startNode, offset);
-            charRange.setEnd(startNode, Math.min(text.length, offset + 1));
+    for (; node; node = walker.nextNode(), offset = 0) {
+        const found = node.data.slice(offset).search(/\S/);
+        if (found >= 0) {
+            charRange.setStart(node, offset + found);
+            charRange.setEnd(node, offset + found + 1);
             return charRange;
         }
     }
 
     // Fallback: collapse original range to start
-    charRange.setStart(range.startContainer, range.startOffset);
+    charRange.setStart(startContainer, startOffset);
     charRange.collapse(true);
     return charRange;
 }

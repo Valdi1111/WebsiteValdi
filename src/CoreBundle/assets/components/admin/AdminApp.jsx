@@ -26,8 +26,10 @@ const NAVBAR_ITEMS = [
 
 /**
  * Admin app of the "admin" entry (AdminController serves every /admin/* path to the admins).
+ *
+ * @param {{ switchUserToken: string }} props the CSRF token of the forms that impersonate a user
  */
-export default function AdminApp() {
+export default function AdminApp({ switchUserToken }) {
     const app = AntdApp.useApp();
     const api = React.useMemo(() => createAdminApi(app), []);
 
@@ -37,7 +39,7 @@ export default function AdminApp() {
                 <Route element={<PageLayout navbarItems={NAVBAR_ITEMS}><Outlet/></PageLayout>}>
                     {/* Users is the only admin page for now */}
                     <Route path="/admin" element={<Navigate to="/admin/users" replace/>}/>
-                    <Route path="/admin/users" element={<UsersPage/>}/>
+                    <Route path="/admin/users" element={<UsersPage switchUserToken={switchUserToken}/>}/>
                     <Route path="*" element={<NotFoundComponent redirectPath="/admin/users" redirectText="Back to users"/>}/>
                 </Route>
             </Routes>

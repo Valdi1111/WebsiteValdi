@@ -13,7 +13,7 @@ use Symfony\Component\Webhook\Client\AbstractRequestParser;
 use Symfony\Component\Webhook\Exception\RejectWebhookException;
 
 /**
- * The updates of the Telegram bot posted to /webhook/telegram (framework.webhook.routing.telegram): authenticated by
+ * The updates of the Telegram bot posted to /webhook/telegram (webhook.routing.telegram): authenticated by
  * the secret Telegram sends back in X-Telegram-Bot-Api-Secret-Token (set by telegram:webhook:set), then each one a
  * RemoteEvent "telegram_update" handled on core_chat (TelegramRemoteEventConsumer).
  *

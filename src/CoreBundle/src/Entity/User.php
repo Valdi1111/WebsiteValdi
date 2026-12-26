@@ -80,7 +80,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Notifia
 
     /**
      * When an admin disabled the account, null while it is enabled. A disabled user cannot log in (UserChecker)
-     * and its open sessions end at the next request (DisabledUserLogoutListener).
+     * and its open sessions end at the next request (user_checker_on_refresh in security.yaml).
      */
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $disabledAt = null;

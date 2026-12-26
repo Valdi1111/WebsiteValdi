@@ -63,8 +63,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -410,7 +410,7 @@ class ApiController extends AbstractController
         MessageBusInterface $bus
     ): Response
     {
-        $bus->dispatch(new RedispatchMessage(new RunCommandMessage("anime:cache-refresh anime --tracker $tracker"), 'core_async'));
+        $bus->dispatch(new RunCommandMessage("anime:cache-refresh anime --tracker $tracker"), [new TransportNamesStamp('core_async')]);
         return $this->json(['ok' => true]);
     }
 
@@ -464,7 +464,7 @@ class ApiController extends AbstractController
         MessageBusInterface $bus
     ): Response
     {
-        $bus->dispatch(new RedispatchMessage(new RunCommandMessage("anime:cache-refresh manga --tracker $tracker"), 'core_async'));
+        $bus->dispatch(new RunCommandMessage("anime:cache-refresh manga --tracker $tracker"), [new TransportNamesStamp('core_async')]);
         return $this->json(['ok' => true]);
     }
 

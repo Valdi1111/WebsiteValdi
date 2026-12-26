@@ -1,8 +1,26 @@
+# yaml-language-server: $schema=../schema.json
 mercure:
     hubs:
         default:
             url: '%env(default::MERCURE_URL)%'
             public_url: '%env(default::MERCURE_PUBLIC_URL)%'
+            # The only name the hub reads. Written here because in debug mode the bundle leaves out "__Secure-"
+            cookie_name: __Secure-mercure_access_token
+            http_client: mercure.client
             jwt:
                 secret: '%env(MERCURE_JWT_SECRET)%'
                 publish: '*'
+                claims:
+                    # The identifier of the "issuer" block in the Caddyfile of the hub
+                    iss: 'https://%domain_name%'
+                    sub: website-valdi
+                    client_id: website-valdi
+
+http_client:
+    scoped_clients:
+        # Publishes the updates: a hub that hangs must not hold a web request or a worker for the socket timeout
+        mercure.client:
+            base_uri: '%env(MERCURE_URL)%'
+            # Seconds without data, then seconds for the whole request
+            timeout: 2
+            max_duration: 3

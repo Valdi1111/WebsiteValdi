@@ -1,20 +1,18 @@
-framework:
-    messenger:
-        transports:
-            # The jobs of the EPUB editor (README §6.13, EPUBCheck): on a worker of their own (scripts/supervisor/
-            # programs.list), so a Java run of a few minutes on a big book never holds up the emails of core_async,
-            # and one run at a time on the Raspberry Pi's memory. No retry: a failed run is shown in the editor, with
-            # its reason, and "Run again" starts a new one
-            books_editor:
-                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
-                options:
-                    queue_name: books_editor
-                retry_strategy:
-                    max_retries: 0
+messenger:
+    transports:
+        # The jobs of the EPUB editor (README §6.13, EPUBCheck): on a worker of their own (scripts/supervisor/
+        # programs.list), so a Java run of a few minutes on a big book never holds up the emails of core_async,
+        # and one run at a time on the Raspberry Pi's memory. No retry: a failed run is shown in the editor, with
+        # its reason, and "Run again" starts a new one
+        books_editor:
+            dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+            options:
+                queue_name: books_editor
+            retry_strategy:
+                max_retries: 0
 
 when@test:
-    framework:
-        messenger:
-            transports:
-                # The test suite has no database
-                books_editor: 'in-memory://'
+    messenger:
+        transports:
+            # The test suite has no database
+            books_editor: 'in-memory://'

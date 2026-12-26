@@ -41,10 +41,18 @@ mercure.{$DOMAIN_NAME} {
 	encode zstd gzip
 
 	mercure {
-		protocol_version_compatibility 8
-		# The same secret Symfony signs with (MERCURE_JWT_SECRET), from .env/.env.local
-		publisher_jwt {env.MERCURE_JWT_SECRET} HS256
-		subscriber_jwt {env.MERCURE_JWT_SECRET} HS256
+		# "iss" and the signature of the tokens Symfony makes (config/packages/mercure.yaml): MERCURE_JWT_SECRET comes
+		# from .env/.env.local
+		issuer https://{$DOMAIN_NAME} {
+			publisher {
+				jwt {env.MERCURE_JWT_SECRET} HS256
+			}
+			subscriber {
+				jwt {env.MERCURE_JWT_SECRET} HS256
+			}
+		}
+		# "aud" of the tokens, also for the updates PHP sends to http://mercure (below)
+		resource_identifier {$MERCURE_PUBLIC_URL}
 
 		# Both forms: the browser omits the port when HTTPS_PORT is 443
 		cors_origins https://{$DOMAIN_NAME} https://{$DOMAIN_NAME}:{$HTTPS_PORT} https://anime.{$DOMAIN_NAME} https://anime.{$DOMAIN_NAME}:{$HTTPS_PORT} https://books.{$DOMAIN_NAME} https://books.{$DOMAIN_NAME}:{$HTTPS_PORT} https://games.{$DOMAIN_NAME} https://games.{$DOMAIN_NAME}:{$HTTPS_PORT} https://videos.{$DOMAIN_NAME} https://videos.{$DOMAIN_NAME}:{$HTTPS_PORT}

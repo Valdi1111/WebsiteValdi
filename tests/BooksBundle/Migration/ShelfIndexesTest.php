@@ -3,11 +3,11 @@
 namespace App\Tests\BooksBundle\Migration;
 
 use App\BooksBundle\Entity\Shelf;
+use App\Migrations\Version20261225100000;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\Mapping\Index;
 use Doctrine\ORM\Mapping\UniqueConstraint;
-use DoctrineMigrations\Version20261225100000;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -49,7 +49,6 @@ class ShelfIndexesTest extends TestCase
      */
     private function sql(string $direction): string
     {
-        require_once dirname(__DIR__, 3) . '/migrations/Version20261225100000.php';
         $migration = new Version20261225100000($this->createStub(Connection::class), new NullLogger());
         $migration->$direction(new Schema());
         $this->assertCount(1, $migration->getSql());

@@ -1,6 +1,5 @@
-framework:
-    cache:
-        # Namespaced pools use the above "app" backend by default
-        pools:
-            core.security_hierarchy.cache:
-                adapter: cache.adapter.filesystem
+cache:
+    # Namespaced pools use the above "app" backend by default
+    pools:
+        core.security_hierarchy.cache:
+            adapter: cache.adapter.filesystem

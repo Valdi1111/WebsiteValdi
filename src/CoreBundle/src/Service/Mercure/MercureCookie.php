@@ -12,8 +12,9 @@ use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
- * The one Mercure authorization cookie of the site ("mercureAuthorization"), with every topic the logged-in user may
- * receive, from every bundle (see src/CoreBundle/src/Service/Mercure/README.md).
+ * The one Mercure authorization cookie of the site (cookie_name in config/packages/mercure.yaml), with every topic the
+ * logged-in user may receive, from every bundle (see src/CoreBundle/src/Service/Mercure/README.md). MercureBundle
+ * clears it at logout.
  *
  * The hub lives on its own subdomain, so the cookie is shared by all the sites (anime, books, games, videos): a cookie
  * with only the topics of one page would take the access of the pages open in other tabs away at their next
@@ -22,11 +23,11 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * pull routes (a role granted a moment ago needs its topic at once).
  *
  * - The JWT and the cookie expire together, LIFETIME seconds after they are set: the pages renew them before.
- * - Its size does not depend on what the user owns: the providers give a few topics each (templates, or one topic per
- *   user), never one per item.
+ * - Its size does not depend on what the user owns: the providers give a few topics each (one for the bundle, or one
+ *   per user), never one per item.
  * - A user with no topic gets the cookie cleared; not when a provider failed (it might have had some): no cookie then.
  * - Failures to set it are warnings (a misconfigured hub would log one per page load); a failing provider is an error.
- * - Never set twice in one request (Authorization throws), never on a request authenticated by an API token (no
+ * - Never set twice in one request, never on a request authenticated by an API token (no
  *   browser), and never breaks the page: any error is logged and the page goes on without the cookie.
  */
 class MercureCookie
@@ -53,7 +54,7 @@ class MercureCookie
     /**
      * Set the cookie for the logged-in user on the response of $request.
      *
-     * @return list<string>|null the topic selectors granted (empty: the cookie was cleared), or null when no cookie was
+     * @return list<string>|null the topics granted (empty: the cookie was cleared), or null when no cookie was
      *         set (nobody is logged in, an API token request, or an error)
      */
     public function set(Request $request): ?array
@@ -80,7 +81,7 @@ class MercureCookie
                 return [];
             }
 
-            $this->authorization->setCookie($request, $topics, [], ['exp' => new \DateTimeImmutable('+' . self::LIFETIME . ' seconds')]);
+            $this->authorization->setCookie($request, $topics, additionalClaims: ['exp' => new \DateTimeImmutable('+' . self::LIFETIME . ' seconds')]);
             $request->attributes->set(self::ATTRIBUTE, $topics);
 
             return $topics;
@@ -89,19 +90,6 @@ class MercureCookie
             $this->logger->warning('The Mercure cookie could not be set: {error}', ['error' => $e->getMessage(), 'exception' => $e]);
 
             return null;
-        }
-    }
-
-    /**
-     * Clear the cookie on the response of $request (logout). Never throws.
-     */
-    public function clear(Request $request): void
-    {
-        try {
-            $this->authorization->clearCookie($request);
-            $request->attributes->set(self::ATTRIBUTE, []);
-        } catch (\Throwable $e) {
-            $this->logger->warning('The Mercure cookie could not be cleared: {error}', ['error' => $e->getMessage()]);
         }
     }
 

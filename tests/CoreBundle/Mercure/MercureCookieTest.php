@@ -15,6 +15,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Mercure\Hub;
 use Symfony\Component\Mercure\HubRegistry;
+use Symfony\Component\Mercure\Jwt\DefaultClaimsTokenFactory;
 use Symfony\Component\Mercure\Jwt\LcobucciFactory;
 use Symfony\Component\Mercure\Jwt\StaticTokenProvider;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
@@ -44,19 +45,20 @@ class MercureCookieTest extends TestCase
         $request = $this->request();
 
         $granted = $this->cookie(
-            $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'),
+            $this->provider(['https://books.valdi.ovh/libraries'], role: 'ROLE_USER_BOOKS'),
             $this->provider(['https://games.valdi.ovh/gryphline/users/42/pulls/progress'], role: 'ROLE_USER_GRYPHLINE'),
             // Inherited through the hierarchy
             $this->provider(['https://site.valdi.ovh/news'], role: 'ROLE_USER'),
         )->set($request);
 
-        self::assertSame(['https://books.valdi.ovh/libraries/{library}/{list}', 'https://site.valdi.ovh/news'], $granted);
+        self::assertSame(['https://books.valdi.ovh/libraries', 'https://site.valdi.ovh/news'], $granted);
         $cookie = $this->issued($request);
-        self::assertSame('mercureAuthorization', $cookie->getName());
+        self::assertSame('__Secure-mercure_access_token', $cookie->getName());
         self::assertSame('.valdi.ovh', $cookie->getDomain(), 'shared by every site of the domain');
         $claims = self::claims($cookie);
-        self::assertSame($granted, $claims['mercure']['subscribe']);
-        self::assertSame([], $claims['mercure']['publish']);
+        self::assertCount(1, $claims['authorization_details']);
+        self::assertSame(['subscribe'], $claims['authorization_details'][0]['actions']);
+        self::assertSame($granted, array_column($claims['authorization_details'][0]['topics'], 'match'));
         self::assertEqualsWithDelta(time() + MercureCookie::LIFETIME, $claims['exp'], 5);
         self::assertSame((int) $claims['exp'], $cookie->getExpiresTime(), 'the cookie and the JWT expire together');
     }
@@ -65,7 +67,7 @@ class MercureCookieTest extends TestCase
     {
         $request = $this->request();
 
-        $granted = $this->cookie($this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'))->set($request);
+        $granted = $this->cookie($this->provider(['https://books.valdi.ovh/libraries'], role: 'ROLE_USER_BOOKS'))->set($request);
 
         self::assertSame([], $granted);
         self::assertTrue($this->issued($request)->isCleared());
@@ -74,7 +76,7 @@ class MercureCookieTest extends TestCase
     public function testNobodyLoggedInAndApiTokenRequestsGetNoCookie(): void
     {
         $this->grant('ROLE_USER_BOOKS');
-        $provider = $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS');
+        $provider = $this->provider(['https://books.valdi.ovh/libraries'], role: 'ROLE_USER_BOOKS');
 
         $script = $this->request();
         $script->headers->set('Authorization', 'Bearer abc');
@@ -95,9 +97,9 @@ class MercureCookieTest extends TestCase
         $failing->method('topicsFor')->willThrowException(new \RuntimeException('database down'));
         $request = $this->request();
 
-        $granted = $this->cookie($failing, $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'))->set($request);
+        $granted = $this->cookie($failing, $this->provider(['https://books.valdi.ovh/libraries'], role: 'ROLE_USER_BOOKS'))->set($request);
 
-        self::assertSame(['https://books.valdi.ovh/libraries/{library}/{list}'], $granted);
+        self::assertSame(['https://books.valdi.ovh/libraries'], $granted);
         self::assertStringContainsString('could not be read', $this->logged('error')[0]);
     }
 
@@ -117,7 +119,7 @@ class MercureCookieTest extends TestCase
     {
         // Authorization throws on a second cookie in one request
         $this->grant('ROLE_USER_BOOKS');
-        $cookie = $this->cookie($this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS'));
+        $cookie = $this->cookie($this->provider(['https://books.valdi.ovh/libraries'], role: 'ROLE_USER_BOOKS'));
         $request = $this->request();
 
         $first = $cookie->set($request);
@@ -129,25 +131,13 @@ class MercureCookieTest extends TestCase
     public function testAHubThatCannotGiveTheCookieNeverBreaksThePage(): void
     {
         $this->grant('ROLE_USER_BOOKS');
-        $provider = $this->provider(['https://books.valdi.ovh/libraries/{library}/{list}'], role: 'ROLE_USER_BOOKS');
+        $provider = $this->provider(['https://books.valdi.ovh/libraries'], role: 'ROLE_USER_BOOKS');
 
         // A hub on another domain cannot get a cookie from this host; a hub without JWT factory cannot sign one
         self::assertNull($this->cookieWith([$provider], hubPublicUrl: 'https://mercure.example.com/.well-known/mercure')->set($this->request()));
         self::assertNull($this->cookieWith([$provider], withFactory: false)->set($this->request()));
         // Warnings: a misconfigured hub would log one per page load
         self::assertCount(2, $this->logged('warning'));
-
-        $this->cookieWith([$provider], hubPublicUrl: 'https://mercure.example.com/.well-known/mercure')->clear($this->request());
-        self::assertCount(1, $this->logged('warning'), 'the logout goes on');
-    }
-
-    public function testClearRemovesTheCookie(): void
-    {
-        $request = $this->request();
-
-        $this->cookie()->clear($request);
-
-        self::assertTrue($this->issued($request)->isCleared());
     }
 
     private function cookie(MercureTopicProviderInterface ...$providers): MercureCookie
@@ -160,7 +150,12 @@ class MercureCookieTest extends TestCase
      */
     private function cookieWith(array $providers, string $hubPublicUrl = self::HUB, bool $withFactory = true): MercureCookie
     {
-        $hub = new Hub(self::HUB, new StaticTokenProvider('publisher'), $withFactory ? new LcobucciFactory(self::SECRET) : null, $hubPublicUrl);
+        $hub = new Hub(
+            self::HUB,
+            new StaticTokenProvider('publisher'),
+            $withFactory ? new DefaultClaimsTokenFactory(new LcobucciFactory(self::SECRET), ['iss' => 'https://valdi.ovh', 'aud' => self::HUB, 'sub' => 'app', 'client_id' => 'app']) : null,
+            $hubPublicUrl,
+        );
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturnCallback(fn(): ?User => $this->user);
         $hierarchy = $this->createStub(RoleHierarchyInterface::class);

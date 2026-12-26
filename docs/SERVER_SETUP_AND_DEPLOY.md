@@ -6,12 +6,12 @@ This guide describes the application stack architecture, first-time server setup
 
 ## 1. How the Stack Works
 
-The project is a modular **Symfony 8.1** application with a **React 19 + Ant Design 6** frontend and real-time updates powered by **Mercure (SSE)**:
+The project is a modular **Symfony 8.2** application with a **React 19 + Ant Design 6** frontend and real-time updates powered by **Mercure (SSE)**:
 
 | Layer | Technology | Role |
 | :--- | :--- | :--- |
 | **Web Server & TLS** | **Caddy + Mercure Hub** (`mercure` binary) | Automatic HTTPS reverse proxy (Let's Encrypt in production, internal CA `local_certs` for `.wip`/`.local` domains), PHP-FPM through FastCGI with files (videos, EPUBs, downloads) handed back to Caddy via `X-Accel-Redirect`, so a stream does not keep a PHP-FPM worker busy, and built-in SSE hub on `mercure.<domain>`. |
-| **PHP Backend** | **PHP 8.5 (`php8.5-fpm` & CLI)** + **Symfony 8.1** | REST APIs, database-backed security & permissions, Doctrine ORM 3, Messenger (async queues), and Scheduler (recurring jobs). |
+| **PHP Backend** | **PHP 8.5 (`php8.5-fpm` & CLI)** + **Symfony 8.2** | REST APIs, database-backed security & permissions, Doctrine ORM 3, Messenger (async queues), and Scheduler (recurring jobs). |
 | **Database** | **MySQL / MariaDB** | Application entities, Symfony Messenger `doctrine://default` queues, and sessions. |
 | **Frontend Build** | **Webpack Encore** + **React 19** + **Ant Design 6** | Compiles per-bundle JS/CSS entry points into `public/build/`. |
 | **Media Processing** | **FFmpeg / FFprobe** + **yt-dlp** | Video stream extraction, muxing, and asynchronous anime episode downloads. |
@@ -130,7 +130,7 @@ It can be run again at any time: unchanged settings produce the same file. `--ou
 | Type | Template | Program name | Example |
 | :--- | :--- | :--- | :--- |
 | `node` | `node.conf.tpl` | `website-<name>` | `node\|node-services\|\|\|` (runs as the deploy user, through NVM in `<deploy home>/.nvm`, with `exec node server.js` so that Supervisor watches `node` itself): a stop or restart signals the whole process group (`stopasgroup`, `killasgroup`), and `node` closes its browser and exits, so no old `node` is left on the port; a start that exits within 10 seconds counts as failed (`startsecs=10`), and after 10 failures the program becomes `FATAL` instead of restarting forever |
-| `messenger` | `messenger.conf.tpl` | `website-messenger-<name>` | `messenger\|core\|core_async\|--limit=100 --time-limit=3600\|` |
+| `messenger` | `messenger.conf.tpl` | `website-messenger-<name>` | `messenger\|core\|core_async\|--limit=100 --time-limit=3600\|`: a stop waits up to 2 minutes (`stopwaitsecs=120`) for the message being handled |
 | `messenger-multi` | `messenger-multi.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-multi\|core-chat\|core_chat\|--limit=100 --time-limit=3600\|2` |
 | `messenger-download` | `messenger-download.conf.tpl` | `website-messenger-<name>` (processes `_00`, `_01`, …) | `messenger-download\|anime-episode-download\|anime_episode_download\|--limit=1 --time-limit=3600\|12`: like `messenger-multi`, for long jobs (downloads, EPUBCheck runs), but a stop or restart waits up to 30 minutes (`stopwaitsecs=1800`) for the running job, and the final kill reaches the whole process group (`killasgroup`), so no `yt-dlp` or `java` is left running without its worker. `stopasgroup` is off on purpose: it would send the stop signal to the child at once and abort the job |
 | `scheduler` | `scheduler.conf.tpl` | `website-scheduler-<name>` | `scheduler\|default\|scheduler_default\|--time-limit=86400\|` |
@@ -141,7 +141,7 @@ The list currently covers `node-services`; 2 `core_chat` workers (the chat bot: 
 
 **Adding a worker**: add a line to `programs.list` (e.g. `messenger|my-bundle|my_bundle|--limit=100 --time-limit=3600|`) and run `sudo scripts/setup-supervisor.sh` again.
 
-The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them. Likewise after the release that adds the `books_editor` worker: until then, an EPUBCheck run of the EPUB editor stays queued ("waiting for a worker"). Likewise, after the release that turns the anime download workers into `messenger-download`, run it once so that a restart stops waiting for (and no longer orphans) running downloads, and after the release that makes `node-services` stop as a process group, run it once, then follow the steps below to remove the old `node` that its last restart left on the port. The script restarts the whole group: run it with no download running, otherwise it waits up to 30 minutes for the download, with the other programs stopped meanwhile.
+The deploy script does not run it: after deploying the release that adds the `core_chat` workers, run `sudo scripts/setup-supervisor.sh` once, otherwise the chat bot acknowledges the commands ("thinking…") but never answers them. Likewise after the release that adds the `books_editor` worker: until then, an EPUBCheck run of the EPUB editor stays queued ("waiting for a worker"). Likewise, after the release that turns the anime download workers into `messenger-download`, run it once so that a restart stops waiting for (and no longer orphans) running downloads, and after the release that makes `node-services` stop as a process group, run it once, then follow the steps below to remove the old `node` that its last restart left on the port. The same holds after a release that changes a template (`stopwaitsecs` of the Messenger workers, with Symfony 8.2). The script restarts the whole group: run it with no download running, otherwise it waits up to 30 minutes for the download, with the other programs stopped meanwhile.
 
 **Useful commands** (in a group, programs are addressed as `website-valdi:<program>`):
 
@@ -261,19 +261,23 @@ nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT
 
 ### 3.2 Deployment Pipeline Steps
 1. **Database backup** via `$BACKUP_SCRIPT`.
-2. **Pull latest code:** `git fetch origin` and `git reset --hard origin/$GIT_BRANCH` (`main` by default).
-3. **Purge stale Symfony cache:** `rm -rf var/cache/prod var/cache/dev` before running Composer to prevent `ClassNotFound` errors when bundles, namespaces, or packages are updated or removed.
-4. **PHP dependencies & migrations:** `composer install --no-dev --optimize-autoloader --no-interaction` and `php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration`, followed by `php bin/console cache:pool:clear core.security_hierarchy.cache`: the database role hierarchy is cached in an application pool under `var/share/`, which step 3 does not remove.
-5. **Warmup cache & assets:** `php bin/console cache:warmup --env=prod` and `php bin/console assets:install public --no-interaction`.
-6. **Sync the chat commands:** `php bin/console chat:commands:sync --platform=discord --env=prod` replaces every global slash command of the Discord application, and `php bin/console chat:commands:sync --platform=telegram --env=prod` the command menu of the Telegram bot (private chats, English and Italian), with the commands of the deployed version. Each only prints a note while its token is empty (`DISCORD_BOT_TOKEN`, the bot token of `TELEGRAM_DSN`), and a failure (service unreachable, token revoked, payload refused) prints a warning without stopping the deploy: run the same command again by hand once fixed. `--dry-run` prints the payload without calling the service.
-7. **Frontend build:** `npm ci` and `npm run build`.
-8. **Update `node-services`:** `cd node-services && npm ci --omit=dev && npx playwright install chromium`.
-9. **Restart background services:**
-    - `sudo supervisorctl restart website-valdi:website-node-services`, then a check that `$NODE_SERVICES_URL/health` (default `http://127.0.0.1:3003`, set in `website-deploy.env`) is answered within 30 seconds by a process whose `startedAt` is not older than the restart. If it is not (the restart failed, nothing listens, or an old process holds the port), the deploy goes on, so that the workers still restart with the new code, then ends with an error and the commands to fix it (see "`node-services` holding the port with an old process" in §2.7).
-    - `php bin/console messenger:stop-workers` (Messenger workers stop gracefully and Supervisor restarts them with the new code)
+2. **Stop the workers:** `sudo supervisorctl stop` for every Messenger worker and scheduler of the group, so that none runs while the code on disk changes. The tasks due meanwhile run when the schedulers start again (`stateful` in `config/packages/scheduler.yaml`).
+    - The workers of the long jobs (type `messenger-download`) are left running: a stop would wait for the running download or EPUBCheck run, up to 30 minutes.
+    - `node-services` is restarted at step 11.
+    - If the deploy fails before step 7, the workers stay stopped, and the script prints the command that starts them.
+3. **Pull latest code:** `git fetch origin` and `git reset --hard origin/$GIT_BRANCH` (`main` by default).
+4. **Purge stale Symfony cache:** `rm -rf var/cache/prod var/cache/dev` before running Composer to prevent `ClassNotFound` errors when bundles, namespaces, or packages are updated or removed.
+5. **PHP dependencies & migrations:** `composer install --no-dev --optimize-autoloader --no-interaction` and `php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration`, followed by `php bin/console cache:pool:clear core.security_hierarchy.cache`: the database role hierarchy is cached in an application pool under `var/share/`, which step 4 does not remove.
+6. **Warmup cache:** `php bin/console cache:warmup --env=prod`.
+7. **Start the workers with the new code:** `php bin/console messenger:stop-workers`, which makes the workers of the long jobs exit after their job (Supervisor starts them again), then `sudo supervisorctl start` for the ones stopped at step 2. The Symfony assets are installed next (`php bin/console assets:install public --no-interaction`).
+8. **Sync the chat commands:** `php bin/console chat:commands:sync --platform=discord --env=prod` replaces every global slash command of the Discord application, and `php bin/console chat:commands:sync --platform=telegram --env=prod` the command menu of the Telegram bot (private chats, English and Italian), with the commands of the deployed version. Each only prints a note while its token is empty (`DISCORD_BOT_TOKEN`, the bot token of `TELEGRAM_DSN`), and a failure (service unreachable, token revoked, payload refused) prints a warning without stopping the deploy: run the same command again by hand once fixed. `--dry-run` prints the payload without calling the service.
+9. **Frontend build:** `npm ci` and `npm run build`.
+10. **Update `node-services`:** `cd node-services && npm ci --omit=dev && npx playwright install chromium`.
+11. **Restart `node-services`:**
+    - `sudo supervisorctl restart website-valdi:website-node-services`, then a check that `$NODE_SERVICES_URL/health` (default `http://127.0.0.1:3003`, set in `website-deploy.env`) is answered within 30 seconds by a process whose `startedAt` is not older than the restart. If it is not (the restart failed, nothing listens, or an old process holds the port), the deploy goes on, then ends with an error and the commands to fix it (see "`node-services` holding the port with an old process" in §2.7).
     - *(optional)* `sudo systemctl reload php8.5-fpm` to flush OPcache without dropping active HTTP requests.
-10. **Set the Telegram webhook**, after the workers restart (the `core_chat` workers handle the updates, so they must run the new code): `php bin/console telegram:webhook:set --env=prod` points the bot of `TELEGRAM_DSN` to `${DEFAULT_URI}/webhook/telegram` with `TELEGRAM_WEBHOOK_SECRET`, asking only for the updates the bot handles (messages and button presses). It only prints a note while the bot token or the secret is empty, and a failure (Telegram unreachable, URL refused) prints a warning without stopping the deploy: run the same command again by hand once fixed (`telegram:webhook:info` shows the last error). `--dry-run` prints what would be sent, without the secret.
-11. **Update the deploy script:** copies `scripts/website-deploy.sh` over the running copy (effective from the next deploy, see §3.1).
+12. **Set the Telegram webhook**, after the workers started again (the `core_chat` workers handle the updates, so they must run the new code): `php bin/console telegram:webhook:set --env=prod` points the bot of `TELEGRAM_DSN` to `${DEFAULT_URI}/webhook/telegram` with `TELEGRAM_WEBHOOK_SECRET`, asking only for the updates the bot handles (messages and button presses). It only prints a note while the bot token or the secret is empty, and a failure (Telegram unreachable, URL refused) prints a warning without stopping the deploy: run the same command again by hand once fixed (`telegram:webhook:info` shows the last error). `--dry-run` prints what would be sent, without the secret.
+13. **Update the deploy script:** copies `scripts/website-deploy.sh` over the running copy (effective from the next deploy, see §3.1).
 
 ### 3.3 Quick Caddy / Mercure Maintenance
 - **Check service status and live logs:**
@@ -300,7 +304,34 @@ nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT
   ```bash
   /var/www/caddy/mercure reload --config /var/www/caddy/Caddyfile
   ```
-- **Upgrading the Mercure hub:** keep `protocol_version_compatibility 8` in the `mercure {}` block of the `Caddyfile` (`setup-server.sh` writes it). The site's authorization cookie uses the Mercure 0.x mechanisms (the `mercureAuthorization` cookie, the `mercure.subscribe` claim, URI templates for Books): without the compatibility, every live update of the site stops. See the [Mercure Authorization Guide](../src/CoreBundle/src/Service/Mercure/README.md), §4.
+- **Upgrading the Mercure hub** (the `mercure` binary, which is also the web server of the whole site): download the release next to the running binary, check the `Caddyfile` with it, then replace the binary and restart. A reload does not change the binary.
+  ```bash
+  cd /tmp && curl -fsSLO https://github.com/dunglas/mercure/releases/latest/download/mercure_Linux_arm64.tar.gz   # mercure_Linux_x86_64.tar.gz on a PC
+  tar -xzf mercure_Linux_arm64.tar.gz mercure
+  sudo cp -p /var/www/caddy/mercure /var/www/caddy/mercure.bak
+  sudo cp -p /var/www/caddy/Caddyfile /var/www/caddy/Caddyfile.bak
+  # Edit /var/www/caddy/Caddyfile here if the release needs it (see below)
+  # Must end with "Valid configuration". A temporary HOME keeps the check away from the data of the running hub
+  HOME=$(mktemp -d) MERCURE_PUBLISHER_JWT_KEY=only-for-this-check-0123456789abcdef MERCURE_SUBSCRIBER_JWT_KEY=only-for-this-check-0123456789abcdef \
+    /tmp/mercure validate --config /var/www/caddy/Caddyfile --adapter caddyfile
+  sudo install -o www-data -g www-data -m 0775 /tmp/mercure /var/www/caddy/mercure
+  sudo setcap 'cap_net_bind_service=+ep' /var/www/caddy/mercure
+  sudo systemctl restart caddy
+  ```
+  To go back, copy the two `.bak` files over and restart.
+- **From Mercure 0.x, or from `protocol_version_compatibility`, to the 1.0 protocol:** the release of the site that uses Symfony 8.2 speaks only the 1.0 protocol, so the hub changes together with it. In the `mercure {}` block of the `Caddyfile`, remove `protocol_version_compatibility`, `publisher_jwt` and `subscriber_jwt`, and add these lines (the same `setup-server.sh` writes):
+  ```caddyfile
+  issuer https://<domain> {
+      publisher {
+          jwt {env.MERCURE_PUBLISHER_JWT_KEY} HS256
+      }
+      subscriber {
+          jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} HS256
+      }
+  }
+  resource_identifier https://mercure.<domain>/.well-known/mercure
+  ```
+  The keys stay the same. `<domain>` is `DOMAIN_NAME`, and `resource_identifier` is `MERCURE_PUBLIC_URL`. A 0.x binary refuses these lines, so the binary and the `Caddyfile` change with one restart. Until the hub and the site speak the same protocol, the pages work without live updates. See the [Mercure Authorization Guide](../src/CoreBundle/src/Service/Mercure/README.md), §4.
 - **Adding or renaming a sub-domain on an existing server:** edit `/var/www/caddy/Caddyfile` by hand (the site host list, plus `cors_origins` and `publish_origins` of the Mercure hub), then reload Caddy. Do **not** re-run `setup-server.sh`: it regenerates the Mercure JWT keys. Without the new origin in `cors_origins`, the browser blocks the Mercure `EventSource` and live progress silently falls back to polling.
 - **Security headers on an existing server:** a `Caddyfile` generated before the `security_headers` snippet has none of them. Copy the `(security_headers)` block from `setup-server.sh` after the global options, add `import security_headers` at the top of the application and `mercure.<domain>` site blocks, and reload Caddy. On a local domain, leave out the `Strict-Transport-Security` line.
   - The headers are set with `?`, so a header sent by Symfony wins: a response that needs a different value sets it itself, as `GeetestService` does with `Referrer-Policy: no-referrer`, and the Mercure hub endpoint keeps its own `X-Frame-Options: DENY` and `Content-Security-Policy`.
@@ -309,7 +340,7 @@ nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT
 ### 3.4 Database Encryption (optional)
 Columns mapped with the `CoreBundle` type `encrypted_text` are stored in plain text unless `DATABASE_ENCRYPTION_KEY` is set. Today these are the game account credentials (HoYoverse cookies, Gryphline account token and SKPort session, Perfect World token, Elementa Games session tokens, Kuro Games auto and access tokens, listed in the [GamesBundle guide](../src/GamesBundle/README.md#credentials-encryption-at-rest)) and the values of the API tokens of the profile page (`token.access_token`, migration `Version20261123180127`); format, behaviour and what is not encrypted are in the [Encrypted Columns guide](../src/CoreBundle/src/Service/Encryption/README.md). Existing values are converted by a command, not by a migration.
 
-**Deploying the release** that introduces encryption changes no stored data while the key is not set. One transient effect, shared by any mapping change with this deploy script: until `messenger:stop-workers` restarts them, workers still running the previous code may load the new Doctrine metadata (rebuilt by the cache warmup) and fail on messages touching the encrypted columns (the game accounts), because they do not know the `encrypted_text` type. Those messages are retried with the transport's retry strategy, and dropped if the worker is restarted only after the last attempt (no failure transport is configured); no data is changed.
+**Deploying the release** that introduces encryption changes no stored data while the key is not set.
 
 **Before deploying a version that does not know this encryption** (an older release, or a revert of this feature), go back to plain text as described below: older code would use the `enc:v1:…` values as they are, for example sending them to the game services as if they were tokens.
 

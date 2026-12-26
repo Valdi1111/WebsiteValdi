@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../schema.json
+scheduler:
+    # Every task of today names its transport, so this changes nothing yet: it is the default of Symfony 9
+    use_messenger_routing: true
+
+    # A task due while its worker was stopped (a deploy, a reboot) runs once when the worker starts again. The time of
+    # the last run is kept in var/share, which a deploy does not clear
+    schedules:
+        default: &recover_missed_runs
+            stateful: true
+            process_only_last_missed_run: true
+        elementagames: *recover_missed_runs
+        gryphline: *recover_missed_runs
+        hoyoverse: *recover_missed_runs
+        kurogames: *recover_missed_runs
+        perfectworld: *recover_missed_runs

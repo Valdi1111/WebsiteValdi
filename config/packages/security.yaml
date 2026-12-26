@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schema.json
 security:
     # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
     password_hashers:
@@ -13,7 +14,7 @@ security:
     firewalls:
         dev:
             # Ensure dev tools and static assets are always allowed
-            pattern: ^/(_profiler|_wdt|assets|build)/
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
             security: false
         # Discord interactions (slash commands, buttons): authenticated by their Ed25519 signature
         # (DiscordInteractionValueResolver), never by the session or the remember-me cookie, which they must not touch
@@ -43,6 +44,9 @@ security:
             provider: app_user_provider
             # Refuses the disabled accounts (form and remember-me logins)
             user_checker: App\CoreBundle\Security\UserChecker
+            # Also at each request: an account disabled after the login is logged out, and so is who is impersonating
+            # another user when either account is disabled
+            user_checker_on_refresh: true
             form_login:
                 # "app_login" is the name of the route created previously
                 login_path: core_login
@@ -68,11 +72,12 @@ security:
             # https://symfony.com/doc/current/security.html#the-firewall
 
             # https://symfony.com/doc/current/security/impersonating_user.html
-            # "?_switch_user=<email>" on any page, for ROLE_ALLOWED_TO_SWITCH (implied by ROLE_SUPER_ADMIN), and
-            # "?_switch_user=_exit" to go back. The profile is the only page open to every user
-            # TODO with Symfony 8.2 (#131): add "path" and "enable_csrf", new in that version, so that switching is a POST
-            # with a CSRF token; UsersPage.jsx and impersonation_badge.html.twig then send a form instead of a link
+            # A POST with "_switch_user" (an email, or "_exit" to go back) and a CSRF token, for ROLE_ALLOWED_TO_SWITCH
+            # (implied by ROLE_SUPER_ADMIN): the forms of UsersPage.jsx and impersonation_badge.html.twig. The profile is
+            # the only page open to every user
             switch_user:
+                path: core_switch_user
+                enable_csrf: true
                 # SwitchUserVoter::SWITCH_USER: checks ROLE_ALLOWED_TO_SWITCH and which user it is
                 role: CORE_SWITCH_USER
                 target_route: core_profile
@@ -84,14 +89,3 @@ security:
     access_control:
         # - { path: ^/admin, roles: ROLE_ADMIN }
         # - { path: ^/profile, roles: ROLE_USER }
-
-when@test:
-    security:
-        password_hashers:
-            # Password hashers are resource-intensive by design to ensure security.
-            # In tests, it's safe to reduce their cost to improve performance.
-            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
-                algorithm: auto
-                cost: 4 # Lowest possible value for bcrypt
-                time_cost: 3 # Lowest possible value for argon
-                memory_cost: 10 # Lowest possible value for argon

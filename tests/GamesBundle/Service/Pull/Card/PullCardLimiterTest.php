@@ -42,7 +42,8 @@ class PullCardLimiterTest extends TestCase
             $this->assertIsString($retryAfter);
             $this->assertMatchesRegularExpression('/^\d+$/', $retryAfter);
             $this->assertGreaterThanOrEqual(1, (int) $retryAfter);
-            $this->assertLessThanOrEqual(600, (int) $retryAfter, 'Within the 10 minutes window');
+            // Since Symfony 8.2 the rate limiter rounds the retry time up to the next second, so up to 601 seconds
+            $this->assertLessThanOrEqual(601, (int) $retryAfter, 'Within the 10 minutes window');
         }
     }
 

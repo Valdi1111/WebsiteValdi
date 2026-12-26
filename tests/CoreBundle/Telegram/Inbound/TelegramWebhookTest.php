@@ -17,7 +17,7 @@ use Symfony\Component\RemoteEvent\Messenger\ConsumeRemoteEventMessage;
 
 /**
  * POST /webhook/telegram through the whole HTTP stack: the route of symfony/webhook, the firewall without security,
- * TelegramRequestParser with the secret of framework.webhook.routing.telegram, and the update queued on core_chat (in
+ * TelegramRequestParser with the secret of webhook.routing.telegram, and the update queued on core_chat (in
  * memory), then consumed as the worker does.
  *
  * The secret is the real configuration, %env(TELEGRAM_WEBHOOK_SECRET)%, read when the webhook controller is built:

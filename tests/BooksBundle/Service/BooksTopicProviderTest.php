@@ -8,8 +8,8 @@ use App\CoreBundle\Entity\User;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The library topics in the site's Mercure cookie: two templates covering every list, only for the readers of the
- * libraries.
+ * The library topics in the site's Mercure cookie: the one every update carries (BookUpdatePublisherTest), only for
+ * the readers of the libraries.
  */
 class BooksTopicProviderTest extends TestCase
 {
@@ -17,27 +17,8 @@ class BooksTopicProviderTest extends TestCase
     {
         $provider = new BooksTopicProvider();
 
-        self::assertSame([Channel::LIBRARY_LIST_TEMPLATE, Channel::LIBRARY_SHELF_TEMPLATE], $provider->topicsFor(new User(), ['ROLE_USER', 'ROLE_USER_BOOKS']));
+        self::assertSame([Channel::EVERY_LIBRARY], $provider->topicsFor(new User(), ['ROLE_USER', 'ROLE_USER_BOOKS']));
         self::assertSame([], $provider->topicsFor(new User(), ['ROLE_USER', 'ROLE_USER_ANIME']));
-    }
-
-    public function testTheTemplatesCoverTheTopicsThePagesListenTo(): void
-    {
-        // What a Mercure 0.x hub does with a simple expansion: one path segment
-        $matches = static function (string $template, string $topic): bool {
-            $pattern = '#^' . preg_replace('/\\\\\{\w+\\\\\}/', '[^/]+', preg_quote($template, '#')) . '$#';
-
-            return (bool) preg_match($pattern, $topic);
-        };
-        $covered = static fn(string $topic): bool => $matches(Channel::LIBRARY_LIST_TEMPLATE, $topic) || $matches(Channel::LIBRARY_SHELF_TEMPLATE, $topic);
-
-        foreach ([1, 4] as $library) {
-            foreach ([sprintf(Channel::LIBRARY_ALL, $library), sprintf(Channel::LIBRARY_NOT_IN_SHELVES, $library), sprintf(Channel::LIBRARY_SHELVES_ID, $library, 12)] as $topic) {
-                self::assertTrue($covered($topic), $topic);
-            }
-        }
-        self::assertFalse($covered('https://books.valdi.ovh/other/1/all'));
-        self::assertFalse($covered('https://books.valdi.ovh/libraries/1/shelves/12/more'));
     }
 
     public function testThePagesListenToTheSameTopics(): void

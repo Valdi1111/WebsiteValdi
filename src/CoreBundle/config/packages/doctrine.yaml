@@ -10,4 +10,3 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/CoreBundle/src/Entity'
                 prefix: 'App\CoreBundle\Entity'
-                alias: CoreBundle

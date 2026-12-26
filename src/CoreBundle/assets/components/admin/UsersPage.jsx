@@ -22,9 +22,6 @@ const STATUS_CATALOG = {
     disabled: { text: 'Disabled', color: 'default' },
 };
 
-// Handled by the firewall (switch_user in security.yaml), which then opens the profile of that user
-const switchUserUrl = (email) => `/admin/users?_switch_user=${encodeURIComponent(email)}`;
-
 const byEmail = (a, b) => a.email.localeCompare(b.email);
 
 /**
@@ -34,6 +31,20 @@ function LinkedAccountTag({ linked, username }) {
     const { text, color } = LINK_CATALOG[linked ? 'linked' : 'not_linked'];
 
     return <Tag color={color} style={{ marginInlineEnd: 0 }}>{linked && username ? `@${username}` : text}</Tag>;
+}
+
+/**
+ * Impersonates a user: a POST handled by the firewall (switch_user in security.yaml), which then opens the profile of
+ * that user.
+ */
+function ImpersonateButton({ email, csrfToken }) {
+    return <form method="post" action="/switch-user">
+        <input type="hidden" name="_switch_user" value={email}/>
+        <input type="hidden" name="_csrf_token" value={csrfToken}/>
+        <Tooltip title="Impersonate this user">
+            <Button size="small" type="text" htmlType="submit" icon={<SwapOutlined/>} aria-label="Impersonate this user"/>
+        </Tooltip>
+    </form>;
 }
 
 /**
@@ -85,8 +96,10 @@ function StatusSwitch({ user, lockedReason, onChange }) {
 /**
  * Admin page of the users (/api/admin/users): every user with roles, linked accounts and status. Users can be
  * created, enabled and disabled, and impersonated by who has ROLE_ALLOWED_TO_SWITCH.
+ *
+ * @param {{ switchUserToken: string }} props the CSRF token of the forms that impersonate a user
  */
-export default function UsersPage() {
+export default function UsersPage({ switchUserToken }) {
     const api = useAdminApi();
     const { message } = App.useApp();
     const { user: currentUser } = useCurrentUser();
@@ -164,9 +177,7 @@ export default function UsersPage() {
             sorter: true,
             render: (_, user) => <Flex justify="space-between" align="center" gap="small">
                 {user.email}
-                {canImpersonate(user) && <Tooltip title="Impersonate this user">
-                    <Button size="small" type="text" icon={<SwapOutlined/>} href={switchUserUrl(user.email)} aria-label="Impersonate this user"/>
-                </Tooltip>}
+                {canImpersonate(user) && <ImpersonateButton email={user.email} csrfToken={switchUserToken}/>}
             </Flex>,
         },
         {

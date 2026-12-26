@@ -1,7 +1,7 @@
 {#
     Shown on every page while impersonating another user (switch_user in security.yaml), also where React shows no
     header: the reader, the login page a forbidden page redirects to. A small tab on the bottom edge, as high as the
-    empty band below the controls of the reader's footer. Clicks go through it, except on the link.
+    empty band below the controls of the reader's footer. Clicks go through it, except on the button.
 #}
 {% if is_granted('IS_IMPERSONATOR') %}
     <style>
@@ -28,15 +28,20 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-        #impersonation-badge a {
+        #impersonation-badge button {
+            padding: 0;
+            border: 0;
+            background: none;
             color: inherit;
+            font: inherit;
             font-weight: 600;
+            cursor: pointer;
             text-decoration: underline;
             position: relative;
             pointer-events: auto;
         }
         /* A larger area to tap, 24px high */
-        #impersonation-badge a::after {
+        #impersonation-badge button::after {
             content: '';
             position: absolute;
             inset: -8px -10px 0;
@@ -49,6 +54,11 @@
     </style>
     <div id="impersonation-badge" role="status">
         <span>Impersonating {{ app.user.userIdentifier }}</span>
-        <a href="{{ impersonation_exit_path(path('core_admin', {path: 'users'})) }}">Exit</a>
+        <form method="post" action="{{ path('core_switch_user') }}">
+            <input type="hidden" name="_switch_user" value="_exit">
+            <input type="hidden" name="_target_path" value="{{ path('core_admin', {path: 'users'}) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('switch_user') }}">
+            <button type="submit">Exit</button>
+        </form>
     </div>
 {% endif %}

@@ -1,44 +1,39 @@
-framework:
-    http_client:
-        scoped_clients:
-            hoyoverse.hoyolab.client:
-                scope: 'https://.*'
-                timeout: 30 # Timeout in seconds (equivalent to 30000 ms)
-                retry_failed:
-                    max_retries: 3    # Equivalent to retryAttempts
-                    delay: 1000       # Wait between retries in ms (1 second)
-                    http_codes: [ 429, 500, 502, 503, 504 ] # HTTP status codes to retry on
-                headers:
-                    'Referer': 'https://act.hoyolab.com'
-                    'x-rpc-app_version': '1.5.0'
-                    'x-rpc-client_type': '5'
-                    'x-rpc-language': 'en-us'
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
-            hoyoverse.redeemable_codes.client:
-                base_uri: 'https://api.ennead.cc'
-            hoyoverse.passport.client:
-                base_uri: 'https://sg-public-api.hoyoverse.com'
-                timeout: 30
-                headers:
-                    'x-rpc-app_id': 'c9oqaq3s3gu8'
-                    'x-rpc-client_type': '2'
-                    'x-rpc-aigis_v4': 'true'
-                    'x-rpc-app_version': '4.8.0'
-                    'x-rpc-sdk_version': '2.2.0'
-                    'x-rpc-device_name': 'Hoyoverse Integration'
-                    'x-rpc-device_model': 'WebsiteValdi'
-                    'Content-Type': 'application/json'
-            hoyoverse.nanoka.client:
-                base_uri: 'https://static.nanoka.cc'
-                timeout: 8
-                retry_failed:
-                    max_retries: 1
-                    delay: 500
-                    http_codes: [ 429, 500, 502, 503, 504 ]
-                headers:
-                    'Accept': 'application/json'
-                    'User-Agent': 'WebsiteValdi/1.0'
-
-
-
-
+http_client:
+    scoped_clients:
+        hoyoverse.hoyolab.client:
+            scope: 'https://.*'
+            timeout: 30 # Timeout in seconds (equivalent to 30000 ms)
+            retry_failed:
+                max_retries: 3    # Equivalent to retryAttempts
+                delay: 1000       # Wait between retries in ms (1 second)
+                http_codes: [ 429, 500, 502, 503, 504 ] # HTTP status codes to retry on
+            headers:
+                'Referer': 'https://act.hoyolab.com'
+                'x-rpc-app_version': '1.5.0'
+                'x-rpc-client_type': '5'
+                'x-rpc-language': 'en-us'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
+        hoyoverse.redeemable_codes.client:
+            base_uri: 'https://api.ennead.cc'
+        hoyoverse.passport.client:
+            base_uri: 'https://sg-public-api.hoyoverse.com'
+            timeout: 30
+            headers:
+                'x-rpc-app_id': 'c9oqaq3s3gu8'
+                'x-rpc-client_type': '2'
+                'x-rpc-aigis_v4': 'true'
+                'x-rpc-app_version': '4.8.0'
+                'x-rpc-sdk_version': '2.2.0'
+                'x-rpc-device_name': 'Hoyoverse Integration'
+                'x-rpc-device_model': 'WebsiteValdi'
+                'Content-Type': 'application/json'
+        hoyoverse.nanoka.client:
+            base_uri: 'https://static.nanoka.cc'
+            timeout: 8
+            retry_failed:
+                max_retries: 1
+                delay: 500
+                http_codes: [ 429, 500, 502, 503, 504 ]
+            headers:
+                'Accept': 'application/json'
+                'User-Agent': 'WebsiteValdi/1.0'

@@ -5,7 +5,6 @@ namespace App\Tests\CoreBundle\Doctrine;
 use App\CoreBundle\Doctrine\EncryptedTextType;
 use App\CoreBundle\Service\Encryption\DatabaseCipher;
 use Doctrine\DBAL\Platforms\MySQL80Platform;
-use Doctrine\DBAL\Types\Type;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -34,9 +33,8 @@ class EncryptedTextTypeRegistrationTest extends KernelTestCase
     {
         self::bootKernel();
         // Creating the connection is what registers doctrine.dbal.types (no database access)
-        static::getContainer()->get('doctrine.dbal.default_connection');
+        $types = static::getContainer()->get('doctrine.dbal.default_connection')->getConfiguration()->getTypeProvider();
 
-        $this->assertTrue(Type::hasType(EncryptedTextType::NAME));
-        $this->assertInstanceOf(EncryptedTextType::class, Type::getType(EncryptedTextType::NAME));
+        $this->assertInstanceOf(EncryptedTextType::class, $types->get(EncryptedTextType::NAME));
     }
 }

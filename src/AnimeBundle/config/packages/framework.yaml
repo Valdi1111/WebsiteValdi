@@ -1,28 +1,29 @@
-framework:
-    messenger:
-        transports:
-            # https://symfony.com/doc/current/messenger.html#transport-configuration
-            anime_episode_download_failed: '%env(MESSENGER_TRANSPORT_DSN)%?queue_name=anime_episode_download_failed'
-            anime_episode_download:
-                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
-                failure_transport: anime_episode_download_failed
-                options:
-                    queue_name: anime_episode_download
-                    # Redeliver a message only when its worker died: above the longest download (about 20 minutes)
-                    redeliver_timeout: 1800
-                # Retries are made by the handler with new attempts (see the README, "Automatic retries").
-                # Without this block Symfony would retry 3 times by default.
-                retry_strategy:
-                    max_retries: 0
-    http_client:
-        scoped_clients:
-            anime.myanimelist.client:
-                base_uri: '%anime.myanimelist.api_url%'
-                headers:
-                    X-MAL-CLIENT-ID: '%anime.myanimelist.client_id%'
-            anime.anilist.client:
-                base_uri: '%anime.anilist.api_url%'
-            anime.animeworld.client:
-                base_uri: '%anime.animeworld.url%'
-            anime.animeunity.client:
-                base_uri: '%anime.animeunity.url%'
+# Root keys, not framework.*: since Symfony 8.2 a framework.* key is an alias whose parameters are
+# resolved before any bundle is loaded, when the anime.* parameters of AnimeBundle::loadExtension() don't exist yet
+messenger:
+    transports:
+        # https://symfony.com/doc/current/messenger.html#transport-configuration
+        anime_episode_download_failed: '%env(MESSENGER_TRANSPORT_DSN)%?queue_name=anime_episode_download_failed'
+        anime_episode_download:
+            dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+            failure_transport: anime_episode_download_failed
+            options:
+                queue_name: anime_episode_download
+                # Redeliver a message only when its worker died: above the longest download (about 20 minutes)
+                redeliver_timeout: 1800
+            # Retries are made by the handler with new attempts (see the README, "Automatic retries").
+            # Without this block Symfony would retry 3 times by default.
+            retry_strategy:
+                max_retries: 0
+http_client:
+    scoped_clients:
+        anime.myanimelist.client:
+            base_uri: '%anime.myanimelist.api_url%'
+            headers:
+                X-MAL-CLIENT-ID: '%anime.myanimelist.client_id%'
+        anime.anilist.client:
+            base_uri: '%anime.anilist.api_url%'
+        anime.animeworld.client:
+            base_uri: '%anime.animeworld.url%'
+        anime.animeunity.client:
+            base_uri: '%anime.animeunity.url%'

@@ -5,7 +5,7 @@ The pages receive live updates through **private** Mercure updates (Server-Sent 
 - the pull imports of the game providers;
 - the Anime downloads (changes, progress, failures).
 
-To receive a private update, the browser sends the hub a JWT listing the topics it may receive: the `mercureAuthorization` cookie. This guide explains how the site builds that cookie, how the pages keep it valid, and what the hub must support.
+To receive a private update, the browser sends the hub a JWT listing the topics it may receive: the `__Secure-mercure_access_token` cookie. This guide explains how the site builds that cookie, how the pages keep it valid, and what the hub must support.
 
 ## 1. Why one cookie
 
@@ -19,15 +19,15 @@ Now every place that sets the cookie sets the same full cookie: every topic the 
 
 Each bundle declares its topics in a service implementing `App\CoreBundle\Service\Mercure\MercureTopicProviderInterface`. Every implementation is collected automatically (tag `core.mercure_topic_provider`).
 
-`topicsFor(User $user, array $roles)` returns the topic selectors of the user: exact topics, or URI templates (§4). `$roles` includes the inherited roles.
+`topicsFor(User $user, array $roles)` returns the exact topics of the user. `$roles` includes the inherited roles.
 
 **The rules for a provider:**
 - **Only what the API gives:** its own role check, and for per-user data only the user's own.
-- **A few topics, never one per item:** a template, or one topic per user. The cookie must keep the same small size whatever the user owns, so that it never grows past what a browser accepts (4 KB).
+- **A few topics, never one per item:** one that every update of the bundle carries, or one per user. The hub delivers a private update when the cookie holds **at least one** of the topics of the update, so a common topic opens every list without naming them. The cookie must keep the same small size whatever the user owns, so that it never grows past what a browser accepts (4 KB).
 
 | Provider | Role | Topics |
 | :--- | :--- | :--- |
-| `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/libraries/{library}/{list}` and `https://books.valdi.ovh/libraries/{library}/shelves/{id}`: every list of every library (every reader may read every library) |
+| `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/libraries`, which every update of a book carries next to the topics of its lists: every list of every library (every reader may read every library) |
 | `AnimeBundle\Service\Live\AnimeTopicProvider` | `ROLE_USER_ANIME`, and `ROLE_ADMIN_ANIME` for the failures | `https://anime.valdi.ovh/downloads` (changes and progress of the downloads) and `https://anime.valdi.ovh/downloads/failures` (downloads that gave up) |
 | `GryphlineBundle`, `HoyoverseBundle`, `PerfectworldBundle`, `ElementagamesBundle`, `KurogamesBundle` `Service\Pull\PullTopicProvider` (`GamesBundle\Service\AbstractPullTopicProvider`) | The provider's role (`games.providers`) | `https://<games domain>/<provider>/users/<user id>/pulls/progress`: one per user, whatever the number of profiles. The tracker publishes the operations of every profile on the topic of its owner, and the pulls page keeps those of its profile |
 
@@ -35,7 +35,7 @@ Topics are identifiers for the hub only. Books keeps the production host on dev 
 
 ## 3. Setting the cookie (`MercureCookie`)
 
-`App\CoreBundle\Service\Mercure\MercureCookie::set(Request)` sets the cookie for the logged-in user on the response, and returns the topic selectors granted.
+`App\CoreBundle\Service\Mercure\MercureCookie::set(Request)` sets the cookie for the logged-in user on the response, and returns the topics granted.
 
 **What it puts in the cookie:**
 - the topics of every provider, for the user's roles. A provider that throws is left out and logged;
@@ -56,23 +56,28 @@ Topics are identifiers for the hub only. Books keeps the production host on dev 
 | `IndexController` of Anime, Books, Games and Videos | Every page load |
 | `GET …/pulls/overview` of the game providers | Before the pulls page subscribes: a role granted a moment ago needs its topic at once. When the topic is not in the cookie (no cookie could be set), the route answers `mercure_topic: null` and the page polls |
 | `POST /api/mercure/refresh` (`ApiMercureController`) | By the pages, before the cookie expires and when the hub refuses a connection (§5). On every host. JSON route: `{count}` (0: no topic, the cookie is cleared, the page stops subscribing), 401 without session (never a redirect to the login page), 503 when the cookie could not be set, 400 with an API token |
-| `MercureLogoutListener` (`LogoutEvent`) | Clears the cookie at logout |
+| MercureBundle (`clear_cookie_on_logout`, on by default) | Clears the cookie at logout |
 
 The Books list routes no longer set it: the page load and the renewals are enough.
 
-## 4. Hub requirements, and what breaks with Mercure 1.x
+## 4. The hub
 
-The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` cookie, a JWT with the claim `mercure.subscribe`, and **URI templates** as topic selectors (`{library}`, `{list}`, `{id}`: simple expansions, one path segment each).
+The site speaks the Mercure protocol **1.0**: the hub must be **1.x**. A 0.x hub answers 401 to every publish and every subscription.
 
-**Hubs that support it:**
-- Mercure **0.x**: production runs Mercure.rocks 0.19.2;
-- Mercure **1.x** with `protocol_version_compatibility 8` in the `mercure {}` block of the Caddyfile, and a binary built with the `deprecated_topic` and `deprecated_claim` tags (the official binaries are). Dev runs 1.1.6 this way. `scripts/setup-server.sh` downloads the latest release and writes the directive.
+**What the hub checks in a token**, made by `config/packages/mercure.yaml` on one side and accepted by the `mercure {}` block of the `Caddyfile` on the other:
 
-**Do not remove `protocol_version_compatibility 8` when upgrading the hub.** The day the compatibility goes away (removed by hand, or dropped by a future Mercure), all of it stops working, not only the templates:
-- **No 0.x mechanisms:** the `mercureAuthorization` cookie, the `mercure.subscribe` claim and the `authorization` query parameter no longer exist.
-- **New token format:** the token needs `authorization_details`, with exact topics as `{"match": "…"}`.
-- **Books templates:** they become URL patterns, `https://books.valdi.ovh/libraries/:library/:list` and `https://books.valdi.ovh/libraries/:library/shelves/:id`.
-- **Token factory:** `symfony/mercure` 0.7.2 cannot generate those tokens: a token factory of our own, or a newer library.
+| Claim | Symfony | Hub |
+| :--- | :--- | :--- |
+| `iss` | `https://<domain>` (`DOMAIN_NAME`) | the identifier of the `issuer` block |
+| signature | `MERCURE_JWT_SECRET`, HS256 | `publisher { jwt … }` and `subscriber { jwt … }` of the `issuer` block |
+| `aud` | `MERCURE_PUBLIC_URL`, plus `MERCURE_URL` when publishing | `resource_identifier` |
+| `authorization_details` | `*` when publishing, the topics of §2 in the cookie | the topics of the request |
+
+**The cookie name** is the default of the hub, `__Secure-mercure_access_token`. It is written in `mercure.yaml`, because in debug mode the bundle uses a name without the prefix. A browser keeps a `__Secure-` cookie only from an HTTPS site.
+
+**`protocol_version_compatibility 8`** makes a 1.x hub accept the 0.x clients too. The site does not need it.
+
+`docs/SERVER_SETUP_AND_DEPLOY.md` §3.3 explains how to move a server from a 0.x hub, or from the compatibility mode.
 
 ## 5. The pages (`useMercureSubscription`)
 
@@ -94,11 +99,11 @@ The cookie uses the Mercure **0.x** authorization: the `mercureAuthorization` co
 - the games: `usePullOperationProgress`;
 - Anime: the live downloads (see its README, "Live downloads").
 
-## 6. Publishing (`QuickHub`)
+## 6. Publishing
 
-`App\CoreBundle\Service\Mercure\QuickHub` is the default hub (same URL and JWT) with short HTTP timeouts: `TIMEOUT` 2 s idle, `MAX_DURATION` 3 s in all. The default client waits for the socket timeout, so a hub that hangs held a web request or an import for a minute.
+The publishers inject `HubInterface`. The hub publishes through the HTTP client `mercure.client` (`config/packages/mercure.yaml`): 2 s without data, 3 s in all. The default client waits for the socket timeout, so a hub that hangs held a web request or an import for a minute.
 
-The publishers inject it with `#[Autowire(service: QuickHub::class)] HubInterface`:
+The publishers are:
 - `BookUpdatePublisher`;
 - the pull operation trackers of the game providers;
 - the Anime `DownloadEventPublisher`.
@@ -124,9 +129,9 @@ All of them catch and log the errors: a failed publish never fails the operation
 | Test | Covers |
 | :--- | :--- |
 | `tests/CoreBundle/Mercure/MercureCookieTest` | The real `Authorization` and JWT factory: the topics of every provider for the user's roles (inherited ones included), the domain, the expiry of the JWT and of the cookie; no topic, nobody logged in, an API token, a failing provider (also the only one), once per request, a hub that cannot give a cookie |
-| `tests/CoreBundle/Mercure/QuickHubTest` | Same hub, short timeouts, built on first use |
+| `tests/CoreBundle/Mercure/HubConfigurationTest` | The hub of `mercure.yaml`: short timeouts, and the claims of the publisher token |
 | `tests/CoreBundle/Controller/ApiMercureControllerTest` | The refresh route through the whole stack (topics in the JWT, cleared cookie, 401 JSON) and the logout |
-| `tests/BooksBundle/Service/BooksTopicProviderTest` | The two templates, the role, and that they cover every topic the pages listen to |
+| `tests/BooksBundle/Service/BooksTopicProviderTest` | The common topic, the role, and that the pages listen to the topics of `Channel` |
 | `tests/GamesBundle/Service/PullTopicProviderTest` | The user's own topic, the role |
 | `tests/GamesBundle/Service/PullOperationTrackerTopicTest` | One topic per user and provider; the updates go to the owner of the profile, also for a scheduled sync; no owner, no publish |
 | The pull controller tests of Gryphline and Hoyoverse | The overview sets the cookie and gives the user's topic; Gryphline also answers `mercure_topic: null` when the cookie lacks it |

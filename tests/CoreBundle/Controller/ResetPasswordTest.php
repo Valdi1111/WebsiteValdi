@@ -150,8 +150,9 @@ class ResetPasswordTest extends WebTestCase
         // Every link of the user deleted, every remember-me login too, without keeping this device
         $this->assertSame([], $this->resetRequests->rowsOf($this->user));
         $this->assertSame([[self::EMAIL, false]], $this->rememberMeTokens->calls);
-        $this->assertQueuedEmailCount(1);
-        $this->assertEmailHeaderSame($this->getMailerMessage(), 'Subject', 'Your password has been changed');
+        // The mailer assertions count the emails of every request of the client: the link, then this one
+        $this->assertQueuedEmailCount(2);
+        $this->assertEmailHeaderSame($this->getMailerMessage(1), 'Subject', 'Your password has been changed');
 
         $client->followRedirect();
         [$page, $props] = self::page($client);
@@ -188,7 +189,8 @@ class ResetPasswordTest extends WebTestCase
 
         // The same answer, and the first link still works
         $this->assertResponseRedirects('/forgot-password/check-email');
-        $this->assertQueuedEmailCount(0);
+        // Still the email of the first request only: the mailer assertions count every request of the client
+        $this->assertQueuedEmailCount(1);
         $this->assertCount(1, $this->resetRequests->rowsOf($this->user));
     }
 

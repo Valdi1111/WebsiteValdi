@@ -66,7 +66,7 @@ class BookUpdatePublisherTest extends TestCase
 
         $this->assertCount(1, $this->updates);
         $update = $this->updates[0];
-        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all'], $update->getTopics());
+        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all', 'https://books.valdi.ovh/libraries'], $update->getTopics());
         $this->assertTrue($update->isPrivate());
         $this->assertSame(['action' => 'book:add', 'book' => ['id' => 7, 'url' => '/Saga/Vol 1.epub']], json_decode($update->getData(), true, 512, JSON_THROW_ON_ERROR));
 
@@ -80,7 +80,7 @@ class BookUpdatePublisherTest extends TestCase
     {
         $this->publisher()->publish($this->book(), BookUpdatePublisher::RECREATE);
 
-        $this->assertSame(['https://books.valdi.ovh/libraries/3/not-in-shelves', 'https://books.valdi.ovh/libraries/3/all'], $this->updates[0]->getTopics());
+        $this->assertSame(['https://books.valdi.ovh/libraries/3/not-in-shelves', 'https://books.valdi.ovh/libraries/3/all', 'https://books.valdi.ovh/libraries'], $this->updates[0]->getTopics());
         $this->assertTrue($this->updates[0]->isPrivate());
         $this->assertSame('book:recreate', json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR)['action']);
     }
@@ -101,7 +101,7 @@ class BookUpdatePublisherTest extends TestCase
         $this->publisher()->publish($book, BookUpdatePublisher::REMOVE, 7);
 
         $this->assertSame(['action' => 'book:remove', 'book' => ['id' => 7]], json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR));
-        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all'], $this->updates[0]->getTopics());
+        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all', 'https://books.valdi.ovh/libraries'], $this->updates[0]->getTopics());
         $this->assertSame([], $this->normalized, 'A removed book is not normalized');
     }
 

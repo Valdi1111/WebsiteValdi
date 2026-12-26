@@ -207,7 +207,7 @@ New books are attached to a shelf only when they are added (§4.2); moving a fil
 
 `books_count` counts the matching books and `total_count` the whole library. The progress is joined on the current user in the join condition (`WITH bp.user = :user`), so every user sees every book; the metadata is fetched in the same query.
 
-The pages subscribe to private updates on these topics. The cookie that authorizes them is the one cookie of the whole site, set when the page loads and renewed by the pages: `BooksTopicProvider` puts two URI templates in it, `…/libraries/{library}/{list}` and `…/libraries/{library}/shelves/{id}`, which cover every list of every library for `ROLE_USER_BOOKS` (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md); the templates need Mercure 0.x or the 0.x compatibility of Mercure 1.x). The list routes no longer set it.
+The pages subscribe to private updates on these topics. The cookie that authorizes them is the one cookie of the whole site, set when the page loads and renewed by the pages: `BooksTopicProvider` puts one topic in it for `ROLE_USER_BOOKS`, `…/libraries`. Every update carries it next to the topics below, so it opens every list of every library (see the [CoreBundle Mercure guide](../CoreBundle/src/Service/Mercure/README.md)); no page listens to it. The list routes no longer set it.
 
 | Topic (`Model/Channel`) | Published on |
 | :--- | :--- |
@@ -217,7 +217,7 @@ The pages subscribe to private updates on these topics. The cookie that authoriz
 
 The shelves index listens to `…/all`. The same topics are written in `useMercureTopic.js` (`libraryTopics()`); a test compares the two.
 
-The updates are sent by `BookUpdatePublisher` (`Service/BookUpdatePublisher.php`) for add, "Recreate", delete and `books:metadata:refresh`. Each one goes to "All books" of the book's library plus the book's shelf topic, or "Not in shelves" when it has no shelf. The payload is `{action, book}` with the book normalized as in the lists (`book:remove` carries only `{id}`). The publisher uses the CoreBundle `QuickHub` (short timeouts), so a hub that hangs does not hold the request. `IndexController` adds the Mercure discovery `Link` header to the SPA page and sets the site's Mercure cookie.
+The updates are sent by `BookUpdatePublisher` (`Service/BookUpdatePublisher.php`) for add, "Recreate", delete and `books:metadata:refresh`. Each one goes to "All books" of the book's library plus the book's shelf topic, or "Not in shelves" when it has no shelf. The payload is `{action, book}` with the book normalized as in the lists (`book:remove` carries only `{id}`). The hub has short timeouts, so one that hangs does not hold the request. `IndexController` adds the Mercure discovery `Link` header to the SPA page and sets the site's Mercure cookie.
 
 The pages subscribe with `useMercureTopic` (a wrapper of the CoreBundle `useMercureSubscription`): a connection the hub refuses is renewed and opened again, and after a reconnection the page reloads its list, since updates may have been missed.
 
@@ -1212,7 +1212,7 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Service/BookMetadataUpdaterTest` | Filling new metadata, no change on a second read (dates and JSON as Doctrine and MySQL give them back), `preview()` changing nothing, thumbnails removed only when the cover changes or on "Recreate" |
 | `Service/BookCoverLoaderTest` | Bytes checked whatever the manifest declares (a PNG declared as JPEG, a non-image) |
 | `Service/BookUpdatePublisherTest` | Mercure topics and payloads |
-| `Service/BooksTopicProviderTest` | The two URI templates of the site's Mercure cookie, the role, and that they cover every list topic |
+| `Service/BooksTopicProviderTest` | The common topic of the site's Mercure cookie, the role, and that the pages listen to the topics of `Channel` |
 | `Command/BooksMetadataRefreshCommandTest` | `--dry-run` writes and publishes nothing, a bad file does not stop the others and makes the command fail, `--book` |
 | `Command/BooksCoversWarmupCommandTest` | Both filters by default in id order, `--filter` (repeated, unknown refused), cached images counted apart, `--force`, a broken cover does not stop the others and makes the command fail, `--book` (unknown, no cover), the entity manager cleared every 50 books |
 | `Controller/ApiBooksAddControllerTest` | "Add book" (400, 404, 409, 422, 503, success with the shelf of the library), "Recreate", the file routes and the library check, `BookAddInput` validation. The actions are called directly: a `WebTestCase` would need a database for `#[MapEntity]` |

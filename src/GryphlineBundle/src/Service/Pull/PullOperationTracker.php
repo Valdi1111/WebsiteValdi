@@ -2,7 +2,6 @@
 
 namespace App\GryphlineBundle\Service\Pull;
 
-use App\CoreBundle\Service\Mercure\QuickHub;
 use App\GamesBundle\Service\AbstractPullOperationTracker;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use Psr\Cache\CacheItemPoolInterface;
@@ -16,8 +15,6 @@ class PullOperationTracker extends AbstractPullOperationTracker
     public function __construct(
         #[Target('gryphline.pull_import_status.cache')]
         CacheItemPoolInterface $cachePool,
-        // Short timeouts: a hub that hangs must not hold the import (see the CoreBundle Mercure README)
-        #[Autowire(service: QuickHub::class)]
         HubInterface $mercureHub,
         #[Autowire(param: 'games.domain_name')]
         ?string $gamesDomain = null,

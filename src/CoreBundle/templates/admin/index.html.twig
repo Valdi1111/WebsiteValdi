@@ -13,5 +13,5 @@
 {% endblock %}
 
 {% block body %}
-    <div id="root"></div>
+    <div id="root" data-switch-user-token="{{ csrf_token('switch_user') }}"></div>
 {% endblock %}

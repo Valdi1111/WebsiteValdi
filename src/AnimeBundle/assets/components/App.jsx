@@ -17,7 +17,7 @@ import DownloadFailureNotifier from "@AnimeBundle/components/downloads/live/Down
 import DownloadsLiveProvider from "@AnimeBundle/components/downloads/live/DownloadsLiveProvider";
 import { isAnimeAdmin } from "@AnimeBundle/components/useIsAnimeAdmin";
 import { API_URL, ROOT_URL } from "@AnimeBundle/constants";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
 import { App as AntdApp } from "antd";
 import React from "react";
 
@@ -43,8 +43,10 @@ function AnimeAdminOnly({ children }) {
  * - DetailDrawerProvider: every page opens its details in the same drawer.
  * - DownloadFailureNotifier (the admins' "Download gave up" notifications) is INSIDE DetailDrawerProvider, next to the
  *   routes: its "Open" button needs openDetail.
+ *
+ * @param {string[]} libraries keys of the libraries that exist (LIBRARY_CATALOG): each has its file manager in the menu
  */
-export default function App() {
+export default function App({ libraries }) {
     const app = AntdApp.useApp();
     const api = React.useMemo(() => createBackendApi(API_URL, app), []);
 
@@ -57,47 +59,25 @@ export default function App() {
                             <DownloadFailureNotifier/>
                             <Routes>
                                 <Route path="/" element={<Navigate to="/downloads"/>}/>
-                                <Route path="/downloads" element={
-                                    <MainLayout>
-                                        <DownloadsTable/>
-                                    </MainLayout>
-                                }/>
-                                <Route path="/season-folders" element={
-                                    <MainLayout>
-                                        <SeasonFoldersTable/>
-                                    </MainLayout>
-                                }/>
-                                <Route path="/library-check" element={
-                                    <MainLayout>
+                                {/* The pages with the menu, which stays while they change */}
+                                <Route element={<MainLayout libraries={libraries}><Outlet/></MainLayout>}>
+                                    <Route path="/downloads" element={<DownloadsTable/>}/>
+                                    <Route path="/season-folders" element={<SeasonFoldersTable/>}/>
+                                    <Route path="/library-check" element={
                                         <AnimeAdminOnly>
                                             <LibraryCheckPage/>
                                         </AnimeAdminOnly>
-                                    </MainLayout>
-                                }/>
-                                <Route path="/list-anime" element={
-                                    <MainLayout>
-                                        <ListAnimeTable/>
-                                    </MainLayout>
-                                }/>
-                                <Route path="/list-manga" element={
-                                    <MainLayout>
-                                        <ListMangaTable/>
-                                    </MainLayout>
-                                }/>
-                                {/* One route for every library, so that choosing another one keeps the page. Below the
-                                    library comes the folder, which the file manager reads */}
-                                <Route path="/files/:library?/*" element={
-                                    <MainLayout>
-                                        <FilesPage/>
-                                    </MainLayout>
-                                }/>
+                                    }/>
+                                    <Route path="/list-anime" element={<ListAnimeTable/>}/>
+                                    <Route path="/list-manga" element={<ListMangaTable/>}/>
+                                    {/* Below the library comes the folder, which the file manager reads */}
+                                    <Route path="/files/:library?/*" element={<FilesPage/>}/>
+                                    <Route path="*" element={
+                                        <NotFoundComponent redirectPath="/downloads" redirectText="Back Home"/>
+                                    }/>
+                                </Route>
                                 <Route path="/videos" element={
                                     <VideoPlayer apiUrl={api.fmDirectUrl}/>
-                                }/>
-                                <Route path="*" element={
-                                    <MainLayout>
-                                        <NotFoundComponent redirectPath="/downloads" redirectText="Back Home"/>
-                                    </MainLayout>
                                 }/>
                             </Routes>
                         </DetailDrawerProvider>

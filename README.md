@@ -50,7 +50,7 @@ Manages personal watch/read lists and automated episode downloading ([guide](src
 - **Tracker Synchronization (`MyAnimeList` & `AniList`):** syncs and caches user anime/manga lists locally (`ListAnime`, `ListManga`) with `StandardTable`-powered browsing and filtering, abstracted through `AnimeTrackerLocator`.
 - **Asynchronous Download Manager:** queues and executes episode downloads on a dedicated Messenger transport (`anime_episode_download`) using `yt-dlp` and `FFmpeg`, tracking attempts and states (`EpisodeDownload`, `EpisodeDownloadAttempt`, `EpisodeDownloadTracker`).
 - **Providers & Release Monitoring:** supports **AnimeWorld** (including socket listener and `node-services` Playwright integration) and **AnimeUnity** for scraping episodes and notifying about new releases (`AnimeCheckNewEpisodesCommand`).
-- **Season Folders & File Manager:** maps tracker entries to local directories (`SeasonFolder` with `episode_offset` support) and gives access to the shared media directories with `FileManager`: the series library (`ANIME_BASE_FOLDER`) and, when it is configured, the films library (`ANIME_FILM_FOLDER`), chosen with a selector on the "Files" page.
+- **Season Folders & File Manager:** maps tracker entries to local directories (`SeasonFolder` with `episode_offset` support) and gives access to the shared media directories with `FileManager`: the series library (`ANIME_BASE_FOLDER`) and, when it is configured, the films library (`ANIME_FILM_FOLDER`), each with its own page in the menu.
 
 ---
 

@@ -13,6 +13,6 @@
 {% endblock %}
 
 {% block body %}
-    <div id="root">
+    <div id="root" data-libraries="{{ libraries|json_encode|e('html_attr') }}">
     </div>
 {% endblock %}

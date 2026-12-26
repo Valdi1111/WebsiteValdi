@@ -9,7 +9,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * GET /api/file-roots: the libraries the "Files" page can browse.
+ * GET /api/file-roots: the libraries the file manager pages can browse.
  */
 class ApiFileRootsControllerTest extends WebTestCase
 {

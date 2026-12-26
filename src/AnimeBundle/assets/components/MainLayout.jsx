@@ -1,6 +1,7 @@
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import { useDownloadsLive } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
+import { FILMS_LIBRARY, SERIES_LIBRARY } from "@AnimeBundle/components/libraryPaths";
 import { SyncOutlined } from "@ant-design/icons";
 import { Tag, Tooltip } from "antd";
 import {
@@ -8,7 +9,9 @@ import {
     FileSearchOutlined,
     FolderOpenOutlined,
     FolderOutlined,
-    UnorderedListOutlined
+    PlaySquareOutlined,
+    UnorderedListOutlined,
+    VideoCameraOutlined
 } from "@ant-design/icons";
 import { Link } from "react-router";
 import React from "react";
@@ -44,10 +47,17 @@ function DownloadsLabel({ running }) {
  * The layout of the anime pages, with their menu. "Library Check" is listed only for anime admins (its API is admin
  * only; the route redirects the other users to Downloads), and only once the user is loaded. "Downloads" shows how
  * many downloads are running right now (the live counter of DownloadsLiveProvider), when there are some.
+ *
+ * The file manager of each library is an entry of its own, "Series Files" and "Film Files"; with the series library
+ * alone the entry is just "Files".
+ *
+ * @param {string[]} libraries keys of the libraries that exist
+ * @param {React.ReactNode} children the page
  */
-export default function MainLayout({ children }) {
+export default function MainLayout({ libraries, children }) {
     const isAdmin = useIsAnimeAdmin();
     const { running } = useDownloadsLive();
+    const hasFilms = libraries.includes(FILMS_LIBRARY);
 
     return <PageLayout
         navbarItems={[
@@ -83,9 +93,15 @@ export default function MainLayout({ children }) {
             },
             {
                 key: 6,
-                label: <Link to="/files">Files</Link>,
-                pathname_regex: /^\/files(\/|$)/,
-                icon: <FolderOpenOutlined/>
+                label: <Link to={`/files/${SERIES_LIBRARY}`}>{hasFilms ? "Series Files" : "Files"}</Link>,
+                pathname_regex: /^\/files\/series(\/|$)/,
+                icon: hasFilms ? <PlaySquareOutlined/> : <FolderOpenOutlined/>
+            },
+            hasFilms && {
+                key: 7,
+                label: <Link to={`/files/${FILMS_LIBRARY}`}>Film Files</Link>,
+                pathname_regex: /^\/files\/films(\/|$)/,
+                icon: <VideoCameraOutlined/>
             },
         ].filter(Boolean)}
         children={children}

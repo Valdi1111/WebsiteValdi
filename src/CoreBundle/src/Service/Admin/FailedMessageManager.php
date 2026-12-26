@@ -12,8 +12,8 @@ use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 /**
- * Failed messages admin page (/api/admin/failed-messages): the messages of every failure transport, the ones that
- * failed after all their automatic retries.
+ * Failed messages of the background jobs admin page (/api/admin/failed-messages): the messages of every failure
+ * transport, the ones that failed after all their automatic retries.
  */
 class FailedMessageManager
 {
@@ -36,6 +36,22 @@ class FailedMessageManager
         usort($views, static fn (FailedMessageView $a, FailedMessageView $b): int => $b->failedAt <=> $a->failedAt);
 
         return $views;
+    }
+
+    /**
+     * @return array<string, int> failed messages by the queue they failed in; "" for the unreadable ones that name none
+     */
+    public function countByQueue(): array
+    {
+        $counts = [];
+        foreach ($this->failedMessages->getTransportNames() as $failureTransport) {
+            foreach ($this->failedMessages->all($failureTransport) as $envelope) {
+                $queue = $envelope->last(SentToFailureTransportStamp::class)?->getOriginalReceiverName() ?? '';
+                $counts[$queue] = ($counts[$queue] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
     }
 
     public function find(string $failureTransport, string $id): ?Envelope

@@ -3,3 +3,6 @@ cache:
     pools:
         core.security_hierarchy.cache:
             adapter: cache.adapter.filesystem
+        # Last run of each scheduled task (ScheduledRunRecorder). In var/share, which a deploy keeps
+        core.scheduled_runs.cache:
+            adapter: cache.adapter.filesystem

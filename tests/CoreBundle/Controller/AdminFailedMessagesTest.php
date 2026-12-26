@@ -30,8 +30,9 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Mime\Email;
 
 /**
- * API of the failed messages admin page (/api/admin/failed-messages) through the whole HTTP stack, without a database:
- * the failure transports and core_async stay in memory, and are emptied before the second request of a test.
+ * API of the failed messages in the background jobs admin page (/api/admin/failed-messages) through the whole HTTP
+ * stack, without a database: the failure transports and core_async stay in memory, and are emptied before the second
+ * request of a test.
  */
 class AdminFailedMessagesTest extends WebTestCase
 {

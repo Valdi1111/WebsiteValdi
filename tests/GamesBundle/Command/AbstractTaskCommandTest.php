@@ -390,6 +390,11 @@ class TestRegionalBatchMessage implements RegionalTaskMessageInterface
     {
         return $this->timezone;
     }
+
+    public function __toString(): string
+    {
+        return $this->timezone;
+    }
 }
 
 class TestGlobalMessage implements TaskMessageInterface

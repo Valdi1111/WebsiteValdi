@@ -47,6 +47,59 @@ export const ADMIN_API_URL = '/api/admin';
  */
 
 /**
+ * The workers and the queues (GET /api/admin/background-jobs).
+ *
+ * @typedef {Object} BackgroundJobs
+ * @property {QueueWorker[]} workers in the order of scripts/supervisor/programs.list, then the ones that are not in it
+ * @property {Queue[]} queues in the order the workers read them, without the failure transports
+ * @property {number} failed_total every failed message, also the unreadable ones, which count in no queue
+ */
+
+/**
+ * A Supervisor program that reads queues.
+ *
+ * @typedef {Object} QueueWorker
+ * @property {string|null} name Supervisor program; null for a worker that is not in programs.list
+ * @property {string[]} queues the queues it reads, in their order
+ * @property {number} expected how many processes programs.list asks for; 0 when name is null
+ * @property {{ pid: number, started_at: string, memory: number, outdated: boolean }[]} processes the running ones, none
+ *           for a stopped worker. `started_at`: ISO 8601. `memory`: bytes. `outdated`: started before the last deploy
+ */
+
+/**
+ * @typedef {Object} Queue
+ * @property {string} name
+ * @property {number} waiting messages that a worker can take now
+ * @property {string|null} oldest_waiting_at ISO 8601, null when none is waiting
+ * @property {number} delayed messages that are not due yet: sent for later, or waiting for an automatic retry
+ * @property {number} failed messages that failed for good in this queue
+ * @property {{ message_class: string, started_at: string }[]} running `started_at`: ISO 8601
+ */
+
+/**
+ * A scheduled task (GET /api/admin/background-jobs/schedule).
+ *
+ * @typedef {Object} ScheduledTask
+ * @property {string} schedule
+ * @property {string} id unique only within its schedule
+ * @property {string} message_class PHP class
+ * @property {string|null} detail what tells apart the tasks of the same class: a region, a command line
+ * @property {string} trigger e.g. a cron expression
+ * @property {string|null} timezone of the trigger, null when it has none
+ * @property {string|null} queue where the scheduler sends it; null when it names no queue
+ * @property {string|null} next_run_at ISO 8601, null when it never runs again
+ * @property {boolean} overdue whether the scheduler should have sent it already
+ * @property {ScheduledRun|null} last_run null when no run was recorded
+ */
+
+/**
+ * @typedef {Object} ScheduledRun
+ * @property {"running"|"succeeded"|"retrying"|"failed"} status
+ * @property {string} started_at ISO 8601
+ * @property {number|null} duration seconds, null while running
+ */
+
+/**
  * @typedef {Object} AdminAPI
  * @property {() => Promise<axios.AxiosResponse<AdminRole[]>>} getRoles
  * @property {() => Promise<axios.AxiosResponse<AdminUser[]>>} getUsers
@@ -56,12 +109,17 @@ export const ADMIN_API_URL = '/api/admin';
  * @property {() => Promise<axios.AxiosResponse<FailedMessage[]>>} getFailedMessages
  * @property {(failureTransport: string, id: string) => Promise<axios.AxiosResponse<void>>} retryFailedMessage
  * @property {(failureTransport: string, id: string) => Promise<axios.AxiosResponse<void>>} deleteFailedMessage
+ * @property {() => Promise<axios.AxiosResponse<BackgroundJobs>>} getBackgroundJobs
+ * @property {(name: string) => Promise<axios.AxiosResponse<void>>} restartWorker
+ * @property {() => Promise<axios.AxiosResponse<ScheduledTask[]>>} getSchedule
+ * @property {(schedule: string, id: string) => Promise<axios.AxiosResponse<void>>} runScheduledTask
  * @property {() => AdminAPI} withErrorHandling
  * @property {(messageData: any) => AdminAPI} withLoadingMessage
  */
 
 /**
- * Backend API of the admin pages: every route requires ROLE_ADMIN, the failed messages ones ROLE_SUPER_ADMIN.
+ * Backend API of the admin pages: every route requires ROLE_ADMIN, the background jobs and failed messages ones
+ * ROLE_SUPER_ADMIN.
  *
  * @returns {AdminAPI}
  */
@@ -89,6 +147,13 @@ export default function createAdminApi({ message }) {
     // 409 when it can no longer be read, or its queue no longer exists
     api.retryFailedMessage = async (failureTransport, id) => axiosInstance.post(`/failed-messages/${failureTransport}/${id}/retry`);
     api.deleteFailedMessage = async (failureTransport, id) => axiosInstance.delete(`/failed-messages/${failureTransport}/${id}`);
+    api.getBackgroundJobs = async () => axiosInstance.get('/background-jobs');
+    // Answers at once: the worker stops after its current message. 404 when it is not in programs.list
+    api.restartWorker = async (name) => axiosInstance.post(`/background-jobs/workers/${name}/restart`);
+    // Next run first
+    api.getSchedule = async () => axiosInstance.get('/background-jobs/schedule');
+    // Answers when the task is in its queue, not when it has run. 404 when it is no longer scheduled
+    api.runScheduledTask = async (schedule, id) => axiosInstance.post(`/background-jobs/schedule/${schedule}/${id}/run`);
 
     return {
         ...api,

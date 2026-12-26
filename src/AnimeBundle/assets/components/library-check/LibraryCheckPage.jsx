@@ -4,7 +4,6 @@ import { errorDetail } from "@AnimeBundle/components/season-folders/reorganizati
 import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
 import { useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
 import {
-    formatDuration,
     LIBRARY_CHECK_STATUS_CATALOG,
     libraryCheckClassConfig,
     libraryCheckClasses,
@@ -17,7 +16,7 @@ import {
     LibraryCheckSeriesExtra,
     LibraryCheckSeriesHeader,
 } from "@AnimeBundle/components/library-check/LibraryCheckSeriesPanel";
-import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
+import { formatDateTimeFromIso, formatDuration } from "@CoreBundle/format-utils";
 import { CheckOutlined, FileSearchOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import {
     Alert,

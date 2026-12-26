@@ -13,8 +13,8 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * API of the failed messages admin page (AdminController), for the super admins only, and not with an API token
- * (ApiTokenVoter::ADMIN_FAILED_MESSAGES).
+ * API of the failed messages in the background jobs admin page (AdminController), for the super admins only, and not
+ * with an API token (ApiTokenVoter::ADMIN_FAILED_MESSAGES).
  */
 #[IsGranted('ROLE_SUPER_ADMIN', null, 'Access Denied.')]
 #[IsGranted(ApiTokenVoter::ADMIN_FAILED_MESSAGES, null, 'Manage the failed messages from the admin page, not with an API token.')]

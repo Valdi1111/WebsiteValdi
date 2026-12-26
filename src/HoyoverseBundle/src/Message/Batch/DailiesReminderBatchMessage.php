@@ -27,4 +27,9 @@ class DailiesReminderBatchMessage implements RegionalTaskMessageInterface, Featu
     {
         return $this->timezone;
     }
+
+    public function __toString(): string
+    {
+        return $this->timezone;
+    }
 }

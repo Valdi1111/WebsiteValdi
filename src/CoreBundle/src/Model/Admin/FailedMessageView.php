@@ -12,7 +12,7 @@ use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
 
 /**
- * A message that failed for good, as the failed messages admin page sees it (GET /api/admin/failed-messages).
+ * A message that failed for good, as the background jobs admin page sees it (GET /api/admin/failed-messages).
  *
  * Never the content of the message: it can hold credentials (the authkey of a pulls import) or a password link (a
  * queued email).

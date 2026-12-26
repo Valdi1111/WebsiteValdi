@@ -57,6 +57,23 @@ export function formatBytes(bytes) {
 }
 
 /**
+ * "850 ms", "1.2 s", "1 min 5 s"
+ */
+export function formatDuration(ms) {
+    if (ms === null || ms === undefined) {
+        return "-";
+    }
+    if (ms < 1000) {
+        return `${ms} ms`;
+    }
+    if (ms < 60000) {
+        return `${(ms / 1000).toFixed(1)} s`;
+    }
+    const seconds = Math.round(ms / 1000);
+    return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
+
+/**
  * "1 book", "1,234 books": a number with its noun, for the nouns whose plural only takes an "s"
  *
  * @param {number} count

@@ -27,4 +27,9 @@ class WeekliesReminderBatchMessage implements RegionalTaskMessageInterface, Feat
     {
         return $this->timezone;
     }
+
+    public function __toString(): string
+    {
+        return $this->timezone;
+    }
 }

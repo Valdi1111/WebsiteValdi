@@ -1,7 +1,7 @@
-import { HomeOutlined, TeamOutlined, WarningOutlined } from "@ant-design/icons";
+import { CloudServerOutlined, HomeOutlined, TeamOutlined } from "@ant-design/icons";
 import createAdminApi from "@CoreBundle/components/admin/AdminApi";
 import AdminApiContext from "@CoreBundle/components/admin/AdminApiContext";
-import FailedMessagesPage from "@CoreBundle/components/admin/FailedMessagesPage";
+import BackgroundJobsPage from "@CoreBundle/components/admin/BackgroundJobsPage";
 import { SUPER_ADMIN_ROLE } from "@CoreBundle/components/admin/roles";
 import UsersPage from "@CoreBundle/components/admin/UsersPage";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
@@ -31,10 +31,10 @@ const NAVBAR_ITEMS = [
 const SUPER_ADMIN_NAVBAR_ITEMS = [
     ...NAVBAR_ITEMS,
     {
-        key: 'failedMessages',
-        label: <Link to="/admin/failed-messages">Failed messages</Link>,
-        pathname_regex: /^\/admin\/failed-messages$/,
-        icon: <WarningOutlined/>,
+        key: 'backgroundJobs',
+        label: <Link to="/admin/background-jobs">Background jobs</Link>,
+        pathname_regex: /^\/admin\/background-jobs$/,
+        icon: <CloudServerOutlined/>,
     },
 ];
 
@@ -55,7 +55,9 @@ export default function AdminApp({ switchUserToken }) {
                 <Route element={<PageLayout navbarItems={navbarItems}><Outlet/></PageLayout>}>
                     <Route path="/admin" element={<Navigate to="/admin/users" replace/>}/>
                     <Route path="/admin/users" element={<UsersPage switchUserToken={switchUserToken}/>}/>
-                    <Route path="/admin/failed-messages" element={<FailedMessagesPage/>}/>
+                    <Route path="/admin/background-jobs" element={<BackgroundJobsPage/>}/>
+                    {/* The address of the failed messages when they had their own page */}
+                    <Route path="/admin/failed-messages" element={<Navigate to="/admin/background-jobs" replace/>}/>
                     <Route path="*" element={<NotFoundComponent redirectPath="/admin/users" redirectText="Back to users"/>}/>
                 </Route>
             </Routes>

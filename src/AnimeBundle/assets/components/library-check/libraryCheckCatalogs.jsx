@@ -221,20 +221,3 @@ export function joinPath(folder, file) {
     }
     return folder.endsWith("/") ? `${folder}${file}` : `${folder}/${file}`;
 }
-
-/**
- * Duration of the check: "850 ms", "1.2 s", "1 min 5 s"
- */
-export function formatDuration(ms) {
-    if (ms === null || ms === undefined) {
-        return "-";
-    }
-    if (ms < 1000) {
-        return `${ms} ms`;
-    }
-    if (ms < 60000) {
-        return `${(ms / 1000).toFixed(1)} s`;
-    }
-    const seconds = Math.round(ms / 1000);
-    return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-}

@@ -163,7 +163,9 @@ sudo supervisorctl restart website-valdi:website-node-services
 sudo supervisorctl tail -f website-valdi:website-messenger-core
 ```
 
-**Failed messages**: a message that fails after all its automatic retries goes to a failure transport (`core_failed`, or `anime_episode_download_failed` for the anime downloads), which no worker consumes. The super admins see these messages in `/admin/failed-messages`, and can send them back to their queue or delete them. After a change that removes a queue or a message class, the messages that need it can only be deleted.
+**Background jobs page**: the super admins see the workers, the queues and the scheduled tasks in `/admin/background-jobs`, and can restart a running worker there. A worker with fewer processes than in `programs.list` is red: it is stopped, or `setup-supervisor.sh` was not run after the release that adds or changes it. The page cannot start a stopped worker: use the commands above. "Old code" marks a worker that started before the last deploy. An "Overdue" task means that the scheduler is not running. The page needs no setup: PHP-FPM reads the processes of the workers in `/proc`.
+
+**Failed messages**: a message that fails after all its automatic retries goes to a failure transport (`core_failed`, or `anime_episode_download_failed` for the anime downloads), which no worker consumes. The super admins see these messages in the same page, and can send them back to their queue or delete them. After a change that removes a queue or a message class, the messages that need it can only be deleted.
 
 **`node-services` holding the port with an old process.** Before the settings above, a restart could leave the old `node` alive on port `3003`, answering with the old code, while the new one could not start (issue #69):
 - Supervisor signalled only the first process of the program (`npm`, which `bash` had replaced), and `npm` exited leaving `node` running;

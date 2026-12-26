@@ -4,6 +4,7 @@ namespace App\CoreBundle;
 
 use App\CoreBundle\Attribute\AsChatAction;
 use App\CoreBundle\Attribute\AsChatCommand;
+use App\CoreBundle\DependencyInjection\RedeliverTimeoutsPass;
 use App\CoreBundle\Doctrine\EncryptedTextType;
 use App\CoreBundle\Model\Chat\ChatReplySenderInterface;
 use App\CoreBundle\Service\Encryption\DatabaseCipher;
@@ -39,6 +40,11 @@ class CoreBundle extends AbstractBundle
             EncryptedTextType::clearCipherResolver($this->cipherResolver);
             $this->cipherResolver = null;
         }
+    }
+
+    public function build(ContainerBuilder $container): void
+    {
+        $container->addCompilerPass(new RedeliverTimeoutsPass());
     }
 
     public function prependExtension(ContainerConfigurator $configurator, ContainerBuilder $container): void

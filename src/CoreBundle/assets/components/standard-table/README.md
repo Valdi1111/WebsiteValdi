@@ -366,6 +366,7 @@ export default function AnimeRemoteLibrary() {
 | `dataSource` | `Array<Object>` | `[]` | *(Required)* Full dataset array to filter, sort, and paginate in-memory. |
 | `columns` | `Array<ColumnConfig>` | `[]` | Declarative column configuration array. |
 | `pagination` | `Object \| false` | `{ current: 1, pageSize: 10 }` | Local pagination configuration, or `false` to disable. |
+| `defaultFilters` | `Object` | `{}` | The filters active when the table is mounted, by `dataIndex`: `{ queue: [{ operator: "exact", value: "core_async" }] }`, with the operators of [`filterType`](#filtering-system-filtertype--filteroperators). The user sees and removes them like the others. Later changes of the prop are ignored: change the `key` of the table to apply them. |
 | `loading` | `boolean` | `false` | Shows loading spinner over table. |
 | `title` | `ReactNode` | `undefined` | Header title string or component. |
 | `subtitle` | `ReactNode` | `undefined` | Header subtitle description. |

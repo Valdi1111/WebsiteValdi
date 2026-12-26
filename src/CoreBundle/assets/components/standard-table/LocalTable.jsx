@@ -12,6 +12,7 @@ export default function LocalTable({
                                        rowKey = "id",
                                        loading = false,
                                        pagination: initialPagination = { current: 1, pageSize: 10 },
+                                       defaultFilters = {},
                                        styles = {},
                                        title,
                                        subtitle,
@@ -39,7 +40,7 @@ export default function LocalTable({
         };
     });
 
-    const [filters, setFilters] = useState({});
+    const [filters, setFilters] = useState(defaultFilters);
 
     // Initialize sorter state by extracting the defaultSortOrder declared on initialColumns
     const [sorter, setSorter] = useState(() => {

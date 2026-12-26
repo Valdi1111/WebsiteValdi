@@ -1,32 +1,32 @@
 import { DeleteOutlined, RedoOutlined } from "@ant-design/icons";
 import { useAdminApi } from "@CoreBundle/components/admin/AdminApiContext";
+import ClassName from "@CoreBundle/components/admin/ClassName";
+import TitleWithHelp from "@CoreBundle/components/admin/TitleWithHelp";
 import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
-import { Button, Flex, Grid, Popconfirm, Tooltip, Typography } from "antd";
+import { Alert, Button, Flex, Grid, Popconfirm, Typography } from "antd";
 import React from "react";
 
 // Ids are unique only within a failure transport
 const rowKey = (message) => `${message.failure_transport}-${message.id}`;
 
 /**
- * A PHP class by its short name, with the whole one in the tooltip.
+ * The messages that failed for good (/api/admin/failed-messages), in the background jobs page: the jobs that failed also
+ * after their automatic retries. Each one can go back to its queue or be deleted. Their content is never shown: the
+ * backend does not send it.
+ *
+ * @param {Object} props
+ * @param {{ queue: string|null, number: number }} props.filter a new `number` shows only the messages of `queue`
+ * @param {number} [props.total] number of failed messages, undefined until the page knows it: they are read when the
+ *        table holds another number of them
+ * @param {string|null} props.loadedAt when `total` arrived
+ * @param {() => void} props.onChange called after a retry or a delete
  */
-function ClassName({ name }) {
-    return <Tooltip title={name}>
-        <Typography.Text strong>{name.split('\\').pop()}</Typography.Text>
-    </Tooltip>;
-}
-
-/**
- * Admin page of the messages that failed for good (/api/admin/failed-messages), for the super admins: the background
- * jobs that failed also after their automatic retries. Each one can go back to its queue or be deleted. Their content
- * is never shown: the backend does not send it.
- */
-export default function FailedMessagesPage() {
+export default function FailedMessagesTable({ filter, total, loadedAt, onChange }) {
     const api = useAdminApi();
     const isMobile = Grid.useBreakpoint().sm === false;
     const buttonSize = isMobile ? 'middle' : 'small';
     const [messages, setMessages] = React.useState([]);
-    const [loading, setLoading] = React.useState(true);
+    const [loading, setLoading] = React.useState(false);
 
     const load = React.useCallback(() => {
         setLoading(true);
@@ -36,9 +36,17 @@ export default function FailedMessagesPage() {
             .finally(() => setLoading(false));
     }, [api]);
 
-    React.useEffect(load, [load]);
+    // Also when `total` is the same as before: a message can fail while the user removes another one
+    React.useEffect(() => {
+        if (total !== undefined && total !== messages.length) {
+            load();
+        }
+    }, [load, total, loadedAt]);
 
-    const removeRow = (message) => setMessages(list => list.filter(m => rowKey(m) !== rowKey(message)));
+    const removeRow = (message) => {
+        setMessages(list => list.filter(m => rowKey(m) !== rowKey(message)));
+        onChange();
+    };
 
     const retry = (message) => api.withLoadingMessage({
         key: `failed-message-${rowKey(message)}`,
@@ -129,22 +137,27 @@ export default function FailedMessagesPage() {
                 </Popconfirm>
             </Flex>,
         },
-    ], [api, isMobile]);
+    ], [api, isMobile, onChange]);
 
-    return <Flex vertical gap="middle" style={{ width: '100%', maxWidth: 1400, margin: '0 auto', padding: isMobile ? 8 : 24, overflowY: 'auto' }}>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            Background jobs (emails, notifications, imports, downloads) that failed also after their automatic retries.
-            Nothing else happens to them until you retry or delete them. Their content is not shown, because it can hold
-            passwords and tokens.
-        </Typography.Paragraph>
-        <LocalTable
-            rowKey={rowKey}
+    // One line instead of an empty table: the page shows them first, and there are none most of the time
+    if (messages.length === 0 && !total) {
+        return total === 0 ? <Alert type="success" showIcon title="No failed messages"/> : null;
+    }
+
+    return <LocalTable
+        // The filter applies only when the table is mounted
+        key={filter.number}
+        rowKey={rowKey}
+        title={<TitleWithHelp
             title="Failed messages"
-            columns={columns}
-            dataSource={messages}
-            loading={loading}
-            pagination={{ pageSize: 20 }}
-            onReload={load}
-        />
-    </Flex>;
+            help="Background jobs that failed also after their automatic retries. Nothing else happens to them until you retry or delete them. Their content is not shown, because it can hold passwords and tokens."
+        />}
+        size="small"
+        columns={columns}
+        dataSource={messages}
+        loading={loading}
+        pagination={{ pageSize: 20 }}
+        defaultFilters={filter.queue ? { original_transport: [{ operator: 'exact', value: filter.queue }] } : undefined}
+        onReload={load}
+    />;
 }

@@ -799,7 +799,7 @@ export default function BookEdit() {
     const editorTabs = <EditorTabs items={tabItems} activePath={activePath} setActivePath={setActivePath} closeTab={closeTab}/>;
     const panelView = shownPanel && <EditorPanel title={shownPanel.title} onClose={closePanel}>{shownPanel.content}</EditorPanel>;
 
-    return <EditorContext.Provider value={editorContext}><Layout style={{ height: "100vh" }}>
+    return <EditorContext.Provider value={editorContext}><Layout className="viewport-height">
         <Layout.Header style={{
             height: "auto",
             padding: "8px 12px",

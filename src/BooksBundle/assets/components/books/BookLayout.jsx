@@ -23,7 +23,7 @@ export default function BookLayout({ children }) {
     }, []);
 
     return <BookSettingsContext value={{ settings, setSetting }}>
-        <Layout style={{ height: '100vh', position: 'relative', overflow: 'hidden' }}>
+        <Layout className="viewport-height" style={{ position: 'relative', overflow: 'hidden' }}>
             {children}
         </Layout>
     </BookSettingsContext>;

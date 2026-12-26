@@ -52,7 +52,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
         ? [{ key: 'adminUsers', label: <a href={ADMIN_USERS_URL}>Users</a>, icon: <TeamOutlined/> }]
         : [];
 
-    return <Layout style={{ height: '100vh' }}>
+    return <Layout className="viewport-height">
         {childrenPre}
         <Layout.Header style={{
             display: 'flex',

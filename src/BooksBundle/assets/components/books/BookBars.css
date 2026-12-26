@@ -1,5 +1,5 @@
-/* The header and the footer on a phone on its side: over the text, which has the whole window, so that showing and
-   hiding them moves nothing (BookId.jsx says when) */
+/* The header and the footer on a touch screen: over the text, which has the whole window, so that showing and hiding
+   them moves nothing (BookId.jsx says when) */
 #book-header.book-bar-over.ant-layout-header,
 #book-footer.book-bar-over.ant-layout-footer {
     position: absolute;

@@ -1,3 +1,17 @@
+/*
+ * As tall as the part of the window that is really seen. In the browsers of phones 100vh is the height without the
+ * address bar, so a page that tall ends below the screen while the bar is shown; it stays for the browsers without dvh.
+ */
+.viewport-height {
+    height: 100vh;
+    height: 100dvh;
+}
+
+.min-viewport-height {
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
 .min-width-0 {
     min-width: 0;
 }

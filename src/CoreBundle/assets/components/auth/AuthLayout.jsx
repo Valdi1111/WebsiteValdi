@@ -6,7 +6,7 @@ import React from 'react';
  * on the right.
  */
 export default function AuthLayout({ imageUrl = '', children }) {
-    return <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+    return <div className="min-viewport-height" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
         <div style={{ maxWidth: 1100, width: '100%' }}>
             <Row gutter={[48, 32]} align="middle" justify="center">
                 {/* Visual / Illustration column */}

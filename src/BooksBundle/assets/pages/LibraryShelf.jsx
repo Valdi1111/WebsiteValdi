@@ -8,7 +8,7 @@ import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
-import ShelfEditModal from "@BooksBundle/components/library/shelves/ShelfEditModal";
+import ShelfEditDrawer from "@BooksBundle/components/library/shelves/ShelfEditDrawer";
 import ShelfNewVolumes from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
@@ -246,7 +246,7 @@ export default function LibraryShelf() {
     >
         <title>{title}</title>
         {dialog}
-        {shelf && <ShelfEditModal
+        {shelf && <ShelfEditDrawer
             shelf={shelf}
             open={editOpen}
             onClose={() => setEditOpen(false)}

@@ -27,3 +27,9 @@ http_client:
             base_uri: '%anime.animeworld.url%'
         anime.animeunity.client:
             base_uri: '%anime.animeunity.url%'
+
+when@test:
+    messenger:
+        transports:
+            # The test suite has no database
+            anime_episode_download_failed: 'in-memory://?serialize=true'

@@ -15,7 +15,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * - SEE_VALUES: showing a token and creating one, which shows it. Checked together with MANAGE, and refused also while
  *   impersonating the user (switch_user): a copied value would still log in as them after going back;
  * - ADMIN_USERS: the users admin API (creating and disabling users): a leaked token of an admin could create
- *   another admin account. Checked together with ROLE_ADMIN.
+ *   another admin account. Checked together with ROLE_ADMIN;
+ * - ADMIN_FAILED_MESSAGES: the failed messages admin API. Checked together with ROLE_SUPER_ADMIN.
  *
  * @extends Voter<string, null>
  */
@@ -24,10 +25,11 @@ class ApiTokenVoter extends Voter
     public const string MANAGE = 'CORE_API_TOKENS_MANAGE';
     public const string SEE_VALUES = 'CORE_API_TOKENS_SEE_VALUES';
     public const string ADMIN_USERS = 'CORE_ADMIN_USERS';
+    public const string ADMIN_FAILED_MESSAGES = 'CORE_ADMIN_FAILED_MESSAGES';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return in_array($attribute, [self::MANAGE, self::SEE_VALUES, self::ADMIN_USERS], true);
+        return in_array($attribute, [self::MANAGE, self::SEE_VALUES, self::ADMIN_USERS, self::ADMIN_FAILED_MESSAGES], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool

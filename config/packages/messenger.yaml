@@ -46,3 +46,5 @@ when@test:
             # The test suite has no database: the emails and chat messages (CoreBundle) stay in memory
             core_async: 'in-memory://'
             core_chat: 'in-memory://'
+            # Serialized as in the database, to test a message whose class no longer exists
+            core_failed: 'in-memory://?serialize=true'

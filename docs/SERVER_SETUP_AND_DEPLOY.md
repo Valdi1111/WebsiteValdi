@@ -163,6 +163,8 @@ sudo supervisorctl restart website-valdi:website-node-services
 sudo supervisorctl tail -f website-valdi:website-messenger-core
 ```
 
+**Failed messages**: a message that fails after all its automatic retries goes to a failure transport (`core_failed`, or `anime_episode_download_failed` for the anime downloads), which no worker consumes. The super admins see these messages in `/admin/failed-messages`, and can send them back to their queue or delete them. After a change that removes a queue or a message class, the messages that need it can only be deleted.
+
 **`node-services` holding the port with an old process.** Before the settings above, a restart could leave the old `node` alive on port `3003`, answering with the old code, while the new one could not start (issue #69):
 - Supervisor signalled only the first process of the program (`npm`, which `bash` had replaced), and `npm` exited leaving `node` running;
 - `node` itself ignored the stop once Chromium had been launched: Playwright's own `SIGTERM` handler only closes the browser and keeps the process alive.

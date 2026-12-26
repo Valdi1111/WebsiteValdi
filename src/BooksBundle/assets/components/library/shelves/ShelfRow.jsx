@@ -1,6 +1,6 @@
 import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { FolderOpenOutlined, InboxOutlined } from "@ant-design/icons";
-import { Flex, Progress, theme as antdTheme, Typography } from "antd";
+import { Flex, Progress, Tag, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
 
@@ -18,6 +18,7 @@ const { Text } = Typography;
  * @property {?string} last_read
  * @property {?string} last_added
  * @property {?string} cover_url
+ * @property {number} new_volumes_count volumes of the series that came out after the last one of the shelf
  */
 
 /**
@@ -48,8 +49,8 @@ function progressLabel(shelf) {
 }
 
 /**
- * One shelf of the shelves index: its cover (the first book that has one), name, counts and what the user has read
- * of it, as a link to the shelf page. The books in no shelf get the same row, with an inbox icon.
+ * One shelf of the shelves index: its cover (the first book that has one), name, new volumes, counts and what the user
+ * has read of it, as a link to the shelf page. The books in no shelf get the same row, with an inbox icon.
  *
  * @param {ShelfSummary} shelf
  */
@@ -97,9 +98,18 @@ export default function ShelfRow({ shelf }) {
                     : <FolderOpenOutlined/>}
         </div>
         <Flex vertical style={{ minWidth: 0, flex: 1 }}>
-            <Text strong ellipsis title={notInShelves ? undefined : shelf.path}>
-                {notInShelves ? 'Not in shelves' : shelf.name}
-            </Text>
+            <Flex align="center" gap={8}>
+                <Text strong ellipsis title={notInShelves ? undefined : shelf.path} style={{ minWidth: 0 }}>
+                    {notInShelves ? 'Not in shelves' : shelf.name}
+                </Text>
+                {shelf.new_volumes_count > 0 && <Tag
+                    color="gold"
+                    title="Volumes that came out after the last one of this shelf"
+                    style={{ marginInlineEnd: 0, flex: 'none' }}
+                >
+                    {shelf.new_volumes_count} new
+                </Tag>}
+            </Flex>
             <Text type="secondary" ellipsis style={{ fontSize: 12 }}>
                 {notInShelves ? `${countsLabel(shelf)} without a shelf` : countsLabel(shelf)}
             </Text>

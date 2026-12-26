@@ -37,6 +37,18 @@ class Shelf
     #[ORM\JoinColumn(name: 'library_id', referencedColumnName: 'id', onDelete: 'SET NULL')]
     private ?Library $library = null;
 
+    /** The series of the shelf on RanobeDB, null until one is found by name or given by an admin */
+    #[ORM\Column(name: 'ranobedb_id', nullable: true)]
+    private ?int $ranobedbId = null;
+
+    /**
+     * The volumes of that series with an English release, in order, as RanobeDbClient::getVolumes() reads them
+     *
+     * @var list<array{title: string, date: int}>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $releases = null;
+
     /**
      * @var Collection<int, Book>
      */
@@ -99,6 +111,37 @@ class Shelf
     public function getLibraryId(): ?int
     {
         return $this->getLibrary()?->getId();
+    }
+
+    public function getRanobedbId(): ?int
+    {
+        return $this->ranobedbId;
+    }
+
+    public function setRanobedbId(?int $ranobedbId): static
+    {
+        $this->ranobedbId = $ranobedbId;
+
+        return $this;
+    }
+
+    /**
+     * @return list<array{title: string, date: int}>|null
+     */
+    #[Ignore]
+    public function getReleases(): ?array
+    {
+        return $this->releases;
+    }
+
+    /**
+     * @param list<array{title: string, date: int}>|null $releases
+     */
+    public function setReleases(?array $releases): static
+    {
+        $this->releases = $releases;
+
+        return $this;
     }
 
     /**

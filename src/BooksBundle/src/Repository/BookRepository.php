@@ -187,14 +187,14 @@ class BookRepository extends ServiceEntityRepository
 
     /**
      * One row per book of the library, without hydrating the books, for the shelf summaries: the shelf, the path,
-     * the date it was added, its cover and the progress of the user. Ordered by path.
+     * the date it was added, its title, its cover and the progress of the user. Ordered by path.
      *
-     * @return list<array{shelfId: ?int, id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}>
+     * @return list<array{shelfId: ?int, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}>
      */
     public function shelfStatistics(Library $library, User $user): array
     {
         return $this->libraryBooks($library, $user)
-            ->select('IDENTITY(b.shelf) AS shelfId', 'b.id', 'b.url', 'b.created', 'bm.cover', 'bm.coverVersion', 'bp.fraction', 'bp.lastRead')
+            ->select('IDENTITY(b.shelf) AS shelfId', 'b.id', 'b.url', 'b.created', 'bm.title', 'bm.cover', 'bm.coverVersion', 'bp.fraction', 'bp.lastRead')
             ->addOrderBy('b.url', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();

@@ -25,6 +25,8 @@ readonly class ShelfSummary
         public ?\DateTimeInterface $lastAdded = null,
         /** Thumbnail of the first book, by path, that has a cover */
         public ?string             $coverUrl = null,
+        /** Volumes of its series that came out after its last one (NewVolumeFinder) */
+        public int                 $newVolumesCount = 0,
     ) {
     }
 }

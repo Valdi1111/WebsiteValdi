@@ -438,7 +438,7 @@ class BookRepositoryTest extends KernelTestCase
 
         $this->assertCount(1, $this->recordedDql);
         $dql = $this->recordedDql[0];
-        $this->assertStringStartsWith('SELECT IDENTITY(b.shelf) AS shelfId, b.id, b.url, b.created, bm.cover, bm.coverVersion, bp.fraction, bp.lastRead FROM', $dql);
+        $this->assertStringStartsWith('SELECT IDENTITY(b.shelf) AS shelfId, b.id, b.url, b.created, bm.title, bm.cover, bm.coverVersion, bp.fraction, bp.lastRead FROM', $dql);
         $this->assertStringContainsString('LEFT JOIN b.bookProgresses bp WITH bp.user = :user', $dql);
         $this->assertStringNotContainsString('bp.user', $this->whereOf($dql));
         $this->assertStringEndsWith('ORDER BY b.url ASC', $dql);

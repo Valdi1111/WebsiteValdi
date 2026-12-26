@@ -6,9 +6,11 @@ use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\ShelfSummary;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
+use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * The shelves index (ShelfSummaryBuilder) from the rows of BookRepository::shelfStatistics():
@@ -33,7 +35,7 @@ class ShelfSummaryBuilderTest extends TestCase
             return "https://books.test/media/cache/resolve/$filter/$path$query";
         });
 
-        return new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager));
+        return new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager), new NewVolumeFinder(new MockClock('2026-12-26')));
     }
 
     private function shelf(int $id, string $name, string $path): Shelf
@@ -45,7 +47,7 @@ class ShelfSummaryBuilderTest extends TestCase
     }
 
     /**
-     * @return array{shelfId: int|string|null, id: int, url: string, created: \DateTimeImmutable, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeImmutable}
+     * @return array{shelfId: int|string|null, id: int, url: string, created: \DateTimeImmutable, title: ?string, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeImmutable}
      */
     private static function row(int|string|null $shelfId, int $id, string $url, string $created, ?bool $cover = false, ?string $coverVersion = null, ?float $fraction = null, ?string $lastRead = null): array
     {
@@ -54,6 +56,7 @@ class ShelfSummaryBuilderTest extends TestCase
             'id' => $id,
             'url' => $url,
             'created' => new \DateTimeImmutable($created),
+            'title' => null,
             'cover' => $cover,
             'coverVersion' => $coverVersion,
             'fraction' => $fraction,
@@ -151,6 +154,26 @@ class ShelfSummaryBuilderTest extends TestCase
         $this->assertNull($summary->coverUrl);
         $this->assertEquals(new ShelfSummary(null, null, null), $result['not_in_shelves']);
         $this->assertSame([], $this->thumbnails);
+    }
+
+    public function testTheNewVolumesOfAShelfAreCounted(): void
+    {
+        $overlord = $this->shelf(5, 'Overlord', '/Overlord')->setReleases([
+            ['title' => 'Overlord, Vol. 1', 'date' => 20160524],
+            ['title' => 'Overlord, Vol. 2', 'date' => 20160927],
+            ['title' => 'Overlord, Vol. 3', 'date' => 20170131],
+        ]);
+        $saga = $this->shelf(7, 'Saga', '/Saga');
+
+        $result = $this->builder()->build([$overlord, $saga], [
+            self::row(5, 1, '/Overlord/Overlord - LN 01.epub', '2026-01-01'),
+            self::row(7, 2, '/Saga/Saga - LN 01.epub', '2026-01-01'),
+            self::row(null, 3, '/Overlord - LN 02.epub', '2026-01-01'),
+        ]);
+
+        $this->assertSame(2, $result['shelves'][0]->newVolumesCount, 'A book in no shelf does not count for it');
+        $this->assertSame(0, $result['shelves'][1]->newVolumesCount, 'A shelf without a series');
+        $this->assertSame(0, $result['not_in_shelves']->newVolumesCount);
     }
 
     public function testBooksWithoutAnyCoverHaveNoCover(): void

@@ -16,6 +16,10 @@ use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\RanobeDbClient;
+use App\BooksBundle\Service\Release\ReleaseCheckProgress;
+use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
 use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\CoreBundle\Entity\User;
@@ -24,9 +28,18 @@ use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\DependencyInjection\Container;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mercure\HubInterface;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 /**
  * The shelf routes (ApiShelvesController) on a temporary library, the actions called directly like the other
@@ -36,7 +49,9 @@ use Symfony\Component\HttpFoundation\Response;
  *   with the normalized path, the trimmed name and this library, with every book below its folder;
  * - preview: the same answers as add for the folder, and the books that would join (ShelfCreatorTest covers which ones,
  *   ApiShelvesPreviewTest the route over HTTP);
- * - edit: 409 when another shelf has the name, its own name is fine;
+ * - edit: 409 when another shelf has the name, its own name is fine; a new RanobeDB series is read at once, 422 when it
+ *   does not exist, 502 for an error of RanobeDB, nothing saved then;
+ * - check releases: books:releases:check queued on core_async, once while it waits or runs;
  * - delete;
  * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves` (the
  *   Mercure cookie is set by the page, see the CoreBundle Mercure README);
@@ -78,6 +93,8 @@ class ApiShelvesControllerTest extends KernelTestCase
     private array $removed = [];
 
     private int $flushes = 0;
+
+    private ?ArrayAdapter $cache = null;
 
 
     protected function setUp(): void
@@ -262,7 +279,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $response = $this->add('/Overlord', 'Overlord', $this->serializerContainer());
 
         // Not flushed for real: no id, and no creation date, which the database sets and Doctrine does not read back
-        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
+        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'ranobedb_id' => null, 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
     }
 
     public function testAnEmptyFolderMakesAShelfWithoutBooks(): void
@@ -368,7 +385,125 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     private function edit(Shelf $shelf, string $name): Response
     {
-        return $this->controller()->apiShelvesEdit($shelf, new ShelfEditInput($name));
+        return $this->editSeries($shelf, $name, $shelf->getRanobedbId(), []);
+    }
+
+    /**
+     * @param list<MockResponse> $answers of RanobeDB, in order: one request more fails the test
+     */
+    private function editSeries(Shelf $shelf, string $name, ?int $series, array $answers): Response
+    {
+        $client = new RanobeDbClient(new MockHttpClient($answers), new MockClock());
+
+        return $this->controller()->apiShelvesEdit($shelf, new ShelfEditInput($name, $series), new ShelfReleaseUpdater($client));
+    }
+
+    private function newVolumeFinder(): NewVolumeFinder
+    {
+        return new NewVolumeFinder(new MockClock('2026-12-26'));
+    }
+
+    private static function ranobeDbSeries(string ...$titles): MockResponse
+    {
+        return new MockResponse(json_encode(['books' => array_map(static fn (int $index, string $title): array => [
+            'title' => $title, 'book_type' => 'main', 'sort_order' => $index + 1, 'c_release_dates' => ['en' => 20200101 + $index],
+        ], array_keys($titles), $titles)], JSON_THROW_ON_ERROR));
+    }
+
+    public function testChangingTheSeriesOfAShelfReadsItsVolumes(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setRanobedbId(1);
+
+        $response = $this->editSeries($shelf, 'Overlord', 2405, [self::ranobeDbSeries('Overlord, Vol. 1')]);
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertSame(2405, $shelf->getRanobedbId());
+        $this->assertSame([['title' => 'Overlord, Vol. 1', 'date' => 20200101]], $shelf->getReleases());
+        $this->assertSame(1, $this->flushes);
+    }
+
+    public function testEmptyingTheSeriesOfAShelfFindsItByName(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setRanobedbId(1)->setReleases([]);
+
+        $response = $this->editSeries($shelf, 'Overlord', null, [
+            new MockResponse('{"series": [{"id": 2405, "title": "Overlord"}]}'),
+            self::ranobeDbSeries('Overlord, Vol. 1'),
+        ]);
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertSame(2405, $shelf->getRanobedbId());
+    }
+
+    public function testEmptyingTheSeriesOfAShelfWithoutOneByItsNameIsFine(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setRanobedbId(1)->setReleases([['title' => 'Other, Vol. 1', 'date' => 20200101]]);
+
+        $response = $this->editSeries($shelf, 'Overlord', null, [new MockResponse('{"series": []}')]);
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertNull($shelf->getRanobedbId());
+        $this->assertNull($shelf->getReleases(), 'The volumes of the old series are gone');
+        $this->assertSame(1, $this->flushes);
+    }
+
+    public function testAnUnknownSeriesIsNotSaved(): void
+    {
+        $response = $this->editSeries($this->shelf(5, 'Overlord', '/Overlord'), 'Overlord', 7, [new MockResponse('', ['http_code' => 404])]);
+
+        $this->assertRefused(Response::HTTP_UNPROCESSABLE_ENTITY, 'RanobeDB has no series with this id.', $response);
+    }
+
+    #[DataProvider('ranobeDbErrors')]
+    public function testAnErrorOfRanobeDbSavesNothing(array $info): void
+    {
+        $response = $this->editSeries($this->shelf(5, 'Overlord', '/Overlord'), 'Overlord', 7, [new MockResponse('', $info)]);
+
+        $this->assertRefused(Response::HTTP_BAD_GATEWAY, 'RanobeDB does not answer: try again later.', $response);
+    }
+
+    public static function ranobeDbErrors(): iterable
+    {
+        yield 'an error' => [['http_code' => 500]];
+        yield 'not reachable' => [['error' => 'Host unreachable']];
+    }
+
+    private function checkProgress(): ReleaseCheckProgress
+    {
+        return new ReleaseCheckProgress($this->cache ??= new ArrayAdapter(), $this->createStub(HubInterface::class));
+    }
+
+    public function testACheckForNewVolumesIsQueuedOnceOnTheSharedWorker(): void
+    {
+        $sent = [];
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps) use (&$sent): Envelope {
+            return $sent[] = new Envelope($message, $stamps);
+        });
+
+        $first = $this->controller()->apiShelvesCheckReleases($this->checkProgress(), $bus);
+        $second = $this->controller()->apiShelvesCheckReleases($this->checkProgress(), $bus);
+
+        $this->assertSame(Response::HTTP_ACCEPTED, $first->getStatusCode());
+        $this->assertSame('queued', self::decode($first)['status']);
+        $this->assertSame(self::decode($first), self::decode($second), 'The one already waiting');
+        $this->assertCount(1, $sent);
+        $this->assertEquals(new RunCommandMessage('books:releases:check --library=3', throwOnFailure: false), $sent[0]->getMessage());
+        $this->assertSame(['core_async'], $sent[0]->last(TransportNamesStamp::class)?->getTransportNames());
+    }
+
+    public function testTheNewVolumesOfAShelf(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setRanobedbId(2405)->setReleases([
+            ['title' => 'Overlord, Vol. 1', 'date' => 20160524],
+            ['title' => 'Overlord, Vol. 99', 'date' => 20260699],
+        ]);
+        $this->overlordBooks();
+
+        $data = self::decode($this->shelfBooks($shelf))['shelf'];
+
+        $this->assertSame(2405, $data['ranobedb_id']);
+        $this->assertSame([['title' => 'Overlord, Vol. 99', 'date' => '2026-06']], $data['new_volumes']);
     }
 
     public function testRenamesAShelf(): void
@@ -421,7 +556,7 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $request = Request::create('https://books.test/api/libraries/3/shelves/' . $shelf->getId() . '/books' . $query);
 
-        return $this->controller($container)->apiShelvesIdBooks($request, $shelf, $this->bookRepository(), new BookFolderGrouper());
+        return $this->controller($container)->apiShelvesIdBooks($request, $shelf, $this->bookRepository(), new BookFolderGrouper(), $this->newVolumeFinder());
     }
 
     /**
@@ -445,7 +580,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $data = self::decode($this->shelfBooks($shelf));
 
         $this->assertSame(['shelf', 'groups', 'books_count'], array_keys($data));
-        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord'], $data['shelf']);
+        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'ranobedb_id' => null, 'new_volumes' => []], $data['shelf']);
         $this->assertSame(4, $data['books_count']);
         // json_encode() writes each Book as {}: the groups are checked by their names, folders and sizes
         $this->assertSame([
@@ -498,23 +633,25 @@ class ApiShelvesControllerTest extends KernelTestCase
         $user = new User();
         (new \ReflectionProperty(User::class, 'id'))->setValue($user, 1);
         $statisticsLookups = [];
+        $check = $this->checkProgress()->queue(self::LIBRARY_ID);
         $bookRepository = $this->createStub(BookRepository::class);
         $bookRepository->method('shelfStatistics')->willReturnCallback(static function (Library $library, User $forUser) use (&$statisticsLookups): array {
             $statisticsLookups[] = [$library, $forUser];
 
             return [
-                ['shelfId' => 5, 'id' => 12, 'url' => '/Overlord/Part 1/Vol 1.epub', 'created' => new \DateTimeImmutable('2026-03-01T00:00:00+00:00'), 'cover' => true, 'coverVersion' => 'abc', 'fraction' => 0.5, 'lastRead' => new \DateTimeImmutable('2026-05-01T10:00:00+00:00')],
-                ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'cover' => false, 'coverVersion' => null, 'fraction' => null, 'lastRead' => null],
+                ['shelfId' => 5, 'id' => 12, 'url' => '/Overlord/Part 1/Vol 1.epub', 'created' => new \DateTimeImmutable('2026-03-01T00:00:00+00:00'), 'title' => null, 'cover' => true, 'coverVersion' => 'abc', 'fraction' => 0.5, 'lastRead' => new \DateTimeImmutable('2026-05-01T10:00:00+00:00')],
+                ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'title' => null, 'cover' => false, 'coverVersion' => null, 'fraction' => null, 'lastRead' => null],
             ];
         });
-        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder($this->coverUrlGenerator()));
+        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->newVolumeFinder()), $this->checkProgress());
 
         $this->assertSame([
             'shelves' => [
-                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_url' => null],
-                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc'],
+                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_url' => null, 'new_volumes_count' => 0],
+                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes_count' => 0],
             ],
-            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_url' => null],
+            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_url' => null, 'new_volumes_count' => 0],
+            'release_check' => $check,
         ], self::decode($response));
         $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');
     }

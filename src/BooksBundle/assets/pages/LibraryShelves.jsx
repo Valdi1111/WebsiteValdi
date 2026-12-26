@@ -3,11 +3,13 @@ import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
+import ReleaseCheckBanner from "@BooksBundle/components/library/shelves/ReleaseCheckBanner";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
+import useReleaseCheck, { isActive, RELEASE_CHECK_ACTION, RELEASE_CHECK_REFRESH } from "@BooksBundle/components/library/shelves/useReleaseCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
-import { PlusOutlined } from "@ant-design/icons";
-import { Alert, Button, Empty, Flex, Select, Spin } from "antd";
+import { PlusOutlined, SyncOutlined } from "@ant-design/icons";
+import { Alert, Button, Empty, Flex, Select, Spin, Tooltip } from "antd";
 import { useNavigate, useSearchParams } from "react-router";
 import React from "react";
 
@@ -45,7 +47,9 @@ const COMPARATORS = {
 /**
  * The shelves index: one row per shelf with its cover, counts and the user's progress, in as many columns as fit (one
  * on a phone). "Not in shelves" comes first, while some books have no shelf. The search (name or folder) and the
- * order are applied here and kept in the URL (?q=&sort=). Admins add shelves from the toolbar.
+ * order are applied here and kept in the URL (?q=&sort=). Admins add shelves from the toolbar, and look for new volumes
+ * of the series ("Check new volumes"): it runs in the background and a banner follows it (useReleaseCheck), also on a
+ * page opened meanwhile.
  *
  * The counts follow the library: the page listens to the book updates of "All books" and reloads the index once they
  * stop for half a second, and after a reconnection to the hub (updates may have been missed while the stream was
@@ -65,21 +69,36 @@ export default function LibraryShelves() {
     const isMobile = useIsMobile();
     const isAdmin = useIsBooksAdmin();
 
+    const { check, follow, dismiss } = useReleaseCheck();
+    const checking = isActive(check);
     const load = React.useCallback(() => api
         .shelves()
         .get()
         .then(res => {
             setData(res.data);
             setError(null);
-        }, err => setError(err.response?.data?.detail ?? err.message ?? 'The request failed.')), [api]);
+            follow(res.data.release_check);
+        }, err => setError(err.response?.data?.detail ?? err.message ?? 'The request failed.')), [api, follow]);
 
     React.useEffect(() => {
         load();
     }, [load]);
 
+    React.useEffect(() => {
+        if (!checking) {
+            return;
+        }
+        const timer = setInterval(load, RELEASE_CHECK_REFRESH);
+        return () => clearInterval(timer);
+    }, [checking, load]);
+
     const reload = useDebouncedCallback(load, 500);
     useMercureTopic(libraryTopics(libraryId).all, payload => {
-        if (BOOK_ACTIONS.includes(payload.action)) {
+        if (payload.action === RELEASE_CHECK_ACTION) {
+            follow(payload.check);
+        }
+        // The new volumes are in the index, once the check is over
+        if (BOOK_ACTIONS.includes(payload.action) || (payload.action === RELEASE_CHECK_ACTION && !isActive(payload.check))) {
             reload();
         }
     }, data !== null, reload);
@@ -99,6 +118,12 @@ export default function LibraryShelves() {
     }, [data, q, sort]);
     const notInShelves = data?.not_in_shelves;
     const showNotInShelves = notInShelves?.books_count > 0 && !q;
+
+    const checkNewVolumes = () => api
+        .withErrorHandling()
+        .shelves()
+        .checkReleases()
+        .then(res => follow(res.data), () => {});
 
     let content;
     if (error && !data) {
@@ -137,9 +162,16 @@ export default function LibraryShelves() {
                 compact={isMobile}
                 noun="shelves"
             />}
-            actions={isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => setAddOpen(true)} aria-label="Add shelf">
-                {isMobile ? null : 'Add shelf'}
-            </Button>}
+            actions={isAdmin && <>
+                <Tooltip title="Looks for the volumes of each series that came out after the last one of its shelf">
+                    <Button icon={<SyncOutlined/>} disabled={!data?.shelves.length || checking} onClick={checkNewVolumes} aria-label="Check new volumes">
+                        {isMobile ? null : 'Check new volumes'}
+                    </Button>
+                </Tooltip>
+                <Button type="primary" icon={<PlusOutlined/>} onClick={() => setAddOpen(true)} aria-label="Add shelf">
+                    {isMobile ? null : 'Add shelf'}
+                </Button>
+            </>}
         >
             <SearchBox
                 value={q}
@@ -156,6 +188,7 @@ export default function LibraryShelves() {
                 aria-label="Sort by"
             />
         </BooksToolbar>
+        {isAdmin && check && <ReleaseCheckBanner check={check} onDismiss={dismiss}/>}
         {content}
     </div>;
 }

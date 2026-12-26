@@ -1,15 +1,13 @@
+import OperationProgressBanner from "@CoreBundle/components/OperationProgressBanner";
 import {
     CheckCircleOutlined,
     ClockCircleOutlined,
     CloseCircleOutlined,
-    CloseOutlined,
     SyncOutlined,
     WarningOutlined,
 } from "@ant-design/icons";
-import { Button, Card, Progress, Space, Tag, Tooltip, Typography } from "antd";
+import { Space, Tag, Tooltip } from "antd";
 import React from "react";
-
-const { Text } = Typography;
 
 const PHASE_LABELS = {
     queued: "Queued in background...",
@@ -28,9 +26,6 @@ export default function PullOperationProgressBanner({ operation, onDismiss }) {
 
     const isBackup = operation.kind === "backup_import";
     const status = operation.status || "queued";
-    const isFinished = status === "completed" || status === "failed";
-    const progressStatus =
-        status === "failed" ? "exception" : status === "completed" ? "success" : "active";
 
     // Syncs always track banners; backup imports do when the importer reports them (multi-file imports)
     const bannersList =
@@ -39,16 +34,6 @@ export default function PullOperationProgressBanner({ operation, onDismiss }) {
             : [];
 
     const warnings = Array.isArray(operation.warnings) ? operation.warnings : [];
-
-    const renderStatusIcon = () => {
-        if (status === "completed") {
-            return <CheckCircleOutlined style={{ color: "#52c41a" }} />;
-        }
-        if (status === "failed") {
-            return <CloseCircleOutlined style={{ color: "#ff4d4f" }} />;
-        }
-        return <SyncOutlined spin style={{ color: "#1677ff" }} />;
-    };
 
     const renderBannerTag = (banner) => {
         let color = "default";
@@ -106,37 +91,15 @@ export default function PullOperationProgressBanner({ operation, onDismiss }) {
     };
 
     return (
-        <Card
-            size="small"
-            style={{
-                marginBottom: 16,
-                borderColor:
-                    status === "failed"
-                        ? "#ffccc7"
-                        : status === "completed"
-                        ? "#b7eb8f"
-                        : "#91caff",
-            }}
-        >
-            <div
-                style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    marginBottom: 6,
-                }}
-            >
-                <Space size={8} wrap>
-                    {renderStatusIcon()}
-                    <Text strong>{operation.label || "Pulls Operation"}</Text>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                        {PHASE_LABELS[operation.phase] || operation.phase}
-                    </Text>
-                </Space>
-
-                <Space size={6} wrap>
+        <OperationProgressBanner
+            status={status}
+            label={operation.label || "Pulls Operation"}
+            phase={PHASE_LABELS[operation.phase] || operation.phase}
+            percent={operation.percent ?? 0}
+            error={operation.error}
+            onDismiss={onDismiss}
+            tags={
+                <>
                     {isBackup ? (
                         <>
                             <Tag color="blue" style={{ margin: 0 }}>
@@ -177,37 +140,14 @@ export default function PullOperationProgressBanner({ operation, onDismiss }) {
                             </Tag>
                         </Tooltip>
                     )}
-
-                    {isFinished && onDismiss && (
-                        <Button
-                            type="text"
-                            size="small"
-                            icon={<CloseOutlined />}
-                            onClick={onDismiss}
-                            aria-label="Dismiss status"
-                        />
-                    )}
-                </Space>
-            </div>
-
-            <Progress
-                percent={operation.percent ?? 0}
-                status={progressStatus}
-                size="small"
-                style={{ marginBottom: bannersList.length > 0 || operation.error ? 8 : 0 }}
-            />
-
+                </>
+            }
+        >
             {bannersList.length > 0 && (
                 <Space size={[6, 6]} wrap>
                     {bannersList.map(renderBannerTag)}
                 </Space>
             )}
-
-            {operation.error && (
-                <Text type="danger" style={{ display: "block", marginTop: 4, fontSize: 12 }}>
-                    {operation.error}
-                </Text>
-            )}
-        </Card>
+        </OperationProgressBanner>
     );
 }

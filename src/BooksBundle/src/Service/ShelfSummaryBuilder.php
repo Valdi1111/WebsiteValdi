@@ -5,21 +5,24 @@ namespace App\BooksBundle\Service;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\ShelfSummary;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
+use App\BooksBundle\Service\Release\NewVolumeFinder;
 
 /**
  * Builds the shelves index from one row per book (BookRepository::shelfStatistics()), so that no shelf loads its
- * books: the counts, the progress of the user, the dates and the cover of every shelf, plus the same summary for the
- * books in no shelf.
+ * books: the counts, the progress of the user, the dates, the cover and the new volumes of every shelf, plus the same
+ * summary for the books in no shelf.
  */
 class ShelfSummaryBuilder
 {
-    public function __construct(private readonly BookCoverUrlGenerator $coverUrlGenerator)
-    {
+    public function __construct(
+        private readonly BookCoverUrlGenerator $coverUrlGenerator,
+        private readonly NewVolumeFinder       $newVolumeFinder,
+    ) {
     }
 
     /**
      * @param iterable<Shelf> $shelves in the order to return them
-     * @param list<array{shelfId: int|string|null, id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows ordered by path
+     * @param list<array{shelfId: int|string|null, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows ordered by path
      * @return array{shelves: list<ShelfSummary>, not_in_shelves: ShelfSummary}
      */
     public function build(iterable $shelves, array $rows): array
@@ -32,7 +35,9 @@ class ShelfSummaryBuilder
 
         $summaries = [];
         foreach ($shelves as $shelf) {
-            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $buckets[$shelf->getId()] ?? []);
+            $books = $buckets[$shelf->getId()] ?? [];
+            $newVolumes = count($this->newVolumeFinder->find($shelf, $books));
+            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, $newVolumes);
         }
 
         return [
@@ -44,7 +49,7 @@ class ShelfSummaryBuilder
     /**
      * @param list<array{id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows
      */
-    private function summary(?int $id, ?string $name, ?string $path, array $rows): ShelfSummary
+    private function summary(?int $id, ?string $name, ?string $path, array $rows, int $newVolumes = 0): ShelfSummary
     {
         $read = $reading = 0;
         $lastRead = $lastAdded = $coverUrl = null;
@@ -87,6 +92,7 @@ class ShelfSummaryBuilder
             lastRead: $lastRead,
             lastAdded: $lastAdded,
             coverUrl: $coverUrl,
+            newVolumesCount: $newVolumes,
         );
     }
 }

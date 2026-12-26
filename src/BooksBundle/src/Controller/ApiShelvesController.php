@@ -2,6 +2,7 @@
 
 namespace App\BooksBundle\Controller;
 
+use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Exception\InvalidBookPathException;
@@ -14,6 +15,9 @@ use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\ReleaseCheckProgress;
+use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
 use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
@@ -21,13 +25,17 @@ use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 #[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_USER_BOOKS', null, 'Access Denied.')]
@@ -78,19 +86,40 @@ class ApiShelvesController extends AbstractController
 
     /**
      * The shelves index: every shelf of the library by name, and the books in no shelf, each with its counts, the
-     * progress of the user and a cover (ShelfSummary). The page also listens to "All books" to refresh the counts.
+     * progress of the user and a cover (ShelfSummary), and `release_check`, the last check for new volumes. The page also
+     * listens to "All books" to refresh the counts.
      */
     #[Route('/shelves', name: 'shelves', methods: ['GET'])]
     public function apiShelves(
         #[CurrentUser] ?User $user,
         BookRepository $bookRepo,
         ShelfSummaryBuilder $summaryBuilder,
+        ReleaseCheckProgress $checkProgress,
     ): Response
     {
         return $this->json($summaryBuilder->build(
             $this->getLibrary()->getShelves(),
             $bookRepo->shelfStatistics($this->getLibrary(), $user),
-        ));
+        ) + ['release_check' => $checkProgress->get($this->getLibrary()->getId())]);
+    }
+
+    /**
+     * Queues a check for new volumes of every shelf of the library (books:releases:check, on the core_async worker) and
+     * answers its progress, then published on the topic of the library. The one already waiting or running, if any.
+     */
+    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
+    #[Route('/shelves/check-releases', name: 'shelves_check_releases', methods: ['POST'])]
+    public function apiShelvesCheckReleases(ReleaseCheckProgress $checkProgress, MessageBusInterface $bus): Response
+    {
+        $id = $this->getLibrary()->getId();
+        $check = $checkProgress->get($id);
+        if (!ReleaseCheckProgress::isActive($check)) {
+            $check = $checkProgress->queue($id);
+            // Not tried again by the queue: a failed check is shown in the banner, and the button starts a new one
+            $bus->dispatch(new RunCommandMessage("books:releases:check --library=$id", throwOnFailure: false), [new TransportNamesStamp('core_async')]);
+        }
+
+        return $this->json($check, Response::HTTP_ACCEPTED);
     }
 
     /**
@@ -119,17 +148,33 @@ class ApiShelvesController extends AbstractController
         return $this->handle(fn (): Response => $this->json($this->shelfCreator->create($this->getLibrary(), $input->path, $input->name)), needsFolder: true);
     }
 
+    /**
+     * Renames a shelf, or changes its series on RanobeDB: the volumes of the new one are read at once. 409 for the name
+     * of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved then.
+     */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]
     public function apiShelvesEdit(
         #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
         #[MapRequestPayload] ShelfEditInput $input,
+        ShelfReleaseUpdater $releaseUpdater,
     ): Response
     {
-        return $this->handle(function () use ($shelf, $input): Response {
+        return $this->handle(function () use ($shelf, $input, $releaseUpdater): Response {
             $name = trim($input->name);
             $this->shelfCreator->assertNameIsFree($this->getLibrary(), $name, $shelf);
             $shelf->setName($name);
+            if ($input->ranobedbId !== $shelf->getRanobedbId()) {
+                $shelf->setRanobedbId($input->ranobedbId);
+                try {
+                    $found = $releaseUpdater->update($shelf);
+                } catch (HttpClientException) {
+                    return $this->problem(Response::HTTP_BAD_GATEWAY, 'RanobeDB does not answer: try again later.');
+                }
+                if (!$found && $input->ranobedbId !== null) {
+                    return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'RanobeDB has no series with this id.');
+                }
+            }
             $this->entityManager->flush();
             return $this->json($shelf);
         });
@@ -146,7 +191,8 @@ class ApiShelvesController extends AbstractController
 
     /**
      * The books of a shelf by path. With `withSubShelves` (the default) they are grouped by the first folder below
-     * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path}, groups, books_count}.
+     * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path, ranobedb_id,
+     * new_volumes}, groups, books_count}, where new_volumes are the ones of NewVolumeFinder.
      * Without it, a plain list of books.
      */
     #[Route('/shelves/{shelf}/books', name: 'shelves_id_books', requirements: ['shelf' => '\d+'], methods: ['GET'])]
@@ -155,13 +201,23 @@ class ApiShelvesController extends AbstractController
         #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
         BookRepository $bookRepo,
         BookFolderGrouper $grouper,
+        NewVolumeFinder $newVolumeFinder,
     ): Response
     {
         $books = $bookRepo->findByShelf($shelf);
         $data = $books;
         if ($req->query->getBoolean('withSubShelves', true)) {
             $data = [
-                'shelf' => ['id' => $shelf->getId(), 'name' => $shelf->getName(), 'path' => $shelf->getPath()],
+                'shelf' => [
+                    'id' => $shelf->getId(),
+                    'name' => $shelf->getName(),
+                    'path' => $shelf->getPath(),
+                    'ranobedb_id' => $shelf->getRanobedbId(),
+                    'new_volumes' => $newVolumeFinder->find($shelf, array_map(static fn (Book $book): array => [
+                        'title' => $book->getBookMetadata()?->getTitle(),
+                        'url' => (string) $book->getUrl(),
+                    ], $books)),
+                ],
                 'groups' => $grouper->group($books, (string) $shelf->getPath(), $shelf->getName()),
                 'books_count' => count($books),
             ];

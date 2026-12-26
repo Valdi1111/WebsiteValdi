@@ -1,11 +1,11 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { Form, Input, Modal } from "antd";
+import { Form, Input, InputNumber, Modal } from "antd";
 import React from "react";
 
 /**
- * "Edit shelf": only the name can change; the folder is shown read-only.
+ * "Edit shelf": the name, and the series on RanobeDB the new volumes are looked for in; the folder is shown read-only.
  *
- * @param {{id: number, name: string, path: string}|null} shelf
+ * @param {{id: number, name: string, path: string, ranobedb_id: ?number}|null} shelf
  * @param {boolean} open
  * @param {() => void} onClose
  * @param {(shelf: Object) => void} [onSaved]
@@ -27,7 +27,7 @@ export default function ShelfEditModal({ shelf, open, onClose, onSaved }) {
                 successContent: 'Shelf updated',
             })
             .shelves()
-            .edit(shelf.id, data.name.trim())
+            .edit(shelf.id, data.name.trim(), data.ranobedb_id ?? null)
             .then(res => {
                 onClose();
                 onSaved?.(res.data);
@@ -50,7 +50,7 @@ export default function ShelfEditModal({ shelf, open, onClose, onSaved }) {
                 name="edit_shelf_modal"
                 clearOnDestroy
                 // The form is mounted at each opening (destroyOnHidden)
-                initialValues={{ name: shelf?.name, path: shelf?.path }}
+                initialValues={{ name: shelf?.name, path: shelf?.path, ranobedb_id: shelf?.ranobedb_id }}
                 onFinish={onFinish}
             >
                 {dom}
@@ -66,6 +66,13 @@ export default function ShelfEditModal({ shelf, open, onClose, onSaved }) {
             rules={[{ required: true, whitespace: true, message: 'Enter the shelf name.' }]}
         >
             <Input placeholder="Shelf name" maxLength={255}/>
+        </Form.Item>
+        <Form.Item
+            label="RanobeDB series"
+            name="ranobedb_id"
+            extra={<>The number in the address of the series on <a href="https://ranobedb.org/series" target="_blank" rel="noreferrer">ranobedb.org</a>, for the new volumes. Empty: found by the shelf name.</>}
+        >
+            <InputNumber min={1} precision={0} controls={false} placeholder="2405" style={{ width: '100%' }}/>
         </Form.Item>
     </Modal>;
 }

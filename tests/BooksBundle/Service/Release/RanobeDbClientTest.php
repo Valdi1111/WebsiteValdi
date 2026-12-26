@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Tests\BooksBundle\Service\Release;
+
+use App\BooksBundle\Service\Release\RanobeDbClient;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\Exception\ServerExceptionInterface;
+
+/**
+ * What is asked to RanobeDB, a second apart, and what is kept of its answers (cut down from real ones).
+ */
+class RanobeDbClientTest extends TestCase
+{
+    /** @var list<string> */
+    private array $urls = [];
+
+    /**
+     * @param list<array<string, mixed>> $results
+     */
+    #[DataProvider('searches')]
+    public function testTheSeriesOfAName(string $name, array $results, ?int $expected): void
+    {
+        $client = $this->client(new MockResponse(json_encode(['series' => $results], JSON_THROW_ON_ERROR)));
+
+        $this->assertSame($expected, $client->findSeries($name));
+    }
+
+    public static function searches(): iterable
+    {
+        yield 'the start of a title, other apostrophes and no accents' => ['I’m the Évil Lord', [['id' => 1, 'title' => "I'm the Evil Lord of an Intergalactic Empire!"]], 1];
+        yield 'the exact title before a longer one' => ['Goblin Slayer', [['id' => 1, 'title' => 'Goblin Slayer Side Story'], ['id' => 2, 'title' => 'Goblin Slayer']], 2];
+        yield 'the first of two longer ones' => ['Arifureta', [['id' => 1, 'title' => 'Arifureta: From Commonplace'], ['id' => 2, 'title' => 'Arifureta Zero']], 1];
+        yield 'the Japanese name' => ['Seishun Buta Yarou Series', [['id' => 3, 'title' => 'Rascal Does Not Dream', 'romaji' => null, 'romaji_orig' => 'Seishun Buta Yarou']], 3];
+        yield 'only results of other series' => ['World End', [['id' => 4, 'title' => 'Re:ZERO -Starting Life in Another World-'], ['id' => 5, 'title' => 'The World Ending']], null];
+        yield 'no result' => ['Blade Dance', [], null];
+    }
+
+    public function testANameWithoutLettersIsNotSearched(): void
+    {
+        $this->assertNull($this->client()->findSeries('…'));
+        $this->assertSame([], $this->urls);
+    }
+
+    public function testTheMainVolumesWithAnEnglishRelease(): void
+    {
+        $clock = new MockClock('2026-12-26 10:00:00');
+        $client = $this->client(
+            new MockResponse('{"series": []}'),
+            new MockResponse(json_encode(['id' => 6547, 'books' => [
+                ['title' => 'Vol. 2', 'book_type' => 'main', 'sort_order' => 2, 'c_release_dates' => ['ja' => 20170710, 'en' => 20190723]],
+                ['title' => 'Vol. 1', 'book_type' => 'main', 'sort_order' => 1, 'c_release_dates' => ['ja' => 20170210, 'en' => 20190326]],
+                ['title' => 'Alter. 1', 'book_type' => 'sub', 'sort_order' => 3, 'c_release_dates' => ['en' => 20240924]],
+                ['title' => '第三巻', 'book_type' => 'main', 'sort_order' => 4, 'c_release_dates' => ['ja' => 20171209]],
+            ]], JSON_THROW_ON_ERROR)),
+            $clock,
+        );
+
+        $client->findSeries('86 & more');
+        $this->assertSame([['title' => 'Vol. 1', 'date' => 20190326], ['title' => 'Vol. 2', 'date' => 20190723]], $client->getVolumes(6547));
+
+        $this->assertSame([
+            'https://ranobedb.org/api/v0/series?q=86%20%26%20more&rl=en&limit=10',
+            'https://ranobedb.org/api/v0/series/6547',
+        ], $this->urls);
+        $this->assertSame('10:00:01', $clock->now()->format('H:i:s'), 'A second between two requests, none before the first');
+    }
+
+    public function testAnUnknownSeries(): void
+    {
+        $this->assertNull($this->client(new MockResponse('', ['http_code' => 404]))->getVolumes(1));
+    }
+
+    public function testAnErrorOfTheSiteIsNotAnUnknownSeries(): void
+    {
+        $this->expectException(ServerExceptionInterface::class);
+        $this->client(new MockResponse('', ['http_code' => 500]))->getVolumes(1);
+    }
+
+    private function client(MockResponse|MockClock ...$answers): RanobeDbClient
+    {
+        $clock = new MockClock();
+        $responses = [];
+        foreach ($answers as $answer) {
+            $answer instanceof MockClock ? $clock = $answer : $responses[] = $answer;
+        }
+
+        return new RanobeDbClient(new MockHttpClient(function (string $method, string $url) use (&$responses): MockResponse {
+            $this->urls[] = $url;
+
+            return array_shift($responses) ?? $this->fail('A request more than expected');
+        }), $clock);
+    }
+}

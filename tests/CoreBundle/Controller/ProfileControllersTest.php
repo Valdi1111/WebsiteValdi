@@ -53,7 +53,7 @@ class ProfileControllersTest extends WebTestCase
         $this->assertResponseHeaderSame('Content-Type', 'application/json');
         // Only these keys: never the password hash or the notification ids. Roles: assigned and inherited
         $this->assertSame(
-            ['id' => 42, 'email' => 'me@example.test', 'roles' => ['ROLE_ADMIN_BOOKS', 'ROLE_USER', 'ROLE_USER_BOOKS', 'ROLE_USER_GAMES'], 'avatar_url' => null],
+            ['id' => 42, 'email' => 'me@example.test', 'roles' => ['ROLE_ADMIN_BOOKS', 'ROLE_USER', 'ROLE_USER_BOOKS', 'ROLE_USER_GAMES'], 'avatar_url' => null, 'impersonated' => false],
             self::jsonResponse($client),
         );
     }

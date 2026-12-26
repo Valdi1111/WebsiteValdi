@@ -1,7 +1,8 @@
 import { DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
 import { useProfileApi } from "@CoreBundle/components/profile/ProfileApiContext";
 import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
-import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Switch, Typography } from "antd";
+import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
+import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Switch, Tooltip, Typography } from "antd";
 import React from "react";
 
 // Same as Token::DESCRIPTION_MAX_LENGTH in the backend
@@ -93,10 +94,13 @@ function CreateTokenModal({ open, onClose, onCreated }) {
 
 /**
  * "Tokens" tab of the profile: the API tokens of the user, active and disabled. They can be created, shown, renamed,
- * enabled or disabled and deleted (/api/me/tokens).
+ * enabled or disabled and deleted (/api/me/tokens). While impersonating the user, neither created nor shown: the
+ * backend refuses it.
  */
 export default function TokensPage() {
     const api = useProfileApi();
+    const { user } = useCurrentUser();
+    const impersonated = user?.impersonated ?? false;
     const [tokens, setTokens] = React.useState([]);
     const [loading, setLoading] = React.useState(true);
     const [creating, setCreating] = React.useState(false);
@@ -159,7 +163,9 @@ export default function TokensPage() {
             title: 'Token',
             key: 'token',
             dataIndex: 'id',
-            render: (id) => <TokenValue id={id}/>,
+            render: (id) => impersonated
+                ? <Typography.Text type="secondary">Hidden while impersonating</Typography.Text>
+                : <TokenValue id={id}/>,
         },
         {
             title: 'Status',
@@ -192,7 +198,7 @@ export default function TokensPage() {
                 <Button danger type="text" icon={<DeleteOutlined/>} aria-label="Delete"/>
             </Popconfirm>,
         },
-    ], [api]);
+    ], [api, impersonated]);
 
     return <Flex vertical gap="middle" style={{ width: '100%', maxWidth: 960, margin: '0 auto', padding: 24, overflowY: 'auto' }}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
@@ -207,7 +213,9 @@ export default function TokensPage() {
             loading={loading}
             pagination={false}
             onReload={load}
-            extraToolbarActions={<Button type="primary" icon={<PlusOutlined/>} onClick={() => setCreating(true)}>New token</Button>}
+            extraToolbarActions={<Tooltip title={impersonated ? 'You cannot create tokens while impersonating' : null}>
+                <Button type="primary" icon={<PlusOutlined/>} disabled={impersonated} onClick={() => setCreating(true)}>New token</Button>
+            </Tooltip>}
         />
         <CreateTokenModal
             open={creating}

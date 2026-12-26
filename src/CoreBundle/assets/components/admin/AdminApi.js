@@ -12,6 +12,7 @@ export const ADMIN_API_URL = '/api/admin';
  * @property {string} label display name
  * @property {string|null} bundle e.g. BooksBundle, null for the site-wide roles
  * @property {string[]} implies roles it brings through the role hierarchy, also indirectly, without itself
+ * @property {boolean} super_admin_only whether only a super admin can give and remove it
  */
 
 /**
@@ -60,9 +61,10 @@ export default function createAdminApi({ message }) {
     // 201 with the user; the backend emails them a link to choose the password, never the password set here.
     // 422 with the violations on email, password and roles
     api.createUser = async (email, password, roles) => axiosInstance.post('/users', { email, password, roles });
-    // 422 when an admin disables their own account
+    // 422 when an admin disables their own account, or changes a super admin without being one
     api.updateUser = async (id, changes) => axiosInstance.patch(`/users/${id}`, changes);
-    // The whole set: the missing roles are removed. 422 on "roles" for an unknown role or your own admin role
+    // The whole set: the missing roles are removed. 422 on "roles" for an unknown role, your own super admin role, or
+    // when not a super admin: any change to one, and the roles that only they can give or remove
     api.setUserRoles = async (id, roles) => axiosInstance.put(`/users/${id}/roles`, { roles });
 
     return {

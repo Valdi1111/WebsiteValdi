@@ -106,7 +106,7 @@ class ApiMeAvatarTest extends WebTestCase
         $this->assertResponseIsSuccessful();
         $name = $this->storedName($user);
         $this->assertAvatarUrl($name, $client);
-        $this->assertSame(['id', 'email', 'roles', 'avatar_url'], array_keys(self::jsonResponse($client)));
+        $this->assertSame(['id', 'email', 'roles', 'avatar_url', 'impersonated'], array_keys(self::jsonResponse($client)));
 
         [$row] = $this->avatars->rows();
         $this->assertSame($user, $row->getUser());

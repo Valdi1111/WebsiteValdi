@@ -1,0 +1,54 @@
+{#
+    Shown on every page while impersonating another user (switch_user in security.yaml), also where React shows no
+    header: the reader, the login page a forbidden page redirects to. A small tab on the bottom edge, as high as the
+    empty band below the controls of the reader's footer. Clicks go through it, except on the link.
+#}
+{% if is_granted('IS_IMPERSONATOR') %}
+    <style>
+        #impersonation-badge {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2000;
+            display: flex;
+            gap: 8px;
+            max-width: calc(100vw - 16px);
+            box-sizing: border-box;
+            height: 16px;
+            padding: 0 10px;
+            border-radius: 8px 8px 0 0;
+            background: #faad14;
+            color: #1f1f1f;
+            font: 11px/16px system-ui, sans-serif;
+            pointer-events: none;
+        }
+        #impersonation-badge span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #impersonation-badge a {
+            color: inherit;
+            font-weight: 600;
+            text-decoration: underline;
+            position: relative;
+            pointer-events: auto;
+        }
+        /* A larger area to tap, 24px high */
+        #impersonation-badge a::after {
+            content: '';
+            position: absolute;
+            inset: -8px -10px 0;
+        }
+        @media print {
+            #impersonation-badge {
+                display: none;
+            }
+        }
+    </style>
+    <div id="impersonation-badge" role="status">
+        <span>Impersonating {{ app.user.userIdentifier }}</span>
+        <a href="{{ impersonation_exit_path(path('core_admin', {path: 'users'})) }}">Exit</a>
+    </div>
+{% endif %}

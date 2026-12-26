@@ -1,7 +1,7 @@
 import { ThunderboltOutlined } from "@ant-design/icons";
 import { useAdminApi } from "@CoreBundle/components/admin/AdminApiContext";
 import generatePassword from "@CoreBundle/components/admin/generatePassword";
-import { toRoleOptions } from "@CoreBundle/components/admin/roles";
+import { reservedRoleNames, toRoleOptions } from "@CoreBundle/components/admin/roles";
 import { Alert, App, Button, Checkbox, Flex, Form, Input, Modal, Select, Space, Typography } from "antd";
 import React from "react";
 
@@ -20,7 +20,7 @@ const FIELDS = ['email', 'password', 'roles'];
 /**
  * The form of a new user, mounted only while it is shown: every opening of the modal starts from empty fields.
  */
-function CreateUserForm({ roles, onCreated }) {
+function CreateUserForm({ roles, isSuperAdmin, onCreated }) {
     const api = useAdminApi();
     const { message } = App.useApp();
     const [form] = Form.useForm();
@@ -28,7 +28,7 @@ function CreateUserForm({ roles, onCreated }) {
     const [passwordVisible, setPasswordVisible] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
 
-    const roleOptions = React.useMemo(() => toRoleOptions(roles), [roles]);
+    const roleOptions = React.useMemo(() => toRoleOptions(roles, reservedRoleNames(roles, isSuperAdmin)), [roles, isSuperAdmin]);
 
     const generate = () => {
         form.setFields([{ name: 'password', value: generatePassword(GENERATED_PASSWORD_LENGTH), errors: [] }]);
@@ -86,7 +86,7 @@ function CreateUserForm({ roles, onCreated }) {
         <Form.Item
             name="roles"
             label="Roles"
-            extra="Without roles the user can log in but cannot open any page."
+            extra={`Without roles the user can log in but cannot open any page.${isSuperAdmin ? '' : ' Only a super admin can give the admin roles.'}`}
         >
             <Select
                 mode="multiple"
@@ -170,10 +170,11 @@ function CreatedUser({ user, password, onDone }) {
  * @param {Object} props
  * @param {boolean} props.open
  * @param {import("./AdminApi").AdminRole[]} props.roles every role of the site, for the select
+ * @param {boolean} props.isSuperAdmin whether the logged-in admin is a super admin
  * @param {() => void} props.onClose
  * @param {(user: import("./AdminApi").AdminUser) => void} props.onCreated
  */
-export default function CreateUserModal({ open, roles, onClose, onCreated }) {
+export default function CreateUserModal({ open, roles, isSuperAdmin, onClose, onCreated }) {
     // { user, password } once created, password null when the user chooses it from the email
     const [created, setCreated] = React.useState(null);
 
@@ -195,6 +196,7 @@ export default function CreateUserModal({ open, roles, onClose, onCreated }) {
             ? <CreatedUser user={created.user} password={created.password} onDone={close}/>
             : <CreateUserForm
                 roles={roles}
+                isSuperAdmin={isSuperAdmin}
                 onCreated={(user, password) => {
                     setCreated({ user, password });
                     onCreated(user);

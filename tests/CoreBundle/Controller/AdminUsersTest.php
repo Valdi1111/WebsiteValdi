@@ -50,6 +50,7 @@ class AdminUsersTest extends WebTestCase
     {
         $this->roles['ROLE_USER'] = self::role('ROLE_USER', 'User', null);
         $this->roles['ROLE_ADMIN'] = self::role('ROLE_ADMIN', 'Admin', null, $this->roles['ROLE_USER']);
+        $this->roles['ROLE_SUPER_ADMIN'] = self::role('ROLE_SUPER_ADMIN', 'Super admin', null, $this->roles['ROLE_ADMIN']);
         $this->roles['ROLE_USER_BOOKS'] = self::role('ROLE_USER_BOOKS', 'User books', 'BooksBundle', $this->roles['ROLE_USER']);
         $this->roles['ROLE_ADMIN_BOOKS'] = self::role('ROLE_ADMIN_BOOKS', 'Admin books', 'BooksBundle', $this->roles['ROLE_USER_BOOKS']);
     }
@@ -92,6 +93,15 @@ class AdminUsersTest extends WebTestCase
     private function createAdminClient(): KernelBrowser
     {
         $client = $this->createClientWithUsers();
+        $client->loginUser($this->admin);
+
+        return $client;
+    }
+
+    private function createSuperAdminClient(): KernelBrowser
+    {
+        $client = $this->createClientWithUsers();
+        $this->admin->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_SUPER_ADMIN']));
         $client->loginUser($this->admin);
 
         return $client;
@@ -261,11 +271,12 @@ class AdminUsersTest extends WebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertSame([
-            ['name' => 'ROLE_ADMIN', 'label' => 'Admin', 'bundle' => null, 'implies' => ['ROLE_USER']],
-            ['name' => 'ROLE_USER', 'label' => 'User', 'bundle' => null, 'implies' => []],
+            ['name' => 'ROLE_ADMIN', 'label' => 'Admin', 'bundle' => null, 'implies' => ['ROLE_USER'], 'super_admin_only' => true],
+            ['name' => 'ROLE_SUPER_ADMIN', 'label' => 'Super admin', 'bundle' => null, 'implies' => ['ROLE_ADMIN', 'ROLE_USER'], 'super_admin_only' => true],
+            ['name' => 'ROLE_USER', 'label' => 'User', 'bundle' => null, 'implies' => [], 'super_admin_only' => false],
             // Also what it brings indirectly
-            ['name' => 'ROLE_ADMIN_BOOKS', 'label' => 'Admin books', 'bundle' => 'BooksBundle', 'implies' => ['ROLE_USER', 'ROLE_USER_BOOKS']],
-            ['name' => 'ROLE_USER_BOOKS', 'label' => 'User books', 'bundle' => 'BooksBundle', 'implies' => ['ROLE_USER']],
+            ['name' => 'ROLE_ADMIN_BOOKS', 'label' => 'Admin books', 'bundle' => 'BooksBundle', 'implies' => ['ROLE_USER', 'ROLE_USER_BOOKS'], 'super_admin_only' => true],
+            ['name' => 'ROLE_USER_BOOKS', 'label' => 'User books', 'bundle' => 'BooksBundle', 'implies' => ['ROLE_USER'], 'super_admin_only' => false],
         ], self::jsonResponse($client));
     }
 
@@ -427,6 +438,43 @@ class AdminUsersTest extends WebTestCase
         $this->assertSame([], $this->rememberMeTokens->calls);
     }
 
+    public function testAnAdminCannotChangeASuperAdmin(): void
+    {
+        $client = $this->createAdminClient();
+        $this->member->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_SUPER_ADMIN']));
+
+        $client->jsonRequest('PATCH', self::apiUrl('/users/7'), ['enabled' => false]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame(['enabled' => ['Only a super admin can change a super admin.']], self::violations($client));
+        $this->assertFalse($this->member->isDisabled());
+
+        // Not even the roles every admin gives
+        $client->jsonRequest('PUT', self::apiUrl('/users/7/roles'), ['roles' => ['ROLE_SUPER_ADMIN', 'ROLE_USER', 'ROLE_USER_BOOKS']]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame(['roles' => ['Only a super admin can change a super admin.']], self::violations($client));
+        $this->assertSame(['ROLE_SUPER_ADMIN', 'ROLE_USER'], array_keys(self::assignedRoles($this->member)));
+
+        // Disabled by another super admin
+        $this->member->setDisabledAt(new \DateTimeImmutable());
+        $client->jsonRequest('PATCH', self::apiUrl('/users/7'), ['enabled' => true]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertTrue($this->member->isDisabled());
+    }
+
+    public function testASuperAdminDisablesAnotherOne(): void
+    {
+        $client = $this->createSuperAdminClient();
+        $this->member->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_SUPER_ADMIN']));
+
+        $client->jsonRequest('PATCH', self::apiUrl('/users/7'), ['enabled' => false]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertTrue($this->member->isDisabled());
+    }
+
     public function testChangingAMissingUserAnswers404(): void
     {
         $client = $this->createAdminClient();
@@ -454,7 +502,7 @@ class AdminUsersTest extends WebTestCase
 
     public function testReplacesTheRolesOfAUserKeepingTheUnchangedOnes(): void
     {
-        $client = $this->createAdminClient();
+        $client = $this->createSuperAdminClient();
         $this->member->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_USER_BOOKS']));
         $kept = self::assignedRoles($this->member)['ROLE_USER_BOOKS'];
 
@@ -469,6 +517,58 @@ class AdminUsersTest extends WebTestCase
         $this->assertSame(['ROLE_ADMIN_BOOKS', 'ROLE_USER_BOOKS'], array_keys($assigned));
         // The row of a kept role stays: no delete and insert on the unique (user, role) index
         $this->assertSame($kept, $assigned['ROLE_USER_BOOKS']);
+    }
+
+    /**
+     * @return iterable<string, array{int, list<string>, string}> user, new roles and the reserved ones that change
+     */
+    public static function reservedRoleChanges(): iterable
+    {
+        yield 'admin role given' => [7, ['ROLE_USER', 'ROLE_ADMIN'], 'ROLE_ADMIN'];
+        yield 'admin role of a bundle given' => [7, ['ROLE_USER', 'ROLE_ADMIN_BOOKS'], 'ROLE_ADMIN_BOOKS'];
+        yield 'super admin role given to themselves' => [42, ['ROLE_ADMIN', 'ROLE_ADMIN_BOOKS', 'ROLE_SUPER_ADMIN'], 'ROLE_SUPER_ADMIN'];
+        yield 'admin roles removed' => [42, ['ROLE_USER'], 'ROLE_ADMIN, ROLE_ADMIN_BOOKS'];
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProvider('reservedRoleChanges')]
+    public function testAnAdminCannotGiveNorRemoveTheRolesReservedToTheSuperAdmins(int $userId, array $roles, string $reserved): void
+    {
+        $client = $this->createAdminClient();
+
+        $client->jsonRequest('PUT', self::apiUrl("/users/$userId/roles"), ['roles' => $roles]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame(['roles' => ["Only a super admin can give or remove: $reserved."]], self::violations($client));
+        $this->assertSame(['ROLE_USER'], $this->member->getRoles());
+        $this->assertSame(['ROLE_ADMIN', 'ROLE_ADMIN_BOOKS'], array_keys(self::assignedRoles($this->admin)));
+    }
+
+    public function testAnAdminCannotCreateAnotherAdmin(): void
+    {
+        $client = $this->createAdminClient();
+
+        // They could log in as the new user, with the password they chose
+        $client->jsonRequest('POST', self::apiUrl('/users'), ['email' => 'new@example.test', 'password' => self::PASSWORD, 'roles' => ['ROLE_USER', 'ROLE_SUPER_ADMIN']]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame(['roles' => ['Only a super admin can give or remove: ROLE_SUPER_ADMIN.']], self::violations($client));
+        $this->assertCount(2, $this->users->rows);
+        $this->assertQueuedEmailCount(0);
+    }
+
+    public function testAnAdminGivesTheRegularRolesAlsoToAnotherAdmin(): void
+    {
+        $client = $this->createAdminClient();
+        $this->member->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_ADMIN']));
+
+        // ROLE_ADMIN stays as it is, so it is not checked
+        $client->jsonRequest('PUT', self::apiUrl('/users/7/roles'), ['roles' => ['ROLE_ADMIN', 'ROLE_USER_BOOKS']]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(['ROLE_ADMIN', 'ROLE_USER_BOOKS'], self::jsonResponse($client)['roles']);
     }
 
     public function testAUserCanBeLeftWithoutRoles(): void
@@ -510,54 +610,54 @@ class AdminUsersTest extends WebTestCase
     /**
      * @return iterable<string, array{list<string>}>
      */
-    public static function setsWithoutTheAdminRole(): iterable
+    public static function setsWithoutTheSuperAdminRole(): iterable
     {
-        yield 'bundle roles only' => [['ROLE_ADMIN_BOOKS', 'ROLE_USER']];
+        yield 'admin only' => [['ROLE_ADMIN', 'ROLE_ADMIN_BOOKS']];
         yield 'no roles' => [[]];
     }
 
     /**
      * @param list<string> $roles
      */
-    #[DataProvider('setsWithoutTheAdminRole')]
-    public function testAnAdminCannotRemoveTheAdminRoleFromThemselves(array $roles): void
+    #[DataProvider('setsWithoutTheSuperAdminRole')]
+    public function testASuperAdminCannotRemoveThatRoleFromThemselves(array $roles): void
     {
-        $client = $this->createAdminClient();
+        $client = $this->createSuperAdminClient();
 
         $client->jsonRequest('PUT', self::apiUrl('/users/42/roles'), ['roles' => $roles]);
 
         $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
-        $this->assertSame(['roles' => ['You cannot remove the admin role from yourself.']], self::violations($client));
-        $this->assertSame(['ROLE_ADMIN', 'ROLE_ADMIN_BOOKS'], array_keys(self::assignedRoles($this->admin)));
+        $this->assertSame(['roles' => ['You cannot remove the super admin role from yourself.']], self::violations($client));
+        $this->assertSame(['ROLE_ADMIN', 'ROLE_ADMIN_BOOKS', 'ROLE_SUPER_ADMIN'], array_keys(self::assignedRoles($this->admin)));
         // Nothing changed, so the session goes on
         $client->request('GET', self::apiUrl('/users'));
         $this->assertResponseIsSuccessful();
     }
 
-    public function testAnAdminCanChangeTheirOwnRolesKeepingTheAdminRoleAndIsLoggedOut(): void
+    public function testASuperAdminCanChangeTheirOwnRolesKeepingThatRoleAndIsLoggedOut(): void
     {
-        $client = $this->createAdminClient();
+        $client = $this->createSuperAdminClient();
 
-        $client->jsonRequest('PUT', self::apiUrl('/users/42/roles'), ['roles' => ['ROLE_ADMIN']]);
+        $client->jsonRequest('PUT', self::apiUrl('/users/42/roles'), ['roles' => ['ROLE_SUPER_ADMIN']]);
 
         $this->assertResponseIsSuccessful();
-        $this->assertSame(['ROLE_ADMIN'], self::jsonResponse($client)['roles']);
+        $this->assertSame(['ROLE_SUPER_ADMIN'], self::jsonResponse($client)['roles']);
         // The session keeps the roles of the login: it ends at the next request
         $client->request('GET', self::apiUrl('/users'));
         $this->assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED);
     }
 
-    public function testAnAdminCanRemoveTheAdminRoleOfAnotherAdmin(): void
+    public function testASuperAdminCanRemoveThatRoleFromAnotherOne(): void
     {
-        $client = $this->createAdminClient();
-        $this->member->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_ADMIN']));
+        $client = $this->createSuperAdminClient();
+        $this->member->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_SUPER_ADMIN']));
 
         $client->jsonRequest('PUT', self::apiUrl('/users/7/roles'), ['roles' => ['ROLE_USER']]);
 
         $this->assertResponseIsSuccessful();
         $this->assertSame(['ROLE_USER'], $this->member->getRoles());
-        // The admin making the change stays one: there is always an admin left
-        $this->assertContains('ROLE_ADMIN', $this->admin->getRoles());
+        // Who makes the change stays one: there is always a super admin left
+        $this->assertContains('ROLE_SUPER_ADMIN', $this->admin->getRoles());
     }
 
     public function testTheEditedUserIsLoggedOutOnlyWhenTheRolesChange(): void

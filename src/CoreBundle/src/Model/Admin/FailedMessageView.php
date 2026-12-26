@@ -3,6 +3,7 @@
 namespace App\CoreBundle\Model\Admin;
 
 use App\CoreBundle\Service\Discord\DiscordWebhookTokenLogProcessor;
+use App\CoreBundle\Service\Logging\UrlCredentialLogProcessor;
 use App\CoreBundle\Service\Telegram\TelegramBotTokenLogProcessor;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Failure\FailedMessageRepository;
@@ -18,10 +19,6 @@ use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
  */
 final readonly class FailedMessageView
 {
-    private const string MASK = '***';
-    /** An URL up to its query string, then the query string */
-    private const string URL_QUERY_PATTERN = '#(https?://[^\s"\'<>?]+\?)[^\s"\'<>]+#i';
-
     /**
      * @param string                  $id                unique only within its failure transport
      * @param string|null             $originalTransport the queue it failed in; null when the message cannot be read
@@ -69,8 +66,6 @@ final readonly class FailedMessageView
      */
     private static function redact(string $exceptionMessage): string
     {
-        $exceptionMessage = (string) preg_replace(self::URL_QUERY_PATTERN, '$1'.self::MASK, $exceptionMessage);
-
-        return DiscordWebhookTokenLogProcessor::redact(TelegramBotTokenLogProcessor::redact($exceptionMessage));
+        return DiscordWebhookTokenLogProcessor::redact(TelegramBotTokenLogProcessor::redact(UrlCredentialLogProcessor::redact($exceptionMessage)));
     }
 }

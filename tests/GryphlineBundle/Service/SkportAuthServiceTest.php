@@ -268,4 +268,26 @@ class SkportAuthServiceTest extends TestCase
             $this->assertFalse($account->isTokenRefreshFailed());
         }
     }
+
+    /**
+     * The binding list request carries the Endfield token in its URL, which the HttpClient errors quote.
+     */
+    public function testAnUnreadableBindingListIsAnOutageWithoutTheToken(): void
+    {
+        $service = new SkportAuthService(
+            new MockHttpClient(new MockResponse(json_encode(['status' => 0, 'data' => ['token' => 'S3cretEndfieldOauthToken']], JSON_THROW_ON_ERROR)), 'https://as.gryphline.com'),
+            new MockHttpClient(),
+            new MockHttpClient(new MockResponse('<html>Bad gateway</html>', ['http_code' => 502])),
+            $this->createStub(EntityManagerInterface::class),
+            new NullLogger(),
+        );
+
+        try {
+            $service->getEndfieldU8Token(self::account('hg_1'), '4000001');
+            $this->fail('An unreadable binding list must fail the pull sync.');
+        } catch (\Throwable $e) {
+            $this->assertInstanceOf(SkportUnavailableException::class, $e);
+            $this->assertStringNotContainsString('S3cretEndfieldOauthToken', (string) $e);
+        }
+    }
 }

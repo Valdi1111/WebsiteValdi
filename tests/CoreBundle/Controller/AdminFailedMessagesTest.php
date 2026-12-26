@@ -108,7 +108,7 @@ class AdminFailedMessagesTest extends WebTestCase
             new SyncPullsPageProfileMessage(1, '301', authkey: self::AUTHKEY),
             'core_failed',
             'hoyoverse_pulls',
-            // As HoyoversePullTrait::fetchPullsPage() quotes an error of the HttpClient
+            // As the HttpClient quotes the URL in its errors
             new \LogicException(sprintf('Failed to fetch gacha logs for Me: Idle timeout reached for "https://api.example.test/getGachaLog?authkey_ver=1&authkey=%s&size=20".', self::AUTHKEY)),
             failedAt: '2026-12-22 10:00:00',
         );
@@ -125,7 +125,7 @@ class AdminFailedMessagesTest extends WebTestCase
                 'message_class' => SyncPullsPageProfileMessage::class,
                 'failed_at' => '2026-12-22T10:00:00+00:00',
                 'exception_class' => 'LogicException',
-                'exception_message' => 'Failed to fetch gacha logs for Me: Idle timeout reached for "https://api.example.test/getGachaLog?***".',
+                'exception_message' => 'Failed to fetch gacha logs for Me: Idle timeout reached for "https://api.example.test/getGachaLog?authkey_ver=1&authkey=***&size=20".',
                 'retry_count' => 0,
             ],
             [
@@ -158,7 +158,7 @@ class AdminFailedMessagesTest extends WebTestCase
      */
     public static function exceptionMessagesWithSecrets(): iterable
     {
-        yield 'query string' => ['HTTP/2 401 returned for "https://api.example.test/records?lang=en&token=S3cret%2Fa".', 'HTTP/2 401 returned for "https://api.example.test/records?***".'];
+        yield 'query string' => ['HTTP/2 401 returned for "https://api.example.test/records?lang=en&token=S3cret%2Fa".', 'HTTP/2 401 returned for "https://api.example.test/records?lang=en&token=***".'];
         yield 'telegram bot' => ['Timeout for "https://api.telegram.org/bot123:S3cret/sendMessage".', 'Timeout for "https://api.telegram.org/bot123:***/sendMessage".'];
         yield 'discord webhook' => ['Timeout for "https://discord.com/api/v10/webhooks/42/S3cret/messages/@original".', 'Timeout for "https://discord.com/api/v10/webhooks/42/***/messages/@original".'];
     }

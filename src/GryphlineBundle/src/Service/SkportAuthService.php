@@ -314,7 +314,12 @@ class SkportAuthService
             ],
         ]);
 
-        $bindingData = $bindingResponse->toArray(false);
+        try {
+            $bindingData = $bindingResponse->toArray(false);
+        } catch (TransportExceptionInterface|DecodingExceptionInterface) {
+            // Same as in fetchAccountInfo(): the error quotes the URL, which contains the token
+            throw new SkportUnavailableException();
+        }
         if (($bindingData['status'] ?? -1) !== 0 || empty($bindingData['data']['list'])) {
             throw new SkportAuthException('Endfield binding list request failed: ' . ($bindingData['msg'] ?? 'empty list'));
         }

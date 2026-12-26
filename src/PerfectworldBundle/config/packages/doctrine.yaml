@@ -6,4 +6,3 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/PerfectworldBundle/src/Entity'
                 prefix: 'App\PerfectworldBundle\Entity'
-                alias: PerfectworldBundle

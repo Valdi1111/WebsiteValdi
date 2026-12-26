@@ -123,8 +123,8 @@ class AdminUserManager
 
     /**
      * Disables or enables an account. A disabled user cannot log in (UserChecker) and is logged out at the next
-     * request (DisabledUserLogoutListener); its remember-me logins and pending password links are deleted here. Its
-     * API tokens stay, refused while the account is disabled.
+     * request (user_checker_on_refresh in security.yaml); its remember-me logins and pending password links are deleted
+     * here. Its API tokens stay, refused while the account is disabled.
      *
      * @param User $admin the admin making the change
      *

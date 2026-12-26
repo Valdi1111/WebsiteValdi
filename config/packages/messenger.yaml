@@ -23,7 +23,7 @@ messenger:
                 # After handling, the Doctrine connection is closed,
                 # which can free up database connections in a worker,
                 # instead of keeping them open forever
-                - doctrine_close_connection
+                - doctrine_dbal_close_connection
 
                 # logs an error when a Doctrine transaction was opened but not closed
                 #- doctrine_open_transaction_logger

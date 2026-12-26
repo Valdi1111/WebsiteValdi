@@ -10,8 +10,8 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * Refuses the logins of a disabled account (User::$disabledAt): with the form, a remember-me cookie or an API token
- * (user_checker of the main and api_token firewalls in security.yaml). The sessions opened before the account was
- * disabled end in DisabledUserLogoutListener.
+ * (user_checker of the main and api_token firewalls in security.yaml). With user_checker_on_refresh, the sessions
+ * opened before the account was disabled end at their next request.
  *
  * Checked after the credentials, so that the login form tells that an account is disabled only to whoever knows its
  * password.

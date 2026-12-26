@@ -5,7 +5,6 @@ namespace App\Tests\CoreBundle\Doctrine;
 use App\CoreBundle\Doctrine\EncryptedTextType;
 use App\CoreBundle\Service\Encryption\DatabaseCipher;
 use Doctrine\DBAL\Platforms\MySQL80Platform;
-use Doctrine\DBAL\Types\Type;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -56,8 +55,8 @@ class EncryptedTextKeyWiringTest extends KernelTestCase
         self::bootKernel();
         $container = static::getContainer();
         // Creating the connection registers doctrine.dbal.types (no database access)
-        $container->get('doctrine.dbal.default_connection');
-        $type = Type::getType(EncryptedTextType::NAME);
+        $connection = $container->get('doctrine.dbal.default_connection');
+        $type = $connection->getConfiguration()->getTypeProvider()->get(EncryptedTextType::NAME);
         $platform = new MySQL80Platform();
 
         $stored = $type->convertToDatabaseValue('ltoken_v2=wired', $platform);

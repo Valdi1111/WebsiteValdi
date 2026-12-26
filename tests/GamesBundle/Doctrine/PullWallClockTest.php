@@ -120,7 +120,7 @@ class PullWallClockTest extends KernelTestCase
             && str_starts_with($row['pulledAt']->format('Y-m-d H'), self::DST_DAY . ' 02'));
         $this->assertNotEmpty($inGap, 'Some fillers must land in the skipped hour');
 
-        $reloaded = $this->roundTrip($withFillers, Type::getType(WallClockDateTimeImmutableType::NAME));
+        $reloaded = $this->roundTrip($withFillers, new WallClockDateTimeImmutableType());
 
         foreach ($withFillers as $i => $row) {
             $this->assertSame($row['pulledAt']->format('Y-m-d H:i:s'), $reloaded[$i]['pulledAt']->format('Y-m-d H:i:s'));

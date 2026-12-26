@@ -58,9 +58,12 @@ class SwitchUserTest extends WebTestCase
         return $client;
     }
 
-    private static function switchTo(KernelBrowser $client, string $email): void
+    /**
+     * As the form of the users page: a POST from the site itself
+     */
+    private static function switchTo(KernelBrowser $client, string $email, string $from = 'same-origin'): void
     {
-        $client->request('GET', self::url('domain_name', '/admin/users'), ['_switch_user' => $email]);
+        $client->request('POST', self::url('domain_name', '/switch-user'), ['_switch_user' => $email, '_csrf_token' => 'csrf-token'], server: ['HTTP_SEC_FETCH_SITE' => $from]);
     }
 
     private function assertLoggedInAs(User $user, KernelBrowser $client): void
@@ -89,7 +92,7 @@ class SwitchUserTest extends WebTestCase
 
         self::switchTo($client, 'member@example.test');
 
-        $this->assertResponseRedirects('/profile');
+        $this->assertResponseRedirects(self::url('domain_name', '/profile'));
         $this->assertLoggedInAs($this->member, $client);
         // Only what the other user can do
         $client->request('GET', self::url('domain_name', '/api/admin/users'));
@@ -97,7 +100,7 @@ class SwitchUserTest extends WebTestCase
 
         $page = $client->request('GET', self::url('domain_name', '/profile'));
         $this->assertSelectorTextContains(self::BADGE, 'Impersonating member@example.test');
-        $client->click($page->filter(self::BADGE.' a')->link());
+        $client->submit($page->filter(self::BADGE.' button')->form());
 
         $this->assertResponseRedirects(self::url('domain_name', '/admin/users'));
         $this->assertLoggedInAs($this->admin, $client);
@@ -115,7 +118,7 @@ class SwitchUserTest extends WebTestCase
         $this->assertResponseRedirects('/login');
         $client->followRedirect();
 
-        $this->assertSelectorExists(self::BADGE.' a');
+        $this->assertSelectorExists(self::BADGE.' button');
     }
 
     /**
@@ -179,7 +182,7 @@ class SwitchUserTest extends WebTestCase
         $this->admin->addAssignedRole((new UserRole())->setRole($this->roles['ROLE_SUPER_ADMIN']));
         $client->loginUser($this->admin);
         self::switchTo($client, 'member@example.test');
-        $this->assertResponseRedirects('/profile');
+        $this->assertResponseRedirects(self::url('domain_name', '/profile'));
         $this->assertLoggedInAs($this->member, $client);
     }
 
@@ -235,12 +238,34 @@ class SwitchUserTest extends WebTestCase
 
         $answers = [];
         foreach (['member@example.test', 'nobody@example.test'] as $email) {
-            $client->request('GET', self::url('domain_name', '/api/me'), ['_switch_user' => $email]);
-            $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-            $answers[] = self::jsonResponse($client);
+            self::switchTo($client, $email);
+            $this->assertResponseRedirects('/login');
+            $answers[] = $client->getResponse()->getContent();
         }
 
         $this->assertSame($answers[0], $answers[1]);
+    }
+
+    public function testAnotherSiteCannotMakeAnAdminImpersonate(): void
+    {
+        $client = $this->createLoggedInClient(['ROLE_SUPER_ADMIN']);
+
+        self::switchTo($client, 'member@example.test', from: 'cross-site');
+        $this->assertResponseRedirects('/login');
+        $this->assertLoggedInAs($this->admin, $client);
+
+        // Nor a link, on any page
+        $client->request('GET', self::url('domain_name', '/admin/users'), ['_switch_user' => 'member@example.test']);
+        $this->assertLoggedInAs($this->admin, $client);
+    }
+
+    public function testARequestWithoutAUserIsRefused(): void
+    {
+        $client = $this->createLoggedInClient(['ROLE_SUPER_ADMIN']);
+
+        self::switchTo($client, '');
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
     }
 
     public function testADisabledUserCannotBeImpersonated(): void
@@ -255,7 +280,7 @@ class SwitchUserTest extends WebTestCase
     }
 
     /**
-     * Without the check on the original user (DisabledUserLogoutListener), they would stay in as the other one.
+     * Without the check on the original user (user_checker_on_refresh), they would stay in as the other one.
      */
     public function testAnAdminDisabledWhileImpersonatingIsLoggedOut(): void
     {

@@ -4,4 +4,5 @@ import { createRoot } from "react-dom/client";
 import React from "react";
 
 // Admin pages (CoreBundle AdminController), served on every subdomain to the admins only
-createRoot(document.getElementById('root')).render(<AppRoot><AdminApp/></AppRoot>);
+const root = document.getElementById('root');
+createRoot(root).render(<AppRoot><AdminApp switchUserToken={root.dataset.switchUserToken}/></AppRoot>);

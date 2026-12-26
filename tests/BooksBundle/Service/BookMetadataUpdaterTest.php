@@ -15,7 +15,7 @@ use App\BooksBundle\Service\Epub\EpubPackageReader;
 use App\CoreBundle\Doctrine\WallClockDateTimeImmutableType;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
-use Doctrine\DBAL\Types\Type;
+use Doctrine\DBAL\Types\DateImmutableType;
 use Doctrine\DBAL\Types\Types;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\TestCase;
@@ -217,7 +217,7 @@ class BookMetadataUpdaterTest extends TestCase
         $this->assertNotNull($metadata);
 
         $platform = new MySQLPlatform();
-        $date = Type::getType(Types::DATE_IMMUTABLE);
+        $date = new DateImmutableType();
         $dateTime = new WallClockDateTimeImmutableType();
         $storedPublication = $date->convertToDatabaseValue($metadata->getPublication(), $platform);
         $storedModified = $dateTime->convertToDatabaseValue($metadata->getModified(), $platform);

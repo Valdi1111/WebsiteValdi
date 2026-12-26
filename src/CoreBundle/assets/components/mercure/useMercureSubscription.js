@@ -36,8 +36,8 @@ function hubUrl() {
  * Receives the private Mercure updates of one or more topics, and keeps receiving them across hub restarts, network
  * drops and cookie expiries.
  *
- * The hub reads the user's rights from the "mercureAuthorization" cookie, one for the whole site with every topic of
- * the user (see mercureAuthorization.js): the page load sets it, so a subscription needs nothing from the routes of
+ * The hub reads the user's rights from the authorization cookie, one for the whole site with every topic of the
+ * user (see mercureAuthorization.js): the page load sets it, so a subscription needs nothing from the routes of
  * its page. A cookie that does not list a topic is not an error: the stream opens and that topic never arrives.
  *
  * - **Topics:** a string or an array; empty values are left out. The subscription depends on the set of topics, not
@@ -93,7 +93,7 @@ export default function useMercureSubscription(topics, onMessage, { enabled = tr
             console.error('Invalid MERCURE_HUB_URL', e);
             return;
         }
-        key.split(SEPARATOR).forEach(topic => url.searchParams.append('topic', topic));
+        key.split(SEPARATOR).forEach(topic => url.searchParams.append('match', topic));
 
         // Set by the cleanup: a renewal or a timer that ends later does nothing
         let disposed = false;

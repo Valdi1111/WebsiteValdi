@@ -5,9 +5,7 @@ namespace App\AnimeBundle\Service\Live;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Model\DownloadProgress;
 use App\AnimeBundle\Repository\ListAnimeRepository;
-use App\CoreBundle\Service\Mercure\QuickHub;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mercure\HubInterface;
@@ -27,8 +25,8 @@ use Symfony\Component\Mercure\Update;
  * when the guard is released (DownloadLiveListener). The progress is published at once, by the worker, outside the
  * guard.
  *
- * A hub that is down or slow never fails anything: QuickHub gives up after a few seconds, and every error is caught
- * and logged. Only the progress, published often from inside the yt-dlp run, is ever skipped on purpose:
+ * A hub that is down or slow never fails anything: its HTTP client gives up after a few seconds, and every error is
+ * caught and logged. Only the progress, published often from inside the yt-dlp run, is ever skipped on purpose:
  * - after FAILURES_BEFORE_PAUSE progress errors in a row, no progress for PAUSE_SECONDS;
  * - a progress publish slower than SLOW_PUBLISH_SECONDS (a hub that answers, but slowly) skips the progress for
  *   SLOW_PAUSE_SECONDS, so the worker does not spend its time publishing while yt-dlp waits.
@@ -58,8 +56,6 @@ class DownloadEventPublisher
     private float $progressPausedUntil = 0.0;
 
     public function __construct(
-        // Short timeouts: a hub that hangs must not hold the request or the worker
-        #[Autowire(service: QuickHub::class)]
         private readonly HubInterface        $hub,
         private readonly ListAnimeRepository $listAnimeRepository,
         private readonly RequestStack        $requestStack,

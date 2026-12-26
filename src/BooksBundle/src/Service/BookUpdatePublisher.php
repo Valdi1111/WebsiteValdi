@@ -3,11 +3,9 @@
 namespace App\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Book;
-use App\CoreBundle\Service\Mercure\QuickHub;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -16,7 +14,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  * Tells the open library pages that a book was added, re-read or removed (private Mercure updates on the topics of
  * Model\Channel): "All books" of its library, plus its shelf or "Not in shelves". A book in no library is on no page.
  *
- * Called after the change is saved: a hub that is down or slow (QuickHub gives up after a few seconds) is logged and
+ * Called after the change is saved: a hub that is down or slow (its HTTP client gives up after a few seconds) is logged and
  * never fails the request or the command, whose change is already in the database.
  */
 class BookUpdatePublisher
@@ -27,7 +25,6 @@ class BookUpdatePublisher
 
     public function __construct(
         // Short timeouts: a hub that hangs must not hold the request (see the CoreBundle Mercure README)
-        #[Autowire(service: QuickHub::class)]
         private readonly HubInterface        $hub,
         private readonly NormalizerInterface $normalizer,
         private readonly ?LoggerInterface    $logger = null,
@@ -57,6 +54,7 @@ class BookUpdatePublisher
                         ? sprintf(Channel::LIBRARY_SHELVES_ID, $libraryId, $book->getShelfId())
                         : sprintf(Channel::LIBRARY_NOT_IN_SHELVES, $libraryId),
                     sprintf(Channel::LIBRARY_ALL, $libraryId),
+                    Channel::EVERY_LIBRARY,
                 ],
                 json_encode(['action' => $action, 'book' => $data], JSON_THROW_ON_ERROR),
                 true,

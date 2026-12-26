@@ -1,5 +1,5 @@
 /**
- * The Mercure authorization cookie of the site ("mercureAuthorization"), seen from the page.
+ * The Mercure authorization cookie of the site, seen from the page.
  *
  * The hub lives on its own subdomain (MERCURE_HUB_URL), so one cookie is shared by every site (anime., books., games.,
  * videos.). The server always sets it whole, with every topic the user may receive from every bundle: when a page
@@ -35,7 +35,7 @@ let keepAliveTimer = null;
 
 /**
  * @typedef {{status: "ok", count: number} | {status: "unauthorized"} | {status: "error"}} MercureRefreshResult
- * - `ok`: the cookie was renewed with `count` topic selectors; `0` means the user may receive nothing (the cookie was
+ * - `ok`: the cookie was renewed with `count` topics; `0` means the user may receive nothing (the cookie was
  *   cleared): stop subscribing.
  * - `unauthorized`: 401, the session is gone: stop.
  * - `error`: anything else (503 "could not renew now", a redirect, another status, a network failure, an answer that

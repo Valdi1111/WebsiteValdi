@@ -19,7 +19,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | **Films library** | An optional second root (`ANIME_FILM_FOLDER`, "Anime Film" next to "Anime"): a season folder can be a film, in its own "Title (Year)" folder, without offset nor `.plexmatch`, and a film split by the provider in parts gets "<name>_part<N>" names so that Plex joins them (§6.10) |
 | **Missing episodes** | The holes between the first and the last episode of a season folder, counted in the Season folders table and listed with their reasons in its detail; "Download missing" finds the ones never downloaded on the provider page and opens "Add download" with them (§6.11) |
 | **Library check** | Comparison of the download records with the files on disk, series by series, with the reasons and proposals (`anime:library:check`, "Library check" page); from the page, Relink points records to files found on disk and the removed mark keeps downloads whose file is gone on purpose |
-| **File manager** | The "Files" page browses the series library and, with a selector, the films library (`/api/files` and `/api/film-files`, shared `FileManagerTrait`); only admins write (§10) |
+| **File manager** | Two pages of the menu, "Series Files" and "Film Files", browse the two libraries (just "Files" without a films library) (`/api/files` and `/api/film-files`, shared `FileManagerTrait`); only admins write (§10) |
 
 ---
 
@@ -30,7 +30,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | Parameter | Source | Meaning |
 | :--- | :--- | :--- |
 | `anime.base_folder` | `ANIME_BASE_FOLDER` | Root of the **series library** on disk; every `folder` stored in the database with `library` "series" is relative to it. `AnimeStorage` (Flysystem, one filesystem per library: `of(library)`) works on the libraries: the worker moves a finished redownload over the old file, the download manager checks and deletes files; folders it creates get `02775`. Its adapter is the CoreBundle `SharedFolderAdapter`: on the shared folder, a file another user owns never makes a write fail on its `chmod()` (a move keeps the mode, so today nothing here changes one) |
-| `anime.film_folder` | `ANIME_FILM_FOLDER` (default empty) | Root of the **films library** (§6.10), optional: empty means there is none, and the choice "Films library" is not offered (season folder drawer, Relink, "Files" page). It must be on the **same disk** as the series library (files move between them with `link()`, never by copying); the site never creates it |
+| `anime.film_folder` | `ANIME_FILM_FOLDER` (default empty) | Root of the **films library** (§6.10), optional: empty means there is none, and the choice "Films library" is not offered (season folder drawer, Relink) nor is "Film Files" in the menu. It must be on the **same disk** as the series library (files move between them with `link()`, never by copying); the site never creates it |
 | `anime.temp_folder` | `ANIME_TEMP_FOLDER` (default `/0000-temp`) | Folder, relative to the root of the series library, for downloads of anime without a season folder |
 | `anime.youtube_dl.bin_path` | `YOUTUBE_DL_BIN_PATH` | `yt-dlp` executable |
 | `anime.myanimelist.*` | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_USER` | MyAnimeList API v2 client and the user whose list is cached |
@@ -513,7 +513,7 @@ The films are in their own Plex library, "Anime Film", next to "Anime" on the sa
 - **Old films moved by hand**: a film moved by hand into its folder of the films library, keeping its provider name (or named as its part), is found by the library check (§8.3), also when the name has a number of its own (the films of a numbered series, `_Movie_04_`), and relinked there (§8.7); the library check then proposes the films season folder that fits it (§8.4), which moves no file.
 - **Plex**: moving a film that was matched by hand in Plex may lose that match: try one first.
 
-Without `ANIME_FILM_FOLDER` there is no films library: the choice is not offered, the "Files" page has only the series library and no selector (`GET /api/file-roots`, §10), `/api/film-files` answers 404 (`/icons` excepted: it uses no folder), and everything works as before. `LibraryRoots` knows both roots; `LibraryScanner::unreachableReason(library)` checks each one.
+Without `ANIME_FILM_FOLDER` there is no films library: the choice is not offered, the menu has one "Files" page, for the series library (§10), `/api/film-files` answers 404 (`/icons` excepted: it uses no folder), and everything works as before. `LibraryRoots` knows both roots; `LibraryScanner::unreachableReason(library)` checks each one.
 
 ### 6.11 Missing episodes (`SeasonGaps`)
 
@@ -722,7 +722,7 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | `POST /library-check/relink/preview`, `POST /library-check/relink` (admin) | Relink records to files found on disk (§8.7) |
 | `GET /library-check/unowned-files?folder=&library=` (admin) | Video files of a folder of a library that no record uses, for a manual pick (§8.7) |
 | `POST /library-check/removed/preview`, `POST /library-check/removed` (admin) | Mark, unmark or redownload downloads whose file is gone on purpose (§8.8) |
-| `GET /file-roots` | The libraries of the "Files" page (§10): `[{key, available}]`, `key` = `series` or `films` (only when it is configured), `available` = false when its folder is missing or cannot be read. Never a path |
+| `GET /file-roots` | The libraries of the file manager pages (§10): `[{key, available}]`, `key` = `series` or `films` (only when it is configured), `available` = false when its folder is missing or cannot be read. Never a path |
 | `GET /files/*`, `POST /files/*` (admin) | File manager of the series library (§10) |
 | `GET /film-files/*`, `POST /film-files/*` (admin) | File manager of the films library (404 without `ANIME_FILM_FOLDER`), also the folder picker of a films season folder (§6.10, §10) |
 
@@ -734,19 +734,20 @@ Two controllers mount the shared CoreBundle `FileManagerTrait`, one per library:
 
 | Controller | Routes | Root | Used by |
 | :--- | :--- | :--- | :--- |
-| `ApiFilesController` | `/api/files/*` | `ANIME_BASE_FOLDER` | "Files" page, series library; the folder picker of a series season folder (§6.7) and of Relink (§8.7) |
-| `ApiFilmFilesController` | `/api/film-files/*` | `ANIME_FILM_FOLDER` | "Files" page, films library; the folder picker of a films season folder (§6.10) and of Relink |
+| `ApiFilesController` | `/api/files/*` | `ANIME_BASE_FOLDER` | "Series Files" page; the folder picker of a series season folder (§6.7) and of Relink (§8.7) |
+| `ApiFilmFilesController` | `/api/film-files/*` | `ANIME_FILM_FOLDER` | "Film Files" page; the folder picker of a films season folder (§6.10) and of Relink |
 
 The routes, their parameters and their rules are in the [file manager guide](../CoreBundle/src/Model/FileManager/README.md). In short:
 
 - **Read** (`ROLE_USER_ANIME`): the folder tree, the files of a folder, the metadata, the preview, the download, the content of a text file, the free space of the disk. This includes the temp folder, which is inside the series library.
-- **Write** (`ROLE_ADMIN_ANIME`, `getFileManagerWriteRole()`; `403` for the others): create folders and files, edit a text file (a `.plexmatch`), rename, copy or move a file, rename or delete a folder, delete a file, upload. Several files and folders can be selected and deleted together, and several files copied or moved (cut, then "Paste here" in another folder of the same library), with the progress and the reason of each failure ([guide](../CoreBundle/src/Model/FileManager/README.md#several-files-at-once)). The "Files" page passes `readOnly={!isAdmin}` (`useIsAnimeAdmin`) to the file manager, which hides these actions from the other users and while the user is loading.
-- **"Files" page** (`files/FilesPage.jsx`, in the menu as "Files"):
-  - The library is in the URL: `/files/series`, `/files/films`; `/files` is the series one. A library that does not exist (or the films one, when it is not configured) goes back to `/files`. The open folder follows the library (`/files/series/Some Show/Stagione 1`): Back and Forward move between folders, a reload stays there, and the address can be shared. "Copy link", for every user, gives the address of a folder, or of a file (`?file=`), which opens its folder with the file highlighted and the preview open. A folder that is gone opens the nearest one above it, with a message ([guide](../CoreBundle/src/Model/FileManager/README.md#links-the-open-folder-in-the-address)).
-  - `GET /api/file-roots` (`ApiFileRootsController`, `ROLE_USER_ANIME`) tells which libraries there are, by key and never by path. The shared `FileManagerRoots` shows the selector "Series library" / "Films library", only when there are both, and the file manager of the chosen one on its own routes.
-  - A library whose folder is missing or cannot be read stays in the selector, with a warning icon, and shows "folder not reachable" with "Try again". When the list itself cannot be loaded, the page says so, with "Try again".
+- **Write** (`ROLE_ADMIN_ANIME`, `getFileManagerWriteRole()`; `403` for the others): create folders and files, edit a text file (a `.plexmatch`), rename, copy or move a file, rename or delete a folder, delete a file, upload. Several files and folders can be selected and deleted together, and several files copied or moved (cut, then "Paste here" in another folder of the same library), with the progress and the reason of each failure ([guide](../CoreBundle/src/Model/FileManager/README.md#several-files-at-once)). The page passes `readOnly={!isAdmin}` (`useIsAnimeAdmin`) to the file manager, which hides these actions from the other users and while the user is loading.
+- **The pages** (`files/FilesPage.jsx`, one for both):
+  - Each library is an entry of the menu, "Series Files" (`/files/series`) and "Film Files" (`/files/films`). Without a films library there is one entry, "Files". The menu knows it from the page itself: `IndexController` writes the keys of the libraries that exist in `data-libraries`, `app.js` reads them, and `MainLayout` lists them at once, without a request.
+  - `/files`, or a library that does not exist (the films one too, when it is not configured), goes to `/files/series`. The open folder follows the library (`/files/series/Some Show/Stagione 1`): Back and Forward move between folders, a reload stays there, and the address can be shared. "Copy link", for every user, gives the address of a folder, or of a file (`?file=`), which opens its folder with the file highlighted and the preview open. A folder that is gone opens the nearest one above it, with a message ([guide](../CoreBundle/src/Model/FileManager/README.md#links-the-open-folder-in-the-address)).
+  - `GET /api/file-roots` (`ApiFileRootsController`, `ROLE_USER_ANIME`) tells which libraries there are, by key and never by path, and whether their folders can be read right now.
+  - The page of a library whose folder is missing or cannot be read shows "folder not reachable" with "Try again", and its entry stays in the menu. When the list itself cannot be loaded, the page says so, with "Try again".
   - The field in the header searches files and folders by name in the library shown, or only in the open folder ([guide](../CoreBundle/src/Model/FileManager/README.md#search)). Each library is searched by itself.
-  - Choosing the other library opens its root in a new file manager: the files cut or copied in one library cannot be pasted in the other. A file moves between the libraries with its season folder (§6.10), which keeps the download records right.
+  - The entry of the other library opens its root in a new file manager: the files cut or copied in one library cannot be pasted in the other. A file moves between the libraries with its season folder (§6.10), which keeps the download records right.
   - A file opens in a new tab through `/direct` of its own library.
 - **Player page** (`/videos?id=<path>`, `VideoPlayer`): plays a file of the series library by its path. No page links to it.
 - **Folder pickers**: the season folder drawer has a "+" that creates a folder (`POST …/make-folder`); the picker of Relink only reads. Both are in drawers and pages for admins only, so nobody sees a button that the server would refuse.

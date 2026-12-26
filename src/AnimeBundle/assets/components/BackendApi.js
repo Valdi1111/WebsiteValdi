@@ -554,7 +554,7 @@ import axios from "axios";
 /**
  * @typedef {Object} FilesAPI
  * @property {() => Promise<axios.AxiosResponse<FileRoot[]>>} roots
- *           the libraries of the "Files" page: the films one only when it is configured
+ *           the libraries of the file manager pages: the films one only when it is configured
  */
 
 /**

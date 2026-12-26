@@ -96,16 +96,14 @@ There is no route for many entries: the page sends one request per entry to the 
 - **Progress and result**: the dialog of `useBulkAction` ([standard table guide](../../../assets/components/standard-table/README.md#selecting-rows-rowselection-bottombar)), with "Stop", the reason of each failure and "Try again". The files that failed stay selected. A missing root (`503`), a missing role or an expired session stop it at once.
 - At the end the open folder is loaded again once, and the folder tree when folders were deleted. An action that ends after another folder was opened shows that folder.
 
-## Several roots in one page
+## Several roots in one site
 
-A controller has one root, and the client never names a root in a request: a page with several folders has one controller (or one route prefix) for each, and `FileManagerRoots` (`assets/components/file-manager/FileManagerRoots.jsx`) to choose between them.
+A controller has one root, and the client never names a root in a request: a site with several folders has one controller (or one route prefix) for each, and each has a page of its own, with its own address and its own entry in the menu.
 
-- It takes the list of the roots (`key`, `label`, `icon`, `apiUrl`, `address`, `available`), the active key and `onChange`. The page keeps the key, usually in its URL. An unknown key shows the first root.
-- The selector is above the file manager and scrolls sideways when it does not fit; with a single root there is none.
-- Each root is a `FileManager` of its own, mounted again when the root changes, on the folder of its own address: folder, selection and clipboard never pass from one root to another. Nothing is moved or copied between roots.
-- A root with `available: false` can be chosen, and shows a message with "Try again" (`onRetry`) in place of its file manager.
+- Two pages drawn by the same component give the `FileManager` a `key` that changes with the root, so that it is mounted again: folder, selection and clipboard never pass from one root to another. Nothing is moved or copied between roots.
+- The server tells the pages which roots exist by key, never by path.
 
-The server tells the page which roots exist by key, never by path. Used by the "Files" page of `AnimeBundle` (`GET /api/file-roots`, see its [guide](../../../../AnimeBundle/README.md#10-file-managers)).
+The example is `AnimeBundle`, with its series and its films (`FilesPage.jsx`, see its [guide](../../../../AnimeBundle/README.md#10-file-managers)).
 
 ## Symbolic links
 

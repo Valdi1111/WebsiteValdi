@@ -10,7 +10,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * The libraries the "Files" page can browse, each with its own file manager (ApiFilesController for the series,
+ * The libraries the file manager pages can browse, each with its own routes (ApiFilesController for the series,
  * ApiFilmFilesController for the films).
  */
 #[IsGranted('ROLE_USER_ANIME', null, 'Access Denied.')]

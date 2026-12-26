@@ -21,16 +21,16 @@ final class Version20261213000000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        $this->addSql("ALTER TABLE season_folder ADD library VARCHAR(20) DEFAULT 'series' NOT NULL, ADD parts TINYINT DEFAULT 0 NOT NULL");
-        $this->addSql("ALTER TABLE episode_download ADD library VARCHAR(20) DEFAULT 'series' NOT NULL");
-        $this->addSql("ALTER TABLE season_folder_operation ADD library VARCHAR(20) DEFAULT 'series' NOT NULL");
+        $this->addSql("ALTER TABLE season_folder ADD `library` VARCHAR(20) DEFAULT 'series' NOT NULL, ADD parts TINYINT DEFAULT 0 NOT NULL");
+        $this->addSql("ALTER TABLE episode_download ADD `library` VARCHAR(20) DEFAULT 'series' NOT NULL");
+        $this->addSql("ALTER TABLE season_folder_operation ADD `library` VARCHAR(20) DEFAULT 'series' NOT NULL");
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('ALTER TABLE season_folder DROP library, DROP parts');
-        $this->addSql('ALTER TABLE episode_download DROP library');
-        $this->addSql('ALTER TABLE season_folder_operation DROP library');
+        $this->addSql('ALTER TABLE season_folder DROP `library`, DROP parts');
+        $this->addSql('ALTER TABLE episode_download DROP `library`');
+        $this->addSql('ALTER TABLE season_folder_operation DROP `library`');
     }
 
     public function isTransactional(): bool

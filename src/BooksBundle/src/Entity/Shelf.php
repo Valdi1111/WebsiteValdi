@@ -13,7 +13,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\UniqueConstraint(name: 'IDX_library_name', columns: ['library_id', 'name'])]
 #[ORM\UniqueConstraint(name: 'IDX_library_path', columns: ['library_id', 'path'])]
 #[ORM\Index(name: 'FK_shelf_library', columns: ['library_id'])]
-#[ORM\Table(name: 'shelf')]
+#[ORM\Table(name: 'book_shelf')]
 #[ORM\Entity(repositoryClass: ShelfRepository::class)]
 class Shelf
 {

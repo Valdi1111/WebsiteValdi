@@ -107,7 +107,7 @@ class EpisodeDownloadRepositoryTest extends KernelTestCase
     {
         $compiled = $this->compileDql($dql);
 
-        $this->assertStringContainsString('episode_download_tracker', $compiled['sql']);
+        $this->assertStringContainsString('anime_episode_download_tracker', $compiled['sql']);
         foreach (self::DEPRECATIONS as $link) {
             $this->assertArrayNotHasKey($link, $compiled['deprecations']);
         }

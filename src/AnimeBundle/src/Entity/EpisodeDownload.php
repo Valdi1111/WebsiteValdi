@@ -14,7 +14,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 #[ORM\Index(name: 'IDX_state', columns: ['state'])]
 #[ORM\Index(name: 'IDX_provider', columns: ['provider'])]
-#[ORM\Table(name: 'episode_download')]
+#[ORM\Table(name: 'anime_episode_download')]
 #[ORM\Entity(repositoryClass: EpisodeDownloadRepository::class)]
 class EpisodeDownload
 {
@@ -47,7 +47,7 @@ class EpisodeDownload
     private ?EpisodeDownloadState $state = EpisodeDownloadState::created;
 
     /** The library the folder is relative to (see Library): the one of the season folder when the download got its folder */
-    #[ORM\Column(length: 20, enumType: Library::class, options: ['default' => Library::series])]
+    #[ORM\Column(name: 'library_type', length: 20, enumType: Library::class, options: ['default' => Library::series])]
     private Library $library = Library::series;
 
     #[ORM\Column(length: 255, nullable: true)]

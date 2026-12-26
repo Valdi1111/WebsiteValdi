@@ -393,7 +393,7 @@ class BookRepositoryTest extends KernelTestCase
         $this->assertParametersMatchPlaceholders($dql, $this->recordedParameters[0]);
         $compiled = $this->compile($dql);
         $this->assertSame([], $compiled['deprecations']);
-        $this->assertStringContainsString('LEFT JOIN shelf ', $compiled['sql']);
+        $this->assertStringContainsString('LEFT JOIN book_shelf ', $compiled['sql']);
     }
 
     public function testTheBooksWithACoverCompile(): void

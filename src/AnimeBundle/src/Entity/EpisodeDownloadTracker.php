@@ -5,7 +5,7 @@ namespace App\AnimeBundle\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
-#[ORM\Table(name: 'episode_download_tracker')]
+#[ORM\Table(name: 'anime_episode_download_tracker')]
 #[ORM\UniqueConstraint(name: 'IDX_episode_download_tracker', columns: ['episode_download_id', 'tracker'])]
 #[ORM\Index(name: 'FK_episode_download', columns: ['episode_download_id'])]
 #[ORM\Index(name: 'IDX_episode_download_is_trigger', columns: ['episode_download_id', '`is_trigger`'])]

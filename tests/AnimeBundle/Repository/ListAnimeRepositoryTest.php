@@ -51,7 +51,7 @@ class ListAnimeRepositoryTest extends KernelTestCase
     {
         $compiled = $this->compileDql($dql);
 
-        $this->assertStringContainsString('LEFT JOIN season_folder', $compiled['sql']);
+        $this->assertStringContainsString('LEFT JOIN anime_season_folder', $compiled['sql']);
         foreach (self::DEPRECATIONS as $link) {
             $this->assertArrayNotHasKey($link, $compiled['deprecations']);
         }

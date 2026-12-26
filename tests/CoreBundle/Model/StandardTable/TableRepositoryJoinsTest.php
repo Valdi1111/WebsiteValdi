@@ -54,7 +54,7 @@ class TableRepositoryJoinsTest extends KernelTestCase
         $this->assertStringContainsString('LEFT JOIN '.ListAnime::class.' a ON a.id = e.id AND a.tracker = e.tracker', $dql);
 
         $compiled = $this->compileDql($dql);
-        $this->assertStringContainsString('LEFT JOIN list_anime', $compiled['sql']);
+        $this->assertStringContainsString('LEFT JOIN anime_list', $compiled['sql']);
         $this->assertArrayNotHasKey(self::WITH_ON_CLASS_JOIN, $compiled['deprecations']);
     }
 
@@ -75,7 +75,7 @@ class TableRepositoryJoinsTest extends KernelTestCase
         $this->assertStringContainsString('LEFT JOIN '.EpisodeDownloadTracker::class.' dt ON dt.episodeDownload = e AND dt.isTrigger = true', $dql);
 
         $compiled = $this->compileDql($dql);
-        $this->assertStringContainsString('LEFT JOIN episode_download_tracker', $compiled['sql']);
+        $this->assertStringContainsString('LEFT JOIN anime_episode_download_tracker', $compiled['sql']);
         $this->assertArrayNotHasKey(self::WITH_ON_CLASS_JOIN, $compiled['deprecations']);
     }
 }

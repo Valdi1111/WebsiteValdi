@@ -46,7 +46,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
     private array $series = [];
     private ?SeasonFolder $season = null;
     private ?AnimeProviderInterface $provider = null;
-    /** @var list<string> page URLs already in episode_release */
+    /** @var list<string> page URLs already in anime_episode_release */
     private array $released = [];
 
     protected function setUp(): void

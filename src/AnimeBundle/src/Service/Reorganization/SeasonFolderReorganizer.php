@@ -43,7 +43,7 @@ use Symfony\Component\Filesystem\Path;
  * and runs it only when its fingerprint equals the previewed one and it has no blocking error.
  *
  * Execution, holding the guard:
- * 1. the journal (season_folder_operation) is written with every file to move, its temporary name and its inode, and
+ * 1. the journal (anime_season_folder_operation) is written with every file to move, its temporary name and its inode, and
  *    the folders the operation creates (with the .plexmatch it creates in them);
  * 2. the missing folders are created, one by one from the top; then every file goes to a unique temporary name in its
  *    target folder (".reorg-<token>-<n>");

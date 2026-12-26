@@ -9,7 +9,7 @@ use App\AnimeBundle\Repository\ListAnimeRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Index(name: 'IDX_tracker', columns: ['tracker'])]
-#[ORM\Table(name: 'list_anime')]
+#[ORM\Table(name: 'anime_list')]
 #[ORM\Entity(repositoryClass: ListAnimeRepository::class)]
 class ListAnime
 {

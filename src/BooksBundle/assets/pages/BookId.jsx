@@ -472,7 +472,7 @@ export default function BookId() {
     const placeRef = React.useRef(null);
     // The return to it in progress, {renderer}, which is not a movement of the reader
     const returningRef = React.useRef(null);
-    // The jump in progress, which wins over the place held
+    // The jump in progress, {ended: Promise}, which wins over the place held
     const navigationRef = React.useRef(null);
     // goTo() of foliate's view: view.goTo() goes through navigate(), also for the links foliate follows by itself
     const viewGoToRef = React.useRef(null);
@@ -483,25 +483,29 @@ export default function BookId() {
      *
      * @param {(view: object) => Promise<*>} go reads view.renderer by itself
      */
-    const navigate = React.useCallback(async go => {
+    const navigate = React.useCallback(go => {
         const navigation = {};
         navigationRef.current = navigation;
         returningRef.current = null;
         placeRef.current = null;
         const isCurrent = () => navigationRef.current === navigation && Boolean(renditionRef.current);
-        try {
-            let result;
-            let renderer = null;
-            while (isCurrent() && renditionRef.current.renderer !== renderer) {
-                ({ renderer } = renditionRef.current);
-                result = await go(renditionRef.current);
+        const run = async () => {
+            try {
+                let result;
+                let renderer = null;
+                while (isCurrent() && renditionRef.current.renderer !== renderer) {
+                    ({ renderer } = renditionRef.current);
+                    result = await go(renditionRef.current);
+                }
+                return result;
+            } finally {
+                if (navigationRef.current === navigation) {
+                    navigationRef.current = null;
+                }
             }
-            return result;
-        } finally {
-            if (navigationRef.current === navigation) {
-                navigationRef.current = null;
-            }
-        }
+        };
+        navigation.ended = run();
+        return navigation.ended;
     }, []);
 
     /**
@@ -592,6 +596,9 @@ export default function BookId() {
      * Turns the page: 1 for the next one, -1 for the previous one
      */
     const turnPage = React.useCallback(async (direction) => {
+        if (!renditionRef.current?.lastLocation) {
+            return;
+        }
         clearActiveSelections();
         const turns = turnsRef.current;
         if (turns.running) {
@@ -622,12 +629,17 @@ export default function BookId() {
     /**
      * Goes to the start or to the end of the file at the top of the window; of the book, when each file is a page
      */
-    const goToEdge = React.useCallback(end => jump(view => {
+    const goToEdge = React.useCallback(end => {
+        const view = renditionRef.current;
+        if (!view?.lastLocation) {
+            return;
+        }
+        // Decided now: the jump is made again when the reading mode changes meanwhile, on a renderer still without files
         const index = view.isFixedLayout
             ? (end ? view.book.sections.length - 1 : 0)
-            : view.renderer.getContents()[0]?.index ?? 0;
-        return view.renderer.goTo({ index, anchor: () => (end ? 1 : 0) });
-    }), [jump]);
+            : view.renderer.getContents()[0]?.index ?? view.lastLocation.section.current;
+        jump(() => view.renderer.goTo({ index, anchor: () => (end ? 1 : 0) }));
+    }, [jump]);
 
     const selectionMenuOpenRef = React.useRef(false);
     selectionMenuOpenRef.current = selectionMenu.open;
@@ -654,7 +666,8 @@ export default function BookId() {
 
         const view = renditionRef.current;
         const action = keyAction(e);
-        if (!action || !view?.renderer || coveredRef.current) {
+        // Until the book has shown something there is no page to turn, and the place it is opening at is not to be left
+        if (!action || !view?.lastLocation || coveredRef.current) {
             return;
         }
         e.preventDefault();
@@ -1416,14 +1429,15 @@ export default function BookId() {
                 if (rangeReader.failure) {
                     throw rangeReader.failure;
                 }
-                if (target.cfi) {
-                    await foliateView.goTo(target.cfi);
-                } else if (target.fraction > 0) {
-                    // Not goToFraction(), which throws when the section cannot be loaded
-                    await foliateView.goTo({ fraction: target.fraction });
-                } else {
-                    await foliateView.goTo(0);
-                }
+                const show = async place => {
+                    await foliateView.goTo(place);
+                    // The reader can ask for another place meanwhile (an entry of the contents), which wins
+                    while (navigationRef.current) {
+                        await navigationRef.current.ended.catch(() => {});
+                    }
+                };
+                // Not goToFraction(), which throws when the section cannot be loaded
+                await show(target.cfi ?? (target.fraction > 0 ? { fraction: target.fraction } : 0));
 
                 // foliate only logs a section it cannot load, and reports a location once it displays one. If the
                 // section is damaged the book opens on the next one that works; not if the server did not answer,
@@ -1435,7 +1449,7 @@ export default function BookId() {
                     if (!active || foliateView.lastLocation || rangeReader.failure) {
                         break;
                     }
-                    await foliateView.goTo(index);
+                    await show(index);
                 }
                 if (!active) {
                     return;

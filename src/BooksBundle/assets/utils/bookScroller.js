@@ -393,6 +393,8 @@ export class BookScroller extends HTMLElement {
                 return;
             }
         }
+        // Also what has begun meanwhile: it would go on writing its own offset
+        this.#turning?.();
         this.#current = file;
         this.#show(file, typeof anchor === 'function' ? anchor(file.doc) : anchor);
         this.#tell('navigation');
@@ -893,6 +895,10 @@ export class BookScroller extends HTMLElement {
     // ----- Movement
 
     #onScroll = () => {
+        // Before the first jump there is nothing to see, and no place to tell
+        if (!this.#current) {
+            return;
+        }
         if (this.#placedAt !== null && Math.abs(this.scrollTop - this.#placedAt) < 1) {
             this.#placedAt = null;
             return;

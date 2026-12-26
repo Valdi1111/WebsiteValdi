@@ -8,86 +8,81 @@ import "@BooksBundle/utils/bookScroller.js";
  * functions of the view, and are taken here as the view adds them.
  */
 
-/** What may load a file. Not scrollToAnchor(), which foliate also calls by itself at the end of these */
-const LOADING = ['goTo', 'next', 'prev'];
-
 /**
- * Makes every call to a renderer end. foliate waits for the frame of a file to load, which never happens once the frame
- * is taken out of the page: when another jump replaces it, or another renderer. Whoever asked would wait for good.
+ * Makes a renderer do one thing at a time. Asked for two, foliate's take away the frames of each other while they load,
+ * and a frame out of the page never says that it has loaded: whoever asked waits for good, and the place shown is the
+ * one that happened to load last. So:
+ *
+ * - a jump takes the place of the one in progress, which ends there: the last one asked for is the one made;
+ * - a jump waits for the page turn in progress, during which foliate would ignore it;
+ * - a page turn during a jump is not made: the page it was for is going away.
+ *
+ * Everything then ends by itself, but for the jump replaced and for what a renderer was doing when it was dropped.
  *
  * @param {object} renderer
- * @returns {() => void} ends the calls still in progress
+ * @param {object} [options]
+ * @param {?() => void} [options.abandon] makes the renderer forget the jump in progress; without it a jump waits for
+ *     the one in progress, too
+ * @param {() => void} [options.atRest] called when a call has ended and no other is in progress
+ * @returns {() => void} ends what is in progress, for a renderer that is being dropped
  */
-function endEveryCall(renderer) {
-    const inProgress = new Set();
-    for (const name of LOADING) {
-        const method = renderer[name];
-        renderer[name] = (...args) => new Promise((resolve, reject) => {
-            inProgress.add(resolve);
-            const end = settle => value => {
-                // With this one done, what the ones before it were waiting for is no longer there
-                for (const other of inProgress) {
-                    inProgress.delete(other);
-                    if (other === resolve) {
-                        break;
-                    }
-                    other();
-                }
-                settle(value);
-            };
-            Promise.resolve(method.apply(renderer, args)).then(end(resolve), end(reject));
-        });
-    }
-    return () => {
-        inProgress.forEach(resolve => resolve());
-        inProgress.clear();
-    };
-}
-
-/**
- * The same for the renderer of the books with fixed pages, where two calls at once take away the frames of each other,
- * the newer ones too. One waits for the other, and of those that wait only the last is made.
- *
- * @param {object} renderer
- */
-function makeOneCallAtATime(renderer) {
-    let running = false;
+function oneAtATime(renderer, { abandon = null, atRest = () => {} } = {}) {
+    const { goTo, next, prev } = renderer;
+    /** The call in progress: {isJump, end} */
+    let current = null;
+    /** The jump that waits: {start, skip} */
     let waiting = null;
-    const run = async call => {
-        running = true;
-        try {
-            return await call();
-        } finally {
-            running = false;
-            const next = waiting;
-            waiting = null;
-            next?.start();
-        }
-    };
-    for (const name of LOADING) {
-        const method = renderer[name];
-        renderer[name] = (...args) => {
-            const call = () => method.apply(renderer, args);
-            if (!running) {
-                return run(call);
+
+    const run = (isJump, method, args) => new Promise((resolve, reject) => {
+        const call = { isJump, end: resolve };
+        current = call;
+        Promise.resolve(method.apply(renderer, args)).then(resolve, reject).finally(() => {
+            if (current !== call) {
+                return;
             }
+            current = null;
+            const jump = waiting;
+            waiting = null;
+            if (jump) {
+                jump.start();
+            } else {
+                atRest();
+            }
+        });
+    });
+
+    renderer.goTo = (...args) => {
+        if (current?.isJump && abandon) {
+            current.end();
+            abandon();
+        } else if (current) {
             waiting?.skip();
             return new Promise((resolve, reject) => {
-                waiting = { start: () => run(call).then(resolve, reject), skip: resolve };
+                waiting = { start: () => run(true, goTo, args).then(resolve, reject), skip: resolve };
             });
-        };
-    }
+        }
+        return run(true, goTo, args);
+    };
+    renderer.next = (...args) => (current ? Promise.resolve() : run(false, next, args));
+    renderer.prev = (...args) => (current ? Promise.resolve() : run(false, prev, args));
+
+    return () => {
+        current?.end();
+        waiting?.skip();
+        waiting = null;
+    };
 }
 
 /**
  * The files of the book for one renderer. foliate counts how many times each is loaded and unloaded, to free its
- * resources; a renderer replaced while it loads something would never give it back. And of two files that foliate's
- * paginator loads at once the slower would be the one shown: here only the last one asked for arrives.
+ * resources: a file that arrives when nobody waits for it any more, or that a dropped renderer still has, is given back.
  *
  * @param {object[]} sections of the book
- * @returns {{sections: object[], takeBack: () => void}}
+ * @param {(loading: boolean) => void} [onLoading] when a file is asked for, and when it cannot be loaded
+ * @returns {{sections: object[], abandon: () => void, takeBack: () => void}} abandon: the file being loaded is no
+ *     longer wanted
  */
-function lend(sections) {
+function lend(sections, onLoading = () => {}) {
     const lent = new Map();
     let over = false;
     let asked = 0;
@@ -97,10 +92,16 @@ function lend(sections) {
             load: async () => {
                 asked += 1;
                 const order = asked;
-                const source = await section.load();
+                onLoading(true);
+                let source;
+                try {
+                    source = await section.load();
+                } catch (e) {
+                    onLoading(false);
+                    throw e;
+                }
                 if (over || order !== asked) {
                     section.unload?.();
-                    // Nobody waits for it any more
                     return new Promise(() => {});
                 }
                 lent.set(section, (lent.get(section) ?? 0) + 1);
@@ -114,6 +115,9 @@ function lend(sections) {
                 }
             },
         })),
+        abandon: () => {
+            asked += 1;
+        },
         takeBack: () => {
             over = true;
             lent.forEach((times, section) => {
@@ -159,12 +163,11 @@ export class BookRenderers {
         delete this.#renderer.addEventListener;
         Object.defineProperty(this.#view, 'renderer', { configurable: true, get: () => this.#renderer });
         if (this.#view.isFixedLayout) {
-            // Its sections are already arranged, and it is never replaced
-            makeOneCallAtATime(this.#renderer);
-            return;
+            // Its files are already arranged in pairs, and it is never dropped for another one
+            this.#endCalls = oneAtATime(this.#renderer);
+        } else {
+            this.#preparePaginator(this.#renderer);
         }
-        this.#renderer.sections = this.#lendFiles();
-        this.#endCalls = endEveryCall(this.#renderer);
     }
 
     /** To be called when the book is closed, after the view */
@@ -201,26 +204,34 @@ export class BookRenderers {
 
         const renderer = document.createElement(continuous ? 'book-scroller' : 'foliate-paginator');
         this.#listeners.forEach(([type, listener]) => renderer.addEventListener(type, listener));
-        const sections = this.#lendFiles();
+        root.append(renderer);
         if (continuous) {
-            root.append(renderer);
+            const { sections, takeBack } = lend(this.#view.book.sections);
+            this.#takeBack = takeBack;
             renderer.open({ sections });
+            // It forgets by itself the jump that another one follows
+            this.#endCalls = oneAtATime(renderer, { abandon: () => {} });
         } else {
             // Not open(), which would prepare the style sheets of the book a second time
             renderer.setAttribute('exportparts', 'head,foot,filter');
             renderer.bookDir = this.#view.book.dir;
-            renderer.sections = sections;
-            root.append(renderer);
+            this.#preparePaginator(renderer);
         }
-        this.#endCalls = endEveryCall(renderer);
         this.#renderer = renderer;
         return true;
     }
 
-    #lendFiles() {
-        const { sections, takeBack } = lend(this.#view.book.sections);
+    #preparePaginator(renderer) {
+        // foliate follows the fingers by itself, and a swipe into another file while one loads would be a second thing
+        // at a time: until the page is there, the fingers find only what is behind it
+        const setLoading = loading => {
+            renderer.style.pointerEvents = loading ? 'none' : '';
+        };
+        const { sections, abandon, takeBack } = lend(this.#view.book.sections, setLoading);
+        renderer.sections = sections;
+        renderer.addEventListener('relocate', () => setLoading(false));
         this.#takeBack = takeBack;
-        return sections;
+        this.#endCalls = oneAtATime(renderer, { abandon, atRest: () => setLoading(false) });
     }
 
     #drop(renderer) {

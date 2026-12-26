@@ -6,13 +6,13 @@ use App\CoreBundle\Entity\Role;
 use App\CoreBundle\Entity\RoleHierarchy;
 use App\CoreBundle\Repository\RoleRepository;
 use App\CoreBundle\Service\DatabaseRoleHierarchy;
-use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
  * The role hierarchy of the database, followed in both directions.
  */
-class DatabaseRoleHierarchyTest extends TestCase
+class DatabaseRoleHierarchyTest extends KernelTestCase
 {
     public function testTheRolesARoleImpliesAndTheRolesThatImplyIt(): void
     {
@@ -28,5 +28,18 @@ class DatabaseRoleHierarchyTest extends TestCase
         self::assertSame(['ROLE_USER', 'ROLE_ADMIN', 'ROLE_SUPER_ADMIN'], $hierarchy->getParentRoleNames(['ROLE_USER']));
         self::assertSame(['ROLE_SUPER_ADMIN'], $hierarchy->getParentRoleNames(['ROLE_SUPER_ADMIN']));
         self::assertSame(['ROLE_OTHER'], $hierarchy->getParentRoleNames(['ROLE_OTHER']));
+    }
+
+    /**
+     * The security panel of the profiler builds the service at every request, also of a public page that checks no role.
+     */
+    public function testTheContainerBuildsItWithoutReadingTheDatabase(): void
+    {
+        $repository = $this->createMock(RoleRepository::class);
+        $repository->expects($this->never())->method('findRolesWithChildren');
+        static::getContainer()->set(RoleRepository::class, $repository);
+        static::getContainer()->get('core.security_hierarchy.cache')->clear();
+
+        self::assertInstanceOf(DatabaseRoleHierarchy::class, static::getContainer()->get(DatabaseRoleHierarchy::class));
     }
 }

@@ -71,7 +71,10 @@ export default function FailedMessagesPage() {
             width: 420,
             render: (text, message) => message.exception_class
                 ? <Flex vertical style={{ overflowWrap: 'anywhere' }}>
-                    <ClassName name={message.exception_class}/>
+                    <span>
+                        <ClassName name={message.exception_class}/>{' '}
+                        <Typography.Text copyable={{ text: message.exception_details, tooltips: ['Copy the error and its stack trace', 'Copied'] }}/>
+                    </span>
                     {text}
                 </Flex>
                 : '-',

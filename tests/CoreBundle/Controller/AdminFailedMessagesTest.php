@@ -19,6 +19,7 @@ use Symfony\Component\Mailer\Messenger\SendEmailMessage;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
+use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 use Symfony\Component\Messenger\Stamp\BusNameStamp;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
@@ -148,7 +149,7 @@ class AdminFailedMessagesTest extends WebTestCase
                 'exception_message' => 'Connection refused',
                 'retry_count' => 3,
             ],
-        ], self::jsonResponse($client));
+        ], array_map(static fn (array $message): array => array_diff_key($message, ['exception_details' => null]), self::jsonResponse($client)));
         $this->assertStringNotContainsString('S3cret', (string) $client->getResponse()->getContent());
         $this->assertStringNotContainsString('member@example.test', (string) $client->getResponse()->getContent());
     }
@@ -174,6 +175,31 @@ class AdminFailedMessagesTest extends WebTestCase
         $this->assertSame($expected, self::jsonResponse($client)[0]['exception_message']);
     }
 
+    public function testTheErrorDetailsHoldTheStackTracesOfEveryExceptionWithoutSecrets(): void
+    {
+        $client = $this->createSuperAdminClient();
+        $cause = new \LogicException('Idle timeout reached for "https://api.example.test/records?lang=en&token=S3cret".');
+        self::storeFailed(self::email(), 'core_failed', 'core_async', new \RuntimeException('Import failed', previous: $cause));
+
+        $client->request('GET', self::apiUrl());
+
+        $details = self::jsonResponse($client)[0]['exception_details'];
+        $this->assertStringStartsWith('LogicException: Idle timeout reached for "https://api.example.test/records?lang=en&token=***". in '.__FILE__, $details);
+        $this->assertStringContainsString('Next RuntimeException: Import failed in '.__FILE__, $details);
+        $this->assertSame(2, substr_count($details, "\nStack trace:\n#0 "));
+        $this->assertStringContainsString(self::class.'->'.__FUNCTION__.'()', $details);
+    }
+
+    public function testTheErrorDetailsOfAnErrorStoredWithoutTraceAreItsMessage(): void
+    {
+        $client = $this->createSuperAdminClient();
+        self::storeFailed(self::email(), 'core_failed', 'core_async', new RecoverableMessageHandlingException('Try again'));
+
+        $client->request('GET', self::apiUrl());
+
+        $this->assertSame(RecoverableMessageHandlingException::class.': Try again', self::jsonResponse($client)[0]['exception_details']);
+    }
+
     public function testListsAMessageWhoseClassNoLongerExists(): void
     {
         $client = $this->createSuperAdminClient();
@@ -189,6 +215,7 @@ class AdminFailedMessagesTest extends WebTestCase
         $this->assertSame('Failed before the class was removed', $missingClass['exception_message']);
         $this->assertSame(MessageDecodingFailedException::class, $unreadable['message_class']);
         $this->assertNull($unreadable['failed_at']);
+        $this->assertNull($unreadable['exception_details']);
         $this->assertStringNotContainsString('S3cret', (string) $client->getResponse()->getContent());
     }
 

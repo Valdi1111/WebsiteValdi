@@ -5,10 +5,13 @@ namespace App\CoreBundle\Service;
 use App\CoreBundle\Entity\RoleHierarchy;
 use App\CoreBundle\Repository\RoleRepository;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
+use Symfony\Component\DependencyInjection\Attribute\Lazy;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
+// Lazy: the constructor reads the database when the cache is empty, and the profiler builds this service at every request
+#[Lazy]
 #[AsDecorator('security.role_hierarchy', priority: 100)]
 class DatabaseRoleHierarchy implements RoleHierarchyInterface
 {

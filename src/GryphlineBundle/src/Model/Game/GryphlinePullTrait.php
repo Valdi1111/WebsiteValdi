@@ -2,6 +2,7 @@
 
 namespace App\GryphlineBundle\Model\Game;
 
+use App\CoreBundle\Service\Logging\UrlCredentialLogProcessor;
 use App\GamesBundle\Model\Game\GachaBannerConfig;
 use App\GamesBundle\Model\Game\GachaConfig;
 use App\GamesBundle\Model\Game\RarityConfig;
@@ -288,7 +289,8 @@ trait GryphlinePullTrait
 
             $data = $response->toArray(false);
         } catch (\Throwable $e) {
-            throw new SkportApiException(sprintf('Failed to fetch Endfield records for %s: %s', $label, $e->getMessage()), 0, $e);
+            // Not attached as previous exception: the HttpClient errors quote the URL, which contains the token
+            throw new SkportApiException(sprintf('Failed to fetch Endfield records for %s: %s', $label, UrlCredentialLogProcessor::redact($e->getMessage())));
         }
 
         $code = (int) ($data['code'] ?? -1);

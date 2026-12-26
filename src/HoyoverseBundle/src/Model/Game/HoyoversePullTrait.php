@@ -2,6 +2,7 @@
 
 namespace App\HoyoverseBundle\Model\Game;
 
+use App\CoreBundle\Service\Logging\UrlCredentialLogProcessor;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Entity\HoyoversePull;
 use App\HoyoverseBundle\Exception\HoyolabException;
@@ -59,11 +60,12 @@ trait HoyoversePullTrait
 
             $data = $response->toArray(false);
         } catch (\Throwable $e) {
-            throw new HoyolabException(
-                sprintf('Failed to fetch gacha logs for %s: %s', $profile->getNickname(), $e->getMessage()),
-                0,
-                $e
-            );
+            // Not attached as previous exception: the HttpClient errors quote the URL, which contains the authkey
+            throw new HoyolabException(sprintf(
+                'Failed to fetch gacha logs for %s: %s',
+                $profile->getNickname(),
+                UrlCredentialLogProcessor::redact($e->getMessage())
+            ));
         }
 
         if (($data['retcode'] ?? -1) !== 0) {

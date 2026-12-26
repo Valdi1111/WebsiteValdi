@@ -3,6 +3,7 @@
 namespace App\CoreBundle\Model\Admin;
 
 use App\CoreBundle\Service\Discord\DiscordWebhookTokenLogProcessor;
+use App\CoreBundle\Service\Logging\UrlCredentialLogProcessor;
 use App\CoreBundle\Service\Telegram\TelegramBotTokenLogProcessor;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Failure\FailedMessageRepository;
@@ -18,10 +19,6 @@ use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
  */
 final readonly class FailedMessageView
 {
-    private const string MASK = '***';
-    /** An URL up to its query string, then the query string */
-    private const string URL_QUERY_PATTERN = '#(https?://[^\s"\'<>?]+\?)[^\s"\'<>]+#i';
-
     /**
      * @param string                  $id                unique only within its failure transport
      * @param string|null             $originalTransport the queue it failed in; null when the message cannot be read
@@ -29,6 +26,8 @@ final readonly class FailedMessageView
      * @param \DateTimeInterface|null $failedAt          null when the message cannot be read
      * @param string|null             $exceptionClass    null when the message cannot be read
      * @param string|null             $exceptionMessage  without the secrets of the URLs
+     * @param string|null             $exceptionDetails  the whole error to analyze it: the message and the stack trace of
+     *                                                   each exception, without the secrets of the URLs
      * @param int                     $retryCount        automatic retries made before giving up
      */
     public function __construct(
@@ -39,6 +38,7 @@ final readonly class FailedMessageView
         public ?\DateTimeInterface $failedAt,
         public ?string $exceptionClass,
         public ?string $exceptionMessage,
+        public ?string $exceptionDetails,
         public int $retryCount,
     ) {
     }
@@ -59,6 +59,8 @@ final readonly class FailedMessageView
             $failure?->getRedeliveredAt(),
             $error?->getExceptionClass(),
             $error === null ? null : self::redact($error->getExceptionMessage()),
+            // Messenger stores no trace for a RecoverableExceptionInterface
+            $error === null ? null : self::redact($error->getFlattenException()?->getAsString() ?? $error->getExceptionClass().': '.$error->getExceptionMessage()),
             array_last($redeliveries)?->getRetryCount() ?? 0,
         );
     }
@@ -69,8 +71,6 @@ final readonly class FailedMessageView
      */
     private static function redact(string $exceptionMessage): string
     {
-        $exceptionMessage = (string) preg_replace(self::URL_QUERY_PATTERN, '$1'.self::MASK, $exceptionMessage);
-
-        return DiscordWebhookTokenLogProcessor::redact(TelegramBotTokenLogProcessor::redact($exceptionMessage));
+        return DiscordWebhookTokenLogProcessor::redact(TelegramBotTokenLogProcessor::redact(UrlCredentialLogProcessor::redact($exceptionMessage)));
     }
 }

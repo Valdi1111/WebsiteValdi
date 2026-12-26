@@ -538,6 +538,23 @@ class ArknightsEndfieldRecordFetchTest extends KernelTestCase
     }
 
     /**
+     * The error is logged, stored with the failed message and shown in the pull operation.
+     */
+    public function testTheErrorOfAFailedRequestDoesNotHoldTheToken(): void
+    {
+        // Not JSON: the HttpClient error quotes the whole URL
+        $service = $this->createService([new MockResponse('<html>Bad gateway</html>', ['http_code' => 502])], realWiring: false);
+
+        try {
+            $service->fetchPullsPage($this->createProfile(), self::CHARTERED, 'S3cretU8TokenOfTheAccount');
+            $this->fail('An answer that is not JSON must fail the request.');
+        } catch (SkportApiException $e) {
+            $this->assertStringContainsString('&token=***&', $e->getMessage());
+            $this->assertStringNotContainsString('S3cretU8TokenOfTheAccount', (string) $e);
+        }
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function weaponStreamProvider(): iterable

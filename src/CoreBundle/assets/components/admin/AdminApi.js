@@ -42,6 +42,7 @@ export const ADMIN_API_URL = '/api/admin';
  * @property {string|null} failed_at ISO 8601, null when the message cannot be read
  * @property {string|null} exception_class null when the message cannot be read
  * @property {string|null} exception_message null when the message cannot be read
+ * @property {string|null} exception_details the whole error with its stack traces, to copy; null when the message cannot be read
  * @property {number} retry_count automatic retries made before giving up
  */
 

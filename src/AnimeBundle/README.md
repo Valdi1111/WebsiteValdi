@@ -195,7 +195,7 @@ Attempts use the same states. Each attempt also stores `retry_index`, `scheduled
 
 ### 4.9 Workers under Supervisor
 
-The 12 `anime_episode_download` workers (`--limit=1 --time-limit=3600`) use the `messenger-download` program type ([`scripts/supervisor/messenger-download.conf.tpl`](../../scripts/supervisor/messenger-download.conf.tpl)): a stop or restart sends SIGTERM to the worker only, which finishes its running download and exits; after 30 minutes (`stopwaitsecs=1800`) the final SIGKILL reaches the whole process group (`killasgroup`), so no `yt-dlp` is left running without its worker. `stopasgroup` stays off: it would send SIGTERM to `yt-dlp` at once and abort the download. After deploying, apply it with `sudo scripts/setup-supervisor.sh`.
+The 6 `anime_episode_download` workers (`--limit=1 --time-limit=3600`) use the `messenger-download` program type ([`scripts/supervisor/messenger-download.conf.tpl`](../../scripts/supervisor/messenger-download.conf.tpl)): a stop or restart sends SIGTERM to the worker only, which finishes its running download and exits; after 30 minutes (`stopwaitsecs=1800`) the final SIGKILL reaches the whole process group (`killasgroup`), so no `yt-dlp` is left running without its worker. `stopasgroup` stays off: it would send SIGTERM to `yt-dlp` at once and abort the download. After deploying, apply it with `sudo scripts/setup-supervisor.sh`.
 
 ### 4.10 In the site (Downloads tab)
 

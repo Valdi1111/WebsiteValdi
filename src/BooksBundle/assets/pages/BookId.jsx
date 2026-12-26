@@ -34,8 +34,9 @@ import {
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
 import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
 import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
+import { BookRenderers } from "@BooksBundle/utils/bookRenderers.js";
 import {
-    applyLayout, computeLayout, hasFile, hasVerticalText, isAtEdge, scrollContainer
+    applyLayout, computeLayout, freeVerticalLines, hasFile, isAtEdge, scrollContainer
 } from "@BooksBundle/utils/bookLayout.js";
 import { fitPictures, markPictures } from "@BooksBundle/utils/bookPictures.js";
 import { keyAction, listenToTouches, WheelGestures } from "@BooksBundle/utils/pageTurns.js";
@@ -78,6 +79,8 @@ export default function BookId() {
     // Book, rendition and container DOM refs
     const book = React.useRef(null);
     const renditionRef = React.useRef(null);
+    // Puts the paginator or the continuous scroll in the view (utils/bookRenderers.js)
+    const renderersRef = React.useRef(null);
     const viewerRef = React.useRef(null);
     const isRendering = React.useRef(false);
 
@@ -463,6 +466,71 @@ export default function BookId() {
      * several jumps in a row it is still the page the first one left.
      * @param {(view: object) => Promise<void>} go
      */
+    // The place being read (a CFI), while only the layout changes around it; null once the reader moves. What the page
+    // shown starts with is not enough: another layout has it in the middle of a page, and going back to the start of
+    // that one each time would slip backwards
+    const placeRef = React.useRef(null);
+    // The return to it in progress, {renderer}, which is not a movement of the reader
+    const returningRef = React.useRef(null);
+    // The jump in progress, {ended: Promise}, which wins over the place held
+    const navigationRef = React.useRef(null);
+    // goTo() of foliate's view: view.goTo() goes through navigate(), also for the links foliate follows by itself
+    const viewGoToRef = React.useRef(null);
+
+    /**
+     * Makes a jump. Another renderer can take the place of the one it runs on (the reading mode changes, or the book
+     * turns out to have vertical lines): then it is made again from the start on the new one.
+     *
+     * @param {(view: object) => Promise<*>} go reads view.renderer by itself
+     */
+    const navigate = React.useCallback(go => {
+        const navigation = {};
+        navigationRef.current = navigation;
+        returningRef.current = null;
+        placeRef.current = null;
+        const isCurrent = () => navigationRef.current === navigation && Boolean(renditionRef.current);
+        const run = async () => {
+            try {
+                let result;
+                let renderer = null;
+                while (isCurrent() && renditionRef.current.renderer !== renderer) {
+                    ({ renderer } = renditionRef.current);
+                    result = await go(renditionRef.current);
+                }
+                return result;
+            } finally {
+                if (navigationRef.current === navigation) {
+                    navigationRef.current = null;
+                }
+            }
+        };
+        navigation.ended = run();
+        return navigation.ended;
+    }, []);
+
+    /**
+     * The place to go back to after a change of layout; null when there is none, or a jump is going elsewhere
+     */
+    const holdPlace = React.useCallback(() => {
+        if (navigationRef.current) {
+            return null;
+        }
+        placeRef.current ??= renditionRef.current?.lastLocation?.cfi ?? null;
+        return placeRef.current;
+    }, []);
+
+    const returnTo = React.useCallback(async place => {
+        const returning = { renderer: renditionRef.current?.renderer };
+        returningRef.current = returning;
+        try {
+            await viewGoToRef.current?.(place);
+        } finally {
+            if (returningRef.current === returning) {
+                returningRef.current = null;
+            }
+        }
+    }, []);
+
     const jump = React.useCallback(async (go) => {
         const view = renditionRef.current;
         const { position, current } = locationRef.current;
@@ -471,7 +539,7 @@ export default function BookId() {
         }
         clearActiveSelections();
         try {
-            await go(view);
+            await navigate(go);
         } catch (e) {
             console.error("Could not jump:", e);
         }
@@ -481,7 +549,7 @@ export default function BookId() {
             const from = origin ?? { position, page: current + 1 };
             return !reached || reached === from.position ? null : from;
         });
-    }, [clearActiveSelections]);
+    }, [clearActiveSelections, navigate]);
 
     const seekToFraction = React.useCallback(fraction => jump(view => goToFraction(view, fraction)), [jump]);
     const seekToPage = React.useCallback(page => jump(view => goToPage(view, page)), [jump]);
@@ -509,8 +577,8 @@ export default function BookId() {
         }
         let distance;
         if (renderer.scrolled) {
-            // foliate fails past the first and the last file, and then never moves again
-            if (isAtEdge(view, direction) && !hasFile(view, direction)) {
+            // foliate's own scroll fails past the first and the last file, and then never moves again
+            if (!renderer.continuous && isAtEdge(view, direction) && !hasFile(view, direction)) {
                 return;
             }
             // Two lines are seen again: the last one may have been cut by the end of the screen
@@ -528,6 +596,9 @@ export default function BookId() {
      * Turns the page: 1 for the next one, -1 for the previous one
      */
     const turnPage = React.useCallback(async (direction) => {
+        if (!renditionRef.current?.lastLocation) {
+            return;
+        }
         clearActiveSelections();
         const turns = turnsRef.current;
         if (turns.running) {
@@ -536,8 +607,10 @@ export default function BookId() {
         }
         turns.running = true;
         try {
+            const { renderer } = renditionRef.current ?? {};
             await turnOnce(direction, true);
-            while (turns.waiting !== 0) {
+            // The ones asked in another reading mode are not for this one
+            while (turns.waiting !== 0 && renditionRef.current?.renderer === renderer) {
                 const next = Math.sign(turns.waiting);
                 turns.waiting -= next;
                 await turnOnce(next, false);
@@ -554,14 +627,19 @@ export default function BookId() {
     const turnRight = React.useCallback(() => turnPage(book.current?.dir === 'rtl' ? -1 : 1), [turnPage]);
 
     /**
-     * Goes to the start or to the end of the file shown; of the book, when each file is a page
+     * Goes to the start or to the end of the file at the top of the window; of the book, when each file is a page
      */
-    const goToEdge = React.useCallback(end => jump(view => {
+    const goToEdge = React.useCallback(end => {
+        const view = renditionRef.current;
+        if (!view?.lastLocation) {
+            return;
+        }
+        // Decided now: the jump is made again when the reading mode changes meanwhile, on a renderer still without files
         const index = view.isFixedLayout
             ? (end ? view.book.sections.length - 1 : 0)
-            : view.renderer.getContents()[0]?.index ?? 0;
-        return view.renderer.goTo({ index, anchor: () => (end ? 1 : 0) });
-    }), [jump]);
+            : view.renderer.getContents()[0]?.index ?? view.lastLocation.section.current;
+        jump(() => view.renderer.goTo({ index, anchor: () => (end ? 1 : 0) }));
+    }, [jump]);
 
     const selectionMenuOpenRef = React.useRef(false);
     selectionMenuOpenRef.current = selectionMenu.open;
@@ -588,7 +666,8 @@ export default function BookId() {
 
         const view = renditionRef.current;
         const action = keyAction(e);
-        if (!action || !view?.renderer || coveredRef.current) {
+        // Until the book has shown something there is no page to turn, and the place it is opening at is not to be left
+        if (!action || !view?.lastLocation || coveredRef.current) {
             return;
         }
         e.preventDefault();
@@ -734,14 +813,25 @@ export default function BookId() {
         let layout;
         if (view.isFixedLayout) {
             layout = { fixed: true, scrolled: false, columns: width > height ? 2 : 1, textWidth: width };
+            pageLayoutRef.current = layout;
         } else {
             layout = computeLayout(settingsRef.current, { width, height });
-            applyLayout(view.renderer, layout, { width, height, vertical: hasVerticalText(view) });
+            layout.fileByFile = layout.scrolled && !renderersRef.current.canScrollOn;
+            // The sections that load from here on are for this layout
+            pageLayoutRef.current = layout;
+            const place = holdPlace();
+            const another = renderersRef.current.use(layout.scrolled);
             view.renderer.getContents().forEach(({ doc }) => fitPictures(doc, layout));
+            applyLayout(view.renderer, layout, { width, height });
+            if (another) {
+                animate(view.renderer, true);
+                if (place) {
+                    returnTo(place);
+                }
+            }
         }
-        pageLayoutRef.current = layout;
         setPageLayout(current => (JSON.stringify(current) === JSON.stringify(layout) ? current : layout));
-    }, []);
+    }, [holdPlace, returnTo]);
 
     // The same, for the sections that load later
     const pageLayoutRef = React.useRef(null);
@@ -756,6 +846,7 @@ export default function BookId() {
         setLoading(true);
         setOpenError(null);
         setJumpOrigin(null);
+        placeRef.current = null;
         let active = true;
         annotationsReadyRef.current = false;
         // What could not be saved for another book is not a position of this one
@@ -773,23 +864,26 @@ export default function BookId() {
                 console.debug("The book was closed before a page of it was displayed");
             }
             view?.remove?.();
+            renderersRef.current?.closed();
+            renderersRef.current = null;
         };
 
         const atEdge = direction => {
             const view = renditionRef.current;
-            return Boolean(view?.renderer?.scrolled) && isAtEdge(view, direction) && hasFile(view, direction);
+            const { scrolled, continuous } = view?.renderer ?? {};
+            return Boolean(scrolled && !continuous) && isAtEdge(view, direction) && hasFile(view, direction);
         };
 
         const wheel = new WheelGestures(direction => turnPage(direction), atEdge);
         const onWheel = event => {
             const { renderer } = renditionRef.current ?? {};
-            if (renderer) {
+            if (renderer && !renderer.continuous) {
                 wheel.handle(event, Boolean(renderer.scrolled));
             }
         };
 
         // The fingers. In the pages foliate follows them by itself and turns one page for each swipe; here is what it
-        // leaves out: the books with fixed pages, the end of a file in the continuous scroll, and the taps
+        // leaves out: the books with fixed pages, the end of a file in its own scroll, and the taps
         let edges = {};
         let annotationShownAt = -Infinity;
         const startTouch = () => {
@@ -888,15 +982,19 @@ export default function BookId() {
                 area.appendChild(foliateView);
 
                 renditionRef.current = foliateView;
+                const renderers = new BookRenderers(foliateView);
+                renderersRef.current = renderers;
 
                 // Render all currently loaded notes and bookmarks onto Foliate Overlayer, once checked against the
                 // book; those whose text is no longer in it are not drawn
-                const applyAllAnnotationsToView = () => {
+                const applyAllAnnotationsToView = (index = null) => {
                     if (!annotationsReadyRef.current) {
                         return;
                     }
+                    const isShown = item => item?.cfi && !item.lost
+                        && (index === null || foliateView.resolveCFI(item.cfi).index === index);
                     notesRef.current.forEach(noteItem => {
-                        if (noteItem?.cfi && !noteItem.lost) {
+                        if (isShown(noteItem)) {
                             foliateView.addAnnotation({
                                 value: noteItem.cfi,
                                 type: 'note',
@@ -907,7 +1005,7 @@ export default function BookId() {
                         }
                     });
                     bookmarksRef.current.forEach(bmItem => {
-                        if (bmItem?.cfi && !bmItem.lost) {
+                        if (isShown(bmItem)) {
                             foliateView.addAnnotation({
                                 value: bmItem.cfi,
                                 type: 'bookmark',
@@ -973,9 +1071,9 @@ export default function BookId() {
                 });
 
                 // Emitted by the view when a section gets its overlayer ("create-overlayer" is the renderer's own event)
-                foliateView.addEventListener('create-overlay', () => {
+                foliateView.addEventListener('create-overlay', ({ detail }) => {
                     queueMicrotask(() => {
-                        applyAllAnnotationsToView();
+                        applyAllAnnotationsToView(detail.index);
                     });
                 });
 
@@ -1061,6 +1159,7 @@ export default function BookId() {
 
                         // Before the first layout of the section
                         if (!foliateView.isFixedLayout && pageLayoutRef.current) {
+                            freeVerticalLines(doc);
                             markPictures(doc);
                             fitPictures(doc, pageLayoutRef.current);
                         }
@@ -1069,11 +1168,15 @@ export default function BookId() {
                         }
 
                         setTimeout(() => {
-                            applyAllAnnotationsToView();
+                            applyAllAnnotationsToView(index);
                         }, 50);
 
                         const updateSelectionMenu = () => {
                             const selection = doc.getSelection();
+                            if ((!selection || selection.isCollapsed) && doc !== selectionSourceRef.current?.doc) {
+                                // The menu open now is for the selection of another section
+                                return;
+                            }
                             if (!selection || selection.isCollapsed) {
                                 setSelectionMenu(prev => prev.open ? { ...prev, open: false } : prev);
                                 return;
@@ -1184,7 +1287,10 @@ export default function BookId() {
                             }
                         });
 
-                        doc.addEventListener('wheel', onWheel, { passive: false });
+                        // Not in the continuous scroll, where the browser would wait for it before scrolling
+                        if (!foliateView.renderer.continuous) {
+                            doc.addEventListener('wheel', onWheel, { passive: false });
+                        }
                         listenToTouches(doc, {
                             onStart: () => {
                                 isTouching = true;
@@ -1241,6 +1347,14 @@ export default function BookId() {
                 if (!active) {
                     return;
                 }
+                renderers.opened();
+                viewGoToRef.current = foliateView.goTo.bind(foliateView);
+                foliateView.goTo = place => navigate(() => viewGoToRef.current(place));
+                renderers.on('unload', ({ detail }) => activeDocsRef.current.delete(detail.doc));
+                renderers.on('vertical', () => {
+                    renderers.hasVerticalLines = true;
+                    applyLayoutSettingsRef.current();
+                });
                 book.current = foliateView.book;
                 ignoreWrappersInCfis(foliateView);
                 setRtl(foliateView.book.dir === 'rtl');
@@ -1248,10 +1362,21 @@ export default function BookId() {
                 // Page turns, whatever made them (buttons, keys, wheel, foliate's own swipes, the continuous scroll),
                 // for "Back to page N". A swipe or a tap can report the same page again
                 let turnedTo = null;
-                foliateView.renderer.addEventListener('relocate', e => {
+                renderers.on('relocate', e => {
                     const cfi = foliateView.lastLocation?.cfi;
-                    // No reason: a turn with the buttons or the keys in the continuous scroll
-                    if ([null, 'page', 'snap', 'scroll'].includes(e.detail.reason) && cfi !== turnedTo) {
+                    const { reason } = e.detail;
+                    // No reason: a turn with the buttons or the keys in foliate's own scroll
+                    const moved = [null, 'page', 'snap', 'scroll', 'scrolling'].includes(reason) && cfi !== turnedTo;
+                    const returning = returningRef.current?.renderer === foliateView.renderer;
+                    if (moved || (reason === 'navigation' && !returning)) {
+                        placeRef.current = null;
+                    }
+                    if (reason === 'scrolling') {
+                        // In the middle of a movement, which counts once it is over
+                        setBarsShown(false);
+                        return;
+                    }
+                    if (moved) {
                         setBarsShown(false);
                         turnsSinceJumpRef.current += 1;
                         if (turnsSinceJumpRef.current >= PAGE_TURNS_WITH_BACK) {
@@ -1261,18 +1386,18 @@ export default function BookId() {
                     turnedTo = cfi;
                 });
 
-                // In the continuous scroll foliate takes the first movement after a jump for the jump itself, and does not
-                // tell where it ends. A scroll event once it is over makes it look again
+                // In its own scroll foliate takes the first movement after a jump for the jump itself, and does not tell
+                // where it ends. A scroll event once it is over makes it look again
                 let toldStart = 0;
                 let scrollTimer = null;
-                foliateView.renderer.addEventListener('relocate', () => {
+                renderers.on('relocate', () => {
                     toldStart = foliateView.renderer.start;
                 });
-                foliateView.renderer.addEventListener('scroll', () => {
+                renderers.on('scroll', () => {
                     clearTimeout(scrollTimer);
                     scrollTimer = setTimeout(() => {
                         const { renderer } = renditionRef.current ?? {};
-                        if (renderer?.scrolled && Math.abs(renderer.start - toldStart) > 1) {
+                        if (renderer?.scrolled && !renderer.continuous && Math.abs(renderer.start - toldStart) > 1) {
                             scrollContainer(foliateView)?.dispatchEvent(new Event('scroll'));
                         }
                     }, 300);
@@ -1304,14 +1429,15 @@ export default function BookId() {
                 if (rangeReader.failure) {
                     throw rangeReader.failure;
                 }
-                if (target.cfi) {
-                    await foliateView.goTo(target.cfi);
-                } else if (target.fraction > 0) {
-                    // Not goToFraction(), which throws when the section cannot be loaded
-                    await foliateView.goTo({ fraction: target.fraction });
-                } else {
-                    await foliateView.goTo(0);
-                }
+                const show = async place => {
+                    await foliateView.goTo(place);
+                    // The reader can ask for another place meanwhile (an entry of the contents), which wins
+                    while (navigationRef.current) {
+                        await navigationRef.current.ended.catch(() => {});
+                    }
+                };
+                // Not goToFraction(), which throws when the section cannot be loaded
+                await show(target.cfi ?? (target.fraction > 0 ? { fraction: target.fraction } : 0));
 
                 // foliate only logs a section it cannot load, and reports a location once it displays one. If the
                 // section is damaged the book opens on the next one that works; not if the server did not answer,
@@ -1323,7 +1449,7 @@ export default function BookId() {
                     if (!active || foliateView.lastLocation || rangeReader.failure) {
                         break;
                     }
-                    await foliateView.goTo(index);
+                    await show(index);
                 }
                 if (!active) {
                     return;
@@ -1408,9 +1534,6 @@ export default function BookId() {
         updateThemeStyles
     ]);
 
-    // Where the reader was when bionic reading was last changed, and the page shown there since
-    const bionicPlaceRef = React.useRef({ wanted: null, shown: null });
-
     /**
      * Applies "Bionic reading" to the section shown when it is switched or its strength changes (the next ones get it as
      * they load), and goes back to the same place: the lines break elsewhere, and the ranges foliate keeps no longer hold once the text
@@ -1422,23 +1545,26 @@ export default function BookId() {
         if (contents.length === 0) {
             return;
         }
-        // Changed again without turning the page: the same place as before, or every change would go back a little
-        const { wanted, shown } = bionicPlaceRef.current;
-        const current = view.lastLocation?.cfi ?? null;
-        const place = current !== null && current === shown ? wanted : current;
+        const place = holdPlace();
 
         clearActiveSelections();
+        // The continuous scroll keeps its line where it is on the screen, but this puts other nodes in its place
+        const line = view.renderer.getLine?.() ?? null;
+        const lineCfi = line && view.getCFI(line.index, line.range);
         if (settingsRef.current[BIONIC_READING]) {
             const { percent } = BIONIC_STRENGTHS[settingsRef.current[BIONIC_STRENGTH]];
             contents.forEach(({ doc }) => wrapShownWordStarts(doc, percent));
         }
-        if (place === null) {
-            return;
+        if (line) {
+            const { doc } = contents.find(({ index }) => index === line.index);
+            view.renderer.holdLine(view.resolveCFI(lineCfi).anchor(doc));
+        } else {
+            // First the place, then the new layout, which keeps to it
+            if (place) {
+                await returnTo(place);
+            }
+            view.renderer.render?.();
         }
-        // First the place, then the new layout, which keeps to it
-        await view.goTo(place);
-        view.renderer.render?.();
-        bionicPlaceRef.current = { wanted: place, shown: view.lastLocation?.cfi ?? null };
 
         // Drawn again on the new text
         if (annotationsReadyRef.current) {
@@ -1446,7 +1572,7 @@ export default function BookId() {
             bookmarksRef.current.filter(bookmark => !bookmark.lost).forEach(bookmark => renderBookmarkAnnotation(bookmark));
         }
         matchesRef.current.forEach(cfi => view.addAnnotation({ value: SEARCH_PREFIX + cfi }));
-    }, [clearActiveSelections, renderNoteAnnotation, renderBookmarkAnnotation]);
+    }, [clearActiveSelections, renderNoteAnnotation, renderBookmarkAnnotation, holdPlace, returnTo]);
 
     React.useEffect(() => {
         applyBionicReading().catch(e => console.error("Could not change bionic reading:", e));

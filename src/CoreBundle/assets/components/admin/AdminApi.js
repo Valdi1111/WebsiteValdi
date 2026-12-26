@@ -32,18 +32,35 @@ export const ADMIN_API_URL = '/api/admin';
  */
 
 /**
+ * A message that failed for good, without its content (GET /api/admin/failed-messages).
+ *
+ * @typedef {Object} FailedMessage
+ * @property {string} id unique only within its failure transport
+ * @property {string} failure_transport where it is stored
+ * @property {string|null} original_transport the queue it failed in; null when the message cannot be read
+ * @property {string} message_class PHP class, which may no longer exist
+ * @property {string|null} failed_at ISO 8601, null when the message cannot be read
+ * @property {string|null} exception_class null when the message cannot be read
+ * @property {string|null} exception_message null when the message cannot be read
+ * @property {number} retry_count automatic retries made before giving up
+ */
+
+/**
  * @typedef {Object} AdminAPI
  * @property {() => Promise<axios.AxiosResponse<AdminRole[]>>} getRoles
  * @property {() => Promise<axios.AxiosResponse<AdminUser[]>>} getUsers
  * @property {(email: string, password: string|null, roles: string[]) => Promise<axios.AxiosResponse<AdminUser>>} createUser
  * @property {(id: number, changes: { enabled?: boolean }) => Promise<axios.AxiosResponse<AdminUser>>} updateUser
  * @property {(id: number, roles: string[]) => Promise<axios.AxiosResponse<AdminUser>>} setUserRoles
+ * @property {() => Promise<axios.AxiosResponse<FailedMessage[]>>} getFailedMessages
+ * @property {(failureTransport: string, id: string) => Promise<axios.AxiosResponse<void>>} retryFailedMessage
+ * @property {(failureTransport: string, id: string) => Promise<axios.AxiosResponse<void>>} deleteFailedMessage
  * @property {() => AdminAPI} withErrorHandling
  * @property {(messageData: any) => AdminAPI} withLoadingMessage
  */
 
 /**
- * Backend API of the admin pages: every route requires ROLE_ADMIN.
+ * Backend API of the admin pages: every route requires ROLE_ADMIN, the failed messages ones ROLE_SUPER_ADMIN.
  *
  * @returns {AdminAPI}
  */
@@ -66,6 +83,11 @@ export default function createAdminApi({ message }) {
     // The whole set: the missing roles are removed. 422 on "roles" for an unknown role, your own super admin role, or
     // when not a super admin: any change to one, and the roles that only they can give or remove
     api.setUserRoles = async (id, roles) => axiosInstance.put(`/users/${id}/roles`, { roles });
+    // Latest failure first
+    api.getFailedMessages = async () => axiosInstance.get('/failed-messages');
+    // 409 when it can no longer be read, or its queue no longer exists
+    api.retryFailedMessage = async (failureTransport, id) => axiosInstance.post(`/failed-messages/${failureTransport}/${id}/retry`);
+    api.deleteFailedMessage = async (failureTransport, id) => axiosInstance.delete(`/failed-messages/${failureTransport}/${id}`);
 
     return {
         ...api,

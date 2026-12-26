@@ -38,7 +38,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
         () => navbarItems
             .filter(item => item.pathname_regex.test(location.pathname))
             .map(item => item.key.toString()),
-        [location]
+        [location, navbarItems]
     );
 
     const profileItem = {

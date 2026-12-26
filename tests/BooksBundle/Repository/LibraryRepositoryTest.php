@@ -23,7 +23,7 @@ class LibraryRepositoryTest extends KernelTestCase
         ['sql' => $sql, 'deprecations' => $deprecations] = $this->compileDql($this->recordedDql[0]);
         $this->assertSame([], $deprecations);
         $this->assertMatchesRegularExpression('/\(SELECT COUNT\((\w+)\.id\) AS \w+ FROM book \1 WHERE \1\.library_id = \w+\.id\)/', $sql);
-        $this->assertMatchesRegularExpression('/\(SELECT COUNT\((\w+)\.id\) AS \w+ FROM shelf \1 WHERE \1\.library_id = \w+\.id\)/', $sql);
+        $this->assertMatchesRegularExpression('/\(SELECT COUNT\((\w+)\.id\) AS \w+ FROM book_shelf \1 WHERE \1\.library_id = \w+\.id\)/', $sql);
         $this->assertMatchesRegularExpression('/ORDER BY \w+\.name ASC, \w+\.id ASC$/', $sql);
     }
 
@@ -32,7 +32,7 @@ class LibraryRepositoryTest extends KernelTestCase
         $this->assertSame([0, 0], new LibraryRepository($this->recordingRegistry(Library::class))->countContent(new Library()));
 
         $this->assertCount(2, $this->recordedDql);
-        foreach (['book', 'shelf'] as $i => $table) {
+        foreach (['book', 'book_shelf'] as $i => $table) {
             ['sql' => $sql, 'deprecations' => $deprecations] = $this->compileDql($this->recordedDql[$i]);
             $this->assertSame([], $deprecations);
             $this->assertMatchesRegularExpression("/^SELECT COUNT\(\w+\.id\) AS \w+ FROM $table \w+ WHERE \w+\.library_id = \?$/", $sql);

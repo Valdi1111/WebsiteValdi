@@ -9,7 +9,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Index(name: 'IDX_tracker', columns: ['tracker'])]
-#[ORM\Table(name: 'season_folder')]
+#[ORM\Table(name: 'anime_season_folder')]
 #[ORM\Entity(repositoryClass: SeasonFolderRepository::class)]
 class SeasonFolder
 {
@@ -22,7 +22,7 @@ class SeasonFolder
     private ?string $tracker = null;
 
     /** The library the folder is relative to (see Library) */
-    #[ORM\Column(length: 20, enumType: Library::class, options: ['default' => Library::series])]
+    #[ORM\Column(name: 'library_type', length: 20, enumType: Library::class, options: ['default' => Library::series])]
     private Library $library = Library::series;
 
     #[ORM\Column(length: 255)]

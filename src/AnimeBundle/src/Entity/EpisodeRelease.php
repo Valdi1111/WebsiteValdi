@@ -10,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'IDX_episode_url', columns: ['episode_url'])]
 #[ORM\Index(name: 'IDX_provider', columns: ['provider'])]
 #[ORM\UniqueConstraint(name: 'IDX_episode_url_provider', columns: ['episode_url', 'provider'])]
-#[ORM\Table(name: 'episode_release')]
+#[ORM\Table(name: 'anime_episode_release')]
 #[ORM\Entity(repositoryClass: EpisodeReleaseRepository::class)]
 class EpisodeRelease
 {

@@ -95,7 +95,7 @@ class EpisodeDownloadManager
     /**
      * Check the provider home for new episodes and queue them (scheduled every 5 minutes for AnimeWorld).
      *
-     * A home entry is recorded in episode_release (and never checked again) once handled. It is NOT recorded, so the
+     * A home entry is recorded in anime_episode_release (and never checked again) once handled. It is NOT recorded, so the
      * next run checks it again, when its page cannot be read or when the same episode is being downloaded right now.
      *
      * @return list<EpisodeDownloadResult>

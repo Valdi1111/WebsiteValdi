@@ -16,7 +16,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 #[ORM\UniqueConstraint(name: 'IDX_name', columns: ['name'])]
 #[ORM\UniqueConstraint(name: 'IDX_base_path', columns: ['base_path'])]
-#[ORM\Table(name: 'library')]
+#[ORM\Table(name: 'book_library')]
 #[ORM\Entity(repositoryClass: LibraryRepository::class)]
 class Library
 {

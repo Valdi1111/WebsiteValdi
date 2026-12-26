@@ -26,7 +26,7 @@ use Symfony\Component\Filesystem\Path;
  *    movie can be the only prequel of season 2 (Made in Abyss), and specials hang from their parent;
  * 3. otherwise the oldest ONA (series born as ONAs, e.g. on Netflix).
  *
- * The title comes from the cached list (list_anime) when season 1 is in it, else from the tracker API. Tracker calls
+ * The title comes from the cached list (anime_list) when season 1 is in it, else from the tracker API. Tracker calls
  * are network calls: never call this holding the library guard.
  */
 readonly class SeasonOneResolver

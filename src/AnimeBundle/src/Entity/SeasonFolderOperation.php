@@ -17,7 +17,7 @@ use Doctrine\ORM\Mapping as ORM;
  * not be moved back) blocks the library until the recovery runs.
  */
 #[ORM\Index(name: 'IDX_state', columns: ['state'])]
-#[ORM\Table(name: 'season_folder_operation')]
+#[ORM\Table(name: 'anime_season_folder_operation')]
 #[ORM\Entity(repositoryClass: SeasonFolderOperationRepository::class)]
 class SeasonFolderOperation
 {
@@ -42,7 +42,7 @@ class SeasonFolderOperation
      * The library of the target folder: the temporary names, the targets, the folders created and the .plexmatch are
      * in it. The source of each move has its own (source_library). "series" for operations older than this column.
      */
-    #[ORM\Column(length: 20, enumType: Library::class, options: ['default' => Library::series])]
+    #[ORM\Column(name: 'library_type', length: 20, enumType: Library::class, options: ['default' => Library::series])]
     private Library $library = Library::series;
 
     /** Random part of the temporary names (".reorg-<token>-<n>") */

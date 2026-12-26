@@ -9,7 +9,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
-#[ORM\Table(name: 'episode_download_attempt')]
+#[ORM\Table(name: 'anime_episode_download_attempt')]
 #[ORM\Index(name: 'FK_episode_download_episode_download_attempt', columns: ['episode_download_id'])]
 #[ORM\Index(name: 'IDX_state', columns: ['state'])]
 #[ORM\Entity(repositoryClass: EpisodeDownloadAttemptRepository::class)]

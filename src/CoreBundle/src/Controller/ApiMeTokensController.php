@@ -20,13 +20,16 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * API tokens of the logged-in user, for the "Tokens" tab of the profile page: active and disabled ones.
- * Not reachable with an API token (ApiTokenVoter). A token of another user answers 404, as a missing one.
+ * Not reachable with an API token (ApiTokenVoter), and without the values while impersonating the user. A token of
+ * another user answers 404, as a missing one.
  */
 #[IsGranted('ROLE_USER', null, 'Access Denied.')]
 #[IsGranted(ApiTokenVoter::MANAGE, null, 'Manage the API tokens from the profile page, not with an API token.')]
 #[Route('/api/me/tokens', name: 'api_me_tokens_', format: 'json')]
 class ApiMeTokensController extends AbstractController
 {
+    private const string VALUES_DENIED = 'The API tokens of another user cannot be shown or created while impersonating them.';
+
     public function __construct(private readonly TokenRepository $tokenRepository)
     {
     }
@@ -43,6 +46,7 @@ class ApiMeTokensController extends AbstractController
     /**
      * Creates an active token; answers with its value.
      */
+    #[IsGranted(ApiTokenVoter::SEE_VALUES, null, self::VALUES_DENIED)]
     #[Route('', name: 'create', methods: ['POST'])]
     public function apiMeTokensCreate(#[CurrentUser] User $user, #[MapRequestPayload] CreateApiTokenPayload $payload): JsonResponse
     {
@@ -58,6 +62,7 @@ class ApiMeTokensController extends AbstractController
     /**
      * The token with its value, decrypted.
      */
+    #[IsGranted(ApiTokenVoter::SEE_VALUES, null, self::VALUES_DENIED)]
     #[Route('/{id}', name: 'show', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function apiMeTokensShow(#[CurrentUser] User $user, int $id): JsonResponse
     {

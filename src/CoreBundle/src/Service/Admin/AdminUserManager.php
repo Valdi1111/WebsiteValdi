@@ -5,9 +5,11 @@ namespace App\CoreBundle\Service\Admin;
 use App\CoreBundle\Entity\Role;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Entity\UserRole;
+use App\CoreBundle\Exception\CannotChangeSuperAdminException;
 use App\CoreBundle\Exception\CannotDisableOwnAccountException;
-use App\CoreBundle\Exception\CannotRemoveOwnAdminRoleException;
+use App\CoreBundle\Exception\CannotRemoveOwnSuperAdminRoleException;
 use App\CoreBundle\Exception\EmailAlreadyUsedException;
+use App\CoreBundle\Exception\SuperAdminRoleRequiredException;
 use App\CoreBundle\Exception\UnknownRoleException;
 use App\CoreBundle\Model\Admin\AdminRoleView;
 use App\CoreBundle\Model\Admin\AdminUserView;
@@ -25,12 +27,15 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 /**
  * Users admin page (/api/admin/users): listing, creating, disabling and enabling users, and changing their roles.
  *
+ * Every admin gives and removes the roles of the regular users (ROLE_USER, ROLE_USER_*). All the others (the admin
+ * roles, also of a bundle, ROLE_SUPER_ADMIN, ROLE_ALLOWED_TO_SWITCH) are for the super admins: isSuperAdminOnly().
+ * The other admins cannot change a super admin in any way. Who can impersonate whom: SwitchUserVoter.
+ *
  * Assigning roles changes no cached role map (core.security_hierarchy.cache holds the hierarchy by role, not users).
  */
 class AdminUserManager
 {
-    /** The site-wide admin role, which the users admin page and its API require */
-    public const string ADMIN_ROLE = 'ROLE_ADMIN';
+    public const string SUPER_ADMIN_ROLE = 'ROLE_SUPER_ADMIN';
 
     public function __construct(
         private readonly UserRepository $userRepository,
@@ -69,7 +74,7 @@ class AdminUserManager
                 $implies = array_values(array_diff($this->roleHierarchy->getReachableRoleNames([$name]), [$name]));
                 sort($implies);
 
-                return AdminRoleView::fromRole($role, $implies);
+                return AdminRoleView::fromRole($role, $implies, self::isSuperAdminOnly($name));
             },
             $this->roleRepository->findAllSorted(),
         );
@@ -81,12 +86,17 @@ class AdminUserManager
      * @param string|null  $password  initial password, already validated (NewPassword); null for a random one nobody
      *                                knows, until the user chooses theirs
      * @param list<string> $roleNames roles to assign
+     * @param User         $admin     the admin making the change
      *
      * @throws EmailAlreadyUsedException
      * @throws UnknownRoleException
+     * @throws SuperAdminRoleRequiredException
      */
-    public function create(string $email, #[\SensitiveParameter] ?string $password, array $roleNames): User
+    public function create(string $email, #[\SensitiveParameter] ?string $password, array $roleNames, User $admin): User
     {
+        $roles = $this->findRoles($roleNames);
+        $this->checkCanChangeRoles($roleNames, $admin);
+
         // Stored in lower case, so that the list shows one spelling; the unique index ignores case anyway
         $email = mb_strtolower(trim($email));
         if ($this->userRepository->emailExists($email)) {
@@ -95,7 +105,7 @@ class AdminUserManager
 
         $user = (new User())->setEmail($email);
         $user->setPassword($this->passwordHasher->hashPassword($user, $password ?? bin2hex(random_bytes(32))));
-        foreach ($this->findRoles($roleNames) as $role) {
+        foreach ($roles as $role) {
             $user->addAssignedRole((new UserRole())->setRole($role));
         }
 
@@ -119,9 +129,12 @@ class AdminUserManager
      * @param User $admin the admin making the change
      *
      * @throws CannotDisableOwnAccountException
+     * @throws CannotChangeSuperAdminException
      */
     public function setEnabled(User $user, bool $enabled, User $admin): void
     {
+        $this->checkCanChangeUser($user, $admin);
+
         if ($enabled) {
             if ($user->isDisabled()) {
                 $user->setDisabledAt(null);
@@ -153,24 +166,31 @@ class AdminUserManager
      * roles of the login, and ContextListener drops it when they differ from those of the database. The API tokens
      * get the new roles at once. An admin changing their own roles is logged out too.
      *
-     * An admin cannot leave themselves without the admin role (assigned or inherited). This also keeps at least one
-     * admin: only an admin can make the change, and never on their own role.
+     * Only the roles that change are checked against isSuperAdminOnly(): an admin can give a regular role to another
+     * admin. A super admin cannot leave themselves without that role (assigned or inherited). This also keeps at least
+     * one super admin: only they can remove it, and never from themselves.
      *
      * @param list<string> $roleNames roles to assign
      * @param User         $admin     the admin making the change
      *
      * @return bool whether the roles changed
      *
+     * @throws CannotChangeSuperAdminException
      * @throws UnknownRoleException
-     * @throws CannotRemoveOwnAdminRoleException
+     * @throws CannotRemoveOwnSuperAdminRoleException
+     * @throws SuperAdminRoleRequiredException
      */
     public function setRoles(User $user, array $roleNames, User $admin): bool
     {
+        $this->checkCanChangeUser($user, $admin);
+
         $roles = $this->findRoles($roleNames);
         $names = array_map(static fn (Role $role): string => (string) $role->getName(), $roles);
 
-        if ($user->getId() === $admin->getId() && !in_array(self::ADMIN_ROLE, $this->roleHierarchy->getReachableRoleNames($names), true)) {
-            throw new CannotRemoveOwnAdminRoleException();
+        $current = $user->getRoles();
+        $this->checkCanChangeRoles([...array_diff($names, $current), ...array_diff($current, $names)], $admin);
+        if ($user->getId() === $admin->getId() && $this->isSuperAdmin($current) && !$this->isSuperAdmin($names)) {
+            throw new CannotRemoveOwnSuperAdminRoleException();
         }
 
         $changed = false;
@@ -196,6 +216,47 @@ class AdminUserManager
         }
 
         return $changed;
+    }
+
+    /**
+     * Whether only a super admin gives and removes the role: any role but those of the regular users, so that a new kind
+     * of role is reserved until decided otherwise.
+     */
+    public static function isSuperAdminOnly(string $roleName): bool
+    {
+        return $roleName !== 'ROLE_USER' && !str_starts_with($roleName, 'ROLE_USER_');
+    }
+
+    /**
+     * @throws CannotChangeSuperAdminException
+     */
+    private function checkCanChangeUser(User $user, User $admin): void
+    {
+        if ($this->isSuperAdmin($user->getRoles()) && !$this->isSuperAdmin($admin->getRoles())) {
+            throw new CannotChangeSuperAdminException();
+        }
+    }
+
+    /**
+     * @param array<string> $roleNames roles to give or remove
+     *
+     * @throws SuperAdminRoleRequiredException
+     */
+    private function checkCanChangeRoles(array $roleNames, User $admin): void
+    {
+        $reserved = array_values(array_unique(array_filter($roleNames, self::isSuperAdminOnly(...))));
+        if ($reserved !== [] && !$this->isSuperAdmin($admin->getRoles())) {
+            sort($reserved);
+            throw new SuperAdminRoleRequiredException($reserved);
+        }
+    }
+
+    /**
+     * @param array<string> $roleNames assigned roles
+     */
+    private function isSuperAdmin(array $roleNames): bool
+    {
+        return in_array(self::SUPER_ADMIN_ROLE, $this->roleHierarchy->getReachableRoleNames($roleNames), true);
     }
 
     /**

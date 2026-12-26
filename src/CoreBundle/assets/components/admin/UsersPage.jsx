@@ -1,8 +1,8 @@
-import { EditOutlined, PlusOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, SwapOutlined } from "@ant-design/icons";
 import { useAdminApi } from "@CoreBundle/components/admin/AdminApiContext";
 import CreateUserModal from "@CoreBundle/components/admin/CreateUserModal";
 import EditRolesModal from "@CoreBundle/components/admin/EditRolesModal";
-import { RoleTags, RoleTagsLegend } from "@CoreBundle/components/admin/roles";
+import { RoleTags, RoleTagsLegend, SUPER_ADMIN_ROLE, SWITCH_USER_ROLE } from "@CoreBundle/components/admin/roles";
 import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
@@ -22,6 +22,9 @@ const STATUS_CATALOG = {
     disabled: { text: 'Disabled', color: 'default' },
 };
 
+// Handled by the firewall (switch_user in security.yaml), which then opens the profile of that user
+const switchUserUrl = (email) => `/admin/users?_switch_user=${encodeURIComponent(email)}`;
+
 const byEmail = (a, b) => a.email.localeCompare(b.email);
 
 /**
@@ -34,18 +37,17 @@ function LinkedAccountTag({ linked, username }) {
 }
 
 /**
- * Enables or disables a user. Disabling asks for a confirmation first; the logged-in admin cannot disable
- * themselves (the backend refuses it too).
+ * Enables or disables a user. Disabling asks for a confirmation first.
  *
  * @param {Object} props
  * @param {import("./AdminApi").AdminUser} props.user
- * @param {boolean} props.self whether it is the logged-in admin
+ * @param {string|null} props.lockedReason why the logged-in admin cannot do it (the backend refuses it too), else null
  * @param {(enabled: boolean) => void} props.onChange
  */
-function StatusSwitch({ user, self, onChange }) {
-    if (self) {
+function StatusSwitch({ user, lockedReason, onChange }) {
+    if (lockedReason) {
         // A disabled switch fires no hover events: the span gets them for the tooltip
-        return <Tooltip title="You cannot disable your own account">
+        return <Tooltip title={lockedReason}>
             <span style={{ display: 'inline-block', cursor: 'not-allowed' }}>
                 <Switch checked={user.enabled} checkedChildren="Active" unCheckedChildren="Disabled" disabled style={{ pointerEvents: 'none' }}/>
             </span>
@@ -82,7 +84,7 @@ function StatusSwitch({ user, self, onChange }) {
 
 /**
  * Admin page of the users (/api/admin/users): every user with roles, linked accounts and status. Users can be
- * created, enabled and disabled.
+ * created, enabled and disabled, and impersonated by who has ROLE_ALLOWED_TO_SWITCH.
  */
 export default function UsersPage() {
     const api = useAdminApi();
@@ -125,6 +127,14 @@ export default function UsersPage() {
     );
 
     const currentUserId = currentUser?.id;
+    const currentRoles = currentUser?.roles ?? [];
+    const isSuperAdmin = currentRoles.includes(SUPER_ADMIN_ROLE);
+    // Only a super admin can change another one: the backend refuses it too
+    const isOutOfReach = (user) => !isSuperAdmin && user.effective_roles.includes(SUPER_ADMIN_ROLE);
+    // Same rules as the backend (SwitchUserVoter), which also refuses the disabled users: who is not a super admin
+    // cannot get, by impersonating, an admin role they do not have
+    const canImpersonate = (user) => currentRoles.includes(SWITCH_USER_ROLE) && user.enabled && user.id !== currentUserId
+        && (isSuperAdmin || user.effective_roles.every(name => currentRoles.includes(name) || !rolesByName[name]?.super_admin_only));
 
     const onRolesSaved = (user) => {
         setEditing(null);
@@ -152,6 +162,12 @@ export default function UsersPage() {
             dataIndex: 'email',
             filterType: 'text',
             sorter: true,
+            render: (_, user) => <Flex justify="space-between" align="center" gap="small">
+                {user.email}
+                {canImpersonate(user) && <Tooltip title="Impersonate this user">
+                    <Button size="small" type="text" icon={<SwapOutlined/>} href={switchUserUrl(user.email)} aria-label="Impersonate this user"/>
+                </Tooltip>}
+            </Flex>,
         },
         {
             title: 'Roles',
@@ -163,9 +179,9 @@ export default function UsersPage() {
             width: 400,
             render: (_, user) => <Flex justify="space-between" align="start" gap="small">
                 <RoleTags assigned={user.roles} effective={user.effective_roles} rolesByName={rolesByName}/>
-                <Tooltip title="Edit the roles">
+                {!isOutOfReach(user) && <Tooltip title="Edit the roles">
                     <Button size="small" type="text" icon={<EditOutlined/>} onClick={() => setEditing(user)} aria-label="Edit the roles"/>
-                </Tooltip>
+                </Tooltip>}
             </Flex>,
         },
         {
@@ -192,11 +208,13 @@ export default function UsersPage() {
             width: 140,
             render: (_, user) => <StatusSwitch
                 user={user}
-                self={user.id === currentUserId}
+                lockedReason={user.id === currentUserId
+                    ? 'You cannot disable your own account'
+                    : isOutOfReach(user) ? 'Only a super admin can change a super admin' : null}
                 onChange={(enabled) => setEnabled(user, enabled)}
             />,
         },
-    ], [api, roleCatalog, rolesByName, currentUserId]);
+    ], [api, roleCatalog, rolesByName, currentUser]);
 
     return <Flex vertical gap="middle" style={{ width: '100%', maxWidth: 1200, margin: '0 auto', padding: 24, overflowY: 'auto' }}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
@@ -221,6 +239,7 @@ export default function UsersPage() {
         <CreateUserModal
             open={creating}
             roles={roles}
+            isSuperAdmin={isSuperAdmin}
             onClose={() => setCreating(false)}
             onCreated={(user) => setUsers(list => [...list.filter(u => u.id !== user.id), user].toSorted(byEmail))}
         />
@@ -228,6 +247,7 @@ export default function UsersPage() {
             user={editing}
             roles={roles}
             isSelf={editing?.id === currentUserId}
+            isSuperAdmin={isSuperAdmin}
             onClose={() => setEditing(null)}
             onSaved={onRolesSaved}
         />

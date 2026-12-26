@@ -3,10 +3,12 @@
 namespace App\CoreBundle\Controller;
 
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Exception\CannotChangeSuperAdminException;
 use App\CoreBundle\Exception\CannotDisableOwnAccountException;
-use App\CoreBundle\Exception\CannotRemoveOwnAdminRoleException;
+use App\CoreBundle\Exception\CannotRemoveOwnSuperAdminRoleException;
 use App\CoreBundle\Exception\EmailAlreadyUsedException;
 use App\CoreBundle\Exception\FieldViolationHttpException;
+use App\CoreBundle\Exception\SuperAdminRoleRequiredException;
 use App\CoreBundle\Exception\UnknownRoleException;
 use App\CoreBundle\Model\Admin\CreateUserPayload;
 use App\CoreBundle\Model\Admin\SetUserRolesPayload;
@@ -25,7 +27,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * API of the users admin page (AdminController), for the site-wide admins only, and not with an API token
- * (ApiTokenVoter::ADMIN_USERS).
+ * (ApiTokenVoter::ADMIN_USERS). What only the super admins can do is checked by AdminUserManager.
  */
 #[IsGranted('ROLE_ADMIN', null, 'Access Denied.')]
 #[IsGranted(ApiTokenVoter::ADMIN_USERS, null, 'Manage the users from the admin page, not with an API token.')]
@@ -57,13 +59,13 @@ class ApiAdminUsersController extends AbstractController
      * Creates a user, who gets an email with a link to choose the password; answers with the user.
      */
     #[Route('/users', name: 'users_create', methods: ['POST'])]
-    public function apiAdminUsersCreate(#[MapRequestPayload] CreateUserPayload $payload): JsonResponse
+    public function apiAdminUsersCreate(#[CurrentUser] User $admin, #[MapRequestPayload] CreateUserPayload $payload): JsonResponse
     {
         try {
-            $user = $this->userManager->create($payload->email, $payload->password, $payload->roles);
+            $user = $this->userManager->create($payload->email, $payload->password, $payload->roles, $admin);
         } catch (EmailAlreadyUsedException $e) {
             throw new FieldViolationHttpException('email', $e->getMessage(), $e);
-        } catch (UnknownRoleException $e) {
+        } catch (UnknownRoleException|SuperAdminRoleRequiredException $e) {
             throw new FieldViolationHttpException('roles', $e->getMessage(), $e);
         }
 
@@ -80,7 +82,7 @@ class ApiAdminUsersController extends AbstractController
 
         try {
             $this->userManager->setEnabled($user, (bool) $payload->enabled, $admin);
-        } catch (CannotDisableOwnAccountException $e) {
+        } catch (CannotDisableOwnAccountException|CannotChangeSuperAdminException $e) {
             throw new FieldViolationHttpException('enabled', $e->getMessage(), $e);
         }
 
@@ -98,7 +100,7 @@ class ApiAdminUsersController extends AbstractController
 
         try {
             $this->userManager->setRoles($user, $payload->roles ?? [], $admin);
-        } catch (UnknownRoleException|CannotRemoveOwnAdminRoleException $e) {
+        } catch (CannotChangeSuperAdminException|UnknownRoleException|CannotRemoveOwnSuperAdminRoleException|SuperAdminRoleRequiredException $e) {
             throw new FieldViolationHttpException('roles', $e->getMessage(), $e);
         }
 

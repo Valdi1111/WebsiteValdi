@@ -1,5 +1,5 @@
 import { useAdminApi } from "@CoreBundle/components/admin/AdminApiContext";
-import { ADMIN_ROLE, effectiveRoleNames, RoleTags, RoleTagsLegend, toRoleOptions } from "@CoreBundle/components/admin/roles";
+import { effectiveRoleNames, reservedRoleNames, RoleTags, RoleTagsLegend, SUPER_ADMIN_ROLE, toRoleOptions } from "@CoreBundle/components/admin/roles";
 import { Alert, App, Button, Flex, Form, Modal, Select, Typography } from "antd";
 import React from "react";
 
@@ -8,7 +8,7 @@ const sameSet = (a, b) => a.length === b.length && a.every(name => b.includes(na
 /**
  * The form of the roles of a user, mounted only while the modal is open: it starts from the saved roles every time.
  */
-function EditRolesForm({ user, roles, isSelf, onSaved, onCancel }) {
+function EditRolesForm({ user, roles, isSelf, isSuperAdmin, onSaved, onCancel }) {
     const api = useAdminApi();
     const { message } = App.useApp();
     const [form] = Form.useForm();
@@ -16,8 +16,14 @@ function EditRolesForm({ user, roles, isSelf, onSaved, onCancel }) {
     const selected = Form.useWatch('roles', form) ?? user.roles;
 
     const rolesByName = React.useMemo(() => Object.fromEntries(roles.map(role => [role.name, role])), [roles]);
-    // Your own admin role cannot be removed: the backend refuses it too
-    const options = React.useMemo(() => toRoleOptions(roles, isSelf ? [ADMIN_ROLE] : []), [roles, isSelf]);
+    // Your own super admin role cannot be removed: the backend refuses it too
+    const options = React.useMemo(
+        () => toRoleOptions(roles, isSuperAdmin && isSelf ? [SUPER_ADMIN_ROLE] : reservedRoleNames(roles, isSuperAdmin)),
+        [roles, isSelf, isSuperAdmin]
+    );
+    const hint = isSuperAdmin
+        ? isSelf ? 'You cannot remove the super admin role from yourself.' : 'Without roles the user can log in but cannot open any page.'
+        : 'Only a super admin can give or remove the admin roles.';
     const changed = !sameSet(selected, user.roles);
 
     const save = ({ roles: names }) => {
@@ -41,7 +47,7 @@ function EditRolesForm({ user, roles, isSelf, onSaved, onCancel }) {
         <Form.Item
             name="roles"
             label="Assigned roles"
-            extra={isSelf ? 'You cannot remove the admin role from yourself.' : 'Without roles the user can log in but cannot open any page.'}
+            extra={hint}
         >
             <Select
                 mode="multiple"
@@ -85,11 +91,12 @@ function EditRolesForm({ user, roles, isSelf, onSaved, onCancel }) {
  * @param {import("./AdminApi").AdminUser|null} props.user the user being edited, null when closed
  * @param {import("./AdminApi").AdminRole[]} props.roles every role of the site
  * @param {boolean} props.isSelf whether the user is the logged-in admin
+ * @param {boolean} props.isSuperAdmin whether the logged-in admin is a super admin
  * @param {() => void} props.onClose
  * @param {(user: import("./AdminApi").AdminUser) => void} props.onSaved
  */
-export default function EditRolesModal({ user, roles, isSelf, onClose, onSaved }) {
+export default function EditRolesModal({ user, roles, isSelf, isSuperAdmin, onClose, onSaved }) {
     return <Modal title={user ? `Roles of ${user.email}` : 'Roles'} open={user !== null} onCancel={onClose} footer={null} width={640} destroyOnHidden>
-        {user && <EditRolesForm user={user} roles={roles} isSelf={isSelf} onSaved={onSaved} onCancel={onClose}/>}
+        {user && <EditRolesForm user={user} roles={roles} isSelf={isSelf} isSuperAdmin={isSuperAdmin} onSaved={onSaved} onCancel={onClose}/>}
     </Modal>;
 }

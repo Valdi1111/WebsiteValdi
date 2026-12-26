@@ -1,8 +1,10 @@
 import { Flex, Tag, Tooltip, Typography } from "antd";
 import React from "react";
 
-// Site-wide admin role: the users admin page needs it (AdminUserManager::ADMIN_ROLE)
-export const ADMIN_ROLE = 'ROLE_ADMIN';
+// Gives and removes every role; the other admins only those without "super_admin_only" (AdminUserManager)
+export const SUPER_ADMIN_ROLE = 'ROLE_SUPER_ADMIN';
+// Allows to impersonate the other users (switch_user in security.yaml), implied by ROLE_SUPER_ADMIN
+export const SWITCH_USER_ROLE = 'ROLE_ALLOWED_TO_SWITCH';
 
 // Assigned roles stand out, inherited ones keep the neutral tag color, as in the profile's RolesCard
 const ASSIGNED_COLOR = 'blue';
@@ -26,6 +28,16 @@ export function toRoleOptions(roles, locked = []) {
     }
 
     return [...groups.values()];
+}
+
+/**
+ * The roles the logged-in admin can neither give nor remove, to lock in toRoleOptions(): the backend refuses them too.
+ *
+ * @param {import("./AdminApi").AdminRole[]} roles
+ * @param {boolean} isSuperAdmin whether the logged-in admin is a super admin
+ */
+export function reservedRoleNames(roles, isSuperAdmin) {
+    return isSuperAdmin ? [] : roles.filter(role => role.super_admin_only).map(role => role.name);
 }
 
 /**

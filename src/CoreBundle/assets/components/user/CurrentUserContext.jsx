@@ -8,6 +8,7 @@ import React from "react";
  * @property {string} email
  * @property {string[]} roles assigned roles and those inherited through the role hierarchy, as the backend checks them
  * @property {string|null} avatar_url resized profile image, null for the default one (UserAvatar)
+ * @property {boolean} impersonated whether somebody else is logged in as this user (from the users admin page)
  */
 
 /**

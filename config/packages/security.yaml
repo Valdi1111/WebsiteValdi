@@ -68,7 +68,14 @@ security:
             # https://symfony.com/doc/current/security.html#the-firewall
 
             # https://symfony.com/doc/current/security/impersonating_user.html
-            # switch_user: true
+            # "?_switch_user=<email>" on any page, for ROLE_ALLOWED_TO_SWITCH (implied by ROLE_SUPER_ADMIN), and
+            # "?_switch_user=_exit" to go back. The profile is the only page open to every user
+            # TODO with Symfony 8.2 (#131): add "path" and "enable_csrf", new in that version, so that switching is a POST
+            # with a CSRF token; UsersPage.jsx and impersonation_badge.html.twig then send a form instead of a link
+            switch_user:
+                # SwitchUserVoter::SWITCH_USER: checks ROLE_ALLOWED_TO_SWITCH and which user it is
+                role: CORE_SWITCH_USER
+                target_route: core_profile
 
     role_hierarchy:
 

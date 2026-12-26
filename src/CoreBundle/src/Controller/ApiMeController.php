@@ -123,6 +123,11 @@ class ApiMeController extends AbstractController
 
     private function currentUserView(User $user): CurrentUserView
     {
-        return CurrentUserView::fromUser($user, $this->roleResolver->getReachableRoleNames($user), $this->avatarManager->getUrl($user));
+        return CurrentUserView::fromUser(
+            $user,
+            $this->roleResolver->getReachableRoleNames($user),
+            $this->avatarManager->getUrl($user),
+            $this->isGranted('IS_IMPERSONATOR'),
+        );
     }
 }

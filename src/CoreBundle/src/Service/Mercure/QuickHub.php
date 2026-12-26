@@ -8,6 +8,7 @@ use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 use Symfony\Component\Mercure\Jwt\TokenProviderInterface;
+use Symfony\Component\Mercure\ProtocolVersion;
 use Symfony\Component\Mercure\Update;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -53,6 +54,16 @@ class QuickHub implements HubInterface
         return $this->hub()->getFactory();
     }
 
+    public function getProtocolVersion(): ProtocolVersion
+    {
+        return $this->hub()->getProtocolVersion();
+    }
+
+    public function getCookieName(): string
+    {
+        return $this->hub()->getCookieName();
+    }
+
     public function publish(Update $update): string
     {
         return $this->hub()->publish($update);
@@ -63,7 +74,7 @@ class QuickHub implements HubInterface
         if ($this->hub === null) {
             $default = $this->registry->getHub();
             $client = ($this->httpClient ?? HttpClient::create())->withOptions(['timeout' => self::TIMEOUT, 'max_duration' => self::MAX_DURATION]);
-            $this->hub = new Hub($default->getUrl(), $default->getProvider(), $default->getFactory(), $default->getPublicUrl(), $client);
+            $this->hub = new Hub($default->getUrl(), $default->getProvider(), $default->getFactory(), $default->getPublicUrl(), $client, $default->getCookieName(), $default->getProtocolVersion());
         }
 
         return $this->hub;

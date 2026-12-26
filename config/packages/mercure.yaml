@@ -3,6 +3,9 @@ mercure:
         default:
             url: '%env(default::MERCURE_URL)%'
             public_url: '%env(default::MERCURE_PUBLIC_URL)%'
+            # The hub runs with "protocol_version_compatibility 8" and the browsers subscribe with "?topic=":
+            # protocol 1.0 also needs "?match=" in the JS, the jwt.claims iss/sub/client_id and a hub issuer block
+            protocol_version: '0.x'
             jwt:
                 secret: '%env(MERCURE_JWT_SECRET)%'
                 publish: '*'

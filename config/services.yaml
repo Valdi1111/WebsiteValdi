@@ -21,6 +21,9 @@ services:
 #    App\:
 #        resource: '../src/'
 
+    App\Migrations\:
+        resource: '../src/Migrations/'
+
     Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler:
         arguments:
             - '%env(DATABASE_URL)%'

@@ -80,7 +80,7 @@ class MercureCookie
                 return [];
             }
 
-            $this->authorization->setCookie($request, $topics, [], ['exp' => new \DateTimeImmutable('+' . self::LIFETIME . ' seconds')]);
+            $this->authorization->setCookie($request, $topics, null, ['exp' => new \DateTimeImmutable('+' . self::LIFETIME . ' seconds')]);
             $request->attributes->set(self::ATTRIBUTE, $topics);
 
             return $topics;

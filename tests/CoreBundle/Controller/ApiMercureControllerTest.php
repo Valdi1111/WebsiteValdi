@@ -10,6 +10,7 @@ use Symfony\Component\Mercure\Hub;
 use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\LcobucciFactory;
 use Symfony\Component\Mercure\Jwt\StaticTokenProvider;
+use Symfony\Component\Mercure\ProtocolVersion;
 
 /**
  * The Mercure cookie of the site through the whole stack: the refresh route on any host, the topics of the user's
@@ -76,7 +77,12 @@ class ApiMercureControllerTest extends WebTestCase
     private function client(): KernelBrowser
     {
         $client = $this->createClientWithoutDatabase();
-        $hub = new Hub('https://mercure.valdi.ovh/.well-known/mercure', new StaticTokenProvider('publisher'), new LcobucciFactory('a-test-secret-long-enough-for-hmac-sha256'));
+        $hub = new Hub(
+            'https://mercure.valdi.ovh/.well-known/mercure',
+            new StaticTokenProvider('publisher'),
+            new LcobucciFactory('a-test-secret-long-enough-for-hmac-sha256', protocolVersion: ProtocolVersion::Legacy),
+            protocolVersion: ProtocolVersion::Legacy,
+        );
         static::getContainer()->set(Authorization::class, new Authorization(new HubRegistry($hub)));
 
         return $client;

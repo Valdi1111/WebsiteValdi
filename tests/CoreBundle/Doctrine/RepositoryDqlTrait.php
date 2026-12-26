@@ -64,6 +64,8 @@ trait RepositoryDqlTrait
 
         // After the boot, so the type the framework chose (trigger) is kept and counting is added on top
         Deprecation::enableTrackingDeprecations();
+        // The version of the server may be deprecated (MySQL below 8.4): it is not a deprecation of the DQL
+        $entityManager->getConnection()->getDatabasePlatform();
         $before = Deprecation::getTriggeredDeprecations();
 
         $query = $entityManager->createQuery($dql);

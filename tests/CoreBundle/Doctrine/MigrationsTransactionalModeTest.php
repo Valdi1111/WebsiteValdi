@@ -25,7 +25,7 @@ class MigrationsTransactionalModeTest extends TestCase
      */
     public static function migrationProvider(): iterable
     {
-        $files = glob(dirname(__DIR__, 3) . '/migrations/Version*.php') ?: [];
+        $files = glob(dirname(__DIR__, 3) . '/src/Migrations/Version*.php') ?: [];
         foreach ($files as $file) {
             yield basename($file, '.php') => [$file];
         }
@@ -68,8 +68,7 @@ class MigrationsTransactionalModeTest extends TestCase
      */
     private function instantiate(string $file, array &$executed): AbstractMigration
     {
-        require_once $file;
-        $class = 'DoctrineMigrations\\' . basename($file, '.php');
+        $class = 'App\\Migrations\\' . basename($file, '.php');
 
         $connection = $this->createStub(Connection::class);
         $connection->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$executed): int {

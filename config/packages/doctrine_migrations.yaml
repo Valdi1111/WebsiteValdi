@@ -1,8 +1,9 @@
+# yaml-language-server: $schema=../schema.json
 doctrine_migrations:
+    # The migrations are services (config/services.yaml): their constructor may ask for other services
+    enable_service_migrations: true
     migrations_paths:
-        # namespace is arbitrary but should be different from App\Migrations
-        # as migrations classes should NOT be autoloaded
-        'DoctrineMigrations': '%kernel.project_dir%/migrations'
+        'App\Migrations': '%kernel.project_dir%/src/Migrations'
     enable_profiler: false
     # MySQL commits implicitly on DDL (CREATE, ALTER, DROP...), so a migration wrapped in a transaction finds it already
     # committed, which doctrine/migrations deprecates. With this, make:migration and doctrine:migrations:generate add

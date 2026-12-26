@@ -17,6 +17,7 @@ use Symfony\Component\Mercure\Hub;
 use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\LcobucciFactory;
 use Symfony\Component\Mercure\Jwt\StaticTokenProvider;
+use Symfony\Component\Mercure\ProtocolVersion;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
@@ -56,7 +57,7 @@ class MercureCookieTest extends TestCase
         self::assertSame('.valdi.ovh', $cookie->getDomain(), 'shared by every site of the domain');
         $claims = self::claims($cookie);
         self::assertSame($granted, $claims['mercure']['subscribe']);
-        self::assertSame([], $claims['mercure']['publish']);
+        self::assertArrayNotHasKey('publish', $claims['mercure']);
         self::assertEqualsWithDelta(time() + MercureCookie::LIFETIME, $claims['exp'], 5);
         self::assertSame((int) $claims['exp'], $cookie->getExpiresTime(), 'the cookie and the JWT expire together');
     }
@@ -160,7 +161,13 @@ class MercureCookieTest extends TestCase
      */
     private function cookieWith(array $providers, string $hubPublicUrl = self::HUB, bool $withFactory = true): MercureCookie
     {
-        $hub = new Hub(self::HUB, new StaticTokenProvider('publisher'), $withFactory ? new LcobucciFactory(self::SECRET) : null, $hubPublicUrl);
+        $hub = new Hub(
+            self::HUB,
+            new StaticTokenProvider('publisher'),
+            $withFactory ? new LcobucciFactory(self::SECRET, protocolVersion: ProtocolVersion::Legacy) : null,
+            $hubPublicUrl,
+            protocolVersion: ProtocolVersion::Legacy,
+        );
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturnCallback(fn(): ?User => $this->user);
         $hierarchy = $this->createStub(RoleHierarchyInterface::class);

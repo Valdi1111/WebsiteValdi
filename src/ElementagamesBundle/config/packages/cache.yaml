@@ -1,12 +1,11 @@
-framework:
-    cache:
-        # Namespaced pools use the "app" backend by default
-        pools:
-            # Pending logins waiting for the captcha (password kept encrypted, 10 minutes)
-            elementagames.auth_session.cache:
-                adapter: cache.adapter.filesystem
-                default_lifetime: 600
-            # Status of the pull imports (progress banner of the pulls page)
-            elementagames.pull_import_status.cache:
-                adapter: cache.adapter.filesystem
-                default_lifetime: 3600
+cache:
+    # Namespaced pools use the "app" backend by default
+    pools:
+        # Pending logins waiting for the captcha (password kept encrypted, 10 minutes)
+        elementagames.auth_session.cache:
+            adapter: cache.adapter.filesystem
+            default_lifetime: 600
+        # Status of the pull imports (progress banner of the pulls page)
+        elementagames.pull_import_status.cache:
+            adapter: cache.adapter.filesystem
+            default_lifetime: 3600

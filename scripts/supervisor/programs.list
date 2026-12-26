@@ -21,8 +21,9 @@ messenger-multi|core-chat|core_chat|--limit=100 --time-limit=3600|2
 messenger|games|elementagames perfectworld kurogames gryphline hoyoverse|--limit=100 --time-limit=3600|
 messenger|games-pulls|elementagames_pulls perfectworld_pulls kurogames_pulls gryphline_pulls hoyoverse_pulls|--limit=100 --time-limit=3600|
 messenger|hoyoverse-diary|hoyoverse_diary|--limit=100 --time-limit=3600|
-# On its own: the handler sleeps up to 6 seconds between two codes, and that limit holds with one process only
-messenger|hoyoverse-redeem|hoyoverse_redeem|--limit=100 --time-limit=3600|
+# The code redemptions, today of HoYoverse only. Apart from the tasks, and one process: the handler sleeps up to 6
+# seconds between two codes, and that limit holds with one process only
+messenger|games-redeem|hoyoverse_redeem|--limit=100 --time-limit=3600|
 messenger-download|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|6
 # EPUB editor jobs (EPUBCheck): one worker, so one Java at a time on the Raspberry Pi; "messenger-download" so that a
 # stop or restart waits for the running check (10 minutes at most) and never leaves its Java running alone

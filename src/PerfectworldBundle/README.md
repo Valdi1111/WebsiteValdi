@@ -183,7 +183,7 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 ### Deployment
 
 1. Run the migrations, then `bin/console cache:pool:clear core.security_hierarchy.cache` (done by `website-deploy.sh`) and grant `ROLE_USER_PERFECTWORLD` to the users who need the tab.
-2. Supervisor workers: `perfectworld`, `scheduler_perfectworld` and `perfectworld_pulls` are already in [`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list); run `sudo scripts/setup-supervisor.sh` again to add them (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without a `perfectworld_pulls` consumer an import stays queued and blocks new imports for one hour (in development: `bin/console messenger:consume perfectworld_pulls -vv`).
+2. Supervisor: the `games` and `games-pulls` workers read the `perfectworld` and `perfectworld_pulls` queues, and the `all` scheduler runs the `perfectworld` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without a `perfectworld_pulls` consumer an import stays queued and blocks new imports for one hour (in development: `bin/console messenger:consume perfectworld_pulls -vv`).
 3. Run `bin/console perfectworld:nte-catalog:update` once to build the catalog; the weekly task keeps it up to date afterwards. `bin/console perfectworld:task catalog_update` queues that weekly task by hand (`--list` shows the schedule).
 
 ---

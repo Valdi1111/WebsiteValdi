@@ -7,6 +7,8 @@
 #                       (downloads, EPUBCheck runs): a stop waits for the running job; a final kill reaches the whole
 #                       process group)
 #   scheduler        -> website-scheduler-<name>  (scheduler.conf.tpl)
+# queue: the argument of messenger:consume, one or more queues or a regular expression (without "|"). The worker reads
+# several queues in their order and starts again from the first one after each message: the first ones have priority.
 # After editing, run: sudo scripts/setup-supervisor.sh
 
 node|node-services|||
@@ -14,27 +16,18 @@ node|node-services|||
 # Messenger workers
 messenger|core|core_async|--limit=100 --time-limit=3600|
 messenger-multi|core-chat|core_chat|--limit=100 --time-limit=3600|2
-messenger|hoyoverse|hoyoverse|--limit=100 --time-limit=3600|
+# The tasks of every game provider, then their pulls: one worker each, to save memory. HoYoverse is last because it has
+# the most messages: when HoYoLAB does not answer, the other providers wait for one message only
+messenger|games|elementagames perfectworld kurogames gryphline hoyoverse|--limit=100 --time-limit=3600|
+messenger|games-pulls|elementagames_pulls perfectworld_pulls kurogames_pulls gryphline_pulls hoyoverse_pulls|--limit=100 --time-limit=3600|
 messenger|hoyoverse-diary|hoyoverse_diary|--limit=100 --time-limit=3600|
-messenger|hoyoverse-redeem|hoyoverse_redeem|--limit=100 --time-limit=3600|
-messenger|hoyoverse-pulls|hoyoverse_pulls|--limit=100 --time-limit=3600|
-messenger|gryphline|gryphline|--limit=100 --time-limit=3600|
-messenger|gryphline-pulls|gryphline_pulls|--limit=100 --time-limit=3600|
-messenger|perfectworld|perfectworld|--limit=100 --time-limit=3600|
-messenger|perfectworld-pulls|perfectworld_pulls|--limit=100 --time-limit=3600|
-messenger|elementagames|elementagames|--limit=100 --time-limit=3600|
-messenger|elementagames-pulls|elementagames_pulls|--limit=100 --time-limit=3600|
-messenger|kurogames|kurogames|--limit=100 --time-limit=3600|
-messenger|kurogames-pulls|kurogames_pulls|--limit=100 --time-limit=3600|
-messenger-download|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|12
+# The code redemptions, today of HoYoverse only. Apart from the tasks, and one process: the handler sleeps up to 6
+# seconds between two codes, and that limit holds with one process only
+messenger|games-redeem|hoyoverse_redeem|--limit=100 --time-limit=3600|
+messenger-download|anime-episode-download|anime_episode_download|--limit=1 --time-limit=3600|6
 # EPUB editor jobs (EPUBCheck): one worker, so one Java at a time on the Raspberry Pi; "messenger-download" so that a
 # stop or restart waits for the running check (10 minutes at most) and never leaves its Java running alone
 messenger-download|books-editor|books_editor|--limit=100 --time-limit=3600|1
 
-# Schedulers
-scheduler|default|scheduler_default|--time-limit=86400|
-scheduler|hoyoverse|scheduler_hoyoverse|--time-limit=86400|
-scheduler|gryphline|scheduler_gryphline|--time-limit=86400|
-scheduler|perfectworld|scheduler_perfectworld|--time-limit=86400|
-scheduler|elementagames|scheduler_elementagames|--time-limit=86400|
-scheduler|kurogames|scheduler_kurogames|--time-limit=86400|
+# Every schedule, also of a bundle added later: a due task is only sent to its queue, so one worker is enough
+scheduler|all|scheduler_.*|--time-limit=86400|

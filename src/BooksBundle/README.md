@@ -506,7 +506,7 @@ Tried in headless Chromium, Firefox and WebKit on five books, following a line o
 
   In a book with vertical lines the scroll stops at the end of each file: three quick notches, or a new movement of the trackpad or of a finger, go on to the next one.
 
-  The keys are left alone with Ctrl, Alt or Meta, in a field, and while a drawer, a dialog or a popover is open; Ctrl+wheel stays the zoom of the browser. The wheel and the taps also work on the margins around the text. A tap is for a finger only, and links, notes, ribbons, pictures, and the tap that closes a selection or a popover come first; a long press or a swipe is not a tap. Esc cancels paragraph-pick mode and clears the selection (ignored inside inputs).
+  The keys are left alone with Ctrl, Alt or Meta, in a field, and while a drawer, a dialog or a popover is open; Ctrl+wheel stays the zoom of the browser. The wheel and the taps also work on the margins around the text. A tap is for a finger only, and links, notes, ribbons, pictures, and the tap that closes a selection or a popover come first; a long press or a swipe is not a tap. A tap that turns the page or shows the bars is marked as handled (`preventDefault()` on its click), or Chrome on Android would also select the word under the finger and look it up (Touch to Search); any other tap is left to the browser. Esc cancels paragraph-pick mode and clears the selection (ignored inside inputs).
 - The mouse cursor hides after 3 s without movement over the page.
 
 ### 5.5 Contents drawer

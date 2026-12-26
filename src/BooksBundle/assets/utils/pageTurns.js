@@ -143,11 +143,12 @@ const CLICK_DELAY = 700;
  * @param {object} reader
  * @param {() => boolean} reader.onStart whether the touch is for something else (a selection to dismiss)
  * @param {(touch: Touch) => void} reader.onEnd the end of a touch, or of the last finger of several (then not moved)
- * @param {(x: number) => void} reader.onTap a tap nothing in the book has answered to; x is from 0 (the left side of
+ * @param {(x: number) => boolean} reader.takesTap whether a tap there is for the reader; x is from 0 (the left side of
  *     the window) to 1
+ * @param {(x: number) => void} reader.onTap a tap the reader takes, that nothing in the book has answered to
  * @returns {() => void} stops listening
  */
-export function listenToTouches(target, { onStart, onEnd, onTap }) {
+export function listenToTouches(target, { onStart, onEnd, takesTap, onTap }) {
     let start = null;
     let tappedAt = -Infinity;
 
@@ -185,13 +186,21 @@ export function listenToTouches(target, { onStart, onEnd, onTap }) {
             }
             const frame = event.view?.frameElement;
             const { left, width } = frame?.getBoundingClientRect() ?? { left: 0, width: window.innerWidth };
-            const x = left + event.clientX * width / event.view.innerWidth;
-            // After the other listeners, foliate's among them: what they answer to is marked as such
-            setTimeout(() => !event.defaultPrevented && onTap(x / window.innerWidth));
+            const x = (left + event.clientX * width / event.view.innerWidth) / window.innerWidth;
+            // The listeners of the book come before this one, and mark what they answer to
+            if (event.defaultPrevented || !takesTap(x)) {
+                return;
+            }
+            // Or Chrome on Android selects the word under the finger and looks it up (Touch to Search): it does so with
+            // every tap on a text that the page does not say it has handled
+            event.preventDefault();
+            // After foliate's listener, which says whether the tap was on a note
+            setTimeout(() => onTap(x));
         },
     };
     for (const [type, listener] of Object.entries(listeners)) {
-        target.addEventListener(type, listener, { passive: true });
+        // The browser scrolls without waiting for the touches; a click is marked as handled
+        target.addEventListener(type, listener, { passive: type !== 'click' });
     }
     return () => Object.entries(listeners).forEach(([type, listener]) => target.removeEventListener(type, listener));
 }

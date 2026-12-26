@@ -31,10 +31,6 @@ class IndexController extends AbstractController
             "scope" => "/",
             "id" => "/",
             "display" => "standalone",
-            "display_override" => [
-                //"window-controls-overlay",
-                "minimal-ui",
-            ],
             "prefer_related_applications" => false,
             "protocol_handlers" => [
                 [
@@ -47,7 +43,6 @@ class IndexController extends AbstractController
             "edge_side_panel" => [
                 "preferred_width" => 400,
             ],
-            "orientation" => "portrait-primary",
             "icons" => [
                 [
                     "src" => "/bundles/books/icon.svg",

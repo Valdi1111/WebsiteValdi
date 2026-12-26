@@ -143,8 +143,8 @@ const CLICK_DELAY = 700;
  * @param {object} reader
  * @param {() => boolean} reader.onStart whether the touch is for something else (a selection to dismiss)
  * @param {(touch: Touch) => void} reader.onEnd the end of a touch, or of the last finger of several (then not moved)
- * @param {(x: number) => boolean} reader.takesTap whether a tap there is for the reader; x is from 0 (the left side of
- *     the window) to 1
+ * @param {(x: number, mouse: boolean) => boolean} reader.takesTap whether a tap there, or a click of a mouse, is for the
+ *     reader; x is from 0 (the left side of the window) to 1
  * @param {(x: number) => void} reader.onTap a tap the reader takes, that nothing in the book has answered to
  * @returns {() => void} stops listening
  */
@@ -181,14 +181,16 @@ export function listenToTouches(target, { onStart, onEnd, takesTap, onTap }) {
         click: event => {
             const tapped = performance.now() - tappedAt < CLICK_DELAY;
             tappedAt = -Infinity;
-            if (!tapped || event.target?.closest?.(TAPPED)) {
+            // Not the click at the end of a selection
+            const mouse = !tapped && event.pointerType === 'mouse' && (event.view.getSelection()?.isCollapsed ?? true);
+            if ((!tapped && !mouse) || event.target?.closest?.(TAPPED)) {
                 return;
             }
             const frame = event.view?.frameElement;
             const { left, width } = frame?.getBoundingClientRect() ?? { left: 0, width: window.innerWidth };
             const x = (left + event.clientX * width / event.view.innerWidth) / window.innerWidth;
             // The listeners of the book come before this one, and mark what they answer to
-            if (event.defaultPrevented || !takesTap(x)) {
+            if (event.defaultPrevented || !takesTap(x, mouse)) {
                 return;
             }
             // Or Chrome on Android selects the word under the finger and looks it up (Touch to Search): it does so with

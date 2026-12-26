@@ -53,8 +53,8 @@ const TAP_EDGE = 0.25;
 /** Pixels a finger must move past the end of a file, in the continuous scroll, to go on to the next one */
 const TOUCH_PUSH = 120;
 
-/** A phone on its side: the header and the footer would take a third of the window */
-const PHONE_ON_ITS_SIDE = '(pointer: coarse) and (orientation: landscape) and (max-height: 500px)';
+/** Phones and tablets, where the bars of the browser already take a part of the screen */
+const TOUCH_SCREEN = '(pointer: coarse)';
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
@@ -88,8 +88,8 @@ export default function BookId() {
     // until a book is open
     const [pageLayout, setPageLayout] = React.useState(null);
 
-    // On a phone on its side the header and the footer are over the text, hidden until a tap in the middle of it
-    const barsOver = useMediaQuery(PHONE_ON_ITS_SIDE);
+    // On a touch screen the header and the footer are over the text, hidden until a tap in the middle of it
+    const barsOver = useMediaQuery(TOUCH_SCREEN);
     const [barsShown, setBarsShown] = React.useState(false);
     React.useEffect(() => setBarsShown(false), [barsOver]);
     const barsOverRef = React.useRef(false);
@@ -148,6 +148,8 @@ export default function BookId() {
     const [bookmarkPickMode, setBookmarkPickMode] = React.useState(false);
     const bookmarkPickModeRef = React.useRef(false);
     bookmarkPickModeRef.current = bookmarkPickMode;
+    // The bars would cover some paragraphs, and a tap does not hide them in this mode
+    React.useEffect(() => setBarsShown(false), [bookmarkPickMode]);
 
     // Floating selection menu state
     const [selectionMenu, setSelectionMenu] = React.useState({
@@ -914,14 +916,15 @@ export default function BookId() {
             }
         };
         const sideOf = x => x < TAP_EDGE ? -1 : x > 1 - TAP_EDGE ? 1 : 0;
-        // The edges turn the pages, the middle shows and hides the bars over the book. Any other tap is the browser's
-        const takesTap = x => {
+        // The edges turn the pages, the middle shows and hides the bars over the book. Any other tap is the browser's. A
+        // mouse, or the trackpad of a tablet, has only the middle
+        const takesTap = (x, mouse) => {
             if (coveredRef.current || bookmarkPickModeRef.current
                 // Zoomed in with two fingers, a little more than 1 to allow for one that goes back to it
                 || window.visualViewport?.scale > 1.01) {
                 return false;
             }
-            return sideOf(x) === 0 ? barsOverRef.current : !renditionRef.current?.renderer?.scrolled;
+            return sideOf(x) === 0 ? barsOverRef.current : !mouse && !renditionRef.current?.renderer?.scrolled;
         };
         const onTap = x => {
             if (performance.now() - annotationShownAt < 300) {

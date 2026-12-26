@@ -12,7 +12,7 @@ import React from "react";
 export default function VideoPlayer({ apiUrl }) {
     const [searchParams, setSearchParams] = useSearchParams();
 
-    return <Flex style={{ width: '100vw', height: '100vh' }} vertical>
+    return <Flex className="viewport-height" style={{ width: '100vw' }} vertical>
         <PlyrVideoComponent src={apiUrl(searchParams.get('id'))}/>
     </Flex>;
 

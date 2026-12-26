@@ -92,6 +92,8 @@ export default function BookId() {
     const barsOver = useMediaQuery(PHONE_ON_ITS_SIDE);
     const [barsShown, setBarsShown] = React.useState(false);
     React.useEffect(() => setBarsShown(false), [barsOver]);
+    const barsOverRef = React.useRef(false);
+    barsOverRef.current = barsOver;
     const barsHiddenRef = React.useRef(false);
     barsHiddenRef.current = barsOver && !barsShown;
 
@@ -911,16 +913,24 @@ export default function BookId() {
                 turnPage(-Math.sign(dy));
             }
         };
-        const onTap = x => {
-            if (coveredRef.current || bookmarkPickModeRef.current || performance.now() - annotationShownAt < 300
+        const sideOf = x => x < TAP_EDGE ? -1 : x > 1 - TAP_EDGE ? 1 : 0;
+        // The edges turn the pages, the middle shows and hides the bars over the book. Any other tap is the browser's
+        const takesTap = x => {
+            if (coveredRef.current || bookmarkPickModeRef.current
                 // Zoomed in with two fingers, a little more than 1 to allow for one that goes back to it
                 || window.visualViewport?.scale > 1.01) {
+                return false;
+            }
+            return sideOf(x) === 0 ? barsOverRef.current : !renditionRef.current?.renderer?.scrolled;
+        };
+        const onTap = x => {
+            if (performance.now() - annotationShownAt < 300) {
                 return;
             }
-            const side = x < TAP_EDGE ? -1 : x > 1 - TAP_EDGE ? 1 : 0;
+            const side = sideOf(x);
             if (side === 0) {
                 setBarsShown(shown => !shown);
-            } else if (!renditionRef.current?.renderer?.scrolled) {
+            } else {
                 // After what foliate does at the end of a touch (see endTouch)
                 requestAnimationFrame(() => (side < 0 ? turnLeft : turnRight)());
             }
@@ -968,7 +978,7 @@ export default function BookId() {
 
                 // On the margins around the text; each section has its own listeners
                 area.addEventListener('wheel', onWheel, { passive: false });
-                const stopTouches = listenToTouches(area, { onStart: startTouch, onEnd: endTouch, onTap });
+                const stopTouches = listenToTouches(area, { onStart: startTouch, onEnd: endTouch, takesTap, onTap });
                 stopListening = () => {
                     area.removeEventListener('wheel', onWheel);
                     stopTouches();
@@ -1305,6 +1315,7 @@ export default function BookId() {
                                     endTouch(touch);
                                 }
                             },
+                            takesTap,
                             onTap,
                         });
 

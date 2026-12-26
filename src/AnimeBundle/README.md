@@ -247,7 +247,7 @@ The worker queues it once the failure is saved. Downloads created already refuse
 **Running counter.** `GET /api/downloads/live` → `{running}`: the downloads in state `downloading` whose lock a process holds, so an interrupted one does not count. It is `null` when the library guard stays busy for 2 s, and the page then keeps the value it had. It probes the locks only, so a pending season folder operation does not block it.
 
 **A hub that is down never fails anything:**
-- the publisher uses the CoreBundle `QuickHub` (2/3 s timeouts);
+- the hub has short timeouts (2 s without data, 3 s in all);
 - every error is caught and logged;
 - after 3 errors in a row it stays quiet for 60 s.
 

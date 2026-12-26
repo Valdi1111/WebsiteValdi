@@ -463,9 +463,16 @@ mercure.$BASE_DOMAIN {
 
     # Mercure directive
     mercure {
-        protocol_version_compatibility 8
-        publisher_jwt {env.MERCURE_PUBLISHER_JWT_KEY} HS256
-        subscriber_jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} HS256
+        # "iss", "aud" and the signature of the tokens Symfony makes (config/packages/mercure.yaml)
+        issuer https://$BASE_DOMAIN {
+            publisher {
+                jwt {env.MERCURE_PUBLISHER_JWT_KEY} HS256
+            }
+            subscriber {
+                jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} HS256
+            }
+        }
+        resource_identifier https://mercure.$BASE_DOMAIN/.well-known/mercure
 
         cors_origins $CORS_ORIGINS
         publish_origins $CORS_ORIGINS

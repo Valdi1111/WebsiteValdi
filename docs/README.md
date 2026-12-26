@@ -27,7 +27,7 @@
 ## Core Mercure Authorization
 
 - 📡 **[Mercure Authorization Guide](../src/CoreBundle/src/Service/Mercure/README.md)**\
-  The one `mercureAuthorization` cookie of the site (topics declared by every bundle, set on page load, renewed by the pages), the shared `useMercureSubscription` hook, the `QuickHub` publisher with short timeouts, and the hub requirements (Mercure 0.x, or 1.x with `protocol_version_compatibility 8`: what breaks without it).
+  The one Mercure authorization cookie of the site (topics declared by every bundle, set on page load, renewed by the pages), the shared `useMercureSubscription` hook, and what the hub (Mercure 1.x) checks in the tokens.
 
 ## Anime Bundle
 

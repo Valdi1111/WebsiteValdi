@@ -27,7 +27,7 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  *   per user), never one per item.
  * - A user with no topic gets the cookie cleared; not when a provider failed (it might have had some): no cookie then.
  * - Failures to set it are warnings (a misconfigured hub would log one per page load); a failing provider is an error.
- * - Never set twice in one request (Authorization throws), never on a request authenticated by an API token (no
+ * - Never set twice in one request, never on a request authenticated by an API token (no
  *   browser), and never breaks the page: any error is logged and the page goes on without the cookie.
  */
 class MercureCookie

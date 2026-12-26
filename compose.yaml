@@ -36,7 +36,7 @@ services:
             - backend
     mercure:
         # Caddy + Mercure, the binary scripts/setup-server.sh installs: hub and application, as on the server
-        image: dunglas/mercure:v1.1.6
+        image: dunglas/mercure:v1.1.10
         restart: unless-stopped
         # The files Symfony reads: DOMAIN_NAME and MERCURE_JWT_SECRET come from .env.local
         env_file:

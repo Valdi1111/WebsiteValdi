@@ -1,6 +1,6 @@
 # WebsiteValdi
 
-A modular, multi-subdomain web platform built with **Symfony 8.1**, **Doctrine ORM 3**, **React 19**, and **Ant Design 6** (bundled via **Webpack Encore**), served behind **Caddy + Mercure Hub** with asynchronous background workers (**Symfony Messenger** & **Scheduler**) and a supporting **Node.js / Playwright** microservice.
+A modular, multi-subdomain web platform built with **Symfony 8.2**, **Doctrine ORM 3**, **React 19**, and **Ant Design 6** (bundled via **Webpack Encore**), served behind **Caddy + Mercure Hub** with asynchronous background workers (**Symfony Messenger** & **Scheduler**) and a supporting **Node.js / Playwright** microservice.
 
 Each functional domain is isolated into its own **Symfony Bundle** under [`src/`](src/) with dedicated entities, REST APIs, React SPAs, and subdomain routing (`<bundle>.%domain_name%`), built on top of shared infrastructure provided by `CoreBundle`.
 
@@ -22,7 +22,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | `videos.<domain>` | [`VideosBundle`](src/VideosBundle) | Personal video archive with web file manager & in-browser streaming player |
 | `mercure.<domain>` | **Caddy + Mercure** | Real-time SSE hub pushing live updates to React clients |
 
-- **Backend:** PHP 8.5, Symfony 8.1, Doctrine ORM 3, MySQL/MariaDB, League Flysystem, LiipImagine, `norkunas/youtube-dl-php`.
+- **Backend:** PHP 8.5, Symfony 8.2, Doctrine ORM 3, MySQL/MariaDB, League Flysystem, LiipImagine, `norkunas/youtube-dl-php`.
 - **Frontend:** React 19, React Router 7, Ant Design 6 (`cssVar`), SWR, Axios, CodeMirror, Plyr, `foliate-js`.
 - **Background & External Tools:** Caddy + Mercure, FFmpeg/FFprobe, `yt-dlp`, Supervisor (Messenger & Scheduler workers), and [`node-services/`](node-services/) (Express + Playwright Chromium).
 

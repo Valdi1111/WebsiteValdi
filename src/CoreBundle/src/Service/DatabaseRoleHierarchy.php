@@ -36,6 +36,19 @@ class DatabaseRoleHierarchy implements RoleHierarchyInterface
         return array_values(array_unique($reachableRoles));
     }
 
+    /**
+     * The given roles and every role that implies one of them.
+     *
+     * @param list<string> $roles
+     * @return list<string>
+     */
+    public function getParentRoleNames(array $roles): array
+    {
+        $parents = array_keys(array_filter($this->map, static fn (array $children): bool => array_intersect($children, $roles) !== []));
+
+        return array_values(array_unique([...$roles, ...$parents]));
+    }
+
     public function buildRoleMap(): array
     {
         $hierarchy = [];

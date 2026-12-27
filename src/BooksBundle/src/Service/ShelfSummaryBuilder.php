@@ -10,7 +10,7 @@ use App\BooksBundle\Service\Release\NewVolumeFinder;
 /**
  * Builds the shelves index from one row per book (BookRepository::shelfStatistics()), so that no shelf loads its
  * books: the counts, the progress of the user, the dates, the cover and the new volumes of every shelf, plus the same
- * summary for the books in no shelf.
+ * summary for the books in no shelf, and the upcoming volumes of all the shelves together.
  */
 class ShelfSummaryBuilder
 {
@@ -23,7 +23,8 @@ class ShelfSummaryBuilder
     /**
      * @param iterable<Shelf> $shelves in the order to return them
      * @param list<array{shelfId: int|string|null, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows ordered by path
-     * @return array{shelves: list<ShelfSummary>, not_in_shelves: ShelfSummary}
+     * @return array{shelves: list<ShelfSummary>, not_in_shelves: ShelfSummary, upcoming_volumes: list<array{title: string, date: string, shelf: array{id: int, name: string}}>}
+     *         the volumes by date
      */
     public function build(iterable $shelves, array $rows): array
     {
@@ -33,16 +34,21 @@ class ShelfSummaryBuilder
             $buckets[$key][] = $row;
         }
 
-        $summaries = [];
+        $summaries = $upcoming = [];
         foreach ($shelves as $shelf) {
             $books = $buckets[$shelf->getId()] ?? [];
-            $newVolumes = count($this->newVolumeFinder->find($shelf, $books));
-            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, $newVolumes);
+            $volumes = $this->newVolumeFinder->find($shelf, $books);
+            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, count($volumes['new']));
+            foreach ($volumes['upcoming'] as $volume) {
+                $upcoming[] = $volume + ['shelf' => ['id' => $shelf->getId(), 'name' => $shelf->getName()]];
+            }
         }
+        usort($upcoming, NewVolumeFinder::compareDates(...));
 
         return [
             'shelves' => $summaries,
             'not_in_shelves' => $this->summary(null, null, null, $buckets['none'] ?? []),
+            'upcoming_volumes' => $upcoming,
         ];
     }
 

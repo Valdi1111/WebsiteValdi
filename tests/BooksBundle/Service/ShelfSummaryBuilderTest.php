@@ -19,6 +19,7 @@ use Symfony\Component\Clock\MockClock;
  *   book added, the thumbnail of the first book that has a cover with its cover version;
  * - the shelves in the order given, a shelf without books with zeros and no dates, a shelf id as the string the
  *   database may give;
+ * - the volumes to come of all the shelves together, by date;
  * - BookCoverUrlGenerator: the version appended with "?" or "&", encoded, and no version for a cover without one.
  */
 class ShelfSummaryBuilderTest extends TestCase
@@ -91,7 +92,8 @@ class ShelfSummaryBuilderTest extends TestCase
 
         $result = $this->builder()->build([$overlord, $saga, $alpha], $rows);
 
-        $this->assertSame(['shelves', 'not_in_shelves'], array_keys($result));
+        $this->assertSame(['shelves', 'not_in_shelves', 'upcoming_volumes'], array_keys($result));
+        $this->assertSame([], $result['upcoming_volumes'], 'No shelf has a series');
         $this->assertEquals([
             new ShelfSummary(
                 id: 5,
@@ -174,6 +176,27 @@ class ShelfSummaryBuilderTest extends TestCase
         $this->assertSame(2, $result['shelves'][0]->newVolumesCount, 'A book in no shelf does not count for it');
         $this->assertSame(0, $result['shelves'][1]->newVolumesCount, 'A shelf without a series');
         $this->assertSame(0, $result['not_in_shelves']->newVolumesCount);
+    }
+
+    public function testTheUpcomingVolumesOfEveryShelfByDate(): void
+    {
+        $overlord = $this->shelf(5, 'Overlord', '/Overlord')->setReleases([
+            ['title' => 'Overlord, Vol. 2', 'date' => 20270199],
+            ['title' => 'Overlord, Vol. 3', 'date' => 20270601],
+        ]);
+        $saga = $this->shelf(7, 'Saga', '/Saga')->setReleases([['title' => 'Saga, Vol. 2', 'date' => 20270131]]);
+
+        $result = $this->builder()->build([$overlord, $saga], [
+            self::row(5, 1, '/Overlord/Overlord - LN 01.epub', '2026-01-01'),
+            self::row(7, 2, '/Saga/Saga - LN 01.epub', '2026-01-01'),
+        ]);
+
+        $this->assertSame([
+            ['title' => 'Saga, Vol. 2', 'date' => '2027-01-31', 'shelf' => ['id' => 7, 'name' => 'Saga']],
+            ['title' => 'Overlord, Vol. 2', 'date' => '2027-01', 'shelf' => ['id' => 5, 'name' => 'Overlord']],
+            ['title' => 'Overlord, Vol. 3', 'date' => '2027-06-01', 'shelf' => ['id' => 5, 'name' => 'Overlord']],
+        ], $result['upcoming_volumes']);
+        $this->assertSame(0, $result['shelves'][0]->newVolumesCount);
     }
 
     public function testBooksWithoutAnyCoverHaveNoCover(): void

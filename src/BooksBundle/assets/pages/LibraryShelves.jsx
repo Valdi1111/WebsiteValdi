@@ -6,9 +6,10 @@ import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } fr
 import ReleaseCheckBanner from "@BooksBundle/components/library/shelves/ReleaseCheckBanner";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
+import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
 import useReleaseCheck, { isActive, RELEASE_CHECK_ACTION, RELEASE_CHECK_REFRESH } from "@BooksBundle/components/library/shelves/useReleaseCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
-import { PlusOutlined, SyncOutlined } from "@ant-design/icons";
+import { CalendarOutlined, PlusOutlined, SyncOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Flex, Select, Spin, Tooltip } from "antd";
 import { useNavigate, useSearchParams } from "react-router";
 import React from "react";
@@ -47,7 +48,7 @@ const COMPARATORS = {
 /**
  * The shelves index: one row per shelf with its cover, counts and the user's progress, in as many columns as fit (one
  * on a phone). "Not in shelves" comes first, while some books have no shelf. The search (name or folder) and the
- * order are applied here and kept in the URL (?q=&sort=). Admins add shelves from the toolbar, and look for new volumes
+ * order are applied here and kept in the URL (?q=&sort=). "Upcoming" lists the volumes to come of every shelf. Admins add shelves from the toolbar, and look for new volumes
  * of the series ("Check new volumes"): it runs in the background and a banner follows it (useReleaseCheck), also on a
  * page opened meanwhile.
  *
@@ -59,6 +60,7 @@ export default function LibraryShelves() {
     const [data, setData] = React.useState(null);
     const [error, setError] = React.useState(null);
     const [addOpen, setAddOpen] = React.useState(false);
+    const [upcomingOpen, setUpcomingOpen] = React.useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
     const q = searchParams.get('q') ?? '';
     const sort = COMPARATORS[searchParams.get('sort')] ? searchParams.get('sort') : 'name';
@@ -154,6 +156,7 @@ export default function LibraryShelves() {
             onClose={() => setAddOpen(false)}
             onAdded={shelf => navigate(paths.shelf(shelf.id))}
         />
+        <UpcomingVolumesDrawer open={upcomingOpen} onClose={() => setUpcomingOpen(false)} volumes={data?.upcoming_volumes ?? []}/>
         <BooksToolbar
             title="Shelves"
             count={data && <CountTag
@@ -162,15 +165,20 @@ export default function LibraryShelves() {
                 compact={isMobile}
                 noun="shelves"
             />}
-            actions={isAdmin && <>
-                <Tooltip title="Looks for the volumes of each series that came out after the last one of its shelf">
-                    <Button icon={<SyncOutlined/>} disabled={!data?.shelves.length || checking} onClick={checkNewVolumes} aria-label="Check new volumes">
-                        {isMobile ? null : 'Check new volumes'}
-                    </Button>
-                </Tooltip>
-                <Button type="primary" icon={<PlusOutlined/>} onClick={() => setAddOpen(true)} aria-label="Add shelf">
-                    {isMobile ? null : 'Add shelf'}
+            actions={<>
+                <Button icon={<CalendarOutlined/>} disabled={!data} onClick={() => setUpcomingOpen(true)} aria-label="Upcoming">
+                    {isMobile ? null : 'Upcoming'}
                 </Button>
+                {isAdmin && <>
+                    <Tooltip title="Looks for the volumes of each series that came out after the last one of its shelf">
+                        <Button icon={<SyncOutlined/>} disabled={!data?.shelves.length || checking} onClick={checkNewVolumes} aria-label="Check new volumes">
+                            {isMobile ? null : 'Check new volumes'}
+                        </Button>
+                    </Tooltip>
+                    <Button type="primary" icon={<PlusOutlined/>} onClick={() => setAddOpen(true)} aria-label="Add shelf">
+                        {isMobile ? null : 'Add shelf'}
+                    </Button>
+                </>}
             </>}
         >
             <SearchBox

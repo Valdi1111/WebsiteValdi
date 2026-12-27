@@ -21,7 +21,7 @@ import axios from "axios";
 /**
  * @typedef {Object} ShelvesAPI
  * @property {() => Promise<axios.AxiosResponse<any>>} get {shelves: ShelfSummary[], not_in_shelves: ShelfSummary,
- *           release_check: ?ReleaseCheck}
+ *           upcoming_volumes: [{title, date, shelf: {id, name}}], release_check: ?ReleaseCheck}
  * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks {shelf, groups, books_count}
  * @property {(path: string) => Promise<axios.AxiosResponse<any>>} preview what a shelf on a folder would hold:
  *           {path, name, name_available, books: [{id, title, url, cover_url, shelf}], unregistered_count}

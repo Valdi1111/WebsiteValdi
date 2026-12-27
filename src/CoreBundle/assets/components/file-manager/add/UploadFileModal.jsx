@@ -1,3 +1,5 @@
+import uploadFile from "@CoreBundle/components/file-manager/add/uploadFile";
+import useFreeSpaceCheck from "@CoreBundle/components/file-manager/add/useFreeSpaceCheck";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import { formatBytes } from "@CoreBundle/format-utils";
 import { CloudUploadOutlined } from "@ant-design/icons";
@@ -9,6 +11,7 @@ export default function UploadFileModal({ visible, setVisible }) {
     const { message } = App.useApp();
 
     const { api, selectedFolder, reloadFiles } = useFileManager();
+    const fits = useFreeSpaceCheck(fileList);
 
     const getExtraData = React.useCallback(file => {
         return {
@@ -16,14 +19,14 @@ export default function UploadFileModal({ visible, setVisible }) {
         };
     }, []);
 
-    const beforeUpload = React.useCallback(file => {
+    const beforeUpload = async (file, files) => {
         if (file.type || file.name.includes(".")) {
-            return true;
+            return await fits(files) || Upload.LIST_IGNORE;
         }
         // Stop folders upload: empty type and no extension
         message.error(`Folders are not supported: ${file.name}`);
         return Upload.LIST_IGNORE;
-    }, [message]);
+    };
 
     const onChange = React.useCallback(info => {
         const newFileList = [...info.fileList];
@@ -41,6 +44,8 @@ export default function UploadFileModal({ visible, setVisible }) {
         }
     }, [reloadFiles]);
 
+    const uploading = fileList.some(file => file.status === 'uploading');
+
     return <Modal
         open={visible}
         title={<span>Upload file</span>}
@@ -48,9 +53,11 @@ export default function UploadFileModal({ visible, setVisible }) {
         onCancel={() => setVisible(false)}
         afterClose={() => setFileList([])}
         destroyOnHidden
+        // Closing it stops the uploads: a large file takes a while, and a click beside the window is easily done
+        mask={{ closable: !uploading }}
     >
         <Upload.Dragger
-            action={api.fmUploadUrl(selectedFolder.id)}
+            customRequest={options => uploadFile(api, selectedFolder.id, options)}
             beforeUpload={beforeUpload}
             data={getExtraData}
             fileList={fileList}

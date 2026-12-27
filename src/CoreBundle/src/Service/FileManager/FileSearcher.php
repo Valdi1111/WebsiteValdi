@@ -18,8 +18,8 @@ use Psr\Clock\ClockInterface;
  *   what the directory itself says, without a stat() for each. Only the entries returned are looked at one by one.
  * - A search always ends: at most $maxResults entries, and $maxSeconds. The folders near the start come first, so a
  *   search out of time has left out the deepest ones.
- * - What the listings leave out is not found: the folders of the version control systems, and what is neither a file nor a
- *   folder. Nor is anything in a folder whose name is not UTF-8: its path cannot be written in the answer.
+ * - What the listings leave out is not found: the folders of the version control systems, the files being uploaded, and
+ *   what is neither a file nor a folder. Nor is anything in a folder whose name is not UTF-8: its path cannot be written in the answer.
  * - Links are shown as in the listings. A linked folder is entered only when its target was not searched already and
  *   does not lead back above the folder searched, so nothing is found twice and no loop is possible. A folder that
  *   cannot be read is skipped.
@@ -29,8 +29,8 @@ final readonly class FileSearcher
     public const int MIN_LENGTH = 2;
     public const int MAX_LENGTH = 200;
 
-    // The folders the Finder of the listings leaves out (Finder::$vcsPatterns)
-    private const array VCS_FOLDERS = ['.svn', '_svn', 'CVS', '_darcs', '.arch-params', '.monotone', '.bzr', '.git', '.hg'];
+    // The folders the listings leave out: the ones of the Finder (Finder::$vcsPatterns) and the files being uploaded
+    private const array HIDDEN_FOLDERS = ['.svn', '_svn', 'CVS', '_darcs', '.arch-params', '.monotone', '.bzr', '.git', '.hg', FileManagerRoot::UPLOADS_FOLDER];
 
     // Matches kept in memory before the worst are dropped
     private const int MAX_CANDIDATES = 5000;
@@ -97,7 +97,7 @@ final readonly class FileSearcher
                 // Looks at the disk only for a link: the type of the others is in the directory
                 $isFolder = $entry->hasChildren(true);
                 $folded = self::fold($name);
-                if ($folded === null || ($isFolder && in_array($name, self::VCS_FOLDERS, true))) {
+                if ($folded === null || ($isFolder && in_array($name, self::HIDDEN_FOLDERS, true))) {
                     continue;
                 }
                 if ($isFolder) {

@@ -126,6 +126,13 @@ class FileManagerRootTest extends TestCase
         }
         self::assertSame('/Saga/a.txt', $this->root()->descendant('/Saga', 'a.txt'));
         self::assertSame('/Folder/Volume 1/a.txt', $this->root()->descendant('/', 'Folder/Volume 1/a.txt'));
+
+        // The disk counts bytes: 85 of these letters are 255
+        $longest = str_repeat("\u{3042}", 85);
+        self::assertSame("/$longest/$longest", $this->root()->descendant('/', "$longest/$longest"));
+        foreach ([$longest . 'a', $longest . 'a/a.txt'] as $path) {
+            self::assertRefused(400, fn () => $this->root()->descendant('/', $path), $path);
+        }
     }
 
     public function testLinksAreFollowedOnlyInsideTheRoot(): void

@@ -1,3 +1,5 @@
+import uploadFile from "@CoreBundle/components/file-manager/add/uploadFile";
+import useFreeSpaceCheck from "@CoreBundle/components/file-manager/add/useFreeSpaceCheck";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import { formatBytes } from "@CoreBundle/format-utils";
 import { CloudUploadOutlined } from "@ant-design/icons";
@@ -9,6 +11,7 @@ export default function UploadFolderModal({ visible, setVisible }) {
     const { message } = App.useApp();
 
     const { api, selectedFolder, reloadFolders, reloadFiles } = useFileManager();
+    const fits = useFreeSpaceCheck(fileList);
 
     const getExtraData = React.useCallback(file => {
         return {
@@ -16,14 +19,14 @@ export default function UploadFolderModal({ visible, setVisible }) {
         };
     }, []);
 
-    const beforeUpload = React.useCallback(file => {
+    const beforeUpload = async (file, files) => {
         if (file.webkitRelativePath && file.webkitRelativePath.includes("/")) {
-            return true;
+            return await fits(files) || Upload.LIST_IGNORE;
         }
         // Stop files upload: empty webkitRelativePath
         message.error(`Files are not supported: ${file.name}`);
         return Upload.LIST_IGNORE;
-    }, [message]);
+    };
 
     const onChange = React.useCallback(info => {
         const newFileList = [...info.fileList];
@@ -42,6 +45,8 @@ export default function UploadFolderModal({ visible, setVisible }) {
         }
     }, [reloadFolders, reloadFiles]);
 
+    const uploading = fileList.some(file => file.status === 'uploading');
+
     return <Modal
         open={visible}
         title={<span>Upload folder</span>}
@@ -49,9 +54,11 @@ export default function UploadFolderModal({ visible, setVisible }) {
         onCancel={() => setVisible(false)}
         afterClose={() => setFileList([])}
         destroyOnHidden
+        // Closing it stops the uploads: a large file takes a while, and a click beside the window is easily done
+        mask={{ closable: !uploading }}
     >
         <Upload.Dragger
-            action={api.fmUploadUrl(selectedFolder.id)}
+            customRequest={options => uploadFile(api, selectedFolder.id, options)}
             beforeUpload={beforeUpload}
             data={getExtraData}
             fileList={fileList}

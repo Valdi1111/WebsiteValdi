@@ -114,6 +114,13 @@ class FileManagerConfinementTest extends WebTestCase
             'fmDeleteFolder' => ['method' => 'POST', 'route' => '/delete-folder', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'entry']],
             'fmDeleteFile' => ['method' => 'POST', 'route' => '/delete-file', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'entry']],
             'fmUpload' => ['method' => 'POST', 'route' => '/upload', 'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt'], 'kinds' => ['id' => 'path', 'original_path' => 'upload']],
+            'fmUploadPart' => [
+                'method' => 'POST',
+                'route' => '/upload-part',
+                'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt', 'upload' => str_repeat('a', 32), 'offset' => '0', 'size' => '8'],
+                'kinds' => ['id' => 'path', 'original_path' => 'upload'],
+            ],
+            'fmUploadCancel' => ['method' => 'POST', 'route' => '/upload-cancel', 'values' => ['upload' => str_repeat('a', 32)], 'kinds' => []],
             // The icons of the bundle: it reads nothing of the folder
             'fmIcons' => ['method' => 'GET', 'route' => '/icons/small/file/none.svg', 'values' => [], 'kinds' => []],
         ];
@@ -126,10 +133,10 @@ class FileManagerConfinementTest extends WebTestCase
     {
         ['method' => $method, 'route' => $route] = self::actions()[$action];
         $url = self::url('videos.domain_name', '/api/files' . $route);
-        if ($action === 'fmUpload') {
+        if ($action === 'fmUpload' || $action === 'fmUploadPart') {
             $source = $this->tempDir . '/upload.txt';
             $this->fs->dumpFile($source, 'uploaded');
-            $client->request('POST', $url . '?' . http_build_query(['id' => $values['id']]), ['original_path' => $values['original_path']], ['file' => new UploadedFile($source, 'upload.txt', 'text/plain', null, true)]);
+            $client->request('POST', $url . '?' . http_build_query(['id' => $values['id']]), array_diff_key($values, ['id' => null]), ['file' => new UploadedFile($source, 'upload.txt', 'text/plain', null, true)]);
         } elseif ($method === 'POST') {
             $client->jsonRequest('POST', $url, $values);
         } else {
@@ -372,6 +379,7 @@ class FileManagerConfinementTest extends WebTestCase
                 'fmMakeFolder' => ['id' => '/', 'name' => $name],
                 'fmRenameFolder' => ['id' => '/dir', 'name' => $name],
                 'fmUpload' => ['id' => '/', 'original_path' => $name],
+                'fmUploadPart' => ['id' => '/', 'original_path' => $name, 'upload' => str_repeat('a', 32), 'offset' => '0', 'size' => '8'],
             ];
             if ($name !== 'note.txt') {
                 $requests['fmRenameFile'] = ['id' => '/note.txt', 'name' => $name];

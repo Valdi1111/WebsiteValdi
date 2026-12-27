@@ -31,9 +31,11 @@ import axios from "axios";
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmRenameFolder
  * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmCopy
  * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmMove
- * @property {(id: string|number, download?: boolean) => string} fmUploadUrl
- * @property {(id: string, file: File, onUploadProgress?: Function) => Promise<axios.AxiosResponse<any>>} fmUpload one file
- *           into the folder `id`
+ * @property {(id: string, data: {file: Blob, original_path: string}, config?: axios.AxiosRequestConfig) => Promise<axios.AxiosResponse<any>>} fmUpload
+ *           a whole file into the folder `id`
+ * @property {(id: string, data: {file: Blob, original_path: string, upload: string, offset: number, size: number}, config?: axios.AxiosRequestConfig) => Promise<axios.AxiosResponse<any>>} fmUploadPart
+ *           a part of a large file (uploadFile)
+ * @property {(upload: string) => Promise<axios.AxiosResponse<any>>} fmUploadCancel
  * @property {(size?: string, type?: string, name?: string) => string} fmIconUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDownload
  * @property {(id: string|number) => Promise<axios.AxiosResponse<string>>} fmTextGet
@@ -69,8 +71,9 @@ export default function (apiUrl, { message }) {
     api.fmRenameFolder = async (id, name) => axiosInstance.post(`/rename-folder`, { id, name });
     api.fmCopy = async (id, to) => axiosInstance.post(`/copy`, { id, to });
     api.fmMove = async (id, to) => axiosInstance.post(`/move`, { id, to });
-    api.fmUploadUrl = (id) => axiosInstance.getUri({ url: `/upload`, params: { id } });
-    api.fmUpload = async (id, file, onUploadProgress) => axiosInstance.postForm(`/upload`, { original_path: file.name, file }, { params: { id }, onUploadProgress });
+    api.fmUpload = async (id, data, config) => axiosInstance.postForm(`/upload`, data, { params: { id }, ...config });
+    api.fmUploadPart = async (id, data, config) => axiosInstance.postForm(`/upload-part`, data, { params: { id }, ...config });
+    api.fmUploadCancel = async (upload) => axiosInstance.post(`/upload-cancel`, { upload });
     api.fmIconUrl = (size = 'big', type = 'none', name = undefined) => axiosInstance.getUri({ url: `/icons/${size}/${type}/${name}.svg` });
     api.fmDownload = (id) => api.fmDirectHead(id, true).then(
         res => {

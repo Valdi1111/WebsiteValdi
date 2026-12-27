@@ -29,7 +29,9 @@ A controller that uses the trait implements two methods: `getBaseFolder()` and `
 | `POST` | `/rename-folder`, `/rename-file` | `id`, `name` | Rename in place |
 | `POST` | `/copy`, `/move` | `id`, `to` | Copy or move one file into the folder `to`. A copy whose name is taken gets a number ("file (1).txt"), a move answers `409` |
 | `POST` | `/delete-folder`, `/delete-file` | `id` | Delete a file, or a folder with its content |
-| `POST` | `/upload` | `id` (query), `file`, `original_path` | Upload a file into the folder `id`; `original_path` holds its sub-folders when a whole folder is uploaded. `409` for a name in use, `413` for a file over the limits of PHP (`upload_max_filesize`, `post_max_size`), `400` for one that did not arrive whole |
+| `POST` | `/upload` | `id` (query), `file`, `original_path` | Upload a file into the folder `id`; `original_path` holds its sub-folders when a whole folder is uploaded. `409` for a name in use, `413` for a request over the limits of PHP (`upload_max_filesize`, `post_max_size`), `400` for a file that did not arrive whole |
+| `POST` | `/upload-part` | `id` (query), `file`, `original_path`, `upload`, `offset`, `size` | A part of a large file (see [Uploads](#uploads)): the name of the upload (32 hexadecimal digits, chosen by the page), the place of the part and the size of the whole file |
+| `POST` | `/upload-cancel` | `upload` | Remove what arrived of a file uploaded in parts |
 
 Every `POST` first checks the write role (`403`). The pages pass `readOnly` to `FileManager` for the other users, which hides those actions; the server checks the role anyway.
 
@@ -102,6 +104,20 @@ In the page (`search/`):
 - A link to a search loads only the search; the folder and the tree come when it is closed.
 - While the results are shown the table and the tree stay mounted, `inert` and with the context they had (`folderContext` in `FileManager.jsx`), so that they do not render at every change of the results.
 
+## Uploads
+
+Files and folders are uploaded from the "+" of the tree, into the open folder (`add/UploadFileModal.jsx`, `add/UploadFolderModal.jsx`). A file over 32 MB goes in parts of that size, so the limits of PHP (`upload_max_filesize`, 256 MB) are for one part and not for the file. The bar of each file is about the whole file.
+
+- **Two files at a time** (`add/uploadFile.js`), small or large, the others wait for their turn: a file on its way keeps a PHP process of the server busy, and there are few of them for all the sites.
+- **In the page**: the parts of a file go one after the other. One that fails (no answer, a `5xx`) is sent again, up to five times in half a minute. A refusal (`4xx`, or `503` for the missing root) ends the upload. An upload that ends this way, is taken off the list or is stopped by closing the window is cancelled on the server too. While something is being uploaded a click beside the window does not close it.
+- **On the server** (`PartialUpload`): each part is written at its place in a temporary file, `.fm-uploads/{upload}` in the root. It is on the disk of its destination, so the last part only has to move it. A part sent again takes the place of the first try. A part without the ones before it is a `409`.
+- **Never over another file**: the name is checked at every part, and again before the move: `409` when something took it meanwhile. Two uploads with the same name that end together take turns (a lock for each name), so the second one gets the `409`.
+- **Refused before it starts**, a small file too: a folder the server cannot write in (`409`), and a name over 255 bytes, of the file or of one of its folders (`400`).
+- **Free space** is checked before the first part, for the whole file: `409`. The page also checks the files chosen together, with the ones still on their way, before any of them starts (`add/useFreeSpaceCheck.js`): when they do not fit none is sent, with a message.
+- **Hidden**: `.fm-uploads` does not exist for the file manager: not in the listings, the tree or the search, `404` on every route. The folder goes away with the last upload in it.
+- **Abandoned uploads** (the page was closed, the network did not come back) are removed after a day, by the next upload in the same root.
+- **Lost answers**: when the answer to the last part does not arrive, the page sends that part again and the file is already in its place. The server answers `200` when the temporary file of this upload is gone, and the file with that name has the size of the upload and ends with that part (`PartialUpload::isFinished()`). A small file is not sent again: the page shows the upload as failed, and the listing, read again at the end, has the file when it arrived.
+
 ## Several files at once
 
 There is no route for many entries: the page sends one request per entry to the routes above, so each keeps its own rules, checks and answer. Only who may write sees any of it (`readOnly` hides the checkboxes too).
@@ -136,7 +152,7 @@ A root folder that does not exist (typically an unmounted disk) answers `503` on
 
 ## Errors
 
-`FileManagerException` (`400`, `404`, `409`, `503`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination or a name already in use, whatever uses it: a file, a folder or a link.
+`FileManagerException` (`400`, `404`, `409`, `413`, `503`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination, a name already in use, whatever uses it (a file, a folder or a link), or an upload that cannot go on: no free space, or its first parts are gone.
 
 ## Cost of a listing
 
@@ -150,6 +166,7 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, uploads that did not arrive, search and thumbnails (also with the session closed), roles |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the four controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
+| `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads; free space |
 | `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on the four pages, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |

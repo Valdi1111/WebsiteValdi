@@ -1,0 +1,8 @@
+doctrine:
+    orm:
+        mappings:
+            App\MangaBundle:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/MangaBundle/src/Entity'
+                prefix: 'App\MangaBundle\Entity'

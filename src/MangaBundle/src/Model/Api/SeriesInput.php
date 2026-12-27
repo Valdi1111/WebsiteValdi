@@ -1,0 +1,21 @@
+<?php
+
+namespace App\MangaBundle\Model\Api;
+
+use App\MangaBundle\Model\ReadingMode;
+use Symfony\Component\Validator\Constraints as Assert;
+
+/**
+ * Body of PUT /api/series/{series}.
+ */
+readonly class SeriesInput
+{
+    public function __construct(
+        public ReadingMode $readingMode,
+
+        #[Assert\NotBlank(normalizer: 'trim')]
+        #[Assert\Length(max: 255)]
+        public string      $title = '',
+    ) {
+    }
+}

@@ -1,0 +1,3 @@
+manga:
+    domain_name: 'manga.%domain_name%'
+    base_folder: '%env(MANGA_BASE_FOLDER)%'

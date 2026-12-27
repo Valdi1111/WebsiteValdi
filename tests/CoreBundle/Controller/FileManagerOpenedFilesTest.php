@@ -9,6 +9,8 @@ use App\BooksBundle\Controller\ApiFilesController as BooksApiFilesController;
 use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Repository\OpenedFileRepository;
+use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
+use App\MangaBundle\Service\MangaFolder;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -291,10 +293,11 @@ class FileManagerOpenedFilesTest extends WebTestCase
                 new AnimeApiFilesController($this->root),
                 new AnimeApiFilmFilesController(new LibraryRoots($this->root, $this->root)),
                 $books,
+                new MangaApiFilesController(new MangaFolder($this->root)),
             ],
         );
 
         // Written in the database: a key that changes loses what was remembered
-        self::assertSame(['videos', 'anime', 'anime_films', 'books:4'], $keys);
+        self::assertSame(['videos', 'anime', 'anime_films', 'books:4', 'manga'], $keys);
     }
 }

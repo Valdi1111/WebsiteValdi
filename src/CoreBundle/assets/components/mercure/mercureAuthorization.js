@@ -2,7 +2,7 @@
  * The Mercure authorization cookie of the site, seen from the page.
  *
  * The hub lives on its own subdomain (MERCURE_HUB_URL), so one cookie is shared by every site (anime., books., games.,
- * videos.). The server always sets it whole, with every topic the user may receive from every bundle: when a page
+ * manga., videos.). The server always sets it whole, with every topic the user may receive from every bundle: when a page
  * loads, and on POST /api/mercure/refresh (CoreBundle ApiMercureController, the same path on every subdomain). The JWT
  * inside and the cookie expire LIFETIME (3600 s) after they are set; after that the hub refuses new connections.
  *

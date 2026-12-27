@@ -5,6 +5,7 @@ return [
     App\GamesBundle\GamesBundle::class => ['all' => true],
     App\AnimeBundle\AnimeBundle::class => ['all' => true],
     App\BooksBundle\BooksBundle::class => ['all' => true],
+    App\MangaBundle\MangaBundle::class => ['all' => true],
     App\HoyoverseBundle\HoyoverseBundle::class => ['all' => true],
     App\GryphlineBundle\GryphlineBundle::class => ['all' => true],
     App\PerfectworldBundle\PerfectworldBundle::class => ['all' => true],

@@ -11,6 +11,8 @@ use App\CoreBundle\Controller\OpenedFilesTrait;
 use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
+use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
+use App\MangaBundle\Service\MangaFolder;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,7 +37,7 @@ use Symfony\Component\Security\Core\Role\RoleHierarchy;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
- * FileManagerTrait across all the controllers that mount it (Books, Anime series, Anime films, Videos):
+ * FileManagerTrait across all the controllers that mount it (Books, Anime series, Anime films, Manga, Videos):
  * - every non-GET route (found by reflection, so a new write action without the guard makes the suite fail) refuses a
  *   regular user of the site with AccessDeniedException and leaves the disk untouched, and works for its admin (the
  *   actions of OpenedFilesTrait write no file: FileManagerOpenedFilesTest);
@@ -51,6 +53,8 @@ class ApiFilesControllerTest extends TestCase
         'ROLE_USER_BOOKS' => ['ROLE_USER'],
         'ROLE_ADMIN_ANIME' => ['ROLE_USER_ANIME'],
         'ROLE_USER_ANIME' => ['ROLE_USER'],
+        'ROLE_ADMIN_MANGA' => ['ROLE_USER_MANGA'],
+        'ROLE_USER_MANGA' => ['ROLE_USER'],
         'ROLE_ADMIN_VIDEOS' => ['ROLE_USER_VIDEOS'],
         'ROLE_USER_VIDEOS' => ['ROLE_USER'],
     ];
@@ -151,6 +155,7 @@ class ApiFilesControllerTest extends TestCase
         yield 'Books' => [BooksApiFilesController::class, 'ROLE_USER_BOOKS', 'ROLE_ADMIN_BOOKS'];
         yield 'Anime series' => [AnimeApiFilesController::class, 'ROLE_USER_ANIME', 'ROLE_ADMIN_ANIME'];
         yield 'Anime films' => [AnimeApiFilmFilesController::class, 'ROLE_USER_ANIME', 'ROLE_ADMIN_ANIME'];
+        yield 'Manga' => [MangaApiFilesController::class, 'ROLE_USER_MANGA', 'ROLE_ADMIN_MANGA'];
         yield 'Videos' => [VideosApiFilesController::class, 'ROLE_USER_VIDEOS', 'ROLE_ADMIN_VIDEOS'];
     }
 
@@ -165,6 +170,7 @@ class ApiFilesControllerTest extends TestCase
         $controller = match ($controllerClass) {
             AnimeApiFilesController::class => new AnimeApiFilesController($root),
             AnimeApiFilmFilesController::class => new AnimeApiFilmFilesController(new LibraryRoots($this->tempDir, $root)),
+            MangaApiFilesController::class => new MangaApiFilesController(new MangaFolder($root)),
             VideosApiFilesController::class => new VideosApiFilesController($root),
         };
         $controller->setOpenedFiles(new InMemoryOpenedFileRepository());

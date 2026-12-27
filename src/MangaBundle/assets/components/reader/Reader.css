@@ -1,0 +1,141 @@
+/* The pages have the whole window, and the bars are over them: showing and hiding the bars moves nothing */
+.manga-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    padding: 10px;
+    transition: transform 0.2s, visibility 0.2s;
+}
+
+.manga-bar.is-top {
+    top: 0;
+}
+
+.manga-bar.is-bottom {
+    bottom: 0;
+}
+
+.manga-bar.is-hidden {
+    visibility: hidden;
+}
+
+.manga-bar.is-top.is-hidden {
+    transform: translateY(-100%);
+}
+
+.manga-bar.is-bottom.is-hidden {
+    transform: translateY(100%);
+}
+
+/* A larger area to grab the handle with a finger */
+@media (pointer: coarse) {
+    .manga-bar .ant-slider-handle::before {
+        inset: -14px;
+        width: auto;
+        height: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .manga-bar {
+        transition: none;
+    }
+}
+
+.manga-page {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.manga-page > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.manga-page-spin {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* In the middle of the window, also in a page many times as high as it */
+.manga-page-spin > * {
+    position: sticky;
+    top: 45%;
+    bottom: 45%;
+}
+
+.manga-paged,
+.manga-track,
+.manga-panel {
+    position: absolute;
+    inset: 0;
+}
+
+.manga-paged {
+    overflow: hidden;
+}
+
+/* left comes from PagedView: the panels are in a row */
+.manga-panel {
+    right: auto;
+    width: 100%;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+.manga-spread {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+}
+
+/* One pixel over the page next to it: on a screen whose pixels are not whole ones the background would show between
+   the halves of a drawing */
+.manga-spread > .manga-page + .manga-page {
+    margin: 0 -1px;
+}
+
+.manga-vertical {
+    position: absolute;
+    inset: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    touch-action: manipulation;
+    /* VerticalView keeps the place by itself, in every browser */
+    overflow-anchor: none;
+}
+
+@media (pointer: coarse) {
+    .manga-vertical {
+        scrollbar-width: none;
+    }
+}
+
+.manga-strip {
+    position: relative;
+    margin: 0 auto;
+}
+
+.manga-strip > .manga-page {
+    position: absolute;
+    left: 0;
+}
+
+/* High enough for the last page to reach the middle of the window */
+.manga-vertical-end {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50%;
+}

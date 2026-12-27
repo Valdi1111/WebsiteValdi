@@ -23,6 +23,7 @@ class FileManagerLinksTest extends WebTestCase
         yield 'books' => ['books.domain_name', 'ROLE_USER_BOOKS', '/libraries/1/files'];
         yield 'anime, series' => ['anime.domain_name', 'ROLE_USER_ANIME', '/files/series'];
         yield 'anime, films' => ['anime.domain_name', 'ROLE_USER_ANIME', '/files/films'];
+        yield 'manga' => ['manga.domain_name', 'ROLE_USER_MANGA', '/files'];
         yield 'videos' => ['videos.domain_name', 'ROLE_USER_VIDEOS', '/files'];
     }
 

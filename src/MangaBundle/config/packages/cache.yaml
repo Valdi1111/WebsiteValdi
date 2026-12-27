@@ -1,0 +1,8 @@
+cache:
+    pools:
+        # State of the last scan of the manga folder (ScanProgress)
+        manga.scan.cache:
+            adapter: cache.adapter.filesystem
+        # Width and height of the pages of each part (PageSizeReader)
+        manga.page_sizes.cache:
+            adapter: cache.adapter.filesystem

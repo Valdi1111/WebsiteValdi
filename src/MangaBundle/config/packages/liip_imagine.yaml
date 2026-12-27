@@ -1,0 +1,24 @@
+liip_imagine:
+    filter_sets:
+        # The first page of a part, as wide as the image. A page of a manhwa may be a strip many times as high as wide:
+        # only its top is kept
+        manga_thumb:
+            data_loader: manga.cover_loader
+            format: webp
+            quality: 75
+            filters:
+                relative_resize:
+                    widen: 300
+                crop:
+                    start: [0, 0]
+                    size: [300, 450]
+        manga_cover:
+            data_loader: manga.cover_loader
+            format: webp
+            quality: 80
+            filters:
+                relative_resize:
+                    widen: 600
+                crop:
+                    start: [0, 0]
+                    size: [600, 900]

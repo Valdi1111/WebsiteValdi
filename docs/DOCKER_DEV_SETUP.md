@@ -9,7 +9,7 @@ Prerequisites: Docker with the Compose plugin 2.24 or later (`env_file` with `re
 Local domain resolution (every subdomain of the application, plus the Mercure hub):
 
 ```bash
-echo '127.0.0.1 valdi.wip mercure.valdi.wip anime.valdi.wip books.valdi.wip games.valdi.wip videos.valdi.wip' | sudo tee -a /etc/hosts
+echo '127.0.0.1 valdi.wip mercure.valdi.wip anime.valdi.wip books.valdi.wip games.valdi.wip manga.valdi.wip videos.valdi.wip' | sudo tee -a /etc/hosts
 ```
 
 `.env.local` (minimal; it is read by the `dev` environment):
@@ -110,7 +110,7 @@ The suite needs no database and no extra variables: the `test` environment runs 
           ports: !override
               - "3306:3306"
   ```
-- Caddy reads the files that PHP sends (X-Accel-Redirect), so folders outside the project (Books library paths, `ANIME_BASE_FOLDER`, `ANIME_FILM_FOLDER`, `VIDEOS_BASE_FOLDER`) must be mounted in both `php-fpm` and `mercure`, at the same path as on the host, because the paths come from the environment and the database. The folders of `BOOKS_LIBRARY_ROOTS` too: a library can be added only on a folder that `php-fpm` sees, and its books open only when Caddy (`mercure`) sees it at the same path. In a `compose.override.yaml`:
+- Caddy reads the files that PHP sends (X-Accel-Redirect), so folders outside the project (Books library paths, `ANIME_BASE_FOLDER`, `ANIME_FILM_FOLDER`, `MANGA_BASE_FOLDER`, `VIDEOS_BASE_FOLDER`) must be mounted in both `php-fpm` and `mercure`, at the same path as on the host, because the paths come from the environment and the database. The folders of `BOOKS_LIBRARY_ROOTS` too: a library can be added only on a folder that `php-fpm` sees, and its books open only when Caddy (`mercure`) sees it at the same path. In a `compose.override.yaml`:
 
   ```yaml
   services:

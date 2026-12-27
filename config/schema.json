@@ -6952,6 +6952,20 @@
                 },
                 "additionalProperties": false
             },
+            "manga": {
+                "$ref": "#/$defs/types/object_null_or_true",
+                "properties": {
+                    "domain_name": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": null
+                    },
+                    "base_folder": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": null
+                    }
+                },
+                "additionalProperties": false
+            },
             "mercure": {
                 "$ref": "#/$defs/types/object_null_or_true",
                 "properties": {
@@ -15570,6 +15584,9 @@
         "mailer": {
             "$ref": "#/$defs/nodes/mailer"
         },
+        "manga": {
+            "$ref": "#/$defs/nodes/manga"
+        },
         "mercure": {
             "$ref": "#/$defs/nodes/mercure"
         },
@@ -15705,6 +15722,9 @@
                 },
                 "maker": {
                     "$ref": "#/$defs/nodes/maker"
+                },
+                "manga": {
+                    "$ref": "#/$defs/nodes/manga"
                 },
                 "mercure": {
                     "$ref": "#/$defs/nodes/mercure"
@@ -15844,6 +15864,9 @@
                 "mailer": {
                     "$ref": "#/$defs/nodes/mailer"
                 },
+                "manga": {
+                    "$ref": "#/$defs/nodes/manga"
+                },
                 "mercure": {
                     "$ref": "#/$defs/nodes/mercure"
                 },
@@ -15982,6 +16005,9 @@
                 },
                 "mailer": {
                     "$ref": "#/$defs/nodes/mailer"
+                },
+                "manga": {
+                    "$ref": "#/$defs/nodes/manga"
                 },
                 "mercure": {
                     "$ref": "#/$defs/nodes/mercure"

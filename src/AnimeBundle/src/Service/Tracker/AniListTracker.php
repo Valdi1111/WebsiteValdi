@@ -3,15 +3,12 @@
 namespace App\AnimeBundle\Service\Tracker;
 
 use App\AnimeBundle\Entity\ListAnime;
-use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Exception\CacheRefreshException;
 use App\AnimeBundle\Exception\TrackerApiException;
 use App\AnimeBundle\Model\Tracker\TrackerAnimeEntry;
 use App\AnimeBundle\Model\Tracker\TrackerAnimeNode;
 use App\AnimeBundle\Model\AlListAnime;
-use App\AnimeBundle\Model\AlListManga;
 use App\AnimeBundle\Repository\ListAnimeRepository;
-use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Service\AnimeSettings;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -82,7 +79,6 @@ readonly class AniListTracker extends AbstractAnimeTracker
         private LoggerInterface        $logger,
         private EntityManagerInterface $entityManager,
         private ListAnimeRepository    $animeRepository,
-        private ListMangaRepository    $mangaRepository,
         #[Target('anime.anilist.client')]
         HttpClientInterface            $httpClient,
         private DenormalizerInterface  $denormalizer,
@@ -102,20 +98,12 @@ readonly class AniListTracker extends AbstractAnimeTracker
         return $this->animeRepository->findOneBy(['id' => $id, 'tracker' => self::TRACKER_NAME]) !== null;
     }
 
-    public function existsInMangaCache(int $id): bool
-    {
-        return $this->mangaRepository->findOneBy(['id' => $id, 'tracker' => self::TRACKER_NAME]) !== null;
-    }
-
     /**
-     * @template T of object
+     * @inheritDoc
      *
-     * @param string $type
-     * @param class-string $denormalizeClass
-     * @param class-string<T> $class
-     * @return T[]
+     * The query asks for the same fields for every type.
      */
-    private function refreshCache(string $type, string $denormalizeClass, string $class): array
+    public function refreshCache(string $type, string $denormalizeClass, string $class, array $fields = []): array
     {
         $this->logger->info("Refreshing $type cache for " . self::TRACKER_NAME . "...");
 
@@ -169,7 +157,6 @@ readonly class AniListTracker extends AbstractAnimeTracker
 
             $cacheList = [];
             foreach ($denormalizedList as $denormalizedItem) {
-                /** @var ListAnime|ListManga $cacheItem */
                 $cacheItem = $this->objectMapper->map($denormalizedItem);
                 $cacheItem->setTracker(self::TRACKER_NAME);
 
@@ -190,15 +177,6 @@ readonly class AniListTracker extends AbstractAnimeTracker
             'anime',
             AlListAnime::class,
             ListAnime::class
-        );
-    }
-
-    public function refreshMangaCache(): array
-    {
-        return $this->refreshCache(
-            'manga',
-            AlListManga::class,
-            ListManga::class
         );
     }
 
@@ -259,10 +237,5 @@ readonly class AniListTracker extends AbstractAnimeTracker
     public function getAnimeUrl(int $id): string
     {
         return "https://anilist.co/anime/{$id}";
-    }
-
-    public function getMangaUrl(int $id): string
-    {
-        return "https://anilist.co/manga/{$id}";
     }
 }

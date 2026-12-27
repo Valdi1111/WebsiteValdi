@@ -6,6 +6,7 @@ System.config({
         "@GamesBundle/*": "./src/GamesBundle/assets/*",
         "@AnimeBundle/*": "./src/AnimeBundle/assets/*",
         "@BooksBundle/*": "./src/BooksBundle/assets/*",
+        "@MangaBundle/*": "./src/MangaBundle/assets/*",
         "@HoyoverseBundle/*": "./src/HoyoverseBundle/assets/*",
         "@GryphlineBundle/*": "./src/GryphlineBundle/assets/*",
         "@PerfectworldBundle/*": "./src/PerfectworldBundle/assets/*",

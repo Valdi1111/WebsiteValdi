@@ -182,6 +182,10 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  * @psalm-type BooksConfig = array{
  *     domain_name?: scalar|Param|null, // Default: null
  * }
+ * @psalm-type MangaConfig = array{
+ *     domain_name?: scalar|Param|null, // Default: null
+ *     base_folder?: scalar|Param|null, // Default: null
+ * }
  * @psalm-type HoyoverseConfig = array{
  *     timezones?: array{
  *         SEA?: string|Param, // Default: "Asia/Shanghai"
@@ -2528,6 +2532,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     games?: GamesConfig,
  *     anime?: AnimeConfig,
  *     books?: BooksConfig,
+ *     manga?: MangaConfig,
  *     hoyoverse?: HoyoverseConfig,
  *     gryphline?: GryphlineConfig,
  *     perfectworld?: PerfectworldConfig,
@@ -2574,6 +2579,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         games?: GamesConfig,
  *         anime?: AnimeConfig,
  *         books?: BooksConfig,
+ *         manga?: MangaConfig,
  *         hoyoverse?: HoyoverseConfig,
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
@@ -2624,6 +2630,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         games?: GamesConfig,
  *         anime?: AnimeConfig,
  *         books?: BooksConfig,
+ *         manga?: MangaConfig,
  *         hoyoverse?: HoyoverseConfig,
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,
@@ -2671,6 +2678,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         games?: GamesConfig,
  *         anime?: AnimeConfig,
  *         books?: BooksConfig,
+ *         manga?: MangaConfig,
  *         hoyoverse?: HoyoverseConfig,
  *         gryphline?: GryphlineConfig,
  *         perfectworld?: PerfectworldConfig,

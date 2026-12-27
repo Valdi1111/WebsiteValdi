@@ -87,7 +87,7 @@ class ApiSettingsControllerTest extends WebTestCase
             ],
             'refreshed' => ['anilist'],
         ], self::jsonResponse($client));
-        self::assertSame(['anime:cache-refresh anime --tracker anilist', 'anime:cache-refresh manga --tracker anilist'], self::queuedCommands());
+        self::assertSame(['anime:cache-refresh --tracker anilist', 'manga:list:refresh --tracker anilist'], self::queuedCommands());
     }
 
     public function testChoicesThatKeepTheListsRefreshNothing(): void

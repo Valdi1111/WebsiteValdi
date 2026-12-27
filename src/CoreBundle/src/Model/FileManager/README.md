@@ -7,6 +7,7 @@
 | `BooksBundle` `ApiFilesController` | `/api/libraries/{library}/files/*` | `Library::$basePath` | `ROLE_USER_BOOKS` | `ROLE_ADMIN_BOOKS` |
 | `AnimeBundle` `ApiFilesController` | `/api/files/*` | `ANIME_BASE_FOLDER` | `ROLE_USER_ANIME` | `ROLE_ADMIN_ANIME` |
 | `AnimeBundle` `ApiFilmFilesController` | `/api/film-files/*` | `ANIME_FILM_FOLDER` | `ROLE_USER_ANIME` | `ROLE_ADMIN_ANIME` |
+| `MangaBundle` `ApiFilesController` | `/api/files/*` | `MANGA_BASE_FOLDER` | `ROLE_USER_MANGA` | `ROLE_ADMIN_MANGA` |
 | `VideosBundle` `ApiFilesController` | `/api/files/*` | `VIDEOS_BASE_FOLDER` | `ROLE_USER_VIDEOS` | `ROLE_ADMIN_VIDEOS` |
 
 A controller that uses the trait implements three methods: `getBaseFolder()`, `getFileManagerWriteRole()` and `getFileManagerKey()`. The second has no default, so that a new file manager has to choose who may write (`null`: everyone who can open it). The third names the root in the database (see [What each user opened](#what-each-user-opened)).
@@ -140,7 +141,7 @@ There is no route for many entries: the page sends one request per entry to the 
 
 `OpenedFilesTrait`, which is a part of `FileManagerTrait`, remembers the files each user opened and where the videos were left.
 
-- **Table** `opened_file` (`Entity/OpenedFile`): user, file manager, path, position and duration in seconds (`null` for a file that was only opened), time of the last change; one row for each user and file. The file manager is the key of its root, `getFileManagerKey()`: `videos`, `anime`, `anime_films`, `books:<library id>`. A key is unique among all the sites, and one that changes loses its rows. The user is always the one of the request: nobody reads or writes the rows of another.
+- **Table** `opened_file` (`Entity/OpenedFile`): user, file manager, path, position and duration in seconds (`null` for a file that was only opened), time of the last change; one row for each user and file. The file manager is the key of its root, `getFileManagerKey()`: `videos`, `anime`, `anime_films`, `books:<library id>`, `manga`. A key is unique among all the sites, and one that changes loses its rows. The user is always the one of the request: nobody reads or writes the rows of another.
 - **Renamed, moved, deleted**: a file or a folder renamed or moved in the file manager keeps its rows, for every user; a deleted one loses them. A copy starts without one. **A file moved or renamed in any other way loses its position**, since a file is known only by its path: over Samba, by hand on the server, or by the operations of Anime on its library. Its row stays, and serves again if the file comes back to that path.
 - A path longer than 700 characters is not remembered (the unique index has no room for more). The rows of a library of books deleted from the site stay in the table, unused.
 
@@ -198,12 +199,12 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | :--- | :--- |
 | `tests/CoreBundle/Model/FileManager/FileManagerRootTest` | Accepted and refused paths and names, links, a root that is a link, a missing root |
 | `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, uploads that did not arrive, search and thumbnails (also with the session closed), roles |
-| `tests/CoreBundle/Controller/FileManagerOpenedFilesTest` | The positions and the recent files through HTTP: of the user who asks and of that file manager only, refused values, the order and the limit of the list, the files that are gone, what a rename, a move and a deletion do to them, the keys of the four file managers |
+| `tests/CoreBundle/Controller/FileManagerOpenedFilesTest` | The positions and the recent files through HTTP: of the user who asks and of that file manager only, refused values, the order and the limit of the list, the files that are gone, what a rename, a move and a deletion do to them, the keys of the five file managers |
 | `tests/CoreBundle/Repository/OpenedFileRepositoryTest` | The queries, compiled without a database |
-| `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the four controllers |
+| `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the five controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
 | `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads; free space |
 | `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |
-| `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on the four pages, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
+| `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on every page of a file manager, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |
 | `tests/VideosBundle/Controller/VideosSiteTest` | The videos site as its users have it: pages and API with the roles of the database, a write as a user and as an admin, a listing, a video sent whole and in pieces (`Range`) |

@@ -6,11 +6,11 @@ import React from "react";
  */
 
 /**
- * What a detail shows. The tracker is always explicit for the tracker types (season_folder, list_anime, list_manga):
+ * What a detail shows. The tracker is always explicit for the tracker types (season_folder, list_anime):
  * a detail never reads the tracker selected in the page, because a season folder opened from a download is the one of
  * the download's trigger tracker. A download has no tracker (null).
  *
- * @typedef {'download'|'season_folder'|'list_anime'|'list_manga'} DetailType
+ * @typedef {'download'|'season_folder'|'list_anime'} DetailType
  * @typedef {{type: DetailType, tracker?: ?string, id: number}} DetailTarget
  */
 

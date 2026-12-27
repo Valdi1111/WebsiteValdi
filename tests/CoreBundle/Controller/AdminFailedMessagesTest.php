@@ -240,7 +240,7 @@ class AdminFailedMessagesTest extends WebTestCase
     public function testRetryKeepsTheSignatureOfAScheduledCommand(): void
     {
         $client = $this->createSuperAdminClient();
-        self::storeFailed(new RunCommandMessage('anime:cache-refresh anime'), 'core_failed', 'core_async', new \RuntimeException('Failed'));
+        self::storeFailed(new RunCommandMessage('anime:cache-refresh'), 'core_failed', 'core_async', new \RuntimeException('Failed'));
 
         $client->request('POST', self::apiUrl('/core_failed/1/retry'));
 

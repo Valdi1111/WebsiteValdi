@@ -22,6 +22,7 @@ class ProfileControllersTest extends WebTestCase
         yield 'anime' => ['anime.domain_name'];
         yield 'books' => ['books.domain_name'];
         yield 'games' => ['games.domain_name'];
+        yield 'manga' => ['manga.domain_name'];
         yield 'videos' => ['videos.domain_name'];
         yield 'main domain' => ['domain_name'];
     }

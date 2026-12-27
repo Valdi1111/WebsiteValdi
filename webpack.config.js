@@ -15,6 +15,7 @@ Encore
         '@GamesBundle': path.resolve(import.meta.dirname, 'src/GamesBundle/assets/'),
         '@AnimeBundle': path.resolve(import.meta.dirname, 'src/AnimeBundle/assets/'),
         '@BooksBundle': path.resolve(import.meta.dirname, 'src/BooksBundle/assets/'),
+        '@MangaBundle': path.resolve(import.meta.dirname, 'src/MangaBundle/assets/'),
         '@HoyoverseBundle': path.resolve(import.meta.dirname, 'src/HoyoverseBundle/assets/'),
         '@GryphlineBundle': path.resolve(import.meta.dirname, 'src/GryphlineBundle/assets/'),
         '@PerfectworldBundle': path.resolve(import.meta.dirname, 'src/PerfectworldBundle/assets/'),
@@ -34,6 +35,7 @@ Encore
     .copyFiles([
         {from: path.resolve(import.meta.dirname, 'src/AnimeBundle/assets/images/'), to: 'images/[path][name].[hash:8].[ext]', pattern: /\.(png|jpg|jpeg|svg|ico)$/},
         {from: path.resolve(import.meta.dirname, 'src/BooksBundle/assets/images/'), to: 'images/[path][name].[hash:8].[ext]', pattern: /\.(png|jpg|jpeg|svg|ico)$/},
+        {from: path.resolve(import.meta.dirname, 'src/MangaBundle/assets/images/'), to: 'images/[path][name].[hash:8].[ext]', pattern: /\.(png|jpg|jpeg|svg|ico)$/},
         {from: path.resolve(import.meta.dirname, 'src/CoreBundle/assets/images/'), to: 'images/[path][name].[hash:8].[ext]', pattern: /\.(png|jpg|jpeg|svg|ico)$/},
         {from: path.resolve(import.meta.dirname, 'src/GamesBundle/assets/images/'), to: 'images/[path][name].[hash:8].[ext]', pattern: /\.(png|jpg|jpeg|svg|ico)$/},
         {from: path.resolve(import.meta.dirname, 'src/HoyoverseBundle/assets/images/'), to: 'images/[path][name].[hash:8].[ext]', pattern: /\.(png|jpg|jpeg|svg|ico)$/},
@@ -52,6 +54,7 @@ Encore
     .addEntry('login', '@CoreBundle/login.js')
     .addEntry('anime', '@AnimeBundle/app.js')
     .addEntry('books', '@BooksBundle/app.js')
+    .addEntry('manga', '@MangaBundle/app.js')
     .addEntry('games', '@GamesBundle/app.js')
     .addEntry('videos', '@VideosBundle/app.js')
     .addEntry('app', '@App/app.js')

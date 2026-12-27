@@ -8,7 +8,6 @@ use App\AnimeBundle\Model\Tracker\SeasonOneSuggestion;
 use App\AnimeBundle\Model\Tracker\TrackerAnimeEntry;
 use App\AnimeBundle\Model\Tracker\TrackerAnimeNode;
 use App\AnimeBundle\Repository\ListAnimeRepository;
-use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
@@ -210,7 +209,7 @@ class SeasonOneResolverTest extends TestCase
         }, 'https://api.myanimelist.net');
 
         return new MyAnimeListTracker(new NullLogger(), $this->createStub(EntityManagerInterface::class), $this->createStub(ListAnimeRepository::class),
-            $this->createStub(ListMangaRepository::class), $client, $this->createStub(DenormalizerInterface::class), $this->createStub(ObjectMapperInterface::class), $this->createStub(AnimeSettings::class));
+            $client, $this->createStub(DenormalizerInterface::class), $this->createStub(ObjectMapperInterface::class), $this->createStub(AnimeSettings::class));
     }
 
     private function aniListTracker(): AniListTracker
@@ -223,7 +222,7 @@ class SeasonOneResolverTest extends TestCase
         }, 'https://graphql.anilist.co');
 
         return new AniListTracker(new NullLogger(), $this->createStub(EntityManagerInterface::class), $this->createStub(ListAnimeRepository::class),
-            $this->createStub(ListMangaRepository::class), $client, $this->createStub(DenormalizerInterface::class), $this->createStub(ObjectMapperInterface::class), $this->createStub(AnimeSettings::class));
+            $client, $this->createStub(DenormalizerInterface::class), $this->createStub(ObjectMapperInterface::class), $this->createStub(AnimeSettings::class));
     }
 
     private function node(int $id, string $format, string $date): TrackerAnimeNode

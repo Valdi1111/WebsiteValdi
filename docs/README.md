@@ -39,6 +39,11 @@
 - 📚 **[Books Bundle Guide](../src/BooksBundle/README.md)**  
   `BooksBundle`: EPUB libraries on disk, book registration and path-based shelves, LiipImagine covers, Mercure live lists, and the foliate-js reader (HTTP Range loading, layouts and reading settings, per-user progress, bookmarks, notes/highlights, search), a page with the notes of every book and their Markdown export, the new and upcoming volumes of each series, EPUB uploads from Add books, the EPUB editor (working copy on the server, Save back into the `.epub`), plus the known limitations.
 
+## Manga Bundle
+
+- **[Manga Bundle Guide](../src/MangaBundle/README.md)**  
+  `MangaBundle`: how the series, the volumes and the chapters are found on the disk (`.cbz`, `.zip` and folders of images), the numbers read from the names, the order and its corrections, the nightly scan, the API of the library and of the reader, the list of the trackers with its links, and the new volumes.
+
 ## Game Integration Bundles
 
 - 🎮 **[Games Bundle Guide](../src/GamesBundle/README.md)**  

@@ -16,7 +16,7 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * logged-in user may receive, from every bundle (see src/CoreBundle/src/Service/Mercure/README.md). MercureBundle
  * clears it at logout.
  *
- * The hub lives on its own subdomain, so the cookie is shared by all the sites (anime, books, games, videos): a cookie
+ * The hub lives on its own subdomain, so the cookie is shared by all the sites (anime, books, games, manga, videos): a cookie
  * with only the topics of one page would take the access of the pages open in other tabs away at their next
  * reconnection. Every bundle therefore declares its topics (MercureTopicProviderInterface) and every place that sets
  * the cookie sets all of them: the pages when they load, the refresh route (POST /api/mercure/refresh) and the game

@@ -9,7 +9,7 @@ To receive a private update, the browser sends the hub a JWT listing the topics 
 
 ## 1. Why one cookie
 
-- **The cookie is shared.** The hub lives on its own subdomain, so the cookie belongs to the parent domain (`.valdi.ovh`, `.valdi.wip` on dev) and is shared by every site: `anime.`, `books.`, `games.`, `videos.`.
+- **The cookie is shared.** The hub lives on its own subdomain, so the cookie belongs to the parent domain (`.valdi.ovh`, `.valdi.wip` on dev) and is shared by every site: `anime.`, `books.`, `games.`, `manga.`, `videos.`.
 - **Partial cookies stole access.** Until this change, each API route set a cookie with only its own topic. Opening a Books list replaced the cookie that a games tab was using: the games tab kept receiving until its connection dropped, then the hub refused it.
 - **One hour.** The cookie also expired after one hour, and an `EventSource` refused by the hub never retries.
 
@@ -53,7 +53,7 @@ Topics are identifiers for the hub only. Books keeps the production host on dev 
 
 | Where | When |
 | :--- | :--- |
-| `IndexController` of Anime, Books, Games and Videos | Every page load |
+| `IndexController` of Anime, Books, Games, Manga and Videos | Every page load |
 | `GET …/pulls/overview` of the game providers | Before the pulls page subscribes: a role granted a moment ago needs its topic at once. When the topic is not in the cookie (no cookie could be set), the route answers `mercure_topic: null` and the page polls |
 | `POST /api/mercure/refresh` (`ApiMercureController`) | By the pages, before the cookie expires and when the hub refuses a connection (§5). On every host. JSON route: `{count}` (0: no topic, the cookie is cleared, the page stops subscribing), 401 without session (never a redirect to the login page), 503 when the cookie could not be set, 400 with an API token |
 | MercureBundle (`clear_cookie_on_logout`, on by default) | Clears the cookie at logout |

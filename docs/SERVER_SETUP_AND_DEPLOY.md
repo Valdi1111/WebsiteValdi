@@ -21,9 +21,10 @@ The project is a modular **Symfony 8.2** application with a **React 19 + Ant Des
 
 ### Subdomain Routing
 With `DOMAIN_NAME=valdi.ovh` (or a local development domain), Caddy routes traffic to the Symfony application across the subdomains listed in `SUBDOMAINS`:
-- `anime.<domain>` — Anime & Manga tracker + episode downloader
+- `anime.<domain>` — Anime tracker + episode downloader
 - `books.<domain>` — E-Book library & EPUB reader
 - `games.<domain>` — Game automation and tracking (one tab per provider: HoYoverse / HoYoLAB, Gryphline / SKPort, Perfect World / NTE, Elementa Games / Silver Palace, Kuro Games / Wuthering Waves), see [`GamesBundle`](../src/GamesBundle/README.md)
+- `manga.<domain>`: Manga and manhwa library & reader
 - `videos.<domain>` — Video file manager & streaming
 - `mercure.<domain>` — Mercure SSE hub (with a status landing page at `/`)
 
@@ -78,12 +79,15 @@ Create `.env.local` at the project root based on [`.env`](../.env) and configure
 - Node microservice port: `NODE_SERVICES_PORT=3003` (and `node-services/.env.local` if overriding its default port `3000`). The service listens on `127.0.0.1` only: `/render/png` renders any HTML it is sent, so never expose it (`LISTEN_HOST` in `node-services/.env.local` changes the address). `RENDER_CONCURRENCY` (default `2`) caps the card renders running at once, on a queue separate from the scraping one (`CONCURRENCY`). The card embeds its own font (Ubuntu, Latin only): nicknames in other scripts (e.g. CJK) fall back on the system fonts, so install `fonts-noto-cjk` if they should render
 
 - Books libraries *(optional)*: `BOOKS_LIBRARY_ROOTS`, the folders below which the books admins may add a library from the site, as absolute paths separated by commas, e.g. `BOOKS_LIBRARY_ROOTS="/media/xyz/Books"`. Empty (the default): no library can be added, the existing ones work as before. A library gives its admins the file manager on its folder, so list only folders meant for books; a relative path and `/` are ignored. PHP-FPM must be able to read and write a library's folder, and Caddy to read it, since it serves the EPUB files itself: a folder prepared by `setup-shared-folder.sh` is fine for both (see [Section 4](#4-shared-folder-media--file-managers)). If the environment was compiled with `composer dump-env prod`, run it again
+- Manga folder *(optional)*: `MANGA_BASE_FOLDER`, the folder with one folder per series, as an absolute path, e.g. `MANGA_BASE_FOLDER="/media/xyz/Manga"`. Empty (the default): `manga.<domain>` says that it is not configured. PHP-FPM and the `core_async` worker, which scans the folder every night at 05:00, must be able to read it. The site changes the files only through its file manager, which needs the write permission of PHP-FPM. After setting it, restart the workers (`php bin/console messenger:stop-workers --env=prod`), which keep the environment they started with, then run `php bin/console manga:scan --env=prod` or press "Scan" in the site
+  - **Roles:** the migrations create the manga roles but give them to nobody, and no other role includes them, not even `ROLE_SUPER_ADMIN`. Until a user has one, `manga.<domain>` sends them back to the login form without a message. In `/admin/users`, assign "User manga" (`ROLE_USER_MANGA`) to who reads, or "Admin manga" (`ROLE_ADMIN_MANGA`, assigned only by a super admin) to who also scans, corrects and changes the files. The user is logged out, and has the role after the next login
+  - **On a server installed before the manga site:** add `manga.<domain>` to the DNS (unless a wildcard record covers it) and to the `Caddyfile`, as in "Adding or renaming a sub-domain on an existing server" in [§3.3](#33-quick-caddy--mercure-maintenance)
 - EPUBCheck of the EPUB editor *(optional)*: `BOOKS_EPUBCHECK_JAR` (default `/opt/epubcheck/epubcheck.jar`) and `BOOKS_EPUBCHECK_JAVA` (default `/usr/bin/java`; a bare name such as `java` is looked up in the `PATH`). The defaults match what `scripts/install-epubcheck.sh` installs: set them only for another location (see [§2.8](#28-epubcheck-epub-editor))
 
 `DATABASE_ENCRYPTION_KEY` *(optional)* encrypts the `encrypted_text` columns, today the game account credentials and the API token values. It belongs in the secrets vault, with `.env.local` as the alternative: see [§3.4](#34-database-encryption-optional), also for an installation that already has data in those columns.
 
 ### 2.5 Setup Shared Folder
-Configure the shared folder used for anime downloads, videos, and book libraries (see [Section 4](#4-shared-folder-media--file-managers)):
+Configure the shared folder used for anime downloads, videos, manga, and book libraries (see [Section 4](#4-shared-folder-media--file-managers)):
 
 ```bash
 sudo ./scripts/setup-shared-folder.sh /media/xyz
@@ -413,7 +417,7 @@ The command prints counts only, never values, and can be run again at any time. 
 ### 4.1 Role in the Project
 The shared folder (typically mounted under `/media/...`) acts as a centralized local storage area shared across the Symfony web app, background workers, external media servers (such as Plex), and LAN clients (via Samba). It is primarily used for:
 - **Anime Downloads (`AnimeBundle`):** Messenger workers download and store anime episodes and season folders under `ANIME_BASE_FOLDER` (and the films under `ANIME_FILM_FOLDER`, when it is set) inside the shared folder, making them immediately available for in-browser playback and external media servers like Plex.
-- **Web File Managers (`BooksBundle`, `AnimeBundle`, `VideosBundle`):** all three bundles embed the shared `CoreBundle` `FileManager` (`FileManagerTrait`) to browse, upload, move, rename, edit, and stream files from their configured root paths (`Library::$basePath`, `ANIME_BASE_FOLDER` and `ANIME_FILM_FOLDER`, `VIDEOS_BASE_FOLDER`). They stay inside those folders ([guide](../src/CoreBundle/src/Model/FileManager/README.md)): a symbolic link that leads out of a root is neither listed nor opened, and a root that does not exist (an unmounted disk) is an error, never created. The books admins can add a library on another folder from the site, only below the folders of `BOOKS_LIBRARY_ROOTS` ([§2.4](#24-configure-envlocal)).
+- **Web File Managers (`BooksBundle`, `AnimeBundle`, `MangaBundle`, `VideosBundle`):** these bundles embed the shared `CoreBundle` `FileManager` (`FileManagerTrait`) to browse, upload, move, rename, edit, and stream files from their configured root paths (`Library::$basePath`, `ANIME_BASE_FOLDER` and `ANIME_FILM_FOLDER`, `MANGA_BASE_FOLDER`, `VIDEOS_BASE_FOLDER`). They stay inside those folders ([guide](../src/CoreBundle/src/Model/FileManager/README.md)): a symbolic link that leads out of a root is neither listed nor opened, and a root that does not exist (an unmounted disk) is an error, never created. The books admins can add a library on another folder from the site, only below the folders of `BOOKS_LIBRARY_ROOTS` ([§2.4](#24-configure-envlocal)).
 
 ### 4.2 Setup with `setup-shared-folder.sh`
 ```bash

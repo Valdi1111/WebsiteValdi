@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "data": [
+    {"series_id": 377, "count_type": "main", "release_date": "2026-11-10", "sequence_string": "113", "sequence_numeric": 113, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2026-11-10", "sequence_string": "113", "sequence_numeric": 113, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "digital"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2027-03-02", "sequence_string": "114", "sequence_numeric": 114, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2027-03-02", "sequence_string": "114", "sequence_numeric": 114, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "digital"}]},
+    {"series_id": 222, "count_type": "main", "release_date": "2024-02-07", "sequence_string": "1", "sequence_numeric": 1, "collections": [{"language": {"iso": "es-la"}, "publisher": {"name": "Panini Manga México"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 3397, "count_type": "main", "release_date": "2018-03-04", "sequence_string": "1", "sequence_numeric": 1, "collections": [{"language": {"iso": "ko"}, "publisher": {"name": "REDICE Studio"}, "edition": {"name": "Standard Edition"}, "type": "chapter", "medium": "digital"}]}
+  ],
+  "pagination": {"count": 270, "next": null, "previous": null, "page": 2, "limit": 50}
+}

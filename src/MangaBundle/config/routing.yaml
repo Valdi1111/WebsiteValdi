@@ -1,0 +1,7 @@
+controllers:
+    resource:
+        path: ../src/Controller/
+        namespace: App\MangaBundle\Controller
+    type: attribute
+    name_prefix: manga_
+    host: '%manga.domain_name%'

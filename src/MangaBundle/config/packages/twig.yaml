@@ -1,0 +1,3 @@
+twig:
+    globals:
+        manga_domain_name: '%manga.domain_name%'

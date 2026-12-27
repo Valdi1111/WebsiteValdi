@@ -11,7 +11,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | Subdomain | Bundle | Primary Purpose |
 | :--- | :--- | :--- |
 | *(shared `/login`, `/logout`)* | [`CoreBundle`](src/CoreBundle) | Authentication, permissions, File Manager, Standard Table, notifications, UI kit |
-| `anime.<domain>` | [`AnimeBundle`](src/AnimeBundle) | Anime/Manga tracker (MAL/AniList), automated episode downloader & file manager |
+| `anime.<domain>` | [`AnimeBundle`](src/AnimeBundle) | Anime tracker (MAL/AniList), automated episode downloader & file manager |
 | `books.<domain>` | [`BooksBundle`](src/BooksBundle) | E-Book library, shelves, in-browser EPUB reader (`foliate-js`), notes & file manager |
 | `games.<domain>` | [`GamesBundle`](src/GamesBundle) | Unified games frontend (a dashboard with the live status of every game profile, then one tab per provider) and code shared by game provider bundles |
 | *(`games.<domain>` → HoYoverse tab)* | [`HoyoverseBundle`](src/HoyoverseBundle) | HoYoLAB automation, check-in, promo code redemption, notes/endgame reminders, Diary & Pulls Tracker |
@@ -19,6 +19,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login & profiles (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
 | *(`games.<domain>` → Elementa Games tab)* | [`ElementagamesBundle`](src/ElementagamesBundle) | Elementa Games account login & profiles (Silver Palace), weekly session keep-alive, code redemption & redemption history, pull tracker (silver-palace-exporter imports) |
 | *(`games.<domain>` → Kuro Games tab)* | [`KurogamesBundle`](src/KurogamesBundle) | Kuro Games account login, reminders & code notifications (Wuthering Waves) with a Convene Tracker fed by the history URL and wuwatracker imports |
+| `manga.<domain>` | [`MangaBundle`](src/MangaBundle) | Manga and manhwa library: volumes and chapters from `.cbz`, `.zip` and folders of images, the manga and light novel list of MAL/AniList, and new volumes |
 | `videos.<domain>` | [`VideosBundle`](src/VideosBundle) | Personal video archive with web file manager (list or grid with thumbnails, uploads of any size) & in-browser streaming player |
 | `mercure.<domain>` | **Caddy + Mercure** | Real-time SSE hub pushing live updates to React clients |
 
@@ -49,9 +50,9 @@ Provides the cross-cutting infrastructure shared across all application bundles:
 
 ---
 
-### 2. [`AnimeBundle`](src/AnimeBundle) — Anime/Manga Tracker & Episode Downloader
-Manages personal watch/read lists and automated episode downloading ([guide](src/AnimeBundle/README.md)):
-- **Tracker Synchronization (`MyAnimeList` & `AniList`):** syncs and caches user anime/manga lists locally (`ListAnime`, `ListManga`) with `StandardTable`-powered browsing and filtering, abstracted through `AnimeTrackerLocator`.
+### 2. [`AnimeBundle`](src/AnimeBundle) — Anime Tracker & Episode Downloader
+Manages the personal watch list and automated episode downloading ([guide](src/AnimeBundle/README.md)):
+- **Tracker Synchronization (`MyAnimeList` & `AniList`):** syncs and caches the user's anime lists locally (`ListAnime`; `MangaBundle` reads the manga lists with the same trackers) with `StandardTable`-powered browsing and filtering, abstracted through `AnimeTrackerLocator`.
 - **Settings page (admins):** main tracker (refreshed every night) and main provider, user name on MyAnimeList and AniList, and the list statuses whose new episodes are downloaded automatically. It also shows the rest of the configuration, read only (addresses, folders, scheduled checks, retries, and which API keys are set).
 - **Asynchronous Download Manager:** queues and executes episode downloads on a dedicated Messenger transport (`anime_episode_download`) using `yt-dlp` and `FFmpeg`, tracking attempts and states (`EpisodeDownload`, `EpisodeDownloadAttempt`, `EpisodeDownloadTracker`).
 - **Providers & Release Monitoring:** reads the episodes of **AnimeWorld** (with `node-services` and Playwright for the download links) and of **AnimeUnity**, and queues the new ones of the main provider every 5 minutes (`AnimeCheckNewEpisodesCommand`). When the main provider changes, every series continues from the new one without downloading its episodes again. The other provider is for the downloads added by hand. The PHP socket listener of AnimeWorld (`anime:aw-socket-listener`) is not used.
@@ -119,7 +120,18 @@ Lightweight application for browsing and streaming videos stored in `VIDEOS_BASE
 
 ---
 
-### 10. Supporting Services (`node-services/`)
+### 10. [`MangaBundle`](src/MangaBundle): Manga & Manhwa Library
+Library of the manga stored in `MANGA_BASE_FOLDER`, one folder per series ([guide](src/MangaBundle/README.md)). The files are read as they are, never converted or moved:
+- **Series and parts:** a volume or a chapter is a `.cbz` or `.zip` file, or a folder with one image per page. The kind, the number and the order come from the names, and the admins can correct them.
+- **Scan:** `manga:scan` finds the new, changed and deleted parts every night, or when an admin asks. It opens only what changed, and reports a broken archive on its part.
+- **Reading:** reader for `.cbz`, `.zip` and folders of images: right to left, left to right (one page, or two side by side in a wide window) or continuous vertical for the manhwa, proposed from the shape of the pages and changeable for each series. The place is saved for each user. A phone gets smaller pages.
+- **List:** the manga and light novel list of MyAnimeList and AniList (`manga:list:refresh`, every night for the main tracker), with what the user owns of each entry: a series of the library, or a shelf of the books for a light novel. The links are found by title and can be corrected by hand.
+- **New volumes:** the volumes that came out in English after the last one of a series, and the ones to come, from [MangaBaka](https://mangabaka.org) (`manga:releases:check`, every night).
+- `ROLE_USER_MANGA` reads; the scan, the corrections and the write actions of the file manager need `ROLE_ADMIN_MANGA`.
+
+---
+
+### 11. Supporting Services (`node-services/`)
 A **Node.js / Express** microservice ([`node-services/`](node-services/)) powered by **Playwright (Chromium)** and `p-queue`:
 - Handles dynamic browser scraping/extraction for the **AnimeWorld** provider (`/animeworld`) with bounded concurrency and a `/health` endpoint monitored by Supervisor.
 
@@ -132,4 +144,4 @@ All technical documentation is located in [`docs/`](docs/README.md):
 - 🖥️ **[Infrastructure, First Installation, Updates & Shared Folder](docs/SERVER_SETUP_AND_DEPLOY.md)** — Stack overview (Caddy + Mercure, PHP 8.5, Node/Playwright, Supervisor), server provisioning with `scripts/setup-server.sh`, deployment via `scripts/website-deploy.sh`, and shared folder setup via `scripts/setup-shared-folder.sh`.
 - 🐳 **[Docker Development Setup](docs/DOCKER_DEV_SETUP.md)** — Optional local environment with Docker Compose (Caddy + Mercure, PHP 8.5-FPM, MySQL, Webpack): steps from a clean clone to the login page.
 - 🧩 **[Creating a New Bundle](docs/CREATING_A_BUNDLE.md)** — Standard layout, Composer/Symfony registration, Webpack Encore setup, and Caddy subdomain routing.
-- 📚 **[Full Documentation Index](docs/README.md)** — Links to detailed guides for `StandardTable` (Frontend & Backend), `HoyoverseBundle`, `GryphlineBundle`, `PerfectworldBundle`, `ElementagamesBundle`, and `KurogamesBundle`.
+- 📚 **[Full Documentation Index](docs/README.md)** — Links to detailed guides for `StandardTable` (Frontend & Backend), `MangaBundle`, `HoyoverseBundle`, `GryphlineBundle`, `PerfectworldBundle`, `ElementagamesBundle`, and `KurogamesBundle`.

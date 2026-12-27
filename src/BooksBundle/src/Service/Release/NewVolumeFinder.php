@@ -97,6 +97,19 @@ class NewVolumeFinder
     }
 
     /**
+     * The title of the series in the one of a volume: "Overlord" for "Overlord, Vol. 5: The Men of the Kingdom", with the
+     * comma
+     *
+     * @return ?string null when the title has no number
+     */
+    public static function titleBeforeNumber(string $title): ?string
+    {
+        $parts = preg_split(self::VOLUME, $title, 2);
+
+        return count($parts) === 2 ? $parts[0] : null;
+    }
+
+    /**
      * The number of each release. In a series that numbers its volumes one without a number (short stories) counts as
      * the volume before it; in a series that never does ("Rascal Does Not Dream of…") the position is the number.
      *

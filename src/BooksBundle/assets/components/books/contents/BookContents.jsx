@@ -13,7 +13,6 @@ const items = [
         key: 'toc',
         label: 'TOC',
         icon: <UnorderedListOutlined/>,
-        children: <ContentToc/>,
     },
     {
         key: 'notes',
@@ -37,6 +36,7 @@ const items = [
 
 export default function BookContents() {
     const { contentsDrawerOpen, setContentsDrawerOpen } = useBook();
+    const [tab, setTab] = React.useState('toc');
 
     return (
         <>
@@ -63,8 +63,12 @@ export default function BookContents() {
             >
                 <Tabs
                     id="book-contents-drawer-tabs"
-                    defaultActiveKey="toc"
-                    items={items}
+                    activeKey={tab}
+                    onChange={setTab}
+                    items={items.map(item => (item.key !== 'toc' ? item : {
+                        ...item,
+                        children: <ContentToc shown={contentsDrawerOpen && tab === 'toc'}/>,
+                    }))}
                     centered={true}
                     styles={{
                         root: {

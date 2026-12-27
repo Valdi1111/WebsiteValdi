@@ -1014,7 +1014,10 @@ export class BookScroller extends HTMLElement {
         const partOf = (one, y) => (one.height > 0 ? Math.max(0, Math.min((y - one.top) / one.height, 1)) : 0);
         const fraction = partOf(file, this.scrollTop);
         // The percentage is the one of the end of the window, which may be in another file
-        const bottom = Math.min(this.scrollTop + this.clientHeight, this.#files.at(-1).bottom);
+        const bookEnd = this.#files.at(-1).bottom;
+        const windowEnd = this.scrollTop + this.clientHeight;
+        // The browser rounds the scroll offset: at the end of the book a part of a pixel can be left
+        const bottom = windowEnd > bookEnd - 1 ? bookEnd : windowEnd;
         const last = this.#files.findLast(one => one.shown && one.top < bottom) ?? file;
         const bytes = ({ section, inOrder }) => (inOrder && section.size > 0 ? section.size : 0);
         const between = this.#files.slice(file.index, last.index).reduce((sum, one) => sum + bytes(one), 0)

@@ -48,8 +48,8 @@ const SORTS = {
     recent: {
         label: 'Recently read',
         compare: (a, b) => {
-            const ar = a.book_progress?.fraction > 0 ? a.book_progress.last_read : '';
-            const br = b.book_progress?.fraction > 0 ? b.book_progress.last_read : '';
+            const ar = (a.book_progress?.fraction > 0 && a.book_progress.last_read) || '';
+            const br = (b.book_progress?.fraction > 0 && b.book_progress.last_read) || '';
             return ar === br ? natural(a.url, b.url) : (ar < br ? 1 : -1);
         },
     },

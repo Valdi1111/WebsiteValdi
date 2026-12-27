@@ -33,6 +33,7 @@ import {
 } from "@BooksBundle/utils/bookOverlayer.js";
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
 import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
+import { chapterFiles } from "@BooksBundle/utils/bookChapters.js";
 import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
 import { BookRenderers } from "@BooksBundle/utils/bookRenderers.js";
 import {
@@ -40,6 +41,9 @@ import {
 } from "@BooksBundle/utils/bookLayout.js";
 import { fitPictures, markPictures } from "@BooksBundle/utils/bookPictures.js";
 import { keyAction, listenToTouches, WheelGestures } from "@BooksBundle/utils/pageTurns.js";
+
+/** From here on a fraction of the book is 1: foliate adds up floats, and the last page can end a little before or after */
+const END_OF_BOOK = 0.999999;
 
 /** Page turns after which "Back to page N" goes away by itself */
 const PAGE_TURNS_WITH_BACK = 3;
@@ -706,12 +710,12 @@ export default function BookId() {
             return;
         }
         const cfi = detail.cfi;
-        const fraction = detail.fraction ?? 0;
+        const fraction = detail.fraction >= END_OF_BOOK ? 1 : detail.fraction ?? 0;
         const loc = detail.location;
 
         // update current chapter
         if (detail.tocItem) {
-            setChapter({ label: detail.tocItem.label, href: detail.tocItem.href, cfi: detail.cfi });
+            setChapter({ id: detail.tocItem.id, label: detail.tocItem.label, href: detail.tocItem.href, cfi: detail.cfi });
         } else {
             setChapter(null);
         }
@@ -1087,6 +1091,8 @@ export default function BookId() {
                 foliateView.addEventListener('create-overlay', ({ detail }) => {
                     queueMicrotask(() => {
                         applyAllAnnotationsToView(detail.index);
+                        matchesRef.current.filter(({ index }) => index === detail.index)
+                            .forEach(({ cfi }) => foliateView.addAnnotation({ value: SEARCH_PREFIX + cfi }));
                     });
                 });
 
@@ -1585,7 +1591,7 @@ export default function BookId() {
             notesRef.current.filter(note => !note.lost).forEach(note => renderNoteAnnotation(note));
             bookmarksRef.current.filter(bookmark => !bookmark.lost).forEach(bookmark => renderBookmarkAnnotation(bookmark));
         }
-        matchesRef.current.forEach(cfi => view.addAnnotation({ value: SEARCH_PREFIX + cfi }));
+        matchesRef.current.forEach(({ cfi }) => view.addAnnotation({ value: SEARCH_PREFIX + cfi }));
     }, [clearActiveSelections, renderNoteAnnotation, renderBookmarkAnnotation, holdPlace, returnTo]);
 
     React.useEffect(() => {
@@ -1695,13 +1701,19 @@ export default function BookId() {
         }
 
         view.clearSearch();
+        matchesRef.current.filter(({ index }) => index !== undefined)
+            .forEach(({ cfi }) => view.deleteAnnotation({ value: SEARCH_PREFIX + cfi }));
         matchesRef.current = [];
     }, []);
+
+    // The last search asked for: the one still running stops when it is no longer this one
+    const searchRef = React.useRef(null);
 
     /**
      * Search a string inside the book
      * @param value the string to search
-     * @param all true to search inside all the book, false to search only inside the current chapter
+     * @param all true to search inside all the book, false to search only inside the current chapter, as the contents
+     *     have it (utils/bookChapters.js)
      * @returns {Promise<*[]>}
      */
     const search = React.useCallback(async (value, all = true) => {
@@ -1710,19 +1722,43 @@ export default function BookId() {
             return [];
         }
 
-        // When search value is empty, clear highlights and exit
+        // Clear previous highlights before starting a new search, which ends the one in progress
+        clearSearchHighlights();
+        const thisSearch = {};
+        searchRef.current = thisSearch;
+
+        // When search value is empty, exit
         if (!value || !value.trim()) {
-            clearSearchHighlights();
             return [];
         }
-
-        // Clear previous highlights before starting a new search
-        clearSearchHighlights();
 
         const query = value.trim();
         const results = [];
 
         try {
+            if (!all) {
+                for (const [position, { index, acceptNode }] of chapterFiles(view, chapter).entries()) {
+                    // The next files can be of the entries inside the chapter
+                    const label = (position > 0 && view.getProgressOf(index).tocItem?.label) || (chapter?.label ?? 'Match');
+                    for await (const { cfi, excerpt } of view.search({ query, index, acceptNode, draw: drawMatch })) {
+                        if (searchRef.current !== thisSearch) {
+                            // foliate has already drawn this match: take it away, but not one that the new search found
+                            if (cfi && !matchesRef.current.some(match => match.cfi === cfi)) {
+                                view.deleteAnnotation({ value: SEARCH_PREFIX + cfi });
+                            }
+                            return [];
+                        }
+                        if (cfi) {
+                            matchesRef.current.push({ cfi, index });
+                            results.push({ cfi, excerpt: `${excerpt.pre}${excerpt.match}${excerpt.post}`, chapter: { label } });
+                        }
+                    }
+                }
+                // The search of each file has taken away the outlines of the one before
+                matchesRef.current.forEach(({ cfi }) => view.addAnnotation({ value: SEARCH_PREFIX + cfi }));
+                return results;
+            }
+
             const searchIterator = view.search({ query, draw: drawMatch });
 
             if (!searchIterator) {
@@ -1730,6 +1766,10 @@ export default function BookId() {
             }
 
             for await (const result of searchIterator) {
+                if (searchRef.current !== thisSearch) {
+                    return [];
+                }
+
                 // Ignore progress chunks ({ progress: 0.04... })
                 if (!result || !result.subitems || !Array.isArray(result.subitems)) {
                     continue;
@@ -1737,8 +1777,7 @@ export default function BookId() {
 
                 const sectionLabel = result.label || null;
 
-                // foliate has outlined every match of the section, also the ones left out of the list below
-                matchesRef.current.push(...result.subitems.filter(item => item?.cfi).map(item => item.cfi));
+                matchesRef.current.push(...result.subitems.filter(item => item?.cfi).map(item => ({ cfi: item.cfi })));
 
                 for (const item of result.subitems) {
                     if (!item || !item.cfi) {
@@ -1761,14 +1800,6 @@ export default function BookId() {
                         excerpt: excerptString || match,
                         chapter: { label: chapterLabel }
                     });
-
-                    if (!all && results.length >= 50) {
-                        break;
-                    }
-                }
-
-                if (!all && results.length >= 50) {
-                    break;
                 }
             }
         } catch (err) {

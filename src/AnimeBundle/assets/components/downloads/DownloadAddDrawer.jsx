@@ -989,7 +989,7 @@ export default function DownloadAddDrawer({ open, setOpen, prefill: givenPrefill
                                 <Switch />
                             </Form.Item>
                         )}
-                        <Row gutter={16}>
+                        <Row gutter={[16, 12]}>
                             <Col xs={24} md={12}>
                                 <Form.Item
                                     label="All episodes of the page"

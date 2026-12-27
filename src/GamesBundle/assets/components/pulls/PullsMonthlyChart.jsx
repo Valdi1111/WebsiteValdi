@@ -131,10 +131,10 @@ export default function PullsMonthlyChart({ monthlyTimeline, rarityConfig }) {
             styles={{
                 header: {
                     height: "auto",
-                    padding: isMobile ? "12px 12px" : "16px 20px",
+                    padding: isMobile ? "10px 12px" : "16px 20px",
                 },
                 body: {
-                    padding: isMobile ? "12px 10px" : "20px 24px",
+                    padding: isMobile ? 8 : "20px 24px",
                 },
             }}
             title={
@@ -143,9 +143,9 @@ export default function PullsMonthlyChart({ monthlyTimeline, rarityConfig }) {
                         <AreaChartOutlined />
                         <span>Monthly {pullLabel} Distribution</span>
                     </Space>
-                    <Text type="secondary" style={{ fontSize: 12, fontWeight: "normal" }}>
+                    {!isMobile && <Text type="secondary" style={{ fontSize: 12, fontWeight: "normal" }}>
                         Hover to inspect monthly breakdown
-                    </Text>
+                    </Text>}
                 </div>
             }
         >

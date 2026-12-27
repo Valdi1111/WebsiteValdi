@@ -141,7 +141,6 @@ export default function RecentFiles() {
             resizable={resizable}
             destroyOnHidden
             onClose={() => setOpen(false)}
-            styles={{ body: { padding: isMobile ? 12 : 24 } }}
             extra={files?.length > 0 && <Button onClick={clear}>Clear</Button>}
         >
             {content}

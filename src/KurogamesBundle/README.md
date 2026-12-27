@@ -125,7 +125,7 @@ Exception messages and logs never contain passwords, tokens, record ids or respo
   - On a captcha request the login waits in `kurogames.auth_session.cache` for 10 minutes (`AuthSessionStore`: email, device number, the password encrypted with AES-256-GCM) and the step result is `captcha_required` with a `login_session_id`. Kuro sends no challenge: the widget only needs the captcha id.
   - `GET /accounts/login/geetest-frame?login_session_id=` renders the shared GeeTest frame; `POST /accounts/login/captcha` sends the same login again with the solved captcha.
   - A captcha asked again keeps the same session; any other refusal closes it; an outage keeps it, so the user can try again.
-- **Frontend**: `AddAccountModal` (shared `useLoginWizard` + `CaptchaStep`), email and password only. There is no token paste flow.
+- **Frontend**: `AddAccountDrawer` (shared `useLoginWizard` + `CaptchaStep`), email and password only. There is no token paste flow.
 - **Not covered**: accounts linked only to Google, Apple, Steam or PSN, without a Kuro password.
 
 ### 2.4 Profile sync (`Service/KurogamesProfileSyncService`)
@@ -226,7 +226,7 @@ The record id is the only credential of the convene record API: `__toString()` a
 | Fact (verified on a live account) | Consequence |
 | :--- | :--- |
 | A new `record_id` at each opening of the history, valid for every banner type for **about one hour** | The import starts right after the paste; an expired link (`code -1`) stops the import with "open the Convene History in game again and copy the new link" |
-| Records appear with a delay of **about 30 minutes** | The import modal says that the convenes of the last 30 minutes may be missing: import again later |
+| Records appear with a delay of **about 30 minutes** | The import drawer says that the convenes of the last 30 minutes may be missing: import again later |
 | No pagination, no record id; one call returns the whole history of a type, newest first, in a stable order | Identity by position in the second (§ 4.2) |
 | The `cardPoolType` text of a record is localized and sometimes wrong | The requested type is used, never the one of the record |
 | `time` is the wall clock of the server of the profile | Stored as returned; converted with `getServerTimezone()` only when an instant is needed |
@@ -284,7 +284,7 @@ The handler **never throws**, whatever fails: its whole body runs in a `try`/`ca
 
 **PC only**: the link is found in the log of the Windows client. `GET /api/kurogames/pulls/script/powershell` (`PublicPowershellScriptController`) serves the script as `text/plain` with `nosniff`. The route is **public on purpose** (no role): it is downloaded from a terminal, without the session of the site, and the script is static, reads the log locally and sends nothing anywhere.
 
-The import modal (`ConveneUrlImportModal`, entry "Import via PowerShell" of the pulls Import menu) shows the one-liner, which enables TLS 1.2 and runs the script with `Invoke-Expression (New-Object Net.WebClient).DownloadString("<script url>")`; `irm <script url> | iex` works too.
+The import drawer (`ConveneUrlImportDrawer`, entry "Import via PowerShell" of the pulls Import menu) shows the one-liner, which enables TLS 1.2 and runs the script with `Invoke-Expression (New-Object Net.WebClient).DownloadString("<script url>")`; `irm <script url> | iex` works too.
 
 - **Game folder**, first step that gives a folder holding a log (several installs: the most recently written log wins):
   1. `MuiCache` registry key (programs the user has started);
@@ -558,4 +558,4 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 
 Shared behaviour is covered in `tests/GamesBundle/`: routes on the games host (`Routing/GamesRoutingTest`), account ownership (`Security/`), encrypted columns (`Doctrine/EncryptedCredentialMappingTest`), wall-clock pull dates (`Doctrine/PullWallClockTest`), the Wuthering Waves time rules (`Service/Irminsul/IrminsulPhaseNormalizerTest`), the status layer and settings schema (`Status/`), and the pull card and chat wiring.
 
-There is no JavaScript test setup: after frontend changes run `npm run build` and check the Kuro Games tab in the browser (login modal, account card, settings drawer, pulls page with the URL import modal and live progress).
+There is no JavaScript test setup: after frontend changes run `npm run build` and check the Kuro Games tab in the browser (login drawer, account card, settings drawer, pulls page with the URL import drawer and live progress).

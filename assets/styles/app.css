@@ -36,22 +36,25 @@
     cursor: text !important;
 }
 
-::-webkit-scrollbar-track {
-    border-radius: 8px;
-}
+/* With a mouse only: on a touch screen the bars of the browser lie over the page, while these would take 8px of its side */
+@media (pointer: fine) {
+    ::-webkit-scrollbar-track {
+        border-radius: 8px;
+    }
 
-::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
+    ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
 
-::-webkit-scrollbar-thumb {
-    border-radius: 8px;
-    background-color: rgba(128, 128, 128, 0.4);
-}
+    ::-webkit-scrollbar-thumb {
+        border-radius: 8px;
+        background-color: rgba(128, 128, 128, 0.4);
+    }
 
-::-webkit-scrollbar-corner {
-    background-color: rgba(128, 128, 128, 0.6);
+    ::-webkit-scrollbar-corner {
+        background-color: rgba(128, 128, 128, 0.6);
+    }
 }
 
 .btn-icon, .btn-social {

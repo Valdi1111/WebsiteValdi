@@ -802,14 +802,16 @@ export default function BookEdit() {
     return <EditorContext.Provider value={editorContext}><Layout className="viewport-height">
         <Layout.Header style={{
             height: "auto",
-            padding: "8px 12px",
+            padding: isSmall ? 8 : "8px 12px",
             lineHeight: "normal",
             background: token.colorBgContainer,
             borderBottom: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
         }}>
             <Flex gap={8} align="center" wrap>
                 <Tooltip title="Close the editor"><Button icon={<ArrowLeftOutlined/>} onClick={close} loading={busy === "close"} aria-label="Close"/></Tooltip>
-                {isSmall && <Button icon={<FolderOpenOutlined/>} onClick={() => setBrowserOpen(true)}>Files</Button>}
+                {/* On a small screen the buttons keep their icon only, and the arrow is the only Close: with the labels they took
+                    three rows */}
+                {isSmall && <Button icon={<FolderOpenOutlined/>} onClick={() => setBrowserOpen(true)} title="Files" aria-label="Files"/>}
                 <Flex vertical style={{ flex: 1, minWidth: 120 }}>
                     <Text strong ellipsis>{title ?? "Edit EPUB"}</Text>
                     <Text type="secondary" style={{ fontSize: token.fontSizeSM }} ellipsis>
@@ -820,14 +822,29 @@ export default function BookEdit() {
                 </Flex>
                 <Space wrap>
                     <Tooltip title={previewVisible ? "Hide the preview" : "Show the preview"}>
-                        <Button icon={previewVisible ? <EyeInvisibleOutlined/> : <EyeOutlined/>} onClick={() => setPreviewVisible(visible => !visible)}>Preview</Button>
+                        <Button
+                            icon={previewVisible ? <EyeInvisibleOutlined/> : <EyeOutlined/>}
+                            onClick={() => setPreviewVisible(visible => !visible)}
+                            aria-label="Preview"
+                        >
+                            {!isSmall && "Preview"}
+                        </Button>
                     </Tooltip>
-                    <Button icon={<BookOutlined/>} onClick={() => flushAll().catch(() => {}).finally(() => setBookPreviewOpen(true))}>Book preview</Button>
+                    <Button
+                        icon={<BookOutlined/>}
+                        onClick={() => flushAll().catch(() => {}).finally(() => setBookPreviewOpen(true))}
+                        title={isSmall ? "Book preview" : undefined}
+                        aria-label="Book preview"
+                    >
+                        {!isSmall && "Book preview"}
+                    </Button>
                     {tools.length > 0 && <Dropdown
                         trigger={["click"]}
                         menu={{ items: tools.map(({ key, label, icon, disabled }) => ({ key, label, icon, disabled })), onClick: ({ key }) => tools.find(tool => tool.key === key)?.onClick() }}
                     >
-                        <Button icon={<ToolOutlined/>}>Tools <DownOutlined/></Button>
+                        <Button icon={<ToolOutlined/>} title={isSmall ? "Tools" : undefined} aria-label="Tools">
+                            {!isSmall && <>Tools <DownOutlined/></>}
+                        </Button>
                     </Dropdown>}
                     <Button
                         type="primary"
@@ -839,8 +856,17 @@ export default function BookEdit() {
                     >
                         Save
                     </Button>
-                    <Button danger icon={<DeleteOutlined/>} onClick={discard} disabled={busy !== null}>Discard changes</Button>
-                    <Button icon={<CloseOutlined/>} onClick={close} disabled={busy !== null}>Close</Button>
+                    <Button
+                        danger
+                        icon={<DeleteOutlined/>}
+                        onClick={discard}
+                        disabled={busy !== null}
+                        title={isSmall ? "Discard changes" : undefined}
+                        aria-label="Discard changes"
+                    >
+                        {!isSmall && "Discard changes"}
+                    </Button>
+                    {!isSmall && <Button icon={<CloseOutlined/>} onClick={close} disabled={busy !== null}>Close</Button>}
                 </Space>
             </Flex>
         </Layout.Header>

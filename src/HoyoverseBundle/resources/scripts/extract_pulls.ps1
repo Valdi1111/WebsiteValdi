@@ -174,7 +174,7 @@ foreach ($gamePath in $gamePaths) {
 
                     Write-Host "`n[SUCCESS] Gacha link found and automatically copied to clipboard!" -ForegroundColor Green
                     Write-Host $cleanUrl -ForegroundColor DarkGray
-                    Write-Host "Return to the web application and paste it into the import modal.`n" -ForegroundColor White
+                    Write-Host "Return to the web application and paste it into the import form.`n" -ForegroundColor White
                     return
                 }
             } catch {

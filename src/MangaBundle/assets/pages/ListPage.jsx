@@ -1,5 +1,6 @@
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import React from "react";
-import { App, Button, Grid, Tooltip } from "antd";
+import { App, Button, Tooltip } from "antd";
 import { CloudSyncOutlined, FolderOpenOutlined } from "@ant-design/icons";
 import { MEDIA_TYPE_TAG_COLOR, NSFW_CATALOG, progressText } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { useTracker } from "@AnimeBundle/components/TrackerContext";
@@ -15,7 +16,6 @@ import { MANGA_MEDIA_TYPE_CATALOG, MANGA_STATUS_CATALOG, OWNED_FILTER_CATALOG } 
 import OwnedLink from "@MangaBundle/components/list/OwnedLink";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 
-const { useBreakpoint } = Grid;
 
 /**
  * The manga list of the user (`/list`) on the tracker selected in the page, as the last refresh read it, with what the
@@ -25,8 +25,6 @@ const { useBreakpoint } = Grid;
  * shelves by title, and in the detail "Edit link", a drawer above it.
  */
 export default function ListPage() {
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
 
     const { tracker } = useTracker();
     const isAdmin = useIsMangaAdmin();
@@ -151,14 +149,7 @@ export default function ListPage() {
     };
 
     return (
-        <div
-            style={{
-                flex: 1,
-                padding: isMobile ? "12px 10px" : 24,
-                overflowY: "auto",
-                boxSizing: "border-box",
-            }}
-        >
+        <PageBody>
             <title>List</title>
             <DetailDrawer open={detailOpen} onClose={() => setDetailOpen(false)}>
                 {detail && <ListMangaDetail
@@ -204,6 +195,6 @@ export default function ListPage() {
                     },
                 })}
             />
-        </div>
+        </PageBody>
     );
 }

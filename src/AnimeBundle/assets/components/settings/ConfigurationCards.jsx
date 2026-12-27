@@ -1,3 +1,4 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { PROVIDER_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import RelativeTime from "@CoreBundle/components/admin/RelativeTime";
@@ -10,7 +11,6 @@ const { Link, Text } = Typography;
 export const CARD_GRID_STYLE = {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
-    gap: 16,
     alignItems: "start",
     width: "100%",
 };
@@ -43,11 +43,12 @@ const listFormat = new Intl.ListFormat("en");
  * @param {AnimeConfiguration} configuration
  */
 export default function ConfigurationCards({ configuration }) {
+    const gap = usePageGap(16);
     const { trackers, providers, folders, yt_dlp: ytDlp, schedule, retries } = configuration;
     const delays = retries.download_delays.map(delay => String(minutes(delay)));
 
     return (
-        <div style={CARD_GRID_STYLE}>
+        <div style={{ ...CARD_GRID_STYLE, gap }}>
             <InfoCard
                 title="Addresses"
                 items={[

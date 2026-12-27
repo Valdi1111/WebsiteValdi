@@ -2,7 +2,7 @@ import { BookOutlined, FolderOpenOutlined, GroupOutlined, HighlightOutlined } fr
 import BookAddDrawer from "@BooksBundle/components/library/add/BookAddDrawer";
 import { BookAddContext } from "@BooksBundle/components/library/BookAddContext";
 import BookDetailProvider from "@BooksBundle/components/library/detail/BookDetailProvider";
-import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import LibrarySelector from "@CoreBundle/components/libraries/LibrarySelector";

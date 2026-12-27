@@ -83,10 +83,10 @@ export default function DiaryLedgerTable({
             styles={{
                 header: {
                     height: "auto",
-                    padding: isMobile ? "12px 12px" : "16px 20px",
+                    padding: isMobile ? "10px 12px" : "16px 20px",
                 },
                 body: {
-                    padding: isMobile ? "12px 8px" : "20px 24px",
+                    padding: isMobile ? 8 : "20px 24px",
                 },
             }}
             title={

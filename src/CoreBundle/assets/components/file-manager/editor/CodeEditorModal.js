@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import React from 'react';
 import { App, Button, Modal, Spin, Space } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
@@ -20,6 +21,7 @@ export default function CodeEditorModal({ visible, setVisible, file }) {
     const [content, setContent] = React.useState('');
     const [initialContent, setInitialContent] = React.useState('');
     const [loading, setLoading] = React.useState(false);
+    const isMobile = useIsMobile();
     const [saving, setSaving] = React.useState(false);
 
     const hasChanges = content !== initialContent;
@@ -68,8 +70,9 @@ export default function CodeEditorModal({ visible, setVisible, file }) {
                     {hasChanges && <span style={{ color: '#faad14', fontSize: '12px' }}>(unsaved changes)</span>}
                 </Space>
             }
-            width="80vw"
-            style={{ top: 20 }}
+            // On a phone the width that antd leaves, near the whole screen
+            width={isMobile ? "100%" : "80vw"}
+            style={isMobile ? undefined : { top: 20 }}
             destroyOnHidden
             afterClose={() => {
                 setContent('');

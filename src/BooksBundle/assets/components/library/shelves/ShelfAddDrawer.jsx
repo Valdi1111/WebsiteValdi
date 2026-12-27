@@ -44,7 +44,7 @@ export default function ShelfAddDrawer({ open, onClose, initialPath = null, onAd
     const api = useBackendApi();
     const { message } = App.useApp();
     // 720px until the edge is dragged; the dragged width is kept while the page stays open
-    const { isMobile, size, resizable } = useDrawerSize("min(720px, 95vw)");
+    const { size, resizable } = useDrawerSize("min(720px, 95vw)");
 
     // Each opening starts afresh, from the render that opens the drawer (no frame with the previous preview)
     const [openShown, setOpenShown] = React.useState(open);
@@ -178,7 +178,6 @@ export default function ShelfAddDrawer({ open, onClose, initialPath = null, onAd
         resizable={resizable}
         destroyOnHidden
         onClose={close}
-        styles={{ body: { padding: isMobile ? 12 : 24 } }}
         footer={
             <Flex align="center" justify="space-between" wrap gap={8}>
                 <Text>{status}</Text>

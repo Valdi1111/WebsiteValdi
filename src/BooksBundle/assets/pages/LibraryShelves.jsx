@@ -1,5 +1,7 @@
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import ReleaseCheckBanner from "@BooksBundle/components/library/shelves/ReleaseCheckBanner";
@@ -149,7 +151,7 @@ export default function LibraryShelves() {
         </div>;
     }
 
-    return <div style={{ overflowY: 'auto', width: '100%', padding: isMobile ? '12px 10px' : '16px 24px' }}>
+    return <PageBody padding="16px 24px">
         <title>Shelves</title>
         <ShelfAddDrawer
             open={addOpen}
@@ -203,5 +205,5 @@ export default function LibraryShelves() {
         </BooksToolbar>
         {isAdmin && check && <ReleaseCheckBanner check={check} onDismiss={dismiss}/>}
         {content}
-    </div>;
+    </PageBody>;
 }

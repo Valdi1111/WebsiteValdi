@@ -248,6 +248,7 @@ function ManualPickModal({ record, initialPlace, libraries, takenBy, onCancel, o
                 rowKey="file"
                 dataSource={files}
                 pagination={files.length > 50 ? { pageSize: 50, size: "small", showSizeChanger: false } : false}
+                scroll={{ x: 640 }}
                 rowSelection={{
                     type: "radio",
                     selectedRowKeys: selected ? [selected] : [],
@@ -539,6 +540,7 @@ function RelinkResult({ result, seasonFolderDialog }) {
                 rowKey="download_id"
                 dataSource={applied}
                 pagination={applied.length > 50 ? { pageSize: 50, size: "small", showSizeChanger: false } : false}
+                scroll={{ x: 560 }}
                 columns={[
                     { title: "Download", dataIndex: "download_id", width: 110, render: id => <Text strong>#{id}</Text> },
                     {

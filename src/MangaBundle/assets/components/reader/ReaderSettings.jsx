@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { AUTOMATIC, READING_MODE_LABELS, VERTICAL } from "@MangaBundle/utils/readingModes";
 import { SettingOutlined } from "@ant-design/icons";
 import { Button, Drawer, Flex, Radio, Segmented, Slider, Switch, Typography } from "antd";
@@ -30,6 +31,7 @@ export default function ReaderSettings({
     choice, mode, automaticMode, setChoice, fitWidth, setFitWidth, twoPages, setTwoPages, verticalWidth, setVerticalWidth,
 }) {
     const [open, setOpen] = React.useState(false);
+    const isMobile = useIsMobile();
 
     return <>
         <Button
@@ -40,7 +42,14 @@ export default function ReaderSettings({
             onMouseDown={event => event.preventDefault()}
             onClick={() => setOpen(true)}
         />
-        <Drawer title="Settings" placement="right" closable={{ placement: 'end' }} open={open} onClose={() => setOpen(false)}>
+        <Drawer
+            title="Settings"
+            placement="right"
+            size={isMobile ? "100%" : undefined}
+            closable={{ placement: 'end' }}
+            open={open}
+            onClose={() => setOpen(false)}
+        >
             <Flex vertical gap="large">
                 <Field label="Reading mode" hint="For this series, in this browser.">
                     <Radio.Group

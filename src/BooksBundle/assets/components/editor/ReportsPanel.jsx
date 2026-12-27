@@ -146,6 +146,7 @@ function UnusedFiles({ files, scripts, loading, onDelete }) {
             dataSource={rows}
             loading={loading}
             pagination={false}
+            scroll={{ x: 720 }}
             sticky
             rowSelection={selectable ? { selectedRowKeys: ticked, onChange: keys => setSelected(keys) } : undefined}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={files ? "Every file is used" : "Not checked yet"}/> }}
@@ -172,6 +173,7 @@ function UnusedFiles({ files, scripts, loading, onDelete }) {
                 ]}
                 dataSource={maybeUsed}
                 pagination={false}
+                scroll={{ x: 920 }}
             />
         </>}
     </Flex>;
@@ -210,6 +212,7 @@ function ClassTable({ list, loading, checked, emptyText, withCount = false }) {
             dataSource={rows}
             loading={loading}
             pagination={false}
+            scroll={{ x: 560 }}
             sticky
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={checked ? emptyText : "Not checked yet"}/> }}
             onRow={row => ({ onClick: () => openAt(row.path, { line: row.line, column: row.column }), style: { cursor: "pointer" } })}

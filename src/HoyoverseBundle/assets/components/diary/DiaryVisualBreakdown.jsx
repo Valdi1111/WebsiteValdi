@@ -1,3 +1,4 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { Row, Col, Card, Space, Typography, Progress, Empty, Grid } from "antd";
 import { PieChartOutlined, BarChartOutlined } from "@ant-design/icons";
 import React, { useState, useMemo } from "react";
@@ -14,6 +15,7 @@ export default function DiaryVisualBreakdown({
                                              }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    const gap = usePageGap(16);
 
     const [hoveredAction, setHoveredAction] = useState(null);
     const [hoveredDate, setHoveredDate] = useState(null);
@@ -26,15 +28,15 @@ export default function DiaryVisualBreakdown({
     const cardStyles = {
         header: {
             height: "auto",
-            padding: isMobile ? "12px 12px" : "16px 20px",
+            padding: isMobile ? "10px 12px" : "16px 20px",
         },
         body: {
-            padding: isMobile ? "12px 8px" : "20px 24px",
+            padding: isMobile ? 8 : "20px 24px",
         },
     };
 
     return (
-        <Row gutter={[16, 16]}>
+        <Row gutter={[16, gap]}>
             <Col xs={24} lg={10}>
                 <Card
                     styles={cardStyles}

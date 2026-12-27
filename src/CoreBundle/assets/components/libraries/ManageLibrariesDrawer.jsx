@@ -201,7 +201,7 @@ export default function ManageLibrariesDrawer({ open, onClose }) {
     const { message } = App.useApp();
     const navigate = useNavigate();
     const { pathname } = useLocation();
-    const { isMobile, size, resizable } = useDrawerSize("min(560px, 95vw)");
+    const { size, resizable } = useDrawerSize("min(560px, 95vw)");
     const [overview, setOverview] = React.useState(null);
     const [error, setError] = React.useState(null);
 
@@ -277,7 +277,6 @@ export default function ManageLibrariesDrawer({ open, onClose }) {
         resizable={resizable}
         destroyOnHidden
         onClose={onClose}
-        styles={{ body: { padding: isMobile ? 12 : 24 } }}
     >
         {body}
     </Drawer>;

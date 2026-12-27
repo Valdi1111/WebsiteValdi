@@ -1,3 +1,5 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import { DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
 import { useProfileApi } from "@CoreBundle/components/profile/ProfileApiContext";
 import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
@@ -98,6 +100,7 @@ function CreateTokenModal({ open, onClose, onCreated }) {
  * backend refuses it.
  */
 export default function TokensPage() {
+    const gap = usePageGap(16);
     const api = useProfileApi();
     const { user } = useCurrentUser();
     const impersonated = user?.impersonated ?? false;
@@ -200,7 +203,7 @@ export default function TokensPage() {
         },
     ], [api, impersonated]);
 
-    return <Flex vertical gap="middle" style={{ width: '100%', maxWidth: 960, margin: '0 auto', padding: 24, overflowY: 'auto' }}>
+    return <PageBody><Flex vertical gap={gap} style={{ maxWidth: 912, margin: '0 auto' }}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
             Scripts and services log in with a token in the <Typography.Text code>Authorization: Bearer &lt;token&gt;</Typography.Text> header.
             A disabled token stops working until you enable it again. Changing the password does not affect the tokens.
@@ -222,5 +225,5 @@ export default function TokensPage() {
             onClose={() => setCreating(false)}
             onCreated={(token) => setTokens(list => [...list, { ...token, token: null }])}
         />
-    </Flex>;
+    </Flex></PageBody>;
 }

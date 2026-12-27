@@ -1,7 +1,8 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { KeyOutlined, LoginOutlined, MailOutlined } from "@ant-design/icons";
 import useLoginWizard from "@GamesBundle/components/account/useLoginWizard";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
-import { Alert, Button, Form, Input, Modal, Space, Tabs, Typography } from "antd";
+import { Alert, Button, Form, Input, Space, Tabs, Typography } from "antd";
 import React, { useEffect, useMemo, useState } from "react";
 
 const { Text } = Typography;
@@ -26,7 +27,7 @@ function parseWebsdk(raw) {
 /**
  * Perfect World account: email + code login (no password, no captcha) or a pasted website token.
  */
-export default function AddAccountModal({
+export default function AddAccountDrawer({
     open,
     onCancel,
     onSubmit,
@@ -279,13 +280,10 @@ export default function AddAccountModal({
     );
 
     return (
-        <Modal
+        <FormDrawer
             title={reloginAccount ? `Re-login Account #${reloginAccount.id}` : "Add Perfect World Account"}
             open={open}
-            width={600}
-            onCancel={handleClose}
-            footer={null}
-            destroyOnHidden
+            onClose={handleClose}
         >
             <Tabs
                 activeKey={activeTab}
@@ -313,6 +311,6 @@ export default function AddAccountModal({
                     },
                 ]}
             />
-        </Modal>
+        </FormDrawer>
     );
 }

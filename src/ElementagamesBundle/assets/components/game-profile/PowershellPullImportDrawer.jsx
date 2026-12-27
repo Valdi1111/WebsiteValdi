@@ -1,13 +1,14 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
-import BackupPullImportModal from "@GamesBundle/components/pulls/BackupPullImportModal";
+import BackupPullImportDrawer from "@GamesBundle/components/pulls/BackupPullImportDrawer";
 import { CheckOutlined, CopyOutlined, FileSearchOutlined, UploadOutlined, WindowsOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Modal, Space, Steps, Typography } from "antd";
+import { Alert, App, Button, Space, Steps, Typography } from "antd";
 import React, { useEffect, useState } from "react";
 
 const { Text } = Typography;
 
 // The silver-palace-exporter file importer (SilverPalaceHistoryExportImporter): the script writes the same format, so
-// the second step is the shared upload modal with this importer
+// the second step is the shared upload drawer with this importer
 const SCRIPT_FILE_IMPORTER = {
     key: "silver_palace_exporter",
     label: "PowerShell export",
@@ -23,9 +24,9 @@ const SCRIPT_FILE_IMPORTER = {
 /**
  * Silver Palace pull import in two steps: run the self-hosted PowerShell script (it reads the pull history while the
  * game opens it and downloads it on the player's PC), then upload the file it saved. The upload step is the shared
- * backup import modal, which follows the import operation (activeOperation, given by the pulls page).
+ * backup import drawer, which follows the import operation (activeOperation, given by the pulls page).
  */
-export default function PowershellPullImportModal({ open, profile, accountId, profileId, activeOperation, onClose, onImportStarted }) {
+export default function PowershellPullImportDrawer({ open, profile, accountId, profileId, activeOperation, onClose, onImportStarted }) {
     const [step, setStep] = useState(0);
     const [copied, setCopied] = useState(false);
     const { message } = App.useApp();
@@ -62,7 +63,7 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
 
     return (
         <>
-            <Modal
+            <FormDrawer
                 title={
                     <Space>
                         <WindowsOutlined style={{ color: "#1890ff" }} />
@@ -70,8 +71,7 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                     </Space>
                 }
                 open={open && step === 0}
-                onCancel={onClose}
-                width={680}
+                onClose={onClose}
                 footer={[
                     <Button key="close" onClick={onClose}>
                         Close
@@ -138,6 +138,8 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                                         style={{
                                             display: "flex",
                                             alignItems: "center",
+                                            // The button goes under a command that leaves it no room (phones)
+                                            flexWrap: "wrap",
                                             gap: 8,
                                             background: "#1e1e1e",
                                             padding: "8px 12px",
@@ -146,7 +148,7 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                                             border: "1px solid #333",
                                         }}
                                     >
-                                        <code style={{ color: "#4ec9b0", flex: 1, wordBreak: "break-all", fontSize: 13 }}>
+                                        <code style={{ color: "#4ec9b0", flex: "1 1 240px", wordBreak: "break-all", fontSize: 13 }}>
                                             {scriptCommand}
                                         </code>
                                         <Button
@@ -187,9 +189,9 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                     The approach is the one of silver-palace-exporter. Using third-party tools with the game may be against
                     its terms of service.
                 </Text>
-            </Modal>
+            </FormDrawer>
 
-            <BackupPullImportModal
+            <BackupPullImportDrawer
                 open={open && step === 1}
                 importer={SCRIPT_FILE_IMPORTER}
                 profile={profile}

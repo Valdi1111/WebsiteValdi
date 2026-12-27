@@ -1,3 +1,5 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
@@ -25,7 +27,7 @@ import {
     Collapse,
     Descriptions,
     Empty,
-    Grid,
+    Flex,
     Input,
     Result,
     Select,
@@ -37,7 +39,6 @@ import {
 import React from "react";
 
 const { Text } = Typography;
-const { useBreakpoint } = Grid;
 
 // Filter value of the series with informative notes (not a class)
 const NOTES_FILTER = "__notes";
@@ -63,7 +64,7 @@ function RunInfo({ report }) {
             { key: "series", label: "Series examined", children: report.series_total ?? "-" },
         );
     }
-    return <Descriptions size="small" column={{ xs: 1, sm: 2, md: 4, xl: 7 }} items={items} />;
+    return <Descriptions size="small" column={{ lg: 4, xl: 4, xxl: 7, xxxl: 7 }} items={items} />;
 }
 
 /**
@@ -164,6 +165,7 @@ function seriesMatches(series, classFilter, search) {
  * The report of a check that ran ("ok"): the counters, the filters and one collapsible panel per series
  */
 function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFolderDialog, onFix }) {
+    const gap = usePageGap(16);
     const [classFilter, setClassFilter] = React.useState([]);
     const [search, setSearch] = React.useState("");
     const [activeKeys, setActiveKeys] = React.useState([]);
@@ -205,7 +207,7 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
     }));
 
     return (
-        <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+        <Flex vertical gap={gap}>
             {stale && (
                 <Alert
                     type="warning"
@@ -284,7 +286,7 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
                     )}
                 </>
             )}
-        </Space>
+        </Flex>
     );
 }
 
@@ -318,8 +320,7 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
  *   date: a warning says why and asks to run the check again. Nothing runs again by itself, except after a recovery.
  */
 export default function LibraryCheckPage() {
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
+    const gap = usePageGap(16);
     const api = useBackendApi();
 
     const [report, setReport] = React.useState(null);
@@ -411,14 +412,7 @@ export default function LibraryCheckPage() {
     const openDownload = React.useCallback(id => openDetail({ type: "download", id }), [openDetail]);
 
     return (
-        <div
-            style={{
-                flex: 1,
-                padding: isMobile ? "12px 10px" : 24,
-                overflowY: "auto",
-                boxSizing: "border-box",
-            }}
-        >
+        <PageBody>
             {/* At page level, never inside a panel or a row: clicks in the dialogs would bubble (React portals) */}
             {seasonFolderDialog.dialog}
             {fix?.kind === "relink" && (
@@ -447,7 +441,7 @@ export default function LibraryCheckPage() {
 
             <PendingOperationBanner pendingOperation={pendingOperation} />
 
-            <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+            <Flex vertical gap={gap}>
                 <Card
                     title={<span><FileSearchOutlined /> Library check</span>}
                     extra={
@@ -496,7 +490,7 @@ export default function LibraryCheckPage() {
                         onFix={openFix}
                     />
                 )}
-            </Space>
-        </div>
+            </Flex>
+        </PageBody>
     );
 }

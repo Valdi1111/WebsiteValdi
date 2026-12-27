@@ -1,3 +1,4 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import {
     CheckCircleOutlined,
     CloseCircleOutlined,
@@ -5,7 +6,7 @@ import {
     UploadOutlined,
     WarningOutlined,
 } from "@ant-design/icons";
-import { Alert, Button, Checkbox, Col, Modal, Progress, Row, Space, Spin, Statistic, Tag, Typography, Upload } from "antd";
+import { Alert, Button, Checkbox, Col, Progress, Row, Space, Spin, Statistic, Tag, Typography, Upload } from "antd";
 import React, { useEffect, useRef, useState } from "react";
 
 const { Dragger } = Upload;
@@ -38,7 +39,7 @@ const formatSourceDates = (source) => {
     return first === last ? first : `${first} – ${last}`;
 };
 
-export default function BackupPullImportModal({
+export default function BackupPullImportDrawer({
     open,
     importer,
     profile,
@@ -192,7 +193,7 @@ export default function BackupPullImportModal({
     };
 
     return (
-        <Modal
+        <FormDrawer
             title={
                 <Space>
                     <UploadOutlined style={{ color: "#1677ff" }} />
@@ -203,8 +204,7 @@ export default function BackupPullImportModal({
                 </Space>
             }
             open={open}
-            onCancel={onClose}
-            width={580}
+            onClose={onClose}
             footer={renderFooter()}
         >
             {!trackedOperation ? (
@@ -239,6 +239,7 @@ export default function BackupPullImportModal({
                     )}
 
                     <Dragger
+                        height={200}
                         multiple={isMultiple}
                         maxCount={maxFiles}
                         accept={importer?.accept || undefined}
@@ -417,6 +418,6 @@ export default function BackupPullImportModal({
                         )}
                 </Space>
             )}
-        </Modal>
+        </FormDrawer>
     );
 }

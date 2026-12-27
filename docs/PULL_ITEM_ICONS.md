@@ -129,7 +129,7 @@ The four providers with an item catalog (HoYoverse, Gryphline, Perfect World, Ku
 All item images go through **`PullItemImage`** (`src/GamesBundle/assets/components/pulls/PullItemImage.jsx`, with the shared `getInitials()`): a round image with a silent monogram fallback (no icon or `onError`), or the "?" placeholder of unknown pulls. When the image is shown it is an antd `Image` whose preview opens `preview_url` (else `icon_url`) on click, downloaded only when opened; the default hover cover is disabled (`preview.cover: false`).
 - **`PullsRecentBadge`** (`PullsBannerCard.jsx`): `52×52` inner circle, with the pity border and the UP / free / pity badges around it.
 - **`PullItemThumbnail`** (`PullsBannerDetail.jsx`): `32×32`, rows of the pulls table and featured items of the banners table.
-- **`SuggestionLabel`** (`ManualSPullModal.jsx`): `24×24`, without preview (a click selects the option).
+- **`SuggestionLabel`** (`ManualSPullDrawer.jsx`): `24×24`, without preview (a click selects the option).
 - Images inside a `Tooltip` use `usePreviewTooltip()`, which keeps the tooltip closed while the preview is open and not stuck open after it closes (a tap on touch devices opens both).
 
 The game profile avatar (square, `profile.icon_url`, no preview) is the separate `GameProfileAvatar` component (`game-profile/GameProfileAvatar.jsx`).

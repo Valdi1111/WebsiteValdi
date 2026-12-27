@@ -56,7 +56,7 @@ export default function TocDrawer({ open, onClose }) {
     const api = useBackendApi();
     const { bookId, flushAll, runChange } = useEditor();
     const { message, modal } = App.useApp();
-    const { size, resizable } = useDrawerSize("min(1100px, 95vw)");
+    const { isMobile, size, resizable } = useDrawerSize("min(1100px, 95vw)");
 
     const [toc, setToc] = React.useState(null);
     const [entries, setEntries] = React.useState([]);
@@ -194,7 +194,7 @@ export default function TocDrawer({ open, onClose }) {
         destroyOnHidden
         title={<Space><UnorderedListOutlined/>Table of contents</Space>}
         extra={<Space wrap>
-            <Button icon={<ThunderboltOutlined/>} onClick={generate} loading={generating} disabled={!toc || saving}>Generate from headings</Button>
+            <Button icon={<ThunderboltOutlined/>} onClick={generate} loading={generating} disabled={!toc || saving}>{isMobile ? "Generate" : "Generate from headings"}</Button>
             <Tooltip title="Read the table of contents again from the working copy"><Button icon={<ReloadOutlined/>} onClick={reload} disabled={loading || saving} aria-label="Reload"/></Tooltip>
             <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!toc || !dirty}>Save</Button>
         </Space>}
@@ -302,7 +302,7 @@ function HeadingProposal({ proposal, onUse, onClose }) {
             dataSource={proposal.headings}
             columns={columns}
             pagination={false}
-            scroll={{ y: 280 }}
+            scroll={{ x: 640, y: 280 }}
             locale={{ emptyText: <Empty description="The pages of the spine have no headings"/> }}
             onRow={heading => ({ style: heading.level > maxLevel ? { color: token.colorTextDisabled } : undefined })}
             rowSelection={{

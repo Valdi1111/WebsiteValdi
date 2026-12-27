@@ -2,7 +2,8 @@ import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import { progressText } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { CatalogTag } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
-import BooksToolbar, { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import BooksToolbar from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
 import { errorDetail } from "@CoreBundle/api-utils";
@@ -12,7 +13,7 @@ import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatCount, formatDateFromIso } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import { MANGA_STATUS_CATALOG } from "@MangaBundle/components/list/listMangaCatalogs";
-import Page from "@MangaBundle/components/Page";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import PartCard from "@MangaBundle/components/series/PartCard";
 import PartEditDrawer from "@MangaBundle/components/series/PartEditDrawer";
 import SeriesEditDrawer from "@MangaBundle/components/series/SeriesEditDrawer";
@@ -70,7 +71,7 @@ function SeriesSummary({ series }) {
     const isMobile = useIsMobile();
     const action = mainAction(series);
 
-    return <Flex gap={isMobile ? 12 : 24} style={{ marginBottom: 24 }}>
+    return <Flex gap={isMobile ? 12 : 24} style={{ marginBottom: isMobile ? 12 : 24 }}>
         <div className="books-card-cover" style={{ width: isMobile ? 110 : 180, flexShrink: 0 }}>
             <ItemCover coverUrl={series.cover_url} title={series.title}/>
         </div>
@@ -225,7 +226,7 @@ export default function SeriesPage() {
         </>;
     }
 
-    return <Page footer={bar}>
+    return <PageBody padding="16px 24px" footer={bar}>
         <title>{series?.title ?? 'Series'}</title>
         {series && isAdmin && <SeriesEditDrawer series={series} open={editOpen} onClose={() => setEditOpen(false)} onSaved={setSeries}/>}
         {edited && <PartEditDrawer
@@ -266,5 +267,5 @@ export default function SeriesPage() {
             {isMobile && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
         </BooksToolbar>
         {content}
-    </Page>;
+    </PageBody>;
 }

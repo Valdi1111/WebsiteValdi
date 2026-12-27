@@ -1,3 +1,4 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
@@ -46,11 +47,12 @@ function describeOperationTarget(operation) {
  * @param {?() => void} onRecover null: no button
  */
 export function PendingOperationAlert({ pending, recovering, onRecover }) {
+    const gap = usePageGap(16);
     return (
         <Alert
             type="error"
             showIcon
-            style={{ marginBottom: 16 }}
+            style={{ marginBottom: gap }}
             title={`Season folder operation #${pending.id} was interrupted`}
             description={
                 <>
@@ -79,6 +81,7 @@ export function PendingOperationAlert({ pending, recovering, onRecover }) {
  * @param {() => void} onClose dismisses it
  */
 export function RecoveryResultAlert({ result, onClose }) {
+    const gap = usePageGap(16);
     const { operation, problems } = result;
     if (problems.length > 0) {
         return (
@@ -86,7 +89,7 @@ export function RecoveryResultAlert({ result, onClose }) {
                 type="warning"
                 showIcon
                 closable={{ onClose }}
-                style={{ marginBottom: 16 }}
+                style={{ marginBottom: gap }}
                 title={operation
                     ? `The recovery of operation #${operation.id} left ${problems.length} problem(s)`
                     : `The recovery left ${problems.length} problem(s)`}
@@ -103,7 +106,7 @@ export function RecoveryResultAlert({ result, onClose }) {
             type={operation ? "success" : "info"}
             showIcon
             closable={{ onClose }}
-            style={{ marginBottom: 16 }}
+            style={{ marginBottom: gap }}
             title={operation
                 ? `Recovery done: operation #${operation.id} was ${RECOVERED_STATE_CATALOG[operation.state] ?? `left in state ${operation.state}`}.`
                 : "Nothing to recover: no operation was pending."}

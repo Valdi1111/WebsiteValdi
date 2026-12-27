@@ -9,6 +9,7 @@ import SettingsGap from "@BooksBundle/components/books/settings/SettingsGap.jsx"
 import SettingsWidth from "@BooksBundle/components/books/settings/SettingsWidth";
 import SettingsLayout from "@BooksBundle/components/books/settings/SettingsLayout";
 import { useBook } from "@BooksBundle/components/books/BookContext";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { SettingOutlined } from "@ant-design/icons";
 import { Button, Divider, Drawer, Flex, Typography } from "antd";
 import React from "react";
@@ -16,6 +17,7 @@ import SettingsForceTextColor from "@BooksBundle/components/books/settings/Setti
 
 export default function BookSettings() {
     const { settingsDrawerOpen, setSettingsDrawerOpen, pageLayout } = useBook();
+    const isMobile = useIsMobile();
 
     return (
         <>
@@ -29,6 +31,7 @@ export default function BookSettings() {
             <Drawer
                 title="Settings"
                 placement="right"
+                size={isMobile ? "100%" : undefined}
                 closable={{ placement: 'end' }}
                 onClose={() => setSettingsDrawerOpen(false)}
                 open={settingsDrawerOpen}

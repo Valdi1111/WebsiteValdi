@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import RelativeTime from "@CoreBundle/components/admin/RelativeTime";
 import TitleWithHelp from "@CoreBundle/components/admin/TitleWithHelp";
 import { SyncOutlined } from "@ant-design/icons";
@@ -62,15 +63,16 @@ function CurrencyState({ label, month }) {
  * }} props `meta`: answer of `diary/meta`. `startingPeriod`: the month whose sync was just asked for
  */
 export default function DiaryMonths({ meta, startingPeriod, onSync }) {
+    const isMobile = useIsMobile();
     const automatic = meta.profile.sync_diary
         ? "The months that are over are also synced every night, until they are complete."
         : "Sync Diary Logs is off in the profile settings: the months are synced only from here.";
 
     return <Card
-        styles={{ header: { height: "auto", padding: "12px 16px" }, body: { padding: 16 } }}
+        styles={isMobile ? {} : { header: { height: "auto", padding: "12px 16px" }, body: { padding: 16 } }}
         title={<TitleWithHelp title="Months on HoYoLAB" help={`HoYoLAB keeps the diary for 3 months. ${automatic}`}/>}
     >
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "16px 32px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: isMobile ? 12 : "16px 32px" }}>
             {meta.available_periods.map(({ period, over }) => {
                 const months = meta.currencies.map((currency) => ({
                     currency,

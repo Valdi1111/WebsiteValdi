@@ -1,0 +1,21 @@
+/**
+ * Alert
+ */
+
+/* On a phone the action goes under the text: beside it, a button with a label leaves the text a few words per line */
+@media (max-width: 575.98px) {
+    .ant-alert:has(> .ant-alert-actions) {
+        flex-wrap: wrap;
+    }
+
+    .ant-alert > .ant-alert-section {
+        flex-basis: 0;
+    }
+
+    .ant-alert > .ant-alert-actions {
+        order: 1;
+        width: 100%;
+        margin-block-start: 8px;
+        margin-inline-start: 0;
+    }
+}

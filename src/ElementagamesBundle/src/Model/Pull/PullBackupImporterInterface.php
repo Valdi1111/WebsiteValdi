@@ -31,7 +31,7 @@ interface PullBackupImporterInterface
     public static function getSupportedGameServices(): array;
 
     /**
-     * Maximum number of files accepted in one upload (1 = single file, sent as "file" by the shared import modal).
+     * Maximum number of files accepted in one upload (1 = single file, sent as "file" by the shared import drawer).
      */
     public function getMaxFiles(): int;
 

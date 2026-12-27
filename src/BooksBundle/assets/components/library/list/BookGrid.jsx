@@ -1,3 +1,4 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { useCardSize } from "@BooksBundle/components/library/list/useCardSize";
 import { Button, Flex, Spin } from "antd";
 import React from "react";
@@ -6,10 +7,10 @@ import React from "react";
  * Cards in a grid that fills its width: as many columns of at least the slider's width as fit (useCardSize).
  *
  * @param {React.ReactNode} children the cards
- * @param {number} [gap] space between the cards (px)
  */
-export function CardGrid({ children, gap = 12 }) {
+export function CardGrid({ children }) {
     const [size] = useCardSize();
+    const gap = usePageGap(12);
     return <div
         style={{
             display: 'grid',

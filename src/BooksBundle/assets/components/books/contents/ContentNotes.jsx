@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { Button, Empty, Flex, List, Popconfirm, Typography } from "antd";
 import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import BookContext from "@BooksBundle/components/books/BookContext";
@@ -12,6 +13,8 @@ export default function ContentNotes() {
         navigateTo,
         setContentsDrawerOpen
     } = React.useContext(BookContext);
+
+    const isMobile = useIsMobile();
 
     const handleJump = (item) => {
         navigateTo(jumpTarget(item));
@@ -32,7 +35,7 @@ export default function ContentNotes() {
     };
 
     return (
-        <Flex vertical style={{ height: '100%', paddingLeft: 16, paddingRight: 16, paddingBottom: 16 }} gap="middle">
+        <Flex vertical style={{ height: '100%', padding: isMobile ? '0 8px 8px' : '0 16px 16px' }} gap="middle">
             <Flex justify="space-between" align="center">
                 <Typography.Text strong>Notes & Highlights ({notes?.length || 0})</Typography.Text>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>

@@ -1,15 +1,16 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { LockOutlined, LoginOutlined, MailOutlined } from "@ant-design/icons";
 import CaptchaStep from "@GamesBundle/components/account/CaptchaStep";
 import useLoginWizard from "@GamesBundle/components/account/useLoginWizard";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
-import { Alert, Button, Form, Input, Modal, Space } from "antd";
+import { Alert, Button, Form, Input, Space } from "antd";
 import React, { useEffect } from "react";
 
 /**
  * Kuro Games account: email + password login through the launcher SDK, with a GeeTest captcha step when Kuro asks
  * for one. There is no token paste flow: onSubmit and loading are unused (same props as the other providers).
  */
-export default function AddAccountModal({
+export default function AddAccountDrawer({
     open,
     onCancel,
     onLoginSuccess,
@@ -30,7 +31,7 @@ export default function AddAccountModal({
     useEffect(() => {
         if (open) {
             resetWizard();
-            // The form store outlives the modal body: set the email of this opening explicitly (re-login prefill)
+            // The form store outlives the drawer body: set the email of this opening explicitly (re-login prefill)
             loginForm.setFieldsValue({ email: reloginAccount?.email ?? "", password: undefined });
         }
     }, [open, reloginAccount, resetWizard, loginForm]);
@@ -119,15 +120,12 @@ export default function AddAccountModal({
     };
 
     return (
-        <Modal
+        <FormDrawer
             title={reloginAccount ? `Re-login Account #${reloginAccount.id}` : "Add Kuro Games Account"}
             open={open}
-            width={640}
-            onCancel={handleClose}
-            footer={null}
-            destroyOnHidden
+            onClose={handleClose}
         >
             {renderLoginWizard()}
-        </Modal>
+        </FormDrawer>
     );
 }

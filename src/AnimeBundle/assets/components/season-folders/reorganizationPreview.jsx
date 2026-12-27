@@ -815,8 +815,9 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
     return (
         <Spin spinning={loading || !fresh} description="Updating the preview...">
             <Space orientation="vertical" style={{ width: "100%", opacity: fresh ? 1 : 0.6 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                    <Text strong>{describeOperation(plan)}</Text>
+                {/* On a phone the button goes under the sentence, which needs the row */}
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                    <Text strong style={{ flex: "1 1 240px" }}>{describeOperation(plan)}</Text>
                     {reloadButton}
                 </div>
 

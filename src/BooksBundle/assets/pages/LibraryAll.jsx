@@ -1,10 +1,12 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
-import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useBookList from "@BooksBundle/components/library/list/useBookList";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
@@ -72,6 +74,7 @@ export default function LibraryAll() {
 
     const api = useBackendApi();
     const isMobile = useIsMobile();
+    const gap = usePageGap(12);
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
     const { missingFiles, checking, checkFiles, forgetMissing } = useFileCheck();
@@ -171,7 +174,7 @@ export default function LibraryAll() {
                 type="warning"
                 showIcon
                 closable
-                style={{ marginBottom: 12 }}
+                style={{ marginBottom: gap }}
                 title={error.kind === 'more' ? 'The next books could not be loaded' : 'The list could not be refreshed'}
                 description={error.message}
             />}
@@ -255,7 +258,7 @@ export default function LibraryAll() {
             </Popover>
             {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
-        {activeFilters.length > 0 && <Flex gap={6} wrap style={{ marginBottom: 12 }}>
+        {activeFilters.length > 0 && <Flex gap={6} wrap style={{ marginBottom: gap }}>
             {activeFilters.map(filter => <Tag key={filter.key} closable onClose={() => setParam(filter.key, '')}>
                 {filter.label}
             </Tag>)}

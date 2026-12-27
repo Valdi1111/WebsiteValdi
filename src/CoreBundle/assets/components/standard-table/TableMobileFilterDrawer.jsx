@@ -43,9 +43,6 @@ export default function TableMobileFilterDrawer({
                 wrapper: {
                     height: "auto",
                 },
-                body: {
-                    padding: 16,
-                },
             }}
         >
             {/* Advanced multi-condition filter component */}

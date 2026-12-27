@@ -92,7 +92,7 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
     const api = useBackendApi();
     const { message } = App.useApp();
     // 720px until the edge is dragged; the dragged width is kept while the page stays open
-    const { isMobile, size, resizable } = useDrawerSize("min(720px, 95vw)");
+    const { size, resizable } = useDrawerSize("min(720px, 95vw)");
 
     // Each opening starts afresh, from the render that opens the drawer (no frame with the previous list)
     const [openShown, setOpenShown] = React.useState(open);
@@ -266,7 +266,7 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
         mask={{ closable: !uploading }}
         styles={{
             // A column: the trees take the height left (they are virtual and need a height in pixels)
-            body: { display: "flex", flexDirection: "column", gap: 12, overflow: "hidden", padding: isMobile ? 12 : 24 },
+            body: { display: "flex", flexDirection: "column", gap: 12, overflow: "hidden" },
         }}
         footer={
             <Flex align="center" justify="space-between" wrap gap={8}>

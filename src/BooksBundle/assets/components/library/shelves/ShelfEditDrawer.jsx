@@ -25,7 +25,7 @@ export default function ShelfEditDrawer({ shelf, open, onClose, onSaved }) {
     const [form] = Form.useForm();
     const api = useBackendApi();
     const { message } = App.useApp();
-    const { isMobile, size, resizable } = useDrawerSize("min(720px, 95vw)");
+    const { size, resizable } = useDrawerSize("min(720px, 95vw)");
 
     const onFinish = React.useCallback(values => {
         setSaving(true);
@@ -57,7 +57,6 @@ export default function ShelfEditDrawer({ shelf, open, onClose, onSaved }) {
         resizable={resizable}
         destroyOnHidden
         onClose={close}
-        styles={{ body: { padding: isMobile ? 12 : 24 } }}
         footer={
             <Flex justify="end">
                 <Space>

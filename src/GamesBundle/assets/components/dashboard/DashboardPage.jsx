@@ -1,3 +1,5 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import ProviderContexts from "@GamesBundle/components/ProviderContexts";
 import DashboardAttention from "@GamesBundle/components/dashboard/DashboardAttention";
 import DashboardCard from "@GamesBundle/components/dashboard/DashboardCard";
@@ -18,13 +20,14 @@ const COLUMNS = "repeat(auto-fill, minmax(min(100%, 440px), 1fr))";
  */
 export default function DashboardPage({ providers }) {
     const isMobile = Grid.useBreakpoint().sm === false;
+    const gap = usePageGap(16);
     const { entries, statuses, error, loading, load, loadStatus } = useDashboard(providers);
     // The entry is kept on close, so that the header of the drawer does not vanish during the animation
     const [drawer, setDrawer] = React.useState({ name: null, entry: null });
     const closeDrawer = () => setDrawer(({ entry }) => ({ name: null, entry }));
     const cards = React.useRef({});
 
-    return <Flex vertical gap="middle" style={{ width: "100%", padding: isMobile ? "12px 10px" : 24, overflowY: "auto" }}>
+    return <PageBody><Flex vertical gap={gap}>
         <Flex justify="space-between" align="center" gap="middle">
             <Typography.Title level={isMobile ? 4 : 3} style={{ margin: 0 }}>Dashboard</Typography.Title>
             {/* A page or a card that shows nothing yet has no cached data to skip, and the refreshes are counted */}
@@ -43,7 +46,7 @@ export default function DashboardPage({ providers }) {
                         statuses={statuses}
                         onSelect={({ key }) => cards.current[key].scrollIntoView({ behavior: "smooth", block: "center" })}
                     />
-                    <div style={{ display: "grid", gridTemplateColumns: COLUMNS, gap: 16 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: COLUMNS, gap }}>
                         {providers.map((provider) => {
                             const drawerEntry = drawer.entry?.provider === provider ? drawer.entry : null;
                             // The status drawer looks for the profile in its account
@@ -82,5 +85,5 @@ export default function DashboardPage({ providers }) {
                         })}
                     </div>
                 </>}
-    </Flex>;
+    </Flex></PageBody>;
 }

@@ -1,6 +1,7 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { CheckOutlined, CopyOutlined, SnippetsOutlined, WindowsOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Input, Modal, Space, Steps, Typography } from "antd";
+import { Alert, App, Button, Input, Space, Steps, Typography } from "antd";
 import React, { useState } from "react";
 
 const { Text } = Typography;
@@ -14,7 +15,7 @@ const CONVENE_URL_PATTERN = /^https:\/\/aki-gm-resources(-oversea)?\.aki-game\.(
  * background. The progress is shown by the shared banner of the pulls page (onImportStarted).
  * Same props as the other provider importers (see PullsPage).
  */
-export default function ConveneUrlImportModal({ open, profile, accountId, profileId, onClose, onImportStarted }) {
+export default function ConveneUrlImportDrawer({ open, profile, accountId, profileId, onClose, onImportStarted }) {
     const [url, setUrl] = useState("");
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -84,7 +85,7 @@ export default function ConveneUrlImportModal({ open, profile, accountId, profil
     };
 
     return (
-        <Modal
+        <FormDrawer
             title={
                 <Space>
                     <WindowsOutlined style={{ color: "#1890ff" }}/>
@@ -92,8 +93,7 @@ export default function ConveneUrlImportModal({ open, profile, accountId, profil
                 </Space>
             }
             open={open}
-            onCancel={handleClose}
-            width={640}
+            onClose={handleClose}
             footer={[
                 <Button key="cancel" onClick={handleClose} disabled={loading}>
                     Cancel
@@ -144,6 +144,8 @@ export default function ConveneUrlImportModal({ open, profile, accountId, profil
                                     style={{
                                         display: "flex",
                                         alignItems: "center",
+                                        // The button goes under a command that leaves it no room (phones)
+                                        flexWrap: "wrap",
                                         gap: 8,
                                         background: "#1e1e1e",
                                         padding: "8px 12px",
@@ -152,7 +154,7 @@ export default function ConveneUrlImportModal({ open, profile, accountId, profil
                                         border: "1px solid #333",
                                     }}
                                 >
-                                    <code style={{ color: "#4ec9b0", flex: 1, wordBreak: "break-all", fontSize: 13 }}>
+                                    <code style={{ color: "#4ec9b0", flex: "1 1 240px", wordBreak: "break-all", fontSize: 13 }}>
                                         {scriptCommand}
                                     </code>
                                     <Button
@@ -190,6 +192,6 @@ export default function ConveneUrlImportModal({ open, profile, accountId, profil
                     },
                 ]}
             />
-        </Modal>
+        </FormDrawer>
     );
 }

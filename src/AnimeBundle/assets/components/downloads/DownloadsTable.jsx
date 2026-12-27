@@ -1,5 +1,6 @@
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import React, { useRef, useState } from "react";
-import { Button, Dropdown, Grid, Space, Tag, Tooltip, Typography } from "antd";
+import { Button, Dropdown, Space, Tag, Tooltip, Typography } from "antd";
 import { CloseOutlined, DeleteOutlined, FolderOpenOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
 import DownloadAddDrawer from "@AnimeBundle/components/downloads/DownloadAddDrawer";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
@@ -21,7 +22,6 @@ import { trackerTarget, useSeasonFolderDialog } from "@AnimeBundle/components/se
 import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 
-const { useBreakpoint } = Grid;
 const { Text } = Typography;
 
 // File statuses worth a tag in the table: a file on disk ("present") or no file yet (null) shows nothing
@@ -216,8 +216,6 @@ function StateCell({ record }) {
  * rows show their live progress in the State column (StateCell).
  */
 export default function DownloadsTable() {
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
 
     // The "Add Download" drawer: {key}; a new key builds a new drawer, so each opening starts empty
     const [addDrawer, setAddDrawer] = useState(null);
@@ -341,14 +339,7 @@ export default function DownloadsTable() {
     ].filter(Boolean);
 
     return (
-        <div
-            style={{
-                flex: 1,
-                padding: isMobile ? "12px 10px" : 24,
-                overflowY: "auto",
-                boxSizing: "border-box",
-            }}
-        >
+        <PageBody>
             {addDrawer && (
                 <DownloadAddDrawer
                     key={addDrawer.key}
@@ -386,7 +377,7 @@ export default function DownloadsTable() {
                     onClick: () => openDetail({ type: "download", id: record.id }),
                 })}
             />
-        </div>
+        </PageBody>
     );
 }
 import { LibraryTag } from "@AnimeBundle/components/libraryPaths";

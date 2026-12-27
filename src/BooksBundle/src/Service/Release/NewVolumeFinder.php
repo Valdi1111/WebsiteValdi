@@ -6,10 +6,11 @@ use App\BooksBundle\Entity\Shelf;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * The volumes of the series of a shelf that came out after the last one the shelf has.
+ * The volumes of the series of a shelf after the last one the shelf has: the ones that are out, and the ones with a date
+ * to come.
  *
  * A volume is known by its part and its number: "Year 2 Vol. 4.5" comes after "Year 1 Vol. 11". Only what follows the
- * highest volume of the shelf is new, so a volume missing in the middle is not reported.
+ * highest volume of the shelf counts, so a volume missing in the middle is not reported.
  */
 class NewVolumeFinder
 {
@@ -23,13 +24,15 @@ class NewVolumeFinder
 
     /**
      * @param iterable<array{title: ?string, url: string}> $books the books of the shelf
-     * @return list<array{title: string, date: string}> in order; `date` is "2026-12-26", "2026-12" or "2026"
+     * @return array{new: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
+     *               `new` in the order of the series, `upcoming` by date; `date` is "2026-12-26", "2026-12", "2026", or ""
+     *               when not even the year is known
      */
     public function find(Shelf $shelf, iterable $books): array
     {
         $releases = $shelf->getReleases() ?? [];
         if ($releases === []) {
-            return [];
+            return ['new' => [], 'upcoming' => []];
         }
 
         $last = null;
@@ -37,27 +40,60 @@ class NewVolumeFinder
         foreach ($books as $book) {
             $title = (string) $book['title'];
             $titles[RanobeDbClient::normalize($title)] = true;
-            // The title first: it names the part too, while file names count in many ways
-            $number = self::number($title) ?? self::number(pathinfo($book['url'], PATHINFO_FILENAME));
+            $number = self::numberOf($title, $book['url']);
             if ($number !== null && ($last === null || $number > $last)) {
                 $last = $number;
             }
         }
         if ($last === null) {
             // No volume to start from: an empty shelf, or titles without numbers
-            return [];
+            return ['new' => [], 'upcoming' => []];
         }
 
         $today = (int) $this->clock->now()->format('Ymd');
-        $new = [];
+        $found = ['new' => [], 'upcoming' => []];
         foreach (self::numbers($releases) as $index => $number) {
             $release = $releases[$index];
-            if ($number > $last && $release['date'] <= $today && !isset($titles[RanobeDbClient::normalize($release['title'])])) {
-                $new[] = ['title' => $release['title'], 'date' => self::date($release['date'])];
+            if ($number > $last && !isset($titles[RanobeDbClient::normalize($release['title'])])) {
+                $found[$release['date'] <= $today ? 'new' : 'upcoming'][] = ['title' => $release['title'], 'date' => self::date($release['date'])];
             }
         }
+        usort($found['upcoming'], self::compareDates(...));
 
-        return $new;
+        return $found;
+    }
+
+    /**
+     * The first to come out first. A month without its day, or a year without its month, goes after the dates in it.
+     *
+     * @param array{date: string} $a
+     * @param array{date: string} $b
+     */
+    public static function compareDates(array $a, array $b): int
+    {
+        return str_pad($a['date'] ?: '9999', 10, '-99') <=> str_pad($b['date'] ?: '9999', 10, '-99');
+    }
+
+    /**
+     * The number of a book. The title first: it names the part too, while file names count in many ways.
+     *
+     * @return array{int, float}|null as number()
+     */
+    public static function numberOf(string $title, string $url): ?array
+    {
+        return self::number($title) ?? self::number(pathinfo($url, PATHINFO_FILENAME));
+    }
+
+    /**
+     * The path of a book up to the volume number of its file name: "/Saga/Saga - " for "/Saga/Saga - LN 03.epub"
+     *
+     * @return ?string null when the file name has no number
+     */
+    public static function pathBeforeNumber(string $url): ?string
+    {
+        $parts = preg_split(self::VOLUME, pathinfo($url, PATHINFO_FILENAME), 2);
+
+        return count($parts) === 2 ? dirname($url) . '/' . $parts[0] : null;
     }
 
     /**
@@ -98,6 +134,6 @@ class NewVolumeFinder
     {
         [$year, $month, $day] = sscanf((string) $date, '%4s%2s%2s');
 
-        return implode('-', array_filter([$year, $month, $day], static fn (string $part): bool => $part !== '99'));
+        return implode('-', array_filter([$year, $month, $day], static fn (string $part): bool => $part !== '99' && $part !== '9999'));
     }
 }

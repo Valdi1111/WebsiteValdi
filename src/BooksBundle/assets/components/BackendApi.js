@@ -21,7 +21,7 @@ import axios from "axios";
 /**
  * @typedef {Object} ShelvesAPI
  * @property {() => Promise<axios.AxiosResponse<any>>} get {shelves: ShelfSummary[], not_in_shelves: ShelfSummary,
- *           release_check: ?ReleaseCheck}
+ *           upcoming_volumes: [{title, date, shelf: {id, name}}], release_check: ?ReleaseCheck}
  * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks {shelf, groups, books_count}
  * @property {(path: string) => Promise<axios.AxiosResponse<any>>} preview what a shelf on a folder would hold:
  *           {path, name, name_available, books: [{id, title, url, cover_url, shelf}], unregistered_count}
@@ -31,6 +31,15 @@ import axios from "axios";
  * @property {() => Promise<axios.AxiosResponse<any>>} checkReleases queues a check for new volumes of the library: the
  *           ReleaseCheck (useReleaseCheck.js), the one already waiting or running if any
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
+ */
+
+/**
+ * The notes of the user in every book of the library; the ones of one book are in BooksAPI. The params are {q, color}.
+ *
+ * @typedef {Object} NotesAPI
+ * @property {(params: {q?: string, color?: string, limit: number, offset: number}) => Promise<axios.AxiosResponse<any>>} get
+ *           {groups: [{book: {id, title, creator, cover_url}, notes}], notes_count, total_count}
+ * @property {(params: {q?: string, color?: string}) => string} exportUrl the Markdown file
  */
 
 /**
@@ -49,6 +58,7 @@ import axios from "axios";
  * @property {(id: string|number) => string} updatePositionUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getMetadata with file_status: available, missing or library_unavailable
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId with file_status
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getNext the next volume, a book as in getAll(), or null
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
  * @property {(url: string) => Promise<axios.AxiosResponse<any>>} create
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} recreate
@@ -84,6 +94,7 @@ import axios from "axios";
  * @property {() => string} [fmUrl]
  * @property {() => LibrariesAPI} [libraries]
  * @property {() => ShelvesAPI} [shelves]
+ * @property {() => NotesAPI} [notes]
  * @property {() => BooksAPI} [books]
  * @property {() => EditorAPI} [editor]
  *
@@ -126,6 +137,10 @@ export default function (apiUrl, libraryId, { message }) {
     api._shelves.checkReleases = async () => axiosInstance.post(`/libraries/${libraryId}/shelves/check-releases`);
     api._shelves.delete = async (id) => axiosInstance.delete(`/libraries/${libraryId}/shelves/${id}`);
 
+    api._notes = {};
+    api._notes.get = async (params) => axiosInstance.get(`/libraries/${libraryId}/notes`, { params });
+    api._notes.exportUrl = (params) => axiosInstance.getUri({ url: `/libraries/${libraryId}/notes/export`, params });
+
     api._books = {};
     api._books.getAll = async (params) => axiosInstance.get(`/libraries/${libraryId}/books/all`, { params });
     api._books.getNotInShelf = async () => axiosInstance.get(`/libraries/${libraryId}/books/not-in-shelves`);
@@ -140,6 +155,7 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.updatePositionUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/position` });
     api._books.getMetadata = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/metadata`);
     api._books.getId = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}`);
+    api._books.getNext = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/next`);
     api._books.delete = async (id) => axiosInstance.delete(`/libraries/${libraryId}/books/${id}`);
 
     // Bookmarks endpoints
@@ -185,6 +201,7 @@ export default function (apiUrl, libraryId, { message }) {
         ...api,
         libraries: () => api._libraries,
         shelves: () => api._shelves,
+        notes: () => api._notes,
         books: () => api._books,
         editor: () => api._editor,
         withErrorHandling: () => createProxy(

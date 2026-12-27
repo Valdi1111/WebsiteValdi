@@ -50,7 +50,7 @@ export default function ContentSearch() {
     // Prevent race conditions between overlapping search requests
     const activeSearchId = React.useRef(0);
 
-    const onSearch = React.useCallback((value) => {
+    const onSearch = React.useCallback((value, type = searchType) => {
         setSearchText(value);
         if (!value || !value.trim()) {
             setSearchResults([]);
@@ -63,7 +63,7 @@ export default function ContentSearch() {
         const currentId = ++activeSearchId.current;
         setSearching(true);
 
-        search(value.trim(), searchType === 'all')
+        search(value.trim(), type === 'all')
             .then(res => {
                 if (currentId === activeSearchId.current) {
                     setSearchResults(res || []);
@@ -85,7 +85,7 @@ export default function ContentSearch() {
                 <Flex vertical gap="small" style={{ width: '100%' }}>
                     <Input.Search
                         placeholder="Search"
-                        onSearch={onSearch}
+                        onSearch={value => onSearch(value)}
                         onChange={e => {
                             if (!e.target.value) {
                                 onSearch('');
@@ -100,7 +100,7 @@ export default function ContentSearch() {
                         onChange={e => {
                             setSearchType(e.target.value);
                             if (searchText) {
-                                onSearch(searchText);
+                                onSearch(searchText, e.target.value);
                             }
                         }}
                         options={[

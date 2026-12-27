@@ -9,7 +9,7 @@ import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } fr
 import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfEditDrawer from "@BooksBundle/components/library/shelves/ShelfEditDrawer";
-import ShelfNewVolumes from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
+import ShelfNewVolumes, { ShelfNextVolume } from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
@@ -48,8 +48,8 @@ const SORTS = {
     recent: {
         label: 'Recently read',
         compare: (a, b) => {
-            const ar = a.book_progress?.fraction > 0 ? a.book_progress.last_read : '';
-            const br = b.book_progress?.fraction > 0 ? b.book_progress.last_read : '';
+            const ar = (a.book_progress?.fraction > 0 && a.book_progress.last_read) || '';
+            const br = (b.book_progress?.fraction > 0 && b.book_progress.last_read) || '';
             return ar === br ? natural(a.url, b.url) : (ar < br ? 1 : -1);
         },
     },
@@ -65,8 +65,8 @@ const SORTS = {
  * - Admins get "Add books" (the new files of the shelf's folder), "Check files" (useFileCheck), "Edit" and "Delete" in
  *   the header; on a phone all but the first go to a menu. "Not in shelves" has only "Check files".
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
- * - The volumes of the series that came out after the last one of the shelf are in a tag next to the count
- *   (ShelfNewVolumes).
+ * - The volumes of the series that came out after the last one of the shelf are next to the count (ShelfNewVolumes),
+ *   and so is the first one to come (ShelfNextVolume), which on a phone goes below the controls.
  * - The page follows the Mercure updates of its shelf (or of "Not in shelves"): a book update reloads the shelf once
  *   the updates stop for half a second, and so does a reconnection to the hub (updates may have been missed while the
  *   stream was down). While an action runs on the selected books they wait: the shelf reloads once at its end.
@@ -264,7 +264,8 @@ export default function LibraryShelf() {
             title={title}
             count={data && <>
                 <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>
-                {shelf?.new_volumes.length > 0 && <ShelfNewVolumes shelf={shelf}/>}
+                {shelf && <ShelfNewVolumes shelf={shelf}/>}
+                {shelf && !isMobile && <ShelfNextVolume shelf={shelf}/>}
             </>}
             subtitle={notInShelves ? 'Books whose folder has no shelf' : shelf?.path}
             actions={data && <>
@@ -280,6 +281,8 @@ export default function LibraryShelf() {
                 aria-label="Sort by"
             />
             <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>
+            {/* No room next to the name */}
+            {shelf && isMobile && <ShelfNextVolume shelf={shelf}/>}
         </BooksToolbar>
         <MissingBooksAlert selection={selection} books={books} missingFiles={missingFiles}/>
         {content}

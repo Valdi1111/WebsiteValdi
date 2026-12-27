@@ -32,8 +32,8 @@ use Symfony\Component\Serializer\SerializerInterface;
  * - notes: add stores the anchor and the colour; edit changes the colour alone, clears the comment with an empty
  *   string, moves the CFI with its anchor; the same ownership checks;
  * - position: the progress is created when missing, the anchor is stored and replaced as a whole, "update: false"
- *   leaves last_read alone; mark-read and mark-unread clear the position and its anchor, and
- *   mark-unread creates nothing for a book never opened.
+ *   leaves last_read alone; mark-read and mark-unread clear the position and its anchor, mark-read of a book never
+ *   opened leaves it without last_read, and mark-unread creates nothing for it.
  *
  * The actions are called directly, like in ApiBooksAddControllerTest: no database, the entity manager is a stub that
  * counts the flushes and the serializer a stub that records what the action answers with.
@@ -333,6 +333,28 @@ class ApiBooksAnnotationsControllerTest extends TestCase
         ], self::bookmarkState($bookmark));
     }
 
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function labels(): iterable
+    {
+        yield 'another text' => ['The duel', 'The duel'];
+        yield 'an empty text clears it' => ['', null];
+    }
+
+    #[DataProvider('labels')]
+    public function testEditingTheLabelOfABookmarkKeepsEverythingElse(string $label, ?string $saved): void
+    {
+        $bookmark = $this->bookmark();
+        $expected = array_replace(self::bookmarkState($bookmark), ['label' => $saved]);
+
+        $response = $this->controller()->apiBooksIdBookmarksEdit(new BookmarkUpdateInput(label: $label), $this->user, $this->book, $bookmark);
+
+        $this->assertSame($expected, self::bookmarkState($bookmark));
+        $this->assertSame(1, $this->flushes);
+        $this->assertAnswersWith($bookmark, 'book:bookmark', $response);
+    }
+
     public function testEditingABookmarkWithNothingChangesNothing(): void
     {
         $bookmark = $this->bookmark();
@@ -370,6 +392,7 @@ class ApiBooksAnnotationsControllerTest extends TestCase
                 prefix: 'new prefix',
                 suffix: 'new suffix',
                 sectionHref: 'OEBPS/Text/chapter5.xhtml',
+                label: 'New label',
             ), $this->user, $this->book, $bookmark);
             $this->fail('The bookmark must not be edited.');
         } catch (AccessDeniedException) {
@@ -635,6 +658,16 @@ class ApiBooksAnnotationsControllerTest extends TestCase
         $this->assertAnswersWithTheBookId($response);
     }
 
+    public function testTheFirstPositionThatIsNotAReadLeavesTheBookWithoutLastRead(): void
+    {
+        $this->controller()->apiBooksIdPosition(new PositionInput(position: 'epubcfi(/6/12!/4/2/1:3)', current: 60, total: 210, fraction: 0.3, update: false), $this->user, $this->book);
+
+        $progress = $this->book->getBookProgresses()->first();
+        $this->assertInstanceOf(BookProgress::class, $progress);
+        $this->assertSame(0.3, $progress->getFraction());
+        $this->assertNull($progress->getLastRead());
+    }
+
     /**
      * @return iterable<string, array{string, float}>
      */
@@ -686,12 +719,10 @@ class ApiBooksAnnotationsControllerTest extends TestCase
             'suffix' => null,
             'section_href' => null,
         ], self::progressState($progress));
+        $this->assertNull($progress->getLastRead(), 'The book was not read now: it must not go on top of "Recently read"');
         $this->assertSame(1, $this->flushes);
     }
 
-    /**
-     * A progress made now would count as "read recently".
-     */
     public function testMarkingABookNeverOpenedAsUnreadLeavesItWithoutProgress(): void
     {
         $response = $this->controller()->apiBooksIdMarkRead($this->user, $this->book, 'unread');

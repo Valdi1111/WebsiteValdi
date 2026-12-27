@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
 /**
- * The new volumes of a shelf, on titles and file names as real shelves and RanobeDB write them.
+ * The new and the upcoming volumes of a shelf, on titles and file names as real shelves and RanobeDB write them.
  */
 class NewVolumeFinderTest extends TestCase
 {
@@ -21,7 +21,7 @@ class NewVolumeFinderTest extends TestCase
     #[DataProvider('shelves')]
     public function testTheVolumesAfterTheLastOneOfTheShelf(array $releases, array $books, array $expected): void
     {
-        $this->assertSame($expected, array_column($this->find($releases, $books), 'title'));
+        $this->assertSame($expected, array_column($this->find($releases, $books)['new'], 'title'));
     }
 
     public static function shelves(): iterable
@@ -82,15 +82,39 @@ class NewVolumeFinderTest extends TestCase
 
     public function testTheDatesAsFarAsTheyAreKnown(): void
     {
-        $new = $this->find([['Saga Vol. 2', 20240509], ['Saga Vol. 3', 20250699], ['Saga Vol. 4', 20259999]], [['Saga Vol. 1', '/S/1.epub']]);
+        $volumes = $this->find([['Saga Vol. 2', 20240509], ['Saga Vol. 3', 20250699], ['Saga Vol. 4', 20259999]], [['Saga Vol. 1', '/S/1.epub']]);
 
-        $this->assertSame(['2024-05-09', '2025-06', '2025'], array_column($new, 'date'));
+        $this->assertSame(['2024-05-09', '2025-06', '2025'], array_column($volumes['new'], 'date'));
+        $this->assertSame([], $volumes['upcoming']);
+    }
+
+    public function testTheUpcomingVolumesByDate(): void
+    {
+        $volumes = $this->find([
+            // Already on the shelf, which has another edition of it
+            ['Saga Vol. 1', 20270101],
+            ['Saga Vol. 2', 20261226],
+            ['Saga Vol. 3', 99999999],
+            ['Saga Vol. 4', 20279999],
+            ['Saga Vol. 5', 20270399],
+            ['Saga Vol. 6', 20270331],
+            ['Saga Vol. 7', 20270401],
+        ], [['Saga Vol. 1', '/S/1.epub']]);
+
+        $this->assertSame(['Saga Vol. 2'], array_column($volumes['new'], 'title'));
+        $this->assertSame([
+            ['title' => 'Saga Vol. 6', 'date' => '2027-03-31'],
+            ['title' => 'Saga Vol. 5', 'date' => '2027-03'],
+            ['title' => 'Saga Vol. 7', 'date' => '2027-04-01'],
+            ['title' => 'Saga Vol. 4', 'date' => '2027'],
+            ['title' => 'Saga Vol. 3', 'date' => ''],
+        ], $volumes['upcoming']);
     }
 
     /**
      * @param list<string|array{string, int}> $releases
      * @param list<array{?string, string}> $books
-     * @return list<array{title: string, date: string}>
+     * @return array{new: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
      */
     private function find(array $releases, array $books): array
     {

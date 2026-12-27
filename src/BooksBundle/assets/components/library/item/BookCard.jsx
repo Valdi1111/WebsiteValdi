@@ -29,7 +29,7 @@ import "./BookCard.css";
  * @property {string} created
  * @property {?number} shelf_id
  * @property {{title: ?string, creator: ?string, series: ?string, series_index: ?string, cover: boolean, cover_url: ?string}} book_metadata
- * @property {?{fraction: number, last_read: string}} book_progress the current user's progress
+ * @property {?{fraction: number, last_read: ?string}} book_progress the current user's progress
  * @property {boolean} [edit_dirty] open in the EPUB editor with changes not saved into the .epub yet
  */
 

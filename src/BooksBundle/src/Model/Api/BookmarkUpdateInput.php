@@ -5,8 +5,9 @@ namespace App\BooksBundle\Model\Api;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /books/{book}/bookmarks/{bookmark}: the reader moves a bookmark whose text it found elsewhere (new CFI
- * and section), or completes the anchor of a bookmark saved without one. Fields left out (null) are not changed.
+ * Body of PUT /books/{book}/bookmarks/{bookmark}: the user changes the label, or the reader moves a bookmark whose text
+ * it found elsewhere (new CFI and section) or completes the anchor of a bookmark saved without one. Fields left out
+ * (null) are not changed; an empty "label" clears it.
  */
 readonly class BookmarkUpdateInput
 {
@@ -28,6 +29,9 @@ readonly class BookmarkUpdateInput
 
         #[Assert\Length(max: 255)]
         public ?string $sectionHref = null,
+
+        #[Assert\Length(max: 255)]
+        public ?string $label = null,
     ) {
     }
 }

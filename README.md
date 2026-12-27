@@ -12,7 +12,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | :--- | :--- | :--- |
 | *(shared `/login`, `/logout`)* | [`CoreBundle`](src/CoreBundle) | Authentication, permissions, File Manager, Standard Table, notifications, UI kit |
 | `anime.<domain>` | [`AnimeBundle`](src/AnimeBundle) | Anime/Manga tracker (MAL/AniList), automated episode downloader & file manager |
-| `books.<domain>` | [`BooksBundle`](src/BooksBundle) | E-Book library, shelves, in-browser EPUB reader (`foliate-js`) & file manager |
+| `books.<domain>` | [`BooksBundle`](src/BooksBundle) | E-Book library, shelves, in-browser EPUB reader (`foliate-js`), notes & file manager |
 | `games.<domain>` | [`GamesBundle`](src/GamesBundle) | Unified games frontend (one tab per provider) and code shared by game provider bundles |
 | *(`games.<domain>` → HoYoverse tab)* | [`HoyoverseBundle`](src/HoyoverseBundle) | HoYoLAB automation, check-in, promo code redemption, notes/endgame reminders, Diary & Pulls Tracker |
 | *(`games.<domain>` → Gryphline tab)* | [`GryphlineBundle`](src/GryphlineBundle) | Gryphline/SKPort automation (Arknights: Endfield), check-in, reminders & Headhunting Pulls |
@@ -62,7 +62,7 @@ Manages personal watch/read lists and automated episode downloading ([guide](src
 Digital book library manager with a built-in web reader ([guide](src/BooksBundle/README.md)):
 - **Libraries & Shelves:** manages multiple libraries (`Library` with isolated `basePath`), one shown at a time with a selector and managed by the admins in a drawer (below the folders of `BOOKS_LIBRARY_ROOTS`), hierarchical shelves (`Shelf`), and an unassigned books view (`Not in Shelves`), with live updates via **Mercure**.
 - **Metadata & Covers:** reads the EPUB package document on the server with its own reader (`EpubPackageReader` on `ZipArchive` + DOM/XPath, `EpubMetadataExtractor`, written by `BookMetadataUpdater` into `BookMetadata`): every creator and contributor with its role, the series and volume, publication and modification dates, and the cover image (four fallback rules, raster only), so adding a book sends only its path. Cover thumbnails are generated and cached with `LiipImagineBundle` (`BookCoverLoader`, which checks the image bytes), `books:metadata:refresh [--book=ID] [--dry-run]` reads the registered books again from their files, and `books:covers:warmup [--filter=…] [--book=ID] [--force]` generates the cached cover images ahead of time.
-- **EPUB Reader (`foliate-js`):** in-browser reading powered by **HTTP Range** streaming (`httpRangeReader.js`), customizable themes/fonts/spacing/layouts, automatic reading progress sync (`BookProgress`), bookmarks (`BookBookmark`), and highlights/notes (`BookNote`).
+- **EPUB Reader (`foliate-js`):** in-browser reading powered by **HTTP Range** streaming (`httpRangeReader.js`), customizable themes/fonts/spacing/layouts, automatic reading progress sync (`BookProgress`), bookmarks (`BookBookmark`), and highlights/notes (`BookNote`). The reader shows the reading time left in the chapter and in the book, and offers the next volume of the shelf at the end of a book. The **Notes** page has the notes of every book, exported as Markdown.
 - **File Manager:** manages files and folders inside the active library using `FileManager`.
 
 ---

@@ -492,11 +492,12 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame(['core_async'], $sent[0]->last(TransportNamesStamp::class)?->getTransportNames());
     }
 
-    public function testTheNewVolumesOfAShelf(): void
+    public function testTheNewAndUpcomingVolumesOfAShelf(): void
     {
         $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setRanobedbId(2405)->setReleases([
             ['title' => 'Overlord, Vol. 1', 'date' => 20160524],
             ['title' => 'Overlord, Vol. 99', 'date' => 20260699],
+            ['title' => 'Overlord, Vol. 100', 'date' => 20270112],
         ]);
         $this->overlordBooks();
 
@@ -504,6 +505,7 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertSame(2405, $data['ranobedb_id']);
         $this->assertSame([['title' => 'Overlord, Vol. 99', 'date' => '2026-06']], $data['new_volumes']);
+        $this->assertSame([['title' => 'Overlord, Vol. 100', 'date' => '2027-01-12']], $data['upcoming_volumes']);
     }
 
     public function testRenamesAShelf(): void
@@ -580,7 +582,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $data = self::decode($this->shelfBooks($shelf));
 
         $this->assertSame(['shelf', 'groups', 'books_count'], array_keys($data));
-        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'ranobedb_id' => null, 'new_volumes' => []], $data['shelf']);
+        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'ranobedb_id' => null, 'new_volumes' => [], 'upcoming_volumes' => []], $data['shelf']);
         $this->assertSame(4, $data['books_count']);
         // json_encode() writes each Book as {}: the groups are checked by their names, folders and sizes
         $this->assertSame([
@@ -651,6 +653,7 @@ class ApiShelvesControllerTest extends KernelTestCase
                 ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes_count' => 0],
             ],
             'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_url' => null, 'new_volumes_count' => 0],
+            'upcoming_volumes' => [],
             'release_check' => $check,
         ], self::decode($response));
         $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');

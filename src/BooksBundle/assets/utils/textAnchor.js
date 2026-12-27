@@ -362,3 +362,14 @@ export async function locatePosition(view, progress) {
     }
     return resolved && view.book.sections[resolved.index] ? { cfi: progress.position } : { fraction: progress.fraction ?? 0 };
 }
+
+/**
+ * Where to open the book at a note: where its text is now, or the start of its section when it is no longer in the book.
+ * @param {object} view the foliate-view, with its book open
+ * @param {{cfi: string, text: ?string, prefix: ?string, suffix: ?string, section_href: ?string}} note
+ * @returns {Promise<string>} a CFI or an href
+ */
+export async function locateNote(view, note) {
+    const { status, update } = await locateAnchor(view, note, 'note', sectionDocuments(view));
+    return status === 'lost' && note.section_href ? note.section_href : update?.cfi ?? note.cfi;
+}

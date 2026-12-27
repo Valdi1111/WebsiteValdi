@@ -9,6 +9,7 @@ import BookId from "@BooksBundle/pages/BookId";
 import BookEdit from "@BooksBundle/pages/BookEdit";
 import LibraryAll from "@BooksBundle/pages/LibraryAll";
 import LibraryFiles from "@BooksBundle/pages/LibraryFiles";
+import LibraryNotes from "@BooksBundle/pages/LibraryNotes";
 import LibraryShelf from "@BooksBundle/pages/LibraryShelf";
 import LibraryShelves from "@BooksBundle/pages/LibraryShelves";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
@@ -44,6 +45,11 @@ export default function App() {
                         <Route path="shelves/:shelfId" element={
                             <MainLayout>
                                 <LibraryShelf/>
+                            </MainLayout>
+                        }/>
+                        <Route path="notes" element={
+                            <MainLayout>
+                                <LibraryNotes/>
                             </MainLayout>
                         }/>
                         {/* Below it the folder, which the file manager reads */}

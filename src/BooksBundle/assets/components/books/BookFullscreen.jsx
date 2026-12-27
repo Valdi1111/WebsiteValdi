@@ -8,18 +8,11 @@ const subscribe = onChange => {
 };
 
 /**
- * Shows the reader on the whole screen, without the bars of the browser, until it is left. Nothing where the browser
- * cannot do it: on an iPhone only videos can.
+ * Shows the reader on the whole screen, without the bars of the browser, until it is left (BookLayout ends it).
+ * Nothing where the browser cannot do it: on an iPhone only videos can.
  */
 export default function BookFullscreen() {
     const isFullscreen = React.useSyncExternalStore(subscribe, () => Boolean(document.fullscreenElement));
-
-    // The other pages have no button to go back
-    React.useEffect(() => () => {
-        if (document.fullscreenElement) {
-            document.exitFullscreen().catch(e => console.debug("Could not leave the full screen:", e));
-        }
-    }, []);
 
     if (!document.fullscreenEnabled) {
         return null;

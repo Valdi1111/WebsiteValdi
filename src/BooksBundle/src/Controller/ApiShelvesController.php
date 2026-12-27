@@ -86,8 +86,8 @@ class ApiShelvesController extends AbstractController
 
     /**
      * The shelves index: every shelf of the library by name, and the books in no shelf, each with its counts, the
-     * progress of the user and a cover (ShelfSummary), and `release_check`, the last check for new volumes. The page also
-     * listens to "All books" to refresh the counts.
+     * progress of the user and a cover (ShelfSummary), `upcoming_volumes`, the ones of every shelf by date, and
+     * `release_check`, the last check for new volumes. The page also listens to "All books" to refresh the counts.
      */
     #[Route('/shelves', name: 'shelves', methods: ['GET'])]
     public function apiShelves(
@@ -192,7 +192,7 @@ class ApiShelvesController extends AbstractController
     /**
      * The books of a shelf by path. With `withSubShelves` (the default) they are grouped by the first folder below
      * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path, ranobedb_id,
-     * new_volumes}, groups, books_count}, where new_volumes are the ones of NewVolumeFinder.
+     * new_volumes, upcoming_volumes}, groups, books_count}, where the volumes are the ones of NewVolumeFinder.
      * Without it, a plain list of books.
      */
     #[Route('/shelves/{shelf}/books', name: 'shelves_id_books', requirements: ['shelf' => '\d+'], methods: ['GET'])]
@@ -207,16 +207,18 @@ class ApiShelvesController extends AbstractController
         $books = $bookRepo->findByShelf($shelf);
         $data = $books;
         if ($req->query->getBoolean('withSubShelves', true)) {
+            $volumes = $newVolumeFinder->find($shelf, array_map(static fn (Book $book): array => [
+                'title' => $book->getBookMetadata()?->getTitle(),
+                'url' => (string) $book->getUrl(),
+            ], $books));
             $data = [
                 'shelf' => [
                     'id' => $shelf->getId(),
                     'name' => $shelf->getName(),
                     'path' => $shelf->getPath(),
                     'ranobedb_id' => $shelf->getRanobedbId(),
-                    'new_volumes' => $newVolumeFinder->find($shelf, array_map(static fn (Book $book): array => [
-                        'title' => $book->getBookMetadata()?->getTitle(),
-                        'url' => (string) $book->getUrl(),
-                    ], $books)),
+                    'new_volumes' => $volumes['new'],
+                    'upcoming_volumes' => $volumes['upcoming'],
                 ],
                 'groups' => $grouper->group($books, (string) $shelf->getPath(), $shelf->getName()),
                 'books_count' => count($books),

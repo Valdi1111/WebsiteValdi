@@ -4,7 +4,6 @@ namespace App\BooksBundle\Entity;
 
 use App\BooksBundle\Repository\BookProgressRepository;
 use App\CoreBundle\Entity\User;
-use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -44,13 +43,9 @@ class BookProgress
     #[ORM\Column(options: ["default" => "0"])]
     private float $fraction = 0.0;
 
-    #[ORM\Column(type: Types::DATETIME_MUTABLE, options: ["default" => new CurrentTimestamp()])]
-    private \DateTimeInterface $lastRead;
-
-    public function __construct()
-    {
-        $this->lastRead = new \DateTime();
-    }
+    /** null: never read here (marked as read without being opened, or only added) */
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $lastRead = null;
 
     #[Ignore]
     public function getBook(): ?Book
@@ -161,12 +156,12 @@ class BookProgress
     }
 
     #[Groups(['book:list'])]
-    public function getLastRead(): \DateTimeInterface
+    public function getLastRead(): ?\DateTimeInterface
     {
         return $this->lastRead;
     }
 
-    public function setLastRead(\DateTimeInterface $lastRead): static
+    public function setLastRead(?\DateTimeInterface $lastRead): static
     {
         $this->lastRead = $lastRead;
 

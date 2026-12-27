@@ -1,6 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { compareNames, prepareFiles } from "@BooksBundle/components/library/add/bookAddFiles";
+import { compareNames, isInFolder, normalizeFolder, prepareFiles } from "@BooksBundle/components/library/add/bookAddFiles";
 import BookAddViews from "@BooksBundle/components/library/add/BookAddViews";
+import BookUpload from "@BooksBundle/components/library/add/BookUpload";
 import { BOOK_REQUESTS_AT_ONCE } from "@BooksBundle/constants";
 import { errorDetail, settlePool } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
@@ -58,13 +59,18 @@ function FailuresAlert({ failures, onClose }) {
  * leave the list and the selection. When every file was added the drawer closes; otherwise it stays open with the
  * files that failed still selected, and an alert lists them with the reason the server gave.
  *
+ * New files can be uploaded into a folder of the library first (BookUpload): the list is then read again, with the
+ * uploaded files selected, in the "Recent" view, where they come first. It is read again also when every upload failed:
+ * a file whose answer was lost is in the library.
+ *
  * The list loads again at each opening, and everything but the chosen view starts afresh. The drawer can be closed
  * while books are being added: the requests already sent finish, no new one starts, and their outcome is ignored.
  *
  * @param {boolean} open
  * @param {?string} folder the library folder the drawer was opened from (e.g. "/Overlord", no trailing slash), to
  *        show only the files at or below it; null for the whole library
- * @param {() => void} onClose closes the drawer (Cancel, the close button, Escape, the mask, or every book added)
+ * @param {() => void} onClose closes the drawer (Cancel, the close button, Escape, the mask while nothing is
+ *        being uploaded, or every book added)
  */
 export default function BookAddDrawer({ open, folder = null, onClose }) {
     // The unregistered files once loaded (null while loading)
@@ -79,6 +85,9 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
     const [progress, setProgress] = React.useState(null);
     // [{path, detail}] of the last "Add" when some files failed
     const [failures, setFailures] = React.useState(null);
+    const [uploading, setUploading] = React.useState(false);
+    // The folder the views are restricted to: not any more once files were uploaded somewhere else
+    const [scope, setScope] = React.useState(folder);
 
     const api = useBackendApi();
     const { message } = App.useApp();
@@ -96,6 +105,8 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
             setAdding(false);
             setProgress(null);
             setFailures(null);
+            setUploading(false);
+            setScope(folder);
         }
     }
 
@@ -108,29 +119,48 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
         };
     }, [open]);
 
-    React.useEffect(() => {
-        if (!open) {
-            return undefined;
-        }
-        // Only the answer of the last request counts
-        let active = true;
+    // Only the answer of the last request counts
+    const requestRef = React.useRef(0);
+    const load = React.useCallback((uploaded = []) => {
+        const request = ++requestRef.current;
         api
             .books()
             .findNew()
             .then(res => {
-                if (active) {
-                    setFiles(prepareFiles(res.data?.files));
+                if (request === requestRef.current) {
+                    const list = prepareFiles(res.data?.files);
+                    setFiles(list);
+                    setError(null);
+                    setSelected(previous => new Set([...previous, ...list.map(file => file.path).filter(path => uploaded.includes(path))]));
                 }
             })
             .catch(err => {
-                if (active) {
+                if (request === requestRef.current) {
                     setError(errorDetail(err));
                 }
             });
+    }, [api]);
+
+    React.useEffect(() => {
+        if (!open) {
+            return undefined;
+        }
+        load();
         return () => {
-            active = false;
+            requestRef.current += 1;
         };
-    }, [api, open]);
+    }, [open, load]);
+
+    const onUploaded = React.useCallback((paths, target) => {
+        if (paths.length > 0) {
+            const restriction = normalizeFolder(scope);
+            if (restriction !== null && !isInFolder(target, restriction)) {
+                setScope(null);
+            }
+            setView("recent");
+        }
+        load(paths);
+    }, [scope, load]);
 
     const clearSelection = React.useCallback(() => setSelected(new Set()), []);
     const closeFailures = React.useCallback(() => setFailures(null), []);
@@ -192,19 +222,21 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
             : `${failed.length} of ${paths.length} books could not be added`);
     }, [api, files, selected, message, onClose]);
 
+    const listError = error && <Alert type="error" showIcon title="The new files could not be listed" description={error} style={noShrink}/>;
     let body;
-    if (error) {
-        body = <Alert type="error" showIcon title="The new files could not be listed" description={error}/>;
+    if (error && !files?.length) {
+        body = listError;
     } else if (files === null) {
         body = <Skeleton active paragraph={{ rows: 8 }}/>;
     } else if (files.length === 0) {
         body = <Empty description="Every EPUB file of the library is already registered"/>;
     } else {
         body = <>
+            {listError}
             {failures && <FailuresAlert failures={failures} onClose={closeFailures}/>}
             <BookAddViews
                 files={files}
-                folder={folder}
+                folder={scope}
                 view={view}
                 onViewChange={setView}
                 selected={selected}
@@ -230,6 +262,8 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
         resizable={resizable}
         destroyOnHidden
         onClose={onClose}
+        // Closing it stops the uploads: a large file takes a while, and a click beside the drawer is easily done
+        mask={{ closable: !uploading }}
         styles={{
             // A column: the trees take the height left (they are virtual and need a height in pixels)
             body: { display: "flex", flexDirection: "column", gap: 12, overflow: "hidden", padding: isMobile ? 12 : 24 },
@@ -243,7 +277,7 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
                         type="primary"
                         icon={<PlusOutlined/>}
                         loading={adding}
-                        disabled={amount === 0}
+                        disabled={amount === 0 || uploading}
                         onClick={add}
                     >
                         Add {books(amount)}
@@ -252,6 +286,7 @@ export default function BookAddDrawer({ open, folder = null, onClose }) {
             </Flex>
         }
     >
+        <BookUpload folder={folder} disabled={adding} uploading={uploading} onUploadingChange={setUploading} onUploaded={onUploaded}/>
         {body}
     </Drawer>;
 }

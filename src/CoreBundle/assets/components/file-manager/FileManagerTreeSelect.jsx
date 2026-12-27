@@ -7,22 +7,24 @@ import React from "react";
 
 /**
  * Dropdown TreeSelect component for selecting target folders in forms and pickers.
- * Optionally includes an inline quick-add folder button.
+ * Optionally includes an inline quick-add folder button: the new folder goes in the last one clicked, or in
+ * `startFolder` before the first click.
  */
 export default function FileManagerTreeSelect({
     apiUrl,
     value,
     onChange,
     showAddButton = true,
+    startFolder = "/",
     depth = -1,
     ignoreLastLevelLeaves = false,
     ...rest
 }) {
     const [addFolderModal, setAddFolderModal] = React.useState(false);
     const [selectedFolder, setSelectedFolder] = React.useState({
-        id: "/",
-        key: "/",
-        title: "Root",
+        id: startFolder,
+        key: startFolder,
+        title: startFolder === "/" ? "Root" : startFolder,
         children: [],
         isLeaf: false,
     });

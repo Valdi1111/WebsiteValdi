@@ -60,7 +60,7 @@ Messenger, Scheduler, RateLimiter, Workflow... Usually there is one, and
 
 ## Tests
 
-`symfony/test-pack` provides PHPUnit: run `php bin/phpunit`. Extend
+`composer.json` requires PHPUnit directly: run `php bin/phpunit`. Extend
 `WebTestCase` to test HTTP requests and `KernelTestCase` to test services. These
 helpers replace a lot of setup code:
 

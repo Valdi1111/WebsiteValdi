@@ -14,7 +14,7 @@ It supports direct credentials or cookie-based authentication, automatic session
 | **Promo Codes (Auto Redeem API)** | ✅ (Automatic) | ✅ (Automatic) | ✅ (Automatic) | 🔔 (Manual notification) | 🔔 (Manual notification) |
 | **Stamina Reminder** | ✅ (Original Resin, max 200) | ✅ (Trailblaze Power, max 300) | ✅ (Battery Charge, max 300) | ❌ | ❌ |
 | **Dailies Reminder** | ✅ (Daily Tasks 4/4, Adventurers' Guild reward) | ✅ (Activity Points 500/500) | ✅ (Engagement, Scratch Card, Cafe) | ❌ | ❌ |
-| **Weeklies Reminder** | ✅ (Resin Discounts 3/3) | ✅ (Echo of War 3/3, Sim. Universe) | ✅ (Bounty Commissions, Ridu Points) | ❌ | ❌ |
+| **Weeklies Reminder** | ✅ (Resin Discounts 3/3) | ✅ (Echo of War 3/3, Period Points) | ✅ (Bounty Commissions, Ridu Points) | ❌ | ❌ |
 | **Expeditions Reminder** | ✅ | ✅ (Assignments) | ❌ | ❌ | ❌ |
 | **Realm Currency Reminder** | ✅ (Serenitea Pot) | ❌ | ❌ | ❌ | ❌ |
 | **Shop Status Reminder** | ❌ | ❌ | ✅ (Video Store / VHS) | ❌ | ❌ |
@@ -36,22 +36,22 @@ Supported features for each game are declared through **Capability Interfaces**:
 | `HasNotesInterface` | `NotesTrait` | — | The game exposes a *Real-Time Notes* endpoint (`dailyNote` / `note`) on HoYoLAB to fetch live profile data. |
 | `HasStaminaInterface` | `NotesTrait` | `staminaCheck`, `staminaThreshold` | The game exposes current/max Stamina and full recovery time, enabling **Stamina Reminder**. |
 | `HasDailiesInterface` | `NotesTrait` | `dailiesCheck` | The game exposes daily activity progress (e.g. Commissions, Activity Points, Engagement/Scratch Card/Cafe), enabling **Dailies Reminder**. |
-| `HasWeekliesInterface` | `NotesTrait` | `weekliesCheck` | The game exposes weekly activity progress (e.g. Resin Discounts, Echo of War/Sim. Universe, Bounty/Ridu Points), enabling **Weeklies Reminder**. |
+| `HasWeekliesInterface` | `NotesTrait` | `weekliesCheck` | The game exposes weekly activity progress (e.g. Resin Discounts, Echo of War/Period Points, Bounty/Ridu Points), enabling **Weeklies Reminder**. |
 | `HasSRankHistoryImportInterface` | `ZenlessZoneZeroSRankHistoryTrait` | `supports_s_rank_history_import` (also needs a usable HoYoLAB cookie) | `getSRankHistory()` reads the official history of the S pulls of every banner (pull number, pity, date, `is_up`), with no 6-month limit, enabling the **Official S-Rank History Import** (*ZZZ*). |
 | `HasEndgamesInterface` | `GenshinImpactEndgamesTrait`, `HonkaiStarRailEndgamesTrait`, `ZenlessZoneZeroEndgamesTrait` | `endgamesCheck`, `endgamesSettings` | Static `getEndgamesConfigKey()` and `getEndgameDefinitions()` (`EndgameDefinition`, `GamesBundle\Model\Endgame`) declare the modes; `fetchEndgame()` returns one `GameEndgame` per variant of a mode: end of the period, played, maximum, highest level completed (variants with levels), progress lines. Enables the **Endgames Reminder** (*GI, HSR, ZZZ*). |
 
 #### HoYoverse-Specific Interfaces (`App\HoyoverseBundle\Model\Game\*`)
 | Interface | Associated Trait | Fields / Flags Exposed by Normalizer | Purpose / Enabled Feature |
 | :--- | :--- | :--- | :--- |
-| `HasHoyolabCheckInInterface` | `HoyolabCheckInTrait` *(in `GameService`)* | `hoyolabCheckIn`, `hoyolabMissedCheckIn` | The game supports HoYoLAB daily check-in (`info`, `home`, `sign`), enabling **Auto Check-In** and **Missed Check-In Reminder**. |
+| `HasHoyolabCheckInInterface` | `HoyolabCheckInTrait` *(in `GameService`)* | `hoyolabCheckIn`, `hoyolabMissedCheckIn` | The game supports HoYoLAB daily check-in (`info`, `home`, `sign`), enabling **Auto Check-In** and **Missed Check-In**. |
 | `HasCodeRedemptionInterface` | `CodeRedemptionTrait` | `codeRedeem` | The game has a public promo code source (`api.ennead.cc`). When implemented alone (*HI3*, *ToT*), sends notifications for **manual in-game redemption**. |
 | `HasAutoCodeRedemptionInterface` | `AutoCodeRedemptionTrait` | `codeRedeem` | Extends `HasCodeRedemptionInterface`: the game exposes `webExchangeCdkeyRisk` (*GI*, *HSR*, *ZZZ*), enabling **automatic API code redemption**. |
 | `HasExpeditionsInterface` | `NotesTrait` | `expeditionsCheck` | The game includes expeditions/assignments in Real-Time Notes (*GI*, *HSR*), enabling **Expeditions Reminder**. |
 | `HasRealmCurrencyInterface` | `NotesTrait` | `realmCurrencyCheck`, `realmCurrencyThreshold` | The game includes Serenitea Pot currency in Real-Time Notes (*GI*), enabling **Realm Currency Reminder**. |
 | `HasShopStatusInterface` | `NotesTrait` | `shopStatusCheck` | The game includes Video Store / VHS management status in Real-Time Notes (*ZZZ*), enabling **Shop Status Reminder**. |
 | `HasDiaryInterface` | `DiaryTrait` | `syncDiary` | The game exposes monthly `month_info` and `month_detail` endpoints (*GI*, *HSR*, *ZZZ*), enabling the **Diary** page and monthly currency sync. |
-| `HasPullTrackerInterface` | `HoyoversePullTrait` | `pullsReminder`, `pullsReminderDays`, `supports_pulls: true` | The game supports Gacha banner tracking (`getGachaConfig()`, `getRarityConfig()`, `fetchPullsPage()`), enabling the **Pulls Tracker** page. The **Pulls Import Reminder** (daily `pulls_reminder` task) notifies the profiles that do not sync by themselves (*HSR*, or **Auto Sync Pulls** off) when the last import is as old as the chosen days, 30 by default ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). |
-| `HasStokenPullImportInterface` | `HoyoversePullTrait` | `syncPulls`, `supports_pull_sync: true` | Extends `HasPullTrackerInterface`: the game can generate a gacha `authkey` directly from `stoken_v2` via Takumi API (*GI*, *ZZZ*), enabling the **Auto Sync Pulls** toggle and 1-click **Sync Pulls** button. |
+| `HasPullTrackerInterface` | `HoyoversePullTrait` | `pullsReminder`, `pullsReminderDays`, `supports_pulls: true` | The game supports Gacha banner tracking (`getGachaConfig()`, `getRarityConfig()`, `fetchPullsPage()`), enabling the **Pulls Tracker** page. The **Pulls Import Reminder** (daily `pulls_reminder` task) notifies the profiles that do not sync by themselves (*HSR*, or **Auto Pulls Synchronization** off) when the last import is as old as the chosen days, 30 by default ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). |
+| `HasStokenPullImportInterface` | `HoyoversePullTrait` | `syncPulls`, `supports_pull_sync: true` | Extends `HasPullTrackerInterface`: the game can generate a gacha `authkey` directly from `stoken_v2` via Takumi API (*GI*, *ZZZ*), enabling the **Auto Pulls Synchronization** toggle and 1-click **Sync Pulls** button. |
 | `HasPowershellPullImportInterface` | `HoyoversePullTrait` | `supports_powershell_pulls: true` | Extends `HasPullTrackerInterface`: the game defines a `PowershellPullConfig` (*GI*, *HSR*, *ZZZ*), enabling **Import via PowerShell** to extract the Gacha URL from the local Windows webview cache. |
 | `HasMimoInterface` | `MimoTrait` | `mimoCheck`, `mimoRedeem`, `mimoRedeemDraw`, `mimoLottery`, `mimoReservePoints` | Scaffolding for automating *Traveling Mimo* web events on HoYoLAB. |
 | `HasHilichurlInterface` | — | `hilichurlCheck`, `hilichurlRedeem` | Scaffolding for automating *Hilichurl's Treasure Trove* web events. |
@@ -63,26 +63,26 @@ Supported features for each game are declared through **Capability Interfaces**:
 Each HoYoverse account (`HoyoverseAccount`) belongs to a platform user and is uniquely identified by the indexed `account_uid` column (`ltuid_v2` / `aid`), preventing duplicates when re-adding an existing account and blocking accidental mismatches with a different account during **Re-login**. The cookie string (`cookie` column, `stoken_v2` included) is encrypted in the database when `DATABASE_ENCRYPTION_KEY` is set (see [Credentials encryption at rest](../GamesBundle/README.md#credentials-encryption-at-rest)).
 
 ### 2.1 Direct Credentials Login (Email / Username + Password)
-The direct login flow (`HoyoverseAuthService`) mirrors the official HoYoLAB mobile protocol (`hk4e-sdk-os.hoyoverse.com`):
+The direct login flow (`HoyoverseAuthService`) mirrors the official HoYoLAB mobile protocol (`sg-public-api.hoyoverse.com`):
 1. **RSA-2048 Encryption**: `account` and `password` are encrypted separately with the OS RSA public key (`LOGIN_KEY_TYPE_1`) before being sent to `/account/ma-passport/api/appLoginByPassword`.
 2. **`DS` v2 Signing & Device Identification**:
    - Every request is signed with the `DS` header (`t,r,md5(salt=IZPgfb0dRPtBeLuFkdDznSZ6f4wWt6y2&t=...&r=...&b=<json>&q=)`).
-   - A 16-hex-character `x-rpc-device_id` is generated (and persisted on `HoyoverseAccount::deviceId`), paired with `x-rpc-device_name: Hoyoverse Integration` and `x-rpc-device_model: WebsiteValdi` (visible under *Trusted Devices* in the HoYoverse Account Center).
+   - A 16-character `x-rpc-device_id` (lowercase letters and digits) is generated (and persisted on `HoyoverseAccount::deviceId`), paired with `x-rpc-device_name: Hoyoverse Integration` and `x-rpc-device_model: WebsiteValdi` (visible under *Trusted Devices* in the HoYoverse Account Center).
 3. **GeeTest Aigis Captcha Handling (`retcode: -3101`)**:
-   - If HoYoverse requires anti-bot verification, the backend extracts the `x-rpc-aigis` header, stores the encrypted temporary session (`AES-256-GCM` via `AuthSessionStore`, 10-minute TTL), and returns the challenge to the frontend.
+   - If HoYoverse requires anti-bot verification, the backend extracts the `x-rpc-aigis` header, stores the temporary session with `AuthSessionStore` (10-minute TTL; the account and the password in it are the RSA-encrypted values of step 1), and returns the challenge to the frontend.
    - The `GeetestCaptchaFrame` React component renders the GeeTest v3 or v4 widget inside an isolated iframe using SDK scripts served through the local `GeetestService` proxy.
 4. **Email OTP Verification for New Devices (`retcode: -3239`)**:
-   - If the `device_id` is not yet registered as a trusted device on HoYoverse, the server requires an email OTP code (`createEmailCaptchaByActionTicket` → `verifyActionTicketPartly`).
+   - If the `device_id` is not yet registered as a trusted device on HoYoverse, the server requires an email OTP code, which the service checks with `verifyActionTicketPartly`. **Resend Code** asks for a new code with `createEmailCaptchaByActionTicket`.
    - Once the 6-digit OTP is verified, the `device_id` becomes *trusted* and subsequent re-logins on the same account reuse that `device_id` without prompting for OTP again.
 5. **Token Exchange & Profile Synchronization**:
-   - After obtaining `stoken_v2`, the service calls `getLTokenBySToken` and `getCookieAccountInfoBySToken` to generate `ltoken_v2` and `cookie_token_v2`, persists the full cookie string, and immediately syncs game profiles (`HoyoverseGameProfile`).
+   - After obtaining `stoken_v2`, the service calls `/account/ma-passport/token/getBySToken` once to get both `ltoken_v2` and `cookie_token_v2`, persists the full cookie string, and immediately syncs game profiles (`HoyoverseGameProfile`).
 
 ### 2.2 Login / Update via Cookie String ("Paste Cookie")
 As an alternative to credentials login, the **Paste Cookie** tab allows pasting a HoYoLAB cookie string manually:
 - **Minimum requirements**: `ltoken_v2`, `ltuid_v2`, `ltmid_v2`.
 - **Optional but recommended tokens**:
   - `stoken_v2`: enables continuous automatic cookie refresh and automatic pulls sync for Genshin Impact and Zenless Zone Zero.
-  - `cookie_token_v2` and `account_id_v2`: required for automatic promo code redemption when `stoken_v2` is not present.
+  - `cookie_token_v2`, `account_mid_v2` and `account_id_v2`: required for automatic promo code redemption when `stoken_v2` is not present.
 - **Account identity**: the account UID is read from `ltuid_v2`/`account_id_v2` (or the legacy `ltuid`/`account_id`). A new cookie is deduplicated by that UID; on re-login of an existing account (`account_id` in the payload) a cookie of another HoYoverse account is refused with the same `422 ... does not match existing Account ...` error as the credentials login, and nothing is saved.
 - **Game profiles**: once the cookie is saved, the game profiles are synced right away, like after a credentials login (`HoyoverseAuthService::syncGameProfilesAfterLogin()`). A failed sync is only logged: the cookie stays saved and the profiles can be synced later from the account card.
 - **Game profiles from the CLI**: `php bin/console hoyoverse:fetch-game-profiles [<accountId>]` syncs them again from the game record cards, for one account or, without an id, for every account (shared flow: [`AbstractFetchGameProfilesCommand`](../GamesBundle/README.md#1-backend)).
@@ -102,7 +102,7 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
 
 1. **Auto Check-In (`HoyolabCheckInBatchMessage`)** — Schedule: `0 20 * * *`
    - Queries the `info` endpoint to check whether today's check-in has already been claimed for each profile with `hoyolabCheckIn = true`.
-   - If unclaimed, sends the `sign` request and fetches today's reward from `home` (e.g. *Primogems x20*).
+   - Reads the rewards of the month from `home` (e.g. *Primogems x20*), then sends the `sign` request if today's reward is unclaimed.
    - Always notifies the result (reward and monthly check-in total), also when the reward was already claimed.
 2. **Missed Check-In (`HoyolabMissedCheckInBatchMessage`)** — Schedule: `0 14 * * *`
    - For profiles with `hoyolabMissedCheckIn = true`, runs the same check-in at midday: a reward still unclaimed (auto check-in disabled or failed) is **claimed** and notified; an already claimed one sends nothing. It is not a reminder: nothing is left for the player to do, except after a captcha (below).
@@ -289,12 +289,12 @@ Pity and banner statistics come from `Service/Pull/HoyoversePullStatsCalculator`
   - `SyncPullsBatchHandler` creates a tracked operation (`scheduled_sync`) per profile and staggers messages with `DelayStamp`.
   - `SyncPullsPageProfileHandler` fetches one page (`size = 20`) and, if more pages remain, re-dispatches `SyncPullsPageProfileMessage` with the updated `end_id` and a **randomized jitter `DelayStamp` (`1500ms – 2500ms`)** to avoid HoYoverse API rate limits.
 - **Per-Profile Mutual Exclusion (`symfony/lock`)**:
-  - All pull write operations for a given profile (Automatic Sync, Manual Sync, PowerShell Import, and Backup Import) share the `hoyoverse_profile_pulls_{profileId}` lock configured in `config/packages/lock.yaml`.
-  - On lock contention, `ImportPullsBackupHandler` and `SyncPullsPageProfileHandler` re-queue the message with a `DelayStamp` without dropping data or prematurely deleting temporary backup files.
+  - All pull write operations for a given profile (Automatic Sync, Manual Sync, PowerShell Import, and Backup Import) share the `hoyoverse_pulls_profile_{profileId}` lock configured in `config/packages/lock.yaml`.
+  - On lock contention, `ImportPullsBackupHandler` re-queues the message with a `DelayStamp` (3 seconds, 20 times at most) and keeps the temporary backup file. `SyncPullsPageProfileHandler` waits until the lock is free.
 
 ### 7.2 Automatic Sync via `stoken_v2` (Genshin Impact & Zenless Zone Zero)
 For games implementing `HasStokenPullImportInterface` (**Genshin Impact** and **Zenless Zone Zero**), when the account has `stoken_v2` (obtained automatically via Email/Password login):
-1. `HoyolabCookieUtilsService::generateAuthKey()` generates a temporary `webview_gacha` `authkey` on the fly signed with `DS` LK2 (`salt=ulInCDohgEs557j0VsPDYnQaaz6KJcv5`) via `https://api-account-os.hoyoverse.com/binding/api/genAuthKey`.
+1. `HoyolabCookieUtilsService::generateAuthKey()` generates a temporary `webview_gacha` `authkey` on the fly signed with `DS` LK2 (`HoyolabUtilsService::DS_SALT_LK2`) via `https://api-os-takumi.hoyoverse.com/binding/api/genAuthKey`.
 2. **Configured Banners**:
    - **Genshin Impact**: *Character Event Wish* (`301` + `400`, pity 90/10), *Weapon Event Wish* (`302`, pity 80/10), *Standard Wish* (`200`, pity 90/10), *Beginners' Wish* (`100`, pity 20/10), *Chronicled Wish* (`500`, pity 90/10).
    - **Zenless Zone Zero**: *Exclusive Channel* (`2`, pity 90/10), *W-Engine Channel* (`3`, pity 80/10), *Standard Channel* (`1`, pity 90/10), *Bangboo Channel* (`5`, pity 80/10), *Exclusive Rescreening* (`12`, pity 90/10), *W-Engine Reverberation* (`13`, pity 80/10).
@@ -306,7 +306,7 @@ For games implementing `HasStokenPullImportInterface` (**Genshin Impact** and **
 Because **Honkai: Star Rail** (`hkrpg_global`) does not allow generating a gacha `authkey` via `stoken_v2` (returns `retcode -106`), and as a fallback for accounts without `stoken_v2`, assisted PowerShell importing (`PowershellPullImportModal`) is available from the **`Import ▾`** dropdown on `PullsPage`:
 1. The user runs the one-liner shown in the modal inside Windows PowerShell:
    ```powershell
-   irm "https://games.<domain>/api/hoyoverse/pulls/script/powershell?gameId=<game_id>" | iex
+   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-Expression (New-Object Net.WebClient).DownloadString("https://games.<domain>/api/hoyoverse/pulls/script/powershell?gameId=<game_id>")
    ```
 2. `GET /api/hoyoverse/pulls/script/powershell` dynamically builds the `.ps1` script from the game's `PowershellPullConfig`:
    - Reads local game logs (`Player.log` / `output_log.txt` under `%USERPROFILE%\AppData\LocalLow\...`), locates `webCaches\...\Cache\Cache_Data\data_2`, extracts the latest `getGachaLog` URL containing `authkey=...`, and **copies it to the clipboard** (`Set-Clipboard`).
@@ -348,7 +348,7 @@ To preserve pull history older than HoYoverse's 6–12 month API window, the bun
 
 #### Web UI & CLI Usage
 - **UI (`PullsPage` → `Import ▾` → `BackupPullImportModal`)**:
-  - The unified **`Import ▾`** button lists *Import via PowerShell* followed by a divider and all backup importers compatible with the current profile's game.
+  - The unified **`Import ▾`** button lists *Import via PowerShell*, then *Import S-rank history from HoYoLAB* where it is available (§ 7.8), then a divider and all backup importers compatible with the current profile's game.
   - On upload (`POST .../pulls/import-backup`, max 25 MB), the controller validates extension and schema **synchronously** (`$importer->validate()`): invalid files immediately return `400` without queuing anything; valid files are saved to `var/tmp/hoyoverse_pull_imports/`, registered in `PullOperationTracker`, and queued via `ImportPullsBackupMessage` on `hoyoverse_pulls` (`202 Accepted`). `ImportPullsBackupHandler` always deletes the temporary file in `finally`.
   - For importers with `selectable_sources`, choosing the file first calls `POST .../pulls/import-backup/sources`, which validates it in place (nothing is stored) and returns its `sources`; the modal lists them as checkboxes (the active one, or the only one, preselected), and the import request uploads the file again with the chosen `sources[]`. A missing or unknown source returns `400`.
 - **CLI (`HoyoverseImportPullsCommand`)**:
@@ -422,7 +422,7 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
     - ZZZ phases since 3.1: an A of the channel's own type is always null, because the player picks those A rate-ups; an A of the other type (a W-Engine on the agent channel, an agent on the W-Engine channel) is never featured, so it is false;
     - an HSR light cone missing from the lists is null, because irminsul's A light-cone lists are incomplete when several light-cone banners run together.
   - **Nothing is written,** and pity never reads the flag. "UP" shows on S cards and on S and A rows.
-- **Per-phase breakdown:** with a lookup, the limited banners add `pools` (GamesBundle § 2): one entry per phase with its label (`<version> · <title> · <S rate-ups>`, names as in the records), pulls, S count, the phase limits `start_at` / `end_at` in server time and its S rate-ups (`featured`, shaped like pull rows so the controllers add their `icon_url`: game id on HSR and ZZZ, name on Genshin); pulls outside every phase share one entry named after the banner. A pull belongs to the running phase that started last (lowest id on equal starts); on ZZZ the rerun banners prefer the titled rescreening phases and the other banners the untitled ones.
+- **Per-phase breakdown:** with a lookup, the limited banners add `pools` (GamesBundle § 2): one entry per phase with its label (`<version> · <title> · <S rate-ups>`, names as in the records), pulls, S count, the phase limits `start_at` / `end_at` in server time and its S rate-ups (`featured`, shaped like pull rows so the controllers add their `icon_url`: game id on HSR and ZZZ, name on Genshin); pulls outside every phase share one entry named after the banner. A pull belongs to the running phase that started last (lowest id on equal starts); on ZZZ the rerun banners prefer the rerun phases and the other banners the others. A phase is a rerun when it has a title, or when all its S rate-ups were released in an earlier version.
 - **Updates:** tasks `gi_catalog_update`, `hsr_catalog_update` and `zzz_catalog_update` (Mondays 06:00, 06:05 and 06:10; messages `{Gi,Hsr,Zzz}CatalogUpdateMessage` on the `hoyoverse` transport; an aborted build is retried within the transport's retry policy and the previous catalog stays) and the commands below. A build returning fewer phases than the stored catalog is refused the same way, as a truncated file would otherwise replace the history.
   ```bash
   php bin/console hoyoverse:gi-catalog:update
@@ -447,6 +447,11 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
 | `GET` | `/api/hoyoverse/accounts/login/geetest-frame` | Renders the isolated iframe for the GeeTest v3/v4 widget |
 | `GET` | `/api/hoyoverse/accounts` / `POST /api/hoyoverse/accounts` | Lists accounts or adds/updates an account via Cookie String |
 | `POST` | `/api/hoyoverse/accounts/{id}/sync` | Syncs game profiles (`HoyoverseGameProfile`) from the HoYoLAB account |
+| `DELETE` | `/api/hoyoverse/accounts/{id}` | Deletes an account with its game profiles, diary and pulls |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles` | Game profiles of an account |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}` | One game profile |
+| `PATCH` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/settings` | Updates the profile settings |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/card` | Shareable PNG of the pulls (`banner`, `all`, `player`) |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/meta` | Metadata, currencies and stored months of the Diary, the months that HoYoLAB has (`available_periods`) and the state of their syncs (`months`) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/sync` | Queues the sync of a month (`{"period": "2026-12"}`) on `hoyoverse_diary` (`202`; `400` for a month that HoYoLAB does not have, `409` while it is already running) |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/summary` | Monthly totals and action breakdown for the Diary |

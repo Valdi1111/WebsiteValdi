@@ -2,7 +2,7 @@
 
 The **`GryphlineBundle`** manages full integration with the **Gryphline / SKPort** platform for **Arknights: Endfield** (`game_id = 3`, `game_biz = endfield`).
 
-It supports direct login with Gryphline credentials (including GeeTest v4 captcha handling) or via `ACCOUNT_TOKEN`, automatic OAuth session negotiation with `HMAC-SHA256` cryptographic signing (`vCode`), daily SKPort auto check-in, Stamina (Sanity), dailies and weeklies reminders, automatic pull history synchronization (Headhunting) with real-time Mercure progress tracking, and an extensible pipeline for third-party backup imports.
+It supports direct login with Gryphline credentials (including GeeTest v4 captcha handling) or via `ACCOUNT_TOKEN`, automatic OAuth session negotiation with `HMAC-SHA256` cryptographic signing (`SkportSignerService`), daily SKPort auto check-in, Stamina (Sanity), dailies and weeklies reminders, automatic pull history synchronization (Headhunting) with real-time Mercure progress tracking, and an extensible pipeline for third-party backup imports.
 
 ---
 
@@ -26,13 +26,13 @@ Both background **MessageHandlers** and `GryphlineGameProfileNormalizer` inspect
 
 | Interface | Namespace | Associated Trait | Fields / Flags Exposed by Normalizer | Purpose / Enabled Feature |
 | :--- | :--- | :--- | :--- | :--- |
-| `GameInterface` | `GryphlineBundle` | — | — | Base contract for a Gryphline/SKPort game service (`getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `ensureCredentials()`). |
-| `HasCheckInInterface` | `GryphlineBundle` | `CheckInTrait` | `skportCheckIn`, `skportMissedCheckIn` | The game supports signed daily check-in on SKPort (`/web/v1/game/{biz}/attendance`), enabling **Auto Check-In** and **Missed Check-In Reminder**. |
+| `GameInterface` | `GryphlineBundle` | — | — | Base contract for a Gryphline/SKPort game service (`getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `getLogger()`, `getSkportUtils()`). |
+| `HasCheckInInterface` | `GryphlineBundle` | `CheckInTrait` | `skportCheckIn`, `skportMissedCheckIn` | The game supports signed daily check-in on SKPort (`/web/v1/game/{biz}/attendance`), enabling **Auto Check-In** and **Missed Check-In**. |
 | `HasNotesInterface` | `GamesBundle` | `NotesTrait` | — | The game exposes the *Real-Time Card Detail* endpoint (`/api/v1/game/{biz}/card/detail`) on SKPort to read live profile data (`ArknightsEndfieldNotes`). |
 | `HasStaminaInterface` | `GamesBundle` | `NotesTrait` | `staminaCheck`, `staminaThreshold` | The game exposes real-time Stamina/Sanity and full recovery timestamp, enabling **Stamina Reminder**. |
 | `HasDailiesInterface` | `GamesBundle` | `NotesTrait` | `dailiesCheck` | The game exposes daily progress (*Daily Activation* `100/100`), enabling the regional **Dailies Reminder**. |
 | `HasWeekliesInterface` | `GamesBundle` | `NotesTrait` | `weekliesCheck` | The game exposes weekly progress (*Weekly Mission*), enabling the regional **Weeklies Reminder**. |
-| `HasAutoPullImportInterface` | `GryphlineBundle` | `GryphlinePullTrait` | `syncPulls`, `supports_pulls: true` | The game supports 100% automatic Gacha/Headhunting history import via OAuth `u8_token`, enabling the **Pulls Tracker** page, **Auto Sync Pulls** toggle, and **Sync Pulls** button. |
+| `HasAutoPullImportInterface` | `GryphlineBundle` | `GryphlinePullTrait` | `syncPulls`, `pullsReminder`, `pullsReminderDays`, `supports_pulls: true`, `supports_pull_sync: true`, `pull_label` | The game supports 100% automatic Gacha/Headhunting history import via OAuth `u8_token`, enabling the **Pulls Tracker** page, **Auto Pulls Synchronization** toggle, and **Sync Pulls** button. |
 
 ---
 
@@ -73,7 +73,7 @@ To interact with `zonai.skport.com` APIs, the long-lived `accountToken` is excha
 2. **OAuth Grant Code**: `POST https://as.gryphline.com/user/oauth2/v2/grant` (`appCode: 6eb76d4e13aa36e6`, `type: 0`) → obtains an OAuth authorization code.
 3. **Session Credentials**: `POST https://zonai.skport.com/web/v1/user/auth/generate_cred_by_code` → returns:
    - `cred` (`session_cred`): SKPort session token (45-minute TTL, stored in DB and refreshed automatically upon expiry).
-   - `token` (`session_salt`): secret key used by `SkportSignerService` to compute the `sign` header (`MD5(HMAC-SHA256(path + query/body + timestamp + headersJson, salt))`) required on all authenticated requests to `zonai.skport.com`.
+   - `token` (`session_salt`): secret key used by `SkportSignerService` to compute the `sign` header (`MD5(HMAC-SHA256(path + timestamp + headersJson, salt))`) of the authenticated requests to `zonai.skport.com`. The attendance read (`GET /web/v1/game/endfield/attendance`) is the exception: its `sign` is `MD5("timestamp=...&cred=...")`, without the salt.
 
 ---
 
@@ -84,7 +84,7 @@ Two scheduled tasks handle daily check-in for *Arknights: Endfield* (`/web/v1/ga
 1. **Auto Check-In (`SkportCheckInBatchMessage`)** — Schedule: `0 20 * * *`
    - For each active profile with `skportCheckIn = true`, checks via `GET /web/v1/game/endfield/attendance` whether today's check-in has already been claimed (`hasToday`).
    - If unclaimed, sends a signed `POST /web/v1/game/endfield/attendance` request with header `sk-game-role: 3_{gameUid}_{serverId}`.
-   - Resolves claimed rewards (`awardIds` → `resourceInfoMap`) and notifies the user with each reward's name, quantity, and icon.
+   - Resolves the claimed reward (the first of `awardIds` → `resourceInfoMap`) and notifies the user with its name and the total number of check-ins.
    - Always notifies the result, also when the reward was already claimed ("You have already checked in today!").
 2. **Missed Check-In (`SkportMissedCheckInBatchMessage`)** — Schedule: `0 14 * * *`
    - For profiles with `skportMissedCheckIn = true`, runs the same check-in at 14:00: a reward still unclaimed is **claimed** and notified; an already claimed one sends nothing. It is not a reminder: nothing is left for the player to do.
@@ -113,7 +113,7 @@ Via the signed endpoint `GET /api/v1/game/endfield/card/detail`, `ArknightsEndfi
 ### 4.2 Dailies & Weeklies Reminders (`DailiesReminderBatchMessage` / `WeekliesReminderBatchMessage`)
 Regional tasks run according to the profile's server timezone (`US_EU` → `Europe/Paris`, `SEA` → `Asia/Shanghai`):
 - **Dailies Reminder** — Schedule: `0 21 * * *` (21:00 local server time)
-  - Checks **Daily Activation** (`curDailyActivation / maxDailyActivation`, target `100/100`). Sends a reminder if incomplete.
+  - Checks **Daily Activation** (`dailyActivation / maxDailyActivation`, target `100/100`). Sends a reminder if incomplete.
 - **Weeklies Reminder** — Schedule: `0 21 * * 0` (every Sunday at 21:00 local server time)
   - Checks **Weekly Mission** (`weeklyScore / weeklyTotal`). Sends a reminder before weekly reset if incomplete.
 
@@ -190,8 +190,8 @@ The bundle already includes the same backup import pipeline as `HoyoverseBundle`
     ```
 
 ### 5.6 Missing pulls (manual S and declared pity)
-The API window only covers the last months, so the oldest S pulls are missing and the first recorded one has a low pity. Following the shared design and rules ([GamesBundle § 4.1](../GamesBundle/README.md#41-missing-pulls-manual-s-and-declared-pity)), `Service/Pull/ManualPullService` lets the user declare the real pity of an S or add an older S (`ArknightsEndfieldService` implements `HasManualPullsInterface`; the profile exposes `supports_manual_pulls`):
-- **Rows**: `gryphline_pull.origin` (`recorded` / `manual` / `filler`), `declared_pity` and `is_up` (nullable: whether an S was the rate-up item, when a source gives it; exposed on rows as `is_up`); `item_id` is nullable. There is no pull number column: entries never carry one, so the planner never numbers a filler here. Manual rows use `seq_id = manual_<uuid v7>` and filler ("unknown") rows `filler_<uuid v7>`, with `pool_type` = banner key, `pool_category` from `getPoolCategoryForPoolType()` and `pool_name` = banner name. A filler has `name = Unknown`, `rarity = 0` and no item.
+The API window only covers the last months, so the oldest S pulls are missing and the first recorded one has a low pity. Following the shared design and rules ([GamesBundle § 4.1](../GamesBundle/README.md#41-missing-pulls-manual-s-and-declared-pity)), `Service/Pull/ManualPullService` lets the user declare the real pity of an S or add an older S (`ArknightsEndfieldService` implements `HasManualPullsInterface`; the profile exposes `supports_manual_pulls`). An older S cannot be added (`400`) on the banners whose pity resets with each banner (Special Headhunting, Arsenal Issue, RE-Factor Issue): their summary has `allow_add_s: false` and the page hides the action. The pity of their S can still be declared:
+- **Rows**: `gryphline_pull.origin` (`recorded` / `manual` / `filler`), `declared_pity` and `is_up` (nullable: whether an S was the rate-up item, when a source gives it; exposed on rows as `is_up`); `item_id` is nullable. There is no pull number column: entries never carry one, so the planner never numbers a filler here. Manual rows use `seq_id = manual_<uuid v7>` and filler ("unknown") rows `filler_<uuid v7>`, with `pool_type` = banner key, `pool_category` from `getPoolCategoryForPoolType()` and `pool_name` = banner name. On a banner whose pity resets with each banner, a filler takes the `pool_id`, `pool_name` and `pool_version` of the pulls around it instead. A filler has `name = Unknown`, `rarity = 0` and no item.
 - **Counting** (`GryphlinePullStatsCalculator`): a filler is a headhunt (S pity, `#`, `currency_spent`, monthly chart) but not a B (`unknown_count`), has no pity and resets the 5★ pity. S rows and `recent_s_pulls` also carry `origin`, `declared_pity`, `recorded_pity`, `insert_after`, `insert_before`, `suggested_at` and `has_room`; each banner carries `open_window` and `oldest_s` (its first S, the anchor of "Add missing S").
 - **Realign**: the shared `PullGapPlanner` merges manual S pulls into the recorded ones imported later and creates, moves or deletes the fillers. It runs after each manual operation, at the end of a backup import (not on dry runs) and on the last page of each banner sync, always inside the `gryphline_profile_pulls_{id}` lock. The logical dedup of imports and the synthetic reconciliation ignore manual and filler rows.
 - **Dates**: `pulled_at` is the UTC wall time of `gachaTs`. Manual dates, "now" and the filler dates use that convention (UTC), so no tolerance is applied to the "not in the future" rule. The column uses the shared `wall_clock_datetime_immutable` type (`App\CoreBundle\Doctrine\WallClockDateTimeImmutableType`), read back as UTC, so the PHP default timezone (and its DST gap) never shifts stored times.
@@ -221,6 +221,11 @@ The API window only covers the last months, so the oldest S pulls are missing an
 | `GET` | `/api/gryphline/accounts/login/geetest-frame` | Renders the isolated iframe for the GeeTest v4 widget |
 | `GET` | `/api/gryphline/accounts` / `POST /api/gryphline/accounts` | Lists accounts or adds/updates an account via manual `ACCOUNT_TOKEN` |
 | `POST` | `/api/gryphline/accounts/{id}/sync` | Syncs game profiles (`GryphlineGameProfile`) via SKPort |
+| `DELETE` | `/api/gryphline/accounts/{id}` | Deletes an account with its game profiles and pulls |
+| `GET` | `/api/gryphline/accounts/{account}/gameProfiles` | Game profiles of an account |
+| `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}` | One game profile |
+| `PATCH` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/settings` | Updates the profile settings |
+| `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/card` | Shareable PNG of the pulls (`banner`, `all`, `player`) |
 | `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets the site's Mercure cookie and returns `available_backup_importers`, `mercure_topic` (null: poll), and `active_operation` |
 | `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons (`rarities=0` lists the unknown pulls) |
 | `GET` | `/api/gryphline/gameProfiles/{gameProfile}/pulls/export?banner=` | CSV file of the pulls, UTC; endpoint of GamesBundle ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)) |

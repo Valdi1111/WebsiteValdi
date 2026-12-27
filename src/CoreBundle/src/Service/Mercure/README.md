@@ -1,7 +1,7 @@
 # Mercure authorization: one cookie for the whole site
 
 The pages receive live updates through **private** Mercure updates (Server-Sent Events from the hub on `mercure.<domain>`):
-- the Books library lists;
+- the Books library lists, and the check for new volumes of the Books;
 - the pull imports of the game providers;
 - the Anime downloads (changes, progress, failures).
 
@@ -47,7 +47,7 @@ Topics are identifiers for the hub only. Books keeps the production host on dev 
   - nobody is logged in;
   - a request with an API token (`Authorization: Bearer`, a script);
   - any error, for example a hub on another domain or a hub without a JWT factory. The error is logged, and **it never breaks the page**.
-- **Once per request:** `Authorization` throws on a second cookie in one request, so a second call returns the first result.
+- **Once per request:** a second call in the same request returns the first result and does not build the cookie again. `Authorization` throws when one request both sets and clears the cookie.
 
 **Who sets it:**
 
@@ -104,7 +104,7 @@ The site speaks the Mercure protocol **1.0**: the hub must be **1.x**. A 0.x hub
 The publishers inject `HubInterface`. The hub publishes through the HTTP client `mercure.client` (`config/packages/mercure.yaml`): 2 s without data, 3 s in all. The default client waits for the socket timeout, so a hub that hangs held a web request or an import for a minute.
 
 The publishers are:
-- `BookUpdatePublisher`;
+- `BookUpdatePublisher`, and the Books `ReleaseCheckProgress` (the check for new volumes);
 - the pull operation trackers of the game providers;
 - the Anime `DownloadEventPublisher`.
 
@@ -134,7 +134,7 @@ All of them catch and log the errors: a failed publish never fails the operation
 | `tests/BooksBundle/Service/BooksTopicProviderTest` | The common topic, the role, and that the pages listen to the topics of `Channel` |
 | `tests/GamesBundle/Service/PullTopicProviderTest` | The user's own topic, the role |
 | `tests/GamesBundle/Service/PullOperationTrackerTopicTest` | One topic per user and provider; the updates go to the owner of the profile, also for a scheduled sync; no owner, no publish |
-| The pull controller tests of Gryphline and Hoyoverse | The overview sets the cookie and gives the user's topic; Gryphline also answers `mercure_topic: null` when the cookie lacks it |
+| The pull controller tests of Gryphline, Hoyoverse, Elementa Games and Kuro Games | The overview sets the cookie and gives the user's topic; Gryphline and Kuro Games also answer `mercure_topic: null` when the cookie lacks it |
 | `tests/BooksBundle/Service/BookUpdatePublisherTest` | A hub that fails never fails the change |
 
-The `IndexController`s are not tested (their pages need the built assets): the live check is a page load that sets the cookie.
+No test checks the cookie of the `IndexController`s: the live check is a page load that sets the cookie.

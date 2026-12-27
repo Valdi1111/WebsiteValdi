@@ -64,6 +64,18 @@ class PullItemIconUrlBuilder
     }
 
     /**
+     * buildRowPath() for the callers that know the profile, not its game service.
+     *
+     * @param array<string, mixed> $row
+     */
+    public function buildRowPathByGameBiz(string $gameBiz, array $row): ?string
+    {
+        return self::hasItem($row) && $this->resolverManager->supportsGameBiz($gameBiz)
+            ? $this->pathCodec->encode($gameBiz, PullItemIconQuery::fromPullRow($row))
+            : null;
+    }
+
+    /**
      * Filler rows are unknown pulls, and a bonus entry without an item (e.g. the Endfield Headhunting Dossier) has
      * nothing to look up by name: neither has an image.
      *

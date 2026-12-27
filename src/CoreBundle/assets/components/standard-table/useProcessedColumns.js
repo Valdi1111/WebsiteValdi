@@ -27,6 +27,92 @@ function resolveColorByHash(str) {
     return ANTD_TAG_COLORS[Math.abs(hash) % ANTD_TAG_COLORS.length];
 }
 
+const tagCatalogOf = (col) => col.tagCatalog || col.tagColorMap || col.valueEnum || {};
+const defaultTagVariant = (col) => col.variant || col.tagVariant;
+
+/**
+ * Resolves how a value of a tag column is shown.
+ *
+ * @param {Object} col Column definition
+ * @param {string} valKey The value
+ * @param {?string} customFallbackText Label used when the catalog has none
+ * @returns {{text: string, color: string, icon: ?React.ReactNode, variant: ?string}} Properties of its tag
+ */
+function resolveTagProps(col, valKey, customFallbackText = null) {
+    const mapped = tagCatalogOf(col)[valKey];
+    let text = customFallbackText;
+    let color = null;
+    let icon = null;
+    let variant = defaultTagVariant(col);
+
+    if (typeof mapped === "object" && mapped !== null) {
+        text = mapped.text ?? mapped.label ?? text;
+        color = mapped.color ?? null;
+        icon = mapped.icon ?? null;
+        if (mapped.variant) variant = mapped.variant;
+    } else if (typeof mapped === "string") {
+        color = mapped;
+    }
+
+    // Look up human-readable label in col.filters if text was not resolved from catalog
+    if (!text && Array.isArray(col.filters)) {
+        const filterMatch = col.filters.find((f) => String(f.value) === String(valKey));
+        if (filterMatch) {
+            text = typeof filterMatch.text === "string" ? filterMatch.text : null;
+        }
+    }
+
+    if (!text) {
+        text = valKey;
+    }
+
+    if (!color) {
+        if (col.tagColor) {
+            color = col.tagColor;
+        } else if (col.tagRandomColor) {
+            color = resolveColorByHash(valKey);
+        } else {
+            color = "default";
+        }
+    }
+
+    return { text, color, icon, variant };
+}
+
+/**
+ * The entries of the filter of a `filterType: "tags"` column, each one with its colored tag: col.filters when the
+ * column has them, otherwise one entry per value of its tag catalog. Used by the filter menu on desktop and by
+ * TableMobileFilterDrawer, which receives the column as the page defines it.
+ *
+ * @param {Object} col Column definition
+ * @returns {Array<{value: *, text: React.ReactNode, originalText: string}>}
+ */
+export function buildTagFilters(col) {
+    const rawList = col.filters || Object.entries(tagCatalogOf(col)).map(([key, item]) => ({
+        value: item?.value ?? key,
+        text: typeof item === "object" ? (item?.text ?? item?.label ?? key) : key,
+    }));
+
+    return rawList.map((f) => {
+        const originalLabel = typeof f.text === "string" ? f.text : String(f.value);
+        const tagProps = resolveTagProps(col, f.value, originalLabel);
+        return {
+            ...f,
+            originalText: originalLabel,
+            text: (
+                <Tag
+                    color={tagProps.color}
+                    icon={tagProps.icon}
+                    variant={tagProps.variant}
+                    style={{ marginInlineEnd: 0 }}
+                >
+                    {tagProps.text}
+                </Tag>
+            ),
+        };
+    });
+}
+
 /**
  * Custom hook to prepare columns configuration for Ant Design Table.
  *
@@ -72,9 +158,6 @@ export default function useProcessedColumns({
                 let processed = { ...col, hidden: false };
                 const activeColFilters = filters[col.dataIndex];
 
-                const catalog = col.tagCatalog || col.tagColorMap || col.valueEnum || {};
-                const defaultVariant = col.variant || col.tagVariant;
-
                 // Extract active search words for partial text matching highlighting
                 const textSearchTerms = (col.filterType === "text" && Array.isArray(activeColFilters))
                     ? activeColFilters
@@ -82,73 +165,9 @@ export default function useProcessedColumns({
                         .map((r) => String(r.value))
                     : [];
 
-                // Helper to resolve tag properties (text, color, icon, variant) for a given value
-                const resolveTagProps = (valKey, customFallbackText = null) => {
-                    const mapped = catalog[valKey];
-                    let text = customFallbackText;
-                    let color = null;
-                    let icon = null;
-                    let variant = defaultVariant;
-
-                    if (typeof mapped === "object" && mapped !== null) {
-                        text = mapped.text ?? mapped.label ?? text;
-                        color = mapped.color ?? null;
-                        icon = mapped.icon ?? null;
-                        if (mapped.variant) variant = mapped.variant;
-                    } else if (typeof mapped === "string") {
-                        color = mapped;
-                    }
-
-                    // Look up human-readable label in col.filters if text was not resolved from catalog
-                    if (!text && Array.isArray(col.filters)) {
-                        const filterMatch = col.filters.find((f) => String(f.value) === String(valKey));
-                        if (filterMatch) {
-                            text = typeof filterMatch.text === "string" ? filterMatch.text : null;
-                        }
-                    }
-
-                    if (!text) {
-                        text = valKey;
-                    }
-
-                    if (!color) {
-                        if (col.tagColor) {
-                            color = col.tagColor;
-                        } else if (col.tagRandomColor) {
-                            color = resolveColorByHash(valKey);
-                        } else {
-                            color = "default";
-                        }
-                    }
-
-                    return { text, color, icon, variant };
-                };
-
                 // Only generate tags in filter options when filterType is explicitly "tags"
                 if (col.filterType === "tags") {
-                    const rawList = col.filters || Object.entries(catalog).map(([key, item]) => ({
-                        value: item?.value ?? key,
-                        text: typeof item === "object" ? (item?.text ?? item?.label ?? key) : key,
-                    }));
-
-                    processed.filters = rawList.map((f) => {
-                        const originalLabel = typeof f.text === "string" ? f.text : String(f.value);
-                        const tagProps = resolveTagProps(f.value, originalLabel);
-                        return {
-                            ...f,
-                            originalText: originalLabel,
-                            text: (
-                                <Tag
-                                    color={tagProps.color}
-                                    icon={tagProps.icon}
-                                    variant={tagProps.variant}
-                                    style={{ marginInlineEnd: 0 }}
-                                >
-                                    {tagProps.text}
-                                </Tag>
-                            ),
-                        };
-                    });
+                    processed.filters = buildTagFilters(col);
                 }
 
                 // Fully controlled sortOrder for Ant Design
@@ -275,14 +294,14 @@ export default function useProcessedColumns({
                                         const text = item.text ?? item.label ?? JSON.stringify(item);
                                         const color = item.color || col.tagColor || (col.tagRandomColor ? resolveColorByHash(String(text)) : "default");
                                         const icon = item.icon || null;
-                                        const variant = item.variant || defaultVariant;
+                                        const variant = item.variant || defaultTagVariant(col);
                                         return { text, color, icon, variant };
                                     }
 
                                     const valKey = typeof item === "string" ? item.trim() : String(item);
                                     if (!valKey) return null;
 
-                                    return resolveTagProps(valKey);
+                                    return resolveTagProps(col, valKey);
                                 })
                                 .filter(Boolean);
 

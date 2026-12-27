@@ -126,6 +126,8 @@ When `filterType: "tags"` or `filters` are supplied without an advanced `filterT
 
 When `tagCatalog` is provided alongside `filterType: "tags"`, the column's filter menu is **automatically populated** with labeled and color-coded tags without needing to manually define `col.filters`.
 
+The menu on desktop and the drawer on phones show the same entries (`buildTagFilters(col)` in `useProcessedColumns.js`). In the drawer each choice is applied at once and the drawer stays open for the next one, until "Done".
+
 ---
 
 ### Tag Catalog & Color Customization

@@ -104,6 +104,7 @@ export default function ListAnimeDetail({ tracker, id }) {
             {
                 key: "tracker",
                 label: trackerLabel,
+                wide: true,
                 children: trackerConfig ? (
                     <ExternalTitleLink id={data.id} url={trackerConfig.buildAnimeUrl(data.id)} initialTitle={data.title} />
                 ) : data.id,
@@ -125,16 +126,19 @@ export default function ListAnimeDetail({ tracker, id }) {
         {
             key: "title",
             label: "Title",
+            wide: true,
             children: data.title,
         },
         {
             key: "title_en",
             label: "Title english",
+            wide: true,
             children: data.title_en || <Text type="secondary">-</Text>,
         },
         {
             key: "season_folder",
             label: <Tooltip title="The season folder of this anime: click it to open its details">Season folder</Tooltip>,
+            wide: true,
             children: <SeasonFolderLink tracker={tracker} animeId={id} lookup={seasonLookup} />,
         },
     ] : [];
@@ -162,9 +166,7 @@ export default function ListAnimeDetail({ tracker, id }) {
             loading={!data && !error}
             error={error}
         >
-            <DetailDescriptions items={items} />
-            <div style={{ height: 16 }} />
-            <DetailDescriptions items={longItems} column={1} />
+            <DetailDescriptions items={[...items, ...longItems]} />
             <DetailSection title="Downloads">
                 {downloads === null && <Spin />}
                 {downloads?.error && <Alert type="error" showIcon title="The downloads could not be loaded" description={downloads.error} />}

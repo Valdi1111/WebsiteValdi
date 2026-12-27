@@ -9,6 +9,7 @@ import {
     DetailLayout,
     DetailSection,
 } from "@CoreBundle/components/detail/DetailDrawer";
+import useWidth from "@CoreBundle/components/detail/useWidth";
 import { BookOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
 import { Alert, Button, Col, Flex, Image, Row, Spin, Tag, Typography } from "antd";
 import dayjs from "dayjs";
@@ -85,6 +86,9 @@ const FILE_PROBLEMS = {
     },
 };
 
+/** Below this width the cover goes above the descriptions: beside it, a date with the time does not fit on one line */
+const isCoverAbove = width => width < 576;
+
 /**
  * A value of the descriptions, or a grey "-" when the book has none
  */
@@ -156,6 +160,7 @@ export default function BookDetail({ id, onClose }) {
     const navigate = useNavigate();
     const { confirmRecreate, confirmDelete } = useBookActions();
     const isAdmin = useIsBooksAdmin();
+    const [rowRef, coverAbove] = useWidth(isCoverAbove);
 
     React.useEffect(() => {
         let active = true;
@@ -259,14 +264,14 @@ export default function BookDetail({ id, onClose }) {
             action={<Button size="small" onClick={reload}>Check again</Button>}
             style={{ marginBottom: 16 }}
         />}
-        <Row gutter={[24, 16]}>
-            <Col xs={{ span: 16, offset: 4 }} sm={{ span: 8, offset: 0 }}>
+        <Row ref={rowRef} gutter={[24, 16]}>
+            <Col span={coverAbove ? 16 : 8} offset={coverAbove ? 4 : 0}>
                 <BookDetailCover
                     coverUrl={metadata.cover ? metadata.cover_url : null}
                     fullUrl={api.books().coverUrl(id)}
                 />
             </Col>
-            <Col xs={24} sm={16}>
+            <Col span={coverAbove ? 24 : 16}>
                 <DetailDescriptions items={bookItems} column={1}/>
             </Col>
         </Row>

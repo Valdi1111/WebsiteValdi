@@ -1,9 +1,29 @@
+import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import React from "react";
 import { Link } from "react-router";
 import { Spin } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 
 const antIcon = <LoadingOutlined style={{ fontSize: 13 }} spin />;
+
+/**
+ * The titles read from the tracker pages, for the fetchTitle of the links in a detail. Each title is asked for once
+ * as long as the detail is open: the links are mounted again when the drawer is resized (see DetailDescriptions).
+ *
+ * @returns {(tracker: string, id: number) => Promise<any>}
+ */
+export function useAnimeTitleRequests() {
+    const api = useBackendApi();
+    const requests = React.useRef(new Map());
+
+    return React.useCallback((tracker, id) => {
+        const key = `${tracker}:${id}`;
+        if (!requests.current.has(key)) {
+            requests.current.set(key, api.tracker().animeTitle(tracker, id));
+        }
+        return requests.current.get(key);
+    }, [api]);
+}
 
 /**
  * @param {string|number} id - Target resource ID

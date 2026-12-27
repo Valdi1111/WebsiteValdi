@@ -1,10 +1,10 @@
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
+import useWidth from "@CoreBundle/components/detail/useWidth";
 import { ArrowLeftOutlined, CloseOutlined } from "@ant-design/icons";
-import { Alert, Button, Descriptions, Divider, Drawer, Grid, Skeleton, Tooltip, Typography, theme } from "antd";
+import { Alert, Button, Descriptions, Divider, Drawer, Skeleton, Tooltip, Typography, theme } from "antd";
 import React from "react";
 
 const { Text } = Typography;
-const { useBreakpoint } = Grid;
 
 /**
  * The detail drawer shared by the bundles (the anime details, the book details): the drawer itself, the header and
@@ -17,10 +17,14 @@ const { useBreakpoint } = Grid;
 // Width of the drawer on desktop until it is resized; never wider than the screen
 const DEFAULT_SIZE = "min(900px, 95vw)";
 
+// Below this width of the drawer the actions go under the title and the margins are smaller
+const isNarrow = width => width < 720;
+
 /**
- * Columns of the descriptions grid: 1 on phones, 2 or 3 on desktop
+ * Columns of the descriptions for the width they have (not the width of the screen: the drawer can be resized): each
+ * column holds a label and a date on one line. 0 until the width is known.
  */
-export const DETAIL_COLUMNS = { xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 };
+const columnsFor = width => width === 0 ? 0 : width < 720 ? 1 : width < 1100 ? 2 : 3;
 
 /**
  * @typedef {Object} DetailShellState what DetailLayout needs from the drawer around it
@@ -98,7 +102,7 @@ export default function DetailDrawer({ open, onClose, afterOpenChange, canGoBack
 /**
  * Header and body of a detail. The header stays in place while the body scrolls: "Back" (when a previous detail is
  * on the stack), the icon and the title with the state tags, the actions (small buttons with icon and text; beside
- * the title on desktop, under it on small screens) and Close. The body shows a skeleton while loading, the error
+ * the title, or under it when the drawer is narrow) and Close. The body shows a skeleton while loading, the error
  * when the detail could not be loaded at all, otherwise its children.
  *
  * @param {React.ReactNode} title
@@ -110,8 +114,7 @@ export default function DetailDrawer({ open, onClose, afterOpenChange, canGoBack
  */
 export function DetailLayout({ title, icon = null, tags = null, actions = null, loading = false, error = null, children }) {
     const { canGoBack, back, close } = useDetailShell();
-    const screens = useBreakpoint();
-    const isSmall = !screens.md;
+    const [headerRef, isSmall] = useWidth(isNarrow);
     const { token } = theme.useToken();
 
     const actionsBlock = actions ? (
@@ -121,6 +124,7 @@ export function DetailLayout({ title, icon = null, tags = null, actions = null, 
     return (
         <>
             <div
+                ref={headerRef}
                 style={{
                     flex: "none",
                     padding: isSmall ? "12px 12px" : "16px 24px",
@@ -171,21 +175,65 @@ export function DetailLayout({ title, icon = null, tags = null, actions = null, 
 }
 
 /**
- * Bordered descriptions of a detail: responsive columns by default (DETAIL_COLUMNS); one column for the long
- * values (paths, URLs, errors), which then get the whole width.
+ * The items on the rows of the descriptions: a "wide" one takes a whole row, and the item before it takes what is left
+ * of its own. With more than one column a value that is not wide never wraps, and the columns share the width equally.
+ */
+function arrange(items, columns) {
+    if (columns === 1) {
+        return items.map(({ wide, ...item }) => item);
+    }
+    const arranged = [];
+    // Items on the last row (0 when it is full)
+    let used = 0;
+    for (const { wide = false, ...item } of items) {
+        if (wide && used > 0) {
+            arranged.at(-1).span = columns - used + 1;
+            used = 0;
+        }
+        arranged.push({
+            ...item,
+            span: wide ? columns : 1,
+            styles: { content: wide ? {} : { whiteSpace: "nowrap", width: `${100 / columns}%` } },
+        });
+        if (!wide) {
+            used = (used + 1) % columns;
+        }
+    }
+    return arranged;
+}
+
+/**
+ * Bordered descriptions of a detail, in 1, 2 or 3 columns as their own width allows (they follow the drawer while it
+ * is resized), or in the number of columns given.
+ *
+ * An item is an antd one, plus `wide`: a long value (a title, a path, an error) that takes a whole row and may wrap.
+ * The other values stay on one line, so they must be short: a date, a number, a tag.
  *
  * The labels stay on one line and as narrow as they are ("width: 1%" on their cells): the table shares its spare
  * width by the content widths, and a OneLine value has none, so without it the labels would take most of the row.
+ *
+ * When the number of columns changes the values move to other rows, and antd mounts them again: a value that asks the
+ * server for something must keep the answer outside of itself. Nothing is shown before the width is known, so that
+ * they are not mounted twice when the detail opens.
+ *
+ * @param {Array<Object & {wide?: boolean}>} items
+ * @param {?number} column
  */
-export function DetailDescriptions({ items, column = DETAIL_COLUMNS }) {
+export function DetailDescriptions({ items, column = null }) {
+    const [ref, columns] = useWidth(columnsFor);
+    const count = column ?? columns;
     return (
-        <Descriptions
-            bordered
-            size="small"
-            column={column}
-            items={items}
-            styles={{ label: { whiteSpace: "nowrap", width: "1%" } }}
-        />
+        <div ref={ref}>
+            {count > 0 && (
+                <Descriptions
+                    bordered
+                    size="small"
+                    column={count}
+                    items={arrange(items, count)}
+                    styles={{ label: { whiteSpace: "nowrap", width: "1%" } }}
+                />
+            )}
+        </div>
     );
 }
 
@@ -213,6 +261,9 @@ export function OneLine({ children }) {
 /**
  * A path or URL on one line, cut with an ellipsis (the full value in the tooltip), with a copy button. "-" (or the
  * placeholder) when there is no value.
+ *
+ * The copy button is a text of its own: antd cuts a text that has one in JavaScript, and does not measure it again
+ * when its cell becomes wider.
  */
 export function CopyableValue({ value, placeholder = "-" }) {
     if (value === null || value === undefined || value === "") {
@@ -220,7 +271,10 @@ export function CopyableValue({ value, placeholder = "-" }) {
     }
     return (
         <OneLine>
-            <Text copyable={{ text: value }} ellipsis={{ tooltip: value }}>{value}</Text>
+            <div style={{ display: "flex", gap: 6 }}>
+                <Text ellipsis={{ tooltip: value }} style={{ minWidth: 0 }}>{value}</Text>
+                <Text copyable={{ text: value }} style={{ flex: "none" }} />
+            </div>
         </OneLine>
     );
 }

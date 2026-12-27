@@ -3,7 +3,7 @@
 namespace App\AnimeBundle\Model\SeasonGaps;
 
 /**
- * The episodes missing from a season folder, between the first and the last known one (see SeasonGaps).
+ * The episodes missing from a season folder, or of an anime without one (see SeasonGaps).
  */
 readonly class SeasonGapsReport
 {
@@ -17,10 +17,7 @@ readonly class SeasonGapsReport
      * @param bool $diskRead whether the files were read; false: from the download records only
      * @param ?int $first the lowest known episode, null when no episode of the folder has a number
      * @param ?int $last the highest known episode
-     * @param list<MissingEpisodes> $rows the episodes in between that are not available, by number
-     * @param int $start the episode the folder is expected to start with: the one after the lowest offset
-     * @param ?int $total the highest episode the lists expect in the folder (offset + episodes of the anime), null when
-     *                    unknown
+     * @param list<MissingEpisodes> $rows the episodes that are not available, by number
      */
     public function __construct(
         public ?string $skipped = null,
@@ -28,32 +25,40 @@ readonly class SeasonGapsReport
         public ?int    $first = null,
         public ?int    $last = null,
         public array   $rows = [],
-        public int     $start = 1,
-        public ?int    $total = null,
     ) {
     }
 
     /**
-     * The numbers of the holes: the episodes not available that are neither on their way nor removed on purpose.
+     * The numbers of the holes: the episodes that count as missing (MissingReason::isHole()).
      *
      * @param ?int $animeId only the ones of this anime
-     * @param ?MissingReason $reason only the ones with this reason
      * @return list<int>
      */
-    public function holes(?int $animeId = null, ?MissingReason $reason = null): array
+    public function holes(?int $animeId = null): array
     {
-        $numbers = [];
-        foreach ($this->rows as $row) {
-            if ($row->reason->isHole() && ($animeId === null || $row->animeId === $animeId) && ($reason === null || $row->reason === $reason)) {
-                array_push($numbers, ...$row->numbers);
-            }
-        }
-
-        return $numbers;
+        return self::numbers(array_filter($this->rows, static fn(MissingEpisodes $row): bool => $row->reason->isHole() && ($animeId === null || $row->animeId === $animeId)));
     }
 
     /**
-     * What the season folders table shows in the row of an anime: how many episodes its folder misses, which ones, and
+     * The numbers not available for this reason, holes or not.
+     *
+     * @return list<int>
+     */
+    public function numbersWith(MissingReason $reason): array
+    {
+        return self::numbers(array_filter($this->rows, static fn(MissingEpisodes $row): bool => $row->reason === $reason));
+    }
+
+    /**
+     * The same report with the episodes of one anime only, when several share the folder.
+     */
+    public function of(int $animeId): self
+    {
+        return new self($this->skipped, $this->diskRead, $this->first, $this->last, array_values(array_filter($this->rows, static fn(MissingEpisodes $row): bool => $row->animeId === $animeId)));
+    }
+
+    /**
+     * What a table shows in the row of an anime: how many episodes its folder misses, which ones, and
      * how many of them belong to the anime. Null for a folder that is not looked at.
      *
      * @return array{count: int, episodes: string, own: int}|null
@@ -66,6 +71,15 @@ readonly class SeasonGapsReport
         $holes = $this->holes();
 
         return ['count' => count($holes), 'episodes' => self::ranges($holes), 'own' => count($this->holes($animeId))];
+    }
+
+    /**
+     * @param array<MissingEpisodes> $rows
+     * @return list<int>
+     */
+    private static function numbers(array $rows): array
+    {
+        return array_merge(...array_values(array_map(static fn(MissingEpisodes $row): array => $row->numbers, $rows)));
     }
 
     /**
@@ -89,7 +103,7 @@ readonly class SeasonGapsReport
     }
 
     /**
-     * @return array{skipped: ?string, disk_read: bool, first: ?int, last: ?int, count: int, episodes: string, rows: list<array>, starts_at: ?int, after: ?array{count: int, episodes: string, total: int}}
+     * @return array{skipped: ?string, disk_read: bool, first: ?int, last: ?int, count: int, episodes: string, rows: list<array>}
      */
     public function toArray(): array
     {
@@ -103,14 +117,6 @@ readonly class SeasonGapsReport
             'count' => count($holes),
             'episodes' => self::ranges($holes),
             'rows' => array_map(static fn(MissingEpisodes $row): array => $row->toArray(), $this->rows),
-            // Only information: what comes before the first known episode was never wanted here (watched elsewhere), and
-            // what comes after the last one may not have aired yet
-            'starts_at' => $this->first !== null && $this->first > $this->start ? $this->first : null,
-            'after' => $this->last !== null && $this->total !== null && $this->total > $this->last ? [
-                'count' => $this->total - $this->last,
-                'episodes' => $this->total === $this->last + 1 ? (string) $this->total : ($this->last + 1) . '-' . $this->total,
-                'total' => $this->total,
-            ] : null,
         ];
     }
 }

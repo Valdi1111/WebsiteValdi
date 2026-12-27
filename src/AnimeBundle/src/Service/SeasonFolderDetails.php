@@ -74,20 +74,27 @@ readonly class SeasonFolderDetails
             'plexmatch' => $season->getLibrary() === Library::films
                 ? ['folder' => null, 'status' => self::PLEXMATCH_NOT_USED, 'content' => null]
                 : $this->plexmatch((string) $season->getFolder()),
-            'missing' => $this->gapsOf($season, $shared, $listed)->toArray(),
+            'missing' => $this->gaps->forSeason($season, $shared, $listed)->toArray(),
             // Only the downloads the season folder applies to: the ones whose trigger tracker is this anime
             'downloads' => $this->downloadsSummary($tracker, $id, true),
         ];
     }
 
     /**
-     * The episodes missing from the folder of $season (see SeasonGaps), as the detail shows them.
+     * The missing episodes of one anime (see SeasonGaps), with or without season folder: only its own ones when others
+     * share the folder. Null when the anime has no season folder and is not in the cached list.
      */
-    public function gaps(SeasonFolder $season): SeasonGapsReport
+    public function animeGaps(string $tracker, int $id): ?SeasonGapsReport
     {
+        $season = $this->seasonFolders->findOneBy(['tracker' => $tracker, 'id' => $id]);
+        if ($season === null) {
+            $anime = $this->listAnime->findOneBy(['tracker' => $tracker, 'id' => $id]);
+
+            return $anime === null ? null : $this->gaps->forAnime($anime);
+        }
         $shared = $this->shared($season);
 
-        return $this->gapsOf($season, $shared, $this->listed($season, $shared));
+        return $this->gaps->forSeason($season, $shared, $this->listed($season, $shared))->of($id);
     }
 
     /**
@@ -171,14 +178,5 @@ readonly class SeasonFolderDetails
         }
 
         return $listed;
-    }
-
-    /**
-     * @param list<SeasonFolder> $shared
-     * @param array<int, ListAnime> $listed
-     */
-    private function gapsOf(SeasonFolder $season, array $shared, array $listed): SeasonGapsReport
-    {
-        return $this->gaps->forSeason($season, $shared, array_map(static fn(ListAnime $anime): int => (int) $anime->getNumEpisodes(), $listed));
     }
 }

@@ -2,27 +2,36 @@
 
 namespace App\AnimeBundle\Service;
 
+use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryEntry;
 use App\AnimeBundle\Model\Library\LibraryFileStatus;
 use App\AnimeBundle\Model\Library\LibraryRecord;
+use App\AnimeBundle\Model\ListAnimeAiringStatus;
+use App\AnimeBundle\Model\ListAnimeStatus;
+use App\AnimeBundle\Model\ListAnimeType;
 use App\AnimeBundle\Model\SeasonGaps\MissingEpisodes;
 use App\AnimeBundle\Model\SeasonGaps\MissingReason;
 use App\AnimeBundle\Model\SeasonGaps\SeasonGapsReport;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
+use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\Library\LibraryScanner;
 use App\AnimeBundle\Service\Reorganization\FolderEpisodeNumbers;
 
 /**
- * The episodes missing from the season folders (see the bundle README, "Missing episodes"): the whole numbers between
- * the lowest and the highest known episode of a folder that it does not have, with the reason.
+ * The missing episodes of the season folders, and of the anime of the list without one (see the bundle README, "Missing
+ * episodes"): the whole numbers that a folder should have and does not, with the reason.
  *
- * An episode is known when a download of it completed once (whether its file is still there or not) or when a video file
- * of the folder has its number. Numbers are the ones of the folder, after the season folder offset, and the folder is
- * looked at as a whole: several anime may share it, told apart by their offsets.
+ * A folder should have every episode from its first one (the one after the lowest offset) to the last one of its anime (the
+ * total of the cached list). Up to the highest episode with a download, an episode is certainly out. After it, it counts
+ * as missing only when its anime has finished airing.
+ *
+ * Numbers are the ones of the folder, after the season folder offset, and the folder is looked at as a whole: several
+ * anime may share it, told apart by their offsets. An anime without season folder is looked at by itself, with the
+ * numbers of the provider, wherever its downloads are.
  *
  * Left out: films (also in parts) and the temp folder, whose files have no numbering of their own to follow; refused
  * downloads (they never had a file); decimals (12.5) and texts ("OVA"), which are between two episodes, not one of them.
@@ -33,6 +42,7 @@ readonly class SeasonGaps
 {
     public function __construct(
         private SeasonFolderRepository    $seasonFolders,
+        private ListAnimeRepository       $listAnime,
         private EpisodeDownloadRepository $downloads,
         private FolderEpisodeNumbers      $folderNumbers,
         private LibraryScanner            $scanner,
@@ -41,7 +51,7 @@ readonly class SeasonGaps
     }
 
     /**
-     * The gaps of every season folder of a tracker, for the season folders table: two queries whatever the number of
+     * The gaps of every season folder of a tracker, for the season folders table: three queries whatever the number of
      * folders, and no disk access. From the records only, so a completed download counts as available even when its file
      * is gone, and a file without record is not seen: forSeason() looks at the disk too.
      *
@@ -49,21 +59,35 @@ readonly class SeasonGaps
      */
     public function forTracker(string $tracker): array
     {
-        $folders = [];
-        foreach ($this->seasonFolders->findBy(['tracker' => $tracker]) as $season) {
-            $folders[self::folderKey($season->getLibrary(), (string) $season->getFolder())][] = $season;
-        }
+        $seasons = $this->seasonFolders->findBy(['tracker' => $tracker]);
+
+        return $seasons === [] ? [] : $this->folderReports($seasons, $this->downloads->findSeasonFolderRecords($tracker), $this->listed($tracker, $seasons));
+    }
+
+    /**
+     * The gaps of every anime of the cached list with one of these statuses, with or without season folder, for the
+     * anime list: only the episodes of the anime itself. Five queries whatever the number of anime, and no disk access,
+     * like forTracker().
+     *
+     * @param list<ListAnimeStatus> $statuses
+     * @return array<int, SeasonGapsReport> by anime id
+     */
+    public function forList(string $tracker, array $statuses): array
+    {
+        $seasons = $this->seasonFolders->findBy(['tracker' => $tracker]);
         $records = [];
-        foreach ($this->downloads->findSeasonFolderRecords($tracker) as $record) {
-            $records[self::folderKey($record->library, (string) $record->folder)][] = $record;
+        foreach ($this->downloads->findLibraryRecords() as $record) {
+            $records[$record->id] = $record;
         }
+        $ofFolders = $this->folderReports($seasons, $records, $this->listed($tracker, $seasons));
+        $idsByAnime = $this->downloads->findIdsByAnime($tracker);
 
         $reports = [];
-        foreach ($folders as $key => $seasons) {
-            $report = $this->report($seasons, $records[$key] ?? [], null);
-            foreach ($seasons as $season) {
-                $reports[(int) $season->getId()] = $report;
-            }
+        foreach ($this->listAnime->findBy(['tracker' => $tracker, 'status' => $statuses]) as $anime) {
+            $id = $anime->getId();
+            $reports[$id] = isset($ofFolders[$id])
+                ? $ofFolders[$id]->of($id)
+                : $this->animeReport($anime, array_values(array_intersect_key($records, array_flip($idsByAnime[$id] ?? []))), false);
         }
 
         return $reports;
@@ -75,39 +99,73 @@ readonly class SeasonGaps
      *
      * @param SeasonFolder $season
      * @param list<SeasonFolder> $shared the other season folders of the same tracker with exactly the same folder
-     * @param array<int, int> $numEpisodes episodes of these anime in the cached list, by id (0 or absent: unknown)
+     * @param array<int, ListAnime> $listed these anime in the cached list, by id (absent: not in the list)
      */
-    public function forSeason(SeasonFolder $season, array $shared = [], array $numEpisodes = []): SeasonGapsReport
+    public function forSeason(SeasonFolder $season, array $shared = [], array $listed = []): SeasonGapsReport
     {
         if ($this->skipped($season) !== null) {
-            return $this->report([$season], [], null);
+            return $this->folderReport([$season], [], null, []);
         }
         $library = $season->getLibrary();
         $folder = (string) $season->getFolder();
-        $entries = $this->scanner->unreachableReason($library) === null ? $this->scanner->listFolder($library, $folder) ?? [] : null;
 
-        return $this->report([$season, ...$shared], $this->downloads->findFolderRecords($library, $folder), $entries, $numEpisodes);
+        return $this->folderReport([$season, ...$shared], $this->downloads->findFolderRecords($library, $folder), $this->entries($library, $folder), $listed);
+    }
+
+    /**
+     * The gaps of an anime of the cached list without season folder, from its downloads, their files and the files
+     * without record next to them.
+     */
+    public function forAnime(ListAnime $anime): SeasonGapsReport
+    {
+        $ids = $this->downloads->findIdsByAnime($anime->getTracker(), $anime->getId())[$anime->getId()] ?? [];
+
+        return $this->animeReport($anime, $ids === [] ? [] : $this->downloads->findRecords($ids), true);
+    }
+
+    /**
+     * @param list<SeasonFolder> $seasons every season folder of one tracker
+     * @param iterable<LibraryRecord> $records at least every record of their folders
+     * @param array<int, ListAnime> $listed
+     * @return array<int, SeasonGapsReport> by anime id
+     */
+    private function folderReports(array $seasons, iterable $records, array $listed): array
+    {
+        $folders = [];
+        foreach ($seasons as $season) {
+            $folders[self::folderKey($season->getLibrary(), (string) $season->getFolder())][] = $season;
+        }
+        $recordsOf = [];
+        foreach ($records as $record) {
+            $recordsOf[self::folderKey($record->library, (string) $record->folder)][] = $record;
+        }
+
+        $reports = [];
+        foreach ($folders as $key => $shared) {
+            $report = $this->folderReport($shared, $recordsOf[$key] ?? [], null, $listed);
+            foreach ($shared as $season) {
+                $reports[(int) $season->getId()] = $report;
+            }
+        }
+
+        return $reports;
     }
 
     /**
      * @param non-empty-list<SeasonFolder> $seasons the season folders of one folder, of one tracker
      * @param list<LibraryRecord> $records every record of the folder
      * @param array<string, LibraryEntry>|null $entries the names of the folder, null when the disk was not read
-     * @param array<int, int> $numEpisodes see forSeason()
+     * @param array<int, ListAnime> $listed
      */
-    private function report(array $seasons, array $records, ?array $entries, array $numEpisodes = []): SeasonGapsReport
+    private function folderReport(array $seasons, array $records, ?array $entries, array $listed): SeasonGapsReport
     {
         $skipped = $this->skipped($seasons[0]);
         if ($skipped !== null) {
             return new SeasonGapsReport($skipped);
         }
-        $tracker = $seasons[0]->getTracker();
 
-        $known = [];      // number => true: between the lowest and the highest of these, the others are missing
-        $available = [];  // number => true
-        $explained = [];  // number => [reason, record]: why a number that has a download is not available
-        $firstOf = [];    // anime id => its lowest known number
-        $owned = [];      // file name => true
+        $episodes = [];
+        $owned = []; // file name => true
         foreach ($records as $record) {
             if ($record->isRejected()) {
                 continue;
@@ -115,45 +173,167 @@ readonly class SeasonGaps
             if ($record->file !== null) {
                 $owned[$record->file] = true;
             }
-            $numbers = $this->wholeNumbers($this->calculator->parsePlausibleEpisodes($record->episode));
-            $reason = $this->reasonOf($record, $entries);
-            foreach ($numbers as $number) {
-                if ($reason === null) {
-                    $available[$number] = true;
-                } elseif (!isset($explained[$number]) || $reason->winsOver($explained[$number][0])) {
-                    $explained[$number] = [$reason, $record];
+            $episodes[] = [$record, $this->numbersOf($record->episode), $this->reasonOf($record, $entries), $record->tracker === $seasons[0]->getTracker() ? $record->trackerId : null];
+        }
+        $files = [];
+        foreach ($entries === null ? [] : $this->folderNumbers->withoutRecord($entries, $owned) as $file) {
+            array_push($files, ...$this->wholeNumbers($file->numbers));
+        }
+
+        return $this->report($seasons, $episodes, $files, $listed, $entries !== null);
+    }
+
+    /**
+     * An anime without season folder is like one with a season folder of its own and offset 0. Its downloads have the
+     * numbers of the provider: the ones of a deleted season folder may still have its offset in their episode.
+     *
+     * @param list<LibraryRecord> $records every download of the anime
+     */
+    private function animeReport(ListAnime $anime, array $records, bool $readDisk): SeasonGapsReport
+    {
+        if ($anime->getMediaType() === ListAnimeType::movie) {
+            return new SeasonGapsReport(SeasonGapsReport::SKIPPED_FILM);
+        }
+        $entries = [];
+        $episodes = [];
+        foreach ($records as $record) {
+            if ($record->isRejected()) {
+                continue;
+            }
+            $folder = (string) $record->folder;
+            $key = self::folderKey($record->library, $folder);
+            $entries[$key] ??= $readDisk ? $this->entries($record->library, $folder) : null;
+            $episodes[] = [$record, $this->numbersOf($record->originalEpisode ?? $record->episode), $this->reasonOf($record, $entries[$key]), $anime->getId()];
+        }
+        $files = $readDisk ? $this->filesNextTo($episodes, $entries, $anime->getNumEpisodes() ?? 0) : [];
+        $season = new SeasonFolder()->setId($anime->getId())->setTracker($anime->getTracker())->setEpisodeOffset(0);
+
+        return $this->report([$season], $episodes, $files, [$anime->getId() => $anime], $readDisk && $this->scanner->unreachableReason(Library::series) === null);
+    }
+
+    /**
+     * The files without record in the folders of the downloads of an anime without season folder (episodes added by hand),
+     * with the numbers of the provider. The latest download of a folder says its offset. The folder may have other seasons
+     * too, so only the numbers that the anime can have are taken.
+     *
+     * @param list<array{0: LibraryRecord, 1: list<int>, 2: ?MissingReason, 3: ?int}> $downloads see report()
+     * @param array<string, array<string, LibraryEntry>|null> $entries the names of their folders, by folderKey()
+     * @return list<int>
+     */
+    private function filesNextTo(array $downloads, array $entries, int $total): array
+    {
+        $known = array_merge(...array_column($downloads, 1));
+        $folders = []; // folder key => [library, folder, offset]
+        foreach ($downloads as [$record, $numbers]) {
+            $inFolder = $this->numbersOf($record->episode);
+            if ($numbers !== [] && $inFolder !== [] && $this->skippedFolder($record->library, (string) $record->folder) === null) {
+                $folders[self::folderKey($record->library, (string) $record->folder)] = [$record->library, (string) $record->folder, $inFolder[0] - $numbers[0]];
+            }
+        }
+        if ($folders === []) {
+            return [];
+        }
+
+        $first = self::firstEpisode(0, $total, min($known), max($known));
+        $last = max($total, ...$known);
+        $files = [];
+        foreach ($folders as $key => [$library, $folder, $offset]) {
+            if ($entries[$key] === null) {
+                continue;
+            }
+            $owned = [];
+            foreach ($this->downloads->findFolderRecords($library, $folder) as $record) {
+                if (!$record->isRejected() && $record->file !== null) {
+                    $owned[$record->file] = true;
                 }
-                // Removed on purpose: it stretches the range of the folder no more than a download that never completed
-                if ($reason === null || ($reason !== MissingReason::removed && self::completedOnce($record))) {
-                    $known[$number] = true;
-                    if ($record->tracker === $tracker) {
-                        $firstOf[$record->trackerId] = min($number, $firstOf[$record->trackerId] ?? $number);
+            }
+            foreach ($this->folderNumbers->withoutRecord($entries[$key], $owned) as $file) {
+                foreach ($this->wholeNumbers($file->numbers) as $number) {
+                    if ($number - $offset >= $first && $number - $offset <= $last) {
+                        $files[] = $number - $offset;
                     }
                 }
             }
         }
-        foreach ($entries === null ? [] : $this->folderNumbers->withoutRecord($entries, $owned) as $file) {
-            foreach ($this->wholeNumbers($file->numbers) as $number) {
-                $available[$number] = true;
-                $known[$number] = true;
+
+        return $files;
+    }
+
+    /**
+     * @param non-empty-list<SeasonFolder> $seasons the anime that share the numbers, with their offsets
+     * @param list<array{0: LibraryRecord, 1: list<int>, 2: ?MissingReason, 3: ?int}> $downloads each with its numbers, why
+     *        they are not available (null: they are) and its anime (null: the offsets tell)
+     * @param list<int> $files the numbers of the files without record
+     * @param array<int, ListAnime> $listed
+     */
+    private function report(array $seasons, array $downloads, array $files, array $listed, bool $diskRead): SeasonGapsReport
+    {
+        $known = [];      // number => true: downloaded once, or in a file
+        $available = [];  // number => true
+        $explained = [];  // number => [reason, record, anime]: why a number that has a download is not available
+        $firstOf = [];    // anime id => its lowest number
+        $lastOf = [];     // anime id => its highest number
+        foreach ($downloads as [$record, $numbers, $reason, $animeId]) {
+            foreach ($numbers as $number) {
+                if ($reason === null) {
+                    $available[$number] = true;
+                } elseif (!isset($explained[$number]) || $reason->winsOver($explained[$number][0])) {
+                    $explained[$number] = [$reason, $record, $animeId];
+                }
+                if ($reason === null || ($reason !== MissingReason::removed && self::completedOnce($record))) {
+                    $known[$number] = true;
+                }
+                if ($animeId !== null) {
+                    $firstOf[$animeId] = min($number, $firstOf[$animeId] ?? $number);
+                    $lastOf[$animeId] = max($number, $lastOf[$animeId] ?? $number);
+                }
             }
         }
-        if ($known === []) {
-            return new SeasonGapsReport(diskRead: $entries !== null);
+        $owners = self::sortedByStart($seasons, $firstOf);
+        foreach ($files as $number) {
+            $available[$number] = true;
+            $known[$number] = true;
+            $animeId = self::ownerOf($number, $owners, $firstOf);
+            if ($animeId !== null) {
+                $firstOf[$animeId] = min($number, $firstOf[$animeId] ?? $number);
+                $lastOf[$animeId] = max($number, $lastOf[$animeId] ?? $number);
+            }
         }
 
-        $first = min(array_keys($known));
-        $last = max(array_keys($known));
-        $owners = self::sortedByStart($seasons, $firstOf);
+        $starts = []; // the first episode each anime should have
+        $ends = [];   // anime id => its last one, when the list knows it
+        foreach ($seasons as $season) {
+            $id = (int) $season->getId();
+            $offset = max(0, (int) $season->getEpisodeOffset());
+            $total = ($listed[$id] ?? null)?->getNumEpisodes() ?? 0;
+            $starts[] = isset($lastOf[$id]) ? self::firstEpisode($offset, $total, $firstOf[$id], $lastOf[$id]) : $offset + 1;
+            if ($total > 0 && ($lastOf[$id] ?? 0) <= $offset + $total) {
+                $ends[$id] = $offset + $total;
+            }
+        }
+
+        $first = $known === [] ? null : min(array_keys($known));
+        // An episode with a download is out, also when it failed or was removed, and so are the ones before it
+        $lastOut = max([0, ...array_keys($known), ...array_keys($explained)]);
         $rows = [];
         $previous = null;
-        for ($number = $first; $number <= $last; $number++) {
+        for ($number = min([...$starts, $first ?? $starts[0]]), $end = max([$lastOut, ...$ends]); $number <= $end; $number++) {
             if (isset($available[$number])) {
                 $previous = null;
                 continue;
             }
-            [$reason, $record] = $explained[$number] ?? [MissingReason::never_downloaded, null];
-            $anime = $record !== null && $record->tracker === $tracker ? $record->trackerId : self::ownerOf($number, $owners, $firstOf);
+            [$reason, $record, $anime] = $explained[$number] ?? [MissingReason::never_downloaded, null, null];
+            $anime ??= self::ownerOf($number, $owners, $firstOf);
+            if ($number > $lastOut) {
+                if ($anime === null || $number > ($ends[$anime] ?? 0)) {
+                    // Between the last episode of an anime and the first one of the next
+                    $previous = null;
+                    continue;
+                }
+                if (($listed[$anime] ?? null)?->getAiringStatus() !== ListAnimeAiringStatus::finished_airing) {
+                    $reason = MissingReason::not_out;
+                }
+            }
             $key = [$reason, $record?->id, $anime];
             if ($previous === $key) {
                 $rows[array_key_last($rows)][0][] = $number;
@@ -163,22 +343,56 @@ readonly class SeasonGaps
             }
         }
 
-        $start = max(0, min(array_map(static fn(SeasonFolder $s): int => (int) $s->getEpisodeOffset(), $seasons))) + 1;
-        $total = null;
-        foreach ($seasons as $season) {
-            if (($numEpisodes[$season->getId()] ?? 0) > 0) {
-                $total = max($total ?? 0, (int) $season->getEpisodeOffset() + $numEpisodes[$season->getId()]);
-            }
+        return new SeasonGapsReport(
+            diskRead: $diskRead,
+            first: $first,
+            last: $known === [] ? null : max(array_keys($known)),
+            rows: array_map(static fn(array $row): MissingEpisodes => new MissingEpisodes($row[0], $row[1], $row[2], $row[3]?->id, $row[3]?->state), $rows),
+        );
+    }
+
+    /**
+     * The first episode an anime should have: the one after its offset. An episode above its total says that the provider
+     * counts more episodes than the list, or continues the numbering of an earlier part. The anime then starts as low as
+     * its total allows, or at its lowest known episode when that one is above the total too.
+     *
+     * @param int $total 0 when the list does not know it
+     * @param int $lowest its lowest known episode
+     * @param int $highest its highest one
+     */
+    private static function firstEpisode(int $offset, int $total, int $lowest, int $highest): int
+    {
+        return match (true) {
+            $total === 0 || $highest <= $offset + $total => $offset + 1,
+            $lowest > $offset + $total => $lowest,
+            default => $highest - $total + 1,
+        };
+    }
+
+    /**
+     * The anime of these season folders that are in the cached list, by id.
+     *
+     * @param list<SeasonFolder> $seasons
+     * @return array<int, ListAnime>
+     */
+    private function listed(string $tracker, array $seasons): array
+    {
+        $listed = [];
+        foreach ($this->listAnime->findBy(['tracker' => $tracker, 'id' => array_map(static fn(SeasonFolder $s): ?int => $s->getId(), $seasons)]) as $anime) {
+            $listed[$anime->getId()] = $anime;
         }
 
-        return new SeasonGapsReport(
-            diskRead: $entries !== null,
-            first: $first,
-            last: $last,
-            rows: array_map(static fn(array $row): MissingEpisodes => new MissingEpisodes($row[0], $row[1], $row[2], $row[3]?->id, $row[3]?->state), $rows),
-            start: $start,
-            total: $total,
-        );
+        return $listed;
+    }
+
+    /**
+     * The names of a folder; null when the library cannot be read.
+     *
+     * @return array<string, LibraryEntry>|null
+     */
+    private function entries(Library $library, string $folder): ?array
+    {
+        return $this->scanner->unreachableReason($library) === null ? $this->scanner->listFolder($library, $folder) ?? [] : null;
     }
 
     /**
@@ -217,11 +431,19 @@ readonly class SeasonGaps
      */
     private function skipped(SeasonFolder $season): ?string
     {
-        if ($season->getLibrary() === Library::films) {
+        return $this->skippedFolder($season->getLibrary(), (string) $season->getFolder());
+    }
+
+    /**
+     * skipped() for a folder that may be of no season folder.
+     */
+    private function skippedFolder(Library $library, string $folder): ?string
+    {
+        if ($library === Library::films) {
             return SeasonGapsReport::SKIPPED_FILM;
         }
         $temp = $this->scanner->getTempFolder();
-        $folder = LibraryScanner::normalizeFolder((string) $season->getFolder());
+        $folder = LibraryScanner::normalizeFolder($folder);
 
         return $folder === $temp || str_starts_with($folder, $temp . '/') ? SeasonGapsReport::SKIPPED_TEMP : null;
     }
@@ -264,6 +486,14 @@ readonly class SeasonGaps
         }
 
         return $owner?->getId();
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function numbersOf(?string $episode): array
+    {
+        return $this->wholeNumbers($this->calculator->parsePlausibleEpisodes($episode));
     }
 
     /**

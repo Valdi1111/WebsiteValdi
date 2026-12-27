@@ -103,6 +103,28 @@ class EpisodeDownloadRepositoryTest extends KernelTestCase
         $this->assertCompiles($dql);
     }
 
+    public function testTheLatestAcceptedDownloadOfAnyTracker(): void
+    {
+        $this->repository()->findLatestAccepted('anilist', 154587, false);
+
+        $this->assertStringNotContainsString('isTrigger', $this->recordedDql[0]);
+        $this->assertCompiles($this->recordedDql[0]);
+    }
+
+    public function testTheDownloadsOfEveryAnimeAreOneQueryWhateverTheTrigger(): void
+    {
+        $this->assertSame([], $this->repository()->findIdsByAnime('anilist'));
+        $this->repository()->findIdsByAnime('anilist', 154587);
+        $this->assertSame([], $this->repository()->findRecords([1, 2]));
+
+        $this->assertCount(3, $this->recordedDql);
+        $this->assertStringNotContainsString('isTrigger', $this->recordedDql[0]);
+        $this->assertStringEndsWith('WHERE t.tracker = :tracker', $this->recordedDql[0]);
+        $this->assertStringContainsString('t.trackerId = :trackerId', $this->recordedDql[1]);
+        $this->assertStringContainsString('e.id IN (:ids)', $this->recordedDql[2]);
+        array_map($this->assertCompiles(...), $this->recordedDql);
+    }
+
     private function assertCompiles(string $dql): void
     {
         $compiled = $this->compileDql($dql);

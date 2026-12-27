@@ -123,7 +123,7 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
     {
         return $this->refreshCache(
             'anime',
-            ['id', 'title', 'alternative_titles', 'nsfw', 'media_type', 'num_episodes', 'list_status'],
+            ['id', 'title', 'alternative_titles', 'nsfw', 'media_type', 'num_episodes', 'status', 'list_status'],
             MalListAnime::class,
             ListAnime::class
         );

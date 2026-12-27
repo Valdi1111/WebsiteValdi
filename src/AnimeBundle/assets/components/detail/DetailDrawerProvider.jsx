@@ -52,8 +52,8 @@ function DetailContent({ entry }) {
  *   after the detail one, so it stacks above it, and its confirmation above it in turn; closing it shows the detail
  *   again.
  * - "Add download" opened from a detail with its episodes already chosen (openDownloadAdd, the missing episodes of a
- *   season folder) is a sibling too. Its rows open download details: the detail drawer is then below it, so it is built
- *   again to come out above (its stack stays: "Back" returns to the season folder). Closing that detail shows "Add
+ *   season folder or an anime) is a sibling too. Its rows open download details: the detail drawer is then below it, so
+ *   it is built again to come out above (its stack stays: "Back" returns to the detail). Closing that detail shows "Add
  *   download" again; closing "Add download" shows the detail it was opened from.
  * - After a season folder was created, edited or deleted from a detail the library counts as changed
  *   (notifyLibraryChanged): the open detail, the tables and the banners reload. A deleted season folder leaves the
@@ -63,7 +63,7 @@ function DetailContent({ entry }) {
  * - A successful retry or provider switch from a detail, and "Add download" closed after a download (or replaced by a
  *   new one while still open below a detail), count as a download change (notifyDownloadsChanged, downloadsVersion), not
  *   as a library change: no file moved, so the tables keep their page and filters; the "Add download" preview becomes
- *   out of date, and the season folder detail and table read the missing episodes again.
+ *   out of date, and the season folder and anime details and tables read the missing episodes again.
  */
 export default function DetailDrawerProvider({ children }) {
     // The details opened in this drawer, the shown one last: {key, type, tracker, id}

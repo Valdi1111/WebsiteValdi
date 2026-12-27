@@ -46,6 +46,7 @@ use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
+use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
 use App\AnimeBundle\Service\Library\LibraryRelinker;
 use App\AnimeBundle\Service\Library\LibraryRemovedMarks;
@@ -89,15 +90,10 @@ class ApiController extends AbstractController
         TableParameters        $params
     ): Response
     {
-        // The missing episodes are computed, not a column: every season folder of the tracker at once (two queries), then
-        // the filter on them becomes a list of ids
+        // The missing episodes are computed, not a column: every season folder of the tracker at once (three queries),
+        // then the filter on them becomes a list of ids
         $reports = $gaps->forTracker($tracker);
-        $filters = $params->getFilters();
-        $withMissing = $this->asksForMissing($filters['missing'] ?? null)
-            ? array_keys(array_filter($reports, static fn(SeasonGapsReport $report): bool => $report->holes() !== []))
-            : null;
-        unset($filters['missing']);
-        $params->setFilters($filters);
+        $withMissing = $this->takeMissingFilter($params, $reports);
 
         $config = fn(?array $ids = null): TableConfiguration => new TableConfiguration(
             rootEntityClass: SeasonFolder::class,
@@ -120,13 +116,7 @@ class ApiController extends AbstractController
             ],
             // {count, episodes, own}: how many episodes the folder misses, which ones, how many of this anime; null for a film
             rowTransformer: static fn(array $row): array => [...$row, 'missing' => ($reports[$row['id']] ?? null)?->summaryFor($row['id'])],
-            queryModifier: static function (QueryBuilder $qb, string $alias) use ($tracker, $ids): void {
-                $qb->andWhere("$alias.tracker = :fixedTracker")->setParameter('fixedTracker', $tracker);
-                if ($ids !== null) {
-                    // No id is 0: an empty list matches nothing
-                    $qb->andWhere("$alias.id IN (:missingIds)")->setParameter('missingIds', $ids ?: [0]);
-                }
-            },
+            queryModifier: self::ofTracker($tracker, $ids),
         );
 
         return $this->json([
@@ -162,13 +152,25 @@ class ApiController extends AbstractController
     }
 
     /**
-     * Look for the missing episodes of a season folder on the provider page of the anime, for "Download missing" (see the
-     * README, "Missing episodes"): the episode URLs to give to "Add download", and the episodes the page does not have.
-     * Reads one page (the one of the latest accepted download, or "url") and resolves no download link; nothing changes.
+     * The missing episodes of an anime of the cached list, with or without season folder (see the README, "Missing
+     * episodes"): {missing}, null for an anime whose list status is not downloaded automatically, as in the list table.
+     */
+    #[Route('/{tracker}/anime/{id}/missing-episodes', name: 'tracker_anime_id_missing_episodes', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function apiAnimeIdMissingEpisodes(string $tracker, int $id, ListAnimeRepository $listRepo, AnimeSettings $settings, SeasonFolderDetails $details): Response
+    {
+        $status = $listRepo->findOneBy(['tracker' => $tracker, 'id' => $id])?->getStatus();
+
+        return $this->json(['missing' => in_array($status, $settings->downloadStatuses($tracker), true) ? $details->animeGaps($tracker, $id)?->toArray() : null]);
+    }
+
+    /**
+     * Look for the missing episodes of an anime on its provider page, for "Download missing" (see the README, "Missing
+     * episodes"): the episode URLs to give to "Add download", and the episodes the page does not have. Reads one page
+     * (the one of the latest accepted download, or "url") and resolves no download link; nothing changes.
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
-    #[Route('/{tracker}/season-folders/{id}/missing-episodes', name: 'tracker_season_folders_id_missing_episodes', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function apiSeasonFoldersIdMissingEpisodes(
+    #[Route('/{tracker}/anime/{id}/missing-episodes', name: 'tracker_anime_id_missing_episodes_search', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function apiAnimeIdMissingEpisodesSearch(
         string                $tracker,
         int                   $id,
         #[MapRequestPayload]
@@ -182,7 +184,7 @@ class ApiController extends AbstractController
             throw AnimeUserFacingException::badRequest('No service has been found for the given url.', $e);
         }
 
-        return $this->json($payload ?? throw $this->createNotFoundException('Season not found.'));
+        return $this->json($payload ?? throw $this->createNotFoundException('Anime not found.'));
     }
 
     /**
@@ -350,11 +352,17 @@ class ApiController extends AbstractController
     public function apiListAnimeTable(
         string              $tracker,
         ListAnimeRepository $listRepo,
+        SeasonGaps          $gaps,
+        AnimeSettings       $settings,
         #[MapQueryString]
         TableParameters     $params
     ): Response
     {
-        $config = new TableConfiguration(
+        // As in the season folders table, but only for the anime that are downloaded automatically
+        $reports = $gaps->forList($tracker, $settings->downloadStatuses($tracker));
+        $withMissing = $this->takeMissingFilter($params, $reports);
+
+        $config = static fn(?array $ids = null): TableConfiguration => new TableConfiguration(
             rootEntityClass: ListAnime::class,
             rootAlias: 'e',
             fieldMappings: [
@@ -363,19 +371,21 @@ class ApiController extends AbstractController
                 'title' => 'e.title',
                 'title_en' => 'e.titleEn',
                 'num_episodes' => 'e.numEpisodes',
+                'num_episodes_watched' => 'e.numEpisodesWatched',
+                'score' => 'e.score',
                 'status' => 'e.status',
                 'media_type' => 'e.mediaType',
                 'nsfw' => 'e.nsfw',
             ],
-            queryModifier: fn($qb, $alias) => $qb
-                ->andWhere("$alias.tracker = :fixedTracker")
-                ->setParameter('fixedTracker', $tracker),
+            // {count, episodes, own}: null for an anime that is not downloaded automatically, or a film
+            rowTransformer: static fn(array $row): array => [...$row, 'missing' => ($reports[$row['id']] ?? null)?->summaryFor($row['id'])],
+            queryModifier: self::ofTracker($tracker, $ids),
         );
 
         return $this->json([
-            'rows' => $listRepo->getTableRows($params, $config),
-            'count' => $listRepo->getTableCount($params, $config),
-            'total_count' => $listRepo->getTableUnfilteredCount($config),
+            'rows' => $listRepo->getTableRows($params, $config($withMissing)),
+            'count' => $listRepo->getTableCount($params, $config($withMissing)),
+            'total_count' => $listRepo->getTableUnfilteredCount($config()),
         ]);
     }
 
@@ -433,6 +443,9 @@ class ApiController extends AbstractController
                 'title_en' => 'e.titleEn',
                 'num_volumes' => 'e.numVolumes',
                 'num_chapters' => 'e.numChapters',
+                'num_volumes_read' => 'e.numVolumesRead',
+                'num_chapters_read' => 'e.numChaptersRead',
+                'score' => 'e.score',
                 'status' => 'e.status',
                 'media_type' => 'e.mediaType',
                 'nsfw' => 'e.nsfw',
@@ -802,7 +815,40 @@ class ApiController extends AbstractController
     }
 
     /**
-     * Whether the "Missing" filter of the season folders table asks for the folders with missing episodes: its only
+     * Takes the "Missing" filter, which is no column, out of the parameters of a table: the ids of the anime with missing
+     * episodes, or null when the table is not filtered by them.
+     *
+     * @param array<int, SeasonGapsReport> $reports by anime id
+     * @return list<int>|null
+     */
+    private function takeMissingFilter(TableParameters $params, array $reports): ?array
+    {
+        $filters = $params->getFilters();
+        $asked = $this->asksForMissing($filters['missing'] ?? null);
+        unset($filters['missing']);
+        $params->setFilters($filters);
+
+        return $asked ? array_keys(array_filter($reports, static fn(SeasonGapsReport $report): bool => $report->holes() !== [])) : null;
+    }
+
+    /**
+     * Limits a table to a tracker, and to these anime when they are given.
+     *
+     * @param list<int>|null $ids
+     */
+    private static function ofTracker(string $tracker, ?array $ids): \Closure
+    {
+        return static function (QueryBuilder $qb, string $alias) use ($tracker, $ids): void {
+            $qb->andWhere("$alias.tracker = :fixedTracker")->setParameter('fixedTracker', $tracker);
+            if ($ids !== null) {
+                // No id is 0: an empty list matches nothing
+                $qb->andWhere("$alias.id IN (:missingIds)")->setParameter('missingIds', $ids ?: [0]);
+            }
+        };
+    }
+
+    /**
+     * Whether the "Missing" filter of a table asks for the anime with missing episodes: its only
      * option, "missing", in a rule {operator: "in", value: ["missing"]} (or a list of rules, as for the other filters).
      */
     private function asksForMissing(mixed $rules): bool

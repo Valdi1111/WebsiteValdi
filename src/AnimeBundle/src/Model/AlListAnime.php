@@ -15,6 +15,9 @@ class AlListAnime
     private ListAnimeType $mediaType = ListAnimeType::unknown;
     private int $numEpisodes = 0;
     private ListAnimeStatus $status = ListAnimeStatus::watching;
+    private int $numEpisodesWatched = 0;
+    private ?int $score = null;
+    private ?ListAnimeAiringStatus $airingStatus = null;
 
     public function getId(): int
     {
@@ -90,6 +93,39 @@ class AlListAnime
     public function setStatus(ListAnimeStatus $status): self
     {
         $this->status = $status;
+        return $this;
+    }
+
+    public function getNumEpisodesWatched(): int
+    {
+        return $this->numEpisodesWatched;
+    }
+
+    public function setNumEpisodesWatched(int $numEpisodesWatched): self
+    {
+        $this->numEpisodesWatched = $numEpisodesWatched;
+        return $this;
+    }
+
+    public function getScore(): ?int
+    {
+        return $this->score;
+    }
+
+    public function setScore(?int $score): self
+    {
+        $this->score = $score;
+        return $this;
+    }
+
+    public function getAiringStatus(): ?ListAnimeAiringStatus
+    {
+        return $this->airingStatus;
+    }
+
+    public function setAiringStatus(?ListAnimeAiringStatus $airingStatus): self
+    {
+        $this->airingStatus = $airingStatus;
         return $this;
     }
 }

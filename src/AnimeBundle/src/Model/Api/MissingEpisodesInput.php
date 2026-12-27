@@ -5,7 +5,7 @@ namespace App\AnimeBundle\Model\Api;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of the route that looks for the missing episodes of a season folder on the provider page.
+ * Body of the route that looks for the missing episodes of an anime on its provider page.
  */
 readonly class MissingEpisodesInput
 {

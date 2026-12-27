@@ -6,8 +6,10 @@ import {
     ANIME_STATUS_CATALOG,
     MEDIA_TYPE_TAG_COLOR,
     NSFW_CATALOG,
+    progressText,
 } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
+import { MISSING_FILTER_CATALOG, MissingCount } from "@AnimeBundle/components/season-folders/MissingEpisodes";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { useTracker } from "@AnimeBundle/components/TrackerContext";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
@@ -19,13 +21,17 @@ const { useBreakpoint } = Grid;
 /**
  * The cached anime list of the tracker selected in the page. A row opens the anime detail in the detail drawer (for
  * this tracker); "Sync" (admins only) refreshes the cached list from the tracker.
+ *
+ * The "Missing" column counts the missing episodes of the anime that are downloaded automatically (by their list status),
+ * with or without season folder; nothing for the others and for a film. As in the season folders table, it comes from the
+ * downloads only, and a change made from a detail reloads the rows silently.
  */
 export default function ListAnimeTable() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
 
     const { tracker } = useTracker();
-    const { openDetail } = useDetailDrawer();
+    const { openDetail, libraryVersion, downloadsVersion } = useDetailDrawer();
     const isAdmin = useIsAnimeAdmin();
     const { message } = App.useApp();
     const api = useBackendApi();
@@ -58,6 +64,19 @@ export default function ListAnimeTable() {
             filterType: "number",
         },
         {
+            title: "Watched",
+            dataIndex: "num_episodes_watched",
+            sorter: true,
+            filterType: "number",
+            render: (watched, record) => progressText(watched, record.num_episodes),
+        },
+        {
+            title: "Score",
+            dataIndex: "score",
+            sorter: true,
+            filterType: "number",
+        },
+        {
             title: "Type",
             dataIndex: "media_type",
             valueType: "tags",
@@ -71,6 +90,14 @@ export default function ListAnimeTable() {
             valueType: "tags",
             filterType: "tags",
             tagCatalog: ANIME_STATUS_CATALOG,
+        },
+        {
+            title: "Missing",
+            dataIndex: "missing",
+            align: "center",
+            filterType: "tags",
+            tagCatalog: MISSING_FILTER_CATALOG,
+            render: missing => <MissingCount missing={missing} />,
         },
         {
             title: "NSFW",
@@ -110,7 +137,11 @@ export default function ListAnimeTable() {
                 title="Anime Library"
                 subtitle="Browse, filter, and track synced anime episodes and publication states"
                 columns={columns}
-                fetchData={(params) => api.withErrorHandling().listAnime().table(tracker, params)}
+                reloadSignal={`${libraryVersion}-${downloadsVersion}`}
+                // A silent reload shows no error toast: the rows shown stay
+                fetchData={(params, options) => options?.silent
+                    ? api.listAnime().table(tracker, params)
+                    : api.withErrorHandling().listAnime().table(tracker, params)}
                 extraToolbarActions={
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <TrackerSelector />

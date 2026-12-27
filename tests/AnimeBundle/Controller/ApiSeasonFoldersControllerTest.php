@@ -290,13 +290,13 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
             return $id === 1 ? ['status' => 'ready', 'episodes' => [['episode_url' => '/play/show.abc/ep8', 'provider_episode' => '8', 'episodes' => '8']]] : null;
         });
 
-        $this->post($client, '/api/myanimelist/season-folders/1/missing-episodes', ['url' => null]);
+        $this->post($client, '/api/myanimelist/anime/1/missing-episodes', ['url' => null]);
         self::assertResponseIsSuccessful();
         self::assertSame('/play/show.abc/ep8', self::jsonResponse($client)['episodes'][0]['episode_url']);
 
-        $this->post($client, '/api/myanimelist/season-folders/1/missing-episodes', ['url' => 'https://www.animeworld.ac/play/show.abc/ep1']);
+        $this->post($client, '/api/myanimelist/anime/1/missing-episodes', ['url' => 'https://www.animeworld.ac/play/show.abc/ep1']);
         self::assertResponseIsSuccessful();
-        $this->post($client, '/api/myanimelist/season-folders/2/missing-episodes', []);
+        $this->post($client, '/api/myanimelist/anime/2/missing-episodes', []);
         self::assertResponseStatusCodeSame(404);
 
         self::assertSame([['myanimelist', 1, null], ['myanimelist', 1, 'https://www.animeworld.ac/play/show.abc/ep1'], ['myanimelist', 2, null]], $calls);
@@ -307,12 +307,12 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         $client = $this->client();
         $this->finder->method('find')->willThrowException(new UnsupportedWebsiteException());
 
-        $this->post($client, '/api/myanimelist/season-folders/1/missing-episodes', ['url' => 'not a url']);
+        $this->post($client, '/api/myanimelist/anime/1/missing-episodes', ['url' => 'not a url']);
         self::assertResponseStatusCodeSame(422);
-        $this->post($client, '/api/myanimelist/season-folders/1/missing-episodes', ['url' => '']);
+        $this->post($client, '/api/myanimelist/anime/1/missing-episodes', ['url' => '']);
         self::assertResponseStatusCodeSame(422);
         // A URL, but of no provider
-        $this->post($client, '/api/myanimelist/season-folders/1/missing-episodes', ['url' => 'https://example.com/play/show']);
+        $this->post($client, '/api/myanimelist/anime/1/missing-episodes', ['url' => 'https://example.com/play/show']);
         self::assertResponseStatusCodeSame(400);
         self::assertSame('No service has been found for the given url.', self::jsonResponse($client)['detail']);
     }
@@ -321,7 +321,7 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
     {
         $client = $this->client(['ROLE_USER_ANIME']);
 
-        $this->post($client, '/api/myanimelist/season-folders/1/missing-episodes', ['url' => null]);
+        $this->post($client, '/api/myanimelist/anime/1/missing-episodes', ['url' => null]);
 
         self::assertResponseStatusCodeSame(403);
     }

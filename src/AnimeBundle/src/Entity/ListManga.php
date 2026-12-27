@@ -42,6 +42,16 @@ class ListManga
     #[ORM\Column(length: 50, nullable: false, enumType: ListMangaStatus::class, options: ['default' => ListMangaStatus::reading])]
     private ?ListMangaStatus $status = ListMangaStatus::reading;
 
+    #[ORM\Column(nullable: false, options: ['default' => "0"])]
+    private ?int $numVolumesRead = 0;
+
+    #[ORM\Column(nullable: false, options: ['default' => "0"])]
+    private ?int $numChaptersRead = 0;
+
+    /** From 1 to 10, null: no score */
+    #[ORM\Column(nullable: true)]
+    private ?int $score = null;
+
     public function getId(): int
     {
         return $this->id;
@@ -146,6 +156,43 @@ class ListManga
     public function setStatus(ListMangaStatus $status): static
     {
         $this->status = $status;
+
+        return $this;
+    }
+
+    public function getNumVolumesRead(): int
+    {
+        return $this->numVolumesRead;
+    }
+
+    public function setNumVolumesRead(int $numVolumesRead): static
+    {
+        $this->numVolumesRead = $numVolumesRead;
+
+        return $this;
+    }
+
+    public function getNumChaptersRead(): int
+    {
+        return $this->numChaptersRead;
+    }
+
+    public function setNumChaptersRead(int $numChaptersRead): static
+    {
+        $this->numChaptersRead = $numChaptersRead;
+
+        return $this;
+    }
+
+    public function getScore(): ?int
+    {
+        return $this->score;
+    }
+
+    public function setScore(?int $score): static
+    {
+        // The trackers say 0 for no score
+        $this->score = $score ?: null;
 
         return $this;
     }

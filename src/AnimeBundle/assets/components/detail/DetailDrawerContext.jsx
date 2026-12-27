@@ -23,8 +23,8 @@ import React from "react";
  * @property {() => void} notifyLibraryChanged bumps libraryVersion
  * @property {number} downloadsVersion bumped when a download changed (retry, provider switch, "Add download" from a
  *           detail) without any file moving. The views that depend on the downloads listen to it: the "Add download"
- *           preview (out of date), the season folder detail and the season folders table (missing episodes). A table
- *           never remounts on it, so it keeps its page and filters
+ *           preview (out of date), the season folder and anime details, and their tables (missing episodes). A table never
+ *           remounts on it, so it keeps its page and filters
  * @property {() => void} notifyDownloadsChanged bumps downloadsVersion
  * @property {number} pendingCheckVersion bumped when a season folder operation may have been left waiting for its
  *           recovery (a failed operation, a 409 of a retry or provider switch, the detail drawer closing): the

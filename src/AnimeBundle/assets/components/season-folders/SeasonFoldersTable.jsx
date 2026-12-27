@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from "react";
 import { Button, Grid } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
-import { MissingCount } from "@AnimeBundle/components/season-folders/MissingEpisodes";
+import { MISSING_FILTER_CATALOG, MissingCount } from "@AnimeBundle/components/season-folders/MissingEpisodes";
 import SeasonFolderModal from "@AnimeBundle/components/season-folders/SeasonFolderModal";
 import { formatOffset } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
@@ -14,15 +14,11 @@ import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
 
 const { useBreakpoint } = Grid;
 
-// The only value of the filter on the "Missing" column: the folders with missing episodes
-const MISSING_FILTER_CATALOG = { missing: { text: "Missing episodes", color: "orange" } };
-
 /**
  * The season folders of the tracker selected in the page. A row opens the season folder detail in the detail drawer
  * (for this tracker), where admins edit or delete it; "Add Folder" (admins only) opens SeasonFolderModal to create one.
  *
- * The "Missing" column counts the episodes missing between the first and the last one of each folder, with a filter for
- * the folders that miss some. It comes from the downloads only (the table never reads the disk): the detail also looks
+ * The "Missing" column counts the episodes missing from each folder, with a filter for the folders that miss some. It comes from the downloads only (the table never reads the disk): the detail also looks
  * at the files. Nothing for a film.
  *
  * The table reloads after every library change (a season folder created, edited or deleted, here or in a detail, and

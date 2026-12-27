@@ -36,6 +36,9 @@ readonly class AniListTracker extends AbstractAnimeTracker
           entries {
             mediaId
             status
+            progress
+            progressVolumes
+            score(format: POINT_10)
             media {
               id
               title {
@@ -43,6 +46,7 @@ readonly class AniListTracker extends AbstractAnimeTracker
                 english
               }
               format
+              status
               countryOfOrigin
               episodes
               chapters

@@ -35,6 +35,9 @@ class AlListMangaDenormalizer implements DenormalizerInterface
             ->setNumVolumes((int) ($media['volumes'] ?? 0))
             ->setNumChapters((int) ($media['chapters'] ?? 0))
             ->setStatus($this->mapMangaStatus($rawStatus))
+            ->setNumVolumesRead((int) ($data['progressVolumes'] ?? 0))
+            ->setNumChaptersRead((int) ($data['progress'] ?? 0))
+            ->setScore((int) ($data['score'] ?? 0))
             ->setMediaType($this->mapMangaType($media['format'] ?? null, $media['countryOfOrigin'] ?? null));
     }
 

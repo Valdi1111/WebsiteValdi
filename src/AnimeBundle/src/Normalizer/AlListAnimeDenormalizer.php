@@ -3,6 +3,7 @@
 namespace App\AnimeBundle\Normalizer;
 
 use App\AnimeBundle\Model\AlListAnime;
+use App\AnimeBundle\Model\ListAnimeAiringStatus;
 use App\AnimeBundle\Model\ListAnimeStatus;
 use App\AnimeBundle\Model\ListAnimeType;
 use App\AnimeBundle\Model\Nsfw;
@@ -34,6 +35,9 @@ class AlListAnimeDenormalizer implements DenormalizerInterface
             ->setNsfw(!empty($media['isAdult']) ? Nsfw::black : Nsfw::white)
             ->setNumEpisodes((int) ($media['episodes'] ?? 0))
             ->setStatus($this->mapAnimeStatus($rawStatus))
+            ->setNumEpisodesWatched((int) ($data['progress'] ?? 0))
+            ->setScore((int) ($data['score'] ?? 0))
+            ->setAiringStatus($this->mapAiringStatus($media['status'] ?? null))
             ->setMediaType($this->mapAnimeType($media['format'] ?? null));
     }
 
@@ -46,6 +50,18 @@ class AlListAnimeDenormalizer implements DenormalizerInterface
             'DROPPED' => ListAnimeStatus::dropped,
             'PLANNING' => ListAnimeStatus::plan_to_watch,
             default => ListAnimeStatus::watching,
+        };
+    }
+
+    private function mapAiringStatus(?string $status): ?ListAnimeAiringStatus
+    {
+        return match ($status) {
+            'FINISHED' => ListAnimeAiringStatus::finished_airing,
+            'RELEASING' => ListAnimeAiringStatus::currently_airing,
+            'NOT_YET_RELEASED' => ListAnimeAiringStatus::not_yet_aired,
+            'HIATUS' => ListAnimeAiringStatus::on_hiatus,
+            'CANCELLED' => ListAnimeAiringStatus::cancelled,
+            default => null,
         };
     }
 

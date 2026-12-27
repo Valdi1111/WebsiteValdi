@@ -4,6 +4,7 @@ namespace App\Tests\AnimeBundle\Service;
 
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Library\LibraryRecord;
+use App\AnimeBundle\Model\ListAnimeAiringStatus;
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Entity\ListAnime;
 use App\AnimeBundle\Entity\SeasonFolder;
@@ -172,13 +173,23 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
         $missing = $this->details()->details('myanimelist', 49858)['missing'];
 
         $this->assertTrue($missing['disk_read']);
-        $this->assertSame('13', $missing['episodes']);
-        // Episode 13 is the first one of the anime that starts after 12
-        $this->assertSame(56738, $missing['rows'][0]['anime_id']);
-        $this->assertSame(12, $missing['starts_at']);
-        // Its 12 episodes end at 24
-        $this->assertSame(['count' => 10, 'episodes' => '15-24', 'total' => 24], $missing['after']);
-        $this->assertSame([13], $this->details()->gaps($this->seasons[0])->holes());
+        $this->assertSame('1-11, 13', $missing['episodes']);
+        // Episode 13 is the first one of the anime that starts after 12, whose 12 episodes end at 24
+        $this->assertSame([['1-11', 49858], ['13', 56738], ['15-24', 56738]], array_map(static fn(array $row): array => [$row['episodes'], $row['anime_id']], $missing['rows']));
+        $this->assertSame('not_out', $missing['rows'][2]['reason']);
+    }
+
+    public function testTheMissingEpisodesOfOneAnime(): void
+    {
+        $this->season(49858, '/Show/Stagione 1');
+        $this->season(56738, '/Show/Stagione 1', 2);
+        $this->listed(49858, 'Show', 2, ListAnimeAiringStatus::finished_airing);
+        $this->listed(56738, 'Show 2nd Season', 2, ListAnimeAiringStatus::finished_airing);
+        $this->listed(1, 'No season folder', 3, ListAnimeAiringStatus::finished_airing);
+
+        $this->assertSame([3, 4], $this->details()->animeGaps('myanimelist', 56738)->holes(), 'not the ones of the other anime of the folder');
+        $this->assertSame([1, 2, 3], $this->details()->animeGaps('myanimelist', 1)->holes());
+        $this->assertNull($this->details()->animeGaps('myanimelist', 2), 'neither a season folder nor in the list');
     }
 
     private function details(): SeasonFolderDetails
@@ -203,6 +214,10 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
             $this->list,
             static fn(ListAnime $a): bool => $a->getTracker() === $criteria['tracker'] && in_array($a->getId(), $criteria['id'], true),
         )));
+        $list->method('findOneBy')->willReturnCallback(fn(array $criteria): ?ListAnime => array_find(
+            $this->list,
+            static fn(ListAnime $a): bool => $a->getTracker() === $criteria['tracker'] && $a->getId() === $criteria['id'],
+        ));
 
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
         $downloads->method('countSeriesDownloadsByState')->willReturnCallback(function (string $tracker, int $id, bool $triggerOnly): array {
@@ -219,7 +234,7 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
 
         $scanner = new LibraryScanner(new LibraryRoots($this->libraryDir), self::TEMP);
         $calculator = new EpisodeNumberCalculator();
-        $gaps = new SeasonGaps($seasons, $downloads, new FolderEpisodeNumbers($downloads, $scanner, $calculator), $scanner, $calculator);
+        $gaps = new SeasonGaps($seasons, $list, $downloads, new FolderEpisodeNumbers($downloads, $scanner, $calculator), $scanner, $calculator);
 
         return new SeasonFolderDetails($seasons, $list, $downloads, new LibraryFiles(new LibraryRoots($this->libraryDir)), $scanner, $gaps, self::TEMP);
     }
@@ -229,8 +244,8 @@ class SeasonFolderDetailsTest extends AnimeDownloadTestCase
         $this->seasons[] = new SeasonFolder()->setId($id)->setTracker('myanimelist')->setFolder($folder)->setEpisodeOffset($offset);
     }
 
-    private function listed(int $id, string $title, int $numEpisodes = 0): void
+    private function listed(int $id, string $title, int $numEpisodes = 0, ?ListAnimeAiringStatus $airing = null): void
     {
-        $this->list[] = new ListAnime()->setId($id)->setTracker('myanimelist')->setTitle($title)->setNumEpisodes($numEpisodes);
+        $this->list[] = new ListAnime()->setId($id)->setTracker('myanimelist')->setTitle($title)->setNumEpisodes($numEpisodes)->setAiringStatus($airing);
     }
 }

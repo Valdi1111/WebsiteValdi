@@ -15,7 +15,8 @@ use Symfony\Contracts\Service\ResetInterface;
  *
  * Shape:
  *   version (AkeData manifest version id, e.g. "1.6.4@11944529-13"), built_at,
- *   items: [item id => [id, name, rarity (1-6|null), type (char|weapon)]],
+ *   items: [item id => [id, name, rarity (1-6|null), type (char|weapon),
+ *           icon, preview (paths of the icon and of the full artwork on the AkeData site, null when it has none)]],
  *   pools: [pool id => [id, category (char|weapon), type (int, see the *_POOL_TYPE_* constants),
  *           up (list of rate-up item ids, empty for the standard and beginner pools),
  *           up_source (irminsul when "up" holds the 6★ featured by the irminsul.gg banner of the pool,
@@ -27,12 +28,14 @@ use Symfony\Contracts\Service\ResetInterface;
  * Pool ids equal gryphline_pull.pool_id and the pool categories match its pool_category too. Catalogs
  * stored before the pools were added have no "pools" entry: they read as an empty pool list. Pools
  * stored before the irminsul.gg banners read as runs [] and up_source "akedata"; stored pool keys outside
- * this shape (e.g. from an older build) are ignored.
+ * this shape (e.g. from an older build) are ignored. Items stored before the images have none until the next build.
  * The decoded catalog is memoised until reset(), which the kernel calls between worker messages.
  */
 class AkeCatalog implements ResetInterface
 {
     public const string CACHE_KEY = 'ake_catalog_v1';
+
+    private const string IMAGES_BASE_URL = 'https://data.akedata.wiki/';
 
     public const string TYPE_CHAR = 'char';
     public const string TYPE_WEAPON = 'weapon';
@@ -61,7 +64,7 @@ class AkeCatalog implements ResetInterface
         'wpn_' => self::TYPE_WEAPON,
     ];
 
-    /** @var array{version: ?string, built_at: ?string, items: array<string, array{id: string, name: string, rarity: ?int, type: string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source?: string, runs?: list<array{start_at: string, end_at: string}>}>}|null */
+    /** @var array{version: ?string, built_at: ?string, items: array<string, array{id: string, name: string, rarity: ?int, type: string, icon?: ?string, preview?: ?string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source?: string, runs?: list<array{start_at: string, end_at: string}>}>}|null */
     private ?array $catalog = null;
 
     public function __construct(
@@ -96,6 +99,22 @@ class AkeCatalog implements ResetInterface
             'rarity' => is_int($entry['rarity'] ?? null) ? $entry['rarity'] : null,
             'type' => $type,
         ];
+    }
+
+    /**
+     * Address of the icon of an item, null when the catalog knows none.
+     */
+    public function getIconUrl(string $itemId): ?string
+    {
+        return $this->buildImageUrl($itemId, 'icon');
+    }
+
+    /**
+     * Address of the full artwork of an item, null when the catalog knows none (the icon is not an artwork).
+     */
+    public function getPreviewUrl(string $itemId): ?string
+    {
+        return $this->buildImageUrl($itemId, 'preview');
     }
 
     /**
@@ -157,7 +176,7 @@ class AkeCatalog implements ResetInterface
      * Whole stored catalog (no items when nothing has been built yet, no pools when nothing has been
      * built yet or the stored catalog predates them).
      *
-     * @return array{version: ?string, built_at: ?string, items: array<string, array{id: string, name: string, rarity: ?int, type: string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source?: string, runs?: list<array{start_at: string, end_at: string}>}>}
+     * @return array{version: ?string, built_at: ?string, items: array<string, array{id: string, name: string, rarity: ?int, type: string, icon?: ?string, preview?: ?string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source?: string, runs?: list<array{start_at: string, end_at: string}>}>}
      */
     public function all(): array
     {
@@ -210,6 +229,13 @@ class AkeCatalog implements ResetInterface
         return null;
     }
 
+    private function buildImageUrl(string $itemId, string $image): ?string
+    {
+        $path = $this->all()['items'][trim($itemId)][$image] ?? null;
+
+        return $path !== null ? self::IMAGES_BASE_URL . $path : null;
+    }
+
     /**
      * Runs with valid "Y-m-d H:i:s" limits (start not after end), sorted by start.
      *
@@ -247,7 +273,7 @@ class AkeCatalog implements ResetInterface
     /**
      * @param array<string, mixed> $catalog
      *
-     * @return array{version: ?string, built_at: ?string, items: array<string, array{id: string, name: string, rarity: ?int, type: string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source?: string, runs?: list<array{start_at: string, end_at: string}>}>}
+     * @return array{version: ?string, built_at: ?string, items: array<string, array{id: string, name: string, rarity: ?int, type: string, icon?: ?string, preview?: ?string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source?: string, runs?: list<array{start_at: string, end_at: string}>}>}
      */
     private static function normalizeCatalog(array $catalog): array
     {

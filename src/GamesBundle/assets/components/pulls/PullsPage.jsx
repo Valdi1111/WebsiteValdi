@@ -62,6 +62,8 @@ export default function PullsPage() {
     const [pageSize, setPageSize] = useState(15);
     const [selectedRarities, setSelectedRarities] = useState([]);
     const [search, setSearch] = useState("");
+    // Row of the "Banners" table the list is filtered by ({ key, name }), null for every pull of the group
+    const [selectedPool, setSelectedPool] = useState(null);
 
     // Key of the open provider-specific importer modal (see provider.pullsExtraImporters)
     const [openExtraImporterKey, setOpenExtraImporterKey] = useState(null);
@@ -70,7 +72,7 @@ export default function PullsPage() {
     const [shareOpen, setShareOpen] = useState(false);
 
     const fetchBannerDetail = useCallback(
-        (targetBannerKey, targetPage, targetPageSize, targetRarities, targetSearch) => {
+        (targetBannerKey, targetPage, targetPageSize, targetRarities, targetSearch, targetPool) => {
             if (!targetBannerKey) return;
 
             const currentScroll = scrollContainerRef.current?.scrollTop;
@@ -88,6 +90,8 @@ export default function PullsPage() {
                             ? targetRarities.join(",")
                             : undefined,
                     search: targetSearch || undefined,
+                    // An empty key is a row too: the pulls outside every known banner
+                    pool: targetPool?.key,
                 })
                 .then((res) => {
                     setDetailBanner(res.data.banner || null);
@@ -138,6 +142,8 @@ export default function PullsPage() {
             .then((res) => {
                 const data = res.data;
                 setOverview(data);
+                // An import can empty a banner (Silver Palace moves the "unknown" pulls to their real one)
+                setSelectedBannerKey((prev) => (data.banners.some((banner) => banner.key === prev) ? prev : null));
                 if (data.active_operation) {
                     mergeInitialOperation(data.active_operation);
                 }
@@ -159,7 +165,7 @@ export default function PullsPage() {
     const handleRefresh = useCallback(() => {
         loadOverview();
         if (selectedBannerKey) {
-            fetchBannerDetail(selectedBannerKey, page, pageSize, selectedRarities, search);
+            fetchBannerDetail(selectedBannerKey, page, pageSize, selectedRarities, search, selectedPool);
         }
     }, [
         loadOverview,
@@ -169,6 +175,7 @@ export default function PullsPage() {
         pageSize,
         selectedRarities,
         search,
+        selectedPool,
     ]);
 
     handleRefreshRef.current = handleRefresh;
@@ -184,8 +191,11 @@ export default function PullsPage() {
             ? [overview.rarity_config.s.rarity, overview.rarity_config.a.rarity]
             : [];
         setSelectedBannerKey(bannerKey);
+        // The summary of the overview until the answer: the rows of the previous banner have other keys
+        setDetailBanner(null);
         setSelectedRarities(defaultRarities);
         setSearch("");
+        setSelectedPool(null);
         setPage(1);
         if (scrollContainerRef.current) {
             scrollContainerRef.current.scrollTop = 0;
@@ -206,12 +216,18 @@ export default function PullsPage() {
 
         setSelectedRarities(nextRarities);
         setPage(1);
-        fetchBannerDetail(selectedBannerKey, 1, pageSize, nextRarities, search);
+        fetchBannerDetail(selectedBannerKey, 1, pageSize, nextRarities, search, selectedPool);
+    };
+
+    const handleSelectPool = (pool) => {
+        setSelectedPool(pool);
+        setPage(1);
+        fetchBannerDetail(selectedBannerKey, 1, pageSize, selectedRarities, search, pool);
     };
 
     const handleSearchSubmit = () => {
         setPage(1);
-        fetchBannerDetail(selectedBannerKey, 1, pageSize, selectedRarities, search);
+        fetchBannerDetail(selectedBannerKey, 1, pageSize, selectedRarities, search, selectedPool);
     };
 
     const handleResetFilters = () => {
@@ -220,6 +236,7 @@ export default function PullsPage() {
             : [];
         setSelectedRarities(defaultRarities);
         setSearch("");
+        setSelectedPool(null);
         setPage(1);
         fetchBannerDetail(selectedBannerKey, 1, pageSize, defaultRarities, "");
     };
@@ -325,7 +342,8 @@ export default function PullsPage() {
                     flexShrink: 0,
                 }}
             >
-                <Breadcrumb style={{ marginBottom: isMobile ? 8 : 12 }} items={breadcrumbItems} />
+                {/* Three lines on a phone, for a path that the Back button and the selector already give */}
+                {!isMobile && <Breadcrumb style={{ marginBottom: 12 }} items={breadcrumbItems} />}
 
                 <div
                     style={{
@@ -333,26 +351,23 @@ export default function PullsPage() {
                         justifyContent: "space-between",
                         alignItems: "center",
                         flexWrap: "wrap",
-                        gap: isMobile ? 12 : 16,
+                        gap: isMobile ? 8 : 16,
                     }}
                 >
-                    <div>
-                        <Title level={isMobile ? 4 : 3} style={{ margin: 0 }}>
-                            {selectedBannerKey && currentBannerSummary
-                                ? currentBannerSummary.name
-                                : "Pulls Tracker"}
-                        </Title>
-                        <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
-                            {profile?.nickname} - UID: {profile?.game_uid}
-                        </Text>
-                        {profile && (
-                            <div>
-                                <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
-                                    <LastPullsImport profile={profile} />
-                                </Text>
-                            </div>
-                        )}
-                    </div>
+                    {/* On a phone the selector below already names the open banner */}
+                    {!(isMobile && selectedBannerKey) && (
+                        <div>
+                            <Title level={isMobile ? 5 : 3} style={{ margin: 0 }}>
+                                {selectedBannerKey && currentBannerSummary
+                                    ? currentBannerSummary.name
+                                    : isMobile && profile ? `${profile.game_name} pulls` : "Pulls Tracker"}
+                            </Title>
+                            <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
+                                {profile?.nickname} · UID: {profile?.game_uid}
+                                {profile && <> · <LastPullsImport profile={profile} /></>}
+                            </Text>
+                        </div>
+                    )}
 
                     {/* Controls bar */}
                     <div
@@ -463,9 +478,12 @@ export default function PullsPage() {
                         onSearchChange={setSearch}
                         onSearchSubmit={handleSearchSubmit}
                         onResetFilters={handleResetFilters}
+                        selectedPool={selectedPool}
+                        onSelectPool={handleSelectPool}
                         accountId={accountId}
                         gameProfileId={gameProfileId}
-                        supportsManualPulls={supportsManualPulls}
+                        // allow_manual: false on a banner missing from the configuration of the game, absent elsewhere
+                        supportsManualPulls={supportsManualPulls && currentBannerSummary?.allow_manual !== false}
                         operationActive={operationActive}
                         onPullsChanged={handlePullsChanged}
                         onTableChange={(pagination) => {
@@ -478,7 +496,8 @@ export default function PullsPage() {
                                 nextPage,
                                 pagination.pageSize,
                                 selectedRarities,
-                                search
+                                search,
+                                selectedPool
                             );
                         }}
                     />
@@ -491,7 +510,7 @@ export default function PullsPage() {
                         {/* Banner Cards Grid (inspired by zzz.rng.moe) */}
                         <Row gutter={[16, 16]} align="stretch">
                             {banners.map((banner) => (
-                                <Col key={banner.key} xs={24} md={12} xl={8}>
+                                <Col key={banner.key} xs={24} md={12} xl={8} xxl={6}>
                                     <PullsBannerCard
                                         banner={banner}
                                         rarityConfig={rarityConfig}

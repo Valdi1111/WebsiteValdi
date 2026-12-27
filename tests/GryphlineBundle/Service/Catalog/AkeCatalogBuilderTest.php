@@ -44,22 +44,28 @@ class AkeCatalogBuilderTest extends TestCase
         $this->assertSame(AkeDataFixture::LATEST, $catalog['version']);
         $this->assertNotFalse(\DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $catalog['built_at']));
 
-        // The item table is read (and reduced) before the big text table is downloaded, the pool tables last
+        // The item table is read (and reduced) before the big text table and the image index, the pool tables last
         $this->assertSame([
             'manifest.json',
             AkeDataFixture::LATEST_PATH . '/ItemTable.json',
             AkeDataFixture::LATEST_PATH . '/I18nTextTable_EN.json',
+            AkeDataFixture::IMAGE_INDEX,
             AkeDataFixture::LATEST_PATH . '/' . AkeDataFixture::CHAR_POOL_TABLE,
             AkeDataFixture::LATEST_PATH . '/' . AkeDataFixture::WEAPON_POOL_TABLE,
         ], $fixture->requestedPaths);
 
+        $noImage = ['icon' => null, 'preview' => null];
         $this->assertSame([
-            'chr_0002_endminm' => ['id' => 'chr_0002_endminm', 'name' => 'The Endministrator', 'rarity' => 6, 'type' => 'char'],
-            'chr_0005_chen' => ['id' => 'chr_0005_chen', 'name' => 'Chen Qianyu', 'rarity' => 5, 'type' => 'char'],
-            'chr_0009_azrila' => ['id' => 'chr_0009_azrila', 'name' => 'Ember', 'rarity' => 6, 'type' => 'char'],
-            'chr_0013_aglina' => ['id' => 'chr_0013_aglina', 'name' => 'Gilberta', 'rarity' => 6, 'type' => 'char'],
-            'wpn_claym_0003' => ['id' => 'wpn_claym_0003', 'name' => 'Industry 0.1', 'rarity' => 4, 'type' => 'weapon'],
-            'wpn_funnel_0011' => ['id' => 'wpn_funnel_0011', 'name' => 'Delivery Guaranteed', 'rarity' => 6, 'type' => 'weapon'],
+            'chr_0002_endminm' => ['id' => 'chr_0002_endminm', 'name' => 'The Endministrator', 'rarity' => 6, 'type' => 'char'] + $noImage,
+            'chr_0005_chen' => [
+                'id' => 'chr_0005_chen', 'name' => 'Chen Qianyu', 'rarity' => 5, 'type' => 'char',
+                'icon' => AkeDataFixture::SPRITES_PATH . '/charremoteicon/icon_chr_0005_chen.png',
+                'preview' => AkeDataFixture::SPRITES_PATH . '/characterportrait/chr_0005_chen.png',
+            ],
+            'chr_0009_azrila' => ['id' => 'chr_0009_azrila', 'name' => 'Ember', 'rarity' => 6, 'type' => 'char'] + $noImage,
+            'chr_0013_aglina' => ['id' => 'chr_0013_aglina', 'name' => 'Gilberta', 'rarity' => 6, 'type' => 'char'] + $noImage,
+            'wpn_claym_0003' => ['id' => 'wpn_claym_0003', 'name' => 'Industry 0.1', 'rarity' => 4, 'type' => 'weapon'] + $noImage,
+            'wpn_funnel_0011' => ['id' => 'wpn_funnel_0011', 'name' => 'Delivery Guaranteed', 'rarity' => 6, 'type' => 'weapon'] + $noImage,
         ], $catalog['items']);
 
         // Both tables merged and sorted by pool id; the row without an integer type is skipped
@@ -74,6 +80,86 @@ class AkeCatalogBuilderTest extends TestCase
             EndfieldIrminsulFixture::BANNER_CHARACTERS,
             EndfieldIrminsulFixture::BANNER_WEAPONS,
         ], $irminsul->requestedPaths);
+    }
+
+    public function testTheWeaponsTakeTheImagesOfTheirIconId(): void
+    {
+        $rows = [];
+        $texts = [];
+        // Item id => icon id: two weapons swap theirs
+        foreach ([
+            'wpn_funnel_0008' => 'wpn_funnel_0010',
+            'wpn_funnel_0010' => 'wpn_funnel_0008',
+            'wpn_sword_0005' => 'wpn_sword_0005',
+            'wpn_pistol_0014' => 'wpn_pistol_0014',
+            'wpn_lance_0001' => 'wpn_lance_0001',
+            'chr_0102_fiona' => 'item_chr_0102_fiona',
+        ] as $itemId => $iconId) {
+            $textId = 1000 + count($rows);
+            $rows[$itemId] = ['iconId' => $iconId] + AkeDataFixture::itemRow($itemId, $textId, 6, 5);
+            $texts[(string) $textId] = $itemId;
+        }
+        $index = AkeDataFixture::imageIndex(
+            'itemicon/wpn_funnel_0008',
+            'itemicon/wpn_funnel_0010',
+            'gachaweapon/wpn_funnel_0008',
+            'gachaweapon/wpn_funnel_0010',
+            'gachaweapon/wpn_sword_0005',
+            'itemicon/wpn_pistol_0014',
+            'charremoteicon/icon_chr_0102_fiona',
+        );
+        // A decoration of the pages, not a weapon
+        $index['datasets']['images']['files']['assets/beyond/arts/ui/sprites/gachaweapon/wpn_lance_0001.png'] = ['size' => 100];
+
+        $items = $this->createBuilder(new AkeDataFixture([
+            AkeDataFixture::LATEST_PATH . '/ItemTable.json' => $rows,
+            AkeDataFixture::LATEST_PATH . '/I18nTextTable_EN.json' => $texts,
+            AkeDataFixture::IMAGE_INDEX => $index,
+        ]))->build()['items'];
+
+        $image = static fn (string $sprite): string => sprintf('%s/%s.png', AkeDataFixture::SPRITES_PATH, $sprite);
+        $this->assertSame([
+            'chr_0102_fiona' => [$image('charremoteicon/icon_chr_0102_fiona'), null],
+            'wpn_funnel_0008' => [$image('itemicon/wpn_funnel_0010'), $image('gachaweapon/wpn_funnel_0010')],
+            'wpn_funnel_0010' => [$image('itemicon/wpn_funnel_0008'), $image('gachaweapon/wpn_funnel_0008')],
+            'wpn_lance_0001' => [null, null],
+            'wpn_pistol_0014' => [$image('itemicon/wpn_pistol_0014'), null],
+            // Without a small icon, the artwork serves as both
+            'wpn_sword_0005' => [$image('gachaweapon/wpn_sword_0005'), $image('gachaweapon/wpn_sword_0005')],
+        ], array_map(static fn (array $item): array => [$item['icon'], $item['preview']], $items));
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function brokenImageIndexProvider(): iterable
+    {
+        yield 'not found' => [null];
+        yield 'invalid JSON' => ['{"broken'];
+        yield 'without images' => [['datasets' => ['images' => ['root' => 'public/images', 'files' => []]]]];
+    }
+
+    #[DataProvider('brokenImageIndexProvider')]
+    public function testAnUnreadableImageIndexKeepsThePreviousImagesWithAWarning(mixed $content): void
+    {
+        $previous = new AkeCatalog(new ArrayAdapter());
+        $previous->save(['version' => 'old', 'built_at' => 'then', 'items' => [
+            'chr_0005_chen' => ['id' => 'chr_0005_chen', 'name' => 'Old name', 'rarity' => 5, 'type' => 'char', 'icon' => 'public/images/chen.png', 'preview' => null],
+            // Stored before the images
+            'chr_0009_azrila' => ['id' => 'chr_0009_azrila', 'name' => 'Ember', 'rarity' => 6, 'type' => 'char'],
+        ]]);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with('Endfield catalog built without the image index: the previous images are kept', $this->anything());
+
+        $items = new AkeDataFixture([AkeDataFixture::IMAGE_INDEX => $content])->builder($logger, previous: $previous)->build()['items'];
+
+        $this->assertCount(6, $items);
+        $this->assertSame(
+            ['id' => 'chr_0005_chen', 'name' => 'Chen Qianyu', 'rarity' => 5, 'type' => 'char', 'icon' => 'public/images/chen.png', 'preview' => null],
+            $items['chr_0005_chen'],
+        );
+        $this->assertNull($items['chr_0009_azrila']['icon']);
+        $this->assertNull($items['chr_0013_aglina']['icon'], 'New item');
     }
 
     /**

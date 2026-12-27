@@ -524,12 +524,21 @@ class ApiGameProfilesPullsControllerTest extends TestCase
         $this->assertSame(['/icons/1304.webp', '/icons/21020044.webp'], array_column($data['items'], 'icon_url'));
         $this->assertSame('1', $data['banner']['key']);
 
-        // An unknown banner falls back to the first one
-        $data = json_decode((string) $controller->apiGameProfilePullsList(new Request(['banner' => 'nope']), $account, $profile, $repository, $calculator, $iconUrlBuilder)->getContent(), true);
+        // One phase: the list is filtered, the summary stays the one of the whole banner
+        foreach ([$data['banner']['pools'][0]['key'] => 3, 'phase:99' => 0] as $pool => $total) {
+            $filtered = json_decode((string) $controller->apiGameProfilePullsList(new Request(['banner' => '1', 'pool' => $pool]), $account, $profile, $repository, $calculator, $iconUrlBuilder)->getContent(), true);
+            $this->assertSame([$total, $data['banner']], [$filtered['total'], $filtered['banner']]);
+        }
+
+        // The first banner without a key
+        $data = json_decode((string) $controller->apiGameProfilePullsList(new Request(), $account, $profile, $repository, $calculator, $iconUrlBuilder)->getContent(), true);
         $this->assertSame(['1', 3], [$data['banner']['key'], $data['total']]);
 
         $data = json_decode((string) $controller->apiGameProfilePullsList(new Request(['category' => '8']), $account, $profile, $repository, $calculator, $iconUrlBuilder)->getContent(), true);
         $this->assertSame(['8', 'New Journey Resonator Convene', 1], [$data['banner']['key'], $data['banner']['name'], $data['total']]);
+
+        $this->expectExceptionObject(new BadRequestHttpException('Unknown banner "nope".'));
+        $controller->apiGameProfilePullsList(new Request(['banner' => 'nope']), $account, $profile, $repository, $calculator, $iconUrlBuilder);
     }
 
     public function testManualPullActionsDelegateToTheService(): void

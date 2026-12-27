@@ -62,6 +62,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 | **`PullItemIconBinaryLoader`** | `src/GamesBundle/src/Service/PullItemIconBinaryLoader.php` | Data loader `games.pull_item_icon_loader`: the icon candidates (or `NotLoadableException`). |
 | **`PullItemPreviewBinaryLoader`** | `src/GamesBundle/src/Service/PullItemPreviewBinaryLoader.php` | Data loader `games.pull_item_preview_loader`: the artwork candidates, then the icon ones only when the item has no artwork. |
 | **`TrimFilterLoader`** (CoreBundle) | `src/CoreBundle/src/Service/TrimFilterLoader.php` | LiipImagine filter `trim` (option `threshold`, the opacity up to which a pixel counts as transparent, default 0.05): removes the transparent borders, including the nearly invisible haze many artworks spread over their canvas (imagick driver, images with an alpha channel only). |
+| **`PullIconsWarmupCommand`** | `src/GamesBundle/src/Command/PullIconsWarmupCommand.php` | `app:pulls:warmup-icons`: generates the images of the items of the stored pulls ahead of time (see §6). |
 | **`PullIconResolversCommand`** | `src/GamesBundle/src/Command/PullIconResolversCommand.php` | CLI diagnostic tool (`app:pulls:icon-resolvers`) to inspect the resolved icon and artwork URLs and test CDN responses. |
 
 ### Path Encoding Rules (`PullItemIconPathCodec`)
@@ -93,7 +94,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 | Provider | Bundle | Supported Game Services (`priority`) | Strategy & Upstream CDN |
 | :--- | :--- | :--- | :--- |
 | **`NanokaIconResolver`** | `HoyoverseBundle` | `ZenlessZoneZeroService::class => 100`<br>`HonkaiStarRailService::class => 100`<br>`GenshinImpactService::class => 100` | **ZZZ**: `manifest.json` (`zzz.live`) + `zzz/{ver}/{character\|weapon\|bangboo}.json` (`IconRole*` → `IconRoleCircle*` for agents) → `https://static.nanoka.cc/assets/zzz/{icon}.webp`<br>**HSR**: `https://static.nanoka.cc/assets/hsr/avatarroundicon/{itemId}.webp` (characters) & `lightconemediumicon/{itemId}.webp` (light cones)<br>**Genshin**: `manifest.json` (`gi.live`) + `gi/{ver}/{character\|weapon}.json` normalized English name lookup → `https://static.nanoka.cc/assets/gi/{icon}.webp` |
-| **`AkeDataIconResolver`** | `GryphlineBundle` | `ArknightsEndfieldService::class => 100` | **Endfield**: `manifest.json` (`tableCfgPath` of the version named in `latest`) + `asset-sync-index.json` + `ItemTable.json` → `charremoteicon/icon_{charId}` (operators) and `itemicon/{iconId}` with `gachaweapon/` fallback (weapons) → `https://data.akedata.wiki/public/images/{matchedPath}` |
+| **`AkeDataIconResolver`** | `GryphlineBundle` | `ArknightsEndfieldService::class => 100` | **Endfield**: catalog built by `gryphline:ake-catalog:update` from AkeData (`AkeCatalog`), with the images listed in `asset-sync-index.json` → `charremoteicon/icon_{charId}` (operators) and `itemicon/{iconId}` with `gachaweapon/` fallback (weapons, `iconId` from `ItemTable.json`) → `https://data.akedata.wiki/public/images/{path}`. The resolver never calls the network: no catalog or an unknown item gives no image |
 | **`NteAssetsIconResolver`** | `PerfectworldBundle` | `NevernessToEvernessService::class => 100` | **Neverness to Everness**: compact catalog built by `perfectworld:nte-catalog:update` from the Waifus-Grace/NTE_Assets tables (`ItemIcon.AssetPathName` → PNG path) → `https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/{sha}/{iconPath}` |
 | **`WwNanokaIconResolver`** | `KurogamesBundle` | `WutheringWavesService::class => 100` | **Wuthering Waves**: catalog built by `kurogames:ww-catalog:update` from the nanoka `ww/{version}/{character\|weapon}.json` lists (`WwCatalog`, items matched by game id = `resourceId` of the convene records). A game asset `/Game/Aki/UI/{path}.{object}` is served as `https://static.nanoka.cc/assets/ww/{path}.webp`. Resonators: the round head icon (`IconRoleHead256/T_IconRoleHead256_*` → `IconRoleHeadCircle256/T_IconRoleHeadCircle256_*`, 256 px); weapons: their `icon` (256 px). The resolver never calls the network: no catalog or an unknown item gives no image |
 
@@ -106,12 +107,12 @@ The four providers with an item catalog (HoYoverse, Gryphline, Perfect World, Ku
 | **Genshin Impact** | characters `UI_AvatarIcon_X` → `gi/UI_Gacha_AvatarImg_X` (wish splash, 2048×1024); weapons of the five standard classes `UI_EquipIcon_X` → `gi/UI_Gacha_EquipIcon_X` (512×1024) | other weapon icon classes and templated `_{0}` icons; `Claymore_LoliFriend` (404) |
 | **Honkai: Star Rail** | characters `hsr/avatardrawcard/{id}` (2048×2048), light cones `hsr/lightconemaxfigures/{id}` (904×1260) | — |
 | **Zenless Zone Zero** | agents `IconRoleCircle{n}` → `zzz/IconRole{n}` (portrait) | W-Engines (400×400 icon is the largest), Bangboos |
-| **Arknights: Endfield** | operators `characterportrait/{charId}` (2048×2048), weapons `gachaweapon/{iconId}` (1024×2048), only for files listed in `asset-sync-index.json` (catalog key `akedata_endfield_catalog_v2`) | 2 operators, 4 weapons |
+| **Arknights: Endfield** | operators `characterportrait/{charId}` (2048×2048), weapons `gachaweapon/{iconId}` (1024×2048), only for files listed in `asset-sync-index.json` | — |
 | **Neverness to Everness** | catalog `preview_path`: the `DataTable/Gacha/GachaIllustrate.json` image when it differs from the icon (character gacha splash or outfit art, 1024×1024; some cosmetics), else for an Arc `UI_Icon/Fork/1024/{name}` | items without illustration; 3 Arcs without a 1024 file (404). Needs a catalog rebuilt by `perfectworld:nte-catalog:update` |
 | **Wuthering Waves** | resonators: catalog `preview` path, the `portrait` of the original skin (lowest `sort_index`) from the nanoka detail file `ww/{version}/en/character/{id}.json` (splash art, 2048×2032 on a transparent background) → `https://static.nanoka.cc/assets/ww/{path}.webp` | weapons (the 256 px icon is the largest); a resonator whose detail file could not be read has no preview until the next `kurogames:ww-catalog:update` (the page then previews its icon) |
 
 ### Catalog Caching & Resilience
-`NanokaIconResolver` and `AkeDataIconResolver` use dedicated Symfony filesystem cache pools (`hoyoverse.item_icons.cache` and `gryphline.item_icons.cache`, 24-hour TTL); `NteAssetsIconResolver` and `WwNanokaIconResolver` read the catalog their bundle builds (no expiry, never built on demand) and need none of the following:
+`NanokaIconResolver` uses a dedicated Symfony filesystem cache pool (`hoyoverse.item_icons.cache`, 24-hour TTL); `AkeDataIconResolver`, `NteAssetsIconResolver` and `WwNanokaIconResolver` read the catalog their bundle builds (no expiry, never built on demand) and need none of the following:
 - **Stampede protection**: `CacheInterface::get()` locks concurrent catalog builds when the browser opens many parallel image requests on first visit.
 - **Compact indices**: Only normalized lookup maps (e.g. `[id => iconPath]` / `[normalizedName => icon]`) are cached rather than full upstream JSON payloads.
 - **Short negative backoff**: Failed upstream catalog requests are cached for `300s` (`5m`) so an external outage does not stall every thumbnail request on the page.
@@ -167,6 +168,15 @@ The game profile avatar (square, `profile.icon_url`, no preview) is the separate
   php bin/console app:pulls:icon-resolvers -g endfield --id=chr_0004_pelica -t char --check-http
   php bin/console app:pulls:icon-resolvers -g wuwa --id=<resourceId> -t resonator --check-http
   ```
+- **Generate the images ahead of time**, e.g. after a cache clear or a first import, so that the pulls page does not wait for the CDNs:
+  ```bash
+  php bin/console app:pulls:warmup-icons
+  php bin/console app:pulls:warmup-icons --filter=games_pull_item_icon --game=endfield
+  ```
+  - The items are the distinct ones of the stored pulls of every profile, read from the rows of the CSV export, so the paths are those of the pulls page. Unknown pulls, gifts without an item and the games without images (Elementa Games) are left out. The featured items of the banners table that nobody pulled are not generated.
+  - Both filters by default (`--filter` can be repeated), every game or the one of `--game=<gameBiz>`. The images already cached are left alone and counted apart; `--force` generates them again.
+  - The images are downloaded one at a time. One that cannot be generated does not stop the others: it is listed at the end, nothing is cached for it, and the exit code is a failure. A manual pull with a name typed by hand is always in that list when the name matches no item.
+  - The command writes in `public/media/cache/` as whoever runs it: on production run it as the deploy user, a member of `www-data` ([BooksBundle README §4.8](../src/BooksBundle/README.md#48-generating-the-cover-images-ahead-of-time-bookscoverswarmup) has the details). The deploy does not run it.
 - **Clear cached pull item thumbnails / previews** (will regenerate on next request):
   ```bash
   php bin/console liip:imagine:cache:remove --filter=games_pull_item_icon

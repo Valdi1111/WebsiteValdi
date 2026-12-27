@@ -587,7 +587,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertSame('icon:xingqiu', $data['items'][0]['icon_url']);
     }
 
-    public function testPullsListFallsBackToTheFirstBannerForAnUnknownKey(): void
+    public function testPullsListOpensTheFirstBannerWithoutAKey(): void
     {
         $user = $this->createUser(1);
         [$account, $profile] = $this->createAccountAndProfile($user, 10, GenshinImpactService::GAME_ID);
@@ -596,8 +596,7 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $pullRepo = $this->createMock(HoyoversePullRepository::class);
         $pullRepo->expects($this->once())->method('findBannerRows')->with($profile, ['301', '400'])->willReturn([]);
 
-        // 400 is a gacha type of the 301 group, not a banner key
-        $req = Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => '400']);
+        $req = Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET');
         $res = $controller->apiGameProfilePullsList($req, $account, $profile, $pullRepo, self::calculator(), $this->createIconBuilder(), self::timezoneResolver(), self::rateUpLookups());
 
         $data = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
@@ -605,6 +604,43 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertSame(0, $data['banner']['total_pulls']);
         $this->assertSame([], $data['items']);
         $this->assertSame(0, $data['total']);
+        $this->assertArrayNotHasKey('allow_manual', $data['banner']);
+    }
+
+    public function testPullsListShowsAGachaTypeMissingFromTheConfiguration(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10, GenshinImpactService::GAME_ID);
+        $controller = $this->createController();
+
+        $pullRepo = $this->createStub(HoyoversePullRepository::class);
+        $pullRepo->method('findProfileRows')->willReturn([
+            $this->pullRow(1, '301', 5, 'Furina', '2026-06-01 10:00:00'),
+            $this->pullRow(2, '999', 5, 'Mystery', '2026-06-02 10:00:00', 'Mystery Wish'),
+        ]);
+
+        $req = Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => '999']);
+        $res = $controller->apiGameProfilePullsList($req, $account, $profile, $pullRepo, self::calculator(), $this->createIconBuilder(), self::timezoneResolver(), self::rateUpLookups());
+
+        $data = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(['999', 'Mystery Wish', 1], [$data['banner']['key'], $data['banner']['name'], $data['banner']['total_pulls']]);
+        $this->assertSame(['Mystery'], array_column($data['items'], 'name'));
+        $this->assertFalse($data['banner']['allow_manual'], 'The manual pulls accept the configured banners only');
+    }
+
+    public function testPullsListRefusesAnUnknownBanner(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10, GenshinImpactService::GAME_ID);
+        $controller = $this->createController();
+
+        $pullRepo = $this->createStub(HoyoversePullRepository::class);
+        $pullRepo->method('findProfileRows')->willReturn([$this->pullRow(1, '400', 5, 'Furina', '2026-06-01 10:00:00')]);
+
+        // 400 is a gacha type of the 301 group, not a banner key
+        $req = Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => '400']);
+        $this->expectExceptionObject(new BadRequestHttpException('Unknown banner "400".'));
+        $controller->apiGameProfilePullsList($req, $account, $profile, $pullRepo, self::calculator(), $this->createIconBuilder(), self::timezoneResolver(), self::rateUpLookups());
     }
 
     public function testPullsListAcceptsRarityZeroForUnknownPulls(): void
@@ -704,6 +740,16 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertSame([], $data['banner']['pools'][0]['featured'], 'No featured items outside every phase');
         $this->assertSame(['Mitya', 'Furina'], array_column($data['banner']['pools'][1]['featured'], 'name'));
         $this->assertCount(2, array_column($data['banner']['pools'][1]['featured'], 'icon_url'), 'Each featured item gets its icon');
+
+        // One entry of the breakdown: the list is filtered, the summary stays the one of the whole banner
+        foreach (['character:10107' => ['Jean', 'Bennett', 'Furina', 'Rosaria'], '' => ['Cool Steel']] as $pool => $names) {
+            $req = Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => '301', 'pool' => $pool]);
+            $res = $controller->apiGameProfilePullsList($req, $account, $profile, $pullRepo, self::calculator(), $this->createIconBuilder(), self::timezoneResolver(), self::rateUpLookups($catalog));
+            $filtered = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame($names, array_column($filtered['items'], 'name'));
+            $this->assertSame(count($names), $filtered['total']);
+            $this->assertSame($data['banner'], $filtered['banner']);
+        }
     }
 
     public function testManualSuggestionsShape(): void

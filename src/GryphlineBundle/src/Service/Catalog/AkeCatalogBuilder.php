@@ -18,13 +18,15 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * items keyed by id, with an empty "name.text" and the text id in "name.id"; the English name comes
  * from I18nTextTable_EN.json (text id => string, ~14 MB). The item table is reduced to the operator
  * and weapon rows before the text table is downloaded, and each table is released as soon as it has
- * been read, so only one of them is in memory at a time. The small GachaCharPoolTable.json and
+ * been read, so only one of them is in memory at a time. asset-sync-index.json (~19 MB, every image of the
+ * site) then gives the icon and the artwork of the items. The small GachaCharPoolTable.json and
  * GachaWeaponPoolTable.json (pool id => type and rate-up item ids) are read last. This only runs from
  * the console or a worker.
  *
  * Any item problem (unknown version, missing or invalid item or text table, no resolvable name) throws
- * before anything is saved, so the previous catalog stays in place. A pool table that cannot be read
- * only logs a warning and leaves the pools of its category empty: the items are what matters. The
+ * before anything is saved, so the previous catalog stays in place. An image index that cannot be read
+ * only logs a warning: the items keep the images of the previous catalog. A pool table that cannot be read
+ * only logs a warning and leaves the pools of its category empty: the items are what matters. The rest of the
  * result is not merged with the previous catalog: every AkeData version ships the full tables.
  *
  * The banner dates, and the featured 6★ of most pools, come from irminsul.gg (banner-characters.json and
@@ -54,6 +56,13 @@ class AkeCatalogBuilder
     private const string MANIFEST_PATH = 'manifest.json';
     private const string ITEM_TABLE_FILE = 'ItemTable.json';
     private const string TEXT_TABLE_FILE = 'I18nTextTable_EN.json';
+    private const string IMAGE_INDEX_PATH = 'asset-sync-index.json';
+
+    /**
+     * Folder of the item images in the index. Another gachaweapon/ folder, under assets/beyond/arts, holds
+     * decorations of the pages, not weapons.
+     */
+    private const string SPRITES_DIR = 'assets/beyond/dynamicassets/gameplay/ui/sprites';
 
     /** Per catalog type: pool table file and field holding the rate-up item ids. */
     private const array POOL_TABLES = [
@@ -103,7 +112,7 @@ class AkeCatalogBuilder
         private readonly LoggerInterface $logger,
         private readonly IrminsulClient $irminsulClient,
         private readonly IrminsulPhaseNormalizer $irminsulNormalizer,
-        /** Catalog stored before this build: its irminsul fields are kept when irminsul.gg cannot be read */
+        /** Catalog stored before this build: what a source gave is kept when that source cannot be read */
         private readonly AkeCatalog $previousCatalog,
     ) {
     }
@@ -112,7 +121,7 @@ class AkeCatalogBuilder
      * Builds the catalog of the given manifest version id ("latest" when null). The result is not saved:
      * callers persist it with AkeCatalog::save().
      *
-     * @return array{version: string, built_at: string, items: array<string, array{id: string, name: string, rarity: ?int, type: string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source: string, runs: list<array{start_at: string, end_at: string}>}>}
+     * @return array{version: string, built_at: string, items: array<string, array{id: string, name: string, rarity: ?int, type: string, icon: ?string, preview: ?string}>, pools: array<string, array{id: string, category: string, type: int, up: list<string>, up_source: string, runs: list<array{start_at: string, end_at: string}>}>}
      *
      * @throws \RuntimeException when the build is aborted (the previous catalog must be kept)
      */
@@ -132,6 +141,7 @@ class AkeCatalogBuilder
             throw new \RuntimeException(sprintf('No operator or weapon name could be resolved from AkeData %s of version %s.', self::TEXT_TABLE_FILE, $versionId));
         }
         ksort($items, \SORT_STRING);
+        $items = $this->addImages($items, array_column($candidates, 'icon_id', 'id'), $versionId);
 
         $pools = [];
         $poolCounts = [];
@@ -148,6 +158,7 @@ class AkeCatalogBuilder
             'version' => $versionId,
             'items' => count($items),
             'unresolved' => count($candidates) - count($items),
+            'without_icon' => count(array_filter($items, static fn (array $item): bool => $item['icon'] === null)),
             'char_pools' => $poolCounts[AkeCatalog::TYPE_CHAR],
             'weapon_pools' => $poolCounts[AkeCatalog::TYPE_WEAPON],
             'banner_runs' => array_sum(array_map(static fn (array $pool): int => count($pool['runs']), $pools)),
@@ -191,11 +202,11 @@ class AkeCatalogBuilder
     }
 
     /**
-     * Keeps the operator and weapon rows of ItemTable with the text id of their name.
+     * Keeps the operator and weapon rows of ItemTable with the text id of their name and the id of their icon.
      *
      * @param array<int|string, mixed> $itemTable
      *
-     * @return array<string, array{text_id: string, rarity: ?int, type: string}>
+     * @return array<string, array{id: string, text_id: string, icon_id: string, rarity: ?int, type: string}>
      */
     private function collectCandidates(array $itemTable): array
     {
@@ -216,7 +227,9 @@ class AkeCatalogBuilder
 
             $rarity = $entry['rarity'] ?? null;
             $candidates[$itemId] = [
+                'id' => $itemId,
                 'text_id' => $textId,
+                'icon_id' => is_string($entry['iconId'] ?? null) && $entry['iconId'] !== '' ? $entry['iconId'] : $itemId,
                 'rarity' => is_int($rarity) && $rarity >= 1 && $rarity <= 6 ? $rarity : null,
                 'type' => $type,
             ];
@@ -228,7 +241,7 @@ class AkeCatalogBuilder
     /**
      * Candidates whose English name is missing or blank are dropped.
      *
-     * @param array<string, array{text_id: string, rarity: ?int, type: string}> $candidates
+     * @param array<string, array{id: string, text_id: string, icon_id: string, rarity: ?int, type: string}> $candidates
      * @param array<int|string, mixed> $texts
      *
      * @return array<string, array{id: string, name: string, rarity: ?int, type: string}>
@@ -252,6 +265,56 @@ class AkeCatalogBuilder
         }
 
         return $items;
+    }
+
+    /**
+     * Adds the path of the icon and of the full artwork of each item, null for an image the site does not have (an
+     * item without artwork previews its icon). The weapons are found by the icon id of ItemTable: some of them swap
+     * it (wpn_funnel_0008 has the images named wpn_funnel_0010).
+     *
+     * @param array<string, array{id: string, name: string, rarity: ?int, type: string}> $items
+     * @param array<string, string>                                                      $iconIds by item id
+     *
+     * @return array<string, array{id: string, name: string, rarity: ?int, type: string, icon: ?string, preview: ?string}>
+     */
+    private function addImages(array $items, array $iconIds, string $versionId): array
+    {
+        try {
+            $images = $this->fetchJson(self::IMAGE_INDEX_PATH)['datasets']['images'] ?? null;
+            if (!is_string($images['root'] ?? null) || !is_array($images['files'] ?? null) || $images['files'] === []) {
+                throw new \RuntimeException(sprintf('AkeData file %s has no image.', self::IMAGE_INDEX_PATH));
+            }
+        } catch (\RuntimeException $e) {
+            $this->logger->warning('Endfield catalog built without the image index: the previous images are kept', [
+                'version' => $versionId,
+                'error' => $e->getMessage(),
+            ]);
+            $previousItems = $this->previousCatalog->all()['items'];
+
+            return array_map(static fn (array $item): array => $item + [
+                'icon' => $previousItems[$item['id']]['icon'] ?? null,
+                'preview' => $previousItems[$item['id']]['preview'] ?? null,
+            ], $items);
+        }
+
+        $findImage = static function (string ...$sprites) use ($images): ?string {
+            foreach ($sprites as $sprite) {
+                $path = sprintf('%s/%s.png', self::SPRITES_DIR, $sprite);
+                if (isset($images['files'][$path])) {
+                    return trim($images['root'], '/') . '/' . $path;
+                }
+            }
+
+            return null;
+        };
+
+        return array_map(static function (array $item) use ($iconIds, $findImage): array {
+            $iconId = $iconIds[$item['id']];
+
+            return $item + ($item['type'] === AkeCatalog::TYPE_CHAR
+                ? ['icon' => $findImage('charremoteicon/icon_' . $item['id']), 'preview' => $findImage('characterportrait/' . $item['id'])]
+                : ['icon' => $findImage('itemicon/' . $iconId, 'gachaweapon/' . $iconId), 'preview' => $findImage('gachaweapon/' . $iconId)]);
+        }, $items);
     }
 
     /**

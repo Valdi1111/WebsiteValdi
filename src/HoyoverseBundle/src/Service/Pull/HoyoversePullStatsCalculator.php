@@ -8,10 +8,12 @@ use App\GamesBundle\Model\Pull\Manual\SWindow;
 use App\GamesBundle\Model\Pull\PullOrigin;
 use App\GamesBundle\Model\Pull\PullTimelineEntry;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
+use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\HoyoverseBundle\Repository\HoyoversePullRepository;
 
 /**
  * Pity and summary statistics of HoYoverse banners, computed from the plain rows returned by
- * HoyoversePullRepository. Pure: no I/O.
+ * HoyoversePullRepository. Pure: no I/O, except findBanner(), which reads the rows from the repository it is given.
  *
  * Every row is one pull. S pity resets on a row whose rarity is at least the S rarity; A pity resets
  * on a row of exactly the A rarity, and also on an S when the game's RarityConfig says so. Filler rows
@@ -26,7 +28,7 @@ use App\GamesBundle\Service\Pull\PullGapPlanner;
  * the catalog's verdict, and the limited banners list the catalog phases their pulls fall in ("pools"): pity is shared
  * across phases, so the breakdown only counts pulls and S per phase. Without a lookup only stored flags are exposed.
  *
- * @phpstan-type BannerGroup array{key: string, name: string, gacha_types: list<string>, s_max_pity: int, a_max_pity: int}
+ * @phpstan-type BannerGroup array{key: string, name: string, gacha_types: list<string>, s_max_pity: int, a_max_pity: int, allow_manual?: false}
  */
 class HoyoversePullStatsCalculator
 {
@@ -86,6 +88,8 @@ class HoyoversePullStatsCalculator
                     'gacha_types' => [$gachaType],
                     's_max_pity' => self::DYNAMIC_S_MAX_PITY,
                     'a_max_pity' => self::DYNAMIC_A_MAX_PITY,
+                    // ManualPullService knows the configured groups only
+                    'allow_manual' => false,
                 ],
                 'rows' => [],
             ];
@@ -93,6 +97,28 @@ class HoyoversePullStatsCalculator
         }
 
         return array_values($grouped);
+    }
+
+    /**
+     * The banner group of a key and its rows. A gacha type missing from the configuration is a banner of its own,
+     * with a key only the rows of the profile know.
+     *
+     * @param array<array-key, BannerGroup> $bannerGroups Configured groups, as GachaConfig::getBannerGroups()
+     *
+     * @return array{group: BannerGroup, rows: list<array<string, mixed>>}
+     *
+     * @throws \InvalidArgumentException when the profile has no banner with this key
+     */
+    public function findBanner(HoyoversePullRepository $pullRepo, HoyoverseGameProfile $profile, array $bannerGroups, string $bannerKey): array
+    {
+        if (isset($bannerGroups[$bannerKey])) {
+            return ['group' => $bannerGroups[$bannerKey], 'rows' => $pullRepo->findBannerRows($profile, $bannerGroups[$bannerKey]['gacha_types'])];
+        }
+
+        return array_find(
+            $this->groupRowsByBanner($pullRepo->findProfileRows($profile), $bannerGroups),
+            static fn (array $banner): bool => (string) $banner['group']['key'] === $bannerKey,
+        ) ?? throw new \InvalidArgumentException(sprintf('Unknown banner "%s".', $bannerKey));
     }
 
     /**
@@ -217,18 +243,17 @@ class HoyoversePullStatsCalculator
                 self::STORED_PULL_NUMBER_FIELD => $storedPullNumber,
                 ...$window,
             ];
-            $items[] = $item;
-            if ($isS) {
-                $oldestS ??= $item;
-            }
-
             if ($rateUp !== null) {
                 // Only the wall-clock digits matter: a hydrated date is used as it is
                 $phase = $pulledAt !== null
                     ? $rateUp->phaseFor((string) $row['gachaType'], $pulledAt instanceof \DateTimeInterface ? $pulledAt : self::wallClockOf($pulledAt))
                     : null;
                 $hasPhase = $hasPhase || $phase !== null;
-                self::addToPool($pools, $rateUp, $phase, $bannerGroup, $countsAsPull, $isS, $pulledAtFormatted);
+                $item['pool_key'] = self::addToPool($pools, $rateUp, $phase, $bannerGroup, $countsAsPull, $isS, $pulledAtFormatted);
+            }
+            $items[] = $item;
+            if ($isS) {
+                $oldestS ??= $item;
             }
 
             if ($pulledAt instanceof \DateTimeInterface) {
@@ -263,7 +288,7 @@ class HoyoversePullStatsCalculator
                 'open_window' => $windows['open']->toArray(),
                 // First S of the banner (with its window): anchor of a missing S older than every recorded one
                 'oldest_s' => $oldestS,
-            ] + ($hasPhase ? ['pools' => array_values($pools)] : []),
+            ] + array_intersect_key($bannerGroup, ['allow_manual' => true]) + ($hasPhase ? ['pools' => array_values($pools)] : []),
             'items' => $items,
             'monthly' => $monthly,
         ];
@@ -274,16 +299,20 @@ class HoyoversePullStatsCalculator
      *
      * @param list<array<string, mixed>> $items    Items as returned by compute() (oldest first)
      * @param list<int>                  $rarities Empty: every rarity
+     * @param ?string                    $pool     Key of a "pools" entry: only its rows; null for every row
      *
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit): array
+    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
     {
         $raritySet = $rarities !== [] ? array_flip(array_map('intval', $rarities)) : null;
         $search = $search !== null ? mb_strtolower(trim($search)) : '';
 
         $filtered = [];
         foreach (array_reverse($items) as $item) {
+            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
+                continue;
+            }
             if ($raritySet !== null && !isset($raritySet[(int) $item['rarity']])) {
                 continue;
             }
@@ -383,14 +412,17 @@ class HoyoversePullStatsCalculator
      * @param array<string, array<string, mixed>> $pools
      * @param array<string, mixed>|null           $phase       HoyoverseRateUpLookup::phaseFor() of the row
      * @param BannerGroup                         $bannerGroup
+     *
+     * @return string key of the entry
      */
-    private static function addToPool(array &$pools, HoyoverseRateUpLookup $rateUp, ?array $phase, array $bannerGroup, bool $countsAsPull, bool $isS, string $pulledAt): void
+    private static function addToPool(array &$pools, HoyoverseRateUpLookup $rateUp, ?array $phase, array $bannerGroup, bool $countsAsPull, bool $isS, string $pulledAt): string
     {
         // Phase ids are only unique within a category
         $key = $phase !== null ? $phase['category'].':'.$phase['id'] : '';
         if (!isset($pools[$key])) {
             $window = $phase !== null ? $rateUp->phaseWindow($phase) : ['start_at' => null, 'end_at' => null];
             $pools[$key] = [
+                'key' => $key,
                 'pool_id' => $phase !== null ? (string) $phase['id'] : null,
                 'pool_name' => $phase !== null ? $rateUp->phaseLabel($phase) : $bannerGroup['name'],
                 'pool_version' => null,
@@ -413,6 +445,8 @@ class HoyoversePullStatsCalculator
             ++$pools[$key]['s_count'];
         }
         $pools[$key]['last_pulled_at'] = $pulledAt;
+
+        return $key;
     }
 
     /**

@@ -412,8 +412,8 @@ class PerfectworldPullStatsCalculatorTest extends TestCase
         $summary = $result['summary'];
 
         $this->assertSame([...self::SUMMARY_KEYS, 'unknown_count', 'open_window', 'oldest_s', 'pools'], array_keys($summary));
-        $this->assertSame([...self::ITEM_KEYS, 'roll_label', 'origin', 'declared_pity', 'is_up'], array_keys($result['items'][0]));
-        $this->assertSame([...self::ITEM_KEYS, 'roll_label', 'origin', 'declared_pity', 'is_up', ...self::WINDOW_KEYS], array_keys($result['items'][1]));
+        $this->assertSame([...self::ITEM_KEYS, 'roll_label', 'origin', 'declared_pity', 'is_up', 'pool_key'], array_keys($result['items'][0]));
+        $this->assertSame([...self::ITEM_KEYS, 'roll_label', 'origin', 'declared_pity', 'is_up', 'pool_key', ...self::WINDOW_KEYS], array_keys($result['items'][1]));
         $this->assertSame(0, $summary['unknown_count']);
         $this->assertSame(2, $summary['b_count']);
         $this->assertSame('recorded', $result['items'][0]['origin']);
@@ -666,17 +666,17 @@ class PerfectworldPullStatsCalculatorTest extends TestCase
 
         $this->assertSame([
             [
-                'pool_id' => null, 'pool_name' => 'Arc Research Program', 'pool_version' => null, 'total_pulls' => 2, 's_count' => 1,
+                'key' => '', 'pool_id' => null, 'pool_name' => 'Arc Research Program', 'pool_version' => null, 'total_pulls' => 2, 's_count' => 1,
                 's_pity' => null, 'a_pity' => null, 'first_pulled_at' => '2026-04-30 14:00:00', 'last_pulled_at' => '2026-04-30 14:01:00',
                 'start_at' => null, 'end_at' => null, 'featured' => [],
             ],
             [
-                'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => null, 'total_pulls' => 1, 's_count' => 0,
+                'key' => 'forklottery_nanali#', 'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => null, 'total_pulls' => 1, 's_count' => 0,
                 's_pity' => null, 'a_pity' => null, 'first_pulled_at' => '2026-05-13 16:00:00', 'last_pulled_at' => '2026-05-13 16:00:00',
                 'start_at' => null, 'end_at' => null, 'featured' => [],
             ],
             [
-                'pool_id' => 'ForkLottery_YeErMu', 'pool_name' => 'Echo Special', 'pool_version' => null, 'total_pulls' => 2, 's_count' => 1,
+                'key' => 'forklottery_yeermu#', 'pool_id' => 'ForkLottery_YeErMu', 'pool_name' => 'Echo Special', 'pool_version' => null, 'total_pulls' => 2, 's_count' => 1,
                 's_pity' => null, 'a_pity' => null, 'first_pulled_at' => '2026-11-11 16:00:00', 'last_pulled_at' => '2026-11-11 16:01:00',
                 // No catalog: no run, no featured item
                 'start_at' => null, 'end_at' => null, 'featured' => [],
@@ -803,29 +803,34 @@ class PerfectworldPullStatsCalculatorTest extends TestCase
         $featured = [['item_id' => 'fork_TigerTally', 'name' => 'Ready-Ready', 'item_type' => 'arc', 'rarity' => 5]];
         $this->assertSame([
             [
-                'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => null, 'total_pulls' => 1, 's_count' => 0,
+                'key' => 'forklottery_nanali#', 'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => null, 'total_pulls' => 1, 's_count' => 0,
                 's_pity' => null, 'a_pity' => null, 'first_pulled_at' => '2026-04-20 10:00:00', 'last_pulled_at' => '2026-04-20 10:00:00',
                 // In no run: no dates, no run number
                 'start_at' => null, 'end_at' => null, 'featured' => $featured,
             ],
             [
-                'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => 1, 'total_pulls' => 2, 's_count' => 1,
+                'key' => 'forklottery_nanali#0', 'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => 1, 'total_pulls' => 2, 's_count' => 1,
                 's_pity' => null, 'a_pity' => null, 'first_pulled_at' => '2026-04-30 14:00:00', 'last_pulled_at' => '2026-04-30 14:01:00',
                 'start_at' => '2026-04-29 03:00:00', 'end_at' => '2026-05-12 21:59:59', 'featured' => $featured,
             ],
             [
-                'pool_id' => null, 'pool_name' => 'Arc Research Program', 'pool_version' => null, 'total_pulls' => 1, 's_count' => 0,
+                'key' => '', 'pool_id' => null, 'pool_name' => 'Arc Research Program', 'pool_version' => null, 'total_pulls' => 1, 's_count' => 0,
                 's_pity' => null, 'a_pity' => null, 'first_pulled_at' => '2026-05-13 16:00:00', 'last_pulled_at' => '2026-05-13 16:00:00',
                 'start_at' => null, 'end_at' => null, 'featured' => [],
             ],
             [
-                'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => 2, 'total_pulls' => 3, 's_count' => 1,
+                'key' => 'forklottery_nanali#1', 'pool_id' => 'ForkLottery_Nanali', 'pool_name' => 'Tiger Special', 'pool_version' => 2, 'total_pulls' => 3, 's_count' => 1,
                 's_pity' => null, 'a_pity' => null, 'first_pulled_at' => '2026-08-20 12:00:00', 'last_pulled_at' => '2026-08-20 12:02:00',
                 'start_at' => '2026-08-19 03:00:00', 'end_at' => '2026-09-08 21:59:59', 'featured' => $featured,
             ],
         ], $result['summary']['pools']);
         // The banner totals still count every pull
         $this->assertSame([7, 2], [$result['summary']['total_pulls'], $result['summary']['s_count']]);
+
+        // The list of one entry holds its pulls only
+        $list = static fn (string $pool, array $rarities = []): array => array_column(self::calculator()->filterAndPaginate($result['items'], $rarities, null, 1, 15, $pool)['items'], 'id');
+        $this->assertSame([[1], [3, 2], [4], [7, 6, 5]], array_map($list, array_column($result['summary']['pools'], 'key')));
+        $this->assertSame([7], $list('forklottery_nanali#1', [NevernessToEvernessService::RARITY_S]));
     }
 
     public function testRotationsListTheirFeaturedItems(): void

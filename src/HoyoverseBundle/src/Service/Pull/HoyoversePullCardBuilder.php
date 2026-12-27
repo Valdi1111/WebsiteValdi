@@ -91,7 +91,7 @@ class HoyoversePullCardBuilder implements PullCardBuilderInterface
         $rateUp = $this->rateUpLookups->forProfile($profile);
 
         if ($bannerKey !== null) {
-            [$bannerGroup, $rows] = $this->findBanner($profile, $bannerGroups, $bannerKey);
+            ['group' => $bannerGroup, 'rows' => $rows] = $this->statsCalculator->findBanner($this->pullRepo, $profile, $bannerGroups, $bannerKey);
             $summary = $this->statsCalculator->compute($rows, $bannerGroup, $rarityConfig, $now, $rateUp)['summary'];
             $title = $bannerGroup['name'];
             $sections = [$this->sectionFactory->fromSummary($gameService, $summary, $showAll ? null : self::BANNER_LIMIT)];
@@ -149,31 +149,6 @@ class HoyoversePullCardBuilder implements PullCardBuilderInterface
                 yield $bannerGroup['name'] => $this->statsCalculator->compute($rows, $bannerGroup, $gameService->getRarityConfig(), $now, $rateUp)['items'];
             }
         }
-    }
-
-    /**
-     * The banner group of a key and its rows, oldest first. A gacha type missing from the config is a banner of its own
-     * (the overview lists it, so the card can be asked for it): it is found among the groups of the profile.
-     *
-     * @param array<array-key, array<string, mixed>> $bannerGroups configured groups
-     *
-     * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>}
-     *
-     * @throws \InvalidArgumentException when the profile has no banner with this key
-     */
-    private function findBanner(HoyoverseGameProfile $profile, array $bannerGroups, string $bannerKey): array
-    {
-        if (isset($bannerGroups[$bannerKey])) {
-            return [$bannerGroups[$bannerKey], $this->pullRepo->findBannerRows($profile, $bannerGroups[$bannerKey]['gacha_types'])];
-        }
-
-        foreach ($this->statsCalculator->groupRowsByBanner($this->pullRepo->findProfileRows($profile), $bannerGroups) as ['group' => $group, 'rows' => $rows]) {
-            if ((string) $group['key'] === $bannerKey) {
-                return [$group, $rows];
-            }
-        }
-
-        throw new \InvalidArgumentException(sprintf('Unknown banner "%s".', $bannerKey));
     }
 
     private function findGameService(HoyoverseGameProfile $profile): (GameInterface&HasPullTrackerInterface)|null

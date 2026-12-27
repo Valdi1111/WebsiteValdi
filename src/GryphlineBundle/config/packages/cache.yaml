@@ -4,9 +4,6 @@ cache:
         gryphline.auth_session.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 600
-        gryphline.item_icons.cache:
-            adapter: cache.adapter.filesystem
-            default_lifetime: 86400
         gryphline.pull_import_status.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 3600
@@ -18,7 +15,7 @@ cache:
         gryphline.check_in_status.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 600
-        # Compact Endfield operator and weapon catalog: rebuilt by gryphline:ake-catalog:update, never expires
+        # Compact Endfield operator, weapon (with their images) and pool catalog: rebuilt by gryphline:ake-catalog:update, never expires
         gryphline.ake_catalog.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 0

@@ -497,6 +497,47 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertSame('icon/item_3', $banner['oldest_s']['icon_url']);
     }
 
+    public function testPullsListShowsAPoolTypeMissingFromTheConfiguration(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10);
+
+        $pullRepo = $this->createStub(GryphlinePullRepository::class);
+        $pullRepo->method('findProfileRows')->willReturn([
+            $this->pullRow(1, 'E_CharacterGachaPoolType_Special', '2026-06-01 10:00:00', 6, 'Laevatain'),
+            $this->pullRow(2, 'E_CharacterGachaPoolType_Collab', '2026-06-02 10:00:00', 6, 'Guest', 'Collab Hunt'),
+        ]);
+
+        $request = Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => 'E_CharacterGachaPoolType_Collab']);
+        $response = $this->createController()->apiGameProfilePullsList($request, $account, $profile, $pullRepo, new GryphlinePullStatsCalculator(new PullGapPlanner()), $this->createIconUrlBuilder());
+
+        $payload = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(['E_CharacterGachaPoolType_Collab', 'Collab Hunt', 1], [$payload['banner']['key'], $payload['banner']['name'], $payload['banner']['total_pulls']]);
+        $this->assertSame(['Guest'], array_column($payload['items'], 'name'));
+        $this->assertFalse($payload['banner']['allow_manual'], 'The manual pulls accept the configured banners only');
+    }
+
+    public function testPullsListOpensTheFirstBannerWithoutAKeyAndRefusesAnUnknownOne(): void
+    {
+        $user = $this->createUser(1);
+        [$account, $profile] = $this->createAccountAndProfile($user, 10);
+        $list = fn (array $query): Response => $this->createController()->apiGameProfilePullsList(
+            Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', $query),
+            $account,
+            $profile,
+            $this->createStub(GryphlinePullRepository::class),
+            new GryphlinePullStatsCalculator(new PullGapPlanner()),
+            $this->createIconUrlBuilder(),
+        );
+
+        $banner = json_decode((string) $list([])->getContent(), true, 512, JSON_THROW_ON_ERROR)['banner'];
+        $this->assertSame('E_CharacterGachaPoolType_Special', $banner['key']);
+        $this->assertArrayNotHasKey('allow_manual', $banner);
+
+        $this->expectExceptionObject(new BadRequestHttpException('Unknown banner "nope".'));
+        $list(['banner' => 'nope']);
+    }
+
     public function testPullsOverviewAndListGiveTheFeaturedItemsOfEachBannerTheirIcons(): void
     {
         $user = $this->createUser(1);
@@ -539,14 +580,15 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test'),
             $this->mercureCookie(),
         );
-        $list = $controller->apiGameProfilePullsList(
-            Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => 'E_CharacterGachaPoolType_Special']),
+        $pullsOf = fn (array $filter = []): Response => $controller->apiGameProfilePullsList(
+            Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => 'E_CharacterGachaPoolType_Special'] + $filter),
             $account,
             $profile,
             $pullRepo,
             $calculator,
             $this->createIconUrlBuilder(),
         );
+        $list = $pullsOf();
 
         $overviewBanner = json_decode((string) $overview->getContent(), true, 512, JSON_THROW_ON_ERROR)['banners'][0];
         $listBanner = json_decode((string) $list->getContent(), true, 512, JSON_THROW_ON_ERROR)['banner'];
@@ -560,6 +602,11 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             );
             $this->assertSame([], $banner['pools'][1]['featured'], $endpoint . ': nothing featured by an unknown banner');
         }
+
+        // One entry of the breakdown: the list is filtered, the summary stays the one of the whole banner
+        $filtered = json_decode((string) $pullsOf(['pool' => 'pool_1'])->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([2], array_column($filtered['items'], 'id'));
+        $this->assertSame($listBanner, $filtered['banner']);
     }
 
     public function testPullsListAcceptsRarityZeroForUnknownPulls(): void

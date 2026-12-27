@@ -252,8 +252,8 @@ class ApiGameProfilePullsController extends AbstractController
         $gameService = $this->getPullTrackerGame($gameProfile);
 
         $bannerGroups = $gameService->getBannerGroups($pullRepository->findPoolNames($gameProfile));
-        $bannerKey = $req->query->getString('banner', $req->query->getString('category'));
-        $bannerGroup = $bannerGroups[$bannerKey] ?? $bannerGroups[array_key_first($bannerGroups)];
+        $bannerKey = $req->query->getString('banner', $req->query->getString('category')) ?: (string) array_key_first($bannerGroups);
+        $bannerGroup = $bannerGroups[$bannerKey] ?? throw new BadRequestHttpException(sprintf('Unknown banner "%s".', $bannerKey));
 
         $rarities = [];
         foreach (explode(',', $req->query->getString('rarities')) as $rarity) {

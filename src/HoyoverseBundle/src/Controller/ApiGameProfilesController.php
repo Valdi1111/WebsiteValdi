@@ -746,17 +746,10 @@ class ApiGameProfilesController extends AbstractController
         $rarityConfig = $gameService->getRarityConfig();
 
         $bannerKey = $req->query->getString('banner', $req->query->getString('gacha_type'));
-        if ($bannerKey === '' || !isset($bannerGroups[$bannerKey])) {
-            $firstKey = array_key_first($bannerGroups);
-            $bannerGroup = $firstKey !== null ? $bannerGroups[$firstKey] : [
-                'key' => 'all',
-                'name' => 'All Banners',
-                'gacha_types' => [],
-                's_max_pity' => 90,
-                'a_max_pity' => 10,
-            ];
-        } else {
-            $bannerGroup = $bannerGroups[$bannerKey];
+        try {
+            ['group' => $bannerGroup, 'rows' => $rows] = $statsCalculator->findBanner($pullRepo, $gameProfile, $bannerGroups, $bannerKey !== '' ? $bannerKey : (string) array_key_first($bannerGroups));
+        } catch (\InvalidArgumentException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
         }
 
         // Rarity 0 selects the unknown pulls (filler rows)
@@ -768,13 +761,15 @@ class ApiGameProfilesController extends AbstractController
         $limit = min(100, max(5, $req->query->getInt('limit', 15)));
 
         $computed = $statsCalculator->compute(
-            $pullRepo->findBannerRows($gameProfile, $bannerGroup['gacha_types']),
+            $rows,
             $bannerGroup,
             $rarityConfig,
             $timezoneResolver->getServerWallClockNow($gameProfile),
             $rateUpLookups->forProfile($gameProfile),
         );
-        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $search ?: null, $page, $limit);
+        // An empty key is the entry of the pulls outside every known banner
+        $pool = $req->query->has('pool') ? $req->query->getString('pool') : null;
+        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $search ?: null, $page, $limit, $pool);
 
         $banner = self::enrichSummaryIcons($iconUrlBuilder, $gameService, $computed['summary']);
         $items = $iconUrlBuilder->enrichPullRows($gameService, $result['items']);

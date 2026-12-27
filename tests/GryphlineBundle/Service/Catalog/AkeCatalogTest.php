@@ -155,7 +155,7 @@ class AkeCatalogTest extends TestCase
         $reader = new AkeCatalog($pool);
         $this->assertFalse($reader->isLoaded());
 
-        // Another process (the weekly task) saves a catalog into the shared pool
+        // Another process (the daily task) saves a catalog into the shared pool
         $writer = new AkeCatalog($pool);
         $writer->save(self::CATALOG);
         $this->assertSame('Ember', $writer->find('chr_0009_azrila')['name']);

@@ -216,7 +216,7 @@ class PerfectworldPullStatsCalculator
 
             $item = $this->mapItem($row, $bannerGroup, $isBoard, $countsAsS, $pullNumber, $pity, $pulledAt, $poolNameResolver);
             if ($listPools) {
-                $this->addToPool($pools, $poolRuns, $item, $bannerGroup, $isCountedUnit, $countsAsS);
+                $item['pool_key'] = $this->addToPool($pools, $poolRuns, $item, $bannerGroup, $isCountedUnit, $countsAsS);
             }
             if ($countsAsS) {
                 // Limits of the manual pull forms (the S item already carries declared_pity)
@@ -286,15 +286,19 @@ class PerfectworldPullStatsCalculator
      *
      * @param list<array<string, mixed>> $items Items as returned by compute() (oldest first)
      * @param list<int> $rarities
+     * @param ?string $pool Key of a "pools" entry: only its rows; null for every row
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit): array
+    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
     {
         $raritySet = $rarities !== [] ? array_flip($rarities) : null;
         $search = $search !== null ? mb_strtolower(trim($search)) : '';
 
         $filtered = [];
         foreach (array_reverse($items) as $item) {
+            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
+                continue;
+            }
             $rarity = $item['rarity'] ?? NevernessToEvernessService::RARITY_B;
             if ($raritySet !== null && !isset($raritySet[(int) $rarity])) {
                 continue;
@@ -426,8 +430,10 @@ class PerfectworldPullStatsCalculator
      * @param array<string, list<array{start_at: string, end_at: string}>> $poolRuns Catalog runs by normalized pool id (memo of the compute() call)
      * @param array<string, mixed> $item Mapped item (pool_id, pool_name, pulled_at)
      * @param array{name: string} $bannerGroup
+     *
+     * @return string key of the entry
      */
-    private function addToPool(array &$pools, array &$poolRuns, array $item, array $bannerGroup, bool $countsAsPull, bool $isS): void
+    private function addToPool(array &$pools, array &$poolRuns, array $item, array $bannerGroup, bool $countsAsPull, bool $isS): string
     {
         $poolId = is_string($item['pool_id']) && trim($item['pool_id']) !== '' ? $item['pool_id'] : null;
         $key = '';
@@ -444,6 +450,7 @@ class PerfectworldPullStatsCalculator
         if (!isset($pools[$key])) {
             $run = $runIndex !== null ? $runs[$runIndex] : null;
             $pools[$key] = [
+                'key' => $key,
                 'pool_id' => $poolId,
                 'pool_name' => $poolId !== null ? (string) $item['pool_name'] : $bannerGroup['name'],
                 'pool_version' => $runIndex !== null && count($runs) > 1 ? $runIndex + 1 : null,
@@ -465,6 +472,8 @@ class PerfectworldPullStatsCalculator
             $pools[$key]['s_count']++;
         }
         $pools[$key]['last_pulled_at'] = $item['pulled_at'];
+
+        return $key;
     }
 
     /**

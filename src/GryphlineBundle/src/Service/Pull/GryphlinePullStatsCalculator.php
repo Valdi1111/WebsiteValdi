@@ -7,7 +7,9 @@ use App\GamesBundle\Model\Game\RarityConfig;
 use App\GamesBundle\Model\Pull\PullOrigin;
 use App\GamesBundle\Model\Pull\PullTimelineEntry;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
+use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Entity\GryphlinePull;
+use App\GryphlineBundle\Repository\GryphlinePullRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 
@@ -71,6 +73,7 @@ class GryphlinePullStatsCalculator
         $aRarity = $rarityConfig->getA()->getRarity();
         $sResetsAPity = $rarityConfig->isSResetsAPity();
         $poolPity = $this->isPoolPityGroup($bannerGroup);
+        $listPools = \in_array($bannerGroup['key'], self::POOLS_BREAKDOWN_BANNERS, true);
         $now ??= self::now();
 
         $rows = $this->sortRows($rows);
@@ -210,6 +213,9 @@ class GryphlinePullStatsCalculator
                 'pity' => $itemPity,
                 'pulled_at' => $pulledAtFormatted,
             ] + $declared + $recordFields;
+            if ($listPools) {
+                $item['pool_key'] = self::pityPoolKey($row);
+            }
             if ($isS && !$isFree) {
                 // Limits of the manual pull forms (declare a pity, add an earlier S)
                 $item += $windows[$row['id']]->toArray();
@@ -217,7 +223,7 @@ class GryphlinePullStatsCalculator
             }
             $items[] = $item;
 
-            if ($isDraw && \in_array($bannerGroup['key'], self::POOLS_BREAKDOWN_BANNERS, true)) {
+            if ($isDraw && $listPools) {
                 $this->addToPool($pools, $row, $bannerGroup, $countsAsPull, $isS, $pulledAtFormatted);
             }
 
@@ -269,7 +275,7 @@ class GryphlinePullStatsCalculator
                 'pity_pool_name' => $poolPity && isset($pools[$lastPityPoolKey]) ? self::poolLabel($pools[$lastPityPoolKey]) : null,
                 // "Add missing S" makes no sense when the pity ends with each banner (ManualPullService refuses it)
                 'allow_add_s' => !$poolPity,
-            ],
+            ] + array_intersect_key($bannerGroup, ['allow_manual' => true]),
             'items' => $items,
             'monthly' => $monthly,
         ];
@@ -281,15 +287,19 @@ class GryphlinePullStatsCalculator
      *
      * @param list<array<string, mixed>> $items Items as returned by compute() (oldest first)
      * @param list<int> $rarities
+     * @param ?string $pool Key of a "pools" entry: only its rows; null for every row
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit): array
+    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
     {
         $raritySet = $rarities !== [] ? array_flip(array_map('intval', $rarities)) : null;
         $search = $search !== null ? mb_strtolower(trim($search)) : '';
 
         $filtered = [];
         foreach (array_reverse($items) as $item) {
+            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
+                continue;
+            }
             $isBonus = ($item['bonus_label'] ?? null) !== null;
             if ($raritySet !== null && !$isBonus && ($item['rarity'] === null || !isset($raritySet[(int) $item['rarity']]))) {
                 continue;
@@ -345,6 +355,8 @@ class GryphlinePullStatsCalculator
                         'categories' => [$category],
                         's_max_pity' => self::DYNAMIC_S_MAX_PITY,
                         'a_max_pity' => self::DYNAMIC_A_MAX_PITY,
+                        // ManualPullService knows the configured groups only
+                        'allow_manual' => false,
                     ],
                     'rows' => [],
                 ];
@@ -353,6 +365,28 @@ class GryphlinePullStatsCalculator
         }
 
         return $grouped;
+    }
+
+    /**
+     * The banner group of a key and its rows. A pool type missing from the configuration is a banner of its own,
+     * with a key only the rows of the profile know.
+     *
+     * @param array<array-key, array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int}> $bannerGroups Configured groups, as GachaConfig::getBannerGroups('categories')
+     *
+     * @return array{group: array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int, allow_manual?: false}, rows: list<array<string, mixed>>}
+     *
+     * @throws \InvalidArgumentException when the profile has no banner with this key
+     */
+    public function findBanner(GryphlinePullRepository $pullRepo, GryphlineGameProfile $profile, array $bannerGroups, string $bannerKey): array
+    {
+        if (isset($bannerGroups[$bannerKey])) {
+            return ['group' => $bannerGroups[$bannerKey], 'rows' => $pullRepo->findBannerRows($profile, $bannerGroups[$bannerKey]['categories'])];
+        }
+
+        return array_find(
+            $this->groupRowsByBanner($pullRepo->findProfileRows($profile), $bannerGroups),
+            static fn (array $banner): bool => (string) $banner['group']['key'] === $bannerKey,
+        ) ?? throw new \InvalidArgumentException(sprintf('Unknown banner "%s".', $bannerKey));
     }
 
     /**
@@ -530,6 +564,7 @@ class GryphlinePullStatsCalculator
     {
         $key = self::pityPoolKey($row);
         $pools[$key] ??= [
+            'key' => $key,
             'pool_id' => isset($row['poolId']) && $row['poolId'] !== '' ? (string) $row['poolId'] : null,
             'pool_name' => (string) ($row['poolName'] ?: $bannerGroup['name']),
             'pool_version' => self::poolVersionOf($row),

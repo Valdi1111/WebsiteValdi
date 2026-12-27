@@ -24,6 +24,8 @@ final class AkeDataFixture
     public const string OLDER_PATH = 'public/1.6.4/11775769-12/TableCfg';
     public const string CHAR_POOL_TABLE = 'GachaCharPoolTable.json';
     public const string WEAPON_POOL_TABLE = 'GachaWeaponPoolTable.json';
+    public const string IMAGE_INDEX = 'asset-sync-index.json';
+    public const string SPRITES_PATH = 'public/images/assets/beyond/dynamicassets/gameplay/ui/sprites';
 
     /** @var list<string> paths requested on the AkeData host */
     public array $requestedPaths = [];
@@ -109,6 +111,21 @@ final class AkeDataFixture
             'type' => $type,
             $upField => $up,
         ];
+    }
+
+    /**
+     * asset-sync-index.json with the given images of the sprites folder ("itemicon/wpn_claym_0003").
+     *
+     * @return array<string, mixed>
+     */
+    public static function imageIndex(string ...$sprites): array
+    {
+        $files = [];
+        foreach ($sprites as $sprite) {
+            $files[sprintf('assets/beyond/dynamicassets/gameplay/ui/sprites/%s.png', $sprite)] = ['size' => 100];
+        }
+
+        return ['datasets' => ['images' => ['root' => 'public/images', 'files' => $files]]];
     }
 
     /**
@@ -247,6 +264,7 @@ final class AkeDataFixture
     {
         return [
             'manifest.json' => self::manifest(),
+            self::IMAGE_INDEX => self::imageIndex('charremoteicon/icon_chr_0005_chen', 'characterportrait/chr_0005_chen'),
             self::LATEST_PATH . '/ItemTable.json' => [
                 'achv_adv_tundra_box_1' => self::itemRow('achv_adv_tundra_box_1', -8604254710766028328, 1, 100),
                 'chr_0005_chen' => self::itemRow('chr_0005_chen', -5740150819386453598, 5, 4),

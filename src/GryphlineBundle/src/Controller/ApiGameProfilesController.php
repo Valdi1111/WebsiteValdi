@@ -360,17 +360,10 @@ class ApiGameProfilesController extends AbstractController
         $rarityConfig = $gameService->getRarityConfig();
 
         $bannerKey = $req->query->getString('banner', $req->query->getString('category'));
-        if ($bannerKey === '' || !isset($bannerGroups[$bannerKey])) {
-            $firstKey = array_key_first($bannerGroups);
-            $bannerGroup = $firstKey !== null ? $bannerGroups[$firstKey] : [
-                'key' => 'char',
-                'name' => 'Character Headhunting',
-                'categories' => ['char'],
-                's_max_pity' => 80,
-                'a_max_pity' => 10,
-            ];
-        } else {
-            $bannerGroup = $bannerGroups[$bannerKey];
+        try {
+            ['group' => $bannerGroup, 'rows' => $rows] = $statsCalculator->findBanner($pullRepo, $gameProfile, $bannerGroups, $bannerKey !== '' ? $bannerKey : (string) array_key_first($bannerGroups));
+        } catch (\InvalidArgumentException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
         }
 
         $raritiesParam = $req->query->getString('rarities');
@@ -392,11 +385,13 @@ class ApiGameProfilesController extends AbstractController
         $limit = min(100, max(5, $req->query->getInt('limit', 15)));
 
         $computed = $statsCalculator->compute(
-            $pullRepo->findBannerRows($gameProfile, $bannerGroup['categories']),
+            $rows,
             $bannerGroup,
             $rarityConfig,
         );
-        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $search ?: null, $page, $limit);
+        // An empty key is the entry of the pulls outside every known banner
+        $pool = $req->query->has('pool') ? $req->query->getString('pool') : null;
+        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $search ?: null, $page, $limit, $pool);
 
         $banner = $this->enrichBannerIcons($iconUrlBuilder, $gameService, $computed['summary']);
         // Bonus entries without an item (e.g. the Headhunting Dossier) get no image from the builder

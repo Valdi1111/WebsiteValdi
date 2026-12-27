@@ -238,6 +238,14 @@ class KurogamesPullStatsCalculatorTest extends TestCase
         // Both pulls are rate-ups: Jinhsi is featured by the overlapping version-long phase
         $this->assertSame([true, true], [$computed['items'][0]['is_up'], $computed['items'][1]['is_up']]);
         $this->assertSame('3.5.2 · Lynae', $computed['items'][1]['pool_name']);
+
+        // The list of one phase holds its pulls only
+        $list = fn (string $pool, array $rarities = []): array => array_column($this->createCalculator()->filterAndPaginate($computed['items'], $rarities, null, 1, 15, $pool)['items'], 'pulled_at');
+        $this->assertSame(
+            [['2026-07-20 10:00:00'], ['2026-08-05 10:01:00', '2026-08-05 10:00:00'], ['2026-10-01 10:00:00']],
+            array_map($list, array_column($pools, 'key')),
+        );
+        $this->assertSame(['2026-08-05 10:00:00'], $list($pools[1]['key'], [5]));
     }
 
     public function testFillerRowsCountAsPullsWithoutPityNorRarity(): void

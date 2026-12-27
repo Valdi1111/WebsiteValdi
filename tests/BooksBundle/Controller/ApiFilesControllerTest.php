@@ -7,10 +7,12 @@ use App\AnimeBundle\Controller\ApiFilmFilesController as AnimeApiFilmFilesContro
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\BooksBundle\Controller\ApiFilesController as BooksApiFilesController;
 use App\BooksBundle\Entity\Library;
+use App\CoreBundle\Controller\OpenedFilesTrait;
 use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
+use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,7 +37,8 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 /**
  * FileManagerTrait across all the controllers that mount it (Books, Anime series, Anime films, Videos):
  * - every non-GET route (found by reflection, so a new write action without the guard makes the suite fail) refuses a
- *   regular user of the site with AccessDeniedException and leaves the disk untouched, and works for its admin;
+ *   regular user of the site with AccessDeniedException and leaves the disk untouched, and works for its admin (the
+ *   actions of OpenedFilesTrait write no file: FileManagerOpenedFilesTest);
  * - every route answers 503 when the root folder is missing, and none creates it.
  *
  * Books is also tried action by action: an admin can write, a regular user keeps read access. The paths and names the
@@ -134,6 +137,7 @@ class ApiFilesControllerTest extends TestCase
     {
         $controller = new BooksApiFilesController();
         $controller->setLibrary((new Library())->setName('Test library')->setBasePath($root));
+        $controller->setOpenedFiles(new InMemoryOpenedFileRepository());
         $controller->setContainer($this->containerWithRoles($roles));
 
         return $controller;
@@ -163,13 +167,15 @@ class ApiFilesControllerTest extends TestCase
             AnimeApiFilmFilesController::class => new AnimeApiFilmFilesController(new LibraryRoots($this->tempDir, $root)),
             VideosApiFilesController::class => new VideosApiFilesController($root),
         };
+        $controller->setOpenedFiles(new InMemoryOpenedFileRepository());
         $controller->setContainer($this->containerWithRoles([$role]));
 
         return $controller;
     }
 
     /**
-     * Finds every public action on $controllerClass whose #[Route] accepts any method other than GET (or HEAD).
+     * Finds every public action on $controllerClass whose #[Route] accepts any method other than GET (or HEAD), without
+     * the ones that write only the rows of the user who asks.
      *
      * @param class-string<AbstractController> $controllerClass
      *
@@ -179,6 +185,9 @@ class ApiFilesControllerTest extends TestCase
     {
         $actions = [];
         foreach ((new \ReflectionClass($controllerClass))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            if (method_exists(OpenedFilesTrait::class, $method->getName())) {
+                continue;
+            }
             foreach ($method->getAttributes(Route::class) as $attribute) {
                 /** @var Route $route */
                 $route = $attribute->newInstance();

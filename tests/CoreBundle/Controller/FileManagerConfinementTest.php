@@ -3,9 +3,12 @@
 namespace App\Tests\CoreBundle\Controller;
 
 use App\CoreBundle\Controller\FileManagerTrait;
+use App\CoreBundle\Controller\OpenedFilesTrait;
+use App\CoreBundle\Repository\OpenedFileRepository;
 use App\CoreBundle\Service\FileManager\FileSearcher;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use App\Tests\CoreBundle\TestImages;
+use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -81,6 +84,7 @@ class FileManagerConfinementTest extends WebTestCase
     private function client(string $role = 'ROLE_ADMIN_VIDEOS'): KernelBrowser
     {
         $client = $this->createClientWithoutDatabase();
+        static::getContainer()->set(OpenedFileRepository::class, new InMemoryOpenedFileRepository());
         // The routes also need ROLE_USER, which every logged-in user has
         $this->logIn($client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', $role]));
 
@@ -121,6 +125,13 @@ class FileManagerConfinementTest extends WebTestCase
                 'kinds' => ['id' => 'path', 'original_path' => 'upload'],
             ],
             'fmUploadCancel' => ['method' => 'POST', 'route' => '/upload-cancel', 'values' => ['upload' => str_repeat('a', 32)], 'kinds' => []],
+            'fmPosition' => ['method' => 'GET', 'route' => '/position', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmPositions' => ['method' => 'GET', 'route' => '/positions', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
+            'fmSavePosition' => ['method' => 'POST', 'route' => '/position', 'values' => ['id' => '/note.txt', 'position' => '10', 'duration' => '60'], 'kinds' => ['id' => 'path']],
+            'fmRecent' => ['method' => 'GET', 'route' => '/recent', 'values' => [], 'kinds' => []],
+            'fmAddRecent' => ['method' => 'POST', 'route' => '/recent', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmRemoveRecent' => ['method' => 'POST', 'route' => '/recent/remove', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmClearRecent' => ['method' => 'POST', 'route' => '/recent/clear', 'values' => [], 'kinds' => []],
             // The icons of the bundle: it reads nothing of the folder
             'fmIcons' => ['method' => 'GET', 'route' => '/icons/small/file/none.svg', 'values' => [], 'kinds' => []],
         ];
@@ -572,13 +583,16 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertDirectoryExists($this->root . '/dir/new');
     }
 
+    /**
+     * OpenedFilesTrait writes no file: only the rows of the user who asks.
+     */
     public function testRegularUsersReadAndDoNotWrite(): void
     {
         $client = $this->client('ROLE_USER_VIDEOS');
         $before = $this->snapshot();
         foreach (self::actions() as $action => ['method' => $method, 'values' => $values]) {
             if ($action !== 'fmIcons') {
-                self::assertSame($method === 'GET' ? 200 : 403, $this->send($client, $action, $values), $action);
+                self::assertSame($method === 'GET' || method_exists(OpenedFilesTrait::class, $action) ? 200 : 403, $this->send($client, $action, $values), $action);
             }
         }
         self::assertSame($before, $this->snapshot());

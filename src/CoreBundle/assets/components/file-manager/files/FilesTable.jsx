@@ -5,6 +5,7 @@ import FilesSelectionBar from "@CoreBundle/components/file-manager/files/FilesSe
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
 import useFileActions from "@CoreBundle/components/file-manager/files/useFileActions";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
+import PlaybackMark from "@CoreBundle/components/file-manager/playback/PlaybackMark";
 import scrollToElement from "@CoreBundle/components/file-manager/scrollToElement";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
@@ -106,6 +107,7 @@ function FilesTable() {
                     <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {text}
                     </div>
+                    <PlaybackMark entry={row} />
                 </Flex>
             ),
             className: "fm-table-title-td",

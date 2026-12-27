@@ -1,5 +1,6 @@
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import FolderPath from "@CoreBundle/components/file-manager/FolderPath";
+import RecentFiles from "@CoreBundle/components/file-manager/recent/RecentFiles";
 import FileSearchBox from "@CoreBundle/components/file-manager/search/FileSearchBox";
 import {
     AppstoreOutlined,
@@ -15,8 +16,8 @@ import { Button, Flex, Tooltip } from "antd";
 import React from "react";
 
 /**
- * The header of the file manager, one row: the folder tree, where the open folder is, the list or the grid, the search
- * and the preview.
+ * The header of the file manager, one row: the folder tree, where the open folder is, the list or the grid, the recent
+ * files, the search and the preview.
  *
  * On a phone the search is a button that puts its field in place of the whole row; the arrow next to the field closes
  * the search and gives the row back.
@@ -87,6 +88,7 @@ export default function FileManagerToolbar() {
             </Tooltip>
 
             <FolderPath />
+            <RecentFiles />
 
             <Tooltip title={viewLabel}>
                 <Button

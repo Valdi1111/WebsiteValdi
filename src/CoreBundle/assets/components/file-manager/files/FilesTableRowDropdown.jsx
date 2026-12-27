@@ -134,7 +134,10 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                     key: 'edit',
                     label: 'Edit',
                     icon: <CodeOutlined />,
-                    onClick: () => setVisibleEditor(true),
+                    onClick: () => {
+                        setVisibleEditor(true);
+                        api.fmAddRecent(row.id).catch(() => {});
+                    },
                 });
             }
 
@@ -200,7 +203,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             );
         }
         return out.filter(Boolean);
-    }, [row, clipboard, readOnly, inResults, open, openFolderOf, setSelectedFile, setShowPreview, onDownload, onRename, copyLink, copy, cut, paste, remove]);
+    }, [api, row, clipboard, readOnly, inResults, open, openFolderOf, setSelectedFile, setShowPreview, onDownload, onRename, copyLink, copy, cut, paste, remove]);
 
     if (items.length === 0) {
         return children ?? null;

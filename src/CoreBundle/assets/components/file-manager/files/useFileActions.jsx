@@ -77,6 +77,7 @@ export default function useFileActions() {
         link.target = '_blank';
         link.click();
         link.remove();
+        api.fmAddRecent(entry.id).catch(() => {});
     }, [api, setSelectedFolder]);
 
     const remove = React.useCallback((entries, onFinish) => {

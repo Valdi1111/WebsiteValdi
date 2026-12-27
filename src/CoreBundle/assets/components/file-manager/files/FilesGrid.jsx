@@ -1,5 +1,6 @@
 import EntryThumbnail from "@CoreBundle/components/file-manager/files/EntryThumbnail";
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
+import PlaybackMark from "@CoreBundle/components/file-manager/playback/PlaybackMark";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
 import { MoreOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Empty, Flex, Spin, theme as antdTheme } from "antd";
@@ -21,6 +22,7 @@ const FileCard = React.memo(function FileCard({ entry, near, shown, selected, se
     >
         <div className="fm-card-picture">
             {near && <EntryThumbnail entry={entry} size={56}/>}
+            {near && <div className="fm-card-mark"><PlaybackMark entry={entry}/></div>}
         </div>
         <div className="fm-card-name">{entry.title}</div>
         <div className="fm-card-info">

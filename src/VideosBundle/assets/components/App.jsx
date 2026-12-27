@@ -26,7 +26,7 @@ export default function App() {
                     </MainLayout>
                 }/>
                 <Route path="/videos" element={
-                    <VideoPlayer apiUrl={api.fmDirectUrl}/>
+                    <VideoPlayer apiUrl={api.fmUrl()}/>
                 }/>
                 <Route path="*" element={
                     <MainLayout>

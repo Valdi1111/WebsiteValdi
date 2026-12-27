@@ -1,3 +1,4 @@
+import useResume from "@CoreBundle/components/playback/useResume";
 import React from "react";
 import "plyr/dist/plyr.css";
 import Plyr from "plyr";
@@ -6,10 +7,12 @@ import Plyr from "plyr";
  * Plyr wrapper for video
  * @param {string} src base api url
  * @param {string} type file type
+ * @param {?import("@CoreBundle/components/playback/playback").Playback} [playback] where its position is saved, to resume
+ *        from it; memoized, since the player starts again when it changes
  * @returns {JSX.Element}
  * @constructor
  */
-export default function PlyrVideoComponent({ src, type = "video/mp4" }) {
+export default function PlyrVideoComponent({ src, type = "video/mp4", playback = null }) {
     /**
      * Reference to div container
      * @type {React.MutableRefObject<HTMLDivElement>}
@@ -20,6 +23,7 @@ export default function PlyrVideoComponent({ src, type = "video/mp4" }) {
      * @type {React.MutableRefObject<Plyr>}
      */
     const plyrInstance = React.useRef();
+    const { attach, resumeButton } = useResume(playback);
 
     React.useEffect(() => {
         if (!containerRef.current) {
@@ -33,14 +37,14 @@ export default function PlyrVideoComponent({ src, type = "video/mp4" }) {
         video.setAttribute("controls", "");
         containerRef.current.appendChild(video);
 
-        // Observer listening to container size
+        // Observer listening to container size. It can still be called when the container is gone, before the cleanup
         const resizeObserver = new ResizeObserver(entries => {
             for (let entry of entries) {
-                const volumeControl = containerRef.current.querySelector(".plyr__controls__item.plyr__volume");
+                const volumeControl = containerRef.current?.querySelector(".plyr__controls__item.plyr__volume");
                 if (volumeControl) {
                     volumeControl.style.display = entry.contentRect.width > 768 ? "flex" : "none";
                 }
-                const pipControl = containerRef.current.querySelector(".plyr__controls__item.plyr__control[data-plyr='pip']");
+                const pipControl = containerRef.current?.querySelector(".plyr__controls__item.plyr__control[data-plyr='pip']");
                 if (pipControl) {
                     pipControl.style.display = entry.contentRect.width > 768 ? "inline-block" : "none";
                 }
@@ -77,8 +81,11 @@ export default function PlyrVideoComponent({ src, type = "video/mp4" }) {
                 'fullscreen', // Toggle fullscreen
             ]
         });
+        const detach = attach(video);
         // Cleanup
         return () => {
+            detach();
+            resizeObserver.disconnect();
             try {
                 plyrInstance.current?.destroy();
                 plyrInstance.current = null;
@@ -91,8 +98,16 @@ export default function PlyrVideoComponent({ src, type = "video/mp4" }) {
                 containerRef.current.innerHTML = "";
             }
         };
-    }, [src]);
+    }, [src, attach]);
 
-    return <div ref={containerRef}/>;
+    return <div style={{ position: "relative" }}>
+        <div ref={containerRef}/>
+        {/* At the top: the play button is in the middle, the controls at the bottom */}
+        {resumeButton && (
+            <div style={{ position: "absolute", top: 8, insetInline: 0, zIndex: 1, textAlign: "center", pointerEvents: "none" }}>
+                <span style={{ pointerEvents: "auto" }}>{resumeButton}</span>
+            </div>
+        )}
+    </div>;
 
 }

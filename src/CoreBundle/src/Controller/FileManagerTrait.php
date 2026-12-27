@@ -41,6 +41,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  */
 trait FileManagerTrait
 {
+    use OpenedFilesTrait;
+
     private ?Filesystem $filesystem = null;
     private ?FileManagerRoot $fileManagerRoot = null;
 
@@ -511,6 +513,7 @@ trait FileManagerTrait
             } catch (FilesystemException $e) {
                 throw new HttpException(500, "Error renaming folder", $e);
             }
+            $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
         }
 
         return $this->jsonFolder($folder, $this->fileInfo($newPath));
@@ -541,6 +544,7 @@ trait FileManagerTrait
             } catch (FilesystemException $e) {
                 throw new HttpException(500, "Error renaming file", $e);
             }
+            $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
         }
 
         return $this->jsonFile($folder, $this->fileInfo($newPath));
@@ -616,6 +620,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error moving file", $e);
         }
+        $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
 
         return $this->jsonFile($to, $this->fileInfo($newPath));
     }
@@ -642,6 +647,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error deleting folder", $e);
         }
+        $this->openedFiles->forget($this->getFileManagerKey(), $path);
 
         return $this->json([]);
     }
@@ -663,6 +669,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error deleting file", $e);
         }
+        $this->openedFiles->forget($this->getFileManagerKey(), $path);
 
         return $this->json([]);
     }

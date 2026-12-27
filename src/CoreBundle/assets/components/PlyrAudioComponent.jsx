@@ -1,3 +1,4 @@
+import useResume from "@CoreBundle/components/playback/useResume";
 import React from "react";
 import "plyr/dist/plyr.css";
 import Plyr from "plyr";
@@ -6,10 +7,11 @@ import Plyr from "plyr";
  * Plyr wrapper for audio
  * @param {string} src base api url
  * @param {string} type file type
+ * @param {?import("@CoreBundle/components/playback/playback").Playback} [playback] see PlyrVideoComponent
  * @returns {JSX.Element}
  * @constructor
  */
-export default function PlyrAudioComponent({ src, type = "audio/mp3" }) {
+export default function PlyrAudioComponent({ src, type = "audio/mp3", playback = null }) {
     /**
      * Reference to div container
      * @type {React.MutableRefObject<HTMLDivElement>}
@@ -20,6 +22,7 @@ export default function PlyrAudioComponent({ src, type = "audio/mp3" }) {
      * @type {React.MutableRefObject<Plyr>}
      */
     const plyrInstance = React.useRef();
+    const { attach, resumeButton } = useResume(playback);
 
     React.useEffect(() => {
         if (!containerRef.current) {
@@ -32,10 +35,10 @@ export default function PlyrAudioComponent({ src, type = "audio/mp3" }) {
         audio.setAttribute("controls", "");
         containerRef.current.appendChild(audio);
 
-        // Observer listening to container size
+        // Observer listening to container size. It can still be called when the container is gone, before the cleanup
         const resizeObserver = new ResizeObserver(entries => {
             for (let entry of entries) {
-                const volumeControl = containerRef.current.querySelector(".plyr__controls__item.plyr__volume");
+                const volumeControl = containerRef.current?.querySelector(".plyr__controls__item.plyr__volume");
                 if (volumeControl) {
                     volumeControl.style.display = entry.contentRect.width > 768 ? "flex" : "none";
                 }
@@ -72,8 +75,11 @@ export default function PlyrAudioComponent({ src, type = "audio/mp3" }) {
                 //'fullscreen', // Toggle fullscreen
             ]
         });
+        const detach = attach(audio);
         // Cleanup
         return () => {
+            detach();
+            resizeObserver.disconnect();
             try {
                 plyrInstance.current?.destroy();
                 plyrInstance.current = null;
@@ -86,8 +92,11 @@ export default function PlyrAudioComponent({ src, type = "audio/mp3" }) {
                 containerRef.current.innerHTML = "";
             }
         };
-    }, [src]);
+    }, [src, attach]);
 
-    return <div ref={containerRef}/>;
+    return <div>
+        <div ref={containerRef}/>
+        {resumeButton && <div style={{ textAlign: "center", marginTop: 8 }}>{resumeButton}</div>}
+    </div>;
 
 }

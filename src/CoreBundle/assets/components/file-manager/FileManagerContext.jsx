@@ -13,6 +13,7 @@ import React from "react";
  * @property {(entry: Object) => string} [linkTo] the absolute address of a file or a folder (useCopyLink)
  * @property {(folder: Object, fileName?: ?string) => Object} [addressOf] where a link of the page to a folder goes
  * @property {(entry: Object) => void} [openFolderOf] opens the folder a file is in, with the file highlighted
+ * @property {(file: Object) => void} [showFile] opens the folder a file is in, with the file highlighted and in the preview
  * @property {?string} [query] the text being searched, null without a search
  * @property {boolean} [searching] whether the results of a search are shown, in place of the tree and the table
  * @property {boolean} [searchInFolder] whether only in the open folder
@@ -33,6 +34,8 @@ import React from "react";
  *           resolves to its files, or to null when they could not be loaded or a newer request took their place. During a
  *           search it only marks them as old: they are loaded when the folder is shown again
  * @property {boolean} [filesLoading]
+ * @property {import("@CoreBundle/components/file-manager/playback/usePositions").Positions} [positions] where the user
+ *           left the videos of the open folder
  * @property {boolean} [treeDrawerOpen]
  * @property {(data: boolean) => void} [setTreeDrawerOpen]
  * @property {boolean} [showTree]

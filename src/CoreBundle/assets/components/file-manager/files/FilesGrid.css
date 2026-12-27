@@ -39,6 +39,7 @@
 }
 
 .fm-card-picture {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -46,6 +47,16 @@
     overflow: hidden;
     border-radius: 4px;
     background: var(--fm-card-picture);
+}
+
+/* How much of a video was played: on a plain background, readable over any picture */
+.fm-card-mark {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    display: flex;
+    border-radius: 50%;
+    background: var(--ant-color-bg-container);
 }
 
 /* Two lines, also for a short name: the cards of a row are as high as the others while their content is missing */

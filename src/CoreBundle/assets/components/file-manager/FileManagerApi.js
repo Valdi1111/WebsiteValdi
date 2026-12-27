@@ -40,6 +40,15 @@ import axios from "axios";
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDownload
  * @property {(id: string|number) => Promise<axios.AxiosResponse<string>>} fmTextGet
  * @property {(id: string|number, content: string) => Promise<axios.AxiosResponse<any>>} fmTextPost
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmPosition where the user left a video: {position, duration}
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmPositions of the files of a folder: [{id, position, duration}]
+ * @property {() => Promise<axios.AxiosResponse<any>>} fmRecent the files the user opened last, the newest first: entries
+ *           with position, duration and opened_at
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmAddRecent
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmRemoveRecent its position goes too
+ * @property {() => Promise<axios.AxiosResponse<any>>} fmClearRecent
+ * @property {(id: string, position: number, duration: number) => Promise<Response>} fmSavePosition also while the page is
+ *           being closed
  *
  * @property {() => FileManagerAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => FileManagerAPI} [withLoadingMessage]
@@ -91,6 +100,19 @@ export default function (apiUrl, { message }) {
     );
     api.fmTextGet = async (id) => axiosInstance.get(`/text`, { params: { id }, responseType: 'text' });
     api.fmTextPost = async (id, content) => axiosInstance.post(`/text`, { id, content });
+    api.fmPosition = async (id) => axiosInstance.get(`/position`, { params: { id } });
+    api.fmPositions = async (id) => axiosInstance.get(`/positions`, { params: { id } });
+    api.fmRecent = async () => axiosInstance.get(`/recent`);
+    api.fmAddRecent = async (id) => axiosInstance.post(`/recent`, { id });
+    api.fmRemoveRecent = async (id) => axiosInstance.post(`/recent/remove`, { id });
+    api.fmClearRecent = async () => axiosInstance.post(`/recent/clear`);
+    // fetch() and not axios, for keepalive: the request goes on when the page is closed
+    api.fmSavePosition = async (id, position, duration) => fetch(axiosInstance.getUri({ url: `/position` }), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, position, duration }),
+        keepalive: true,
+    });
 
     return {
         ...api,

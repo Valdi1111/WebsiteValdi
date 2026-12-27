@@ -561,7 +561,6 @@ import axios from "axios";
  * @typedef {Object} AnimeBundleAPI
  * @property {() => string} [fmUrl]
  * @property {() => string} [fmFilmUrl] the file manager of the films library
- * @property {(id: string) => string} [fmDirectUrl]
  * @property {() => TrackerMediaAPI} [tracker]
  * @property {() => DownloadsAPI} [downloads]
  * @property {() => ListAnimeAPI} [listAnime]
@@ -587,7 +586,6 @@ export default function (apiUrl, { message }) {
     api.fmUrl = () => axiosInstance.getUri({ url: `/files` });
     // The file manager of the films library (404 when there is none)
     api.fmFilmUrl = () => axiosInstance.getUri({ url: `/film-files` });
-    api.fmDirectUrl = (id) => axiosInstance.getUri({ url: `/files/direct`, params: { id } });
 
     api._tracker = {};
     api._tracker.animeTitle = async (tracker, id) => axiosInstance.get(`/${tracker}/anime-title/${id}`);

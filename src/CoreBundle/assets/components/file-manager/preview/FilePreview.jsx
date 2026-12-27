@@ -1,5 +1,6 @@
 import FilePreviewContent from "@CoreBundle/components/file-manager/preview/FilePreviewContent";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
+import useRecentPreview from "@CoreBundle/components/file-manager/recent/useRecentPreview";
 import useCopyLink from "@CoreBundle/components/file-manager/useCopyLink";
 import {Button, Card, ConfigProvider, Divider, Flex, Image, Space, Tooltip, Typography} from "antd";
 import { CloseOutlined, DownloadOutlined, LinkOutlined, ShareAltOutlined } from "@ant-design/icons";
@@ -16,6 +17,7 @@ const { Text } = Typography;
 export default function FilePreview() {
     const { api, selectedFile, setShowPreview, isMobile } = useFileManager();
     const copyLink = useCopyLink();
+    useRecentPreview(api, selectedFile);
 
     // Trigger direct file download / opening in a separate browser tab
     const onOpenFile = React.useCallback(() => {
@@ -25,6 +27,7 @@ export default function FilePreview() {
         link.target = '_blank';
         link.click();
         link.remove();
+        api.fmAddRecent(selectedFile.id).catch(() => {});
     }, [api, selectedFile]);
 
     // Fallback placeholder when no file is selected

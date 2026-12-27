@@ -4,7 +4,6 @@ import axios from "axios";
 /**
  * @typedef {Object} VideosBundleAPI
  * @property {() => string} [fmUrl]
- * @property {(id: string) => string} [fmDirectUrl]
  */
 
 /** @type {VideosBundleAPI} */
@@ -17,7 +16,6 @@ export default function (apiUrl, { message }) {
     const api = {};
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/files` });
-    api.fmDirectUrl = (id) => axiosInstance.getUri({ url: `/files/direct`, params: { id } });
 
     return {
         ...api,

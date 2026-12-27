@@ -9,7 +9,7 @@
 | `AnimeBundle` `ApiFilmFilesController` | `/api/film-files/*` | `ANIME_FILM_FOLDER` | `ROLE_USER_ANIME` | `ROLE_ADMIN_ANIME` |
 | `VideosBundle` `ApiFilesController` | `/api/files/*` | `VIDEOS_BASE_FOLDER` | `ROLE_USER_VIDEOS` | `ROLE_ADMIN_VIDEOS` |
 
-A controller that uses the trait implements two methods: `getBaseFolder()` and `getFileManagerWriteRole()`. The second has no default, so that a new file manager has to choose who may write (`null`: everyone who can open it).
+A controller that uses the trait implements three methods: `getBaseFolder()`, `getFileManagerWriteRole()` and `getFileManagerKey()`. The second has no default, so that a new file manager has to choose who may write (`null`: everyone who can open it). The third names the root in the database (see [What each user opened](#what-each-user-opened)).
 
 ## Routes
 
@@ -24,6 +24,12 @@ A controller that uses the trait implements two methods: `getBaseFolder()` and `
 | `GET` | `/thumbnail` | `id`, `v` (size and time of the file, only to have a new address when it changes) | The thumbnail of an image or a video as WebP, a `404` without a body when it has none (see [Grid](#as-a-list-or-as-a-grid)) |
 | `GET` | `/text` | `id` | The content of a text file |
 | `GET` | `/icons/…` | | The icons of the file types |
+| `GET` | `/position` | `id` | Where the user left a video or an audio: `{position, duration}` in seconds, both `null` when it was never played |
+| `GET` | `/positions` | `id` | The same for the files right inside the folder `id`: `[{id, position, duration}]`, without the ones never played |
+| `POST` | `/position` | `id`, `position`, `duration` | Save it |
+| `GET` | `/recent` | | The files the user opened or played last, the newest first, at most 50: the entries of `/files` with `position`, `duration` and `opened_at` |
+| `POST` | `/recent` | `id` | The user opened the file `id` |
+| `POST` | `/recent/remove`, `/recent/clear` | `id` (`/recent/remove`) | Forget one file, or all of them, with their positions |
 | `POST` | `/text` | `id`, `content` | Write a text file |
 | `POST` | `/make-folder`, `/make-file` | `id`, `name` | Create a folder or an empty file in the folder `id` |
 | `POST` | `/rename-folder`, `/rename-file` | `id`, `name` | Rename in place |
@@ -33,7 +39,7 @@ A controller that uses the trait implements two methods: `getBaseFolder()` and `
 | `POST` | `/upload-part` | `id` (query), `file`, `original_path`, `upload`, `offset`, `size` | A part of a large file (see [Uploads](#uploads)): the name of the upload (32 hexadecimal digits, chosen by the page), the place of the part and the size of the whole file |
 | `POST` | `/upload-cancel` | `upload` | Remove what arrived of a file uploaded in parts |
 
-Every `POST` first checks the write role (`403`). The pages pass `readOnly` to `FileManager` for the other users, which hides those actions; the server checks the role anyway.
+Every `POST` first checks the write role (`403`), except the ones of `/position` and `/recent`, which write only the rows of the user who asks. The pages pass `readOnly` to `FileManager` for the other users, which hides those actions; the server checks the role anyway.
 
 ## Paths and names
 
@@ -130,6 +136,34 @@ There is no route for many entries: the page sends one request per entry to the 
 - **Progress and result**: the dialog of `useBulkAction` ([standard table guide](../../../assets/components/standard-table/README.md#selecting-rows-rowselection-bottombar)), with "Stop", the reason of each failure and "Try again". The files that failed stay selected. A missing root (`503`), a missing role or an expired session stop it at once.
 - At the end the open folder is loaded again once, and the folder tree when folders were deleted. An action that ends after another folder was opened shows that folder.
 
+## What each user opened
+
+`OpenedFilesTrait`, which is a part of `FileManagerTrait`, remembers the files each user opened and where the videos were left.
+
+- **Table** `opened_file` (`Entity/OpenedFile`): user, file manager, path, position and duration in seconds (`null` for a file that was only opened), time of the last change; one row for each user and file. The file manager is the key of its root, `getFileManagerKey()`: `videos`, `anime`, `anime_films`, `books:<library id>`. A key is unique among all the sites, and one that changes loses its rows. The user is always the one of the request: nobody reads or writes the rows of another.
+- **Renamed, moved, deleted**: a file or a folder renamed or moved in the file manager keeps its rows, for every user; a deleted one loses them. A copy starts without one. **A file moved or renamed in any other way loses its position**, since a file is known only by its path: over Samba, by hand on the server, or by the operations of Anime on its library. Its row stays, and serves again if the file comes back to that path.
+- A path longer than 700 characters is not remembered (the unique index has no room for more). The rows of a library of books deleted from the site stay in the table, unused.
+
+### Where a video was left
+
+A video resumes from where the user left it, on any device. An audio does the same: it is the same code.
+
+- **Saving** (`playback/playback.js`, `trackPlayback()`): every 12 seconds of playback, on pause (the end is a pause too), one second after another point is chosen, and when the player is closed or the page is left or hidden. The request is a `fetch` with `keepalive`, so it goes on when the page closes. Nothing is saved in the first 5 seconds of playback: a video only looked at keeps the position it had. The time a video waits for its data is not playback, so on a slow line these 5 seconds last longer. A failed save says nothing, since the next one is a few seconds away.
+- **Cost of a save**: one `INSERT … ON DUPLICATE KEY UPDATE`, without loading an entity, and one look at the file on the disk that is playing it.
+- **Resuming** (`playback/useResume.jsx`): a video left halfway shows "Resume from 12:34" at the top of the player (an audio shows it below). The play button of the player starts from the beginning. The offer stays, and nothing is saved, until the user takes it, plays past that point, or plays for a minute without taking it: a video started from the beginning by mistake does not lose its place.
+- **Watched**: from 95% of the duration on. It offers nothing and starts from the beginning. Only the page knows this limit: the server keeps the seconds.
+- **Marks** in the files table (`playback/PlaybackMark.jsx` of the file manager): a circle filled as far as the video was played, or a check when it was watched, with the words in the tooltip. A phone has no tooltip: a tap on the mark would leave it open over the preview. They come with `/positions` each time a folder with videos or audios is loaded, and change while a video plays without rendering the table again (`usePositions.js`).
+- **Where**: the preview of the file manager, and the player page of Anime and Videos (`/videos?id=<path>`, `VideoPlayer.jsx`). A file opened in another tab uses the player of the browser, which saves nothing.
+
+### Recent files
+
+"Recent files" in the header (`recent/RecentFiles.jsx`) opens a drawer with the files the user opened or played last in this file manager, the newest first, at most 50.
+
+- **What counts**: a video or an audio once its position is saved; any other file after 2 seconds in the preview (`useRecentPreview.js`), so that the files only clicked on stay out; every file opened in another tab ("Open file", a double click) or in the code editor. A download does not count.
+- **A click** opens the folder with the file highlighted and its preview open, as a link to the file does. A video then offers to resume.
+- **What is no longer there** is left out: a file that was moved, renamed or deleted outside the file manager, or one behind a link that now leads outside. The server reads the last 200 rows to find 50 files.
+- **Remove** takes one file out of the list, **Clear** all of them, after a confirmation. Both delete the rows, so the videos also lose their position and their mark. The files on the disk do not change.
+
 ## Several roots in one site
 
 A controller has one root, and the client never names a root in a request: a site with several folders has one controller (or one route prefix) for each, and each has a page of its own, with its own address and its own entry in the menu.
@@ -164,9 +198,12 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | :--- | :--- |
 | `tests/CoreBundle/Model/FileManager/FileManagerRootTest` | Accepted and refused paths and names, links, a root that is a link, a missing root |
 | `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, uploads that did not arrive, search and thumbnails (also with the session closed), roles |
+| `tests/CoreBundle/Controller/FileManagerOpenedFilesTest` | The positions and the recent files through HTTP: of the user who asks and of that file manager only, refused values, the order and the limit of the list, the files that are gone, what a rename, a move and a deletion do to them, the keys of the four file managers |
+| `tests/CoreBundle/Repository/OpenedFileRepositoryTest` | The queries, compiled without a database |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the four controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
 | `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads; free space |
 | `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on the four pages, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |
+| `tests/VideosBundle/Controller/VideosSiteTest` | The videos site as its users have it: pages and API with the roles of the database, a write as a user and as an admin, a listing, a video sent whole and in pieces (`Range`) |

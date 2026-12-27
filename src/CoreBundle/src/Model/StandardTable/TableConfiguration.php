@@ -2,6 +2,7 @@
 
 namespace App\CoreBundle\Model\StandardTable;
 
+use App\CoreBundle\Exception\UnknownTableColumnException;
 use Doctrine\ORM\QueryBuilder;
 
 /**
@@ -23,7 +24,7 @@ class TableConfiguration
     /**
      * @param string $rootEntityClass The FQCN of the root entity (e.g. EpisodeDownload::class)
      * @param string $rootAlias The root alias used in DQL queries (default: 'e')
-     * @param array<string, string> $fieldMappings Map of [ 'frontendDataIndex' => 'dql.targetProperty' ]
+     * @param array<string, string> $fieldMappings Map of [ 'frontendDataIndex' => 'dql.targetProperty' ], the only columns the table can filter and sort by
      * @param array<string|int, string|TableJoin> $joins List of TableJoin instances or map of [ 'joinAlias' => 'targetRelation' ] (e.g. ['s' => 'e.server'])
      * @param string[] $fetchJoins List of joined aliases to include in the SELECT clause when hydrateObjects is enabled to avoid N+1 queries
      * @param bool $hydrateObjects Whether to hydrate full entity objects instead of flat array scalars (default: false)
@@ -89,16 +90,12 @@ class TableConfiguration
 
     /**
      * Resolves a frontend dataIndex into its corresponding DQL path.
-     * Checks explicit fieldMappings first; falls back to camelCase conversion of snake_case identifiers.
+     * Only the names of fieldMappings are accepted, since the name comes from the request.
+     *
+     * @throws UnknownTableColumnException
      */
     public function resolveDqlPath(string $dataIndex): string
     {
-        if (isset($this->fieldMappings[$dataIndex])) {
-            return $this->fieldMappings[$dataIndex];
-        }
-
-        // Fallback: convert "folder_name" to "e.folderName"
-        $camelProperty = lcfirst(str_replace('_', '', ucwords($dataIndex, '_')));
-        return "{$this->rootAlias}.$camelProperty";
+        return $this->fieldMappings[$dataIndex] ?? throw new UnknownTableColumnException();
     }
 }

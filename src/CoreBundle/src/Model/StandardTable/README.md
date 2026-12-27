@@ -41,7 +41,7 @@ The **Standard Table Backend Architecture** (`App\CoreBundle\Model\StandardTable
 
 ### Core Design Principles
 
-1. **Security by Default**: All filters and sorters are strictly parameterized. Column names are sanitized against a whitelist (`fieldMappings`) or mapped safely via camelCase resolution.
+1. **Security by Default**: The values of the filters are always bound as parameters. The column names of the filters and of the sorter must be in `fieldMappings`: any other name is refused with a `400`.
 2. **Elimination of N+1 Queries**: Supports both single-query scalar projections (`Path B`) and Doctrine 3.x `OffsetPaginator` with eager fetch-joins (`Path A`).
 3. **Composite Primary Key Portability**: Distinct counts automatically detect single and composite entity identifiers, constructing portable `COUNT(DISTINCT CONCAT(...))` expressions when needed.
 4. **Decoupled Business Logic**: Query scoping (e.g., multi-tenancy, tracker filters) is enforced server-side via `queryModifier`, completely isolated from frontend parameters.
@@ -133,7 +133,7 @@ $config = new TableConfiguration(
 | :--- | :--- | :--- | :--- |
 | `rootEntityClass` | `string` | *(Required)* | The FQCN of the entity (e.g. `SeasonFolder::class`). Used to inspect entity metadata and primary keys. |
 | `rootAlias` | `string` | `'e'` | The root alias used throughout the DQL query. |
-| `fieldMappings` | `array<string, string>` | `[]` | Maps frontend `dataIndex` names to DQL properties (e.g. `'title' => 'a.title'`). |
+| `fieldMappings` | `array<string, string>` | `[]` | Maps frontend `dataIndex` names to DQL properties (e.g. `'title' => 'a.title'`). The table can filter and sort only by these columns. |
 | `joins` | `array<string\|TableJoin>` | `[]` | Array of `TableJoin` instances or simple `['alias' => 'relation']` strings. |
 | `fetchJoins` | `string[]` | `[]` | List of joined aliases to include in the `SELECT` clause when `hydrateObjects` is `true` (e.g. `['attempts']`). |
 | `hydrateObjects` | `bool` | `false` | When `false` (`Path B`), runs flat scalar projection. When `true` (`Path A`), hydrates full entity instances. |
@@ -147,13 +147,9 @@ The `$row` array received by `callable(array $row, ?object $entity): array` is p
 2. **Joined / Non-Root Scalar Fields (`alias.*`)**: Populated automatically from the DQL query's scalar projections (e.g. `dt.tracker`).
 3. **Custom Additions**: You only need to assign purely synthetic, aggregated, or deeply nested computed properties (e.g. `attempts_count`, `last_error`, or dictionary maps).
 
-#### Automatic DQL Path Resolution (`resolveDqlPath`)
+#### Column Names of the Filters and of the Sorter (`resolveDqlPath`)
 
-When a filter or sorter is applied to a field not explicitly declared in `fieldMappings`, `resolveDqlPath` automatically converts `snake_case` identifiers to `camelCase` on the root alias:
-
-* `'folder'` $\rightarrow$ `'e.folder'`
-* `'episode_offset'` $\rightarrow$ `'e.episodeOffset'`
-* `'created_at'` $\rightarrow$ `'e.createdAt'`
+The names come from the request: `resolveDqlPath()` accepts only the ones declared in `fieldMappings`. It throws `UnknownTableColumnException` (`400`) for any other name, also for a property of the root entity.
 
 ---
 

@@ -197,6 +197,8 @@ After the first deploy also run `php bin/console perfectworld:nte-catalog:update
 
 The Kuro Games provider (Wuthering Waves, see the [KurogamesBundle guide](../src/KurogamesBundle/README.md#deployment)) needs the same steps after the deploy of the release that adds it: `sudo scripts/setup-supervisor.sh` for its `kurogames` and `kurogames_pulls` queues and its `kurogames` schedule (while no worker reads `kurogames_pulls`, a pasted convene link expires in the queue), then `php bin/console kurogames:ww-catalog:update` once to build the Wuthering Waves catalog (items and images from nanoka, banners from irminsul.gg; refreshed weekly by the `kurogames` schedule). Its tables and roles come with the migrations; grant `ROLE_USER_KUROGAMES` to the users who need the tab (the deploy script already clears `core.security_hierarchy.cache`).
 
+The Silver Palace item catalog (icons and artworks of the pulls, from sp.everness.info) is built once with `php bin/console elementagames:sp-catalog:update`, then refreshed daily by the `elementagames` schedule. Until then the pulls show initials. `php bin/console app:pulls:warmup-icons --game=sp` then generates the images of the stored pulls ahead of time ([details](PULL_ITEM_ICONS.md#6-diagnostics--cache-management)).
+
 The HoYoverse banner catalogs (rate-up flags and banner phases, from irminsul.gg) are built the same way, once, then refreshed weekly by the `hoyoverse` schedule:
 
 ```bash

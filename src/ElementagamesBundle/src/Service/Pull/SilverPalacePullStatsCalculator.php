@@ -158,7 +158,7 @@ class SilverPalacePullStatsCalculator
             'pool_id' => (string) $row['poolId'],
             'gacha_name' => $bannerName,
             'pool_name' => $bannerName,
-            // The game rows carry no item id: names and rarity only
+            // The game rows carry no item id: the images are found by name (SpEvernessIconResolver)
             'item_id' => null,
             'item_type' => $itemType,
             'item_type_label' => $itemType !== '' ? $itemType : 'Unknown',

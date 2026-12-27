@@ -19,6 +19,7 @@ use App\GamesBundle\Model\Pull\Card\PullCardQuery;
 use App\GamesBundle\Security\GameAccountOwnerVoter;
 use App\GamesBundle\Service\Pull\Card\PullCardLimiter;
 use App\GamesBundle\Service\Pull\Card\PullCardRenderer;
+use App\GamesBundle\Service\PullItemIconUrlBuilder;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -192,6 +193,7 @@ class ApiGameProfilePullsController extends AbstractController
         PullBackupImporterManager $importerManager,
         PullOperationTracker $operationTracker,
         MercureCookie $mercureCookie,
+        PullItemIconUrlBuilder $iconUrlBuilder,
     ): Response {
         $this->assertProfileOfAccount($account, $gameProfile);
         $gameService = $this->getPullTrackerGame($gameProfile);
@@ -216,7 +218,7 @@ class ApiGameProfilePullsController extends AbstractController
                 $gameService->getBannerPullLabels($bannerGroup['key']),
             );
 
-            $banners[] = $computed['summary'];
+            $banners[] = $this->enrichSummaryIcons($iconUrlBuilder, $gameService, $computed['summary']);
             $totalPulls += $computed['summary']['total_pulls'];
 
             foreach ($computed['monthly'] as $month => $counts) {
@@ -247,6 +249,7 @@ class ApiGameProfilePullsController extends AbstractController
         #[MapEntity(message: 'Game profile not found.')] ElementagamesGameProfile $gameProfile,
         ElementagamesPullRepository $pullRepository,
         SilverPalacePullStatsCalculator $statsCalculator,
+        PullItemIconUrlBuilder $iconUrlBuilder,
     ): Response {
         $this->assertProfileOfAccount($account, $gameProfile);
         $gameService = $this->getPullTrackerGame($gameProfile);
@@ -275,9 +278,9 @@ class ApiGameProfilePullsController extends AbstractController
         $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $req->query->getString('search') ?: null, $page, $limit);
 
         return $this->json([
-            'banner' => $computed['summary'],
+            'banner' => $this->enrichSummaryIcons($iconUrlBuilder, $gameService, $computed['summary']),
             'rarity_config' => $rarityConfig,
-            'items' => $result['items'],
+            'items' => $iconUrlBuilder->enrichPullRows($gameService, $result['items']),
             'total' => $result['total'],
             'page' => $page,
             'limit' => $limit,
@@ -308,6 +311,23 @@ class ApiGameProfilePullsController extends AbstractController
         }
 
         return $cardRenderer->renderResponse($card);
+    }
+
+    /**
+     * Images of the 5★ pulls of a banner summary (recent_s_pulls and oldest_s).
+     *
+     * @param array<string, mixed> $summary
+     *
+     * @return array<string, mixed>
+     */
+    private function enrichSummaryIcons(PullItemIconUrlBuilder $iconUrlBuilder, GameInterface $gameService, array $summary): array
+    {
+        $summary['recent_s_pulls'] = $iconUrlBuilder->enrichPullRows($gameService, $summary['recent_s_pulls']);
+        if ($summary['oldest_s'] !== null) {
+            $summary['oldest_s'] = $iconUrlBuilder->enrichPullRows($gameService, [$summary['oldest_s']])[0];
+        }
+
+        return $summary;
     }
 
     private function assertProfileOfAccount(ElementagamesAccount $account, ElementagamesGameProfile $gameProfile): void

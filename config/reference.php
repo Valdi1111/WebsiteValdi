@@ -453,6 +453,13 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             regional?: bool|Param, // Default: false
  *             jitter?: int|Param|null, // Default: null
  *         },
+ *         catalog_update?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\SpCatalogUpdateMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param|null, // Default: null
+ *         },
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\PullsReminderBatchMessage"

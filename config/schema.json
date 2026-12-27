@@ -2356,6 +2356,40 @@
                                     "jitter": null
                                 }
                             },
+                            "catalog_update": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\ElementagamesBundle\\Message\\Batch\\SpCatalogUpdateMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "jitter": {
+                                        "$ref": "#/$defs/types/integer_null",
+                                        "minimum": 0,
+                                        "default": null
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\ElementagamesBundle\\Message\\Batch\\SpCatalogUpdateMessage",
+                                    "cron": null,
+                                    "regional": false,
+                                    "jitter": null
+                                }
+                            },
                             "pulls_reminder": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -2396,6 +2430,13 @@
                             "session_keep_alive": {
                                 "enabled": true,
                                 "message_class": "App\\ElementagamesBundle\\Message\\Batch\\SessionKeepAliveMessage",
+                                "cron": null,
+                                "regional": false,
+                                "jitter": null
+                            },
+                            "catalog_update": {
+                                "enabled": true,
+                                "message_class": "App\\ElementagamesBundle\\Message\\Batch\\SpCatalogUpdateMessage",
                                 "cron": null,
                                 "regional": false,
                                 "jitter": null

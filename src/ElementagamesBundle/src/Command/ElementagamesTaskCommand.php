@@ -10,12 +10,12 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Silver Palace has no web API for check-in, notes or pull sync: the schedule only keeps the account sessions alive.
- * Profiles are refreshed by elementagames:fetch-game-profiles.
+ * Silver Palace has no web API for check-in, notes or pull sync: the schedule keeps the account sessions alive,
+ * rebuilds the item catalog and sends the pulls import reminders. Profiles are refreshed by elementagames:fetch-game-profiles.
  */
 #[AsCommand(
     name: 'elementagames:task',
-    description: 'Run an Elementa Games scheduled task now (session keep-alive)'
+    description: 'Run an Elementa Games scheduled task now (session keep-alive, catalog, pulls reminder)'
 )]
 class ElementagamesTaskCommand extends AbstractTaskCommand
 {
@@ -70,6 +70,9 @@ class ElementagamesTaskCommand extends AbstractTaskCommand
             'session_keep_alive' => new ManualTask(
                 'Renew the 30-day session of every Elementa Games account (fetchCurrentToken)',
                 note: 'Each run adds a row to the login history of every account on Elementa: the schedule runs it weekly',
+            ),
+            'catalog_update' => new ManualTask(
+                'Rebuild the Silver Palace item catalog (icons and artworks) from sp.everness.info',
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',

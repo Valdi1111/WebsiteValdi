@@ -4,6 +4,7 @@ namespace App\Tests\ElementagamesBundle\Command;
 
 use App\ElementagamesBundle\Command\ElementagamesTaskCommand;
 use App\ElementagamesBundle\Message\Batch\SessionKeepAliveMessage;
+use App\ElementagamesBundle\Message\Batch\SpCatalogUpdateMessage;
 use App\ElementagamesBundle\Repository\ElementagamesGameProfileRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -47,11 +48,24 @@ class ElementagamesTaskCommandTest extends KernelTestCase
         $tasks = static::getContainer()->getParameter('elementagames.tasks');
 
         self::assertIsArray($tasks);
-        self::assertSame(['session_keep_alive', 'pulls_reminder'], array_keys($tasks));
+        self::assertSame(['session_keep_alive', 'catalog_update', 'pulls_reminder'], array_keys($tasks));
         self::assertSame(SessionKeepAliveMessage::class, $tasks['session_keep_alive']['message_class']);
         self::assertTrue($tasks['session_keep_alive']['enabled']);
         self::assertFalse($tasks['session_keep_alive']['regional']);
         self::assertSame('30 4 * * 3', $tasks['session_keep_alive']['cron'], 'Once a week: every call adds a login history row');
+    }
+
+    public function testTheCatalogIsRebuiltDaily(): void
+    {
+        $tester = $this->createTester();
+        $task = static::getContainer()->getParameter('elementagames.tasks')['catalog_update'];
+
+        self::assertSame(
+            ['cron' => '0 6 * * *', 'enabled' => true, 'message_class' => SpCatalogUpdateMessage::class, 'regional' => false],
+            array_intersect_key($task, ['enabled' => true, 'message_class' => true, 'cron' => true, 'regional' => true]),
+        );
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'catalog_update']));
+        self::assertInstanceOf(SpCatalogUpdateMessage::class, $this->dispatched[0]);
     }
 
     public function testKeepAliveQueuesTheBatchMessageOnItsTransport(): void

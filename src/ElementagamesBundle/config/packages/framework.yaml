@@ -1,0 +1,10 @@
+http_client:
+    scoped_clients:
+        # The Elementa clients (login, codes) are declared inline in ElementaSdkClient and ElementaGiftClient: tokens
+        # travel in their requests.
+        # Item catalog of Silver Palace
+        elementagames.everness.client:
+            base_uri: 'https://sp.everness.info'
+            timeout: 15
+            retry_failed:
+                max_retries: 1

@@ -190,6 +190,25 @@ class KurogamesPullStatsCalculatorTest extends TestCase
         $this->assertArrayNotHasKey('pools', $computed['summary']);
     }
 
+    public function testTheFiveStarsOfTheFeaturedResonatorBannerCarryTheirOutcome(): void
+    {
+        $rows = [
+            $this->row('2026-07-20 10:00:00', 5, self::JINHSI, type: 'resonator'),
+            $this->row('2026-07-20 10:01:00', 5, self::XUANLING, type: 'resonator'),
+            $this->row('2026-07-20 10:02:00', 5, self::VERINA, type: 'resonator'),
+            $this->row('2026-07-20 10:03:00', 4, self::AALTO, type: 'resonator'),
+            $this->row('2026-07-20 10:04:00', 5, self::JINHSI, type: 'resonator'),
+        ];
+
+        $items = $this->createCalculator()->compute($rows, self::group(1), self::europe())['items'];
+        $this->assertSame([null, 'win', 'loss', 'guarantee'], array_column($items, 'outcome'));
+        $this->assertArrayNotHasKey('outcome', $items[3]);
+
+        // The 5-star of the featured weapon banner is always the featured one: nothing to win or lose
+        $items = $this->createCalculator()->compute([$this->row('2026-07-20 10:00:00', 5, isUp: true)], self::group(2), self::europe())['items'];
+        $this->assertArrayNotHasKey('outcome', $items[0]);
+    }
+
     public function testThePullTimeIsReadAsTheWallClockOfTheServer(): void
     {
         // 3.5.2 starts at 2026-07-30 10:00:00 server time: 09:30 UTC+1 is before it, the same digits in UTC+8 too

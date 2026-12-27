@@ -5,6 +5,7 @@ namespace App\PerfectworldBundle\Service\Pull;
 use App\GamesBundle\Model\Pull\PullOrigin;
 use App\GamesBundle\Model\Pull\PullTimelineEntry;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
+use App\GamesBundle\Service\Pull\PullListFilterTrait;
 use App\CoreBundle\Doctrine\WallClockDateTimeImmutableType;
 use App\PerfectworldBundle\Entity\PerfectworldPull;
 use App\PerfectworldBundle\Service\Catalog\NteCatalog;
@@ -28,11 +29,19 @@ use App\PerfectworldBundle\Service\NevernessToEvernessService;
  * breakdown only counts pulls and S per rotation and catalog run (a rerun is its own entry), with the
  * run limits and the featured items from the catalog.
  *
+ * The Arc banner also counts the Arcs since the last featured S Arc ("featured_pity"): the second guarantee of the game,
+ * carried over between the issues.
+ *
  * Pure: the window info of the missing pulls feature comes from PullGapPlanner::describe().
  */
 class PerfectworldPullStatsCalculator
 {
+    use PullListFilterTrait;
+
     private const int RECENT_S_PULLS = 50;
+
+    /** Arcs within which the featured S Arc of an issue is guaranteed, counted across the issues. */
+    private const int ARC_FEATURED_MAX_PITY = 80;
 
     private const array ITEM_TYPE_LABELS = [
         'character' => 'Character',
@@ -140,6 +149,8 @@ class PerfectworldPullStatsCalculator
         $unitNumber = 0;
         $fillerUnits = 0;
         $sPity = 0;
+        // Arcs since the last featured S Arc, null after an S Arc that may have been the featured one
+        $featuredPity = 0;
         $aPity = 0;
         $sCount = 0;
         $aCount = 0;
@@ -218,7 +229,15 @@ class PerfectworldPullStatsCalculator
             if ($listPools) {
                 $item['pool_key'] = $this->addToPool($pools, $poolRuns, $item, $bannerGroup, $isCountedUnit, $countsAsS);
             }
+            if ($isCountedUnit && $featuredPity !== null) {
+                $featuredPity++;
+            }
             if ($countsAsS) {
+                $featuredPity = match ($item['is_up']) {
+                    true => 0,
+                    false => $featuredPity,
+                    null => null,
+                };
                 // Limits of the manual pull forms (the S item already carries declared_pity)
                 $window = $description['windows'][(int) $row['id']] ?? null;
                 if ($window !== null) {
@@ -272,7 +291,8 @@ class PerfectworldPullStatsCalculator
                 'open_window' => $description['open']->toArray(),
                 // recent_s_pulls is capped: the anchor of "add a missing S" is the oldest S of all
                 'oldest_s' => $sPulls[0] ?? null,
-            ] + ($listPools ? ['pools' => array_values($pools)] : []),
+            ] + ($isBoard ? [] : ['featured_pity' => $featuredPity, 'featured_max_pity' => self::ARC_FEATURED_MAX_PITY])
+                + ($listPools ? ['pools' => array_values($pools)] : []),
             'items' => $items,
             // Every S, newest first (recent_s_pulls is capped): the shareable card can show them all
             's_pulls' => array_reverse($sPulls),
@@ -281,38 +301,13 @@ class PerfectworldPullStatsCalculator
     }
 
     /**
-     * Newest-first rows filtered by rarity (unknown rarity counts as B, fillers are rarity 0) and
-     * name, then paginated.
+     * A reward of unknown rarity is filtered as a B.
      *
-     * @param list<array<string, mixed>> $items Items as returned by compute() (oldest first)
-     * @param list<int> $rarities
-     * @param ?string $pool Key of a "pools" entry: only its rows; null for every row
-     * @return array{items: list<array<string, mixed>>, total: int}
+     * @param array<string, mixed> $item
      */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
+    protected function getFilterRarity(array $item): int
     {
-        $raritySet = $rarities !== [] ? array_flip($rarities) : null;
-        $search = $search !== null ? mb_strtolower(trim($search)) : '';
-
-        $filtered = [];
-        foreach (array_reverse($items) as $item) {
-            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
-                continue;
-            }
-            $rarity = $item['rarity'] ?? NevernessToEvernessService::RARITY_B;
-            if ($raritySet !== null && !isset($raritySet[(int) $rarity])) {
-                continue;
-            }
-            if ($search !== '' && !str_contains(mb_strtolower((string) $item['name']), $search)) {
-                continue;
-            }
-            $filtered[] = $item;
-        }
-
-        return [
-            'items' => array_slice($filtered, max(0, ($page - 1) * $limit), $limit),
-            'total' => count($filtered),
-        ];
+        return $item['rarity'] ?? NevernessToEvernessService::RARITY_B;
     }
 
     public static function getItemTypeLabel(string $rewardType): string

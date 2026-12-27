@@ -631,6 +631,50 @@ class PerfectworldPullStatsCalculatorTest extends TestCase
         );
     }
 
+    public function testTheArcBannerCountsTheArcsSinceTheLastFeaturedOne(): void
+    {
+        $calculator = new PerfectworldPullStatsCalculator(new PullGapPlanner(), self::catalogWithBanners());
+        $arc = static fn (int $id, int $rarity, string $name, string $pool = 'ForkLottery_YeErMu'): array => self::inPool(
+            self::dbRow($id, sprintf('2026-11-11 16:%02d:00', $id), PerfectworldPull::KIND_DRAW, 'arc', $rarity, $name),
+            $pool,
+        );
+        $featuredPity = static fn (array $rows): ?int => $calculator->compute(
+            $rows,
+            self::bannerGroup(NevernessToEvernessService::BANNER_ARC),
+            self::labels(NevernessToEvernessService::BANNER_ARC),
+        )['summary']['featured_pity'];
+
+        $rows = [
+            $arc(1, NevernessToEvernessService::RARITY_B, 'fork_a'),
+            $arc(2, NevernessToEvernessService::RARITY_S, 'fork_BlackBook'),
+        ];
+        $this->assertSame(2, $featuredPity($rows), 'From the start of the history, like the S pity');
+
+        $rows[] = $arc(3, NevernessToEvernessService::RARITY_S, 'fork_elyms');
+        $this->assertSame(0, $featuredPity($rows));
+
+        // Carried over to another issue, and not reset by a standard S Arc
+        $rows[] = $arc(4, NevernessToEvernessService::RARITY_B, 'fork_a', 'ForkLottery_Nanali');
+        $rows[] = $arc(5, NevernessToEvernessService::RARITY_S, 'fork_BlackBook', 'ForkLottery_Nanali');
+        $this->assertSame(2, $featuredPity($rows));
+
+        // An S Arc the catalog does not know may have been the featured one
+        $rows[] = $arc(6, NevernessToEvernessService::RARITY_S, 'fork_exe', 'ForkLottery_Exe');
+        $rows[] = $arc(7, NevernessToEvernessService::RARITY_B, 'fork_a');
+        $this->assertNull($featuredPity($rows));
+
+        $rows[] = $arc(8, NevernessToEvernessService::RARITY_S, 'fork_elyms');
+        $rows[] = $arc(9, NevernessToEvernessService::RARITY_B, 'fork_a');
+        $this->assertSame(1, $featuredPity($rows));
+
+        $board = $calculator->compute(
+            [self::boardRoll(1, '2026-11-11 16:00:00')],
+            self::bannerGroup(NevernessToEvernessService::BANNER_LIMITED),
+            self::labels(NevernessToEvernessService::BANNER_LIMITED),
+        );
+        $this->assertArrayNotHasKey('featured_pity', $board['summary']);
+    }
+
     public function testBoardsAndAMissingCatalogLeaveTheRateUpUnknown(): void
     {
         $board = [

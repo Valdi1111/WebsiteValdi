@@ -190,6 +190,9 @@ export default function PullsBannerCard({ banner, rarityConfig, onViewDetails })
     const sPityPercent = Math.min(100, Math.round((banner.s_pity / (banner.s_max_pity || 90)) * 100));
     const aPityPercent = Math.min(100, Math.round((banner.a_pity / (banner.a_max_pity || 10)) * 100));
 
+    // Second guarantee of the banner, on the featured S (NTE Arcs): null when the history does not tell how far it is
+    const featuredPity = banner.featured_pity ?? null;
+
     const recentPulls = (banner.recent_s_pulls || []).slice(0, 6);
 
     // Banner the pity counters refer to, for groups whose pity resets per banner (Endfield)
@@ -268,7 +271,7 @@ export default function PullsBannerCard({ banner, rarityConfig, onViewDetails })
                     </div>
                 </div>
 
-                {/* Dual Pity Progress Bars */}
+                {/* Pity Progress Bars */}
                 <div style={{ marginBottom: 16 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 2 }}>
                         {pityPoolName ? (
@@ -293,6 +296,24 @@ export default function PullsBannerCard({ banner, rarityConfig, onViewDetails })
                         size="small"
                         style={{ marginBottom: 8 }}
                     />
+
+                    {featuredPity !== null && (
+                        <>
+                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 2 }}>
+                                <Text type="secondary">Since last featured {sLabel}</Text>
+                                <Text strong style={{ color: "#d4380d" }}>
+                                    {featuredPity} / {banner.featured_max_pity} ({Math.max(0, banner.featured_max_pity - featuredPity)} left)
+                                </Text>
+                            </div>
+                            <Progress
+                                percent={Math.min(100, Math.round((featuredPity / banner.featured_max_pity) * 100))}
+                                strokeColor="#d4380d"
+                                showInfo={false}
+                                size="small"
+                                style={{ marginBottom: 8 }}
+                            />
+                        </>
+                    )}
 
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 2 }}>
                         <Text type="secondary">{aLabel} Pity</Text>

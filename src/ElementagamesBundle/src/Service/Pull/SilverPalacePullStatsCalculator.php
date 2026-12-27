@@ -4,6 +4,7 @@ namespace App\ElementagamesBundle\Service\Pull;
 
 use App\GamesBundle\Model\Game\RarityConfig;
 use App\GamesBundle\Model\Pull\PullOrigin;
+use App\GamesBundle\Service\Pull\PullListFilterTrait;
 
 /**
  * Pity and summary statistics of Silver Palace banners, in the JSON shape of the other providers' calculators so the
@@ -32,6 +33,8 @@ use App\GamesBundle\Model\Pull\PullOrigin;
  */
 class SilverPalacePullStatsCalculator
 {
+    use PullListFilterTrait;
+
     private const int RECENT_S_PULLS = 50;
 
     /**
@@ -135,35 +138,6 @@ class SilverPalacePullStatsCalculator
             // Every 5★, newest first (recent_s_pulls is capped): the shareable card can show them all
             's_pulls' => array_reverse($sPulls),
             'monthly' => $monthly,
-        ];
-    }
-
-    /**
-     * Newest-first items filtered by rarity and name, then paginated.
-     *
-     * @param list<array<string, mixed>> $items Items as returned by compute() (oldest first)
-     * @param list<int>                  $rarities
-     * @return array{items: list<array<string, mixed>>, total: int}
-     */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit): array
-    {
-        $raritySet = $rarities !== [] ? array_flip($rarities) : null;
-        $search = $search !== null ? mb_strtolower(trim($search)) : '';
-
-        $filtered = [];
-        foreach (array_reverse($items) as $item) {
-            if ($raritySet !== null && !isset($raritySet[(int) $item['rarity']])) {
-                continue;
-            }
-            if ($search !== '' && !str_contains(mb_strtolower((string) $item['name']), $search)) {
-                continue;
-            }
-            $filtered[] = $item;
-        }
-
-        return [
-            'items' => array_slice($filtered, max(0, ($page - 1) * $limit), $limit),
-            'total' => count($filtered),
         ];
     }
 

@@ -4,8 +4,10 @@ namespace App\KurogamesBundle\Service\Pull;
 
 use App\CoreBundle\Doctrine\WallClockDateTimeImmutableType;
 use App\GamesBundle\Model\Pull\PullOrigin;
+use App\GamesBundle\Model\Pull\PullOutcome;
 use App\GamesBundle\Model\Pull\PullTimelineEntry;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
+use App\GamesBundle\Service\Pull\PullListFilterTrait;
 use App\KurogamesBundle\Entity\KurogamesPull;
 use App\KurogamesBundle\Model\Catalog\WwBannerPhase;
 use App\KurogamesBundle\Service\Catalog\WwCatalog;
@@ -21,13 +23,16 @@ use App\KurogamesBundle\Service\Catalog\WwCatalog;
  *
  * Rate-up: the stored flag first, else WwCatalog::isRateUpIn() at read time for 5-star and 4-star rows (null =
  * unknown or not applicable, never a lost 50/50). The featured types also list the catalog phases their pulls
- * fall in ("pools"): the pity is shared, so the breakdown only counts pulls and S per phase.
+ * fall in ("pools"): the pity is shared, so the breakdown only counts pulls and S per phase. The 5-star rows of the
+ * featured resonator banner also get their "outcome" (PullOutcome).
  *
  * Stored times are the server wall clock; the catalog needs the true instant and the limits of the profile's server,
  * hence the server timezone given to compute().
  */
 class KurogamesPullStatsCalculator
 {
+    use PullListFilterTrait;
+
     private const string FORMAT = 'Y-m-d H:i:s';
 
     private const array ITEM_TYPE_LABELS = [
@@ -125,6 +130,8 @@ class KurogamesPullStatsCalculator
         $monthly = [];
         $pools = [];
         $hasPhase = false;
+        // Rate-up flag of the last 5-star, for the outcome of the next one
+        $previousIsUp = null;
 
         foreach ($rows as $row) {
             $rarity = (int) ($row['rarity'] ?? 0);
@@ -188,6 +195,12 @@ class KurogamesPullStatsCalculator
                 $item['pool_key'] = $this->addToPool($pools, $phases, $phaseIndex, $bannerGroup, $isS, $pulledAtFormatted, $serverTimezone);
             }
 
+            // The featured weapon banner always gives the featured 5-star, and the other banners have none
+            if ($isS && WwConveneBanners::FEATURED_RESONATOR === $cardPoolType) {
+                $item['outcome'] = PullOutcome::of($item['is_up'], $previousIsUp)?->value;
+                $previousIsUp = $item['is_up'];
+            }
+
             if ($isS) {
                 // Limits of the manual pull forms (the S item already carries declared_pity)
                 $window = $description['windows'][(int) $row['id']] ?? null;
@@ -231,40 +244,6 @@ class KurogamesPullStatsCalculator
             // Every S, newest first
             's_pulls' => array_reverse($sPulls),
             'monthly' => $monthly,
-        ];
-    }
-
-    /**
-     * Newest-first items filtered by rarity (0 = unknown pulls) and name (case-insensitive), then paginated.
-     *
-     * @param list<array<string, mixed>> $items    Items as returned by compute() (oldest first)
-     * @param list<int>                  $rarities Empty: every rarity
-     * @param ?string                    $pool     Key of a "pools" entry: only its rows; null for every row
-     *
-     * @return array{items: list<array<string, mixed>>, total: int}
-     */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
-    {
-        $raritySet = [] !== $rarities ? array_flip(array_map(intval(...), $rarities)) : null;
-        $search = null !== $search ? mb_strtolower(trim($search)) : '';
-
-        $filtered = [];
-        foreach (array_reverse($items) as $item) {
-            if (null !== $pool && ($item['pool_key'] ?? null) !== $pool) {
-                continue;
-            }
-            if (null !== $raritySet && !isset($raritySet[(int) $item['rarity']])) {
-                continue;
-            }
-            if ('' !== $search && !str_contains(mb_strtolower((string) $item['name']), $search)) {
-                continue;
-            }
-            $filtered[] = $item;
-        }
-
-        return [
-            'items' => \array_slice($filtered, max(0, ($page - 1) * $limit), $limit),
-            'total' => \count($filtered),
         ];
     }
 

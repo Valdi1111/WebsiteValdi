@@ -6,8 +6,10 @@ use App\CoreBundle\Doctrine\WallClockDateTimeImmutableType;
 use App\GamesBundle\Model\Game\RarityConfig;
 use App\GamesBundle\Model\Pull\Manual\SWindow;
 use App\GamesBundle\Model\Pull\PullOrigin;
+use App\GamesBundle\Model\Pull\PullOutcome;
 use App\GamesBundle\Model\Pull\PullTimelineEntry;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
+use App\GamesBundle\Service\Pull\PullListFilterTrait;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
 
@@ -26,12 +28,15 @@ use App\HoyoverseBundle\Repository\HoyoversePullRepository;
  *
  * Rate-up: with a HoyoverseRateUpLookup (the game's irminsul.gg catalog), the S and A rows without a stored flag get
  * the catalog's verdict, and the limited banners list the catalog phases their pulls fall in ("pools"): pity is shared
- * across phases, so the breakdown only counts pulls and S per phase. Without a lookup only stored flags are exposed.
+ * across phases, so the breakdown only counts pulls and S per phase. The S of these banners also get their "outcome"
+ * (PullOutcome). Without a lookup only stored flags are exposed.
  *
  * @phpstan-type BannerGroup array{key: string, name: string, gacha_types: list<string>, s_max_pity: int, a_max_pity: int, allow_manual?: false}
  */
 class HoyoversePullStatsCalculator
 {
+    use PullListFilterTrait;
+
     /** Pity limits of a group created for a gacha type missing from the game's configuration. */
     public const int DYNAMIC_S_MAX_PITY = 90;
     public const int DYNAMIC_A_MAX_PITY = 10;
@@ -158,6 +163,8 @@ class HoyoversePullStatsCalculator
         $monthly = [];
         $pools = [];
         $hasPhase = false;
+        // Rate-up flag of the last S, for the outcome of the next one
+        $previousIsUp = null;
 
         foreach ($rows as $row) {
             $countsAsPull = $this->countsAsPull($row);
@@ -251,6 +258,11 @@ class HoyoversePullStatsCalculator
                 $hasPhase = $hasPhase || $phase !== null;
                 $item['pool_key'] = self::addToPool($pools, $rateUp, $phase, $bannerGroup, $countsAsPull, $isS, $pulledAtFormatted);
             }
+            // Only the limited banners have a category, and all of them guarantee the rate-up after a miss
+            if ($isS && $rateUp?->categoryFor((string) $row['gachaType']) !== null) {
+                $item['outcome'] = PullOutcome::of($isUp, $previousIsUp)?->value;
+                $previousIsUp = $isUp;
+            }
             $items[] = $item;
             if ($isS) {
                 $oldestS ??= $item;
@@ -291,40 +303,6 @@ class HoyoversePullStatsCalculator
             ] + array_intersect_key($bannerGroup, ['allow_manual' => true]) + ($hasPhase ? ['pools' => array_values($pools)] : []),
             'items' => $items,
             'monthly' => $monthly,
-        ];
-    }
-
-    /**
-     * Newest-first items filtered by rarity (0 = unknown pulls) and name (case-insensitive), then paginated.
-     *
-     * @param list<array<string, mixed>> $items    Items as returned by compute() (oldest first)
-     * @param list<int>                  $rarities Empty: every rarity
-     * @param ?string                    $pool     Key of a "pools" entry: only its rows; null for every row
-     *
-     * @return array{items: list<array<string, mixed>>, total: int}
-     */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
-    {
-        $raritySet = $rarities !== [] ? array_flip(array_map('intval', $rarities)) : null;
-        $search = $search !== null ? mb_strtolower(trim($search)) : '';
-
-        $filtered = [];
-        foreach (array_reverse($items) as $item) {
-            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
-                continue;
-            }
-            if ($raritySet !== null && !isset($raritySet[(int) $item['rarity']])) {
-                continue;
-            }
-            if ($search !== '' && !str_contains(mb_strtolower((string) $item['name']), $search)) {
-                continue;
-            }
-            $filtered[] = $item;
-        }
-
-        return [
-            'items' => array_slice($filtered, max(0, ($page - 1) * $limit), $limit),
-            'total' => count($filtered),
         ];
     }
 

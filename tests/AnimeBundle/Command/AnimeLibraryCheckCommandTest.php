@@ -55,6 +55,19 @@ class AnimeLibraryCheckCommandTest extends TestCase
         self::assertStringContainsString('Nothing was changed.', $display);
     }
 
+    public function testDownloadsMarkedAsRemovedAreNoProblem(): void
+    {
+        $this->records[] = $this->record(1, 'Show_Ep_01_SUB_ITA.mp4', new \DateTimeImmutable('2026-12-01'));
+        $tester = $this->tester();
+
+        $tester->execute([]);
+
+        $tester->assertCommandIsSuccessful();
+        self::assertMatchesRegularExpression('/removed +1/', $tester->getDisplay());
+        self::assertStringContainsString('Everything is aligned', $tester->getDisplay());
+        self::assertStringNotContainsString('with problems', $tester->getDisplay());
+    }
+
     public function testJsonAndExitCodes(): void
     {
         $this->records[] = $this->record(1, 'Show_Ep_01_SUB_ITA.mp4');
@@ -88,10 +101,10 @@ class AnimeLibraryCheckCommandTest extends TestCase
         self::assertStringContainsString('No download matches --tracker=myanimelsit', $tester->getDisplay());
     }
 
-    private function record(int $page, string $file): LibraryRecord
+    private function record(int $page, string $file, ?\DateTimeImmutable $removedAt = null): LibraryRecord
     {
         return new LibraryRecord($page, EpisodeDownloadState::completed, 'animeworld', 'https://www.animeworld.ac/play/show.ab12/' . $page,
-            '/0000-temp', $file, (string) $page, (string) $page, $file, true, 'myanimelist', 1);
+            '/0000-temp', $file, (string) $page, (string) $page, $file, true, 'myanimelist', 1, $removedAt);
     }
 
     private function tester(): CommandTester

@@ -55,7 +55,7 @@ class AnimeLibraryCheckCommand extends Command
                 and two notes: episode_numbers (another offset would give the right episode numbers without moving
                 files) and unowned_files (video files with no record in the season folder).
 
-                Exit codes: 0 everything is aligned (notes only), 1 problems found, 2 not checked (the library is
+                Exit codes: 0 everything is aligned (only notes and downloads marked as removed), 1 problems found, 2 not checked (the library is
                 unreachable or a season folder operation waits for its recovery).
 
                   <info>php %command.full_name%</info>
@@ -99,11 +99,17 @@ class AnimeLibraryCheckCommand extends Command
         }
 
         $counts = array_filter($report->counts());
-        if ($counts === []) {
-            $io->success($report->series === [] ? 'Everything is aligned.' : 'Everything is aligned (notes only).');
+        if ($counts !== []) {
+            $io->table(['Class', 'Downloads'], array_map(null, array_keys($counts), array_values($counts)));
+        }
+        if (!$report->hasIssues()) {
+            $io->success(match (true) {
+                $counts !== [] => 'Everything is aligned (only notes and downloads marked as removed).',
+                $report->series !== [] => 'Everything is aligned (notes only).',
+                default => 'Everything is aligned.',
+            });
             return Command::SUCCESS;
         }
-        $io->table(['Class', 'Downloads'], array_map(null, array_keys($counts), array_values($counts)));
         $io->warning(sprintf('%d series with problems. Nothing was changed.', count(array_filter($report->series, static fn(LibraryCheckSeries $series): bool => array_filter($series->classes(), static fn(LibraryIssueClass $class): bool => $class->isProblem()) !== []))));
 
         return Command::FAILURE;

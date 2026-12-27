@@ -15,11 +15,13 @@ use App\GamesBundle\Service\Pull\Card\PullCardLimiter;
 use App\GamesBundle\Service\Pull\Card\PullCardRenderer;
 use App\GamesBundle\Service\PullItemIconUrlBuilder;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
+use App\HoyoverseBundle\Entity\HoyoverseDiaryMonth;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Entity\HoyoversePull;
 use App\HoyoverseBundle\Message\Profile\ImportPullsBackupMessage;
 use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
+use App\HoyoverseBundle\Model\Diary\SyncDiaryRequest;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
 use App\HoyoverseBundle\Model\Game\HasPowershellPullImportInterface;
@@ -28,7 +30,10 @@ use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
 use App\HoyoverseBundle\Model\Pull\PullBackupImporterInterface;
 use App\HoyoverseBundle\Model\Pull\SelectablePullBackupImporterInterface;
 use App\HoyoverseBundle\Repository\HoyoverseDiaryEntryRepository;
+use App\HoyoverseBundle\Repository\HoyoverseDiaryMonthRepository;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
+use App\HoyoverseBundle\Service\Diary\DiaryHistoryBuilder;
+use App\HoyoverseBundle\Service\Diary\DiaryMonthSync;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullCardBuilder;
 use App\HoyoverseBundle\Service\Pull\HoyoversePullStatsCalculator;
 use App\HoyoverseBundle\Service\Pull\HoyoverseRateUpLookupFactory;
@@ -39,6 +44,7 @@ use App\HoyoverseBundle\Service\Pull\PullBackupImporterManager;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use App\HoyoverseBundle\Service\Pull\SRankHistoryImportLauncher;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -47,6 +53,7 @@ use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -119,21 +126,26 @@ class ApiGameProfilesController extends AbstractController
     public function apiGameProfileDiaryMeta(
         #[MapEntity(message: "Hoyoverse Account not found.")] HoyoverseAccount $account,
         #[MapEntity(message: "Game profile not found.")] HoyoverseGameProfile $gameProfile,
-        HoyoverseDiaryEntryRepository $diaryRepo
+        HoyoverseDiaryEntryRepository $diaryRepo,
+        HoyoverseDiaryMonthRepository $monthRepo,
+        DiaryMonthSync $diarySync,
+        ClockInterface $clock,
     ): Response {
         $this->assertProfileOfAccount($account, $gameProfile);
 
         $currencies = [];
-        if ($this->locatorByGameId->has($gameProfile->getGameId())) {
-            $gameService = $this->locatorByGameId->get($gameProfile->getGameId());
-            if ($gameService instanceof HasDiaryInterface) {
-                foreach ($gameService->getDiaryCurrencies() as $curr) {
-                    $currencies[] = [
-                        'value' => $curr->value,
-                        'label' => $curr->getLabel(),
-                        'api_type' => $curr->getApiType(),
-                    ];
-                }
+        $availablePeriods = [];
+        $gameService = $this->findDiaryGame($gameProfile);
+        if ($gameService !== null) {
+            foreach ($gameService->getDiaryCurrencies() as $curr) {
+                $currencies[] = [
+                    'value' => $curr->value,
+                    'label' => $curr->getLabel(),
+                    'api_type' => $curr->getApiType(),
+                ];
+            }
+            foreach ($diarySync->getAvailablePeriods($gameProfile) as $period) {
+                $availablePeriods[] = ['period' => $period, 'over' => $diarySync->isOver($gameProfile, $period)];
             }
         }
 
@@ -149,7 +161,50 @@ class ApiGameProfilesController extends AbstractController
             ],
             'currencies' => $currencies,
             'periods' => $periods,
+            // On HoYoLAB: the ones that can be synced
+            'available_periods' => $availablePeriods,
+            // State of the sync, one row per month and currency
+            'months' => array_map(static fn (HoyoverseDiaryMonth $month): array => [
+                'period' => $month->getPeriod(),
+                'currency' => $month->getCurrency()->value,
+                'status' => $month->getStatusAt($clock->now())->value,
+                'complete' => $month->isComplete(),
+                'page' => $month->getPage(),
+                'updated_at' => $month->getUpdatedAt()?->format(\DateTimeInterface::ATOM),
+                'error' => $month->getError(),
+                'official_total' => $month->getOfficialTotal(),
+            ], $monthRepo->findByProfile($gameProfile)),
         ]);
+    }
+
+    #[Route('/gameProfiles/{gameProfile}/diary/sync', name: 'diary_sync', requirements: ['gameProfile' => '\d+'], methods: ['POST'])]
+    public function apiGameProfileDiarySync(
+        #[MapRequestPayload] SyncDiaryRequest $request,
+        #[MapEntity(message: "Hoyoverse Account not found.")] HoyoverseAccount $account,
+        #[MapEntity(message: "Game profile not found.")] HoyoverseGameProfile $gameProfile,
+        DiaryMonthSync $diarySync,
+        MessageBusInterface $bus,
+    ): Response {
+        $this->assertProfileOfAccount($account, $gameProfile);
+
+        $gameService = $this->findDiaryGame($gameProfile)
+            ?? throw new BadRequestHttpException("This game profile does not support the diary.");
+        if (!in_array($request->period, $diarySync->getAvailablePeriods($gameProfile), true)) {
+            throw new BadRequestHttpException("HoYoLAB does not have this month.");
+        }
+
+        $messages = array_values(array_filter(array_map(
+            static fn (GameDiaryCurrency $currency) => $diarySync->start($gameProfile, $gameService, $currency, $request->period),
+            $gameService->getDiaryCurrencies()
+        )));
+        if ($messages === []) {
+            throw new ConflictHttpException("This month is already being synced.");
+        }
+        foreach (DiaryMonthSync::stagger($messages) as $envelope) {
+            $bus->dispatch($envelope);
+        }
+
+        return $this->json(['success' => true, 'message' => 'Diary synchronization queued in background.'], Response::HTTP_ACCEPTED);
     }
 
     #[Route('/gameProfiles/{gameProfile}/diary/summary', name: 'diary_summary', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
@@ -222,6 +277,18 @@ class ApiGameProfilesController extends AbstractController
             'breakdown' => $actionBreakdown,
             'daily_timeline' => $dailyTimeline,
         ]);
+    }
+
+    #[Route('/gameProfiles/{gameProfile}/diary/history', name: 'diary_history', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
+    public function apiGameProfileDiaryHistory(
+        #[MapQueryParameter(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] GameDiaryCurrency $currency,
+        #[MapEntity(message: "Hoyoverse Account not found.")] HoyoverseAccount $account,
+        #[MapEntity(message: "Game profile not found.")] HoyoverseGameProfile $gameProfile,
+        DiaryHistoryBuilder $historyBuilder,
+    ): Response {
+        $this->assertProfileOfAccount($account, $gameProfile);
+
+        return $this->json($historyBuilder->build($gameProfile, $currency));
     }
 
     #[Route('/gameProfiles/{gameProfile}/diary/entries', name: 'diary_entries', requirements: ['gameProfile' => '\d+'], methods: ['GET'])]
@@ -892,6 +959,14 @@ class ApiGameProfilesController extends AbstractController
         if ($pull->getGameProfile()?->getId() !== $gameProfile->getId()) {
             throw new NotFoundHttpException("Pull not found.");
         }
+    }
+
+    private function findDiaryGame(HoyoverseGameProfile $gameProfile): ?HasDiaryInterface
+    {
+        $gameId = $gameProfile->getGameId();
+        $gameService = $gameId !== null && $this->locatorByGameId->has($gameId) ? $this->locatorByGameId->get($gameId) : null;
+
+        return $gameService instanceof HasDiaryInterface ? $gameService : null;
     }
 
     private function assertProfileOfAccount(HoyoverseAccount $account, HoyoverseGameProfile $gameProfile): void

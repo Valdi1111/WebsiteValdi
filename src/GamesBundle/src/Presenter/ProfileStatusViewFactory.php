@@ -80,6 +80,8 @@ class ProfileStatusViewFactory
                     static fn (EmbedField $field): bool => !self::isFiller($field),
                 )),
             ),
+            until: $line->until,
+            items: $line->items,
         );
     }
 

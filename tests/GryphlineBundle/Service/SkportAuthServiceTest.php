@@ -2,9 +2,13 @@
 
 namespace App\Tests\GryphlineBundle\Service;
 
+use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
+use App\GryphlineBundle\Repository\GryphlineAccountRepository;
 use App\GryphlineBundle\Service\SkportAuthService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,6 +21,48 @@ class SkportAuthServiceTest extends TestCase
 {
     /** @var list<string> */
     private array $requestedUrls = [];
+
+    /** @var list<array{User, UniversalEmbed}> notifications sent */
+    private array $sent = [];
+
+    private bool $notificationsFail = false;
+
+    /** Flag of the account in the database, null until something is saved */
+    private ?bool $savedFlag = null;
+
+    private function notificationService(): UnifiedNotificationService
+    {
+        $service = $this->createStub(UnifiedNotificationService::class);
+        $service->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
+            if ($this->notificationsFail) {
+                throw new \RuntimeException('Discord is down');
+            }
+            $this->sent[] = [$user, $embed];
+        });
+
+        return $service;
+    }
+
+    private function accountRepository(): GryphlineAccountRepository
+    {
+        $repository = $this->createStub(GryphlineAccountRepository::class);
+        $repository->method('changeTokenRefreshFailed')->willReturnCallback(function (GryphlineAccount $account, bool $failed): bool {
+            $changed = $failed !== $this->savedFlag;
+            $this->savedFlag = $failed;
+
+            return $changed;
+        });
+
+        return $repository;
+    }
+
+    /**
+     * @return list<?string>
+     */
+    private function sentTitles(): array
+    {
+        return array_map(static fn (array $notification): ?string => $notification[1]->getTitle(), $this->sent);
+    }
 
     /**
      * @param array<string, mixed> $basicInfo response of /user/info/v1/basic
@@ -44,12 +90,14 @@ class SkportAuthServiceTest extends TestCase
             new MockHttpClient(),
             $entityManager ?? $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
+            $this->notificationService(),
+            $this->accountRepository(),
         );
     }
 
     private static function account(?string $accountUid): GryphlineAccount
     {
-        $account = (new GryphlineAccount())->setAccountToken('stored-token')->setAccountUid($accountUid);
+        $account = (new GryphlineAccount())->setUser(new User())->setAccountToken('stored-token')->setAccountUid($accountUid);
         (new \ReflectionProperty(GryphlineAccount::class, 'id'))->setValue($account, 7);
 
         return $account;
@@ -147,7 +195,7 @@ class SkportAuthServiceTest extends TestCase
             return new MockResponse(json_encode(['status' => 0, 'data' => ['token' => 'u8-token']], JSON_THROW_ON_ERROR));
         });
 
-        return new SkportAuthService($asClient, $skportClient, $bindingClient, $entityManager ?? $this->createStub(EntityManagerInterface::class), new NullLogger());
+        return new SkportAuthService($asClient, $skportClient, $bindingClient, $entityManager ?? $this->createStub(EntityManagerInterface::class), new NullLogger(), $this->notificationService(), $this->accountRepository());
     }
 
     public function testPullSyncTokenRejectedByGryphlineFlagsTheAccount(): void
@@ -211,6 +259,8 @@ class SkportAuthServiceTest extends TestCase
             new MockHttpClient(),
             $entityManager ?? $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
+            $this->notificationService(),
+            $this->accountRepository(),
         );
     }
 
@@ -259,6 +309,8 @@ class SkportAuthServiceTest extends TestCase
             new MockHttpClient(),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
+            $this->notificationService(),
+            $this->accountRepository(),
         );
 
         $this->expectException(SkportUnavailableException::class);
@@ -280,6 +332,8 @@ class SkportAuthServiceTest extends TestCase
             new MockHttpClient(new MockResponse('<html>Bad gateway</html>', ['http_code' => 502])),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
+            $this->notificationService(),
+            $this->accountRepository(),
         );
 
         try {
@@ -289,5 +343,117 @@ class SkportAuthServiceTest extends TestCase
             $this->assertInstanceOf(SkportUnavailableException::class, $e);
             $this->assertStringNotContainsString('S3cretEndfieldOauthToken', (string) $e);
         }
+    }
+
+    public function testARefusedRenewalIsNotifiedOnceAndItsRecoveryOnce(): void
+    {
+        $account = self::account('hg_1');
+        $refuse = function () use ($account): void {
+            try {
+                $this->createService(['status' => 3, 'msg' => 'token expired'])->getOrRefreshCredentials($account);
+                $this->fail('A refused token must fail the renewal.');
+            } catch (SkportAuthException) {
+            }
+        };
+
+        // The task that finds the loss, its Messenger retry, and the next task
+        $refuse();
+        $refuse();
+        $refuse();
+
+        $this->assertSame(['Gryphline Session Expired'], $this->sentTitles());
+        $this->assertSame($account->getUser(), $this->sent[0][0], 'Sent to the owner of the account');
+        $this->assertStringContainsString('#7', (string) $this->sent[0][1]->getDescription());
+        $this->assertStringContainsString('Re-login', (string) $this->sent[0][1]->getDescription());
+
+        $accept = fn () => $this->createService(['status' => 0, 'data' => ['hgId' => 'hg_1']])->getOrRefreshCredentials($account, force: true);
+        $accept();
+        $accept();
+
+        $this->assertSame(['Gryphline Session Expired', 'Gryphline Session Restored'], $this->sentTitles());
+    }
+
+    public function testTwoWorkersThatFindTheSameChangeNotifyItOnce(): void
+    {
+        // Each worker read the account before the other one saved the new state
+        foreach ([self::account('hg_1'), self::account('hg_1')] as $account) {
+            try {
+                $this->createService(['status' => 3, 'msg' => 'token expired'])->getOrRefreshCredentials($account);
+                $this->fail('A refused token must fail the renewal.');
+            } catch (SkportAuthException) {
+            }
+            $this->assertTrue($account->isTokenRefreshFailed());
+        }
+
+        $this->assertSame(['Gryphline Session Expired'], $this->sentTitles());
+
+        foreach ([self::account('hg_1')->setTokenRefreshFailed(true), self::account('hg_1')->setTokenRefreshFailed(true)] as $account) {
+            $this->createService(['status' => 0, 'data' => ['hgId' => 'hg_1']])->getOrRefreshCredentials($account);
+            $this->assertFalse($account->isTokenRefreshFailed());
+        }
+
+        $this->assertSame(['Gryphline Session Expired', 'Gryphline Session Restored'], $this->sentTitles());
+    }
+
+    public function testAnAccountWithoutTokenIsNotifiedOnce(): void
+    {
+        $account = self::account('hg_1')->setAccountToken('');
+
+        for ($i = 0; $i < 2; ++$i) {
+            try {
+                $this->createService([])->getOrRefreshCredentials($account);
+                $this->fail('An account without token has no session.');
+            } catch (SkportAuthException) {
+            }
+        }
+
+        $this->assertSame(['Gryphline Session Expired'], $this->sentTitles());
+    }
+
+    #[DataProvider('outageProvider')]
+    public function testAnOutageIsNotNotified(MockResponse $response): void
+    {
+        try {
+            $this->createServiceAnswering($response)->getOrRefreshCredentials(self::account('hg_1')->setTokenRefreshFailed(true), force: true);
+            $this->fail('An outage must be reported as unavailable.');
+        } catch (SkportUnavailableException) {
+        }
+
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testThePullSyncNotifiesTheLossAndTheRecovery(): void
+    {
+        $account = self::account('hg_1');
+
+        // A sync asks the token once per stream. From the second one the SKPort renewal is accepted and only the
+        // Endfield grant is refused: the session is not back, so nothing more is sent.
+        for ($i = 0; $i < 3; ++$i) {
+            try {
+                $this->createU8Service(grantAccepted: false)->getEndfieldU8Token($account, '4000001');
+                $this->fail('A rejected account token must fail the pull sync.');
+            } catch (SkportAuthException) {
+            }
+        }
+        $this->assertSame(['Gryphline Session Expired'], $this->sentTitles());
+
+        $this->createU8Service(grantAccepted: true)->getEndfieldU8Token($account, '4000001');
+
+        $this->assertSame(['Gryphline Session Expired', 'Gryphline Session Restored'], $this->sentTitles());
+    }
+
+    public function testAFailedNotificationKeepsTheNewStateAndTheOriginalError(): void
+    {
+        $this->notificationsFail = true;
+        $account = self::account('hg_1');
+
+        try {
+            $this->createService(['status' => 3, 'msg' => 'token expired'])->getOrRefreshCredentials($account);
+            $this->fail('A refused token must fail the renewal.');
+        } catch (SkportAuthException $e) {
+            $this->assertStringContainsString('token expired', $e->getMessage());
+        }
+
+        $this->assertTrue($account->isTokenRefreshFailed());
     }
 }

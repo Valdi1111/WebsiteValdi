@@ -13,7 +13,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | *(shared `/login`, `/logout`)* | [`CoreBundle`](src/CoreBundle) | Authentication, permissions, File Manager, Standard Table, notifications, UI kit |
 | `anime.<domain>` | [`AnimeBundle`](src/AnimeBundle) | Anime/Manga tracker (MAL/AniList), automated episode downloader & file manager |
 | `books.<domain>` | [`BooksBundle`](src/BooksBundle) | E-Book library, shelves, in-browser EPUB reader (`foliate-js`), notes & file manager |
-| `games.<domain>` | [`GamesBundle`](src/GamesBundle) | Unified games frontend (one tab per provider) and code shared by game provider bundles |
+| `games.<domain>` | [`GamesBundle`](src/GamesBundle) | Unified games frontend (a dashboard with the live status of every game profile, then one tab per provider) and code shared by game provider bundles |
 | *(`games.<domain>` → HoYoverse tab)* | [`HoyoverseBundle`](src/HoyoverseBundle) | HoYoLAB automation, check-in, promo code redemption, notes/endgame reminders, Diary & Pulls Tracker |
 | *(`games.<domain>` → Gryphline tab)* | [`GryphlineBundle`](src/GryphlineBundle) | Gryphline/SKPort automation (Arknights: Endfield), check-in, reminders & Headhunting Pulls |
 | *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login & profiles (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
@@ -74,15 +74,15 @@ Automation and tracking suite for **Genshin Impact**, **Honkai: Star Rail**, **Z
 - **Scheduled Automations (`Messenger` + `Scheduler`):**
   - **Auto Check-In** on HoYoLAB, with a midday missed check-in that claims a reward still unclaimed.
   - **Code Redemption:** automatic API redemption for *GI*, *HSR*, and *ZZZ* (plus manual notifications for *HI3* / *ToT*).
-  - **Real-Time Reminders:** Stamina (Resin / Trailblaze Power / Battery), Dailies, Weeklies, Expeditions/Assignments, Serenitea Pot, Video Store (*ZZZ*), and Endgame cycle alerts.
-- **Diary & Pulls Tracker:** monthly currency income sync (`HoyoverseDiaryEntry`) and full Gacha pull history tracking (1-click / scheduled via `stoken_v2` for *GI*/*ZZZ*, or via PowerShell script import for *GI*/*HSR*/*ZZZ*).
+  - **Real-Time Reminders:** Stamina (Resin / Trailblaze Power / Battery), Dailies, Weeklies, Expeditions/Assignments, Serenitea Pot, Video Store (*ZZZ*), and Endgame cycle alerts. Stamina, Expeditions, Serenitea Pot and Video Store notify once, until the player acts.
+- **Diary & Pulls Tracker:** history of the monthly currency income (`HoyoverseDiaryEntry`), synced every night or from the Diary page, checked against the total of HoYoLAB (`HoyoverseDiaryMonth`) and charted over the last 12 months, and full Gacha pull history tracking (1-click / scheduled via `stoken_v2` for *GI*/*ZZZ*, or via PowerShell script import for *GI*/*HSR*/*ZZZ*).
 
 ---
 
 ### 5. [`GryphlineBundle`](src/GryphlineBundle) — Gryphline / SKPort Ecosystem
 Automation and tracking suite for **Arknights: Endfield** on Gryphline / SKPort ([full guide](src/GryphlineBundle/README.md)):
 - **Authentication & Request Signing:** direct email/password login (GeeTest v4) or `ACCOUNT_TOKEN`, 3-step OAuth token exchange, and `HMAC-SHA256` request signing (`SkportSignerService`).
-- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, and regional Dailies/Weeklies reminders.
+- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, regional Dailies/Weeklies reminders, and a notification when the SKPort session is lost and when it works again.
 - **Headhunting Pulls Tracker:** 1-click manual and scheduled nightly pull history synchronization via `u8_token` for Character and Weapon Headhunting banners.
 
 ---

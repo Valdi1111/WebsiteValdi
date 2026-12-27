@@ -36,5 +36,10 @@ interface GameProfileInterface
 
     public function getNotificationPlatforms(): array;
 
+    /**
+     * When the pulls were last imported, in any way (sync, PowerShell, file); null when no import has been recorded.
+     */
+    public function getLastPullsImportAt(): ?\DateTimeImmutable;
+
     public function getAccount(): ?GameAccountInterface;
 }

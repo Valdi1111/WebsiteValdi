@@ -301,6 +301,13 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             regional?: bool|Param, // Default: false
  *             jitter?: int|Param|null, // Default: null
  *         },
+ *         pulls_reminder?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\PullsReminderBatchMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param|null, // Default: null
+ *         },
  *         update_cookie?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\UpdateCookieMessage"
@@ -386,6 +393,13 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             regional?: bool|Param, // Default: false
  *             jitter?: int|Param|null, // Default: null
  *         },
+ *         pulls_reminder?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\PullsReminderBatchMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param|null, // Default: null
+ *         },
  *         catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\AkeCatalogUpdateMessage"
@@ -418,6 +432,13 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             regional?: bool|Param, // Default: false
  *             jitter?: int|Param|null, // Default: null
  *         },
+ *         pulls_reminder?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\PerfectworldBundle\\Message\\Batch\\PullsReminderBatchMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param|null, // Default: null
+ *         },
  *     },
  * }
  * @psalm-type ElementagamesConfig = array{
@@ -425,6 +446,13 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         session_keep_alive?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\SessionKeepAliveMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param|null, // Default: null
+ *         },
+ *         pulls_reminder?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\PullsReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *             jitter?: int|Param|null, // Default: null
@@ -464,6 +492,13 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\WwCatalogUpdateMessage"
+ *             cron?: string|Param|null, // Default: null
+ *             regional?: bool|Param, // Default: false
+ *             jitter?: int|Param|null, // Default: null
+ *         },
+ *         pulls_reminder?: array{
+ *             enabled?: bool|Param, // Default: true
+ *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\PullsReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
  *             jitter?: int|Param|null, // Default: null

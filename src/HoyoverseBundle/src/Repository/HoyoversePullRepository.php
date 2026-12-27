@@ -131,6 +131,25 @@ class HoyoversePullRepository extends ServiceEntityRepository
     }
 
     /**
+     * How many pulls the profile made in each month (YYYY-MM), on every banner. The unknown pulls between two recorded
+     * ones count, as in the totals of the pulls page.
+     *
+     * @return array<string, int>
+     */
+    public function countByMonth(HoyoverseGameProfile $profile): array
+    {
+        $rows = $this->createQueryBuilder('p')
+            ->select('SUBSTRING(p.pulledAt, 1, 7) AS period, COUNT(p.id) AS pulls')
+            ->where('p.gameProfile = :profile')
+            ->setParameter('profile', $profile)
+            ->groupBy('period')
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(intval(...), array_column($rows, 'pulls', 'period'));
+    }
+
+    /**
      * Every row of the profile as plain arrays, oldest first (see findBannerRows()): the input of
      * HoyoversePullStatsCalculator::groupRowsByBanner().
      *

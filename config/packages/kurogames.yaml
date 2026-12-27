@@ -22,3 +22,6 @@ kurogames:
         # Weekly rebuild of the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners)
         catalog_update:
             cron: '0 6 * * 1'
+        # Reminder to import the pulls, for the profiles that do not sync by themselves
+        pulls_reminder:
+            cron: '0 18 * * *'

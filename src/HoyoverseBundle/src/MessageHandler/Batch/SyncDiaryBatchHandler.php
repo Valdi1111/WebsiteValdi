@@ -3,13 +3,11 @@
 namespace App\HoyoverseBundle\MessageHandler\Batch;
 
 use App\HoyoverseBundle\Message\Batch\SyncDiaryBatchMessage;
-use App\HoyoverseBundle\Message\Profile\SyncDiaryPageProfileMessage;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
+use App\HoyoverseBundle\Service\Diary\DiaryMonthSync;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -20,26 +18,19 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 class SyncDiaryBatchHandler extends AbstractBatchTaskMessageHandler
 {
     /**
-     * Estimated seconds required to deplete the primary currency pages
-     * before starting the secondary currency for the same game service.
-     */
-    private const int CURRENCY_STREAM_STAGGER_SECONDS = 45;
-
-    /**
-     * Tracks the accumulated delay per game service class to keep
-     * currency streams within the same title sequential while allowing
-     * different games (Genshin, HSR, ZZZ) to run concurrently.
+     * Messages sent per game service class: the syncs of one game follow each other, those of different games run
+     * at the same time.
      *
      * @var array<class-string<GameInterface>, int>
      */
-    private array $serviceDelays = [];
+    private array $sentPerService = [];
 
     /**
      * @var ServiceCollectionInterface<GameInterface>|null
      */
     private ?ServiceCollectionInterface $locatorByGameId = null;
 
-    private ?\DateTimeImmutable $targetDate = null;
+    private DiaryMonthSync $monthSync;
 
     #[Required]
     public function setLocatorByGameId(
@@ -50,15 +41,17 @@ class SyncDiaryBatchHandler extends AbstractBatchTaskMessageHandler
         $this->locatorByGameId = $locatorByGameId;
     }
 
+    #[Required]
+    public function setMonthSync(DiaryMonthSync $monthSync): void
+    {
+        $this->monthSync = $monthSync;
+    }
+
     public function __invoke(SyncDiaryBatchMessage $message): void
     {
         // Reset state across long-running worker iterations
-        $this->serviceDelays = [];
+        $this->sentPerService = [];
 
-        // Resolve target date from the message parameters or fall back to previous month
-        $this->targetDate = $message->resolveTargetDate();
-
-        // Execute task traversal
         $this->dispatchBatch($message);
     }
 
@@ -75,40 +68,15 @@ class SyncDiaryBatchHandler extends AbstractBatchTaskMessageHandler
         }
 
         $gameService = $this->locatorByGameId->get($gameId);
-        if (!$gameService instanceof HasDiaryInterface) {
+        $profile = $this->gameProfileRepository->find($gameProfileId);
+        if (!$gameService instanceof HasDiaryInterface || $profile === null) {
             return;
         }
 
-        $serviceClass = $gameService::class;
-        $month = $gameService->getDiaryPeriod($this->targetDate);
-        $currencies = $gameService->getDiaryCurrencies();
+        $messages = $this->monthSync->startIncompleteMonths($profile, $gameService);
+        $sent = $this->sentPerService[$gameService::class] ?? 0;
+        $this->sentPerService[$gameService::class] = $sent + count($messages);
 
-        // Initialize delay offset for this specific game service if not present
-        if (!isset($this->serviceDelays[$serviceClass])) {
-            $this->serviceDelays[$serviceClass] = 0;
-        }
-
-        foreach ($currencies as $currency) {
-            $stamps = [];
-            $currentDelay = $this->serviceDelays[$serviceClass];
-
-            if ($currentDelay > 0) {
-                $stamps[] = new DelayStamp($currentDelay * 1000);
-            }
-
-            // Stagger next currency stream belonging to the same game
-            $this->serviceDelays[$serviceClass] += self::CURRENCY_STREAM_STAGGER_SECONDS;
-
-            $message = new SyncDiaryPageProfileMessage(
-                $gameProfileId,
-                $currency,
-                $month,
-                $this->targetDate->format('Y-m'),
-                1
-            );
-
-            // Yield an Envelope wrapping the message and its specific stamps
-            yield new Envelope($message, $stamps);
-        }
+        yield from DiaryMonthSync::stagger($messages, $sent);
     }
 }

@@ -228,6 +228,10 @@ class HoyoverseImportPullsCommand extends Command
             return Command::FAILURE;
         }
 
+        if (!$dryRun) {
+            $this->operationTracker->recordImport((int) $profile->getId());
+        }
+
         $io->table(
             ['Metric', 'Count'],
             [

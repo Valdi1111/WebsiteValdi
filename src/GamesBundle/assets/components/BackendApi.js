@@ -16,19 +16,23 @@ import axios from "axios";
 
 /**
  * @typedef {Object} GamesGameProfilesAPI
+ * @property {() => Promise<axios.AxiosResponse<Array<{ provider: string, account: Object, profile: Object }>>>} getAll Active profiles of every provider, for the dashboard: only on the client of "/api"
  * @property {(accountId: string|number) => Promise<axios.AxiosResponse<any>>} get
  * @property {(accountId: string|number, gameProfileId: string|number) => Promise<axios.AxiosResponse<any>>} getId
  * @property {(gameProfileId: string|number, options?: { fresh?: boolean }) => Promise<axios.AxiosResponse<any>>} getStatus
  * @property {(accountId: string|number, gameProfileId: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} updateSettings
  * @property {(accountId: string|number, gameProfileId: string|number) => Promise<axios.AxiosResponse<any>>} getDiaryMeta
+ * @property {(accountId: string|number, gameProfileId: string|number, data: { period: string }) => Promise<axios.AxiosResponse<any>>} syncDiary
  * @property {(accountId: string|number, gameProfileId: string|number, params: { period: string, currency: string }) => Promise<axios.AxiosResponse<any>>} getDiarySummary
  * @property {(accountId: string|number, gameProfileId: string|number, params: { period: string, currency: string, page?: number, limit?: number, filter?: string, date?: string }) => Promise<axios.AxiosResponse<any>>} getDiaryEntries
+ * @property {(accountId: string|number, gameProfileId: string|number, params: { currency: string }) => Promise<axios.AxiosResponse<any>>} getDiaryHistory
  * @property {(accountId: string|number, gameProfileId: string|number, bannerKey: string) => Promise<axios.AxiosResponse<any>>} getManualPullSuggestions
  * @property {(accountId: string|number, gameProfileId: string|number, data: { banner: string, anchor_id: number|null, name: string, item_id: string|number|null, item_type: string|null, pulled_at: string, pity: number, allow_duplicate: boolean }) => Promise<axios.AxiosResponse<any>>} createManualPull
  * @property {(accountId: string|number, gameProfileId: string|number, pullId: string|number, pity: number|null) => Promise<axios.AxiosResponse<any>>} declarePullPity
  * @property {(accountId: string|number, gameProfileId: string|number, pullId: string|number) => Promise<axios.AxiosResponse<any>>} deleteManualPull
  * @property {(accountId: string|number, gameProfileId: string|number) => Promise<axios.AxiosResponse<any>>} importSRankHistory
  * @property {(accountId: string|number, gameProfileId: string|number, params: { banner?: string, all?: boolean, player?: boolean }) => Promise<axios.AxiosResponse<Blob>>} getPullsCard
+ * @property {(gameProfileId: string|number, bannerKey?: string) => string} getPullsExportUrl URL of the CSV file (download link)
  */
 
 /**
@@ -74,6 +78,7 @@ export default function (apiUrl, { message }) {
     api._accounts.getCaptchaFrameUrl = (loginSessionId) => `${apiUrl}/accounts/login/captcha-frame?login_session_id=${encodeURIComponent(loginSessionId)}`;
 
     api._gameProfiles = {};
+    api._gameProfiles.getAll = async () => axiosInstance.get(`/gameProfiles`);
     api._gameProfiles.get = async (id) => axiosInstance.get(`/accounts/${id}/gameProfiles`);
     api._gameProfiles.getId = async (accountId, gameProfileId) => axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}`);
     api._gameProfiles.updateSettings = async (accountId, gameProfileId, data) => axiosInstance.patch(`/accounts/${accountId}/gameProfiles/${gameProfileId}/settings`, data);
@@ -85,10 +90,14 @@ export default function (apiUrl, { message }) {
     // Diary routes
     api._gameProfiles.getDiaryMeta = async (accountId, gameProfileId) =>
         axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}/diary/meta`);
+    api._gameProfiles.syncDiary = async (accountId, gameProfileId, data) =>
+        axiosInstance.post(`/accounts/${accountId}/gameProfiles/${gameProfileId}/diary/sync`, data);
     api._gameProfiles.getDiarySummary = async (accountId, gameProfileId, params) =>
         axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}/diary/summary`, { params });
     api._gameProfiles.getDiaryEntries = async (accountId, gameProfileId, params) =>
         axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}/diary/entries`, { params });
+    api._gameProfiles.getDiaryHistory = async (accountId, gameProfileId, params) =>
+        axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}/diary/history`, { params });
 
     // Pulls routes
     api._gameProfiles.syncPulls = async (accountId, gameProfileId) =>
@@ -158,6 +167,10 @@ export default function (apiUrl, { message }) {
                 }
                 throw err;
             });
+
+    // Not nested under the account, like getStatus. Without a banner: all of them
+    api._gameProfiles.getPullsExportUrl = (gameProfileId, bannerKey) =>
+        `${apiUrl}/gameProfiles/${gameProfileId}/pulls/export${bannerKey ? `?banner=${encodeURIComponent(bannerKey)}` : ""}`;
 
     // Manual pulls (missing history): add an earlier S, declare the real pity of an S, delete a manual S
     api._gameProfiles.getManualPullSuggestions = async (accountId, gameProfileId, bannerKey) =>

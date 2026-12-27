@@ -164,6 +164,10 @@ class GryphlineImportPullsCommand extends Command
             blockingLock: true,
         );
 
+        if (!$dryRun) {
+            $this->operationTracker->recordImport((int) $profile->getId());
+        }
+
         if ($progressBar !== null) {
             $progressBar->finish();
             $io->newLine(2);

@@ -9,6 +9,7 @@ use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
+use App\KurogamesBundle\Model\Game\GameInterface;
 use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\KurogamesBundle\Model\RuntimeAccountData;
 use App\KurogamesBundle\Repository\KurogamesAccountRepository;
@@ -124,12 +125,13 @@ class KurogamesProfileProviderTest extends TestCase
     {
         $settings = $this->createProvider()->getSettings();
 
-        $this->assertSame(['code_redeem', 'stamina', 'dailies', 'weeklies'], array_map(static fn (ProfileSetting $setting): string => $setting->key, $settings));
+        $this->assertSame(['code_redeem', 'stamina', 'dailies', 'weeklies', 'pulls_reminder'], array_map(static fn (ProfileSetting $setting): string => $setting->key, $settings));
         $this->assertSame([
             HasCodeNotificationsInterface::class => ['codeRedeem'],
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],
+            GameInterface::class => ['pullsReminder'],
         ], ProfileSetting::fieldsByCapability(KurogamesProfileSettings::all()));
 
         // Every field is a property of the profile entity

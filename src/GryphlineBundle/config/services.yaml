@@ -22,3 +22,13 @@ services:
             tags: ['gryphline.pull_backup_importer']
         App\GryphlineBundle\Model\Pull\SyntheticPullReconcilerInterface:
             tags: ['gryphline.synthetic_pull_reconciler']
+
+    # A page that waits for the live data gives these calls less time than a scheduled task
+    gryphline.as.client.live_read:
+        class: App\GamesBundle\Service\Status\LiveReadHttpClient
+        decorates: gryphline.as.client
+        arguments: ['@.inner']
+    gryphline.skport.client.live_read:
+        class: App\GamesBundle\Service\Status\LiveReadHttpClient
+        decorates: gryphline.skport.client
+        arguments: ['@.inner']

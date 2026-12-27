@@ -421,4 +421,20 @@ class PerfectworldPullCardBuilderTest extends TestCase
 
         $this->createBuilder($this->createStub(PerfectworldPullRepository::class))->buildCard($this->createProfile(2));
     }
+
+    public function testTheExportReadsEveryRowInTheTimezoneOfAKnownServer(): void
+    {
+        $pullRepo = $this->createStub(PerfectworldPullRepository::class);
+        $pullRepo->method('findBannerRows')->willReturnCallback(fn (PerfectworldGameProfile $profile, string $bannerKey): array => $bannerKey === self::ARC ? $this->arcRows(1) : []);
+        $builder = $this->createBuilder($pullRepo);
+
+        $export = $builder->buildExport($this->createProfile()->setRegion('EU'));
+        $banners = iterator_to_array($export->banners);
+
+        $this->assertSame('Etc/GMT-1', $export->timezone?->getName());
+        $this->assertCount(3, $banners);
+        $this->assertSame(['Be Happy', 'Arc 1'], array_column($banners['Arc Research Program'], 'name'));
+        $this->assertNull($builder->buildExport($this->createProfile())->timezone);
+        $this->assertFalse($builder->buildExport($this->createProfile(), 'nope')->banners->valid());
+    }
 }

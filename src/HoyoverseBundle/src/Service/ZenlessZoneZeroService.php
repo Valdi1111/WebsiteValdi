@@ -6,7 +6,6 @@ use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\GamesBundle\Model\Game\HasSRankHistoryImportInterface;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
-use App\HoyoverseBundle\Model\Diary\ZenlessZoneZeroDiaryInfo;
 use App\HoyoverseBundle\Model\Diary\ZenlessZoneZeroDiaryItem;
 use App\HoyoverseBundle\Model\Game\AutoCodeRedemptionTrait;
 use App\GamesBundle\Model\Game\GachaBannerConfig;
@@ -48,7 +47,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * @implements HasNotesInterface<ZenlessZoneZeroNotes>
- * @implements HasDiaryInterface<ZenlessZoneZeroDiaryInfo, ZenlessZoneZeroDiaryItem>
+ * @implements HasDiaryInterface<ZenlessZoneZeroDiaryItem>
  */
 #[AsAlias(GameInterface::class, target: self::TYPE)]
 #[AutoconfigureTag(name: 'hoyoverse.game.id', attributes: ['key' => self::GAME_ID])]
@@ -154,11 +153,6 @@ class ZenlessZoneZeroService extends GameService implements HasNotesInterface, H
         return "https://sg-act-public-api.hoyolab.com/event/nap_ledger/month_detail";
     }
 
-    public function getDiaryInfoClass(): string
-    {
-        return ZenlessZoneZeroDiaryInfo::class;
-    }
-
     public function getDiaryItemClass(): string
     {
         return ZenlessZoneZeroDiaryItem::class;
@@ -172,6 +166,19 @@ class ZenlessZoneZeroService extends GameService implements HasNotesInterface, H
     public function getDiaryCurrencies(): array
     {
         return [GameDiaryCurrency::POLYCHROME, GameDiaryCurrency::MASTER_TAPE];
+    }
+
+    protected function readDiaryTotal(array $monthData, GameDiaryCurrency $currency): mixed
+    {
+        // "Matser" is how HoYoLAB writes it
+        $dataTypes = $currency === GameDiaryCurrency::POLYCHROME ? ['PolychromesData'] : ['MatserTapeData', 'MasterTapeData'];
+        foreach ($monthData['list'] ?? [] as $row) {
+            if (\in_array($row['data_type'] ?? null, $dataTypes, true)) {
+                return $row['count'] ?? null;
+            }
+        }
+
+        return null;
     }
 
     public function getUrlFetchRedeemableCodes(): string

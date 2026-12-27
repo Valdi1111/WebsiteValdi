@@ -85,7 +85,7 @@ class ElementagamesProfileProviderTest extends TestCase
 
         self::assertSame('elementagames', $provider->getKey());
         self::assertSame(ElementagamesGameProfile::class, $provider->getProfileClass());
-        self::assertSame([], $provider->getSettings());
+        self::assertSame(['pulls_reminder'], array_column($provider->getSettings(), 'key'));
     }
 
     public function testSilverPalaceIsDescribedWithItsSlugAndAliases(): void
@@ -195,6 +195,17 @@ class ElementagamesProfileProviderTest extends TestCase
 
         self::assertTrue($health->ok);
         self::assertNull($health->problem);
+    }
+
+    public function testASessionThatEndsSoonIsOkWithAWarning(): void
+    {
+        $account = self::createAccount(1, self::createUser(1))
+            ->setTokenExpiresAt(new \DateTimeImmutable(self::NOW)->modify('+3 days'));
+
+        $health = $this->createProvider()->getAccountHealth($account);
+
+        self::assertTrue($health->ok);
+        self::assertSame('The Elementa Games session expires in 3 days: log in again on the site.', $health->warning);
     }
 
     public function testTheAccountOfAnotherProviderIsOk(): void

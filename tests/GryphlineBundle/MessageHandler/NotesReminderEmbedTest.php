@@ -16,6 +16,7 @@ use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Presenter\WeekliesPresenter;
 use App\GamesBundle\Service\DurationFormatter;
+use App\GamesBundle\Service\ReminderGate;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Message\Profile\DailiesReminderProfileMessage;
@@ -29,6 +30,7 @@ use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -94,6 +96,9 @@ class NotesReminderEmbedTest extends TestCase
             $handler instanceof DailiesReminderProfileHandler => $handler->setDailiesPresenter(new DailiesPresenter($embedFactory)),
             $handler instanceof WeekliesReminderProfileHandler => $handler->setWeekliesPresenter(new WeekliesPresenter($embedFactory)),
         };
+        if (method_exists($handler, 'setReminderGate')) {
+            $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
+        }
 
         return $handler;
     }

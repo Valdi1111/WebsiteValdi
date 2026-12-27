@@ -65,12 +65,9 @@ class ElementagamesProfileProvider extends AbstractGameProfileProvider
         return self::activeInOrder($profiles);
     }
 
-    /**
-     * No per-profile automation yet.
-     */
     public function getSettings(): array
     {
-        return [];
+        return ElementagamesProfileSettings::all();
     }
 
     /**
@@ -92,7 +89,7 @@ class ElementagamesProfileProvider extends AbstractGameProfileProvider
             return AccountHealth::problem('The Elementa Games session has expired: log in again on the site.');
         }
 
-        return AccountHealth::ok();
+        return $expiresAt !== null ? AccountHealth::validUntil('The Elementa Games session', $expiresAt, $this->clock->now()) : AccountHealth::ok();
     }
 
     protected function createGameDescriptors(): iterable

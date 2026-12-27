@@ -3,3 +3,7 @@ cache:
         games.geetest.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 86400
+        # Reminders already notified per game profile (ReminderGate): never expire
+        games.reminders.cache:
+            adapter: cache.adapter.filesystem
+            default_lifetime: 0

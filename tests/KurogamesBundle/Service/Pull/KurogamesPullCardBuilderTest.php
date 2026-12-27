@@ -122,4 +122,21 @@ class KurogamesPullCardBuilderTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $builder->buildCard(new GryphlineGameProfile());
     }
+
+    public function testTheExportReadsEveryRowInServerTime(): void
+    {
+        $builder = $this->createBuilder([1 => [$this->row('2026-07-20 10:01:00', 5, 1304, 'Jinhsi')]]);
+
+        $export = $builder->buildExport(self::profile());
+        $banners = iterator_to_array($export->banners);
+
+        $this->assertSame('Etc/GMT-1', $export->timezone?->getName());
+        $this->assertCount(13, $banners);
+        $this->assertSame(['Jinhsi', true], [$banners['Featured Resonator Convene'][0]['name'], $banners['Featured Resonator Convene'][0]['is_up']]);
+        $this->assertSame(['Featured Weapon Convene' => []], iterator_to_array($builder->buildExport(self::profile(), '2')->banners));
+        $this->assertFalse($builder->buildExport(self::profile(), '14')->banners->valid());
+
+        $this->expectException(\InvalidArgumentException::class);
+        $builder->buildExport(self::profile('other'));
+    }
 }

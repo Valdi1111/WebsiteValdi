@@ -11,7 +11,6 @@ use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GamesBundle\Model\Pull\PullOperationKind;
 use App\GamesBundle\Model\Task\ManualTask;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
-use App\HoyoverseBundle\Message\Batch\SyncDiaryBatchMessage;
 use App\HoyoverseBundle\Message\Profile\DailiesReminderProfileMessage;
 use App\HoyoverseBundle\Message\Profile\EndgamesReminderProfileMessage;
 use App\HoyoverseBundle\Message\Profile\ExpeditionsCheckProfileMessage;
@@ -23,6 +22,7 @@ use App\HoyoverseBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncDiaryPageProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\HoyoverseBundle\Message\Profile\WeekliesReminderProfileMessage;
+use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
 use App\HoyoverseBundle\Model\Game\HasExpeditionsInterface;
@@ -31,6 +31,7 @@ use App\HoyoverseBundle\Model\Game\HasRealmCurrencyInterface;
 use App\HoyoverseBundle\Model\Game\HasShopStatusInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
+use App\HoyoverseBundle\Service\Diary\DiaryMonthSync;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -53,9 +54,6 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
     /** Seconds between the banners of a per-profile pulls sync, as the "Sync" button of the pulls page */
     private const int PULLS_BANNER_STAGGER_SECONDS = 15;
 
-    /** Seconds between the currencies of a diary sync, as SyncDiaryBatchHandler */
-    private const int DIARY_CURRENCY_STAGGER_SECONDS = 45;
-
     /**
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameId
      * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}> $scheduledTasks
@@ -65,6 +63,7 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
         private readonly HoyoverseGameProfileRepository $profileRepository,
         private readonly MessageBusInterface $messageBus,
         private readonly PullOperationTracker $operationTracker,
+        private readonly DiaryMonthSync $diaryMonthSync,
         #[AutowireLocator(services: 'hoyoverse.game.id', indexAttribute: 'key')]
         private readonly ServiceCollectionInterface $locatorByGameId,
         #[Autowire(param: 'hoyoverse.tasks')]
@@ -156,14 +155,18 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
                 note: 'Not implemented yet: no game supports it and the handler does nothing',
             ),
             'sync_diary' => new ManualTask(
-                'Diary sync of last month, one page chain per currency',
+                'Diary sync of the finished months that are not complete, one page chain per currency',
                 $this->createDiarySyncMessages(...),
-                \sprintf('Rewrites the month (page 1 deletes its stored entries first); currencies %d s apart', self::DIARY_CURRENCY_STAGGER_SECONDS),
+                'GI, HSR, ZZZ; per profile: the last finished month, also when it is complete',
             ),
             'sync_pulls' => new ManualTask(
                 'Pulls history sync with the stoken_v2, one page chain per banner',
                 $this->createPullsSyncMessages(...),
                 \sprintf('GI, ZZZ; per profile: tracked like the "Sync" button, banners %d s apart', self::PULLS_BANNER_STAGGER_SECONDS),
+            ),
+            'pulls_reminder' => new ManualTask(
+                'Pulls import reminder: notifies when the pulls were last imported 30 days ago or more',
+                note: 'Batch only; skips the profiles with the automatic sync on, and those without a recorded import. Repeated every 30 days',
             ),
             'update_cookie' => new ManualTask(
                 'Renew the cookies of every account with an stoken_v2',
@@ -197,6 +200,16 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
         ];
     }
 
+    /**
+     * Without this, the month would stay running, and refuse another sync, until it counts as stalled.
+     */
+    protected function onDispatchFailed(object $message, \Throwable $exception): void
+    {
+        if ($message instanceof SyncDiaryPageProfileMessage) {
+            $this->diaryMonthSync->markFailed($message, $exception);
+        }
+    }
+
     private function getGame(GameProfileInterface $profile): ?GameInterface
     {
         \assert($profile instanceof HoyoverseGameProfile);
@@ -207,7 +220,7 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
     }
 
     /**
-     * First page of each currency of last month, as SyncDiaryBatchHandler does for one profile.
+     * The last month that is over, for each currency not being synced already.
      *
      * @return list<object>
      */
@@ -218,18 +231,16 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
             return [];
         }
 
-        $targetDate = new SyncDiaryBatchMessage()->resolveTargetDate();
-        $month = $game->getDiaryPeriod($targetDate);
+        \assert($profile instanceof HoyoverseGameProfile);
+        $period = array_find(
+            $this->diaryMonthSync->getAvailablePeriods($profile),
+            fn (string $period): bool => $this->diaryMonthSync->isOver($profile, $period),
+        );
 
-        $messages = [];
-        $delaySeconds = 0;
-        foreach ($game->getDiaryCurrencies() as $currency) {
-            $message = new SyncDiaryPageProfileMessage((int) $profile->getId(), $currency, $month, $targetDate->format('Y-m'), 1);
-            $messages[] = $delaySeconds > 0 ? new Envelope($message, [new DelayStamp($delaySeconds * 1000)]) : $message;
-            $delaySeconds += self::DIARY_CURRENCY_STAGGER_SECONDS;
-        }
-
-        return $messages;
+        return DiaryMonthSync::stagger(array_values(array_filter(array_map(
+            fn (GameDiaryCurrency $currency) => $this->diaryMonthSync->start($profile, $game, $currency, $period),
+            $game->getDiaryCurrencies(),
+        ))));
     }
 
     /**

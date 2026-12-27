@@ -62,7 +62,7 @@ class ProfileStatusViewFactoryTest extends TestCase
     private function section(string $key, ?\Closure $summarize = null, ?\Closure $present = null): ProfileSectionInterface
     {
         $embedFactory = $this->embedFactory;
-        $summarize ??= static fn (): SummaryLine => new SummaryLine(ucfirst($key), '3/4', '📅', true);
+        $summarize ??= static fn (): SummaryLine => new SummaryLine(ucfirst($key), '3/4', '📅', true, new \DateTimeImmutable('2026-11-25 14:00:00'));
         $present ??= static fn (GameProfileInterface $profile): UniversalEmbed => $embedFactory->create($profile, ucfirst($key), "Note of $key")
             ->addField('Done', '3/4', icon: '✅', inline: true)
             // Completes the row on Discord only
@@ -164,6 +164,7 @@ class ProfileStatusViewFactoryTest extends TestCase
         $this->assertSame(['dailies', 'Dailies', '📅', true, true, '3/4', 'Note of dailies'], [
             $dailies->key, $dailies->label, $dailies->icon, $dailies->available, $dailies->attention, $dailies->value, $dailies->description,
         ]);
+        $this->assertEquals(new \DateTimeImmutable('2026-11-25 14:00:00'), $dailies->until);
         $this->assertEquals([
             new ProfileStatusFieldView('Done', '3/4', '✅', true),
             new ProfileStatusFieldView('Left', '1'),

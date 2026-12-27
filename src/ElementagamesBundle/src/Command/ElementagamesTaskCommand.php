@@ -71,6 +71,10 @@ class ElementagamesTaskCommand extends AbstractTaskCommand
                 'Renew the 30-day session of every Elementa Games account (fetchCurrentToken)',
                 note: 'Each run adds a row to the login history of every account on Elementa: the schedule runs it weekly',
             ),
+            'pulls_reminder' => new ManualTask(
+                'Pulls import reminder: notifies when the pulls were last imported 30 days ago or more',
+                note: 'Batch only; skips the profiles without a recorded import. Repeated every 30 days',
+            ),
         ];
     }
 }

@@ -123,4 +123,17 @@ class ElementagamesPullCardBuilderTest extends TestCase
         self::assertFalse($builder->supports((new ElementagamesGameProfile())->setGameId(99)), 'Unknown game');
         self::assertFalse($builder->supports(new HoyoverseGameProfile()));
     }
+
+    public function testTheExportReadsEveryRowInTheTimezoneOfAKnownServer(): void
+    {
+        $export = $this->builder()->buildExport(self::profile()->setRegion('EU'));
+        $banners = iterator_to_array($export->banners);
+
+        self::assertSame('Etc/GMT-1', $export->timezone?->getName());
+        self::assertSame(['Lost', 'Featured'], array_column($banners['Limited-Time Repertoire'], 'name'));
+        self::assertSame([false, true], array_column($banners['Limited-Time Repertoire'], 'is_up'));
+        self::assertNull($this->builder()->buildExport(self::profile())->timezone);
+        self::assertSame(['Limited-Time Repertoire'], array_keys(iterator_to_array($this->builder()->buildExport(self::profile(), '2001')->banners)));
+        self::assertFalse($this->builder()->buildExport(self::profile(), '9999')->banners->valid());
+    }
 }

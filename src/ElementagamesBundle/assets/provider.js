@@ -7,7 +7,7 @@ import React from "react";
 
 /**
  * Elementa Games (Silver Palace) descriptor for the games SPA (see @GamesBundle/providers).
- * Profiles have no automation settings yet (only "active").
+ * Profiles have no settings of their own yet (only the shared ones: "active" and the pulls import reminder).
  * Pulls use the shared pulls page (`supports_pulls`): its Import menu lists the silver-palace-exporter file importer
  * from the overview (`available_backup_importers`, single "file" upload), and "Import via PowerShell", which runs the
  * site's export script on the player's PC and then uploads its file through the same importer.

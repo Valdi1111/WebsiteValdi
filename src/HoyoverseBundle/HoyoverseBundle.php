@@ -14,6 +14,7 @@ use App\HoyoverseBundle\Message\Batch\HoyolabCheckInBatchMessage;
 use App\HoyoverseBundle\Message\Batch\HoyolabMissedCheckInBatchMessage;
 use App\HoyoverseBundle\Message\Batch\HsrCatalogUpdateMessage;
 use App\HoyoverseBundle\Message\Batch\MimoCheckBatchMessage;
+use App\HoyoverseBundle\Message\Batch\PullsReminderBatchMessage;
 use App\HoyoverseBundle\Message\Batch\RealmCurrencyCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\ShopStatusCheckBatchMessage;
 use App\HoyoverseBundle\Message\Batch\StaminaCheckBatchMessage;
@@ -100,6 +101,7 @@ class HoyoverseBundle extends AbstractBundle
         GameTasksConfiguration::addTaskNode($tasksNode, 'hilichurl', HilichurlCheckBatchMessage::class, defaultJitter: 3);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_diary', SyncDiaryBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_pulls', SyncPullsBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'update_cookie', UpdateCookieMessage::class);
         // Banner catalogs from irminsul.gg, one per game
         GameTasksConfiguration::addTaskNode($tasksNode, 'gi_catalog_update', GiCatalogUpdateMessage::class);

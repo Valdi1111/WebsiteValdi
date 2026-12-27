@@ -15,7 +15,9 @@ It supports Perfect World Games account login (email + one-time code, or a token
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Perfect World account `uid`; re-login (email or token) must return the same account |
 | **Profile sync** | ✅ | Role list: UID, nickname, level, server/region, avatar |
 | **Pull tracker (manual import)** | ✅ | Up to 3 nte-exporter files at once (one per banner) with live per-banner Mercure progress |
+| **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is 30 days old, then every 30 days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of this provider: the profile settings hold its switch and the notification platforms, and nothing is sent until the player picks a platform and links its account |
 | **Missing pulls** | ✅ | Add an S missing from the history or declare the real pity of an S; unknown "filler" pulls make the pity add up |
+| **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)); the time zone is the one of the server, see "Timestamp timezone" in [§5](#5-design-notes) |
 | **Item catalog & icons** | ✅ | Names, ranks, types and icons from the [Waifus-Grace/NTE_Assets](https://github.com/Waifus-Grace/NTE_Assets) datamine, refreshed weekly |
 | Check-in, stamina, codes, pull sync | — | No global web API exists for NTE |
 
@@ -208,7 +210,7 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 
 - **Timestamp timezone**: a pull made in November showed the real local time (Italy, CET = UTC+1 = EU server time). A pull made after the DST switch (late March) will tell whether exports carry server time or the player's local time. Times are stored as exported either way.
 - **Pasted tokens**: `token/info.do` was verified only with the `ndid` used for the login. With a token pasted from the browser the expiry may stay unknown; an expired token is still detected on the next sync (code `20001`).
-- **Token lifetime**: 30 days, no refresh: log in again when the account shows "Login Expired". Imports do not need the token.
+- **Token lifetime**: 30 days, no refresh: log in again when the account shows "Login Expired". The account card and the dashboard of the games site warn in the last 5 days. Imports do not need the token.
 - **History window**: the game keeps about 6 months. Export at least every few months; the gap warning flags missing records.
 - **Very short old exports** (a few pages) can be ambiguous to repair and are rejected: export again with an updated nte-exporter.
 - **Undocumented SDK**: constants live in `PerfectworldSdkClient` (`sdkServerVersion` may change). Automated account access is against the game terms of service: the bundle limits itself to login, expiry check and on-demand role sync for the user's own account.
@@ -219,7 +221,7 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 - Featured S guarantee counter of the Arc program ("Arcs since the last featured Arc", out of 80): `is_up` now gives what it needs.
 - Mystery Box exports (finite prize pool, no pity).
 - A second import format (e.g. Anong0u0 `nte-gacha-export` 2.1): a new `PullBackupImporterInterface` implementation is enough.
-- Token expiry and periodic export reminders through profile notifications.
+- Token expiry reminder through profile notifications.
 - Password and direct Google/Steam/PlayStation login; the CN version (Tajiduo app API).
 
 ---

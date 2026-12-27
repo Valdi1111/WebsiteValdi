@@ -5,7 +5,6 @@ namespace App\HoyoverseBundle\Model\Game;
 use App\HoyoverseBundle\Entity\HoyoverseDiaryEntry;
 use App\HoyoverseBundle\Exception\RetrieveDiaryDataException;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
-use App\HoyoverseBundle\Model\Diary\GameDiaryInfoInterface;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -16,7 +15,7 @@ use Symfony\Component\HttpFoundation\Request;
 trait DiaryTrait
 {
 
-    public function getDiaryInfo(RuntimeAccountData $account, string $month): GameDiaryInfoInterface
+    public function getDiaryTotal(RuntimeAccountData $account, GameDiaryCurrency $currency, string $month): int
     {
         $body = $this->requestHoyolab(
             method: Request::METHOD_GET,
@@ -31,11 +30,18 @@ trait DiaryTrait
             extraHeaders: ['DS' => $this->getHoyolabUtils()->generateDS()]
         );
 
-        return $this->getDenormalizer()->denormalize(
-            $body['data'] ?? [],
-            $this->getDiaryInfoClass()
-        );
+        $total = $this->readDiaryTotal($body['data']['month_data'] ?? [], $currency);
+
+        return is_numeric($total) ? (int) $total : throw new RetrieveDiaryDataException('HoYoLAB answered without the total of the month.');
     }
+
+    /**
+     * The total of the currency in the `month_data` of `month_info`. HoYoLAB does not document this endpoint: the names
+     * of the fields, and that the total is the exact sum of the entries, were checked with a real account on 2026-12-26.
+     *
+     * @param array<string, mixed> $monthData
+     */
+    abstract protected function readDiaryTotal(array $monthData, GameDiaryCurrency $currency): mixed;
 
     public function getDiaryItems(RuntimeAccountData $account, GameDiaryCurrency $currency, string $month, int $currentPage = 1, int $pageSize = 100): array
     {
@@ -54,6 +60,11 @@ trait DiaryTrait
             exceptionClass: RetrieveDiaryDataException::class,
             extraHeaders: ['DS' => $this->getHoyolabUtils()->generateDS()]
         );
+
+        // Without the list, the page would look like the empty end of the month
+        if (!\array_key_exists('list', $body['data'] ?? [])) {
+            throw new RetrieveDiaryDataException('HoYoLAB answered without the list of the diary entries.');
+        }
 
         return $this->getDenormalizer()->denormalize(
             $body['data']['list'] ?? [],

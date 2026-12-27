@@ -2,11 +2,14 @@
 
 namespace App\GryphlineBundle\Service;
 
+use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
 use App\GryphlineBundle\Model\SkportAccountInfo;
 use App\GryphlineBundle\Model\SkportSessionCredentials;
+use App\GryphlineBundle\Repository\GryphlineAccountRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -24,6 +27,9 @@ class SkportAuthService
     public const string BINDING_BASE_URL = 'https://binding-api-account-prod.gryphline.com';
     public const int SESSION_TTL_SECONDS = 2700; // 45 minutes
 
+    /** Whether the last change of the flag was made here, or another worker had already saved it */
+    private bool $stateChangedHere = false;
+
     public function __construct(
         #[Target('gryphline.as.client')]
         private readonly HttpClientInterface $asClient,
@@ -33,10 +39,17 @@ class SkportAuthService
         private readonly EntityManagerInterface $entityManager,
         #[Target('gryphline')]
         private readonly LoggerInterface $logger,
+        private readonly UnifiedNotificationService $notificationService,
+        private readonly GryphlineAccountRepository $accountRepository,
     ) {
     }
 
     public function getOrRefreshCredentials(GryphlineAccount $account, bool $force = false): SkportSessionCredentials
+    {
+        return $this->notifyingStateChange($account, fn (): SkportSessionCredentials => $this->refreshCredentials($account, $force));
+    }
+
+    private function refreshCredentials(GryphlineAccount $account, bool $force): SkportSessionCredentials
     {
         // Return existing credentials if force refresh is not requested and the session is still valid
         if (!$force && $account->isSessionValid()) {
@@ -51,7 +64,7 @@ class SkportAuthService
 
         $token = rawurldecode(trim((string) $account->getAccountToken()));
         if (empty($token)) {
-            $this->flagTokenRefreshFailed($account);
+            $this->saveTokenRefreshFailed($account, true);
             throw new SkportAuthException(sprintf('GryphlineAccount ID %d does not have an accountToken configured.', $account->getId()));
         }
 
@@ -78,9 +91,7 @@ class SkportAuthService
             $account->setSessionSalt($credentials->getSalt());
             $account->setSessionExpiresAt($credentials->getExpiresAt());
             $account->setLastTokenRefreshedAt(new \DateTimeImmutable());
-            $account->setTokenRefreshFailed(false);
-
-            $this->entityManager->flush();
+            $this->saveTokenRefreshFailed($account, false);
 
             return $credentials;
         } catch (\Throwable $e) {
@@ -92,7 +103,7 @@ class SkportAuthService
                 throw $unavailable;
             }
 
-            $this->flagTokenRefreshFailed($account);
+            $this->saveTokenRefreshFailed($account, true);
 
             $this->logger->error(sprintf(
                 'Failed to refresh credentials for GryphlineAccount ID %d: %s',
@@ -169,10 +180,59 @@ class SkportAuthService
         };
     }
 
-    private function flagTokenRefreshFailed(GryphlineAccount $account): void
+    private function saveTokenRefreshFailed(GryphlineAccount $account, bool $failed): void
     {
-        $account->setTokenRefreshFailed(true);
+        if ($failed !== (bool) $account->isTokenRefreshFailed()) {
+            // Before the flush, which writes the flag whatever the database holds
+            $this->stateChangedHere = $this->accountRepository->changeTokenRefreshFailed($account, $failed);
+            $account->setTokenRefreshFailed($failed);
+        }
         $this->entityManager->flush();
+    }
+
+    /**
+     * Runs a call that may flag the account or clear its flag, and tells the owner when the state changed: session
+     * lost (first refusal) or working again. It compares the state before and after the whole call, so a renewal
+     * accepted and then refused in the same pull sync is no change. Of two workers that find the same change at the
+     * same time, only the one that saved it notifies.
+     *
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return T
+     */
+    private function notifyingStateChange(GryphlineAccount $account, callable $call): mixed
+    {
+        $previouslyFailed = (bool) $account->isTokenRefreshFailed();
+
+        try {
+            return $call();
+        } finally {
+            $failed = (bool) $account->isTokenRefreshFailed();
+            if ($failed !== $previouslyFailed && $this->stateChangedHere) {
+                try {
+                    $this->notifyStatus($account, !$failed);
+                } catch (\Throwable $e) {
+                    $this->logger->error(sprintf('Could not notify the session state of GryphlineAccount ID %d: %s', $account->getId(), $e->getMessage()));
+                }
+            }
+        }
+    }
+
+    private function notifyStatus(GryphlineAccount $account, bool $recovered): void
+    {
+        $accountId = $account->getId();
+        $notification = new UniversalEmbed()
+            ->setTitle($recovered ? 'Gryphline Session Restored' : 'Gryphline Session Expired')
+            ->setDescription($recovered
+                ? "The session of Gryphline account #{$accountId} is working again."
+                : "Gryphline refused the session of account #{$accountId}: log in again on the site (Re-login). Check-in, reminders and pulls sync are paused until then.")
+            ->setColor($recovered ? 0x57F287 : 0xED4245)
+            ->setFooterText('Gryphline account')
+            ->setTimestamp(new \DateTimeImmutable());
+
+        $this->notificationService->sendToUser($account->getUser(), $notification);
     }
 
     /**
@@ -267,16 +327,21 @@ class SkportAuthService
      */
     public function getEndfieldU8Token(GryphlineAccount $account, ?string $roleId = null): string
     {
+        return $this->notifyingStateChange($account, fn (): string => $this->fetchEndfieldU8Token($account, $roleId));
+    }
+
+    private function fetchEndfieldU8Token(GryphlineAccount $account, ?string $roleId): string
+    {
         // An account flagged by a failed renewal renews its session first. That verifies the token and the account
         // identity (a token of another Gryphline account would import another player's pulls) and, on success,
         // clears the flag; on failure it throws with the account still flagged.
         if ($account->isTokenRefreshFailed()) {
-            $this->getOrRefreshCredentials($account, force: true);
+            $this->refreshCredentials($account, force: true);
         }
 
         $token = rawurldecode(trim((string) $account->getAccountToken()));
         if (empty($token)) {
-            $this->flagTokenRefreshFailed($account);
+            $this->saveTokenRefreshFailed($account, true);
             throw new SkportAuthException(sprintf('GryphlineAccount ID %d does not have an accountToken configured.', $account->getId()));
         }
 
@@ -298,7 +363,7 @@ class SkportAuthService
         $oauthToken = $grantData['data']['token'] ?? '';
         if (($grantData['status'] ?? -1) !== 0 || $oauthToken === '') {
             // The account token was rejected: flag the account as a failed session renewal would
-            $this->flagTokenRefreshFailed($account);
+            $this->saveTokenRefreshFailed($account, true);
             throw new SkportAuthException('Endfield OAuth grant failed: ' . ($grantData['msg'] ?? 'no token'));
         }
 

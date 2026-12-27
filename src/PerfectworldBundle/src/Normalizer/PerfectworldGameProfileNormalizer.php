@@ -3,11 +3,13 @@
 namespace App\PerfectworldBundle\Normalizer;
 
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
+use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\GamesBundle\Normalizer\AbstractGameProfileNormalizer;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
 use App\PerfectworldBundle\Model\Game\GameInterface;
 use App\PerfectworldBundle\Model\Game\HasPullTrackerInterface;
+use App\PerfectworldBundle\Status\PerfectworldProfileSettings;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
@@ -15,16 +17,11 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * Perfect World game profiles expose no automation settings: only "active" is writable.
- * The pull tracker is fed by manual imports only (no sync).
+ * Perfect World game profiles have no automations: only "active", the pulls import reminder and its notification
+ * platforms are writable. The pull tracker is fed by manual imports only (no sync).
  */
 class PerfectworldGameProfileNormalizer extends AbstractGameProfileNormalizer
 {
-    /**
-     * notificationPlatforms is part of the base writable fields but hidden for this provider (no notifications yet).
-     */
-    public const array BASE_WRITABLE_FIELDS = ['active'];
-
     /**
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameId
      */
@@ -46,7 +43,8 @@ class PerfectworldGameProfileNormalizer extends AbstractGameProfileNormalizer
 
     protected function getConditionalSettings(): array
     {
-        return [];
+        // The fields of each capability come from the settings of the provider, their single definition
+        return ProfileSetting::fieldsByCapability(PerfectworldProfileSettings::all());
     }
 
     public function normalize(mixed $data, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null

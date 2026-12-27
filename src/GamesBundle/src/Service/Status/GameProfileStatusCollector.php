@@ -123,14 +123,15 @@ class GameProfileStatusCollector
         }
         $ref = new GameProfileRef($provider->getKey(), $profile->getId());
         $account = $profile->getAccount();
-        $health = $account !== null ? $provider->getAccountHealth($account) : AccountHealth::ok();
+        // Asked after the reads: the renewal of a session during a read can find it lost, and flags the account
+        $getHealth = static fn (): AccountHealth => $account !== null ? $provider->getAccountHealth($account) : AccountHealth::ok();
 
         try {
             $context = $provider->createContext($profile, $fresh);
         } catch (\Throwable $e) {
             $this->logFailure('The game profile could not be read', $ref, null, $e);
 
-            return new GameProfileStatus($profile, $ref, $provider->describe($profile), $health, error: $e);
+            return new GameProfileStatus($profile, $ref, $provider->describe($profile), $getHealth(), error: $e);
         }
 
         $supported = array_filter($sections, static fn (ProfileSectionInterface $section): bool => $section->supports($context));
@@ -158,7 +159,7 @@ class GameProfileStatusCollector
             }
         }
 
-        return new GameProfileStatus($profile, $ref, $context->game, $health, $results, $fetchedAt);
+        return new GameProfileStatus($profile, $ref, $context->game, $getHealth(), $results, $fetchedAt);
     }
 
     /**

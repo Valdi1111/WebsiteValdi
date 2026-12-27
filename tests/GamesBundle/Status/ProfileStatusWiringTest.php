@@ -4,6 +4,8 @@ namespace App\Tests\GamesBundle\Status;
 
 use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
+use App\GamesBundle\Service\Status\LiveReadHttpClient;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -76,5 +78,18 @@ class ProfileStatusWiringTest extends KernelTestCase
             $this->assertStringNotContainsString("\u{FE0F}", $section->getIcon(), sprintf('Icon of the "%s" section', $key));
             $this->assertSame(1, mb_strlen($section->getIcon()), sprintf('Icon of the "%s" section', $key));
         }
+    }
+
+    /**
+     * The clients that read the live data: a page that waits for them must not wait for their retries.
+     */
+    #[TestWith(['hoyoverse.hoyolab.client'])]
+    #[TestWith(['gryphline.as.client'])]
+    #[TestWith(['gryphline.skport.client'])]
+    public function testLiveDataClientsAreLimitedWhileAPageWaits(string $client): void
+    {
+        self::bootKernel();
+
+        $this->assertInstanceOf(LiveReadHttpClient::class, static::getContainer()->get($client));
     }
 }

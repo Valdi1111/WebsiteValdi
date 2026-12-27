@@ -3,8 +3,11 @@
 namespace App\Tests\GamesBundle\Service\Pull\Card\Fixtures;
 
 use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Model\Game\RarityConfig;
+use App\GamesBundle\Model\Game\RarityTierConfig;
 use App\GamesBundle\Model\Pull\Card\PullCard;
 use App\GamesBundle\Model\Pull\Card\PullCardBuilderInterface;
+use App\GamesBundle\Model\Pull\PullExport;
 
 /**
  * Pulls card builder of the "fake" provider (the one of GamesChatWorld): the games with a pull tracker are chosen by
@@ -31,6 +34,11 @@ class FakePullCardBuilder implements PullCardBuilderInterface
 
     /** @var list<array{profile: GameProfileInterface, bannerKey: ?string, showAll: bool, showPlayer: bool}> */
     public array $calls = [];
+
+    /** @var array<string, list<array<string, mixed>>> rows of buildExport() by banner key */
+    public array $items = [];
+
+    public ?\DateTimeZone $timezone = null;
 
     /** Thrown by buildCard() when set, after the call is recorded */
     public ?\Throwable $error = null;
@@ -82,5 +90,18 @@ class FakePullCardBuilder implements PullCardBuilderInterface
             playerName: $showPlayer ? $profile->getNickname() : null,
             playerUid: $showPlayer ? $profile->getGameUid() : null,
         );
+    }
+
+    public function buildExport(GameProfileInterface $profile, ?string $bannerKey = null): PullExport
+    {
+        $rarityConfig = new RarityConfig(new RarityTierConfig(4, 'S-Rank', 'S'), new RarityTierConfig(3, 'A-Rank', 'A'), new RarityTierConfig(2, 'B-Rank', 'B'), 'Pulls', 'Pull', false);
+
+        return new PullExport($profile->getGameName() ?? 'Game', $profile->getGameUid(), $rarityConfig, $this->timezone, (function () use ($bannerKey): \Generator {
+            foreach ($this->banners as $banner) {
+                if ($bannerKey === null || $banner['key'] === $bannerKey) {
+                    yield $banner['name'] => $this->items[$banner['key']] ?? [];
+                }
+            }
+        })());
     }
 }

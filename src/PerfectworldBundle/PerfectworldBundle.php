@@ -4,6 +4,7 @@ namespace App\PerfectworldBundle;
 
 use App\GamesBundle\DependencyInjection\GameTasksConfiguration;
 use App\PerfectworldBundle\Message\Batch\NteCatalogUpdateMessage;
+use App\PerfectworldBundle\Message\Batch\PullsReminderBatchMessage;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -42,6 +43,7 @@ class PerfectworldBundle extends AbstractBundle
                     ->children();
 
         GameTasksConfiguration::addTaskNode($tasksNode, 'catalog_update', NteCatalogUpdateMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
 
         $tasksNode->end()->end();
     }

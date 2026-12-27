@@ -14,6 +14,7 @@ use App\HoyoverseBundle\Model\Game\HasExpeditionsInterface;
 use App\HoyoverseBundle\Model\Game\HasHilichurlInterface;
 use App\HoyoverseBundle\Model\Game\HasHoyolabCheckInInterface;
 use App\HoyoverseBundle\Model\Game\HasMimoInterface;
+use App\HoyoverseBundle\Model\Game\HasPullTrackerInterface;
 use App\HoyoverseBundle\Model\Game\HasRealmCurrencyInterface;
 use App\HoyoverseBundle\Model\Game\HasShopStatusInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
@@ -46,6 +47,7 @@ final class HoyoverseProfileSettings
             new ProfileSetting('endgames', 'Endgames reminder', ProfileSettingKind::Reminder, HasEndgamesInterface::class, 'endgamesCheck', extraFields: ['endgamesSettings']),
             new ProfileSetting('sync_diary', 'Diary sync', ProfileSettingKind::Sync, HasDiaryInterface::class, 'syncDiary'),
             new ProfileSetting('sync_pulls', 'Pulls sync', ProfileSettingKind::Sync, HasStokenPullImportInterface::class, 'syncPulls'),
+            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasPullTrackerInterface::class, 'pullsReminder'),
         ];
     }
 }

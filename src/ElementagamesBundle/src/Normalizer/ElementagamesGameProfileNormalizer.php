@@ -6,7 +6,9 @@ use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
 use App\ElementagamesBundle\Model\Game\GameInterface;
 use App\ElementagamesBundle\Model\Game\HasCodeRedeemInterface;
 use App\ElementagamesBundle\Model\Game\HasPullTrackerInterface;
+use App\ElementagamesBundle\Status\ElementagamesProfileSettings;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
+use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\GamesBundle\Normalizer\AbstractGameProfileNormalizer;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -16,16 +18,12 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * Elementa Games game profiles expose no automation settings: only "active" is writable. Codes are redeemed by hand
- * (`supports_code_redeem`), never automatically. The pull tracker is fed by file imports only (no sync).
+ * Elementa Games game profiles have no automations: only "active", the pulls import reminder and its notification
+ * platforms are writable. Codes are redeemed by hand (`supports_code_redeem`), never automatically. The pull tracker is
+ * fed by file imports only (no sync).
  */
 class ElementagamesGameProfileNormalizer extends AbstractGameProfileNormalizer
 {
-    /**
-     * notificationPlatforms is part of the base writable fields but hidden for this provider (no notifications yet).
-     */
-    public const array BASE_WRITABLE_FIELDS = ['active'];
-
     /**
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameId
      */
@@ -47,7 +45,8 @@ class ElementagamesGameProfileNormalizer extends AbstractGameProfileNormalizer
 
     protected function getConditionalSettings(): array
     {
-        return [];
+        // The fields of each capability come from the settings of the provider, their single definition
+        return ProfileSetting::fieldsByCapability(ElementagamesProfileSettings::all());
     }
 
     public function normalize(mixed $data, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null

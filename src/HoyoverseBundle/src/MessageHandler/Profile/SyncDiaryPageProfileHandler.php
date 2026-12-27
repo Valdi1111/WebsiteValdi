@@ -2,13 +2,13 @@
 
 namespace App\HoyoverseBundle\MessageHandler\Profile;
 
-use App\HoyoverseBundle\Entity\HoyoverseDiaryEntry;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\HoyoverseBundle\Message\Profile\SyncDiaryPageProfileMessage;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasDiaryInterface;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
-use Doctrine\ORM\EntityManagerInterface;
+use App\HoyoverseBundle\Repository\HoyoverseDiaryMonthRepository;
+use App\HoyoverseBundle\Service\Diary\DiaryMonthSync;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -32,13 +32,20 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
     private const int DELAY_MIN_MS = 1500;
     private const int DELAY_MAX_MS = 2500;
 
-    private EntityManagerInterface $entityManager;
+    private HoyoverseDiaryMonthRepository $monthRepository;
+    private DiaryMonthSync $monthSync;
     private MessageBusInterface $bus;
 
     #[Required]
-    public function setEntityManager(EntityManagerInterface $entityManager): void
+    public function setMonthRepository(HoyoverseDiaryMonthRepository $monthRepository): void
     {
-        $this->entityManager = $entityManager;
+        $this->monthRepository = $monthRepository;
+    }
+
+    #[Required]
+    public function setMonthSync(DiaryMonthSync $monthSync): void
+    {
+        $this->monthSync = $monthSync;
     }
 
     #[Required]
@@ -53,8 +60,7 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
     }
 
     /**
-     * Page 1 purges the month before fetching it, and the batch runs once a month: a skipped page would leave the month
-     * empty, so the failed message is kept to be retried by hand.
+     * A page is a step of the sync of its month: skipped, the sync would stop there without a failure.
      */
     protected function skipsDuringMaintenance(): bool
     {
@@ -67,25 +73,32 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
         ProfileTaskMessageInterface $message
     ): void
     {
-        if (!$gameService instanceof HasDiaryInterface) {
+        if (!$gameService instanceof HasDiaryInterface || !$message instanceof SyncDiaryPageProfileMessage) {
             return;
         }
 
-        // 1. Purge stale entries on the first page to ensure monthly idempotency
-        if ($message->getPage() === 1) {
-            $this->entityManager->createQueryBuilder()
-                ->delete(HoyoverseDiaryEntry::class, 'e')
-                ->where('e.gameProfile = :profile')
-                ->andWhere('e.currency = :currency')
-                ->andWhere('e.period = :period')
-                ->setParameter('profile', $accountData->getGameProfile())
-                ->setParameter('currency', $message->getCurrency())
-                ->setParameter('period', $message->getPeriod())
-                ->getQuery()
-                ->execute();
+        $profile = $accountData->getGameProfile();
+        $month = $this->monthRepository->findMonth($profile, $message->getCurrency(), $message->getPeriod());
+
+        // An earlier attempt saved this page and could not send the message of the next one
+        if ($month?->isUnfinished() && $month->getPage() === $message->getPage() + 1) {
+            $this->dispatchPage($message, $month->getPage());
+
+            return;
         }
 
-        // 2. Fetch diary entries for the current page from the upstream API
+        if (!$month?->isUnfinished() || $month->getPage() !== $message->getPage()) {
+            $this->logger->info(sprintf(
+                'Diary page %d of %s (%s) of profile ID %d is not the next one of its sync: ignored.',
+                $message->getPage(),
+                $message->getPeriod(),
+                $message->getCurrency()->value,
+                $message->getGameProfileId()
+            ));
+
+            return;
+        }
+
         $diaryEntries = $gameService->getDiaryEntries(
             $accountData,
             $message->getCurrency(),
@@ -94,28 +107,30 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
             $message->getPage(),
             self::PAGE_SIZE
         );
+        $isLast = count($diaryEntries) < self::PAGE_SIZE;
+        // The total of a month that is not over may have grown since its first page
+        $officialTotal = $isLast && $this->monthSync->isOver($profile, $message->getPeriod(), $month->getStartedAt())
+            ? $gameService->getDiaryTotal($accountData, $message->getCurrency(), $message->getMonth())
+            : null;
 
-        // 3. Attach and persist all fetched entries to the profile
-        foreach ($diaryEntries as $diaryEntry) {
-            $accountData->getGameProfile()->addDiaryEntry($diaryEntry);
+        $this->monthSync->savePage($month, $diaryEntries, $isLast, $officialTotal);
+
+        if (!$isLast) {
+            $this->dispatchPage($message, $message->getPage() + 1);
         }
+    }
 
-        $this->entityManager->flush();
-
-        // 4. Continue pagination if the current response reached full capacity
-        if (count($diaryEntries) >= self::PAGE_SIZE) {
-            $nextPageDelayMs = random_int(self::DELAY_MIN_MS, self::DELAY_MAX_MS);
-
-            $this->bus->dispatch(
-                new SyncDiaryPageProfileMessage(
-                    $accountData->getGameProfile()->getId(),
-                    $message->getCurrency(),
-                    $message->getMonth(),
-                    $message->getPeriod(),
-                    $message->getPage() + 1
-                ),
-                [new DelayStamp($nextPageDelayMs)]
-            );
-        }
+    private function dispatchPage(SyncDiaryPageProfileMessage $message, int $page): void
+    {
+        $this->bus->dispatch(
+            new SyncDiaryPageProfileMessage(
+                $message->getGameProfileId(),
+                $message->getCurrency(),
+                $message->getMonth(),
+                $message->getPeriod(),
+                $page
+            ),
+            [new DelayStamp(random_int(self::DELAY_MIN_MS, self::DELAY_MAX_MS))]
+        );
     }
 }

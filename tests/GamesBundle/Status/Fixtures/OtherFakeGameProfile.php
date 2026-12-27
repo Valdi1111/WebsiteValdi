@@ -77,6 +77,11 @@ class OtherFakeGameProfile implements GameProfileInterface
         return null;
     }
 
+    public function getLastPullsImportAt(): ?\DateTimeImmutable
+    {
+        return null;
+    }
+
     public function getNotificationPlatforms(): array
     {
         return [];

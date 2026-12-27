@@ -2,7 +2,8 @@
 
 namespace App\GryphlineBundle\Entity;
 
-use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Model\Game\PullsImportTrait;
+use App\GamesBundle\Model\Game\PullsReminderProfileInterface;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -18,8 +19,10 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\Index(name: 'FK_gryphline_game_profile_gryphline_account', columns: ['gryphline_account_id'])]
 #[ORM\Table(name: 'gryphline_game_profile')]
 #[ORM\Entity(repositoryClass: GryphlineGameProfileRepository::class)]
-class GryphlineGameProfile implements GameProfileInterface
+class GryphlineGameProfile implements PullsReminderProfileInterface
 {
+    use PullsImportTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

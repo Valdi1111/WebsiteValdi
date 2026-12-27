@@ -1,6 +1,7 @@
 import BackupPullImportModal from "@GamesBundle/components/pulls/BackupPullImportModal";
 import PullOperationProgressBanner from "@GamesBundle/components/pulls/PullOperationProgressBanner";
 import usePullOperationProgress from "@GamesBundle/components/pulls/usePullOperationProgress";
+import LastPullsImport from "@GamesBundle/components/pulls/LastPullsImport";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import PullsBannerCard from "@GamesBundle/components/pulls/PullsBannerCard";
@@ -15,6 +16,7 @@ import {
     ImportOutlined,
     DownOutlined,
     FileTextOutlined,
+    PictureOutlined,
     ShareAltOutlined,
 } from "@ant-design/icons";
 import {
@@ -280,6 +282,19 @@ export default function PullsPage() {
         });
     });
 
+    const exportLink = (label, bannerKey) => (
+        <a href={api.gameProfiles().getPullsExportUrl(profile?.id ?? gameProfileId, bannerKey)} download>
+            {label}
+        </a>
+    );
+    const shareMenuItems = [
+        { key: "image", icon: <PictureOutlined />, label: "Share as image", onClick: () => setShareOpen(true) },
+        ...(selectedBannerKey
+            ? [{ key: "csv-banner", icon: <FileTextOutlined />, label: exportLink("Export this banner as CSV", selectedBannerKey) }]
+            : []),
+        { key: "csv", icon: <FileTextOutlined />, label: exportLink("Export all banners as CSV") },
+    ];
+
     const breadcrumbItems = [
         { title: <a onClick={() => navigate(provider.basePath)}>{provider.label}</a> },
         { title: `Account #${accountId}` },
@@ -330,6 +345,13 @@ export default function PullsPage() {
                         <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
                             {profile?.nickname} - UID: {profile?.game_uid}
                         </Text>
+                        {profile && (
+                            <div>
+                                <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
+                                    <LastPullsImport profile={profile} />
+                                </Text>
+                            </div>
+                        )}
                     </div>
 
                     {/* Controls bar */}
@@ -377,18 +399,14 @@ export default function PullsPage() {
                             </Dropdown>
                         )}
 
-                        {/* Icon-only, on desktop too. A tap opens the tooltip and runs the action at once;
-                            the Share tooltip is kept closed while its modal is open, where it would float on top */}
+                        {/* One menu, so that the buttons stay on one row on a phone */}
                         {banners.some((b) => b.total_pulls > 0) && (
-                            <Tooltip title="Share as image" open={shareOpen ? false : undefined}>
-                                <Button
-                                    icon={<ShareAltOutlined />}
-                                    aria-label="Share as image"
-                                    onClick={() => setShareOpen(true)}
-                                />
-                            </Tooltip>
+                            <Dropdown menu={{ items: shareMenuItems }} trigger={["click"]}>
+                                <Button icon={<ShareAltOutlined />} aria-label="Share or export" title="Share or export" />
+                            </Dropdown>
                         )}
 
+                        {/* Icon-only, on desktop too. A tap opens the tooltip and runs the action at once */}
                         <Tooltip title="Refresh">
                             <Button
                                 icon={<ReloadOutlined />}

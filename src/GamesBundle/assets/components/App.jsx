@@ -1,7 +1,8 @@
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import MainLayout from "@GamesBundle/components/MainLayout";
 import ProviderScope from "@GamesBundle/components/ProviderScope";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import DashboardPage from "@GamesBundle/components/dashboard/DashboardPage";
+import { BrowserRouter, Route, Routes } from "react-router";
 import { Empty, Flex } from "antd";
 import React from "react";
 
@@ -13,7 +14,7 @@ export default function App({ providers }) {
         <Routes>
             <Route element={<MainLayout providers={providers}/>}>
                 <Route index element={providers.length > 0
-                    ? <Navigate to={`/${providers[0].key}`} replace/>
+                    ? <DashboardPage providers={providers}/>
                     : <NoProviders/>
                 }/>
                 {providers.map((provider) => (

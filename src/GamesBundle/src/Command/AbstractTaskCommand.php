@@ -5,6 +5,7 @@ namespace App\GamesBundle\Command;
 use App\GamesBundle\Message\FeatureFlagMessageInterface;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Task\ManualTask;
+use App\GamesBundle\Service\ReminderGate;
 use Doctrine\Persistence\ObjectRepository;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -21,6 +22,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Stamp\SentStamp;
 use Symfony\Component\PropertyAccess\PropertyAccess;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * Base of the "<provider>:task" commands: runs a task of the provider schedule by hand.
@@ -28,7 +30,7 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
  * - Without --profile-id it dispatches the batch message of the schedule (one per region for a regional task), so the
  *   batch handler picks the eligible profiles exactly as the scheduler does.
  * - With --profile-id it dispatches the per-profile messages of the task for those profiles only, whatever their
- *   feature flags (the flag is shown as a hint).
+ *   feature flags (the flag is shown as a hint) and whatever their reminders already notified (ReminderGate).
  * - Messages are queued on their transport, or handled in this process with --sync: a ReceivedStamp makes Messenger
  *   skip the transport, so errors show up here. Messages dispatched by a handler are still queued.
  *
@@ -39,6 +41,14 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
 abstract class AbstractTaskCommand extends Command
 {
     private bool $pickedInteractively = false;
+
+    private ReminderGate $reminderGate;
+
+    #[Required]
+    public function setReminderGate(ReminderGate $reminderGate): void
+    {
+        $this->reminderGate = $reminderGate;
+    }
 
     /**
      * Provider key: prefix of the `<provider>.tasks` parameters (e.g. "hoyoverse").
@@ -77,6 +87,13 @@ abstract class AbstractTaskCommand extends Command
     abstract protected function getProfileRepository(): ObjectRepository;
 
     abstract protected function getMessageBus(): MessageBusInterface;
+
+    /**
+     * Called for a message that could not be queued, or whose handler failed with --sync: no worker sees this failure.
+     */
+    protected function onDispatchFailed(object $message, \Throwable $exception): void
+    {
+    }
 
     protected function configure(): void
     {
@@ -207,13 +224,15 @@ abstract class AbstractTaskCommand extends Command
                     $skipped[] = \sprintf('#%d (%s)', $profile->getId(), $profile->getGameName() ?? 'N/A');
                     continue;
                 }
+                // A run asked by hand notifies also when the reminder already did
+                $this->reminderGate->rearm($profile, $key);
                 foreach ($profileMessages as $message) {
                     $messages[] = [$message, \sprintf('profile #%d', $profile->getId())];
                 }
             }
 
             if ($skipped !== []) {
-                $io->warning(\sprintf('Skipped, the task does not apply to their game: %s.', implode(', ', $skipped)));
+                $io->warning(\sprintf('Skipped, the task does not apply to their game or is already running: %s.', implode(', ', $skipped)));
             }
         }
 
@@ -474,6 +493,7 @@ abstract class AbstractTaskCommand extends Command
             } catch (\Throwable $e) {
                 $errors[] = \sprintf('%s (%s): %s', $name, $target, self::describeError($e));
                 $rows[] = [$name, $target, '<error>failed</error>'];
+                $this->onDispatchFailed(Envelope::wrap($message)->getMessage(), $e);
                 continue;
             }
 

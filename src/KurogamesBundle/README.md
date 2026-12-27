@@ -20,12 +20,14 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | **Dailies reminder** | ✅ | Daily activity (`100`), 21:00 server time (§ 3.2) |
 | **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 21:00 server time (§ 3.2) |
 | **Redeem code notification** | ✅ | Notification only (codes are redeemed in game), once per code and profile (§ 3.3) |
+| **Pulls import reminder** | ✅ | When the last import is 30 days old, then every 30 days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)) |
 | **Pull tracker: convene history URL** | ✅ | PC only: a PowerShell script finds the link in the game log, the user pastes it, the 13 banner types are imported in the background (§ 4.3, § 4.4) |
 | **Pull tracker: backup import** | ✅ | wuwatracker.com export, also for the pulls older than the six months the game keeps (§ 4.5) |
 | **Pity, statistics, rate-up, banner phases** | ✅ | `KurogamesPullStatsCalculator` with the catalog (§ 4.6) |
 | **Missing pulls** | ✅ | Manual 5★ and declared pity (§ 4.7) |
 | **Catalog, icons and splash arts** | ✅ | nanoka (items, images) and irminsul.gg (banners, rate-ups), rebuilt weekly (§ 4.8) |
 | **Pulls share card** | ✅ | `GET .../pulls/card` and the `/pulls` chat command (§ 4.9) |
+| **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)) |
 | Check-in, endgame progress, automatic pull sync | — | No data for global accounts: the record id of the convene history only exists once the player opens it in game |
 
 ### 1.1 Game service
@@ -82,6 +84,7 @@ Chain of a session: `emailLogin()` or `autoLogin()` → `getToken()` → `genera
 - SDK calls are form-encoded and return their status in `codes` (absent or `0` = success). `sign()` is the MD5 of the sorted `key=value&` pairs followed by the app key, with three pairs of characters swapped. The captcha fields are added after the signature and are not part of it.
 - Launcher calls answer `code 1005` while the data is being prepared: they are sent up to 5 times in all (`LAUNCHER_MAX_ATTEMPTS`), 0.5 s to 2 s apart, then raise `KurogamesUnavailableException`.
 - The HTTP client is declared inline, without logger nor retry: passwords, tokens and record ids travel in the request bodies, and a retried `auto.lg` would rotate the token twice.
+- While a page of the games site waits for the live data (`LiveReadDeadline` of the GamesBundle), `oauth/code/generate.lg` and the launcher calls get only the time that is left. `auto.lg` and `getToken.lg` never do: Kuro replaces the auto token as soon as it receives it, so a page that stops waiting for the answer would lose the session.
 - The device number (`generateDeviceNum()`, an uppercase UUID v4) is fixed per account and sent with every SDK call.
 - The constants (`CLIENT_ID`, `PRODUCT_KEY`, `APP_KEY`, `SDK_VERSION`…) come from the SDK configuration of the game and live in the class.
 
@@ -163,7 +166,7 @@ One batch handler per task (`MessageHandler/Batch`) picks the active profiles wi
 
 | Task | When | Profile setting | Notifies when |
 | :--- | :--- | :--- | :--- |
-| `stamina` | every 30 minutes | `stamina_check`, `stamina_threshold` | Waveplates at or above the threshold; threshold off (`-1`) = only when full. Repeats at each run while it holds |
+| `stamina` | every 30 minutes | `stamina_check`, `stamina_threshold` | Waveplates at or above the threshold; threshold off (`-1`) = only when full. One notification until the Waveplates go down (`ReminderGate`, see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)) |
 | `dailies_reminder` | 21:00 server time, per region | `dailies_check` | `Liveness < LivenessMaxCount` (daily reset at 04:00 server time) |
 | `weeklies_reminder` | Sunday 21:00 server time, per region | `weeklies_check` | `WeeklyInstCount > 0` (weekly reset on Monday 04:00 server time) |
 
@@ -193,8 +196,8 @@ Task `token_refresh`, daily at 03:00. Access tokens last 72 hours and reads rene
 ### 3.5 Status layer and `kurogames:task`
 
 - `Status/KurogamesProfileProvider`: slug `ww` (aliases `wuwa`, `wuthering-waves`); sections `stamina`, `dailies`, `weeklies` (`/status`, `/stamina`, `/dailies`, `/weeklies` and the status drawer); account health from `token_refresh_failed`. Building a context makes no API call.
-- `Status/KurogamesProfileSettings`: `code_redeem`, `stamina`, `dailies`, `weeklies`, the keys of the same features on the other providers. The profile normalizer derives its conditional settings from it.
-- `php bin/console kurogames:task [<task>] [--profile-id=…] [--region=…] [--sync] [--list]`: `stamina`, `dailies_reminder`, `weeklies_reminder` and `code_redeem` also run for given profiles; `token_refresh` (per account) and `catalog_update` only as a batch (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+- `Status/KurogamesProfileSettings`: `code_redeem`, `stamina`, `dailies`, `weeklies`, `pulls_reminder`, the keys of the same features on the other providers. The profile normalizer derives its conditional settings from it.
+- `php bin/console kurogames:task [<task>] [--profile-id=…] [--region=…] [--sync] [--list]`: `stamina`, `dailies_reminder`, `weeklies_reminder` and `code_redeem` also run for given profiles; `token_refresh` (per account), `catalog_update` and `pulls_reminder` only as a batch (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
 - Settings UI: `ProfileSettingsSections` (code notification, Waveplates alert and threshold `-1`–`240`, dailies and weeklies checks), inside the shared settings drawer.
 
 ---
@@ -416,6 +419,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
 | `token_refresh` | `0 3 * * *` | global | Renews the accounts whose access token expires within 24 hours |
 | `catalog_update` | `0 6 * * 1` | global | Rebuilds the catalog from nanoka and irminsul.gg |
+| `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for 30 days |
 
 The same file sets the timezone of each region (`kurogames.timezones`, defaults in § 1.1).
 
@@ -521,7 +525,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 
 | Test | Covers |
 | :--- | :--- |
-| `Service/Sdk/KurogamesSdkClientTest` | `sign()` and `scramble()` against vectors produced by the real login probe, request forms, captcha fields outside the signature, error mapping, launcher retry (5 attempts with backoff), convene records (parameters, empty history, expired record id), secrets kept out of messages and logs |
+| `Service/Sdk/KurogamesSdkClientTest` | `sign()` and `scramble()` against vectors produced by the real login probe, request forms, captcha fields outside the signature, error mapping, launcher retry (5 attempts with backoff), time limit of a page on the read calls only, convene records (parameters, empty history, expired record id), secrets kept out of messages and logs |
 | `Service/KurogamesSessionServiceTest` | Access token reuse, renewal order and flushes, stale auto token after waiting for the lock, refused access token renewed once, forced refresh, refusals and outages, rotation saved without `code`, no flag after a saved rotation, flagged accounts never sent to `auto.lg` |
 | `Service/KurogamesAuthServiceTest`, `Doctrine/KurogamesAccountMappingTest` | New account, deduplication, re-login (device number, other Kuro account, other user), renewal lock held from the first Kuro call to the write and released on failure or captcha, concurrent first login updating the other row, unique `(user, account_uid)`, refusals as `422`, outages, failed profile sync, captcha session (encrypted password, resume, asked again, refusal, expiry) |
 | `Service/KurogamesProfileSyncServiceTest` | One profile per region, the game icon, updates, profiles no longer listed kept, unknown region key, failures change nothing |

@@ -54,4 +54,16 @@ enum GameDiaryCurrency: string implements LabeledInterface
             self::MORA, self::STAR_RAIL_PASS, self::MASTER_TAPE => 2,
         };
     }
+
+    /**
+     * How much of the currency pays one pull, null when it does not buy pulls.
+     */
+    public function getPullPrice(): ?int
+    {
+        return match ($this) {
+            self::PRIMOGEM, self::STELLAR_JADE, self::POLYCHROME => 160,
+            self::STAR_RAIL_PASS, self::MASTER_TAPE => 1,
+            self::MORA => null,
+        };
+    }
 }

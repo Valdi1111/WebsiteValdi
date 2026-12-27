@@ -1,6 +1,7 @@
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import GameProfileAvatar from "@GamesBundle/components/game-profile/GameProfileAvatar";
+import SettingRow from "@GamesBundle/components/SettingRow";
 import React, { useState, useCallback } from "react";
 import {
     Drawer,
@@ -20,12 +21,13 @@ import {
 // Defaults shared by every provider; provider-specific ones come from provider.profileSettings.defaults
 const COMMON_DEFAULTS = {
     active: true,
+    pulls_reminder: true,
     notification_platforms: [],
 };
 
 /**
- * Profile details and settings drawer. Loading, header, profile status, notification platforms and
- * saving are shared; the provider renders its own setting sections via provider.profileSettings.Sections,
+ * Profile details and settings drawer. Loading, header, profile status, pulls import reminder, notification
+ * platforms and saving are shared; the provider renders its own setting sections via provider.profileSettings.Sections,
  * which receives { supports, hasAny, isProfileActive, profile, account }.
  */
 export default function GameProfileSettingsDrawer({ open, account, profileId, onClose, onSaved }) {
@@ -206,6 +208,26 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
                                 profile={profile}
                                 account={account}
                             />
+                        )}
+
+                        {/* Reminder to import the pulls, for every game with a pull tracker */}
+                        {supports("pulls_reminder") && (
+                            <>
+                                <Divider titlePlacement="start">
+                                    <strong>Pulls Import</strong>
+                                </Divider>
+                                <SettingRow
+                                    label="Pulls Import Reminder"
+                                    description={
+                                        "Notify every 30 days without an import: the game deletes the old history after about six months"
+                                        + (profile.supports_pull_sync ? ". Not sent while the automatic sync is on" : "")
+                                    }
+                                >
+                                    <Form.Item name="pulls_reminder" valuePropName="checked" noStyle>
+                                        <Switch disabled={!isProfileActive} />
+                                    </Form.Item>
+                                </SettingRow>
+                            </>
                         )}
 
                         {/* Notification Platforms */}

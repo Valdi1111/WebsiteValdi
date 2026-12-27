@@ -13,7 +13,7 @@ It supports direct credentials or cookie-based authentication, automatic session
 | **Auto Check-In & Missed Check-In** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Promo Codes (Auto Redeem API)** | ✅ (Automatic) | ✅ (Automatic) | ✅ (Automatic) | 🔔 (Manual notification) | 🔔 (Manual notification) |
 | **Stamina Reminder** | ✅ (Original Resin, max 200) | ✅ (Trailblaze Power, max 300) | ✅ (Battery Charge, max 300) | ❌ | ❌ |
-| **Dailies Reminder** | ✅ (Daily Tasks 4/4) | ✅ (Activity Points 500/500) | ✅ (Engagement, Scratch Card, Cafe) | ❌ | ❌ |
+| **Dailies Reminder** | ✅ (Daily Tasks 4/4, Adventurers' Guild reward) | ✅ (Activity Points 500/500) | ✅ (Engagement, Scratch Card, Cafe) | ❌ | ❌ |
 | **Weeklies Reminder** | ✅ (Resin Discounts 3/3) | ✅ (Echo of War 3/3, Sim. Universe) | ✅ (Bounty Commissions, Ridu Points) | ❌ | ❌ |
 | **Expeditions Reminder** | ✅ | ✅ (Assignments) | ❌ | ❌ | ❌ |
 | **Realm Currency Reminder** | ✅ (Serenitea Pot) | ❌ | ❌ | ❌ | ❌ |
@@ -50,7 +50,7 @@ Supported features for each game are declared through **Capability Interfaces**:
 | `HasRealmCurrencyInterface` | `NotesTrait` | `realmCurrencyCheck`, `realmCurrencyThreshold` | The game includes Serenitea Pot currency in Real-Time Notes (*GI*), enabling **Realm Currency Reminder**. |
 | `HasShopStatusInterface` | `NotesTrait` | `shopStatusCheck` | The game includes Video Store / VHS management status in Real-Time Notes (*ZZZ*), enabling **Shop Status Reminder**. |
 | `HasDiaryInterface` | `DiaryTrait` | `syncDiary` | The game exposes monthly `month_info` and `month_detail` endpoints (*GI*, *HSR*, *ZZZ*), enabling the **Diary** page and monthly currency sync. |
-| `HasPullTrackerInterface` | `HoyoversePullTrait` | `supports_pulls: true` | The game supports Gacha banner tracking (`getGachaConfig()`, `getRarityConfig()`, `fetchPullsPage()`), enabling the **Pulls Tracker** page. |
+| `HasPullTrackerInterface` | `HoyoversePullTrait` | `pullsReminder`, `supports_pulls: true` | The game supports Gacha banner tracking (`getGachaConfig()`, `getRarityConfig()`, `fetchPullsPage()`), enabling the **Pulls Tracker** page. The **Pulls Import Reminder** (daily `pulls_reminder` task) notifies the profiles that do not sync by themselves (*HSR*, or **Auto Sync Pulls** off) when the last import is 30 days old ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). |
 | `HasStokenPullImportInterface` | `HoyoversePullTrait` | `syncPulls`, `supports_pull_sync: true` | Extends `HasPullTrackerInterface`: the game can generate a gacha `authkey` directly from `stoken_v2` via Takumi API (*GI*, *ZZZ*), enabling the **Auto Sync Pulls** toggle and 1-click **Sync Pulls** button. |
 | `HasPowershellPullImportInterface` | `HoyoversePullTrait` | `supports_powershell_pulls: true` | Extends `HasPullTrackerInterface`: the game defines a `PowershellPullConfig` (*GI*, *HSR*, *ZZZ*), enabling **Import via PowerShell** to extract the Gacha URL from the local Windows webview cache. |
 | `HasMimoInterface` | `MimoTrait` | `mimoCheck`, `mimoRedeem`, `mimoRedeemDraw`, `mimoLottery`, `mimoReservePoints` | Scaffolding for automating *Traveling Mimo* web events on HoYoLAB. |
@@ -146,32 +146,33 @@ Reminders are split into **Global Tasks** (run at fixed intervals regardless of 
 
 **Embeds**: each handler checks whether to notify (threshold, all done...) and passes the data to a presenter (`GamesBundle\Presenter\{Stamina,Dailies,Weeklies,Endgames}Presenter`, `HoyoverseBundle\Presenter\{Expeditions,RealmCurrency,ShopStatus}Presenter`), which builds the embed without any check, so other callers can show the same data (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)).
 
-**Notes cache**: `NotesTrait::getNotes()` keeps the raw `dailyNote` payload of each game profile in `hoyoverse.notes.cache` for 5 minutes, so the stamina, expeditions, realm, shop, dailies and weeklies checks of one profile share one HoYoLAB call (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)). Errors and `-501000` answers are not cached; `getNotes($account, fresh: true)` bypasses the cache and stores the new answer. The notes carry the fetch time of their entry, and the getters turn the relative times of the payload (stamina, realm currency, expeditions) into instants, so the embeds show the time left when they are sent, not when the notes were fetched.
+**Notes cache**: `NotesTrait::getNotes()` keeps the raw `dailyNote` payload of each game profile in `hoyoverse.notes.cache` for 5 minutes, so the stamina, expeditions, realm, shop, dailies and weeklies checks of one profile share one HoYoLAB call (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)). Errors and `-501000` answers are not cached; `getNotes($account, fresh: true)` bypasses the cache and stores the new answer. The notes carry the fetch time of their entry, and the getters turn the relative times of the payload (stamina, realm currency, expeditions) into instants, so the embeds show the time left when they are sent, not when the notes were fetched. When a page of the games site waits for the data (dashboard, "View Status"), the HoYoLAB client is limited to the 10 seconds of the whole status and does not retry (`LiveReadHttpClient`, declared in `config/services.yaml`); the tasks keep 30 seconds and 3 retries.
 
-**Game maintenance**: during a version-update maintenance (seen on Genshin Impact, Wednesday 06:00 UTC+8) HoYoLAB answers with `retcode 10307` and an empty message (`HoyolabException::MAINTENANCE_RETCODES`; genshin.py calls it an internal database error, so the meaning is observed, not documented). `AbstractProfileTaskMessageHandler` then logs a warning and ends the task: no Messenger retry, no failed message, no notification, and the next scheduled run asks again. The request itself still logs its error line. The code redemption sends no failure notification for it either, and the next batch run queues the code again. The daily and missed check-ins and the diary and pulls page syncs opt out (`skipsDuringMaintenance()` returns `false`): a skipped run would lose the reward of the day, leave the month empty or end the banner halfway, so they keep the retries and the failed transport. Site and chat reads of the notes do not go through these handlers and are unchanged.
+**Game maintenance**: during a version-update maintenance (seen on Genshin Impact, Wednesday 06:00 UTC+8) HoYoLAB answers with `retcode 10307` and an empty message (`HoyolabException::MAINTENANCE_RETCODES`; genshin.py calls it an internal database error, so the meaning is observed, not documented). `AbstractProfileTaskMessageHandler` then logs a warning and ends the task: no Messenger retry, no failed message, no notification, and the next scheduled run asks again. The request itself still logs its error line. The code redemption sends no failure notification for it either, and the next batch run queues the code again. The daily and missed check-ins and the diary and pulls page syncs opt out (`skipsDuringMaintenance()` returns `false`): a skipped run would lose the reward of the day, or stop the sync of the month or of the banner halfway, so they keep the retries and the failed transport. Site and chat reads of the notes do not go through these handlers and are unchanged.
 
 ### 5.1 Stamina Reminder (`StaminaCheckBatchMessage`)
 - **Schedule**: `*/30 * * * *` (every 30 minutes).
 - **Per-Profile Configuration**: `staminaCheck` toggle and customizable `staminaThreshold` (`-1` alerts only when reaching max cap: `200` on GI, `300` on HSR and ZZZ).
-- **No anti-spam**: every run notifies while the stamina is at or above the threshold (or full, with `-1`), so the reminder repeats every 30 minutes until the stamina is spent. The 5-minute notes cache only saves HoYoLAB calls.
+- **One notification until the stamina is spent** (`ReminderGate`, see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)): after a notification nothing more is sent while the stamina stays or grows. A check that finds it lower than the previous check, or below the threshold, arms the reminder again, and the next check that finds it within the threshold notifies. A change of the toggle or of the threshold arms it too. An unknown stamina (`-501000` answers) changes nothing.
 
 ### 5.2 Expeditions Reminder (`ExpeditionsCheckBatchMessage`)
 - **Schedule**: `*/30 * * * *` (every 30 minutes) — *Genshin Impact, Honkai: Star Rail*.
-- **Behavior**: when **all** dispatched expeditions/assignments are `Finished`, notifies with `🧭 Expeditions` (`4/4 completed`; the embed also shows `🕒 Completion Time` while some are still out, for other callers). No deduplication: every run notifies until the expeditions are dispatched again.
+- **Behavior**: when **all** dispatched expeditions/assignments are `Finished`, notifies with `🧭 Expeditions` (`4/4 completed`; the embed also shows `🕒 Completion Time` while some are still out, for other callers). One notification (`ReminderGate`, as in § 5.1): the reminder is armed again by a check that finds an expedition still out. An empty list (nothing dispatched, or not reported by HoYoLAB) changes nothing.
 
 ### 5.3 Realm Currency Reminder (`RealmCurrencyCheckBatchMessage`)
 - **Schedule**: `0 * * * *` (hourly) — *Genshin Impact (Serenitea Pot)*.
-- **Behavior**: same logic as Stamina Reminder; alerts when Teapot currency exceeds `realmCurrencyThreshold` (or reaches max cap when `-1`).
+- **Behavior**: same logic as Stamina Reminder, the single notification included; alerts when Teapot currency reaches `realmCurrencyThreshold` (or max cap when `-1`).
 
 ### 5.4 Shop Status Reminder (`ShopStatusCheckBatchMessage`)
 - **Schedule**: `0 * * * *` (hourly) — *Zenless Zone Zero*.
-- **Behavior**: monitors the Video Store status (`VhsSaleState`) and notifies when the store has finished selling (`SaleStateDone`), with `📼 Shop Status` (`Closed`, `Open` or `Finished`).
+- **Behavior**: monitors the Video Store status (`VhsSaleState`) and notifies when the store has finished selling (`SaleStateDone`), with `📼 Shop Status` (`Closed`, `Open` or `Finished`). One notification (`ReminderGate`, as in § 5.1): the reminder is armed again by a check that finds the store in another state.
 
 ### 5.5 Dailies & Weeklies Reminders (`DailiesReminderBatchMessage` / `WeekliesReminderBatchMessage`)
 - **Regional Schedule**:
   - **Dailies**: `0 21 * * *` (21:00 local server time for `SEA` / `EU` / `NA`).
   - **Weeklies**: `0 21 * * 0` (every Sunday at 21:00 local server time).
 - **Behavior**: checks all daily or weekly metrics for the game (e.g. 4/4 Commissions on GI, 500 Activity Points or Echo of War on HSR, Engagement/Scratch Card/Coff Cafe/Bounty Commissions on ZZZ) and sends a reminder **only if at least one activity is incomplete**.
+- **Genshin Impact guild reward**: with 4/4 commissions the daily reward of the Adventurers' Guild still has to be claimed by hand. HoYoLAB sends it as `is_extra_task_reward_received`: it is a line of its own (`Adventurers' Guild Reward`: `Claimed` or `Not claimed yet`) in the reminder, the status and the bot, and the dailies are complete only when it is claimed. When HoYoLAB does not send the field the line is missing and only the commissions count.
 
 ### 5.6 Endgames Reminder (`EndgamesReminderBatchMessage`)
 - **Regional Schedule**: `0 15 * * *` (15:00 local server time) — *Genshin Impact, Honkai: Star Rail, Zenless Zone Zero*.
@@ -217,19 +218,55 @@ Reminders are split into **Global Tasks** (run at fixed intervals regardless of 
 
 ## 6. Diary Synchronization (Monthly Currencies)
 
-The **Diary** feature archives and displays the detailed history of in-game currency income (which HoYoLAB only retains for the last 3 months):
-- **Tracked Currencies**:
+The **Diary** stores the detailed history of the currency income of a profile, which HoYoLAB keeps only for 3 months (the current one and the two before it). A sync downloads one currency of one month, page by page, and its entries are shown only when every page has arrived.
+
+- **Tracked currencies** (`GameDiaryCurrency`), two per game:
   - **Genshin Impact** (*Traveler's Diary*): `PRIMOGEM` and `MORA`.
   - **Honkai: Star Rail** (*Trailblaze Monthly Calendar*): `STELLAR_JADE` and `STAR_RAIL_PASS`.
   - **Zenless Zone Zero** (*Inter-Knot Monthly Report*): `POLYCHROME` and `MASTER_TAPE`.
-- **Automatic Synchronization (`SyncDiaryBatchMessage`)**:
-  - **Schedule**: `0 0 2 * *` (day 2 of every month at midnight).
-  - For all profiles with `syncDiary = true`, queues a full sync of both the **previous month** and the **current month**.
-- **Manual UI Synchronization**:
-  - From the **Diary** page, users can pick any of the last 3 months available on HoYoLAB and trigger an asynchronous import (`POST /api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/sync`).
-- **Import Architecture (`SyncDiaryPageProfileHandler`)**:
-  - Downloads paginated logs (`page_size = 100`) per currency and persists each entry in `hoyoverse_diary_entry` (`action_id`, `action_name`, `amount`, `awarded_at`), automatically skipping duplicates already stored in the database.
-  - The frontend table supports filtering by currency, source/action, date range, and sorting.
+
+### 6.1 State of a Month
+The table `hoyoverse_diary_month` (`HoyoverseDiaryMonth`) has one row per profile, month and currency: status of the last sync, next page to download, when it started and when it changed, the reason of a failure, and the total of HoYoLAB that the last download was compared with.
+
+| Status | Meaning |
+| :--- | :--- |
+| `running` | The pages are being downloaded. Without a new page for one hour (lost message, no worker) it counts as `failed` |
+| `failed` | A page, or the total asked with the last one, failed after the retries of Messenger. `error` has the reason |
+| `complete` | Every page arrived after the end of the month, and the entries add up to the total of HoYoLAB |
+| `in_progress` | Every page arrived, but the month was not over yet: never complete |
+| `mismatch` | Every page arrived, but the entries do not add up to the total of HoYoLAB. `error` has both numbers |
+
+- `complete` (the column) is about the entries shown, not about the last sync: a complete month stays so while it is synced again, and also when that sync fails or does not add up, because its entries stay.
+- A month is over 12 hours after its end on the server of the profile (`HoyoverseServerTimezoneResolver`), because HoYoLAB may add the last entries late.
+- The months stored before this table existed count as complete. They have no dates and no total.
+
+### 6.2 Download of a Month
+`DiaryMonthSync` decides when a sync starts and stores its pages. `SyncDiaryPageProfileHandler` downloads them, one `SyncDiaryPageProfileMessage` per page, on the `hoyoverse_diary` transport.
+
+1. **Start**: refused while the same month and currency is running. The state goes to `running`, page 1.
+2. **Pages**: `month_detail` with `page_size = 100`, 1.5 to 2.5 seconds apart. The entries of a page go into `hoyoverse_diary_entry` as `staged`, in the same transaction that moves the state to the next page. The site reads only the entries that are not staged, so it shows the old ones until the end.
+3. **Last page** (fewer than 100 entries): for a month that is over, its total is read from `month_info` and compared with the staged entries. Then one transaction deletes the old entries, shows the staged ones and sets the final status. When the staged entries do not add up and the old month is complete, the staged entries are the ones deleted.
+
+- **Nothing is stored twice**: a message does something only when its page is the next one of the state. A page saved without its next message (the queue was down) is not downloaded again: the retry only sends that message. When two workers get the same page, the second one fails on the version of the row and its entries are rolled back.
+- **After a failure** the old entries stay on the site, and the next sync continues from the page that failed. It starts again from page 1 when the failed sync had begun before the end of the month, because new entries move the pages. The failed message can also be tried again from `/admin/background-jobs`, unless the month was synced meanwhile: then it does nothing.
+- **Unexpected answers**: a page without its `list` fails, it is not taken for the end of the month.
+- **Check of the total** (`getDiaryTotal()`): `month_data.current_primogems` / `current_mora` for Genshin Impact, `month_data.current_hcoin` / `current_rails_pass` for Star Rail, `month_data.list[].count` by `data_type` (`PolychromesData`, `MatserTapeData`) for Zenless Zone Zero. HoYoLAB does not document this endpoint: on 2026-12-26 a real account confirmed these names, and that the total is the exact sum of the entries, for the six currencies. When the request fails or the total is not there, the last page fails: no month is complete without this check.
+
+### 6.3 Daily Task
+- **Schedule** (`sync_diary`, `SyncDiaryBatchMessage`): `0 0 * * *`, every day at midnight.
+- For each profile with `syncDiary = true`, it starts the months that are over, still on HoYoLAB and not complete, the oldest first. So last month is downloaded once it is over, a month that failed is taken again every day until HoYoLAB drops it, and a profile that has just enabled the sync gets the two months before the current one on the next night. With every month complete, it sends no request.
+- **Pace**: the currencies of the same game start 45 seconds apart, across the profiles. A month that does not add up is downloaded three times at most, once a day: after that, only by hand.
+- `php bin/console hoyoverse:task sync_diary` runs the task by hand. With `--profile-id=ID` it downloads the last month that is over for that profile, also when it is complete. With `--sync` a page that fails is not tried again: the month is `failed` at once.
+
+### 6.4 Diary Page
+- **Months on HoYoLAB** (`DiaryMonths`): the three months that HoYoLAB has, with the state of each currency and a **Sync** button per month (`POST .../diary/sync`), whatever the *Sync Diary Logs* setting. It is there also when the profile has no data yet. A month that is already running is refused with `409`, a month out of the three with `400`.
+- **Current month**: it can be synced too, and stays *Partial*: its entries are those until that sync. The daily task downloads the whole month once it is over.
+- **Progress**: while a month is being synced, the page reads the state every 3 seconds and shows the page being downloaded. When the sync ends, the entries shown are read again.
+- A month that is not complete has a notice above its data, with the reason.
+- **By month** (`DiaryHistory`, `DiaryHistoryBuilder`): the last 12 months stored for the chosen currency. The bars are divided by source: the five largest ones of the period have their own color, the others are together in *Other*. The months that are not complete have a `*` under their bar and a tag in the table.
+  - **Pull Equivalent**: how many pulls the currency of the month pays, 160 for one pull with Primogems, Stellar Jades and Polychromes, 1 with the passes and the tapes (`GameDiaryCurrency::getPullPrice()`). Mora has none.
+  - **Pulls Made**: the pulls of the month stored by the [Pulls Tracker](#7-pulls-synchronization--importing), on every banner. It does not count the pulls that were not synced or imported.
+- The ledger can be filtered by source and by day.
 
 ---
 
@@ -269,13 +306,13 @@ For games implementing `HasStokenPullImportInterface` (**Genshin Impact** and **
 Because **Honkai: Star Rail** (`hkrpg_global`) does not allow generating a gacha `authkey` via `stoken_v2` (returns `retcode -106`), and as a fallback for accounts without `stoken_v2`, assisted PowerShell importing (`PowershellPullImportModal`) is available from the **`Import ▾`** dropdown on `PullsPage`:
 1. The user runs the one-liner shown in the modal inside Windows PowerShell:
    ```powershell
-   irm "https://games.<domain>/api/hoyoverse/pulls/script/powershell?game_biz=<game_biz>" | iex
+   irm "https://games.<domain>/api/hoyoverse/pulls/script/powershell?gameId=<game_id>" | iex
    ```
 2. `GET /api/hoyoverse/pulls/script/powershell` dynamically builds the `.ps1` script from the game's `PowershellPullConfig`:
    - Reads local game logs (`Player.log` / `output_log.txt` under `%USERPROFILE%\AppData\LocalLow\...`), locates `webCaches\...\Cache\Cache_Data\data_2`, extracts the latest `getGachaLog` URL containing `authkey=...`, and **copies it to the clipboard** (`Set-Clipboard`).
 3. The user pastes the URL into the modal and starts the import (`POST /api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-powershell`).
 4. The backend validates the URL and dispatches `SyncPullsPageProfileMessage` jobs onto `hoyoverse_pulls` for all game banners, including for **Honkai: Star Rail**:
-   - *Character Event Warp* (`11`, pity 90/10), *Light Cone Event Warp* (`12`, pity 80/10), *Collaboration Character Warp* (`21` on `getLdGachaLog`, pity 90/10), *Collaboration Light Cone Warp* (`22` on `getLdGachaLog`, pity 90/10), *Regular Warp* (`1`, pity 90/10), and *Departure Warp* (`2`, pity 50/10).
+   - *Character Event Warp* (`11`, pity 90/10), *Light Cone Event Warp* (`12`, pity 80/10), *Collaboration Character Warp* (`21` on `getLdGachaLog`, pity 90/10), *Collaboration Light Cone Warp* (`22` on `getLdGachaLog`, pity 80/10), *Regular Warp* (`1`, pity 90/10), and *Departure Warp* (`2`, pity 50/10).
 
 ### 7.4 Item Icons & Shared Catalog (`NanokaCatalogService` & `LiipImagine`)
 Character, weapon, Light Cone, W-Engine, and Bangboo thumbnails in cards (`PullsRecentBadge`) and detail tables (`PullItemThumbnail`) use the shared architecture documented in **[Pull Item Icons & Image Caching](../../docs/PULL_ITEM_ICONS.md)**:
@@ -410,11 +447,14 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
 | `GET` | `/api/hoyoverse/accounts/login/geetest-frame` | Renders the isolated iframe for the GeeTest v3/v4 widget |
 | `GET` | `/api/hoyoverse/accounts` / `POST /api/hoyoverse/accounts` | Lists accounts or adds/updates an account via Cookie String |
 | `POST` | `/api/hoyoverse/accounts/{id}/sync` | Syncs game profiles (`HoyoverseGameProfile`) from the HoYoLAB account |
-| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/meta` | Metadata, currencies, and available months for the Diary |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/meta` | Metadata, currencies and stored months of the Diary, the months that HoYoLAB has (`available_periods`) and the state of their syncs (`months`) |
+| `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/sync` | Queues the sync of a month (`{"period": "2026-12"}`) on `hoyoverse_diary` (`202`; `400` for a month that HoYoLAB does not have, `409` while it is already running) |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/summary` | Monthly totals and action breakdown for the Diary |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/history?currency=` | Last 12 months stored for a currency: totals by source, pull equivalent and pulls made |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/entries` | Paginated list of Diary entries |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets the site's Mercure cookie and returns `available_backup_importers`, `mercure_topic` (null: poll), and `active_operation` |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons |
+| `GET` | `/api/hoyoverse/gameProfiles/{gameProfile}/pulls/export?banner=` | CSV file of the pulls, server time; endpoint of GamesBundle ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/sync` | Queues automatic pull sync via `stoken_v2` (returns `operation`) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-powershell` | Validates a PowerShell-extracted Gacha URL and queues import on `hoyoverse_pulls` (returns `operation`) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-backup/sources` | Validates a backup file of an importer with `selectable_sources` (`star_rail_station_backup`) and lists its `sources`, without storing it (`200` / `400`) |

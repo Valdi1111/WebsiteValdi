@@ -2,6 +2,7 @@
 
 namespace App\Tests\KurogamesBundle\Command;
 
+use App\GamesBundle\Service\ReminderGate;
 use App\KurogamesBundle\Command\KurogamesTaskCommand;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Message\Batch\CodeRedeemBatchMessage;
@@ -16,6 +17,7 @@ use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
 use App\KurogamesBundle\Service\WutheringWavesService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
@@ -49,12 +51,15 @@ class KurogamesTaskCommandTest extends KernelTestCase
             return $envelope->with(new SentStamp('App\\Transport\\TestSender', 'kurogames'));
         });
 
-        return new CommandTester(new KurogamesTaskCommand(
+        $command = new KurogamesTaskCommand(
             $repository,
             $bus,
             $container->getParameter('kurogames.tasks'),
             $container->getParameter('kurogames.timezones'),
-        ));
+        );
+        $command->setReminderGate(new ReminderGate(new ArrayAdapter()));
+
+        return new CommandTester($command);
     }
 
     /**

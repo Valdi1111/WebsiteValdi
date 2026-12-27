@@ -28,11 +28,13 @@ use App\GryphlineBundle\MessageHandler\Profile\StaminaCheckProfileHandler;
 use App\GryphlineBundle\MessageHandler\Profile\WeekliesReminderProfileHandler;
 use App\GamesBundle\Model\Game\AwardData;
 use App\GamesBundle\Model\Game\CheckInResult;
+use App\GamesBundle\Service\ReminderGate;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -93,6 +95,7 @@ class GryphlineProfileHandlerTest extends TestCase
 
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
         $handler(new StaminaCheckProfileMessage(1));
     }
 
@@ -120,6 +123,7 @@ class GryphlineProfileHandlerTest extends TestCase
 
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
         $handler(new StaminaCheckProfileMessage(1));
     }
 
@@ -140,6 +144,7 @@ class GryphlineProfileHandlerTest extends TestCase
 
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
         $handler(new StaminaCheckProfileMessage(1));
     }
 
@@ -353,5 +358,30 @@ class GryphlineProfileHandlerTest extends TestCase
         $handler = new SkportMissedCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setEmbedFactory(self::embedFactory());
         $handler(new SkportMissedCheckInProfileMessage(1));
+    }
+
+    public function testStaminaIsNotifiedOnceUntilItIsSpent(): void
+    {
+        $repo = $this->createStub(GryphlineGameProfileRepository::class);
+        $repo->method('find')->willReturn($this->createProfileWithUser()->setStaminaThreshold(300));
+
+        $endfieldService = $this->createStub(ArknightsEndfieldService::class);
+        $endfieldService->method('getStaminaData')->willReturnOnConsecutiveCalls(...array_map(
+            static fn (int $current): GameNotesStamina => new GameNotesStamina()->setCurrentStamina($current)->setMaxStamina(360),
+            [300, 304, 360, 100, 300, 304]
+        ));
+        $locator = $this->createStub(ServiceCollectionInterface::class);
+        $locator->method('has')->willReturn(true);
+        $locator->method('get')->willReturn($endfieldService);
+
+        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService->expects($this->exactly(2))->method('sendToUser');
+
+        $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
+        $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
+        for ($i = 0; $i < 6; ++$i) {
+            $handler(new StaminaCheckProfileMessage(1));
+        }
     }
 }

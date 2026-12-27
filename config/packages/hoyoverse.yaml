@@ -46,8 +46,9 @@ hoyoverse:
         hilichurl:
             cron: '0 11 * * *'
             jitter: 3
+        # Every day: only the finished months that are not complete are downloaded
         sync_diary:
-            cron: '0 0 2 * *'
+            cron: '0 0 * * *'
         sync_pulls:
             cron: '0 1 * * *'
         update_cookie:
@@ -65,3 +66,6 @@ hoyoverse:
             cron: '0 21 * * 0'
         endgames_reminder:
             cron: '0 15 * * *'
+        # Reminder to import the pulls, for the profiles that do not sync by themselves
+        pulls_reminder:
+            cron: '0 18 * * *'

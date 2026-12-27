@@ -24,3 +24,9 @@ services:
             tags: ['hoyoverse.pull_backup_importer']
         App\HoyoverseBundle\Model\Pull\SyntheticPullReconcilerInterface:
             tags: ['hoyoverse.synthetic_pull_reconciler']
+
+    # A page that waits for the live data gives these calls less time than a scheduled task
+    hoyoverse.hoyolab.client.live_read:
+        class: App\GamesBundle\Service\Status\LiveReadHttpClient
+        decorates: hoyoverse.hoyolab.client
+        arguments: ['@.inner']

@@ -405,4 +405,35 @@ class HoyoversePullCardBuilderTest extends TestCase
 
         $this->createBuilder($this->createStub(HoyoversePullRepository::class))->buildCard($this->createProfile(HonkaiImpact3rdService::GAME_ID));
     }
+
+    public function testTheExportReadsEveryRowInServerTime(): void
+    {
+        $pullRepo = $this->createStub(HoyoversePullRepository::class);
+        $pullRepo->method('findProfileRows')->willReturn([
+            ...$this->bannerRows(self::CHARACTER_BANNER, 1, 'Character', [1 => true]),
+            ...$this->bannerRows('302', 1, 'Weapon', gachaName: 'Weapon Event Wish'),
+        ]);
+        // createBuilder() has a stub of the timezone resolver, which this test needs for real
+        $builder = new HoyoversePullCardBuilder(
+            new ServiceLocator([GenshinImpactService::GAME_ID => static fn () => new GenshinImpactService(new NullLogger())]),
+            $pullRepo,
+            new HoyoversePullStatsCalculator(new PullGapPlanner()),
+            new HoyoverseServerTimezoneResolver(),
+            $this->createStub(HoyoverseRateUpLookupFactory::class),
+            new PullCardSectionFactory($this->createStub(PullItemIconUrlBuilder::class)),
+            new MockClock(self::CLOCK_NOW.' UTC'),
+        );
+
+        $export = $builder->buildExport($this->createProfile());
+        $banners = iterator_to_array($export->banners);
+
+        $this->assertSame(['Genshin Impact', '700000001', '+01:00'], [$export->gameName, $export->gameUid, $export->timezone?->getName()]);
+        $this->assertSame(['Debate Club', 'Character 1'], array_column($banners['Character Event Wish'], 'name'));
+        $this->assertSame([null, true], array_column($banners['Character Event Wish'], 'is_up'));
+        $this->assertCount(2, $banners['Weapon Event Wish']);
+        $this->assertSame([], $banners['Standard Wish']);
+
+        $this->assertSame(['Weapon Event Wish'], array_keys(iterator_to_array($builder->buildExport($this->createProfile(), '302')->banners)));
+        $this->assertFalse($builder->buildExport($this->createProfile(), 'nope')->banners->valid());
+    }
 }

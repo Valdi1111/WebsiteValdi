@@ -13,6 +13,8 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  *
  * Dispatched sequentially with a rate-limiting delay to iteratively traverse
  * upstream HoYoverse diary endpoints without triggering anti-scraping blocks.
+ * The state of the month (HoyoverseDiaryMonth) says which page is the next one:
+ * a message for another page does nothing.
  */
 #[AsMessage('hoyoverse_diary')]
 class SyncDiaryPageProfileMessage implements ProfileTaskMessageInterface

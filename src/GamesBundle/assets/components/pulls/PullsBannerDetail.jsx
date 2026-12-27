@@ -922,7 +922,7 @@ export default function PullsBannerDetail({
                                 ) : pill;
                             })}
                             {selectedPool && (
-                                <Tag color="blue" closable onClose={() => onSelectPool(null)} style={{ margin: 0 }}>
+                                <Tag color="blue" closable onClose={() => onSelectPool(null)} style={{ margin: 0, whiteSpace: "normal" }}>
                                     {selectedPool.name}
                                 </Tag>
                             )}

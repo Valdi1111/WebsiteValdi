@@ -15,9 +15,10 @@ gryphline:
             cron: '0 21 * * 0'
         sync_pulls:
             cron: '0 1 * * *'
-        # Weekly rebuild of the Endfield operator and weapon catalog from AkeData (new items after game patches)
+        # Daily rebuild of the Endfield catalog from AkeData and irminsul.gg: the images of the items that come with a
+        # game patch are only known through it
         catalog_update:
-            cron: '0 6 * * 1'
+            cron: '0 6 * * *'
         # Reminder to import the pulls, for the profiles that do not sync by themselves
         pulls_reminder:
             cron: '0 18 * * *'

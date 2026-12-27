@@ -15,16 +15,16 @@ use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 
 /**
- * The weekly catalog update runs on the gryphline schedule and transport, like the other Gryphline tasks.
+ * The daily catalog update runs on the gryphline schedule and transport, like the other Gryphline tasks.
  */
 class AkeCatalogScheduleTest extends KernelTestCase
 {
-    public function testCatalogUpdateIsConfiguredWeekly(): void
+    public function testCatalogUpdateIsConfiguredDaily(): void
     {
         $container = static::getContainer();
 
         $this->assertTrue($container->getParameter('gryphline.task.catalog_update.enabled'));
-        $this->assertSame('0 6 * * 1', $container->getParameter('gryphline.task.catalog_update.cron'));
+        $this->assertSame('0 6 * * *', $container->getParameter('gryphline.task.catalog_update.cron'));
         $this->assertSame(AkeCatalogUpdateMessage::class, $container->getParameter('gryphline.task.catalog_update.message_class'));
         $this->assertFalse($container->getParameter('gryphline.task.catalog_update.regional'));
     }
@@ -33,7 +33,7 @@ class AkeCatalogScheduleTest extends KernelTestCase
     {
         $schedule = new ScheduleProvider(new ParameterBag([
             'gryphline.tasks' => [
-                'catalog_update' => ['enabled' => true, 'message_class' => AkeCatalogUpdateMessage::class, 'cron' => '0 6 * * 1', 'regional' => false, 'jitter' => null],
+                'catalog_update' => ['enabled' => true, 'message_class' => AkeCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false, 'jitter' => null],
             ],
             'gryphline.timezones' => ['US_EU' => 'Europe/Paris', 'SEA' => 'Asia/Shanghai'],
         ]))->getSchedule();

@@ -10,7 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Manual catalog update; the weekly update runs as the "catalog_update" task of the gryphline schedule.
+ * Manual catalog update; the daily update runs as the "catalog_update" task of the gryphline schedule.
  */
 #[AsCommand(name: 'gryphline:ake-catalog:update', description: 'Rebuild the Endfield operator, weapon and gacha pool catalog from AkeData and irminsul.gg')]
 class AkeCatalogUpdateCommand extends Command

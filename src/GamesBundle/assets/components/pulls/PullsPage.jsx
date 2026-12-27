@@ -142,6 +142,8 @@ export default function PullsPage() {
             .then((res) => {
                 const data = res.data;
                 setOverview(data);
+                // An import can empty a banner (Silver Palace moves the "unknown" pulls to their real one)
+                setSelectedBannerKey((prev) => (data.banners.some((banner) => banner.key === prev) ? prev : null));
                 if (data.active_operation) {
                     mergeInitialOperation(data.active_operation);
                 }
@@ -189,6 +191,8 @@ export default function PullsPage() {
             ? [overview.rarity_config.s.rarity, overview.rarity_config.a.rarity]
             : [];
         setSelectedBannerKey(bannerKey);
+        // The summary of the overview until the answer: the rows of the previous banner have other keys
+        setDetailBanner(null);
         setSelectedRarities(defaultRarities);
         setSearch("");
         setSelectedPool(null);

@@ -199,7 +199,7 @@ The API window only covers the last months, so the oldest S pulls are missing an
 ---
 
 ### 5.7 Endfield catalog: banners from AkeData and irminsul.gg
-`Service/Catalog/AkeCatalog` (built by `AkeCatalogBuilder`, saved by `AkeCatalogUpdater`; weekly `catalog_update` task or `php bin/console gryphline:ake-catalog:update`) holds the operators and weapons of the AkeData tables, the paths of their images (`asset-sync-index.json`: icon and full artwork, § 5.3) and the gacha pools of `GachaCharPoolTable` / `GachaWeaponPoolTable`. When the image index cannot be read, the build logs a warning and keeps the images of the previous catalog. A catalog stored before the images were added has none until the next build.
+`Service/Catalog/AkeCatalog` (built by `AkeCatalogBuilder`, saved by `AkeCatalogUpdater`; daily `catalog_update` task or `php bin/console gryphline:ake-catalog:update`) holds the operators and weapons of the AkeData tables, the paths of their images (`asset-sync-index.json`: icon and full artwork, § 5.3) and the gacha pools of `GachaCharPoolTable` / `GachaWeaponPoolTable`. When the image index cannot be read, the build logs a warning and keeps the images of the previous catalog. A catalog stored before the images were added has none until the next build, and the images of a new item come with the first build after AkeData lists it.
 
 - **Banner schedule and featured items:** the pools are matched to the banners of the public [irminsul.gg](https://irminsul.gg) data API (`api.irminsul.gg/v2/endfield/banner-{characters,weapons}.json`; client and time rules in GamesBundle § 1).
   - **Ids:** operator `10NN` is AkeData `chr_00NN_*`. Weapon `T·10000+NN` is `wpn_<type>_00NN`, with T: 1 sword, 2 funnel, 3 claym, 5 lance, 6 pistol.

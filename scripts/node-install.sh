@@ -10,7 +10,7 @@ fi
 NODE_USER="node"
 NODE_GROUP="node"
 NODE_HOME="/opt/node"
-TARGET_BIN_DIR="$NODE_HOME/20-lts"
+TARGET_BIN_DIR="$NODE_HOME/24-lts"
 REAL_USER="${SUDO_USER:-$USER}"
 
 # Core Node runtime executables
@@ -46,7 +46,7 @@ if id -u www-data >/dev/null 2>&1; then
   echo " - Added www-data"
 fi
 
-echo "==> 4. Installing NVM and Node 20 LTS..."
+echo "==> 4. Installing NVM and Node 24 LTS..."
 sudo -u "$NODE_USER" -H bash -c '
   export HOME="/opt/node"
 
@@ -57,8 +57,8 @@ sudo -u "$NODE_USER" -H bash -c '
   export NVM_DIR="$HOME/.nvm"
   [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 
-  nvm install --lts=iron
-  nvm alias default "lts/iron"
+  nvm install --lts=krypton
+  nvm alias default "lts/krypton"
 '
 
 echo "==> 5. Detecting the Node binary path..."

@@ -408,6 +408,29 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertSame(400, $this->send($client, 'fmRenameFile', ['id' => '/note.txt', 'name' => "a\tb.txt"]));
     }
 
+    public function testAnUploadThatDidNotArriveIsACleanError(): void
+    {
+        $client = $this->client();
+        $before = $this->snapshot();
+        $url = self::url('videos.domain_name', '/api/files/upload?id=/dir');
+        $max = UploadedFile::getMaxFilesize();
+
+        // Over upload_max_filesize: PHP keeps the other fields, and marks the file
+        $client->request('POST', $url, ['original_path' => 'new.txt'], ['file' => new UploadedFile($this->root . '/none', 'new.txt', null, UPLOAD_ERR_INI_SIZE, true)]);
+        self::assertSame(413, $client->getResponse()->getStatusCode());
+        self::assertSame(sprintf('The file is too large: %d MB at most.', $max / 1024 ** 2), self::jsonResponse($client)['detail']);
+
+        // Over post_max_size: PHP drops the whole body
+        $client->request('POST', $url, server: ['CONTENT_LENGTH' => (string) ($max + 1)]);
+        self::assertSame(413, $client->getResponse()->getStatusCode());
+
+        $client->request('POST', $url, ['original_path' => 'new.txt'], ['file' => new UploadedFile($this->root . '/none', 'new.txt', null, UPLOAD_ERR_PARTIAL, true)]);
+        self::assertSame(400, $client->getResponse()->getStatusCode());
+        self::assertSame('The file did not arrive whole: try again.', self::jsonResponse($client)['detail']);
+
+        self::assertSame($before, $this->snapshot());
+    }
+
     public function testSearchIsPlainTextWhateverItsCase(): void
     {
         foreach (['Città (2024).txt', 'a+b [x].txt', 'price$0.txt', 'one/deep.txt'] as $file) {

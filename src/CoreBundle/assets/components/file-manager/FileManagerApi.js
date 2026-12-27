@@ -30,6 +30,8 @@ import axios from "axios";
  * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmCopy
  * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmMove
  * @property {(id: string|number, download?: boolean) => string} fmUploadUrl
+ * @property {(id: string, file: File, onUploadProgress?: Function) => Promise<axios.AxiosResponse<any>>} fmUpload one file
+ *           into the folder `id`
  * @property {(size?: string, type?: string, name?: string) => string} fmIconUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDownload
  * @property {(id: string|number) => Promise<axios.AxiosResponse<string>>} fmTextGet
@@ -65,6 +67,7 @@ export default function (apiUrl, { message }) {
     api.fmCopy = async (id, to) => axiosInstance.post(`/copy`, { id, to });
     api.fmMove = async (id, to) => axiosInstance.post(`/move`, { id, to });
     api.fmUploadUrl = (id) => axiosInstance.getUri({ url: `/upload`, params: { id } });
+    api.fmUpload = async (id, file, onUploadProgress) => axiosInstance.postForm(`/upload`, { original_path: file.name, file }, { params: { id }, onUploadProgress });
     api.fmIconUrl = (size = 'big', type = 'none', name = undefined) => axiosInstance.getUri({ url: `/icons/${size}/${type}/${name}.svg` });
     api.fmDownload = (id) => api.fmDirectHead(id, true).then(
         res => {

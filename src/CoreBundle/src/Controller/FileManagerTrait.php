@@ -641,8 +641,15 @@ trait FileManagerTrait
 
         $path = $this->root()->path($req->query->getString('id'));
 
-        /** @var UploadedFile $upload */
+        /** @var UploadedFile|null $upload */
         $upload = $req->files->get('file');
+        if (!$upload?->isValid()) {
+            // PHP marks a file over upload_max_filesize, and drops the whole body of a request over post_max_size
+            $max = UploadedFile::getMaxFilesize();
+            throw ($upload === null ? (int) $req->headers->get('Content-Length') > $max : $upload->getError() === UPLOAD_ERR_INI_SIZE)
+                ? new FileManagerException(sprintf('The file is too large: %d MB at most.', $max / 1024 ** 2), Response::HTTP_REQUEST_ENTITY_TOO_LARGE)
+                : FileManagerException::badRequest('The file did not arrive whole: try again.');
+        }
         // The name of the file, with its sub-folders when a whole folder is uploaded
         $newPath = $this->root()->descendant($path, $req->getPayload()->getString('original_path'));
 

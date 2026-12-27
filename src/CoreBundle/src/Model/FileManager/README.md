@@ -28,7 +28,7 @@ A controller that uses the trait implements two methods: `getBaseFolder()` and `
 | `POST` | `/rename-folder`, `/rename-file` | `id`, `name` | Rename in place |
 | `POST` | `/copy`, `/move` | `id`, `to` | Copy or move one file into the folder `to`. A copy whose name is taken gets a number ("file (1).txt"), a move answers `409` |
 | `POST` | `/delete-folder`, `/delete-file` | `id` | Delete a file, or a folder with its content |
-| `POST` | `/upload` | `id` (query), `file`, `original_path` | Upload a file into the folder `id`; `original_path` holds its sub-folders when a whole folder is uploaded |
+| `POST` | `/upload` | `id` (query), `file`, `original_path` | Upload a file into the folder `id`; `original_path` holds its sub-folders when a whole folder is uploaded. `409` for a name in use, `413` for a file over the limits of PHP (`upload_max_filesize`, `post_max_size`), `400` for one that did not arrive whole |
 
 Every `POST` first checks the write role (`403`). The pages pass `readOnly` to `FileManager` for the other users, which hides those actions; the server checks the role anyway.
 
@@ -129,7 +129,7 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | Test | Covers |
 | :--- | :--- |
 | `tests/CoreBundle/Model/FileManager/FileManagerRootTest` | Accepted and refused paths and names, links, a root that is a link, a missing root |
-| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, search (also with the session closed), roles |
+| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, uploads that did not arrive, search (also with the session closed), roles |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the four controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on the four pages, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |

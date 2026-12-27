@@ -633,12 +633,18 @@ A failed redownload whose old file is still there is available.
 
 | Place | Which anime | Read from |
 | :--- | :--- | :--- |
-| "Missing" column of the Season folders table (`forTracker()`) | Every season folder, whatever the list status; the count is the one of the whole folder | The download records only: three queries for every season folder of the tracker, no disk access |
-| "Missing" column of the List Anime table (`forList()`) | The anime whose list status is downloaded automatically (`AnimeSettings::downloadStatuses()`), with or without season folder; only the episodes of the anime itself | The records only: five queries for the whole list |
+| "Missing" column of the Season folders table (`forTracker()`) | Every season folder, whatever the list status; the count is the one of the whole folder | The download records only: three queries for every season folder of the tracker, no disk access. With the filter "Not on disk", also the files of each folder |
+| "Missing" column of the List Anime table (`forList()`) | The anime whose list status is downloaded automatically (`AnimeSettings::downloadStatuses()`), with or without season folder; only the episodes of the anime itself | The records only: five queries for the whole list. With the filter "Not on disk", also the files, as in the detail |
 | Season folder detail (`forSeason()`) | The whole folder | The records and the files of the folder |
 | Anime detail (`SeasonFolderDetails::animeGaps()`) | The same anime as the List Anime column; only its own episodes | The records, their files and the files without record next to them (with a season folder: the same as its detail) |
 
-From the records only, a completed download counts as available even when its file is gone, and files without record are not seen, so the count of a detail can differ from the one of the table. The "Missing" filter of both tables is applied on these results: the table query gets the ids of the anime with holes. When the library cannot be read, a detail uses the records only, and says so (`disk_read` false). Without the library guard: a download that ends at the same moment may still show as missing.
+From the records only, a completed download counts as available even when its file is gone, and files without record are not seen, so the count of a detail can differ from the one of the table.
+
+**The "Missing" filter** of both tables is applied on these results: the table query gets the ids of the anime with holes. It has two options:
+- **"Missing episodes"**: from the records only.
+- **"Not on disk"** (`not_on_disk`, it wins when both are chosen): the disk is read too, and the counts of the rows are the ones of the details. An episode added by hand, without record, is no longer missing, and a completed download whose file is gone is. For an anime without season folder and without downloads nothing changes, because nothing says where its files are: a season folder on their folder makes them count. When the library cannot be read, the option uses the records only, and the tooltip of the count says so (`disk_read`).
+
+When the library cannot be read, a detail uses the records only, and says so (`disk_read` false). Without the library guard: a download that ends at the same moment may still show as missing.
 
 Until a list is refreshed for the first time after the airing status was added, it is unknown for every anime: nothing after the last known episode is counted.
 

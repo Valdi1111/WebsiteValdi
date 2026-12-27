@@ -24,7 +24,7 @@ import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
  *
  * The "Missing" column counts the missing episodes of the anime that are downloaded automatically (by their list status),
  * with or without season folder; nothing for the others and for a film. As in the season folders table, it comes from the
- * downloads only, and a change made from a detail reloads the rows silently.
+ * downloads only unless the filter is "Not on disk", and a change made from a detail reloads the rows silently.
  */
 export default function ListAnimeTable() {
 

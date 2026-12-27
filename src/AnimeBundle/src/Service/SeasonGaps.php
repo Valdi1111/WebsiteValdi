@@ -52,34 +52,35 @@ readonly class SeasonGaps
 
     /**
      * The gaps of every season folder of a tracker, for the season folders table: three queries whatever the number of
-     * folders, and no disk access. From the records only, so a completed download counts as available even when its file
-     * is gone, and a file without record is not seen: forSeason() looks at the disk too.
+     * folders. Without $readDisk, from the records only: a completed download counts as available even when its file is
+     * gone, and a file without record is not seen. With it, the folders are read too, as in forSeason().
      *
      * @return array<int, SeasonGapsReport> by anime id; anime of the same folder have the same report
      */
-    public function forTracker(string $tracker): array
+    public function forTracker(string $tracker, bool $readDisk = false): array
     {
         $seasons = $this->seasonFolders->findBy(['tracker' => $tracker]);
 
-        return $seasons === [] ? [] : $this->folderReports($seasons, $this->downloads->findSeasonFolderRecords($tracker), $this->listed($tracker, $seasons));
+        return $seasons === [] ? [] : $this->folderReports($seasons, self::byFolder($this->downloads->findSeasonFolderRecords($tracker)), $this->listed($tracker, $seasons), $readDisk);
     }
 
     /**
      * The gaps of every anime of the cached list with one of these statuses, with or without season folder, for the
-     * anime list: only the episodes of the anime itself. Five queries whatever the number of anime, and no disk access,
-     * like forTracker().
+     * anime list: only the episodes of the anime itself. Five queries whatever the number of anime, and $readDisk as in
+     * forTracker(): with it, the gaps are the ones of the detail of each anime.
      *
      * @param list<ListAnimeStatus> $statuses
      * @return array<int, SeasonGapsReport> by anime id
      */
-    public function forList(string $tracker, array $statuses): array
+    public function forList(string $tracker, array $statuses, bool $readDisk = false): array
     {
         $seasons = $this->seasonFolders->findBy(['tracker' => $tracker]);
         $records = [];
         foreach ($this->downloads->findLibraryRecords() as $record) {
             $records[$record->id] = $record;
         }
-        $ofFolders = $this->folderReports($seasons, $records, $this->listed($tracker, $seasons));
+        $byFolder = self::byFolder($records);
+        $ofFolders = $this->folderReports($seasons, $byFolder, $this->listed($tracker, $seasons), $readDisk);
         $idsByAnime = $this->downloads->findIdsByAnime($tracker);
 
         $reports = [];
@@ -87,7 +88,7 @@ readonly class SeasonGaps
             $id = $anime->getId();
             $reports[$id] = isset($ofFolders[$id])
                 ? $ofFolders[$id]->of($id)
-                : $this->animeReport($anime, array_values(array_intersect_key($records, array_flip($idsByAnime[$id] ?? []))), false);
+                : $this->animeReport($anime, array_values(array_intersect_key($records, array_flip($idsByAnime[$id] ?? []))), $readDisk, $byFolder);
         }
 
         return $reports;
@@ -125,24 +126,21 @@ readonly class SeasonGaps
 
     /**
      * @param list<SeasonFolder> $seasons every season folder of one tracker
-     * @param iterable<LibraryRecord> $records at least every record of their folders
+     * @param array<string, list<LibraryRecord>> $recordsOf at least every record of their folders, by folderKey()
      * @param array<int, ListAnime> $listed
      * @return array<int, SeasonGapsReport> by anime id
      */
-    private function folderReports(array $seasons, iterable $records, array $listed): array
+    private function folderReports(array $seasons, array $recordsOf, array $listed, bool $readDisk): array
     {
         $folders = [];
         foreach ($seasons as $season) {
             $folders[self::folderKey($season->getLibrary(), (string) $season->getFolder())][] = $season;
         }
-        $recordsOf = [];
-        foreach ($records as $record) {
-            $recordsOf[self::folderKey($record->library, (string) $record->folder)][] = $record;
-        }
 
         $reports = [];
         foreach ($folders as $key => $shared) {
-            $report = $this->folderReport($shared, $recordsOf[$key] ?? [], null, $listed);
+            $entries = $readDisk ? $this->entries($shared[0]->getLibrary(), (string) $shared[0]->getFolder()) : null;
+            $report = $this->folderReport($shared, $recordsOf[$key] ?? [], $entries, $listed);
             foreach ($shared as $season) {
                 $reports[(int) $season->getId()] = $report;
             }
@@ -188,8 +186,10 @@ readonly class SeasonGaps
      * numbers of the provider: the ones of a deleted season folder may still have its offset in their episode.
      *
      * @param list<LibraryRecord> $records every download of the anime
+     * @param array<string, list<LibraryRecord>>|null $recordsOf every record of the library by folderKey(), when the caller has
+     *        them; null: the ones of a folder are read when they are needed
      */
-    private function animeReport(ListAnime $anime, array $records, bool $readDisk): SeasonGapsReport
+    private function animeReport(ListAnime $anime, array $records, bool $readDisk, ?array $recordsOf = null): SeasonGapsReport
     {
         if ($anime->getMediaType() === ListAnimeType::movie) {
             return new SeasonGapsReport(SeasonGapsReport::SKIPPED_FILM);
@@ -205,7 +205,7 @@ readonly class SeasonGaps
             $entries[$key] ??= $readDisk ? $this->entries($record->library, $folder) : null;
             $episodes[] = [$record, $this->numbersOf($record->originalEpisode ?? $record->episode), $this->reasonOf($record, $entries[$key]), $anime->getId()];
         }
-        $files = $readDisk ? $this->filesNextTo($episodes, $entries, $anime->getNumEpisodes() ?? 0) : [];
+        $files = $readDisk ? $this->filesNextTo($episodes, $entries, $anime->getNumEpisodes() ?? 0, $recordsOf) : [];
         $season = new SeasonFolder()->setId($anime->getId())->setTracker($anime->getTracker())->setEpisodeOffset(0);
 
         return $this->report([$season], $episodes, $files, [$anime->getId() => $anime], $readDisk && $this->scanner->unreachableReason(Library::series) === null);
@@ -218,9 +218,10 @@ readonly class SeasonGaps
      *
      * @param list<array{0: LibraryRecord, 1: list<int>, 2: ?MissingReason, 3: ?int}> $downloads see report()
      * @param array<string, array<string, LibraryEntry>|null> $entries the names of their folders, by folderKey()
+     * @param array<string, list<LibraryRecord>>|null $recordsOf see animeReport()
      * @return list<int>
      */
-    private function filesNextTo(array $downloads, array $entries, int $total): array
+    private function filesNextTo(array $downloads, array $entries, int $total, ?array $recordsOf): array
     {
         $known = array_merge(...array_column($downloads, 1));
         $folders = []; // folder key => [library, folder, offset]
@@ -242,7 +243,7 @@ readonly class SeasonGaps
                 continue;
             }
             $owned = [];
-            foreach ($this->downloads->findFolderRecords($library, $folder) as $record) {
+            foreach ($recordsOf === null ? $this->downloads->findFolderRecords($library, $folder) : $recordsOf[$key] ?? [] as $record) {
                 if (!$record->isRejected() && $record->file !== null) {
                     $owned[$record->file] = true;
                 }
@@ -506,6 +507,20 @@ readonly class SeasonGaps
     private function wholeNumbers(array $numbers): array
     {
         return array_values(array_filter($numbers, static fn(int|float $n): bool => is_int($n) && $n <= EpisodeNumberCalculator::MAX_EPISODE));
+    }
+
+    /**
+     * @param iterable<LibraryRecord> $records
+     * @return array<string, list<LibraryRecord>> by folderKey()
+     */
+    private static function byFolder(iterable $records): array
+    {
+        $recordsOf = [];
+        foreach ($records as $record) {
+            $recordsOf[self::folderKey($record->library, (string) $record->folder)][] = $record;
+        }
+
+        return $recordsOf;
     }
 
     private static function folderKey(Library $library, string $folder): string

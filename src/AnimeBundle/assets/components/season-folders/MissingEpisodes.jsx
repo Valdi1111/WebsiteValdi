@@ -73,9 +73,13 @@ const MISSING_REASON_CATALOG = {
 };
 
 /**
- * The only value of the filter on the "Missing" column of a table: the rows with missing episodes
+ * The options of the filter on the "Missing" column of a table: the rows with missing episodes. "Not on disk" also
+ * looks at the files, so the counts of the rows change with it; it wins when both are chosen.
  */
-export const MISSING_FILTER_CATALOG = { missing: { text: "Missing episodes", color: "orange" } };
+export const MISSING_FILTER_CATALOG = {
+    missing: { text: "Missing episodes", color: "orange" },
+    not_on_disk: { text: "Not on disk", color: "red" },
+};
 
 /**
  * The first ranges of a long list ("1, 3-5, …"), for a tooltip
@@ -90,7 +94,7 @@ function firstRanges(episodes) {
  * tooltip. In the season folders table the count is the one of the whole folder: when several anime share it, the tooltip
  * says how many are of this one.
  *
- * @param {?{count: number, episodes: string, own: number}} missing null when nothing is looked for (a film, the temp
+ * @param {?{count: number, episodes: string, own: number, disk_read: boolean}} missing null when nothing is looked for (a film, the temp
  *        folder, an anime that is not downloaded automatically): nothing shown
  */
 export function MissingCount({ missing }) {
@@ -108,7 +112,11 @@ export function MissingCount({ missing }) {
                     {missing.own !== missing.count && (
                         <div>{missing.own} of this anime, the others of the anime that share the folder.</div>
                     )}
-                    <div>From the downloads only: the detail also looks at the files.</div>
+                    <div>
+                        {missing.disk_read
+                            ? "From the downloads and the files on disk."
+                            : "From the downloads only: the \"Not on disk\" filter and the detail also look at the files."}
+                    </div>
                 </>
             }
         >

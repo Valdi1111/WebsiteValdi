@@ -240,8 +240,8 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $json = self::jsonResponse($client);
         self::assertSame([
-            ['id' => 1, 'missing' => ['count' => 7, 'episodes' => '8, 11-16', 'own' => 7]],
-            ['id' => 2, 'missing' => ['count' => 0, 'episodes' => '', 'own' => 0]],
+            ['id' => 1, 'missing' => ['count' => 7, 'episodes' => '8, 11-16', 'own' => 7, 'disk_read' => false]],
+            ['id' => 2, 'missing' => ['count' => 0, 'episodes' => '', 'own' => 0, 'disk_read' => false]],
             // A film, and a season folder added after the gaps were read
             ['id' => 3, 'missing' => null],
             ['id' => 4, 'missing' => null],

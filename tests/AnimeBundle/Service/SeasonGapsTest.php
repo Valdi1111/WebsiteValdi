@@ -90,7 +90,7 @@ class SeasonGapsTest extends AnimeDownloadTestCase
         $report = $this->gaps()->forSeason($season);
 
         self::assertSame([], $report->rows);
-        self::assertSame(['count' => 0, 'episodes' => '', 'own' => 0], $report->summaryFor(1));
+        self::assertSame(['count' => 0, 'episodes' => '', 'own' => 0, 'disk_read' => true], $report->summaryFor(1));
     }
 
     public function testAFailedDownloadSaysThatItsEpisodeAndTheOnesBeforeAreOut(): void
@@ -378,7 +378,7 @@ class SeasonGapsTest extends AnimeDownloadTestCase
         self::assertSame([25, 26], $report->holes(300));
         self::assertSame([['14', 'failed', 200], ['15-23', 'never_downloaded', 200]], $this->rows($report->of(200)));
         // The whole folder, and how many of them are of the anime of the row
-        self::assertSame(['count' => 22, 'episodes' => '2-10, 12, 14-23, 25-26', 'own' => 2], $report->summaryFor(300));
+        self::assertSame(['count' => 22, 'episodes' => '2-10, 12, 14-23, 25-26', 'own' => 2, 'disk_read' => true], $report->summaryFor(300));
     }
 
     public function testEachAnimeOfAFolderEndsWhereTheListSays(): void
@@ -497,7 +497,7 @@ class SeasonGapsTest extends AnimeDownloadTestCase
         foreach ($reports as $id => $report) {
             self::assertFalse($report->diskRead);
             // Files that are not there count as available: only the check or the detail can tell
-            self::assertSame(['count' => 1, 'episodes' => '2', 'own' => 1], $report->summaryFor($id));
+            self::assertSame(['count' => 1, 'episodes' => '2', 'own' => 1, 'disk_read' => false], $report->summaryFor($id));
         }
     }
 
@@ -511,8 +511,8 @@ class SeasonGapsTest extends AnimeDownloadTestCase
 
         $reports = $this->gaps()->forTracker('myanimelist');
 
-        self::assertSame(['count' => 10, 'episodes' => '2-11', 'own' => 10], $reports[100]->summaryFor(100));
-        self::assertSame(['count' => 10, 'episodes' => '2-11', 'own' => 0], $reports[200]->summaryFor(200));
+        self::assertSame(['count' => 10, 'episodes' => '2-11', 'own' => 10, 'disk_read' => false], $reports[100]->summaryFor(100));
+        self::assertSame(['count' => 10, 'episodes' => '2-11', 'own' => 0, 'disk_read' => false], $reports[200]->summaryFor(200));
     }
 
     public function testAnAnimeWithoutSeasonFolderIsLookedAtByItself(): void
@@ -627,9 +627,66 @@ class SeasonGapsTest extends AnimeDownloadTestCase
         self::assertSame(['findBy' => 1, 'findLibraryRecords' => 1, 'list' => 2, 'findIdsByAnime' => 1], $this->calls);
         self::assertSame([200, ...range(1, 31)], array_keys($reports), 'only the anime with these statuses');
         // Its own episodes, not the ones of the other anime of the folder
-        self::assertSame(['count' => 2, 'episodes' => '13, 15', 'own' => 2], $reports[200]->summaryFor(200));
-        self::assertSame(['count' => 3, 'episodes' => '1, 3-4', 'own' => 3], $reports[30]->summaryFor(30));
+        self::assertSame(['count' => 2, 'episodes' => '13, 15', 'own' => 2, 'disk_read' => false], $reports[200]->summaryFor(200));
+        self::assertSame(['count' => 3, 'episodes' => '1, 3-4', 'own' => 3, 'disk_read' => false], $reports[30]->summaryFor(30));
         self::assertNull($reports[31]->summaryFor(31));
+    }
+
+    public function testTheTableLooksAtTheFilesTooWhenAsked(): void
+    {
+        $this->season(1);
+        $this->season(2, folder: '/Show 2/Stagione 1');
+        $this->listed(1, 4);
+        // Added by hand: no download has them
+        foreach ([1, 2, 3] as $episode) {
+            $this->writeFile(self::FOLDER, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $episode));
+        }
+        // Downloaded, and no longer there
+        $this->record(2, '1', folder: '/Show 2/Stagione 1');
+        $this->record(2, '2', onDisk: true, folder: '/Show 2/Stagione 1');
+
+        self::assertSame([[1, 2, 3, 4], []], array_map(static fn(SeasonGapsReport $r): array => $r->holes(), array_values($this->gaps()->forTracker('myanimelist'))));
+
+        $this->calls = [];
+        $reports = $this->gaps()->forTracker('myanimelist', readDisk: true);
+
+        self::assertSame(['count' => 1, 'episodes' => '4', 'own' => 1, 'disk_read' => true], $reports[1]->summaryFor(1));
+        self::assertSame(['count' => 1, 'episodes' => '1', 'own' => 1, 'disk_read' => true], $reports[2]->summaryFor(2));
+        self::assertSame(['findBy' => 1, 'findSeasonFolderRecords' => 1, 'list' => 1], $this->calls);
+    }
+
+    public function testTheListLooksAtTheFilesTooWhenAsked(): void
+    {
+        // With a season folder and no download at all
+        $this->season(1);
+        $this->listed(1, 4);
+        // Without season folder: the files next to its downloads
+        $this->listed(2, 3);
+        $this->record(2, '3', onDisk: true, folder: '/Other/Stagione 1');
+        foreach ([self::FOLDER, '/Other/Stagione 1'] as $folder) {
+            $this->writeFile($folder, 'Show_Ep_01_SUB_ITA.mp4');
+        }
+        // Nothing says where its files are
+        $this->listed(3, 2);
+
+        $reports = $this->gaps()->forList('myanimelist', [ListAnimeStatus::watching], readDisk: true);
+
+        self::assertSame(['findBy' => 1, 'findLibraryRecords' => 1, 'list' => 2, 'findIdsByAnime' => 1], $this->calls);
+        self::assertSame([1 => [2, 3, 4], 2 => [2], 3 => [1, 2]], array_map(static fn(SeasonGapsReport $r): array => $r->holes(), $reports));
+        foreach ([1, 2] as $id) {
+            self::assertSame($this->rows($id === 1 ? $this->gaps()->forSeason($this->seasons[0], [], $this->listed) : $this->gaps()->forAnime($this->listed[2])), $this->rows($reports[$id]), 'the same as the detail');
+        }
+    }
+
+    public function testTheTableUsesTheDownloadsWhenTheLibraryIsUnreachable(): void
+    {
+        $this->season(1);
+        $this->downloaded(1, 1, 3);
+        rmdir($this->libraryDir . self::TEMP);
+
+        $reports = $this->gaps()->forTracker('myanimelist', readDisk: true);
+
+        self::assertSame(['count' => 1, 'episodes' => '2', 'own' => 1, 'disk_read' => false], $reports[1]->summaryFor(1));
     }
 
     private function gaps(): SeasonGaps

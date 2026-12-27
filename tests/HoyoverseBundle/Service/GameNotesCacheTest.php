@@ -10,6 +10,7 @@ use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiStarRailService;
 use App\HoyoverseBundle\Service\HoyolabUtilsService;
+use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
 use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -47,6 +48,7 @@ class GameNotesCacheTest extends KernelTestCase
         $service->setHoyolabUtils(new HoyolabUtilsService());
         $service->setNotesCache($this->cache);
         $service->setNotesClock(new MockClock(self::NOW, 'UTC'));
+        $service->setServerTimezoneResolver(new HoyoverseServerTimezoneResolver());
         $service->setHoyolabClient(new MockHttpClient(function (string $method, string $url) use (&$bodies): MockResponse {
             parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
             $this->requests[] = ['role_id' => (string) ($query['role_id'] ?? '')];

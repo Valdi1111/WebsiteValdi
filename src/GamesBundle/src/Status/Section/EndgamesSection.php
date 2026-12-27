@@ -155,6 +155,6 @@ class EndgamesSection implements ProfileSectionInterface
             $value .= sprintf(' · %d unavailable', $unavailable);
         }
 
-        return new SummaryLine($this->getLabel(), $value, $this->getIcon(), attention: $nextEnd !== null);
+        return new SummaryLine($this->getLabel(), $value, $this->getIcon(), attention: $nextEnd !== null, endsAt: $nextEnd);
     }
 }

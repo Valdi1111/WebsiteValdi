@@ -210,6 +210,7 @@ class WutheringWavesNotesTest extends TestCase
         $this->assertSame('Weekly Challenges', $weeklies->first()->getName());
         $this->assertSame('0/3', $weeklies->first()->getFormattedOutput());
         $this->assertFalse($weeklies->allDone());
+        $this->assertEquals(new \DateTimeImmutable('2026-11-30 04:00:00 +01:00'), $weeklies->getResetsAt());
 
         $weeklies = $service->getWeekliesData(self::account(2));
         $this->assertSame('2/3', $weeklies->first()->getFormattedOutput());

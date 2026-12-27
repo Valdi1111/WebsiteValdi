@@ -227,6 +227,8 @@ class WutheringWavesService implements GameInterface, HasNotesInterface, HasStam
             return $weeklies;
         }
 
+        $weeklies->setResetsAt($notes->weeklyResetAfterFetch($this->getServerTimezone((string) $account->getGameProfile()->getRegion())));
+
         return $weeklies->addWeekly(
             new GameNotesProgressMetric()
                 ->setName('Weekly Challenges')

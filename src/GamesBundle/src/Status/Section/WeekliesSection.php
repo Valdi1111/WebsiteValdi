@@ -59,6 +59,6 @@ class WeekliesSection extends AbstractNotesSection
 
     public function summarize(GameProfileInterface $profile, object $data): SummaryLine
     {
-        return $this->summarizeMetrics($data);
+        return $this->summarizeMetrics($data, $data->getResetsAt());
     }
 }

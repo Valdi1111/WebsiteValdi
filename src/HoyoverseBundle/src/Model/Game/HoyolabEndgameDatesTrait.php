@@ -2,27 +2,13 @@
 
 namespace App\HoyoverseBundle\Model\Game;
 
-use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
-use Symfony\Contracts\Service\Attribute\Required;
-
 /**
  * Dates of the HoYoLAB game records used by the endgames reminders: the {year, month, day, hour, minute} objects are
  * server wall-clock time, read through HoyoverseServerTimezoneResolver, and may come empty.
  */
 trait HoyolabEndgameDatesTrait
 {
-    private ?HoyoverseServerTimezoneResolver $serverTimezoneResolver = null;
-
-    public function getServerTimezoneResolver(): ?HoyoverseServerTimezoneResolver
-    {
-        return $this->serverTimezoneResolver;
-    }
-
-    #[Required]
-    public function setServerTimezoneResolver(HoyoverseServerTimezoneResolver $serverTimezoneResolver): void
-    {
-        $this->serverTimezoneResolver = $serverTimezoneResolver;
-    }
+    use ServerTimezoneTrait;
 
     /**
      * Turns the empty date objects of the responses (all null, zeros, missing parts) into null: no date, instead of

@@ -4,7 +4,8 @@ import React from "react";
 
 /**
  * What asks for the user now, over all the profiles: one line per kind (account, data that could not be read, stamina,
- * dailies, check-in), with a button per profile that goes to its card. Nothing when no profile needs anything.
+ * dailies, check-in, weeklies and endgames about to end), with a button per profile that goes to its card. Nothing when
+ * no profile needs anything.
  *
  * @param {import("./useDashboard").DashboardEntry[]} entries
  * @param {Object<string, import("./useDashboard").DashboardStatus>} statuses

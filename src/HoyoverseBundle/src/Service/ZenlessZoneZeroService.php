@@ -244,6 +244,7 @@ class ZenlessZoneZeroService extends GameService implements HasNotesInterface, H
     {
         $notes = $this->getNotes($account);
         return new GameNotesWeeklies()
+            ->setResetsAt($notes->weeklyResetAfterFetch($this->getServerTimezone($account)))
             ->addWeekly(
                 new GameNotesProgressMetric()
                     ->setName("Bounty Commissions")

@@ -9,7 +9,9 @@ use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiStarRailService;
 use App\HoyoverseBundle\Service\HoyolabUtilsService;
+use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
 use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -56,6 +58,7 @@ class NotesFetchTimeTest extends KernelTestCase
         $service->setHoyolabUtils(new HoyolabUtilsService());
         $service->setNotesCache($this->cache);
         $service->setNotesClock(new MockClock(self::NOW, 'UTC'));
+        $service->setServerTimezoneResolver(new HoyoverseServerTimezoneResolver());
         $service->setHoyolabClient(new MockHttpClient(function () use (&$answer): MockResponse {
             $this->requests++;
             $body = $answer !== null ? ['retcode' => 0, 'message' => 'OK', 'data' => $answer] : ['retcode' => -1, 'message' => 'unexpected request'];
@@ -162,6 +165,23 @@ class NotesFetchTimeTest extends KernelTestCase
         $stamina = $service->getStaminaData($this->createAccount(ZenlessZoneZeroService::GAME_ID));
 
         $this->assertSame(50400 - self::AGE, $stamina->getSecondsUntilFull(self::now()));
+    }
+
+    /**
+     * @param class-string<GameService> $class
+     * @param array<string, mixed>      $data
+     */
+    #[TestWith([GenshinImpactService::class, []])]
+    #[TestWith([HonkaiStarRailService::class, []])]
+    #[TestWith([ZenlessZoneZeroService::class, ['bounty_commission' => ['unlock' => true], 'weekly_task' => ['unlock' => true]]])]
+    public function testWeekliesResetOnMondayOfTheServer(string $class, array $data): void
+    {
+        $this->cacheEntryFetchedBefore($data);
+        $service = $this->createService($class);
+
+        $weeklies = $service->getWeekliesData($this->createAccount($class::GAME_ID));
+
+        $this->assertEquals(new \DateTimeImmutable('2026-11-23 04:00:00 +01:00'), $weeklies->getResetsAt());
     }
 
     public function testFullStaminaIsFullAtTheFetch(): void

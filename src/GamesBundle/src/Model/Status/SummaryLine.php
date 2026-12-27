@@ -9,6 +9,9 @@ namespace App\GamesBundle\Model\Status;
  * $until is the instant a countdown of the value ends at (the stamina is full), for a view that shows the time too.
  *
  * $items are the parts of a value that lists several things, for a view that gives each its own line.
+ *
+ * $endsAt is the instant after which what is left to do is lost (weekly reset, end of an endgame period), for a view
+ * that makes the last days stand out.
  */
 final readonly class SummaryLine
 {
@@ -22,6 +25,7 @@ final readonly class SummaryLine
         public bool $attention = false,
         public ?\DateTimeImmutable $until = null,
         public array $items = [],
+        public ?\DateTimeImmutable $endsAt = null,
     ) {
     }
 }

@@ -218,6 +218,7 @@ class HonkaiStarRailService extends GameService implements HasNotesInterface, Ha
     {
         $notes = $this->getNotes($account);
         return new GameNotesWeeklies()
+            ->setResetsAt($notes->weeklyResetAfterFetch($this->getServerTimezone($account)))
             ->addWeekly(
                 new GameNotesProgressMetric()
                     ->setName("Weekly Bosses")

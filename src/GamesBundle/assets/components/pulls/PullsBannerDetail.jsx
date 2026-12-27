@@ -85,6 +85,13 @@ function formatPoolDate(value) {
     return hasValue(value) && value !== "" ? String(value).split(/[ T]/)[0].replaceAll("-", "\u2011") : null;
 }
 
+/** Optional "outcome" of an S on the banners where the S after a missed rate-up is always the rate-up */
+const OUTCOMES = {
+    win: { mark: "W", color: "green", text: "Win: the featured item, without a guarantee" },
+    loss: { mark: "L", color: "red", text: "Loss: not a featured item, so the next one is guaranteed" },
+    guarantee: { mark: "G", color: "geekblue", text: "Guarantee: the featured item after a loss" },
+};
+
 /**
  * Insertion window of an S row or of the banner open window, as expected by ManualSPullDrawer.
  */
@@ -463,6 +470,13 @@ export default function PullsBannerDetail({
                                 {rankText}
                             </Tag>
                         )}
+                        {OUTCOMES[record.outcome] && (
+                            <Tooltip title={OUTCOMES[record.outcome].text}>
+                                <Tag color={OUTCOMES[record.outcome].color} style={{ margin: 0, fontWeight: 700 }}>
+                                    {OUTCOMES[record.outcome].mark}
+                                </Tag>
+                            </Tooltip>
+                        )}
                         {isFreePull(record) && (
                             <Tooltip title={`Free ${pullSingularLabel.toLowerCase()}`}>
                                 <Tag color="green" style={{ margin: 0, fontSize: 11 }}>
@@ -756,6 +770,8 @@ export default function PullsBannerDetail({
             pity: `${banner?.s_pity || 0}/${sMaxPity}`,
             // Banner the pity counters refer to, for groups whose pity resets per banner (Endfield)
             pityOf: banner?.pity_pool_name,
+            // Pulls since the last featured S, out of the ones that guarantee it (NTE Arcs)
+            featuredPity: hasValue(banner?.featured_pity) && `${banner.featured_pity}/${banner.featured_max_pity}`,
         },
         {
             label: `${aLabel} ${pullLabel}`,
@@ -789,6 +805,13 @@ export default function PullsBannerDetail({
                                 Pity {stat.pity}
                                 {stat.pityOf && ` in ${stat.pityOf}`}
                             </Text>
+                        )}
+                        {stat.featuredPity && (
+                            <Tooltip title={`${pullLabel} since the last featured ${sLabel}`}>
+                                <Text type="secondary" style={{ display: "block", fontSize: isMobile ? 11 : 12 }}>
+                                    Featured {stat.featuredPity}
+                                </Text>
+                            </Tooltip>
                         )}
                     </div>
                 ))}

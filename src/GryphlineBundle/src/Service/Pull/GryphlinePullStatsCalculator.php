@@ -7,6 +7,7 @@ use App\GamesBundle\Model\Game\RarityConfig;
 use App\GamesBundle\Model\Pull\PullOrigin;
 use App\GamesBundle\Model\Pull\PullTimelineEntry;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
+use App\GamesBundle\Service\Pull\PullListFilterTrait;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Entity\GryphlinePull;
 use App\GryphlineBundle\Repository\GryphlinePullRepository;
@@ -32,6 +33,8 @@ use App\GryphlineBundle\Service\Catalog\AkeCatalog;
  */
 class GryphlinePullStatsCalculator
 {
+    use PullListFilterTrait;
+
     public const string WALL_CLOCK_TIMEZONE = 'UTC';
 
     private const int CURRENCY_PER_PULL = 500;
@@ -278,41 +281,6 @@ class GryphlinePullStatsCalculator
             ] + array_intersect_key($bannerGroup, ['allow_manual' => true]),
             'items' => $items,
             'monthly' => $monthly,
-        ];
-    }
-
-    /**
-     * Newest-first items filtered by rarity (0: unknown pulls) and name, then paginated. Bonus entries are not
-     * pulls, so the rarity filter (the pull pages always send one) never hides them; the name search does.
-     *
-     * @param list<array<string, mixed>> $items Items as returned by compute() (oldest first)
-     * @param list<int> $rarities
-     * @param ?string $pool Key of a "pools" entry: only its rows; null for every row
-     * @return array{items: list<array<string, mixed>>, total: int}
-     */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
-    {
-        $raritySet = $rarities !== [] ? array_flip(array_map('intval', $rarities)) : null;
-        $search = $search !== null ? mb_strtolower(trim($search)) : '';
-
-        $filtered = [];
-        foreach (array_reverse($items) as $item) {
-            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
-                continue;
-            }
-            $isBonus = ($item['bonus_label'] ?? null) !== null;
-            if ($raritySet !== null && !$isBonus && ($item['rarity'] === null || !isset($raritySet[(int) $item['rarity']]))) {
-                continue;
-            }
-            if ($search !== '' && !str_contains(mb_strtolower((string) $item['name']), $search)) {
-                continue;
-            }
-            $filtered[] = $item;
-        }
-
-        return [
-            'items' => array_slice($filtered, max(0, ($page - 1) * $limit), $limit),
-            'total' => count($filtered),
         ];
     }
 

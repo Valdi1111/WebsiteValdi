@@ -92,6 +92,7 @@ Implementation:
   - With a pool the catalog knows, it is whether the Arc is that pool's featured Arc.
   - Otherwise it is decided from every Arc banner: true for an Arc only ever featured, false for one only ever a standard S, null for anything else. This covers exports older than nte-exporter 0.5 (no `pool_id`), manual S and pools newer than the catalog.
   - Board rows stay null: a limited board's S is always its featured character, so there is no lost 50/50 to show.
+- **Featured guarantee** (`featured_pity` out of `featured_max_pity`, 80): the Arcs since the last featured S Arc, across the issues. It starts from the first recorded Arc, like the S pity. After an S Arc whose rate-up is unknown it is `null`, until the next featured one.
 - **Rotations**: the Arc banner and the limited boards list their rotations in `pools`, the same shape as the other providers.
   - Each rotation has its pool id and name, pulls, S count and first and last pull. `s_pity`/`a_pity` are null because the pity is shared.
   - Each run of a rotation is its own entry: a rerun (the same board or Arc issue coming back) is listed apart, numbered `#2`… (`pool_version`) when the pool has several runs, with `start_at` / `end_at` (UTC) of that run from the irminsul.gg schedule (below). A pull belongs to the latest run started before it; pulls before the first known run of a pool, or of a pool without runs, share one entry without dates. `featured` lists the featured item (character or Arc) with its `icon_url`.
@@ -218,7 +219,6 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 
 ### Possible future work
 
-- Featured S guarantee counter of the Arc program ("Arcs since the last featured Arc", out of 80): `is_up` now gives what it needs.
 - Mystery Box exports (finite prize pool, no pity).
 - A second import format (e.g. Anong0u0 `nte-gacha-export` 2.1): a new `PullBackupImporterInterface` implementation is enough.
 - Token expiry reminder through profile notifications.

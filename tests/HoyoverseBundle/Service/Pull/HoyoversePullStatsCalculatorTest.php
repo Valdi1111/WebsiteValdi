@@ -745,6 +745,32 @@ class HoyoversePullStatsCalculatorTest extends TestCase
         $this->assertArrayNotHasKey('pools', $plain['summary']);
     }
 
+    public function testTheSOfTheLimitedBannersCarryTheirOutcome(): void
+    {
+        $rows = [
+            self::pull(1, '2026-11-10 10:00:00', 5, 'Furina'),
+            self::pull(2, '2026-11-10 10:00:01', 5, 'Mitya', gachaType: '400'),
+            self::pull(3, '2026-11-10 10:00:02', 5, 'Jean'),
+            self::pull(4, '2026-11-10 10:00:03', 4, 'Rosaria'),
+            self::pull(5, '2026-11-10 10:00:04', 5, 'Furina'),
+            self::pull(6, '2026-11-10 10:00:05', 5, 'Unknown Hero'),
+            self::pull(7, '2026-11-10 10:00:06', 5, 'Furina'),
+        ];
+        $calculator = self::calculator();
+
+        $items = $calculator->compute($rows, self::genshinGroup('301'), self::genshinRarity(), null, self::genshinRateUp())['items'];
+        $this->assertSame(
+            [1 => null, 2 => 'win', 3 => 'loss', 5 => 'guarantee', 6 => null, 7 => null],
+            array_column(array_filter($items, static fn (array $item): bool => \array_key_exists('outcome', $item)), 'outcome', 'id'),
+            'Only the S; unknown for the first one, for an item missing from the catalog and for the one after it',
+        );
+
+        // The standard banner has no rate-up, whatever a source stored
+        $standard = array_map(static fn (array $row): array => ['gachaType' => '200', 'isUp' => false] + $row, $rows);
+        $items = $calculator->compute($standard, self::genshinGroup('200'), self::genshinRarity(), null, self::genshinRateUp())['items'];
+        $this->assertArrayNotHasKey('outcome', $items[0]);
+    }
+
     public function testTheLimitedBannersListTheirPhasesWithTheirWindows(): void
     {
         $rows = [

@@ -46,7 +46,7 @@ class ApiListController extends AbstractController
     public function table(
         string              $tracker,
         ListMangaRepository $listRepository,
-        #[MapQueryString]
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         TableParameters     $params,
     ): Response {
         // Not a column of the list: the filter becomes a list of ids

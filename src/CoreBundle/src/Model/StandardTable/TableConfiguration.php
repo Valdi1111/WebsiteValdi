@@ -30,6 +30,7 @@ class TableConfiguration
      * @param bool $hydrateObjects Whether to hydrate full entity objects instead of flat array scalars (default: false)
      * @param null|callable(array<string, mixed>, object): array<string, mixed> $rowTransformer Callback accepting (array $row, object $entity)
      * @param null|callable(\Doctrine\ORM\QueryBuilder, string): void $queryModifier
+     * @param array<string, string> $filterMappings Map of [ 'frontendDataIndex' => 'DQL expression' ] for the columns to filter by something else than what they show (e.g. a number kept as text)
      */
     public function __construct(
         private readonly string $rootEntityClass,
@@ -40,6 +41,7 @@ class TableConfiguration
         private readonly bool   $hydrateObjects = false,
         ?callable               $rowTransformer = null,
         ?callable               $queryModifier = null,
+        private readonly array  $filterMappings = [],
     ) {
         $this->rowTransformer = $rowTransformer;
         $this->queryModifier = $queryModifier;
@@ -97,5 +99,15 @@ class TableConfiguration
     public function resolveDqlPath(string $dataIndex): string
     {
         return $this->fieldMappings[$dataIndex] ?? throw new UnknownTableColumnException();
+    }
+
+    /**
+     * The DQL expression that the filters on a column compare: the one of filterMappings, or the path of the column.
+     *
+     * @throws UnknownTableColumnException
+     */
+    public function resolveFilterPath(string $dataIndex): string
+    {
+        return $this->filterMappings[$dataIndex] ?? $this->resolveDqlPath($dataIndex);
     }
 }

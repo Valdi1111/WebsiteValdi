@@ -251,10 +251,21 @@ trait TableRepositoryTrait
 
     protected function applyConfiguredSorter(QueryBuilder $qb, TableParameters $params, TableConfiguration $config): void
     {
+        $direction = $params->getSorterOrder() === 'descend' ? \SortDirection::Descending : \SortDirection::Ascending;
+        $dqlTarget = null;
         if ($params->getSorterField()) {
             $dqlTarget = $config->resolveDqlPath($params->getSorterField());
-            $direction = $params->getSorterOrder() === 'descend' ? \SortDirection::Descending : \SortDirection::Ascending;
             $qb->addOrderBy($dqlTarget, $direction);
+        }
+
+        // The primary key comes last: otherwise the rows with the same value change place from a page to the next one,
+        // which repeats some of them and leaves out others
+        $metadata = $qb->getEntityManager()->getClassMetadata($config->getRootEntityClass());
+        foreach ($metadata->getIdentifierFieldNames() as $idField) {
+            $idPath = "{$config->getRootAlias()}.$idField";
+            if ($idPath !== $dqlTarget) {
+                $qb->addOrderBy($idPath, $direction);
+            }
         }
     }
 
@@ -265,7 +276,7 @@ trait TableRepositoryTrait
                 continue;
             }
 
-            $dqlTarget = $config->resolveDqlPath($field);
+            $dqlTarget = $config->resolveFilterPath($field);
 
             // Normalize single condition object into a condition list
             if (isset($conditions['operator'])) {
@@ -289,27 +300,26 @@ trait TableRepositoryTrait
     {
         $paramName = preg_replace('/[^a-zA-Z0-9]/', '_', $paramKey) . '_' . bin2hex(random_bytes(4));
 
+        // "%" and "_" are characters to look for, not the wildcards of LIKE
+        $text = is_scalar($val) ? addcslashes(mb_strtolower((string) $val), '\\%_') : '';
+        $like = "LOWER($target) LIKE :$paramName";
+
         match ($operator) {
-            'like' => $qb->andWhere(
-                $qb->expr()->like($qb->expr()->lower($target), ":$paramName")
-            )->setParameter($paramName, '%' . mb_strtolower((string) $val) . '%'),
+            'like' => $qb->andWhere($like)->setParameter($paramName, "%$text%"),
 
-            'notLike' => $qb->andWhere(
-                $qb->expr()->notLike($qb->expr()->lower($target), ":$paramName")
-            )->setParameter($paramName, '%' . mb_strtolower((string) $val) . '%'),
+            // Also the rows without a value: they do not contain the text
+            'notLike' => $qb->andWhere("LOWER($target) NOT LIKE :$paramName OR $target IS NULL")
+                ->setParameter($paramName, "%$text%"),
 
-            'startsWith' => $qb->andWhere(
-                $qb->expr()->like($qb->expr()->lower($target), ":$paramName")
-            )->setParameter($paramName, mb_strtolower((string) $val) . '%'),
+            'startsWith' => $qb->andWhere($like)->setParameter($paramName, "$text%"),
 
-            'endsWith' => $qb->andWhere(
-                $qb->expr()->like($qb->expr()->lower($target), ":$paramName")
-            )->setParameter($paramName, '%' . mb_strtolower((string) $val)),
+            'endsWith' => $qb->andWhere($like)->setParameter($paramName, "%$text"),
 
             'exact', 'eq' => $qb->andWhere($qb->expr()->eq($target, ":$paramName"))
                 ->setParameter($paramName, $val),
 
-            'neq' => $qb->andWhere($qb->expr()->neq($target, ":$paramName"))
+            // Also the rows without a value
+            'neq' => $qb->andWhere("$target <> :$paramName OR $target IS NULL")
                 ->setParameter($paramName, $val),
 
             'in' => is_array($val) && count($val) > 0

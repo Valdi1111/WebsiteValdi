@@ -255,7 +255,7 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         $calls = $this->tableWithGaps();
 
         $client->request('GET', self::url('anime.domain_name', '/api/myanimelist/season-folders/table'), [
-            'filters' => ['missing' => [['operator' => 'in', 'value' => ['missing']]], 'folder' => [['operator' => 'contains', 'value' => 'Show']]],
+            'filters' => ['missing' => [['operator' => 'in', 'value' => ['missing']]], 'folder' => [['operator' => 'like', 'value' => 'Show']]],
         ]);
 
         self::assertResponseIsSuccessful();

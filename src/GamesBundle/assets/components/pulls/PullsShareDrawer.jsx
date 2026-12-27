@@ -1,6 +1,7 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { CopyOutlined, DownloadOutlined, PictureOutlined } from "@ant-design/icons";
-import { App, Button, Checkbox, Modal, Select, Space, Spin, Typography } from "antd";
+import { App, Button, Checkbox, Select, Space, Spin, Typography } from "antd";
 import React, { useEffect, useMemo, useState } from "react";
 
 const { Text } = Typography;
@@ -32,10 +33,10 @@ function filenameFromHeaders(headers) {
  * @param {string|number} props.accountId
  * @param {string|number} props.gameProfileId
  * @param {Array<{key: string, name: string, total_pulls: number}>} props.banners Banners of the overview
- * @param {string|null} props.initialBannerKey Banner selected when the modal opens, null for all of them
+ * @param {string|null} props.initialBannerKey Banner selected when the drawer opens, null for all of them
  * @param {Object} props.rarityConfig
  */
-export default function PullsShareModal({
+export default function PullsShareDrawer({
     open,
     onClose,
     accountId,
@@ -115,18 +116,18 @@ export default function PullsShareModal({
     };
 
     return (
-        <Modal
+        <FormDrawer
             open={open}
-            onCancel={onClose}
+            onClose={onClose}
             title={
                 <Space>
                     <PictureOutlined />
                     Share as image
                 </Space>
             }
-            width={720}
+            size={720}
             footer={
-                <Space wrap>
+                <>
                     <Button onClick={onClose}>Close</Button>
                     {image && canCopyImage() && (
                         <Button icon={<CopyOutlined />} onClick={handleCopy}>
@@ -143,9 +144,8 @@ export default function PullsShareModal({
                             Generate
                         </Button>
                     )}
-                </Space>
+                </>
             }
-            destroyOnHidden
         >
             <Space orientation="vertical" size={12} style={{ width: "100%" }}>
                 <Select
@@ -168,18 +168,18 @@ export default function PullsShareModal({
                     </div>
                 )}
                 {image && !generating && (
-                    <div
+                    <img
+                        src={image.url}
+                        alt="Pulls card"
                         style={{
-                            maxHeight: "55vh",
-                            overflowY: "auto",
+                            display: "block",
+                            width: "100%",
                             borderRadius: 8,
                             border: "1px solid rgba(5, 5, 5, 0.08)",
                         }}
-                    >
-                        <img src={image.url} alt="Pulls card" style={{ display: "block", width: "100%" }} />
-                    </div>
+                    />
                 )}
             </Space>
-        </Modal>
+        </FormDrawer>
     );
 }

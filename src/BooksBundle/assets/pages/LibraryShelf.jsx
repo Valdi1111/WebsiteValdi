@@ -1,7 +1,8 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
-import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";

@@ -1,5 +1,5 @@
 import AccountStatusTags, { getReloginState } from "@PerfectworldBundle/components/account/AccountStatusTags";
-import AddAccountModal from "@PerfectworldBundle/components/account/AddAccountModal";
+import AddAccountDrawer from "@PerfectworldBundle/components/account/AddAccountDrawer";
 import { CompassOutlined } from "@ant-design/icons";
 import React from "react";
 
@@ -12,7 +12,7 @@ export default {
     key: "perfectworld",
     label: "Perfect World",
     icon: <CompassOutlined/>,
-    AddAccountModal,
+    AddAccountDrawer,
     AccountStatusTags,
     getReloginState,
     profileSettings: {

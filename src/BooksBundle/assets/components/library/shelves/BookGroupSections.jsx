@@ -1,6 +1,6 @@
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
-import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CaretRightOutlined, FolderOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Flex, Select, Tag, theme as antdTheme, Typography } from "antd";
 import React from "react";

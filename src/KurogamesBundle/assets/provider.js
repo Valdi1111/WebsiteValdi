@@ -1,6 +1,6 @@
 import AccountStatusTags, { getReloginState } from "@KurogamesBundle/components/account/AccountStatusTags";
-import AddAccountModal from "@KurogamesBundle/components/account/AddAccountModal";
-import ConveneUrlImportModal from "@KurogamesBundle/components/game-profile/ConveneUrlImportModal";
+import AddAccountDrawer from "@KurogamesBundle/components/account/AddAccountDrawer";
+import ConveneUrlImportDrawer from "@KurogamesBundle/components/game-profile/ConveneUrlImportDrawer";
 import ProfileSettingsSections from "@KurogamesBundle/components/game-profile/ProfileSettingsSections";
 import { SoundOutlined, WindowsOutlined } from "@ant-design/icons";
 import React from "react";
@@ -13,7 +13,7 @@ export default {
     key: "kurogames",
     label: "Kuro Games",
     icon: <SoundOutlined/>,
-    AddAccountModal,
+    AddAccountDrawer,
     AccountStatusTags,
     getReloginState,
     profileSettings: {
@@ -33,7 +33,7 @@ export default {
             label: "Import via PowerShell",
             icon: <WindowsOutlined/>,
             isAvailable: (profile) => Boolean(profile?.supports_pulls),
-            Modal: ConveneUrlImportModal,
+            Drawer: ConveneUrlImportDrawer,
         },
     ],
 };

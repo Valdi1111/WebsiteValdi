@@ -1,3 +1,5 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import { EditOutlined, PlusOutlined, SwapOutlined } from "@ant-design/icons";
 import { useAdminApi } from "@CoreBundle/components/admin/AdminApiContext";
 import CreateUserModal from "@CoreBundle/components/admin/CreateUserModal";
@@ -100,6 +102,7 @@ function StatusSwitch({ user, lockedReason, onChange }) {
  * @param {{ switchUserToken: string }} props the CSRF token of the forms that impersonate a user
  */
 export default function UsersPage({ switchUserToken }) {
+    const gap = usePageGap(16);
     const api = useAdminApi();
     const { message } = App.useApp();
     const { user: currentUser } = useCurrentUser();
@@ -227,7 +230,7 @@ export default function UsersPage({ switchUserToken }) {
         },
     ], [api, roleCatalog, rolesByName, currentUser]);
 
-    return <Flex vertical gap="middle" style={{ width: '100%', maxWidth: 1200, margin: '0 auto', padding: 24, overflowY: 'auto' }}>
+    return <PageBody><Flex vertical gap={gap} style={{ maxWidth: 1152, margin: '0 auto' }}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
             Everyone who can log in to the site. The roles decide which pages a user can open: the assigned ones and
             those they bring through the role hierarchy. A user whose roles change is logged out, and gets the new ones
@@ -262,5 +265,5 @@ export default function UsersPage({ switchUserToken }) {
             onClose={() => setEditing(null)}
             onSaved={onRolesSaved}
         />
-    </Flex>;
+    </Flex></PageBody>;
 }

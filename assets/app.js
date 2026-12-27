@@ -12,5 +12,6 @@ import '@fortawesome/fontawesome-free/css/brands.css';
 import 'antd/dist/reset.css';
 import "./styles/app.css"
 import "./styles/antd-descriptions.css"
+import "./styles/antd-alert.css"
 import "./styles/antd-modal.css"
 import "./styles/antd-tree.css"

@@ -1,3 +1,4 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { ArrowUpOutlined, ArrowDownOutlined, RocketOutlined } from "@ant-design/icons";
 import { Row, Col, Card, Statistic, Grid } from "antd";
 import React, { useMemo } from "react";
@@ -7,6 +8,7 @@ const { useBreakpoint } = Grid;
 export default function DiaryKpiCards({ summary, isPrimaryGacha }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    const gap = usePageGap(16);
 
     const peakDay = useMemo(() => {
         if (!summary?.daily_timeline || summary.daily_timeline.length === 0) return null;
@@ -16,16 +18,12 @@ export default function DiaryKpiCards({ summary, isPrimaryGacha }) {
         );
     }, [summary?.daily_timeline]);
 
-    const cardStyles = {
-        body: {
-            padding: isMobile ? "12px 14px" : "20px 24px",
-        },
-    };
+    const cardStyles = isMobile ? {} : { body: { padding: "20px 24px" } };
 
     return (
-        <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={6}>
-                <Card variant="borderless" hoverable styles={cardStyles}>
+        <Row gutter={[gap, gap]}>
+            <Col xs={12} md={6}>
+                <Card variant="borderless" hoverable style={{ height: "100%" }} styles={cardStyles}>
                     <Statistic
                         title="Total Earned"
                         value={summary.current_total}
@@ -34,8 +32,8 @@ export default function DiaryKpiCards({ summary, isPrimaryGacha }) {
                     />
                 </Card>
             </Col>
-            <Col xs={24} sm={12} md={6}>
-                <Card variant="borderless" hoverable styles={cardStyles}>
+            <Col xs={12} md={6}>
+                <Card variant="borderless" hoverable style={{ height: "100%" }} styles={cardStyles}>
                     <Statistic
                         title={`vs Previous Month (${summary.previous_period || "-"})`}
                         value={Math.abs(summary.percentage_diff ?? 0)}
@@ -51,20 +49,20 @@ export default function DiaryKpiCards({ summary, isPrimaryGacha }) {
                     />
                 </Card>
             </Col>
-            <Col xs={24} sm={12} md={6}>
-                <Card variant="borderless" hoverable styles={cardStyles}>
+            <Col xs={12} md={6}>
+                <Card variant="borderless" hoverable style={{ height: "100%" }} styles={cardStyles}>
                     <Statistic
                         title="Peak Day"
                         value={peakDay ? peakDay.amount : 0}
-                        suffix={peakDay ? `(${peakDay.date})` : ""}
+                        suffix={peakDay ? <span style={isMobile ? { fontSize: 13 } : undefined}>({peakDay.date})</span> : ""}
                         styles={{ content: { color: "#722ed1" } }}
                         formatter={(v) => v.toLocaleString()}
                     />
                 </Card>
             </Col>
             {isPrimaryGacha && (
-                <Col xs={24} sm={12} md={6}>
-                    <Card variant="borderless" hoverable styles={cardStyles}>
+                <Col xs={12} md={6}>
+                    <Card variant="borderless" hoverable style={{ height: "100%" }} styles={cardStyles}>
                         <Statistic
                             title="Pull Equivalent (~160 each)"
                             value={Math.floor(summary.current_total / 160)}

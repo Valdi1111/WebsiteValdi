@@ -131,15 +131,13 @@ export default function BaseTable({
             styles={{
                 header: {
                     height: "auto",
-                    padding: isMobile
-                        ? (compactHeaderOnMobile ? "8px 10px" : "12px 14px")
-                        : "14px 16px",
+                    padding: isMobile ? "8px 10px" : "14px 16px",
                     whiteSpace: "normal",
                     flexShrink: 0,
                     ...styles.cardHeaderStyle,
                 },
                 body: {
-                    padding: isMobile ? "12px 8px" : "16px 20px",
+                    padding: isMobile ? 8 : "16px 20px",
                     ...(fillHeight
                         ? {
                             flex: 1,
@@ -184,7 +182,7 @@ export default function BaseTable({
                 />
             }
         >
-            {alert && <div style={{ marginBottom: 14 }}>{alert}</div>}
+            {alert && <div style={{ marginBottom: isMobile ? 8 : 14 }}>{alert}</div>}
 
             {/* Active Filters Summary Ribbon with padded wrapper if card body padding is zero */}
             {hasActiveFilters && (
@@ -237,6 +235,7 @@ export default function BaseTable({
                                     ...styles.tablePaginationInfoStyle
                                 },
                                 style: {
+                                    ...(isMobile ? { marginBlock: "8px 0" } : {}),
                                     ...styles.tablePaginationStyle
                                 },
                             }

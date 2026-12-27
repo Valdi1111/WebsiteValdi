@@ -221,6 +221,15 @@ System.config({
 
 ---
 
+### 5.3 Layout of the pages
+
+These parts are in `src/CoreBundle/assets/components/layout/`. They keep the spaces the same on every site, above all on a phone (narrower than 576px), where wide paddings leave little room for the content:
+
+- `PageBody` is the content of a page that scrolls. It leaves 24px around the content, and 8px on a phone. `padding` changes the first value. `footer` is a bar that stays below the content.
+- `usePageGap(wide)` gives the space between the cards of a page: `wide`, or on a phone the same 8px that `PageBody` leaves around them. Put the cards in a `<Flex vertical gap={gap}>`. A vertical `Space` adds a few pixels above and below its items.
+- `phoneTheme.js` has the paddings of the antd components on a phone (cards, drawers, modals, tables, alerts). `AppRoot` applies them to every page, so a page needs no value of its own. A padding written on a component wins over them.
+- `useIsMobile()` tells whether the screen is a phone.
+
 ## 6. Subdomain Exposure (Caddy)
 
 If the bundle is served on its own subdomain (e.g. `example.valdi.ovh`), add `"example"` to the `SUBDOMAINS` array in [`scripts/setup-server.sh`](../scripts/setup-server.sh) or update `/var/www/caddy/Caddyfile` manually and reload Caddy (`sudo systemctl reload caddy`).

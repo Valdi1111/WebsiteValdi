@@ -9,6 +9,7 @@ import {
     DetailSection,
 } from "@CoreBundle/components/detail/DetailDrawer";
 import useWidth from "@CoreBundle/components/detail/useWidth";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { BookOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
 import { Alert, Button, Col, Flex, Image, Row, Spin, Tag, Typography } from "antd";
@@ -161,6 +162,7 @@ export default function BookDetail({ id, onClose }) {
     const { confirmRecreate, confirmDelete } = useBookActions();
     const isAdmin = useIsBooksAdmin();
     const [rowRef, coverAbove] = useWidth(isCoverAbove);
+    const isMobile = useIsMobile();
 
     React.useEffect(() => {
         let active = true;
@@ -191,23 +193,43 @@ export default function BookDetail({ id, onClose }) {
     const fileProblem = FILE_PROBLEMS[data?.file_status] ?? null;
     const unreadable = fileProblem !== null;
 
+    // On a phone only "Read" keeps its text: with the icons alone they stay on one row, large enough for a finger
+    const size = isMobile ? "middle" : "small";
+    const labelled = label => (isMobile ? { "aria-label": label, title: label } : { children: label });
     const actions = data ? <>
-        <Button size="small" type="primary" icon={<ReadOutlined/>} disabled={unreadable} onClick={() => navigate(paths.book(id))}>
+        <Button size={size} type="primary" icon={<ReadOutlined/>} disabled={unreadable} onClick={() => navigate(paths.book(id))}>
             Read
         </Button>
-        <Button size="small" icon={<DownloadOutlined/>} disabled={unreadable} href={api.books().epubUrl(id)} target="_blank">
-            Download
-        </Button>
+        <Button
+            size={size}
+            icon={<DownloadOutlined/>}
+            disabled={unreadable}
+            href={api.books().epubUrl(id)}
+            target="_blank"
+            {...labelled("Download")}
+        />
         {isAdmin && <>
-            <Button size="small" icon={<EditOutlined/>} disabled={unreadable} onClick={() => navigate(paths.bookEdit(id))}>
-                Edit EPUB
-            </Button>
-            <Button size="small" icon={<RedoOutlined/>} disabled={unreadable} onClick={() => confirmRecreate(id, title, reload)}>
-                Recreate
-            </Button>
-            <Button size="small" danger icon={<DeleteOutlined/>} onClick={() => confirmDelete(id, title, onClose, fileProblem?.deleteWarning)}>
-                Delete
-            </Button>
+            <Button
+                size={size}
+                icon={<EditOutlined/>}
+                disabled={unreadable}
+                onClick={() => navigate(paths.bookEdit(id))}
+                {...labelled("Edit EPUB")}
+            />
+            <Button
+                size={size}
+                icon={<RedoOutlined/>}
+                disabled={unreadable}
+                onClick={() => confirmRecreate(id, title, reload)}
+                {...labelled("Recreate")}
+            />
+            <Button
+                size={size}
+                danger
+                icon={<DeleteOutlined/>}
+                onClick={() => confirmDelete(id, title, onClose, fileProblem?.deleteWarning)}
+                {...labelled("Delete")}
+            />
         </>}
     </> : null;
 
@@ -265,7 +287,7 @@ export default function BookDetail({ id, onClose }) {
             style={{ marginBottom: 16 }}
         />}
         <Row ref={rowRef} gutter={[24, 16]}>
-            <Col span={coverAbove ? 16 : 8} offset={coverAbove ? 4 : 0}>
+            <Col span={coverAbove ? 12 : 8} offset={coverAbove ? 6 : 0}>
                 <BookDetailCover
                     coverUrl={metadata.cover ? metadata.cover_url : null}
                     fullUrl={api.books().coverUrl(id)}

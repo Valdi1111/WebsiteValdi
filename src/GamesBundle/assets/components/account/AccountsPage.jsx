@@ -1,10 +1,12 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import AccountCard from "@GamesBundle/components/account/AccountCard";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import GameProfileSettingsDrawer from "@GamesBundle/components/game-profile/GameProfileSettingsDrawer";
 import GameProfileStatusDrawer from "@GamesBundle/components/game-profile/GameProfileStatusDrawer";
 import React, { useState, useEffect, useCallback } from "react";
-import { Button, Typography, Space, Empty, Spin, Grid } from "antd";
+import { Button, Typography, Flex, Empty, Spin, Grid } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 
 const { Title, Text } = Typography;
@@ -13,11 +15,12 @@ const { useBreakpoint } = Grid;
 export default function AccountsPage() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    const gap = usePageGap(24);
 
     const [accounts, setAccounts] = useState([]);
     const [loading, setLoading] = useState(false);
     const [syncingAccountId, setSyncingAccountId] = useState(null);
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+    const [isAddOpen, setIsAddOpen] = useState(false);
     const [reloginAccount, setReloginAccount] = useState(null);
     const [submittingAccount, setSubmittingAccount] = useState(false);
     // { accountId, profileId }: the account itself is read from the list so it stays fresh after reloads
@@ -28,7 +31,7 @@ export default function AccountsPage() {
     const [isStatusOpen, setIsStatusOpen] = useState(false);
 
     const api = useBackendApi();
-    const { label, AddAccountModal } = useGameProvider();
+    const { label, AddAccountDrawer } = useGameProvider();
 
     const selectedAccount = accounts.find((acc) => acc.id === selectedTarget?.accountId) ?? null;
     const statusAccount = accounts.find((acc) => acc.id === statusTarget?.accountId) ?? null;
@@ -58,7 +61,7 @@ export default function AccountsPage() {
             .accounts()
             .add(values)
             .then(() => {
-                setIsAddModalOpen(false);
+                setIsAddOpen(false);
                 setReloginAccount(null);
                 onSuccess?.();
                 loadAccounts();
@@ -69,18 +72,18 @@ export default function AccountsPage() {
     };
 
     const handleLoginSuccess = () => {
-        setIsAddModalOpen(false);
+        setIsAddOpen(false);
         setReloginAccount(null);
         loadAccounts();
     };
 
     const handleOpenRelogin = (account) => {
         setReloginAccount(account);
-        setIsAddModalOpen(true);
+        setIsAddOpen(true);
     };
 
-    const handleCloseModal = () => {
-        setIsAddModalOpen(false);
+    const handleCloseAdd = () => {
+        setIsAddOpen(false);
         setReloginAccount(null);
     };
 
@@ -118,22 +121,15 @@ export default function AccountsPage() {
     };
 
     return (
-        <div
-            style={{
-                flex: 1,
-                padding: isMobile ? "12px 10px" : 24,
-                overflowY: "auto",
-                boxSizing: "border-box",
-            }}
-        >
+        <PageBody>
             <div
                 style={{
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: isMobile ? "stretch" : "flex-start",
                     flexDirection: isMobile ? "column" : "row",
-                    gap: isMobile ? 12 : 16,
-                    marginBottom: isMobile ? 16 : 24,
+                    gap: isMobile ? 8 : 16,
+                    marginBottom: gap,
                 }}
             >
                 <div style={{ maxWidth: 600 }}>
@@ -149,7 +145,7 @@ export default function AccountsPage() {
                     icon={<PlusOutlined />}
                     onClick={() => {
                         setReloginAccount(null);
-                        setIsAddModalOpen(true);
+                        setIsAddOpen(true);
                     }}
                     style={{ alignSelf: isMobile ? "flex-start" : "auto" }}
                 >
@@ -164,7 +160,7 @@ export default function AccountsPage() {
             ) : accounts.length === 0 ? (
                 <Empty description={`No ${label} accounts found`} />
             ) : (
-                <Space orientation="vertical" size={isMobile ? "middle" : "large"} style={{ width: "100%" }}>
+                <Flex vertical gap={gap}>
                     {accounts.map((acc) => (
                         <AccountCard
                             key={acc.id}
@@ -177,14 +173,14 @@ export default function AccountsPage() {
                             onOpenProfileStatus={handleOpenStatus}
                         />
                     ))}
-                </Space>
+                </Flex>
             )}
 
-            <AddAccountModal
-                open={isAddModalOpen}
+            <AddAccountDrawer
+                open={isAddOpen}
                 loading={submittingAccount}
                 reloginAccount={reloginAccount}
-                onCancel={handleCloseModal}
+                onCancel={handleCloseAdd}
                 onSubmit={handleCreateAccount}
                 onLoginSuccess={handleLoginSuccess}
             />
@@ -208,6 +204,6 @@ export default function AccountsPage() {
                 profileId={statusTarget?.profileId}
                 onClose={() => setIsStatusOpen(false)}
             />
-        </div>
+        </PageBody>
     );
 }

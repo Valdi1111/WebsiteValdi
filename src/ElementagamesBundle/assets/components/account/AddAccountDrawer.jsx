@@ -1,19 +1,20 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { LockOutlined, LoginOutlined, MailOutlined } from "@ant-design/icons";
 import TencentCaptchaFrame from "@ElementagamesBundle/components/account/TencentCaptchaFrame";
 import CaptchaStep from "@GamesBundle/components/account/CaptchaStep";
 import useLoginWizard from "@GamesBundle/components/account/useLoginWizard";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
-import { Alert, Button, Form, Input, Modal, Space } from "antd";
+import { Alert, Button, Form, Input, Space } from "antd";
 import React, { useEffect, useRef } from "react";
 
 /**
  * Elementa Games account: email + password login, with a Tencent captcha step when the login server asks for one.
  * There is no token paste: the session can only be opened by a login.
  *
- * onSubmit and loading are part of the shared modal props (see AccountsPage) but unused here: the account is
+ * onSubmit and loading are part of the shared drawer props (see AccountsPage) but unused here: the account is
  * created or updated by the login itself and reported through onLoginSuccess.
  */
-export default function AddAccountModal({
+export default function AddAccountDrawer({
     open,
     onCancel,
     onSubmit,
@@ -157,15 +158,12 @@ export default function AddAccountModal({
     };
 
     return (
-        <Modal
+        <FormDrawer
             title={reloginAccount ? `Re-login Account #${reloginAccount.id}` : "Add Elementa Games Account"}
             open={open}
-            width={640}
-            onCancel={handleClose}
-            footer={null}
-            destroyOnHidden
+            onClose={handleClose}
         >
             {renderContent()}
-        </Modal>
+        </FormDrawer>
     );
 }

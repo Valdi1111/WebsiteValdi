@@ -1,4 +1,7 @@
-import BackupPullImportModal from "@GamesBundle/components/pulls/BackupPullImportModal";
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
+import ProfilePageHeader from "@GamesBundle/components/ProfilePageHeader";
+import BackupPullImportDrawer from "@GamesBundle/components/pulls/BackupPullImportDrawer";
 import PullOperationProgressBanner from "@GamesBundle/components/pulls/PullOperationProgressBanner";
 import usePullOperationProgress from "@GamesBundle/components/pulls/usePullOperationProgress";
 import LastPullsImport from "@GamesBundle/components/pulls/LastPullsImport";
@@ -7,10 +10,9 @@ import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import PullsBannerCard from "@GamesBundle/components/pulls/PullsBannerCard";
 import PullsMonthlyChart from "@GamesBundle/components/pulls/PullsMonthlyChart";
 import PullsBannerDetail from "@GamesBundle/components/pulls/PullsBannerDetail";
-import PullsShareModal from "@GamesBundle/components/pulls/PullsShareModal";
+import PullsShareDrawer from "@GamesBundle/components/pulls/PullsShareDrawer";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import {
-    ArrowLeftOutlined,
     SyncOutlined,
     ReloadOutlined,
     ImportOutlined,
@@ -20,10 +22,9 @@ import {
     ShareAltOutlined,
 } from "@ant-design/icons";
 import {
-    Typography,
+    Flex,
     Space,
     Button,
-    Breadcrumb,
     Row,
     Col,
     Select,
@@ -34,12 +35,12 @@ import {
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 
-const { Title, Text } = Typography;
 const { useBreakpoint } = Grid;
 
 export default function PullsPage() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    const gap = usePageGap(24);
 
     const { accountId, gameProfileId } = useParams();
     const navigate = useNavigate();
@@ -65,7 +66,7 @@ export default function PullsPage() {
     // Row of the "Banners" table the list is filtered by ({ key, name }), null for every pull of the group
     const [selectedPool, setSelectedPool] = useState(null);
 
-    // Key of the open provider-specific importer modal (see provider.pullsExtraImporters)
+    // Key of the open provider-specific importer (see provider.pullsExtraImporters)
     const [openExtraImporterKey, setOpenExtraImporterKey] = useState(null);
     const [selectedBackupImporter, setSelectedBackupImporter] = useState(null);
     const [syncingPulls, setSyncingPulls] = useState(false);
@@ -334,130 +335,73 @@ export default function PullsPage() {
                 overflow: "hidden",
             }}
         >
-            {/* Header section */}
-            <div
-                style={{
-                    padding: isMobile ? "12px 14px" : "20px 24px 16px 24px",
-                    borderBottom: "1px solid rgba(5, 5, 5, 0.06)",
-                    flexShrink: 0,
-                }}
+            <ProfilePageHeader
+                breadcrumb={breadcrumbItems}
+                // On a phone the selector already names the open banner
+                title={selectedBannerKey && currentBannerSummary
+                    ? !isMobile && currentBannerSummary.name
+                    : isMobile && profile ? `${profile.game_name} pulls` : "Pulls Tracker"}
+                subtitle={<>
+                    {profile?.nickname} · UID: {profile?.game_uid}
+                    {profile && <> · <LastPullsImport profile={profile} /></>}
+                </>}
+                // To the overview from a banner, to the provider page from the overview
+                onBack={() => (selectedBannerKey ? setSelectedBannerKey(null) : navigate(provider.basePath))}
             >
-                {/* Three lines on a phone, for a path that the Back button and the selector already give */}
-                {!isMobile && <Breadcrumb style={{ marginBottom: 12 }} items={breadcrumbItems} />}
+                {selectedBannerKey && (
+                    <Select
+                        style={{ width: isMobile ? "100%" : 210 }}
+                        value={selectedBannerKey}
+                        onChange={(val) => handleSelectBanner(val)}
+                        options={banners.map((b) => ({
+                            label: `${b.name} (${b.total_pulls})`,
+                            value: b.key,
+                        }))}
+                    />
+                )}
 
-                <div
-                    style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: isMobile ? 8 : 16,
-                    }}
-                >
-                    {/* On a phone the selector below already names the open banner */}
-                    {!(isMobile && selectedBannerKey) && (
-                        <div>
-                            <Title level={isMobile ? 5 : 3} style={{ margin: 0 }}>
-                                {selectedBannerKey && currentBannerSummary
-                                    ? currentBannerSummary.name
-                                    : isMobile && profile ? `${profile.game_name} pulls` : "Pulls Tracker"}
-                            </Title>
-                            <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
-                                {profile?.nickname} · UID: {profile?.game_uid}
-                                {profile && <> · <LastPullsImport profile={profile} /></>}
-                            </Text>
-                        </div>
-                    )}
-
-                    {/* Controls bar */}
-                    <div
-                        style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            width: isMobile ? "100%" : "auto",
-                            flexWrap: "wrap",
-                        }}
+                {profile?.supports_pull_sync && (
+                    <Button
+                        type="primary"
+                        icon={<SyncOutlined spin={syncingPulls} />}
+                        loading={syncingPulls}
+                        onClick={handleSyncPulls}
+                        style={{ backgroundColor: "#faad14", borderColor: "#faad14" }}
                     >
-                        {selectedBannerKey && (
-                            <Select
-                                style={{ width: isMobile ? "100%" : 210 }}
-                                value={selectedBannerKey}
-                                onChange={(val) => handleSelectBanner(val)}
-                                options={banners.map((b) => ({
-                                    label: `${b.name} (${b.total_pulls})`,
-                                    value: b.key,
-                                }))}
-                            />
-                        )}
+                        {isMobile ? "Sync" : "Sync Pulls"}
+                    </Button>
+                )}
 
-                        {profile?.supports_pull_sync && (
-                            <Button
-                                type="primary"
-                                icon={<SyncOutlined spin={syncingPulls} />}
-                                loading={syncingPulls}
-                                onClick={handleSyncPulls}
-                                style={{ backgroundColor: "#faad14", borderColor: "#faad14" }}
-                            >
-                                {isMobile ? "Sync" : "Sync Pulls"}
-                            </Button>
-                        )}
-
-                        {importMenuItems.length > 0 && (
-                            <Dropdown menu={{ items: importMenuItems }} trigger={["click"]}>
-                                <Button icon={<ImportOutlined />}>
-                                    <Space size={4}>
-                                        Import
-                                        <DownOutlined style={{ fontSize: 11 }} />
-                                    </Space>
-                                </Button>
-                            </Dropdown>
-                        )}
-
-                        {/* One menu, so that the buttons stay on one row on a phone */}
-                        {banners.some((b) => b.total_pulls > 0) && (
-                            <Dropdown menu={{ items: shareMenuItems }} trigger={["click"]}>
-                                <Button icon={<ShareAltOutlined />} aria-label="Share or export" title="Share or export" />
-                            </Dropdown>
-                        )}
-
-                        {/* Icon-only, on desktop too. A tap opens the tooltip and runs the action at once */}
-                        <Tooltip title="Refresh">
-                            <Button
-                                icon={<ReloadOutlined />}
-                                aria-label="Refresh"
-                                loading={loadingOverview || loadingDetail}
-                                onClick={handleRefresh}
-                            />
-                        </Tooltip>
-
-                        {/* Back to the overview from a banner, to the provider page from the overview */}
-                        <Button
-                            icon={<ArrowLeftOutlined />}
-                            aria-label="Back"
-                            onClick={() =>
-                                selectedBannerKey
-                                    ? setSelectedBannerKey(null)
-                                    : navigate(provider.basePath)
-                            }
-                        >
-                            {!isMobile && "Back"}
+                {importMenuItems.length > 0 && (
+                    <Dropdown menu={{ items: importMenuItems }} trigger={["click"]}>
+                        <Button icon={<ImportOutlined />}>
+                            <Space size={4}>
+                                Import
+                                <DownOutlined style={{ fontSize: 11 }} />
+                            </Space>
                         </Button>
-                    </div>
-                </div>
-            </div>
+                    </Dropdown>
+                )}
 
-            {/* Scrollable Body */}
-            <div
-                ref={scrollContainerRef}
-                style={{
-                    flex: 1,
-                    overflowY: "auto",
-                    padding: isMobile ? "12px 10px" : 24,
-                    width: "100%",
-                    boxSizing: "border-box",
-                }}
-            >
+                {/* One menu, so that the buttons stay on one row on a phone */}
+                {banners.some((b) => b.total_pulls > 0) && (
+                    <Dropdown menu={{ items: shareMenuItems }} trigger={["click"]}>
+                        <Button icon={<ShareAltOutlined />} aria-label="Share or export" title="Share or export" />
+                    </Dropdown>
+                )}
+
+                {/* Icon-only, on desktop too. A tap opens the tooltip and runs the action at once */}
+                <Tooltip title="Refresh">
+                    <Button
+                        icon={<ReloadOutlined />}
+                        aria-label="Refresh"
+                        loading={loadingOverview || loadingDetail}
+                        onClick={handleRefresh}
+                    />
+                </Tooltip>
+            </ProfilePageHeader>
+
+            <PageBody ref={scrollContainerRef}>
                 <PullOperationProgressBanner
                     operation={activeOperation}
                     onDismiss={dismissOperation}
@@ -502,13 +446,9 @@ export default function PullsPage() {
                         }}
                     />
                 ) : (
-                    <Space
-                        orientation="vertical"
-                        size={isMobile ? "middle" : "large"}
-                        style={{ width: "100%" }}
-                    >
+                    <Flex vertical gap={gap}>
                         {/* Banner Cards Grid (inspired by zzz.rng.moe) */}
-                        <Row gutter={[16, 16]} align="stretch">
+                        <Row gutter={isMobile ? [0, gap] : [16, 16]} align="stretch">
                             {banners.map((banner) => (
                                 <Col key={banner.key} xs={24} md={12} xl={8} xxl={6}>
                                     <PullsBannerCard
@@ -525,13 +465,13 @@ export default function PullsPage() {
                             monthlyTimeline={overview?.monthly_timeline || []}
                             rarityConfig={rarityConfig}
                         />
-                    </Space>
+                    </Flex>
                 )}
-            </div>
+            </PageBody>
 
-            {/* Provider-specific Import Modal (e.g. PowerShell for HoYoverse); activeOperation lets it follow the import it starts */}
+            {/* Provider-specific import drawer (e.g. PowerShell for HoYoverse); activeOperation lets it follow the import it starts */}
             {openExtraImporter && (
-                <openExtraImporter.Modal
+                <openExtraImporter.Drawer
                     open
                     onClose={() => setOpenExtraImporterKey(null)}
                     profile={profile}
@@ -546,8 +486,8 @@ export default function PullsPage() {
                 />
             )}
 
-            {/* Backup File Import Modal */}
-            <BackupPullImportModal
+            {/* Backup file import drawer */}
+            <BackupPullImportDrawer
                 open={selectedBackupImporter !== null}
                 importer={selectedBackupImporter}
                 profile={profile}
@@ -582,7 +522,7 @@ export default function PullsPage() {
             />
 
             {/* Shareable image of the pulls (the banner on screen, or all of them) */}
-            <PullsShareModal
+            <PullsShareDrawer
                 open={shareOpen}
                 onClose={() => setShareOpen(false)}
                 accountId={accountId}

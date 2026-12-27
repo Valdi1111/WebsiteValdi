@@ -1,6 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { normalizeFolder } from "@BooksBundle/components/library/add/bookAddFiles";
-import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import uploadFile from "@CoreBundle/components/file-manager/add/uploadFile";
 import createFileManagerApi from "@CoreBundle/components/file-manager/FileManagerApi";
 import FileManagerTreeSelect from "@CoreBundle/components/file-manager/FileManagerTreeSelect";

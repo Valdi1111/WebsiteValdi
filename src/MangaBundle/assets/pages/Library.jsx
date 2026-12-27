@@ -1,5 +1,6 @@
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
-import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
@@ -9,7 +10,7 @@ import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
 import { isActive, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
-import Page from "@MangaBundle/components/Page";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import { CalendarOutlined, FileSearchOutlined, SortAscendingOutlined, SortDescendingOutlined, SyncOutlined } from "@ant-design/icons";
@@ -106,7 +107,7 @@ export default function Library() {
         </Spin>;
     }
 
-    return <Page>
+    return <PageBody padding="16px 24px">
         <title>Manga</title>
         <UpcomingVolumesDrawer
             open={upcomingOpen}
@@ -159,5 +160,5 @@ export default function Library() {
         {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}
         {check && <ReleaseCheckBanner check={check} onDismiss={dismissCheck}/>}
         {content}
-    </Page>;
+    </PageBody>;
 }

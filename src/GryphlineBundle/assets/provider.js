@@ -1,5 +1,5 @@
 import AccountStatusTags, { getReloginState } from "@GryphlineBundle/components/account/AccountStatusTags";
-import AddAccountModal from "@GryphlineBundle/components/account/AddAccountModal";
+import AddAccountDrawer from "@GryphlineBundle/components/account/AddAccountDrawer";
 import ProfileSettingsSections from "@GryphlineBundle/components/game-profile/ProfileSettingsSections";
 import { AppstoreOutlined } from "@ant-design/icons";
 import React from "react";
@@ -11,7 +11,7 @@ export default {
     key: "gryphline",
     label: "Gryphline",
     icon: <AppstoreOutlined/>,
-    AddAccountModal,
+    AddAccountDrawer,
     AccountStatusTags,
     getReloginState,
     profileSettings: {

@@ -18,7 +18,7 @@ const { Text } = Typography;
  * @param {React.ReactNode} [note] under the volumes
  */
 export default function UpcomingVolumesDrawer({ open, onClose, volumes, linkOf, note }) {
-    const { isMobile, size, resizable } = useDrawerSize("min(720px, 95vw)");
+    const { size, resizable } = useDrawerSize("min(720px, 95vw)");
 
     return <Drawer
         open={open}
@@ -28,7 +28,6 @@ export default function UpcomingVolumesDrawer({ open, onClose, volumes, linkOf, 
         resizable={resizable}
         destroyOnHidden
         onClose={onClose}
-        styles={{ body: { padding: isMobile ? 12 : 24 } }}
     >
         {volumes.length === 0
             ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No volume with a date to come"/>

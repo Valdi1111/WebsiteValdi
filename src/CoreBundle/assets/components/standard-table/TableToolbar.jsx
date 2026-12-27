@@ -115,7 +115,7 @@ export default function TableToolbar({
                         marginInlineEnd: 0,
                     }}
                 >
-                    {isCompact ? `${total}/${unfilteredTotal}` : `Filtered: ${total.toLocaleString()} / ${unfilteredTotal.toLocaleString()} (${filterPercent}%)`}
+                    {isMobile ? `${total}/${unfilteredTotal}` : `Filtered: ${total.toLocaleString()} / ${unfilteredTotal.toLocaleString()} (${filterPercent}%)`}
                 </Tag>
             );
         }
@@ -130,7 +130,7 @@ export default function TableToolbar({
                     marginInlineEnd: 0,
                 }}
             >
-                {isCompact ? unfilteredTotal.toLocaleString() : `Total: ${unfilteredTotal.toLocaleString()}`}
+                {isMobile ? unfilteredTotal.toLocaleString() : `Total: ${unfilteredTotal.toLocaleString()}`}
             </Tag>
         );
     };
@@ -138,12 +138,13 @@ export default function TableToolbar({
     return (
         <Flex
             justify="space-between"
-            vertical={isMobile && !compactHeaderOnMobile}
-            gap={isCompact ? 8 : 12}
+            // On a phone the actions stay beside the title when they fit there, else they go under it
+            wrap={isMobile && !compactHeaderOnMobile}
+            gap={isMobile ? 8 : 12}
             style={{ width: "100%", whiteSpace: "nowrap" }}
         >
             {/* Title, Subtitle, and Counts Badges */}
-            <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+            <div style={{ flex: isMobile && !compactHeaderOnMobile ? "1 1 auto" : 1, minWidth: 0, overflow: "hidden" }}>
                 {isCompact ? (
                     /* Compact mobile layout: Title & Badge inline on top, single-line ellipsis subtitle below */
                     <Flex vertical gap={2} style={{ width: "100%", minWidth: 0 }}>
@@ -201,7 +202,8 @@ export default function TableToolbar({
                             {renderBadge()}
                         </Space>
 
-                        {subtitle && (
+                        {/* A description of the table: on a phone its lines would push the rows down */}
+                        {subtitle && !isMobile && (
                             <div style={{ marginTop: 2 }}>
                                 <Text
                                     type="secondary"
@@ -223,9 +225,10 @@ export default function TableToolbar({
 
             {/* Toolbar action buttons */}
             <Space
-                size={isCompact ? 6 : "small"}
+                size={isMobile ? 6 : "small"}
                 style={{
-                    alignSelf: isMobile && !compactHeaderOnMobile ? "flex-end" : "center",
+                    alignSelf: "center",
+                    marginInlineStart: "auto",
                     flexShrink: 0,
                 }}
             >

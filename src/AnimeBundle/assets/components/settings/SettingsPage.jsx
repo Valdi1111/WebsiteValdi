@@ -1,3 +1,5 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { PROVIDER_CATALOG } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { ANIME_STATUS_CATALOG } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
@@ -55,6 +57,7 @@ export default function SettingsPage() {
     const api = useBackendApi();
     const { message } = App.useApp();
     const isMobile = Grid.useBreakpoint().sm === false;
+    const gap = usePageGap(16);
     const [form] = Form.useForm();
     const [data, setData] = React.useState(null);
     const [loading, setLoading] = React.useState(true);
@@ -102,11 +105,11 @@ export default function SettingsPage() {
     }
 
     return (
-        <div style={{ flex: 1, minWidth: 0, padding: isMobile ? "12px 10px" : 24, overflowY: "auto", boxSizing: "border-box" }}>
-            <Flex vertical gap="middle">
+        <PageBody>
+            <Flex vertical gap={gap}>
                 <Form form={form} layout="vertical" initialValues={data.settings} onFinish={save} disabled={saving}>
-                    <Flex vertical gap="middle" align="flex-start">
-                        <div style={CARD_GRID_STYLE}>
+                    <Flex vertical gap={gap} align="flex-start">
+                        <div style={{ ...CARD_GRID_STYLE, gap }}>
                             <Card title="Main tracker and provider">
                                 <Form.Item
                                     name="main_tracker"
@@ -145,6 +148,6 @@ export default function SettingsPage() {
                 </div>
                 <ConfigurationCards configuration={data.configuration}/>
             </Flex>
-        </div>
+        </PageBody>
     );
 }

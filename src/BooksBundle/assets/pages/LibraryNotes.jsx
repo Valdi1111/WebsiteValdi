@@ -1,6 +1,8 @@
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { InfiniteList } from "@BooksBundle/components/library/list/BookGrid";
-import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useNoteList from "@BooksBundle/components/library/notes/useNoteList";
 import { HIGHLIGHT_COLORS } from "@BooksBundle/utils/bookOverlayer";
@@ -89,7 +91,7 @@ export default function LibraryNotes() {
     } else {
         content = <Spin spinning={loading} delay={300}>
             <InfiniteList itemCount={offset} hasMore={hasMore} loadingMore={loadingMore} stalled={stalled} loadMore={loadMore}>
-                <Flex vertical gap={24}>
+                <Flex vertical gap={isMobile ? 16 : 24}>
                     {groups.map(({ book, notes }) => <section key={book.id}>
                         <Link to={paths.book(book.id)} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8, color: 'inherit' }}>
                             <Avatar shape="square" src={book.cover_url} icon={<BookOutlined/>} style={{ flex: 'none', width: 36, height: 54 }}/>
@@ -108,7 +110,7 @@ export default function LibraryNotes() {
         </Spin>;
     }
 
-    return <div style={{ overflowY: 'auto', width: '100%', padding: isMobile ? '12px 10px' : '16px 24px' }}>
+    return <PageBody padding="16px 24px">
         <title>Notes</title>
         <BooksToolbar
             title="Notes"
@@ -140,5 +142,5 @@ export default function LibraryNotes() {
             />
         </BooksToolbar>
         {content}
-    </div>;
+    </PageBody>;
 }

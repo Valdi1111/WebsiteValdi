@@ -63,7 +63,7 @@ class PullBackupImporterManager
 
     /**
      * Frontend metadata of the importers supporting the given game service.
-     * "multiple"/"max_files" switch the shared import modal to multi-file upload; "max_size_mb" is the size it shows.
+     * "multiple"/"max_files" switch the shared import drawer to multi-file upload; "max_size_mb" is the size it shows.
      *
      * @param class-string<GameInterface>|GameInterface $gameService
      * @return list<array{key: string, label: string, description: string, accepted_extensions: list<string>, accept: string, multiple: bool, max_files: int, max_size_mb: int}>

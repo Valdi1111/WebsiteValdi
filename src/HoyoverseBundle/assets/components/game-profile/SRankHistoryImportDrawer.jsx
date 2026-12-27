@@ -1,6 +1,7 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { HistoryOutlined } from "@ant-design/icons";
-import { Alert, Button, Modal, Space, Typography } from "antd";
+import { Alert, Button, Space, Typography } from "antd";
 import React, { useState } from "react";
 
 const { Paragraph, Text } = Typography;
@@ -10,7 +11,7 @@ const { Paragraph, Text } = Typography;
  * battle record) into the missing pulls of the profile. The import runs in the background and is tracked like the
  * other pull operations (PullOperationProgressBanner).
  */
-export default function SRankHistoryImportModal({ open, profile, accountId, profileId, onClose, onImportStarted }) {
+export default function SRankHistoryImportDrawer({ open, profile, accountId, profileId, onClose, onImportStarted }) {
     const [loading, setLoading] = useState(false);
     const api = useBackendApi();
 
@@ -37,7 +38,7 @@ export default function SRankHistoryImportModal({ open, profile, accountId, prof
     };
 
     return (
-        <Modal
+        <FormDrawer
             title={
                 <Space>
                     <HistoryOutlined style={{ color: "#1890ff" }} />
@@ -45,8 +46,7 @@ export default function SRankHistoryImportModal({ open, profile, accountId, prof
                 </Space>
             }
             open={open}
-            onCancel={onClose}
-            width={600}
+            onClose={onClose}
             footer={[
                 <Button key="cancel" onClick={onClose} disabled={loading}>
                     Cancel
@@ -77,6 +77,6 @@ export default function SRankHistoryImportModal({ open, profile, accountId, prof
             <Text type="secondary">
                 It reads about 15 pages of HoYoLAB with the cookie of the account, in the background: you can close this page.
             </Text>
-        </Modal>
+        </FormDrawer>
     );
 }

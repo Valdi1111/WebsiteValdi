@@ -1,4 +1,5 @@
-import { Flex, Grid, Tag, Typography } from "antd";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
+import { Flex, Tag, Typography } from "antd";
 import React from "react";
 
 const { Text } = Typography;
@@ -36,10 +37,9 @@ export function CountTag({ total, filtered = null, compact = false, noun = null 
  * @param {React.ReactNode} [children] the controls
  */
 export default function BooksToolbar({ title, before, count, subtitle, actions, children }) {
-    const screens = Grid.useBreakpoint();
-    const isMobile = screens.sm === false;
+    const isMobile = useIsMobile();
 
-    return <Flex vertical gap={10} style={{ marginBottom: isMobile ? 12 : 16 }}>
+    return <Flex vertical gap={isMobile ? 8 : 10} style={{ marginBottom: isMobile ? 8 : 16 }}>
         <Flex align="center" justify="space-between" gap={8}>
             <Flex align="center" gap={8} style={{ minWidth: 0, flex: 1 }}>
                 {before}
@@ -57,12 +57,4 @@ export default function BooksToolbar({ title, before, count, subtitle, actions, 
         </Flex>
         {children && <Flex align="center" gap={8} wrap>{children}</Flex>}
     </Flex>;
-}
-
-/**
- * Whether the page is shown on a phone (below antd's `sm`): the toolbar buttons then keep only their icon
- */
-export function useIsMobile() {
-    const screens = Grid.useBreakpoint();
-    return screens.sm === false;
 }

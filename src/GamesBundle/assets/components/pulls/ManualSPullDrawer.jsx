@@ -1,3 +1,4 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import {
     buildDisabledDate,
@@ -18,7 +19,6 @@ import {
     DatePicker,
     Form,
     InputNumber,
-    Modal,
     Select,
     Space,
     Spin,
@@ -81,7 +81,7 @@ function pluralizeUnknown(count) {
  * @param {number} props.sMaxPity
  * @param {Object} props.rarityConfig
  */
-export default function ManualSPullModal({
+export default function ManualSPullDrawer({
     open,
     onClose,
     onSaved,
@@ -118,7 +118,7 @@ export default function ManualSPullModal({
     const insertBefore = insertWindow?.insert_before ?? null;
     const suggestedAt = insertWindow?.suggested_at ?? null;
 
-    // Reset the form and (re)load the suggestions every time the modal opens
+    // Reset the form and (re)load the suggestions every time the drawer opens
     useEffect(() => {
         if (!open) {
             return;
@@ -137,7 +137,7 @@ export default function ManualSPullModal({
         setSuggestionsError(null);
         setLoadingSuggestions(true);
 
-        // Ignore late responses once the modal is closed or reopened for another banner
+        // Ignore late responses once the drawer is closed or reopened for another banner
         let cancelled = false;
         api
             .gameProfiles()
@@ -168,7 +168,7 @@ export default function ManualSPullModal({
         };
     }, [open, api, accountId, gameProfileId, bannerKey, suggestedAt]);
 
-    // The picker also hides the future ("now" captured when the modal opens)
+    // The picker also hides the future ("now" captured when the drawer opens)
     const pickerRange = useMemo(
         () => getAllowedDateRange(insertAfter, insertBefore),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -292,7 +292,7 @@ export default function ManualSPullModal({
     const askDuplicate = duplicateDetail !== null;
 
     return (
-        <Modal
+        <FormDrawer
             title={
                 <Space>
                     <PlusOutlined style={{ color: "#d48806" }} />
@@ -300,9 +300,7 @@ export default function ManualSPullModal({
                 </Space>
             }
             open={open}
-            onCancel={onClose}
-            width={520}
-            destroyOnHidden
+            onClose={onClose}
             footer={[
                 <Button key="cancel" onClick={onClose} disabled={submitting}>
                     Cancel
@@ -477,6 +475,6 @@ export default function ManualSPullModal({
             {error && (
                 <Alert type="error" showIcon title="Could not add the pull" description={error} />
             )}
-        </Modal>
+        </FormDrawer>
     );
 }

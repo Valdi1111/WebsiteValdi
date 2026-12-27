@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import GameProfileCard from "@GamesBundle/components/game-profile/GameProfileCard";
 import {
@@ -25,6 +26,7 @@ export default function AccountCard({
     onOpenProfileStatus,
 }) {
     const { AccountStatusTags, getReloginState } = useGameProvider();
+    const isMobile = useIsMobile();
     const hasProfiles = account.game_profiles && account.game_profiles.length > 0;
     const reloginState = getReloginState?.(account) ?? { highlight: false, danger: false };
 
@@ -33,8 +35,10 @@ export default function AccountCard({
             styles={{
                 header: {
                     height: "auto",
-                    padding: "12px 16px",
+                    padding: isMobile ? "10px 12px" : "12px 16px",
                 },
+                // It holds only the cards of the profiles
+                body: isMobile ? { padding: 8 } : {},
             }}
             title={
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px 16px", width: "100%" }}>
@@ -97,7 +101,7 @@ export default function AccountCard({
                     description="No game profiles found. Click 'Sync Profiles' to fetch them."
                 />
             ) : (
-                <Row gutter={[16, 16]}>
+                <Row gutter={[16, isMobile ? 8 : 16]}>
                     {account.game_profiles.map((profile) => (
                         <Col xs={24} sm={12} md={8} lg={6} key={profile.id}>
                             <GameProfileCard

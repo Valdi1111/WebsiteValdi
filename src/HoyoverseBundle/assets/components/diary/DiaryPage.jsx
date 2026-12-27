@@ -1,3 +1,6 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
+import ProfilePageHeader from "@GamesBundle/components/ProfilePageHeader";
 import DiaryHistory from "@HoyoverseBundle/components/diary/DiaryHistory";
 import DiaryKpiCards from "@HoyoverseBundle/components/diary/DiaryKpiCards";
 import DiaryVisualBreakdown from "@HoyoverseBundle/components/diary/DiaryVisualBreakdown";
@@ -6,12 +9,11 @@ import DiaryMonths from "@HoyoverseBundle/components/diary/DiaryMonths";
 
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
-import { Alert, Typography, Space, Button, Breadcrumb, Select, Spin, Empty, Grid } from "antd";
+import { Alert, Flex, Button, Select, Spin, Empty, Grid } from "antd";
 import { ArrowLeftOutlined, CalendarOutlined } from "@ant-design/icons";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 
-const { Title, Text } = Typography;
 const { useBreakpoint } = Grid;
 
 /** Time between two reads of the state of the months while one is being synced (ms) */
@@ -27,6 +29,7 @@ const INCOMPLETE_REASONS = {
 export default function DiaryPage() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    const gap = usePageGap(24);
 
     const { accountId, gameProfileId } = useParams();
     const navigate = useNavigate();
@@ -179,6 +182,8 @@ export default function DiaryPage() {
         fetchEntries(1, pageSize, null, null);
     };
 
+    const goBack = () => navigate("/hoyoverse");
+
     const currency = meta?.currencies?.find((c) => c.value === selectedCurrency);
     const isPrimaryGacha = currency?.api_type === 1;
 
@@ -191,103 +196,47 @@ export default function DiaryPage() {
 
     if (!meta || meta.available_periods.length === 0) {
         return (
-            <div style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", padding: isMobile ? 14 : 24, boxSizing: "border-box" }}>
-                <div>
-                    <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/hoyoverse")}>
-                        Back to Accounts
-                    </Button>
-                </div>
-                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Empty description="This game has no diary."/>
-                </div>
-            </div>
+            <PageBody>
+                <Button icon={<ArrowLeftOutlined />} onClick={goBack}>
+                    Back to Accounts
+                </Button>
+                <Empty style={{ marginTop: "20vh" }} description="This game has no diary."/>
+            </PageBody>
         );
     }
 
     return (
         <div style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", overflow: "hidden" }}>
-            {/* Header section with responsive layout and padding */}
-            <div
-                style={{
-                    padding: isMobile ? "12px 14px" : "20px 24px 16px 24px",
-                    borderBottom: "1px solid rgba(5, 5, 5, 0.06)",
-                    flexShrink: 0,
-                }}
+            <ProfilePageHeader
+                breadcrumb={[
+                    { title: <a onClick={goBack}>HoYoverse</a> },
+                    { title: `Account #${accountId}` },
+                    { title: `${meta.profile.nickname} (${meta.profile.game_name})` },
+                    { title: "Diary" },
+                ]}
+                title={isMobile ? `${meta.profile.game_name} diary` : "Resource Diary"}
+                subtitle={`${meta.profile.nickname} · UID: ${meta.profile.game_uid}`}
+                onBack={goBack}
             >
-                <Breadcrumb
-                    style={{ marginBottom: isMobile ? 8 : 12 }}
-                    items={[
-                        { title: <a onClick={() => navigate("/hoyoverse")}>HoYoverse</a> },
-                        { title: `Account #${accountId}` },
-                        { title: `${meta.profile.nickname} (${meta.profile.game_name})` },
-                        { title: "Diary" },
-                    ]}
-                />
+                {meta.periods.length > 0 && <>
+                    <Select
+                        style={{ flex: isMobile ? 1 : undefined, width: isMobile ? "auto" : 140, minWidth: 0 }}
+                        value={selectedPeriod}
+                        onChange={setSelectedPeriod}
+                        prefix={<CalendarOutlined />}
+                        options={meta.periods.map((p) => ({ label: p, value: p }))}
+                    />
+                    <Select
+                        style={{ flex: isMobile ? 1 : undefined, width: isMobile ? "auto" : 170, minWidth: 0 }}
+                        value={selectedCurrency}
+                        onChange={setSelectedCurrency}
+                        options={meta.currencies.map((c) => ({ label: c.label, value: c.value }))}
+                    />
+                </>}
+            </ProfilePageHeader>
 
-                <div
-                    style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: isMobile ? 12 : 16,
-                    }}
-                >
-                    <div>
-                        <Title level={isMobile ? 4 : 3} style={{ margin: 0 }}>Resource Diary</Title>
-                        <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
-                            {meta.profile.nickname} - UID: {meta.profile.game_uid}
-                        </Text>
-                    </div>
-
-                    {/* Controls container: spans full width on mobile on a single line */}
-                    <div
-                        style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            width: isMobile ? "100%" : "auto",
-                            flexWrap: "nowrap",
-                        }}
-                    >
-                        {meta.periods.length > 0 && <>
-                            <Select
-                                style={{ flex: isMobile ? 1 : undefined, width: isMobile ? "auto" : 140, minWidth: 0 }}
-                                value={selectedPeriod}
-                                onChange={setSelectedPeriod}
-                                prefix={<CalendarOutlined />}
-                                options={meta.periods.map((p) => ({ label: p, value: p }))}
-                            />
-                            <Select
-                                style={{ flex: isMobile ? 1 : undefined, width: isMobile ? "auto" : 170, minWidth: 0 }}
-                                value={selectedCurrency}
-                                onChange={setSelectedCurrency}
-                                options={meta.currencies.map((c) => ({ label: c.label, value: c.value }))}
-                            />
-                        </>}
-                        <Button
-                            icon={<ArrowLeftOutlined />}
-                            onClick={() => navigate("/hoyoverse")}
-                            style={{ flexShrink: 0 }}
-                        >
-                            {!isMobile && "Back"}
-                        </Button>
-                    </div>
-                </div>
-            </div>
-
-            {/* Scrollable body content with reduced margins on mobile */}
-            <div
-                ref={scrollContainerRef}
-                style={{
-                    flex: 1,
-                    overflowY: "auto",
-                    padding: isMobile ? "12px 10px" : 24,
-                    width: "100%",
-                    boxSizing: "border-box",
-                }}
-            >
-                <div style={{ marginBottom: isMobile ? 16 : 24 }}>
+            <PageBody ref={scrollContainerRef}>
+                <div style={{ marginBottom: gap }}>
                     <DiaryMonths meta={meta} startingPeriod={startingPeriod} onSync={handleSync}/>
                 </div>
                 {meta.periods.length === 0 ? (
@@ -298,7 +247,7 @@ export default function DiaryPage() {
                     </div>
                 ) : summary ? (
                     <Spin spinning={loadingSummary}>
-                        <Space orientation="vertical" size={isMobile ? "middle" : "large"} style={{ width: "100%" }}>
+                        <Flex vertical gap={gap}>
                             {selectedMonth && !selectedMonth.complete && <Alert
                                 type={selectedMonth.status === "in_progress" ? "info" : "warning"}
                                 showIcon
@@ -338,10 +287,10 @@ export default function DiaryPage() {
                                     fetchEntries(nextPage, pagination.pageSize, selectedAction, selectedDate);
                                 }}
                             />
-                        </Space>
+                        </Flex>
                     </Spin>
                 ) : null}
-            </div>
+            </PageBody>
         </div>
     );
 }

@@ -1,8 +1,8 @@
 import AccountStatusTags, { getReloginState } from "@HoyoverseBundle/components/account/AccountStatusTags";
-import AddAccountModal from "@HoyoverseBundle/components/account/AddAccountModal";
+import AddAccountDrawer from "@HoyoverseBundle/components/account/AddAccountDrawer";
 import DiaryPage from "@HoyoverseBundle/components/diary/DiaryPage";
-import PowershellPullImportModal from "@HoyoverseBundle/components/game-profile/PowershellPullImportModal";
-import SRankHistoryImportModal from "@HoyoverseBundle/components/game-profile/SRankHistoryImportModal";
+import PowershellPullImportDrawer from "@HoyoverseBundle/components/game-profile/PowershellPullImportDrawer";
+import SRankHistoryImportDrawer from "@HoyoverseBundle/components/game-profile/SRankHistoryImportDrawer";
 import ProfileSettingsSections from "@HoyoverseBundle/components/game-profile/ProfileSettingsSections";
 import { HistoryOutlined, UserSwitchOutlined, WindowsOutlined } from "@ant-design/icons";
 import React from "react";
@@ -14,7 +14,7 @@ export default {
     key: "hoyoverse",
     label: "HoYoverse",
     icon: <UserSwitchOutlined/>,
-    AddAccountModal,
+    AddAccountDrawer,
     AccountStatusTags,
     getReloginState,
     profileSettings: {
@@ -52,14 +52,14 @@ export default {
             label: "Import via PowerShell",
             icon: <WindowsOutlined/>,
             isAvailable: (profile) => Boolean(profile?.supports_powershell_pulls),
-            Modal: PowershellPullImportModal,
+            Drawer: PowershellPullImportDrawer,
         },
         {
             key: "s_rank_history",
             label: "Import S-rank history from HoYoLAB",
             icon: <HistoryOutlined/>,
             isAvailable: (profile) => Boolean(profile?.supports_s_rank_history_import),
-            Modal: SRankHistoryImportModal,
+            Drawer: SRankHistoryImportDrawer,
         },
     ],
     // Tag of the S rows created from the official S-rank history (origin "official")

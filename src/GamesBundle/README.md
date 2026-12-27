@@ -101,7 +101,7 @@ Identifiers and device ids (`account_uid`, `pw_uid`, `device_id`, `ndid`, `udid`
 - `components/App.jsx` — layout route (`MainLayout`: "Dashboard", then one tab per provider), `/` is the dashboard, SPA 404 pages.
 - `components/dashboard/*` — the dashboard, one card per active profile (see [§2.1](#21-dashboard)).
 - `components/ProviderScope.jsx` — everything under `/{provider}/*`: one `BackendApi` instance (`/api/{provider}`) and the provider descriptor (`GameProviderContext`, with `basePath`), both given by `components/ProviderContexts.jsx`, which the dashboard uses too. Rendered with `key={provider.key}` so switching tab remounts the subtree.
-- Shared pages and components: `account/AccountsPage`, `account/AccountCard`, `account/SessionStatusTag` (session badge driven by the renewal failure flag, used by HoYoverse, Gryphline, Elementa Games and Kuro Games), `account/useLoginWizard` + `account/CaptchaStep` (GeeTest frame by default; a provider with another captcha passes its own frame as `FrameComponent`, e.g. the Elementa Games Tencent captcha), `game-profile/GameProfileCard`, `game-profile/useGameProfileActions` (the icons at the bottom of a profile card: status, diary, pulls, provider pages, settings, HoYoLAB), `game-profile/GameProfileSettingsDrawer`, `game-profile/GameProfileStatusDrawer`, `pulls/*`, `SettingRow`, `ThresholdInput`, `GeetestCaptchaFrame`.
+- Shared pages and components: `account/AccountsPage`, `account/AccountCard`, `account/SessionStatusTag` (session badge driven by the renewal failure flag, used by HoYoverse, Gryphline, Elementa Games and Kuro Games), `account/useLoginWizard` + `account/CaptchaStep` (GeeTest frame by default; a provider with another captcha passes its own frame as `FrameComponent`, e.g. the Elementa Games Tencent captcha), `game-profile/GameProfileCard`, `game-profile/useGameProfileActions` (the icons at the bottom of a profile card: status, diary, pulls, provider pages, settings, HoYoLAB), `game-profile/GameProfileSettingsDrawer`, `game-profile/GameProfileStatusDrawer`, `pulls/*`, `SettingRow`, `ThresholdInput`, `FormDrawer` (every long form of these pages: accounts, imports, missing pulls, share), `GeetestCaptchaFrame`.
 
 ### Provider descriptor (`<ProviderBundle>/assets/provider.js`)
 
@@ -110,7 +110,7 @@ export default {
     key: "hoyoverse",                    // route segment, API prefix (/api/hoyoverse) and backend config key
     label: "HoYoverse",                  // tab and page titles
     icon: <UserSwitchOutlined/>,
-    AddAccountModal,                     // provider login/import modal (uses useLoginWizard + CaptchaStep)
+    AddAccountDrawer,                     // provider login/import drawer (uses useLoginWizard + CaptchaStep)
     AccountStatusTags,                   // credential status badges in AccountCard
     getReloginState: (account) => ({ highlight, danger }),
     profileSettings: {
@@ -118,7 +118,7 @@ export default {
         Sections: ProfileSettingsSections, // rendered inside the shared settings drawer form
     },
     pullsExtraImporters: [               // optional: extra entries of the pulls Import menu
-        { key, label, icon, isAvailable: (profile) => boolean, Modal },
+        { key, label, icon, isAvailable: (profile) => boolean, Drawer },
     ],
     officialPullLabel: "HoYoLAB",        // optional: tag of the official S rows (default "official")
     extraRoutes: [                       // optional: provider-only pages under /{key}/...
@@ -140,10 +140,10 @@ Optional fields understood by the shared pulls pages:
 
 | Field | Where | Effect |
 | :--- | :--- | :--- |
-| `multiple`, `max_files` | `available_backup_importers[]` (overview) | `BackupPullImportModal` accepts several files, sent as `files[]` in one request (otherwise a single `file`) |
-| `max_size_mb` | `available_backup_importers[]` (overview) | upload limit shown by `BackupPullImportModal` (25 MB when absent); Elementa Games sends 5 |
-| `selectable_sources` | `available_backup_importers[]` (overview) | the file holds several sources (e.g. the profiles of a Star Rail Station backup): `BackupPullImportModal` posts it to `.../pulls/import-backup/sources`, lists the returned `sources` (`key`, `name`, `pull_count`, `active`, `first_pulled_at`, `last_pulled_at`) as checkboxes, and sends the chosen keys as `sources[]` with the import. Only HoYoverse implements it so far |
-| `banners` | backup import operation, S-rank history import | per-banner tags in `PullOperationProgressBanner` and in the import modal (`processed/total`, `imported`, `updated`); status `skipped` (banner left unchanged, reason in `error`) is a warning tag |
+| `multiple`, `max_files` | `available_backup_importers[]` (overview) | `BackupPullImportDrawer` accepts several files, sent as `files[]` in one request (otherwise a single `file`) |
+| `max_size_mb` | `available_backup_importers[]` (overview) | upload limit shown by `BackupPullImportDrawer` (25 MB when absent); Elementa Games sends 5 |
+| `selectable_sources` | `available_backup_importers[]` (overview) | the file holds several sources (e.g. the profiles of a Star Rail Station backup): `BackupPullImportDrawer` posts it to `.../pulls/import-backup/sources`, lists the returned `sources` (`key`, `name`, `pull_count`, `active`, `first_pulled_at`, `last_pulled_at`) as checkboxes, and sends the chosen keys as `sources[]` with the import. Only HoYoverse implements it so far |
+| `banners` | backup import operation, S-rank history import | per-banner tags in `PullOperationProgressBanner` and in the import drawer (`processed/total`, `imported`, `updated`); status `skipped` (banner left unchanged, reason in `error`) is a warning tag |
 | `updated` | backup import operation | records rewritten by the import (e.g. a newer exporter fixing older data) |
 | `pull_label`, `pull_singular_label` | banner summary | unit counted by that banner (e.g. NTE "Rolls" vs "Arcs"), falls back to `rarity_config.pull_label` |
 | `icon_url`, `preview_url` | pull rows, `recent_s_pulls`, `oldest_s`, `pools[].featured`, manual pull suggestions | round thumbnail of the item (initials when missing or broken) and, on click, its full artwork in the antd `Image` preview (downloaded only when opened; falls back to `icon_url`); both `null` for filler rows. See [`PULL_ITEM_ICONS.md`](../../docs/PULL_ITEM_ICONS.md) |
@@ -153,12 +153,14 @@ Optional fields understood by the shared pulls pages:
 | `is_up` | pull rows, `recent_s_pulls` | "UP" badge (`RateUpBadge`) on the top-left corner of the item image of a rate-up item, in the pulls list and on the "Recent S" circles; outside the preview trigger, so a click on it opens nothing (the stored value, or the provider's catalog: HoYoverse S and A, Endfield, NTE Arcs, Wuthering Waves 5★ and 4★ of the featured banners); `null` = unknown or not applicable, never a lost 50/50 |
 | `pools` | banner summary | "Banners (n)" table, one row per rotation, newest first, 10 per page (`pool_name`, `pool_version` as "#N", `total_pulls`, `s_count`, per-pool `s_pity`/`a_pity` when not `null`; the Period column shows `start_at` → `end_at` when both are set, else the first and last pull; `featured`, a list of the banner's rate-up items with `name` and `icon_url`, shows their icons before the name): Endfield, NTE Arc banner and limited boards, HoYoverse limited banners per phase, Wuthering Waves featured banners per phase (pity shared by the banner type, so no per-pool pity) |
 | `pools[].key`, `pool_key` | banner summary, pull rows | a click on a row of the "Banners (n)" table lists the pulls of that banner only: the page sends its `key` as the `pool` parameter of `GET .../pulls`, which keeps the rows with the same `pool_key`. The "Banner" column of the list shows the name of that entry. An empty key is the entry of the pulls outside every known banner. The counters of the header stay those of the whole group, the rarity pills and the search still apply, and a tag next to the pills removes the filter |
-| `recorded_pity`, `insert_after`, `insert_before`, `suggested_at`, `has_room` | S rows | bounds and defaults of the "Correct pity" / "Add earlier S" modals; rows without `has_room` get no actions |
+| `recorded_pity`, `insert_after`, `insert_before`, `suggested_at`, `has_room` | S rows | bounds and defaults of the "Correct pity" modal and of the "Add earlier S" drawer; rows without `has_room` get no actions |
 | `unknown_count`, `open_window`, `oldest_s` | banner summary | number of filler rows; window used by "Add missing S" when the banner has no S; the chronologically first S (with its window fields and `icon_url`), anchor of "Add missing S" even when `recent_s_pulls` is capped (NTE: 50) |
 | `allow_manual` = `false` | banner summary | no manual pull actions: the banner comes from a gacha or pool type missing from the configuration of the game (HoYoverse, Endfield), which the manual endpoints refuse; absent elsewhere |
 | rarity `0` | `rarities` filter of `GET .../pulls` | the "?" pill (filler rows), off by default like B |
 
 **Layout of a banner (`PullsBannerDetail`).** The counters and the recent S share one card on top. Below it, the "Banners (n)" table and the pulls list are side by side from 1200 px, stacked under that width. A banner without that table has its card next to the list. From 576 to 1200 px and from 1600 px the list has one column per field; on a phone, and next to the banners between 1200 and 1600 px, the number, the date and the banner go under the item, so that no table scrolls sideways. The banners table does the same with the period and the pity under 1600 px. On a phone the recent S are one row to scroll, and the header has neither the breadcrumb nor the title of the banner, which the selector already shows.
+
+**Header of the pages of a profile (`ProfilePageHeader`).** The pulls, the diary and the redeem codes share one header, which stays in place while the page scrolls: the breadcrumb, the title, the role, the controls of the page and Back. On a phone there is no breadcrumb.
 
 ### 2.1 Dashboard
 
@@ -200,7 +202,7 @@ Why things are the way they are (useful before changing them):
 | Explicit provider list in `config/packages/games.yaml` | Clear tab order in one place, instead of each bundle prepending config (order would depend on `bundles.php`). |
 | `providers.js` is the only module importing provider bundles | Single composition root: no circular imports between `GamesBundle` and provider assets. Shared components read the provider via `useGameProvider()`. |
 | Minimal static provider descriptor | Just enough for shared pages to render provider-specific parts: no texts (only the provider name changes, so `label` is enough), no API URL (derived as `/api/{key}`), no plugin registry. |
-| `ProviderScope` rendered with `key={provider.key}` | Without the key React reuses the same component instances when switching tab, leaving the previous provider's accounts, modals and drawers on screen. |
+| `ProviderScope` rendered with `key={provider.key}` | Without the key React reuses the same component instances when switching tab, leaving the previous provider's accounts and drawers on screen. |
 | Shared components driven by profile fields (`"field" in profile`) | Settings, tags and actions appear only when the backend exposes the field, so one component serves every provider without per-provider branches. |
 | Gryphline pulls expose both `item_type` and `item_type_label` | `item_type` (raw pool category) is also used by `PullItemIconQuery::fromPullRow()` to resolve icons; the label is only for display. |
 | Account ownership through `GameAccountOwnerVoter` | Every route with `{account}` declares `#[IsGranted(GameAccountOwnerVoter::OWNER, subject: 'account')]` (class level on `ApiGameProfilesController`, method level on the accounts/auth controllers) and receives the account as a `#[MapEntity]` argument, so the check runs before the action and cannot be forgotten in a new action (`GameAccountOwnerRoutesTest` fails). Users are compared by id, not by instance. Body parameters such as `account_id` on `POST /accounts` call `denyAccessUnlessGranted()` with the same voter; the auth services keep their own check for accounts reloaded from a login session. The "profile belongs to the account" check stays in the controllers (`assertProfileOfAccount()`). |
@@ -317,7 +319,7 @@ The columns are the same for every provider, with the values of the pulls page (
 - **Message classes**: each one routes to its provider's Messenger transport through `#[AsMessage]`.
 - **`AbstractBatchTaskMessageHandler`**: sharing it saves almost no lines, risks re-declared promoted `readonly` properties, and `CodeRedeemBatchHandler` has its own constructor.
 - **Pull backup importers / synthetic reconcilers** (interfaces and managers): typed on each provider's entities; sharing them would mean losing those types.
-- **Login modal**: only the flow is shared (`useLoginWizard` + `CaptchaStep`); `Modal` + `Tabs` and the credential fields stay in each provider's `AddAccountModal`.
+- **Login drawer**: only the flow is shared (`useLoginWizard` + `CaptchaStep`); `FormDrawer` + `Tabs` and the credential fields stay in each provider's `AddAccountDrawer`.
 - **Controllers, pull import/sync services, entities, auth services, normalizers**: similar structure, different details (normalizers already share `AbstractGameProfileNormalizer`).
 
 ### Possible future unifications
@@ -343,4 +345,4 @@ The columns are the same for every provider, with the values of the pulls page (
 - `GameProfileEmbedFactoryTest`, `NotesPresentersTest` and `EndgamesPresenterTest` cover the presenters with fixed data objects (stamina far from the threshold, dailies all done, hidden/locked/missing endgame variants, unknown recovery time); `DurationFormatterTest` the durations. The `NotesReminderEmbedTest` of HoYoverse and of Gryphline pins the whole embed of every notes reminder (header, wording, fields and their order) through the handler.
 - Unit tests cover `GameProviderAccess`, provider-namespaced Mercure topics, `GameTasksConfiguration`, `AbstractTaskScheduleProvider`, `GeetestService::createFrameResponse()` and the shared normalizer flags (`supports_pulls`, `supports_pull_sync`).
 - The access rules are tested only in part, by `WebTestCase` classes that need no database: `ROLE_USER_GAMES` on the dashboard and status endpoints, the role of the Elementa Games API (`ElementagamesApiControllerTest`), and the public PowerShell scripts of Elementa Games and Kuro Games (`PublicPowershellScriptControllerTest`). The games page and the roles of the other provider APIs are not tested: check them manually with a user holding a single provider role.
-- There is no JavaScript test setup: after frontend changes run `npm run build` and check every provider in the browser (dashboard, tabs, accounts, settings drawer, login modal, pulls page with live Mercure progress, diary).
+- There is no JavaScript test setup: after frontend changes run `npm run build` and check every provider in the browser (dashboard, tabs, accounts, settings drawer, login drawer, pulls page with live Mercure progress, diary).

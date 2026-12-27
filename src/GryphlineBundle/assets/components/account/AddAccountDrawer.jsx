@@ -1,3 +1,4 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import {
     CheckCircleOutlined,
     CloseCircleOutlined,
@@ -9,10 +10,10 @@ import {
 import CaptchaStep from "@GamesBundle/components/account/CaptchaStep";
 import useLoginWizard from "@GamesBundle/components/account/useLoginWizard";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
-import { Alert, Button, Descriptions, Form, Input, Modal, Space, Tabs, Tag } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Space, Tabs, Tag } from "antd";
 import React, { useEffect, useMemo, useState } from "react";
 
-export default function AddAccountModal({
+export default function AddAccountDrawer({
     open,
     onCancel,
     onSubmit,
@@ -222,13 +223,10 @@ export default function AddAccountModal({
     );
 
     return (
-        <Modal
+        <FormDrawer
             title={reloginAccount ? `Re-login Account #${reloginAccount.id}` : "Add Gryphline Account"}
             open={open}
-            width={640}
-            onCancel={handleClose}
-            footer={null}
-            destroyOnHidden
+            onClose={handleClose}
         >
             <Tabs
                 activeKey={activeTab}
@@ -256,6 +254,6 @@ export default function AddAccountModal({
                     },
                 ]}
             />
-        </Modal>
+        </FormDrawer>
     );
 }

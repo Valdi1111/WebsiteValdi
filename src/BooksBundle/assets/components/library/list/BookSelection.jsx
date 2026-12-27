@@ -1,5 +1,6 @@
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import useBookBulkActions from "@BooksBundle/components/library/item/useBookBulkActions";
-import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import { formatCount } from "@CoreBundle/format-utils";
 import { CheckSquareOutlined, FileExclamationOutlined } from "@ant-design/icons";
@@ -88,18 +89,11 @@ function BookSelectionBar({ selection, books, total = null, run, reload, forgetM
 }
 
 /**
- * A page of books that scrolls inside the layout, with the bar of the selection under it while books are being
- * selected: nothing moves when it appears, and it stays in view. The bar comes first in the document, so the keyboard
- * reaches it before the cards. The other props are the ones of BookSelectionBar.
+ * A page of books, with the bar of the selection under it while books are being selected: nothing moves when it
+ * appears, and it stays in view. The other props are the ones of BookSelectionBar.
  */
 export default function SelectableBooksPage({ children, ...props }) {
-    const isMobile = useIsMobile();
-    return <div style={{ display: 'flex', flexDirection: 'column', width: '100%', minWidth: 0, overflow: 'hidden' }}>
-        {props.selection.selecting && <div style={{ order: 1, flexShrink: 0, padding: isMobile ? '6px 10px' : '8px 24px' }}>
-            <BookSelectionBar {...props}/>
-        </div>}
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: isMobile ? '12px 10px' : '16px 24px' }}>
-            {children}
-        </div>
-    </div>;
+    return <PageBody padding="16px 24px" footer={props.selection.selecting && <BookSelectionBar {...props}/>}>
+        {children}
+    </PageBody>;
 }

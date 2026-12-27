@@ -1,7 +1,7 @@
 import AccountStatusTags, { getReloginState } from "@ElementagamesBundle/components/account/AccountStatusTags";
-import AddAccountModal from "@ElementagamesBundle/components/account/AddAccountModal";
+import AddAccountDrawer from "@ElementagamesBundle/components/account/AddAccountDrawer";
 import CodesPage from "@ElementagamesBundle/components/codes/CodesPage";
-import PowershellPullImportModal from "@ElementagamesBundle/components/game-profile/PowershellPullImportModal";
+import PowershellPullImportDrawer from "@ElementagamesBundle/components/game-profile/PowershellPullImportDrawer";
 import { CrownOutlined, GiftOutlined, WindowsOutlined } from "@ant-design/icons";
 import React from "react";
 
@@ -18,7 +18,7 @@ export default {
     key: "elementagames",
     label: "Elementa Games",
     icon: <CrownOutlined/>,
-    AddAccountModal,
+    AddAccountDrawer,
     AccountStatusTags,
     getReloginState,
     profileSettings: {
@@ -31,7 +31,7 @@ export default {
             label: "Import via PowerShell",
             icon: <WindowsOutlined/>,
             isAvailable: (profile) => Boolean(profile?.supports_pulls),
-            Modal: PowershellPullImportModal,
+            Drawer: PowershellPullImportDrawer,
         },
     ],
     extraRoutes: [

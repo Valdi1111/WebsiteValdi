@@ -1,5 +1,6 @@
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import React from "react";
-import { App, Button, Grid } from "antd";
+import { App, Button } from "antd";
 import { CloudSyncOutlined } from "@ant-design/icons";
 import {
     ANIME_MEDIA_TYPE_CATALOG,
@@ -16,7 +17,6 @@ import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
 import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
 
-const { useBreakpoint } = Grid;
 
 /**
  * The cached anime list of the tracker selected in the page. A row opens the anime detail in the detail drawer (for
@@ -27,8 +27,6 @@ const { useBreakpoint } = Grid;
  * downloads only, and a change made from a detail reloads the rows silently.
  */
 export default function ListAnimeTable() {
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
 
     const { tracker } = useTracker();
     const { openDetail, libraryVersion, downloadsVersion } = useDetailDrawer();
@@ -124,14 +122,7 @@ export default function ListAnimeTable() {
     };
 
     return (
-        <div
-            style={{
-                flex: 1,
-                padding: isMobile ? "12px 10px" : 24,
-                overflowY: "auto",
-                boxSizing: "border-box",
-            }}
-        >
+        <PageBody>
             <RemoteTable
                 key={tracker}
                 title="Anime Library"
@@ -156,6 +147,6 @@ export default function ListAnimeTable() {
                     onClick: () => openDetail({ type: "list_anime", tracker, id: record.id }),
                 })}
             />
-        </div>
+        </PageBody>
     );
 }

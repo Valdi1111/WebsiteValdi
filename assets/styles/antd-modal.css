@@ -10,3 +10,10 @@
 .ant-modal .ant-upload-wrapper > .ant-upload.ant-upload-drag {
     margin-bottom: 12px;
 }
+
+/* antd leaves 100px above a modal: on a phone they are missing at the bottom, more so with the keyboard open */
+@media (max-width: 575.98px) {
+    .ant-modal-wrap:not(.ant-modal-centered) > .ant-modal {
+        top: 8px;
+    }
+}

@@ -506,6 +506,7 @@ export default function FindReplacePanel({ currentPath }) {
                     dataSource={rows}
                     loading={loading !== null}
                     pagination={false}
+                    scroll={{ x: 640 }}
                     sticky
                     rowSelection={{
                         selectedRowKeys: rows.filter(row => !unticked.has(row.key)).map(row => row.key),

@@ -1,7 +1,8 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import DeclarePityModal from "@GamesBundle/components/pulls/DeclarePityModal";
-import ManualSPullModal from "@GamesBundle/components/pulls/ManualSPullModal";
+import ManualSPullDrawer from "@GamesBundle/components/pulls/ManualSPullDrawer";
 import { PullsRecentBadge, RateUpBadge, getPityColor } from "@GamesBundle/components/pulls/PullsBannerCard";
 import PullItemImage, { usePreviewTooltip } from "@GamesBundle/components/pulls/PullItemImage";
 import {
@@ -85,7 +86,7 @@ function formatPoolDate(value) {
 }
 
 /**
- * Insertion window of an S row or of the banner open window, as expected by ManualSPullModal.
+ * Insertion window of an S row or of the banner open window, as expected by ManualSPullDrawer.
  */
 function pickInsertWindow(source) {
     return {
@@ -256,16 +257,17 @@ export default function PullsBannerDetail({
 }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    const gap = usePageGap(16);
     const api = useBackendApi();
     const provider = useGameProvider();
     const { message } = App.useApp();
     const officialLabel = provider.officialPullLabel || "official";
 
-    // Targets are kept after closing so the modals don't change content during the close animation.
+    // Targets are kept after closing so that their content doesn't change during the close animation.
     // S row whose pity is being corrected (DeclarePityModal)
     const [declareTarget, setDeclareTarget] = useState(null);
     const [declareOpen, setDeclareOpen] = useState(false);
-    // { bannerKey, anchor, window } snapshot for ManualSPullModal
+    // { bannerKey, anchor, window } snapshot for ManualSPullDrawer
     const [manualTarget, setManualTarget] = useState(null);
     const [manualOpen, setManualOpen] = useState(false);
     const listRef = useRef(null);
@@ -274,7 +276,7 @@ export default function PullsBannerDetail({
         setDeclareTarget(record);
         setDeclareOpen(true);
     };
-    const openManualModal = (target) => {
+    const openManualDrawer = (target) => {
         setManualTarget(target);
         setManualOpen(true);
     };
@@ -602,7 +604,7 @@ export default function PullsBannerDetail({
                     // No earlier S where the pity resets with each banner (allow_add_s, Endfield only)
                     allowAddEarlier={banner?.allow_add_s !== false}
                     onCorrectPity={openDeclareModal}
-                    onAddEarlier={(anchor) => openManualModal({
+                    onAddEarlier={(anchor) => openManualDrawer({
                         bannerKey: banner?.key,
                         anchor,
                         window: pickInsertWindow(anchor),
@@ -715,7 +717,7 @@ export default function PullsBannerDetail({
     const openWindowUsable = oldestS !== null || hasValue(banner?.open_window?.suggested_at);
 
     const openAddMissingS = () => {
-        openManualModal({
+        openManualDrawer({
             bannerKey: banner?.key,
             anchor: oldestS,
             window: pickInsertWindow(oldestS ?? banner?.open_window),
@@ -742,7 +744,7 @@ export default function PullsBannerDetail({
             : { key: pool.key, name: formatPoolName(pool.pool_name, pool.pool_version) });
     };
 
-    const closeManualModal = () => setManualOpen(false);
+    const closeManualDrawer = () => setManualOpen(false);
     const closeDeclareModal = () => setDeclareOpen(false);
 
     const stats = [
@@ -766,7 +768,7 @@ export default function PullsBannerDetail({
     ];
 
     const summaryCard = (
-        <Card styles={{ body: { padding: isMobile ? "12px 14px" : "16px 20px" } }}>
+        <Card styles={{ body: isMobile ? {} : { padding: "16px 20px" } }}>
             <div
                 style={{
                     display: "grid",
@@ -848,8 +850,8 @@ export default function PullsBannerDetail({
         <Card
             title={`Banners (${poolRows.length})`}
             styles={{
-                header: { padding: isMobile ? "12px 14px" : "14px 20px" },
-                body: { padding: isMobile ? "12px 8px" : "18px 20px" },
+                header: isMobile ? {} : { padding: "14px 20px" },
+                body: { padding: isMobile ? 8 : "18px 20px" },
             }}
         >
             <Table
@@ -875,10 +877,10 @@ export default function PullsBannerDetail({
             styles={{
                 header: {
                     height: "auto",
-                    padding: isMobile ? "12px 12px" : "16px 20px",
+                    padding: isMobile ? "10px 12px" : "16px 20px",
                 },
                 body: {
-                    padding: isMobile ? "12px 8px" : "20px 24px",
+                    padding: isMobile ? 8 : "20px 24px",
                 },
             }}
             title={
@@ -982,7 +984,7 @@ export default function PullsBannerDetail({
     // Side by side on a wide screen: a click on a banner filters the list next to it
     return (
         <>
-            <Row gutter={isMobile ? [0, 12] : [16, 16]}>
+            <Row gutter={isMobile ? [0, gap] : [16, 16]}>
                 {poolsCard ? (
                     <>
                         <Col span={24}>{summaryCard}</Col>
@@ -996,11 +998,11 @@ export default function PullsBannerDetail({
 
             {supportsManualPulls && (
                 <>
-                    <ManualSPullModal
+                    <ManualSPullDrawer
                         open={manualOpen && manualTarget !== null}
-                        onClose={closeManualModal}
+                        onClose={closeManualDrawer}
                         onSaved={() => {
-                            closeManualModal();
+                            closeManualDrawer();
                             onPullsChanged?.();
                         }}
                         accountId={accountId}

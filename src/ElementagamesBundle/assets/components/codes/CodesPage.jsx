@@ -1,3 +1,6 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
+import PageBody from "@CoreBundle/components/layout/PageBody";
+import ProfilePageHeader from "@GamesBundle/components/ProfilePageHeader";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
@@ -5,10 +8,10 @@ import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import { ArrowLeftOutlined, GiftOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
     Alert,
-    Breadcrumb,
     Button,
     Card,
     Empty,
+    Flex,
     Form,
     Grid,
     Input,
@@ -21,7 +24,7 @@ import { DateTime } from "luxon";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 const { useBreakpoint } = Grid;
 
 // Same rule as the backend, which uppercases and trims the code before checking it
@@ -172,6 +175,7 @@ function RedeemCodeCard({ accountId, gameProfileId, initialCode, isMobile, onRed
 export default function CodesPage() {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
+    const gap = usePageGap(24);
 
     const { accountId, gameProfileId } = useParams();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -267,29 +271,17 @@ export default function CodesPage() {
 
     if (!profile || !supportsCodeRedeem) {
         return (
-            <div
-                style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    height: "100%",
-                    width: "100%",
-                    padding: isMobile ? 14 : 24,
-                    boxSizing: "border-box",
-                }}
-            >
-                <div>
-                    <Button icon={<ArrowLeftOutlined />} onClick={goBack}>
-                        Back to Accounts
-                    </Button>
-                </div>
-                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Empty
-                        description={profile
-                            ? "Code redemption is not available for this profile."
-                            : "The game profile could not be loaded."}
-                    />
-                </div>
-            </div>
+            <PageBody>
+                <Button icon={<ArrowLeftOutlined />} onClick={goBack}>
+                    Back to Accounts
+                </Button>
+                <Empty
+                    style={{ marginTop: "20vh" }}
+                    description={profile
+                        ? "Code redemption is not available for this profile."
+                        : "The game profile could not be loaded."}
+                />
+            </PageBody>
         );
     }
 
@@ -326,61 +318,20 @@ export default function CodesPage() {
 
     return (
         <div style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", overflow: "hidden" }}>
-            {/* Header */}
-            <div
-                style={{
-                    padding: isMobile ? "12px 14px" : "20px 24px 16px 24px",
-                    borderBottom: "1px solid rgba(5, 5, 5, 0.06)",
-                    flexShrink: 0,
-                }}
-            >
-                <Breadcrumb
-                    style={{ marginBottom: isMobile ? 8 : 12 }}
-                    items={[
-                        { title: <a onClick={goBack}>{provider.label}</a> },
-                        { title: `Account #${accountId}` },
-                        { title: `${profile.nickname || "Profile"} (${profile.game_name || ""})` },
-                        { title: "Redeem Codes" },
-                    ]}
-                />
+            <ProfilePageHeader
+                breadcrumb={[
+                    { title: <a onClick={goBack}>{provider.label}</a> },
+                    { title: `Account #${accountId}` },
+                    { title: `${profile.nickname || "Profile"} (${profile.game_name || ""})` },
+                    { title: "Redeem Codes" },
+                ]}
+                title="Redeem Codes"
+                subtitle={`${profile.nickname || "Profile"} · UID: ${profile.game_uid}${server ? ` · ${server}` : ""}`}
+                onBack={goBack}
+            />
 
-                <div
-                    style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: isMobile ? 12 : 16,
-                    }}
-                >
-                    <div style={{ minWidth: 0 }}>
-                        <Title level={isMobile ? 4 : 3} style={{ margin: 0 }}>Redeem Codes</Title>
-                        <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
-                            {profile.nickname || "Profile"} - UID: {profile.game_uid}
-                            {server ? ` | ${server}` : ""}
-                        </Text>
-                    </div>
-
-                    <Button icon={<ArrowLeftOutlined />} onClick={goBack} style={{ flexShrink: 0 }}>
-                        {!isMobile && "Back"}
-                    </Button>
-                </div>
-            </div>
-
-            {/* Scrollable body */}
-            <div
-                style={{
-                    flex: 1,
-                    overflowY: "auto",
-                    padding: isMobile ? "12px 10px" : 24,
-                    width: "100%",
-                    boxSizing: "border-box",
-                }}
-            >
-                <Space
-                    orientation="vertical"
-                    size={isMobile ? "middle" : "large"}
-                    style={{ width: "100%", maxWidth: 820, margin: "0 auto", display: "flex" }}
-                >
+            <PageBody>
+                <Flex vertical gap={gap} style={{ maxWidth: 820, margin: "0 auto" }}>
                     {sessionRefused && (
                         <Alert
                             type="error"
@@ -443,8 +394,8 @@ export default function CodesPage() {
                             />
                         </Space>
                     </Card>
-                </Space>
-            </div>
+                </Flex>
+            </PageBody>
         </div>
     );
 }

@@ -73,7 +73,7 @@ export default function BackupDrawer({ open, onClose }) {
     const { bookId, state, flushAll, runChange, openAt } = useEditor();
     const { message, modal } = App.useApp();
     const { token } = theme.useToken();
-    const { size, resizable } = useDrawerSize("min(1100px, 95vw)");
+    const { isMobile, size, resizable } = useDrawerSize("min(1100px, 95vw)");
 
     const [comparison, setComparison] = React.useState(null);
     const [loading, setLoading] = React.useState(false);
@@ -327,7 +327,7 @@ export default function BackupDrawer({ open, onClose }) {
                 loading={restoring === "all"}
                 disabled={!comparison?.exists || files.length === 0 || loading || restoring !== null}
             >
-                Restore the whole book…
+                {isMobile ? "Restore all…" : "Restore the whole book…"}
             </Button>
         </Space>}
     >

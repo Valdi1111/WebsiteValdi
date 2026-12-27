@@ -66,6 +66,8 @@ export default function ProblemList({ problems, loading = false, emptyText = "No
         dataSource={rows}
         loading={loading}
         pagination={false}
+        // The message keeps some width on a phone, or in a narrow panel
+        scroll={{ x: 640 }}
         sticky
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText}/> }}
         onRow={problem => ({

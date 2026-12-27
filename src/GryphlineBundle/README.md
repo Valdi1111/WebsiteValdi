@@ -61,7 +61,7 @@ Each Gryphline account (`GryphlineAccount`) belongs to a platform user and is un
    - Once `accountToken` and `hgId` are obtained (`status: 0`), `finalizeAuthenticatedAccount()` immediately runs the SKPort OAuth flow to validate the token and sync game profiles (`GryphlineGameProfile`).
 
 ### 2.2 Manual Token Login ("Paste Token")
-From the **Paste Token** tab in the Add/Re-login modal, users can manually paste the `ACCOUNT_TOKEN` value extracted from browser cookies on `skport.com` (`POST /accounts {account_token, account_id?}`).
+From the **Paste Token** tab in the Add/Re-login drawer, users can manually paste the `ACCOUNT_TOKEN` value extracted from browser cookies on `skport.com` (`POST /accounts {account_token, account_id?}`).
 - The token is identified first with `SkportAuthService::fetchAccountInfo()` (OAuth step 1): an invalid or expired token is rejected (`422`) before anything is saved, and a token without `hgId` is refused.
 - The account is then finalized like a credentials login: deduplicated by `hgId` (`200` when it updates an existing account, `201` when it creates one), and a re-login (`account_id`) with a token of another Gryphline account returns `422 ... does not match existing Account ...`.
 

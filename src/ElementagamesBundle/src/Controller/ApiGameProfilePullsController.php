@@ -58,7 +58,7 @@ class ApiGameProfilePullsController extends AbstractController
     }
 
     /**
-     * Backup import: the file is checked (format, role, server) before anything is queued. The shared import modal
+     * Backup import: the file is checked (format, role, server) before anything is queued. The shared import drawer
      * sends a single file as "file" (the importer takes one file).
      */
     #[Route('/import-backup', name: 'import_backup', methods: ['POST'])]

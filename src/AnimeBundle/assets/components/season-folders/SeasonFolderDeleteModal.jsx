@@ -97,7 +97,7 @@ export default function SeasonFolderDeleteModal({ open, setOpen, tracker, season
                 disabled={applying}
             >
                 {DELETE_MODE_OPTIONS.map(option => (
-                    <Radio key={option.value} value={option.value}>
+                    <Radio key={option.value} value={option.value} styles={{ icon: { alignSelf: "flex-start", marginTop: 3 } }}>
                         <Text strong>{option.title}</Text>
                         {option.value === "keep" && <Text type="secondary"> (default)</Text>}
                         <Text type="secondary" style={{ display: "block" }}>{option.description}</Text>

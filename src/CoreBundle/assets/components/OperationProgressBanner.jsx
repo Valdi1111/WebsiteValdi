@@ -1,3 +1,4 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { CheckCircleOutlined, CloseCircleOutlined, CloseOutlined, SyncOutlined } from "@ant-design/icons";
 import { Button, Card, Progress, Space, Typography } from "antd";
 import React from "react";
@@ -31,10 +32,11 @@ function StatusIcon({ status }) {
  * @param {() => void} [onDismiss] offered once it is over
  */
 export default function OperationProgressBanner({ status, label, phase, percent, tags, children, error, onDismiss }) {
+    const gap = usePageGap(16);
     const isFinished = status === "completed" || status === "failed";
 
     return (
-        <Card size="small" style={{ marginBottom: 16, borderColor: BORDER_COLORS[status] ?? "#91caff" }}>
+        <Card size="small" style={{ marginBottom: gap, borderColor: BORDER_COLORS[status] ?? "#91caff" }}>
             <div
                 style={{
                     display: "flex",

@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useBook } from "@BooksBundle/components/books/BookContext";
 import { Flex, Input, Layout, List, Radio, theme as antdTheme, Typography } from "antd";
 import Highlighter from "react-highlight-words";
@@ -46,6 +47,7 @@ export default function ContentSearch() {
     const [searchText, setSearchText] = React.useState('');
     const [searching, setSearching] = React.useState(false);
     const { search } = useBook();
+    const isMobile = useIsMobile();
 
     // Prevent race conditions between overlapping search requests
     const activeSearchId = React.useRef(0);
@@ -81,7 +83,7 @@ export default function ContentSearch() {
 
     return (
         <Layout style={{ height: '100%' }}>
-            <Layout.Header style={{ background: colorBgElevated, padding: '0 16px 16px 16px', height: 'auto', lineHeight: 'normal' }}>
+            <Layout.Header style={{ background: colorBgElevated, padding: isMobile ? '0 8px 8px' : '0 16px 16px 16px', height: 'auto', lineHeight: 'normal' }}>
                 <Flex vertical gap="small" style={{ width: '100%' }}>
                     <Input.Search
                         placeholder="Search"
@@ -110,7 +112,7 @@ export default function ContentSearch() {
                     />
                 </Flex>
             </Layout.Header>
-            <Layout.Content style={{ background: colorBgElevated, padding: '0 16px' }}>
+            <Layout.Content style={{ background: colorBgElevated, padding: isMobile ? '0 8px' : '0 16px' }}>
                 <List
                     style={{ height: '100%', overflowY: 'auto' }}
                     size="small"
@@ -126,7 +128,7 @@ export default function ContentSearch() {
                     )}
                 />
             </Layout.Content>
-            <Layout.Footer style={{ background: colorBgElevated, padding: 16 }}>
+            <Layout.Footer style={{ background: colorBgElevated, padding: isMobile ? 8 : 16 }}>
                 <Typography.Text type="secondary">{searchResults.length} results</Typography.Text>
             </Layout.Footer>
         </Layout>

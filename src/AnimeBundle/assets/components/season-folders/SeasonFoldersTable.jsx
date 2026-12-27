@@ -1,5 +1,6 @@
+import PageBody from "@CoreBundle/components/layout/PageBody";
 import React, { useCallback, useState } from "react";
-import { Button, Grid } from "antd";
+import { Button } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { MISSING_FILTER_CATALOG, MissingCount } from "@AnimeBundle/components/season-folders/MissingEpisodes";
 import SeasonFolderModal from "@AnimeBundle/components/season-folders/SeasonFolderModal";
@@ -12,7 +13,6 @@ import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
 import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
 
-const { useBreakpoint } = Grid;
 
 /**
  * The season folders of the tracker selected in the page. A row opens the season folder detail in the detail drawer
@@ -28,8 +28,6 @@ const { useBreakpoint } = Grid;
  * retry, "Download missing") reloads it silently, keeping its page and filters: only the missing episodes may differ.
  */
 export default function SeasonFoldersTable() {
-    const screens = useBreakpoint();
-    const isMobile = !screens.sm;
 
     const { tracker } = useTracker();
     const [addModalOpen, setAddModalOpen] = useState(false);
@@ -91,14 +89,7 @@ export default function SeasonFoldersTable() {
     ];
 
     return (
-        <div
-            style={{
-                flex: 1,
-                padding: isMobile ? "12px 10px" : 24,
-                overflowY: "auto",
-                boxSizing: "border-box",
-            }}
-        >
+        <PageBody>
             <SeasonFolderModal
                 open={addModalOpen}
                 setOpen={setAddOpen}
@@ -133,7 +124,7 @@ export default function SeasonFoldersTable() {
                     onClick: () => openDetail({ type: "season_folder", tracker, id: record.id }),
                 })}
             />
-        </div>
+        </PageBody>
     );
 }
 import { FILMS_LIBRARY, LibraryTag } from "@AnimeBundle/components/libraryPaths";

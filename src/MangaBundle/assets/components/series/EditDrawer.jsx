@@ -24,7 +24,7 @@ export default function EditDrawer({ title, path, open, initialValues, save, onS
     const [saving, setSaving] = React.useState(false);
     const [error, setError] = React.useState(null);
     const { message } = App.useApp();
-    const { isMobile, size, resizable } = useDrawerSize("min(720px, 95vw)");
+    const { size, resizable } = useDrawerSize("min(720px, 95vw)");
 
     const onFinish = values => {
         setSaving(true);
@@ -53,7 +53,6 @@ export default function EditDrawer({ title, path, open, initialValues, save, onS
         resizable={resizable}
         destroyOnHidden
         onClose={close}
-        styles={{ body: { padding: isMobile ? 12 : 24 } }}
         footer={<Flex justify="end">
             <Space>
                 <Button disabled={saving} onClick={close}>Cancel</Button>

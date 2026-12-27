@@ -213,11 +213,11 @@ When a user filters a column with `filterType: "text"` using partial matching op
 | `reloadSignal` | `any` | `undefined` | Optional. Each time its value changes after the first render, the table reloads **silently** (see [Silent reloads](#silent-reloads-reloadsignal)). Leaving it out changes nothing. |
 | `columns` | `Array<ColumnConfig>` | `[]` | Declarative column configuration array. |
 | `title` | `ReactNode` | `undefined` | Header title string or component. |
-| `subtitle` | `ReactNode` | `undefined` | Header description. |
+| `subtitle` | `ReactNode` | `undefined` | Header description. Not shown on a phone, unless `compactHeaderOnMobile` is set. |
 | `extraToolbarActions` | `ReactNode` | `null` | Elements appended to the header toolbar (buttons, selectors). |
 | `rowKey` | `string \| Function` | `"id"` | Primary key identifier for rows. |
 | `fillHeight` | `boolean` | `false` | When `true`, card and table expand to 100% height of parent container with scrollable body. |
-| `compactHeaderOnMobile` | `boolean` | `false` | Flattens the header on mobile viewports for dense layouts. |
+| `compactHeaderOnMobile` | `boolean` | `false` | On a phone, keeps the title and the actions on one row, with the subtitle on one line under the title. Without it the actions go under the title when they do not fit beside it. |
 | `size` | `'small' \| 'middle' \| 'large'` | `'middle'` | Ant Design table size. |
 | `onRow` | `(record) => Object` | `undefined` | Ant Design `onRow` callback (e.g. click listeners). |
 

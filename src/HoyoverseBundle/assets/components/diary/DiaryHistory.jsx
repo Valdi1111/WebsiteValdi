@@ -148,8 +148,8 @@ export default function DiaryHistory({ accountId, gameProfileId, currency, versi
 
     return <Card
         styles={{
-            header: { height: "auto", padding: isMobile ? "12px 12px" : "16px 20px" },
-            body: { padding: isMobile ? "12px 8px" : "20px 24px" },
+            header: { height: "auto", padding: isMobile ? "10px 12px" : "16px 20px" },
+            body: { padding: isMobile ? 8 : "20px 24px" },
         }}
         title={
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>

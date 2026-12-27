@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { Button, Empty, Flex, List, Popconfirm, Tag, Tooltip, Typography } from "antd";
 import { AimOutlined, DeleteOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined } from "@ant-design/icons";
 import BookContext from "@BooksBundle/components/books/BookContext";
@@ -15,6 +16,8 @@ export default function ContentBookmarks() {
         setContentsDrawerOpen
     } = React.useContext(BookContext);
 
+    const isMobile = useIsMobile();
+
     const handleJump = (item) => {
         navigateTo(jumpTarget(item));
         setContentsDrawerOpen(false);
@@ -26,7 +29,7 @@ export default function ContentBookmarks() {
     };
 
     return (
-        <Flex vertical style={{ height: '100%', paddingLeft: 16, paddingRight: 16, paddingBottom: 16 }} gap="middle">
+        <Flex vertical style={{ height: '100%', padding: isMobile ? '0 8px 8px' : '0 16px 16px' }} gap="middle">
             <Flex justify="space-between" align="center" wrap="wrap" gap="small">
                 <Typography.Text strong>Saved Bookmarks ({bookmarks?.length || 0})</Typography.Text>
                 <Flex gap="small">

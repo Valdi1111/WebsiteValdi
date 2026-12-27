@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import PullItemImage, { usePreviewTooltip } from "@GamesBundle/components/pulls/PullItemImage";
 import { Card, Button, Space, Typography, Tooltip, Progress } from "antd";
@@ -177,6 +178,7 @@ export function PullsRecentBadge({ pull, maxPity = 90, pullSingularLabel = "Pull
 }
 
 export default function PullsBannerCard({ banner, rarityConfig, onViewDetails }) {
+    const isMobile = useIsMobile();
     const sLabel = rarityConfig?.s?.label || "S";
     const sShort = rarityConfig?.s?.short || "S";
     const aLabel = rarityConfig?.a?.label || "A";
@@ -200,12 +202,12 @@ export default function PullsBannerCard({ banner, rarityConfig, onViewDetails })
             hoverable
             styles={{
                 body: {
-                    padding: 20,
+                    ...(isMobile ? {} : { padding: 20 }),
                     display: "flex",
                     flexDirection: "column",
                     justifyContent: "space-between",
                     height: "100%",
-                    gap: 16,
+                    gap: isMobile ? 8 : 16,
                 },
             }}
             style={{ height: "100%" }}
@@ -308,7 +310,7 @@ export default function PullsBannerCard({ banner, rarityConfig, onViewDetails })
 
                 {/* Recent S / 5* / 6* Pulls Row */}
                 <div>
-                    <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 10 }}>
+                    <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: isMobile ? 4 : 10 }}>
                         Recent {sLabel} {pullLabel}
                     </Text>
 
@@ -316,8 +318,11 @@ export default function PullsBannerCard({ banner, rarityConfig, onViewDetails })
                         <div
                             style={{
                                 display: "flex",
-                                flexWrap: "wrap",
-                                gap: 10,
+                                // On a phone, the six of them on one row as far as it goes
+                                flexWrap: isMobile ? "nowrap" : "wrap",
+                                overflowX: isMobile ? "auto" : undefined,
+                                padding: isMobile ? "6px 6px 0" : undefined,
+                                gap: isMobile ? 4 : 10,
                                 minHeight: 74,
                                 alignItems: "flex-start",
                             }}

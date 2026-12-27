@@ -1,3 +1,4 @@
+import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { useAdminApi } from "@CoreBundle/components/admin/AdminApiContext";
 import FailedMessagesTable from "@CoreBundle/components/admin/FailedMessagesTable";
 import QueuesTable from "@CoreBundle/components/admin/QueuesTable";
@@ -5,7 +6,8 @@ import RefreshFailedAlert from "@CoreBundle/components/admin/RefreshFailedAlert"
 import ScheduleTable from "@CoreBundle/components/admin/ScheduleTable";
 import usePeriodicData from "@CoreBundle/components/admin/usePeriodicData";
 import WorkersTable from "@CoreBundle/components/admin/WorkersTable";
-import { Flex, Grid } from "antd";
+import PageBody from "@CoreBundle/components/layout/PageBody";
+import { Flex } from "antd";
 import React from "react";
 
 // Two columns when each one has room for its tables, else one
@@ -19,7 +21,7 @@ const NO_ROWS = [];
  */
 export default function BackgroundJobsPage() {
     const api = useAdminApi();
-    const isMobile = Grid.useBreakpoint().sm === false;
+    const gap = usePageGap(16);
     const jobs = usePeriodicData(api.getBackgroundJobs);
     const schedule = usePeriodicData(api.getSchedule);
     const workers = jobs.data?.workers ?? NO_ROWS;
@@ -32,7 +34,7 @@ export default function BackgroundJobsPage() {
         failedMessages.current.scrollIntoView({ behavior: 'smooth' });
     }, []);
 
-    return <Flex vertical gap="middle" style={{ width: '100%', padding: isMobile ? 8 : 16, overflowY: 'auto' }}>
+    return <PageBody padding={16}><Flex vertical gap={gap}>
         <RefreshFailedAlert error={jobs.error ?? schedule.error} loadedAt={jobs.error ? jobs.loadedAt : schedule.loadedAt}/>
         <div ref={failedMessages}>
             <FailedMessagesTable
@@ -42,8 +44,8 @@ export default function BackgroundJobsPage() {
                 onChange={jobs.reload}
             />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: COLUMNS, gap: 16, alignItems: 'start' }}>
-            <Flex vertical gap="middle" style={{ minWidth: 0 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: COLUMNS, gap, alignItems: 'start' }}>
+            <Flex vertical gap={gap} style={{ minWidth: 0 }}>
                 <WorkersTable workers={workers} loading={jobs.loading} onReload={jobs.reload}/>
                 <QueuesTable
                     queues={jobs.data?.queues ?? NO_ROWS}
@@ -62,5 +64,5 @@ export default function BackgroundJobsPage() {
                 />
             </div>
         </div>
-    </Flex>;
+    </Flex></PageBody>;
 }

@@ -1,11 +1,12 @@
+import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { CopyOutlined, CheckOutlined, SnippetsOutlined, WindowsOutlined } from "@ant-design/icons";
-import { Modal, Input, Button, Typography, Space, Alert, Steps, App } from "antd";
+import { Input, Button, Typography, Space, Alert, Steps, App } from "antd";
 import React, { useState } from "react";
 
 const { Text } = Typography;
 
-export default function PowershellPullImportModal({ open, profile, accountId, profileId, onClose, onImportStarted }) {
+export default function PowershellPullImportDrawer({ open, profile, accountId, profileId, onClose, onImportStarted }) {
     const [url, setUrl] = useState("");
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -71,7 +72,7 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
     };
 
     return (
-        <Modal
+        <FormDrawer
             title={
                 <Space>
                     <WindowsOutlined style={{ color: "#1890ff" }} />
@@ -79,11 +80,10 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                 </Space>
             }
             open={open}
-            onCancel={() => {
+            onClose={() => {
                 setUrl("");
                 onClose();
             }}
-            width={640}
             footer={[
                 <Button
                     key="cancel"
@@ -132,6 +132,8 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                                     style={{
                                         display: "flex",
                                         alignItems: "center",
+                                        // The button goes under a command that leaves it no room (phones)
+                                        flexWrap: "wrap",
                                         gap: 8,
                                         background: "#1e1e1e",
                                         padding: "8px 12px",
@@ -140,7 +142,7 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                                         border: "1px solid #333",
                                     }}
                                 >
-                                    <code style={{ color: "#4ec9b0", flex: 1, wordBreak: "break-all", fontSize: 13 }}>
+                                    <code style={{ color: "#4ec9b0", flex: "1 1 240px", wordBreak: "break-all", fontSize: 13 }}>
                                         {scriptCommand}
                                     </code>
                                     <Button
@@ -178,6 +180,6 @@ export default function PowershellPullImportModal({ open, profile, accountId, pr
                     },
                 ]}
             />
-        </Modal>
+        </FormDrawer>
     );
 }

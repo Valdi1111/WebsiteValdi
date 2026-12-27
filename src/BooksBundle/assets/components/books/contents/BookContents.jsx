@@ -1,3 +1,4 @@
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { EditOutlined, MenuOutlined, SearchOutlined, TagsOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import ContentToc from "@BooksBundle/components/books/contents/ContentToc";
 import ContentNotes from "@BooksBundle/components/books/contents/ContentNotes";
@@ -37,6 +38,7 @@ const items = [
 export default function BookContents() {
     const { contentsDrawerOpen, setContentsDrawerOpen } = useBook();
     const [tab, setTab] = React.useState('toc');
+    const isMobile = useIsMobile();
 
     return (
         <>
@@ -50,6 +52,7 @@ export default function BookContents() {
             <Drawer
                 title="Contents"
                 placement="left"
+                size={isMobile ? "100%" : undefined}
                 closable={{ placement: 'end' }}
                 onClose={() => setContentsDrawerOpen(false)}
                 open={contentsDrawerOpen}

@@ -110,6 +110,8 @@ Renders `MultiFilterDropdown` on desktop and the mobile drawer on small screens.
 
 > **Operator Whitelist (`filterOperators`)**: By passing an array of operator keys (e.g. `["eq", "gt", "lt"]`), you can restrict the options available in the operator dropdown.
 
+> **Unit (`filterUnit`)**: On a `number` column of a `LocalTable`, `filterUnit: { label: "MB", size: 1024 * 1024 }` lets the user type megabytes while the rows hold bytes. `RemoteTable` does not send the unit.
+
 #### 2. Enum & Tag Checkbox Filtering (`tags` or omitted)
 
 When `filterType: "tags"` or `filters` are supplied without an advanced `filterType`, the column renders standard Ant Design checkbox list filtering.
@@ -220,6 +222,10 @@ When a user filters a column with `filterType: "text"` using partial matching op
 | `onRow` | `(record) => Object` | `undefined` | Ant Design `onRow` callback (e.g. click listeners). |
 
 `RemoteTable` has no row selection: it only knows the rows of the current page.
+
+* **Page past the end:** when the rows of the last page are gone (deleted, for example), the table goes back to the last page that exists. `LocalTable` does the same.
+* **Failed load:** the previous rows stay, under an alert with "Try again", until a request succeeds.
+* **Hidden columns:** a column hidden from the Column Settings keeps its filter and its order. A click on its filter in the ribbon shows it again.
 
 ### Silent reloads (`reloadSignal`)
 

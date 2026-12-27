@@ -34,6 +34,34 @@ function RuleRangePicker({ value, onChange, ...props }) {
 }
 
 /**
+ * The two days of a "dateRange" rule one under the other: the calendar of RangePicker is wider than a phone.
+ *
+ * @param {Object} props
+ * @param {?(?string)[]} props.value Pair of "YYYY-MM-DD" strings, each one null until chosen
+ * @param {(value: (?string)[]) => void} props.onChange
+ */
+function RuleDatePair({ value, onChange }) {
+    const [from = null, to = null] = value ?? [];
+
+    return (
+        <Flex vertical gap={8}>
+            <DatePicker
+                placeholder="From"
+                value={toPickerDate(from)}
+                onChange={(date) => onChange([toRuleDate(date), to])}
+                style={{ width: "100%" }}
+            />
+            <DatePicker
+                placeholder="To"
+                value={toPickerDate(to)}
+                onChange={(date) => onChange([from, toRuleDate(date)])}
+                style={{ width: "100%" }}
+            />
+        </Flex>
+    );
+}
+
+/**
  * Dropdown component supporting multiple conditions per column with operator selection.
  *
  * @param {Object} props
@@ -167,11 +195,16 @@ export default function MultiFilterDropdown({
             .filter((r) => {
                 if (["empty", "notEmpty"].includes(r.operator)) return true;
                 if (r.operator === "between") return r.value !== null && r.valMax !== null;
+                if (r.operator === "dateRange") return Boolean(r.value?.[0] && r.value[1]);
                 return r.value !== null && r.value !== "" && r.value !== undefined;
             })
             .map((r) => {
                 if (r.operator === "between") {
                     return { operator: r.operator, value: [r.value, r.valMax] };
+                }
+                if (r.operator === "dateRange") {
+                    // Chosen one at a time on a phone, in any order
+                    return { operator: r.operator, value: [...r.value].sort() };
                 }
                 return { operator: r.operator, value: r.value };
             });
@@ -261,6 +294,7 @@ export default function MultiFilterDropdown({
                                                     <InputNumber
                                                         size={isMobile ? "middle" : "small"}
                                                         placeholder="Min"
+                                                        suffix={col.filterUnit?.label}
                                                         value={rule.value}
                                                         onChange={(v) => updateRule(idx, { value: v })}
                                                         style={{ width: "100%", minWidth: 0 }}
@@ -268,6 +302,7 @@ export default function MultiFilterDropdown({
                                                     <InputNumber
                                                         size={isMobile ? "middle" : "small"}
                                                         placeholder="Max"
+                                                        suffix={col.filterUnit?.label}
                                                         value={rule.valMax}
                                                         onChange={(v) => updateRule(idx, { valMax: v })}
                                                         style={{ width: "100%", minWidth: 0 }}
@@ -277,6 +312,7 @@ export default function MultiFilterDropdown({
                                                 <InputNumber
                                                     size={isMobile ? "middle" : "small"}
                                                     placeholder="Value"
+                                                    suffix={col.filterUnit?.label}
                                                     value={rule.value}
                                                     onChange={(v) => updateRule(idx, { value: v })}
                                                     style={{ width: "100%" }}
@@ -296,14 +332,16 @@ export default function MultiFilterDropdown({
                                         )}
 
                                         {col.filterType === "date" && (
-                                            rule.operator === "dateRange" ? (
+                                            rule.operator === "dateRange" ? (isMobile ? (
+                                                <RuleDatePair value={rule.value} onChange={(value) => updateRule(idx, { value })} />
+                                            ) : (
                                                 <RuleRangePicker
-                                                    size={isMobile ? "middle" : "small"}
+                                                    size="small"
                                                     value={rule.value}
                                                     onChange={(value) => updateRule(idx, { value })}
                                                     style={{ width: "100%" }}
                                                 />
-                                            ) : (
+                                            )) : (
                                                 <DatePicker
                                                     size={isMobile ? "middle" : "small"}
                                                     value={toPickerDate(rule.value)}

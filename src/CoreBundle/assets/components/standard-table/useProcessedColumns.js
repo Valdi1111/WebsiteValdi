@@ -119,7 +119,7 @@ export function buildTagFilters(col) {
  * Handles:
  * - Column visibility filtering and rendering overrides.
  * - Synchronizing controlled sortOrder and filteredValue.
- * - Mobile filter drawer delegation via filterIcon click.
+ * - Mobile filter drawer in place of the filter popover.
  * - Tag rendering and color mapping for cell contents and filter menus.
  * - Automatic search text highlighting for partial text filters.
  *
@@ -229,12 +229,10 @@ export default function useProcessedColumns({
                 // Unified filter icon to match native Ant Design enum appearance
                 processed.filterIcon = (filtered) => (
                     <FilterFilled
-                        style={{ color: filtered ? "#1677ff" : undefined }}
-                        onClick={(e) => {
-                            if (isMobile && hasFiltersConfigured) {
-                                e.stopPropagation();
-                                onOpenMobileFilter(col);
-                            }
+                        style={{
+                            color: filtered ? "#1677ff" : undefined,
+                            // A larger area to tap, which does not move the header
+                            ...(isMobile ? { padding: 12, margin: -12 } : {}),
                         }}
                     />
                 );
@@ -243,7 +241,11 @@ export default function useProcessedColumns({
                 if (isMobile) {
                     // On mobile, suppress the native popover and open external drawer instead
                     if (hasFiltersConfigured) {
-                        processed.filterDropdown = () => <div style={{ display: "none" }} />;
+                        processed.filterDropdown = () => null;
+                        processed.filterDropdownProps = {
+                            open: false,
+                            onOpenChange: (visible) => visible && onOpenMobileFilter(col),
+                        };
                     }
                 } else {
                     // Bind custom multi-filter dropdown for desktop

@@ -30,6 +30,8 @@ export default function BaseTable({
                                       subtitle,
                                       extraToolbarActions = null,
                                       onReload,
+                                      // Shown above the rows
+                                      alert = null,
                                       onChange,
                                       onRemoveCondition,
                                       onClearAllFilters,
@@ -90,6 +92,8 @@ export default function BaseTable({
         if (isMobile) {
             setMobileFilterCol(colDef);
         } else {
+            // The filter opens from the header of its column
+            handleToggleColumnVisibility(colDef.dataIndex, true);
             setActiveOpenColumn(colDef.dataIndex);
         }
     };
@@ -180,6 +184,8 @@ export default function BaseTable({
                 />
             }
         >
+            {alert && <div style={{ marginBottom: 14 }}>{alert}</div>}
+
             {/* Active Filters Summary Ribbon with padded wrapper if card body padding is zero */}
             {hasActiveFilters && (
                 <TableFilterRibbon

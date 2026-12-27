@@ -72,6 +72,8 @@ helpers replace a lot of setup code:
   calling real APIs;
 - `ClockSensitiveTrait::mockTime()` to control the time.
 
+The JavaScript helpers have their tests in `tests/**/*.test.js`: run `npm test`.
+
 ## Writing
 
 These rules apply to comments, commit messages, docs and anything written for

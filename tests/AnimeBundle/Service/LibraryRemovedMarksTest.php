@@ -82,6 +82,17 @@ class LibraryRemovedMarksTest extends AnimeDownloadTestCase
         self::assertSame(EpisodeDownloadState::error_downloading, $download->getState(), 'the state stays');
     }
 
+    public function testACancelledRedownloadCanBeMarkedOnlyWhenItCompletedOnce(): void
+    {
+        $once = $this->download(1, EpisodeDownloadState::cancelled, [EpisodeDownloadState::completed, EpisodeDownloadState::cancelled]);
+        $never = $this->download(2, EpisodeDownloadState::cancelled);
+
+        $plan = $this->marks()->preview(RemovedPlan::MARK, $this->ids($once, $never));
+
+        self::assertNull($plan->rows[0]->reason);
+        self::assertSame('It never completed: it has no file to remove.', $plan->rows[1]->reason);
+    }
+
     public function testMarkNeedsTheLibrary(): void
     {
         $gone = $this->download(1, EpisodeDownloadState::completed);

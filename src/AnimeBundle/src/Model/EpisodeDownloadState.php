@@ -19,6 +19,9 @@ enum EpisodeDownloadState: string
     /** yt-dlp failed */
     case error_downloading = 'error_downloading';
 
+    /** Stopped by an admin: nothing starts it again by itself, "Retry" does */
+    case cancelled = 'cancelled';
+
     /** The file is in place */
     case completed = 'completed';
 

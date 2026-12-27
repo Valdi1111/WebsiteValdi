@@ -286,6 +286,7 @@ export default function SeasonFolderDetail({ tracker, id }) {
                                 folder={data.season.folder}
                                 shared={data.shared ?? []}
                                 missing={data.missing}
+                                returnTo={{ type: "season_folder", tracker, id }}
                                 onReload={reload}
                             />
                         </DetailSection>

@@ -164,7 +164,7 @@ class LibraryRemovedMarks
     }
 
     /**
-     * Mark: a completed download (or one failed after a completed attempt) whose file is missing, not marked yet.
+     * Mark: a completed download (or one failed or cancelled after a completed attempt) whose file is missing, not marked yet.
      */
     private function checkMark(RemovedPlanRow $row, EpisodeDownload $download): void
     {
@@ -173,7 +173,7 @@ class LibraryRemovedMarks
             $download->getRemovedAt() !== null => 'Already marked as removed.',
             $state === null || $state->isRejected() => 'A refused download has no file.',
             $state === EpisodeDownloadState::created || $state === EpisodeDownloadState::downloading => 'It is queued or being downloaded.',
-            $state->isError() && !$download->hasCompletedAttempt() => 'It never completed: it has no file to remove.',
+            ($state->isError() || $state === EpisodeDownloadState::cancelled) && !$download->hasCompletedAttempt() => 'It never completed: it has no file to remove.',
             $row->fileStatus === LibraryFileStatus::present => 'Its file is on disk.',
             $row->fileStatus === LibraryFileStatus::partial => 'Only pieces of a download are on disk: "Retry" in the download detail resumes it.',
             $row->fileStatus === null => 'The library cannot be read.',

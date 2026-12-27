@@ -39,6 +39,16 @@ class MalListAnime
     #[Context(denormalizationContext: [BackedEnumNormalizer::ALLOW_INVALID_VALUES => true])]
     private ?ListAnimeStatus $status = null;
 
+    #[SerializedPath("[list_status][num_episodes_watched]")]
+    private ?int $numEpisodesWatched = 0;
+
+    #[SerializedPath("[list_status][score]")]
+    private ?int $score = null;
+
+    #[SerializedPath("[node][status]")]
+    #[Context(denormalizationContext: [BackedEnumNormalizer::ALLOW_INVALID_VALUES => true])]
+    private ?ListAnimeAiringStatus $airingStatus = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -113,6 +123,39 @@ class MalListAnime
     public function setStatus(?ListAnimeStatus $status): MalListAnime
     {
         $this->status = $status;
+        return $this;
+    }
+
+    public function getNumEpisodesWatched(): ?int
+    {
+        return $this->numEpisodesWatched;
+    }
+
+    public function setNumEpisodesWatched(?int $numEpisodesWatched): MalListAnime
+    {
+        $this->numEpisodesWatched = $numEpisodesWatched;
+        return $this;
+    }
+
+    public function getScore(): ?int
+    {
+        return $this->score;
+    }
+
+    public function setScore(?int $score): MalListAnime
+    {
+        $this->score = $score;
+        return $this;
+    }
+
+    public function getAiringStatus(): ?ListAnimeAiringStatus
+    {
+        return $this->airingStatus;
+    }
+
+    public function setAiringStatus(?ListAnimeAiringStatus $airingStatus): MalListAnime
+    {
+        $this->airingStatus = $airingStatus;
         return $this;
     }
 

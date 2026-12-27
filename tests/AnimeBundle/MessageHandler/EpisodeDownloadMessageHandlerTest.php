@@ -7,6 +7,7 @@ use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Entity\SeasonFolderOperation;
+use App\AnimeBundle\Exception\DownloadCancelledException;
 use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Message\EpisodeDownloadMessage;
@@ -22,8 +23,10 @@ use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\Downloader\EpisodeDownloaderInterface;
+use App\AnimeBundle\Service\AutomaticDownloadFilter;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -59,6 +62,9 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
     /** Live updates sent to the hub: [topic, data] */
     private array $live = [];
     private ?DownloadEventPublisher $events = null;
+    /** What another process does while the fake yt-dlp runs */
+    private ?\Closure $meanwhile = null;
+    private bool $stopsWhenCancelled = true;
 
     public function testQueuedDownloadRuns(): void
     {
@@ -375,6 +381,75 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
         self::assertSame(EpisodeDownloadState::error_downloading, $download->getState());
     }
 
+    public function testACancelledDownloadStopsWithoutPartialsRetryNorNotification(): void
+    {
+        $this->liveEvents();
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $this->meanwhile = function () use ($download): void {
+            $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part');
+            $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part-Frag12');
+            $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.info.json');
+            $this->writeFile('/Show/Stagione 1', 'Show_Ep_04_SUB_ITA.mp4.part');
+            $download->setState(EpisodeDownloadState::cancelled);
+            $download->getLastAttempt()->setState(EpisodeDownloadState::cancelled);
+        };
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getState());
+        self::assertCount(1, $download->getAttempts(), 'no automatic retry');
+        self::assertNotNull($download->getLastAttempt()->getCompleted());
+        self::assertSame([], $this->dispatched);
+        self::assertSame(['.', '..', 'Show_Ep_04_SUB_ITA.mp4.part'], scandir($this->libraryDir . '/Show/Stagione 1'), 'only the pieces of this download are deleted');
+        self::assertSame([], array_filter($this->live, static fn(array $u) => $u[0] === AnimeTopics::DOWNLOAD_FAILURES));
+        self::assertFalse($this->guard->run(fn() => $this->guard->isDownloadRunning($download->getId())));
+    }
+
+    public function testACancelledRedownloadKeepsTheOldFile(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created, attemptStates: [EpisodeDownloadState::completed, EpisodeDownloadState::created]);
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4', 'old video');
+        $this->link = new EpisodeFileLink('https://cdn.example/republished', 'Show_Ep_03_SUB_ITA.mp4');
+        $this->meanwhile = function () use ($download): void {
+            $this->writeFile('/Show/Stagione 1', EpisodeDownloadManager::redownloadName($download) . '.part');
+            $download->setState(EpisodeDownloadState::cancelled);
+            $download->getLastAttempt()->setState(EpisodeDownloadState::cancelled);
+        };
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getState());
+        self::assertSame(['.', '..', 'Show_Ep_03_SUB_ITA.mp4'], scandir($this->libraryDir . '/Show/Stagione 1'));
+        self::assertSame('old video', $this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testADownloadThatEndsBeforeItIsStoppedIsCompleted(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::created);
+        $this->meanwhile = static function () use ($download): void {
+            $download->setState(EpisodeDownloadState::cancelled);
+            $download->getLastAttempt()->setState(EpisodeDownloadState::cancelled);
+        };
+        $this->stopsWhenCancelled = false;
+
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+        self::assertSame('new video', $this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4'));
+    }
+
+    public function testTheMessageOfACancelledDownloadDoesNothing(): void
+    {
+        $download = $this->storedDownload(7, '3', EpisodeDownloadState::cancelled);
+
+        // No link expected: resolving one would throw
+        $this->handle($download, $download->getLastAttempt());
+
+        self::assertSame([], $this->downloads);
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getState());
+        self::assertSame([], $this->dispatched);
+    }
+
     /**
      * Live events as in a worker: a publisher whose hub records the updates, published when the guard is released
      */
@@ -399,6 +474,7 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
 
         $attempts = $this->createStub(EpisodeDownloadAttemptRepository::class);
         $attempts->method('find')->willReturnCallback(fn(int $id) => $download->getAttempts()->findFirst(fn($_, EpisodeDownloadAttempt $a) => $a->getId() === $id));
+        $attempts->method('isCancelled')->willReturnCallback(static fn(int $id): bool => $attempts->find($id)?->getState() === EpisodeDownloadState::cancelled);
 
         $provider = $this->createStub(AnimeProviderInterface::class);
         $provider->method('resolveEpisodeFile')->willReturnCallback(function () {
@@ -430,11 +506,13 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
             animeStorage: $this->storage,
             guard: $this->guard,
             retryPolicy: new DownloadRetryPolicy(),
+            settings: $this->createStub(AnimeSettings::class),
+            automaticFilter: $this->createStub(AutomaticDownloadFilter::class),
             logger: new NullLogger(),
         );
 
         $downloader = $this->createStub(EpisodeDownloaderInterface::class);
-        $downloader->method('download')->willReturnCallback(function (EpisodeDownload $d, ?callable $progress, ?string $output): void {
+        $downloader->method('download')->willReturnCallback(function (EpisodeDownload $d, ?callable $progress, ?string $output, ?callable $isCancelled): void {
             // yt-dlp runs without the guard, holding the download lock
             $this->downloads[] = [
                 'file' => $d->getFile(),
@@ -443,6 +521,12 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
             ];
             foreach ($progress === null ? [] : $this->progressLines as $line) {
                 $progress(YtDlpProgressParser::parseLine($line));
+            }
+            if ($this->meanwhile !== null) {
+                ($this->meanwhile)();
+            }
+            if ($this->stopsWhenCancelled && $isCancelled !== null && $isCancelled()) {
+                throw new DownloadCancelledException('The download was cancelled.');
             }
             if ($this->downloadError !== null) {
                 throw $this->downloadError;

@@ -1,7 +1,7 @@
 import React from "react";
 import { App, Button, Grid } from "antd";
 import { CloudSyncOutlined } from "@ant-design/icons";
-import { MEDIA_TYPE_TAG_COLOR, NSFW_CATALOG } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
+import { MEDIA_TYPE_TAG_COLOR, NSFW_CATALOG, progressText } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { MANGA_MEDIA_TYPE_CATALOG, MANGA_STATUS_CATALOG } from "@AnimeBundle/components/list-manga/listMangaCatalogs";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
@@ -56,6 +56,27 @@ export default function ListMangaTable() {
         {
             title: "Chapters",
             dataIndex: "num_chapters",
+            sorter: true,
+            filterType: "number",
+        },
+        {
+            title: "Volumes Read",
+            dataIndex: "num_volumes_read",
+            sorter: true,
+            filterType: "number",
+            hidden: true,
+            render: (read, record) => progressText(read, record.num_volumes),
+        },
+        {
+            title: "Chapters Read",
+            dataIndex: "num_chapters_read",
+            sorter: true,
+            filterType: "number",
+            render: (read, record) => progressText(read, record.num_chapters),
+        },
+        {
+            title: "Score",
+            dataIndex: "score",
             sorter: true,
             filterType: "number",
         },

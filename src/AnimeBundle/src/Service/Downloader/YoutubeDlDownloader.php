@@ -7,7 +7,9 @@ use App\AnimeBundle\Service\Library\LibraryRoots;
 use Symfony\Component\Filesystem\Path;
 use Exception;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Process\Process;
 use YoutubeDl\Options;
+use YoutubeDl\Process\ProcessBuilderInterface;
 use YoutubeDl\YoutubeDl;
 
 /**
@@ -28,19 +30,24 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
         return true;
     }
 
-    public function download(EpisodeDownload $episode, ?callable $onProgress = null, ?string $outputFile = null): void
+    public function download(EpisodeDownload $episode, ?callable $onProgress = null, ?string $outputFile = null, ?callable $isCancelled = null): void
     {
-        $yt = new YoutubeDl();
+        // The whole file has arrived: only the post-processing is left, which would leave a file half done
+        $finished = false;
+        $yt = new YoutubeDl($isCancelled === null ? null : self::cancellable(static function () use (&$finished, $isCancelled): bool {
+            return !$finished && $isCancelled();
+        }));
         if ($this->youtubeDlBinPath) {
             $yt->setBinPath($this->youtubeDlBinPath);
         }
 
         if ($onProgress !== null) {
             $parser = new YtDlpProgressParser();
-            $yt->debug(static function (string $type, string $buffer) use ($parser, $onProgress): void {
+            $yt->debug(static function (string $type, string $buffer) use ($parser, $onProgress, &$finished): void {
                 // Anything thrown here would fail the download: the progress is only shown
                 try {
                     foreach ($parser->feed($buffer) as $progress) {
+                        $finished = $progress->finished;
                         $onProgress($progress);
                     }
                 } catch (\Throwable) {
@@ -65,5 +72,24 @@ readonly class YoutubeDlDownloader implements EpisodeDownloaderInterface
                 throw new Exception("YoutubeDl error: " . $video->getError());
             }
         }
+    }
+
+    /**
+     * Runs yt-dlp in a process that stops when $isCancelled says so.
+     *
+     * @param \Closure(): bool $isCancelled
+     */
+    private static function cancellable(\Closure $isCancelled): ProcessBuilderInterface
+    {
+        return new readonly class($isCancelled) implements ProcessBuilderInterface {
+            public function __construct(private \Closure $isCancelled)
+            {
+            }
+
+            public function build(?string $binPath, ?string $pythonPath, array $arguments = []): Process
+            {
+                return new CancellableProcess([$binPath ?? 'yt-dlp', ...$arguments], $this->isCancelled);
+            }
+        };
     }
 }

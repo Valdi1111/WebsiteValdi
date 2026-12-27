@@ -15,6 +15,7 @@ import {
     MinusCircleOutlined,
     ReloadOutlined,
     SearchOutlined,
+    StopOutlined,
 } from "@ant-design/icons";
 import { Alert, App, Button, Input, Space, Table, Tag, Tooltip, Typography } from "antd";
 import React from "react";
@@ -30,7 +31,7 @@ const ACTION_MESSAGE_DURATION = 5;
 const MAX_RANGES = 30;
 
 /**
- * Why an episode is not available (the "reason" of the rows of SeasonFolderMissing)
+ * Why an episode is not available (the "reason" of the rows of EpisodesMissing)
  */
 const MISSING_REASON_CATALOG = {
     never_downloaded: {
@@ -44,6 +45,12 @@ const MISSING_REASON_CATALOG = {
         color: "error",
         icon: <CloseCircleOutlined />,
         description: "Its download failed, or still waits for the link: Retry tries again now.",
+    },
+    cancelled: {
+        text: "Cancelled",
+        color: "default",
+        icon: <StopOutlined />,
+        description: "Its download was cancelled: only Retry starts it again.",
     },
     file_missing: {
         text: "File missing",
@@ -66,6 +73,11 @@ const MISSING_REASON_CATALOG = {
 };
 
 /**
+ * The only value of the filter on the "Missing" column of a table: the rows with missing episodes
+ */
+export const MISSING_FILTER_CATALOG = { missing: { text: "Missing episodes", color: "orange" } };
+
+/**
  * The first ranges of a long list ("1, 3-5, …"), for a tooltip
  */
 function firstRanges(episodes) {
@@ -74,10 +86,12 @@ function firstRanges(episodes) {
 }
 
 /**
- * The "Missing" cell of the season folders table: how many episodes the folder misses, with which ones in the tooltip.
- * The count is the one of the whole folder; when several anime share it, the tooltip says how many are of this one.
+ * The "Missing" cell of the season folders and anime list tables: how many episodes are missing, with which ones in the
+ * tooltip. In the season folders table the count is the one of the whole folder: when several anime share it, the tooltip
+ * says how many are of this one.
  *
- * @param {?{count: number, episodes: string, own: number}} missing null for a film or the temp folder: nothing shown
+ * @param {?{count: number, episodes: string, own: number}} missing null when nothing is looked for (a film, the temp
+ *        folder, an anime that is not downloaded automatically): nothing shown
  */
 export function MissingCount({ missing }) {
     if (!missing) {
@@ -104,7 +118,7 @@ export function MissingCount({ missing }) {
 }
 
 /**
- * What the page did not have, as sentences; null when it had everything
+ * The missing episodes the page did not have, as sentences; null when it had them all
  *
  * @param {MissingEpisodesSearch} search
  */
@@ -114,7 +128,7 @@ function notFoundText(search) {
     }
     const provider = PROVIDER_CATALOG[search.provider]?.text ?? search.provider;
     return search.partial
-        ? `The page does not list ${search.not_found}. ${provider} shows only a part of the episodes of a long series, so they may be on the site anyway: open one of them there and use its URL.`
+        ? `The page does not have ${search.not_found} in its language. ${provider} has other episodes of this anime in another language: if they are among them, open one there and use its URL.`
         : `The page does not have ${search.not_found}: ${provider} may number the episodes differently, or not have them.`;
 }
 
@@ -122,7 +136,7 @@ function notFoundText(search) {
  * Whether another page may help: this one could not be used, or does not have every episode
  */
 function needsAnotherPage(search) {
-    return ["no_page", "unreadable", "other_anime"].includes(search?.status) || !!search?.not_found;
+    return ["no_page", "unreadable", "other_anime"].includes(search?.status) || (search?.status === "ready" && (!search.found || !!search.not_found));
 }
 
 const SEARCH_TITLES = {
@@ -156,7 +170,7 @@ function SearchResult({ search }) {
     }
     const notFound = notFoundText(search);
     if (!notFound) {
-        return null;
+        return search.found ? null : <Alert type="info" showIcon title={`The page does not have ${search.not_out} yet`} />;
     }
     return (
         <Alert
@@ -182,12 +196,13 @@ function SearchResult({ search }) {
  *
  * @param {string} tracker
  * @param {number} id the anime
- * @param {string} folder
- * @param {number} count its episodes never downloaded
+ * @param {?string} folder its season folder, null without one
+ * @param {number} count its missing episodes never downloaded (0: only the ones that may not be out are looked for)
+ * @param {DetailTarget} returnTo the detail shown again when "Add download" closes
  * @param {() => void} onStale what the detail shows is out of date: nothing is missing any more, or the library cannot
  *        be read now
  */
-function DownloadMissing({ tracker, id, folder, count, onStale }) {
+function DownloadMissing({ tracker, id, folder, count, returnTo, onStale }) {
     const api = useBackendApi();
     const { openDownloadAdd } = useDetailHost();
     // The last answer (MissingEpisodesSearch)
@@ -211,8 +226,8 @@ function DownloadMissing({ tracker, id, folder, count, onStale }) {
         }
         setLoading(typedUrl === null ? "page" : "url");
         setError(null);
-        api.seasonFolders()
-            .missingEpisodes(tracker, id, typedUrl)
+        api.listAnime()
+            .searchMissing(tracker, id, typedUrl)
             .then(({ data }) => {
                 if (!mounted.current) {
                     return;
@@ -235,13 +250,13 @@ function DownloadMissing({ tracker, id, folder, count, onStale }) {
                                 title={`Missing ${single ? "episode" : "episodes"} ${data.found}`}
                                 description={
                                     <>
-                                        <div>Of the folder {folder}. Check the preview, then press "Download".</div>
+                                        <div>{folder && `Of the folder ${folder}. `}Check the preview, then press "Download".</div>
                                         {notFound && <div>{notFound}</div>}
                                     </>
                                 }
                             />
                         ),
-                    }, { type: "season_folder", tracker, id });
+                    }, returnTo);
                 }
             }, err => {
                 if (mounted.current) {
@@ -266,7 +281,7 @@ function DownloadMissing({ tracker, id, folder, count, onStale }) {
                     disabled={loading === "url"}
                     onClick={() => look(null)}
                 >
-                    Download missing ({count})
+                    Download missing{count > 0 && ` (${count})`}
                 </Button>
                 <Text type="secondary">
                     Looks for the episodes never downloaded on the page of the last download, then opens "Add download"
@@ -300,29 +315,30 @@ function DownloadMissing({ tracker, id, folder, count, onStale }) {
 }
 
 /**
- * The missing episodes in the season folder detail (its "missing"): the whole numbers between the first and the last
- * known episode of the folder that are not available, each with the reason and the right way to get it.
+ * The missing episodes in the season folder detail and in the anime detail: the whole numbers that are not available, from
+ * the first episode to the last one of the list, each with the reason and the right way to get it.
  *
  * - Never downloaded: "Download missing" (admins, only the ones of this anime: each anime has its own page). Not while
  *   the library cannot be read: an episode added by hand, without download, would be downloaded again.
- * - Failed: "Retry"; file missing: "Redownload" (admins). They have a download already, so a new request is not their
+ * - Failed or cancelled: "Retry"; file missing: "Redownload" (admins). They have a download already, so a new request is not their
  *   way: both use the retry of that download, after a confirmation.
  * - In progress, or removed on purpose: listed, not counted.
  *
  * A row with a download opens it. When more anime share the folder, a column says whose the episodes are, and opens the
  * season folder of the others (an anime whose season folder was deleted, leaving its downloads here, has none to open).
- * The episodes before the first and after the last known one are only named: the first were perhaps never wanted here,
- * the others may not have aired.
+ * The episodes that may not be out yet (reason not_out) are only named under the table, and "Download missing" looks for
+ * them too.
  *
  * @param {string} tracker
- * @param {number} id the anime of the season folder
+ * @param {number} id the anime
  * @param {?string} title its title
- * @param {string} folder
- * @param {{id: number, title: ?string}[]} shared the other anime of the folder
- * @param {SeasonFolderMissing} missing
+ * @param {?string} [folder] the season folder; null for an anime without one
+ * @param {{id: number, title: ?string}[]} [shared] the other anime of the folder, when missing has their episodes too
+ * @param {EpisodesMissing} missing
+ * @param {DetailTarget} returnTo the detail this is in
  * @param {() => void} onReload loads the detail again
  */
-export default function MissingEpisodes({ tracker, id, title, folder, shared, missing, onReload }) {
+export default function MissingEpisodes({ tracker, id, title, folder = null, shared = [], missing, returnTo, onReload }) {
     const api = useBackendApi();
     const { message, modal } = App.useApp();
     const { openDetail, notifyDownloadsChanged, requestPendingCheck } = useDetailDrawer();
@@ -332,13 +348,16 @@ export default function MissingEpisodes({ tracker, id, title, folder, shared, mi
     if (missing.skipped === "temp") {
         return <Text type="secondary">Not looked for in the temp folder: its files have the numbers of the provider.</Text>;
     }
-    if (missing.first === null) {
-        return <Text type="secondary">No episode of this folder has a number yet: there is nothing to compare.</Text>;
+    if (missing.first === null && missing.rows.length === 0) {
+        return <Text type="secondary">Nothing to compare: there is no episode with a number yet, and the list does not say how many there are.</Text>;
     }
 
+    const rows = missing.rows.filter(row => row.reason !== "not_out");
+    const notOut = missing.rows.filter(row => row.reason === "not_out");
     const neverDownloaded = missing.rows.filter(row => row.reason === "never_downloaded");
     const countOf = rows => rows.reduce((total, row) => total + row.count, 0);
     const own = countOf(neverDownloaded.filter(row => row.anime_id === id));
+    const ownNotOut = countOf(notOut.filter(row => row.anime_id === id));
     const ofOthers = countOf(neverDownloaded.filter(row => row.anime_id !== id && row.anime_id !== null));
     const ofNobody = countOf(neverDownloaded.filter(row => row.anime_id === null));
     const titles = new Map([[id, title], ...shared.map(other => [other.id, other.title])]);
@@ -421,7 +440,7 @@ export default function MissingEpisodes({ tracker, id, title, folder, shared, mi
             key: "action",
             width: 130,
             align: "right",
-            render: (_, row) => ["failed", "file_missing"].includes(row.reason) && (
+            render: (_, row) => ["failed", "cancelled", "file_missing"].includes(row.reason) && (
                 <Button
                     size="small"
                     icon={<ReloadOutlined />}
@@ -430,7 +449,7 @@ export default function MissingEpisodes({ tracker, id, title, folder, shared, mi
                         onRetry(row);
                     }}
                 >
-                    {row.reason === "failed" ? "Retry" : "Redownload"}
+                    {row.reason === "file_missing" ? "Redownload" : "Retry"}
                 </Button>
             ),
         },
@@ -442,11 +461,13 @@ export default function MissingEpisodes({ tracker, id, title, folder, shared, mi
                 {missing.count > 0
                     ? <Tag color="orange" style={noMargin}>{missing.count} missing</Tag>
                     : <Tag color="success" icon={<CheckCircleOutlined />} style={noMargin}>None missing</Tag>}
-                <Text type="secondary">
-                    {missing.first === missing.last
-                        ? `The folder has only episode ${missing.first}.`
-                        : `Between episode ${missing.first} and episode ${missing.last}, the first and the last of the folder.`}
-                </Text>
+                {folder !== null && missing.first !== null && (
+                    <Text type="secondary">
+                        {missing.first === missing.last
+                            ? `The folder has only episode ${missing.first}.`
+                            : `The first episode of the folder is ${missing.first}, the last one ${missing.last}.`}
+                    </Text>
+                )}
             </div>
             {!missing.disk_read && (
                 <Alert
@@ -456,12 +477,12 @@ export default function MissingEpisodes({ tracker, id, title, folder, shared, mi
                     description={`This comes from the downloads only: files that are gone, or added by hand, are not seen.${isAdmin ? " \"Download missing\" is back when the library is." : ""}`}
                 />
             )}
-            {missing.rows.length > 0 && (
+            {rows.length > 0 && (
                 <Table
                     size="small"
                     rowKey="episodes"
                     columns={columns}
-                    dataSource={missing.rows}
+                    dataSource={rows}
                     scroll={{ x: shared.length > 0 ? 720 : 500 }}
                     pagination={{ pageSize: 10, size: "small", hideOnSinglePage: true, showSizeChanger: false }}
                     onRow={row => row.download_id === null ? {} : {
@@ -470,9 +491,15 @@ export default function MissingEpisodes({ tracker, id, title, folder, shared, mi
                     }}
                 />
             )}
-            {canLook && own > 0 && (
+            {notOut.length > 0 && (
+                <Text type="secondary">
+                    Not out yet, or not found: {notOut.map(row => row.episodes).join(", ")}. The list does not say that the
+                    anime has finished airing, so they are not counted.
+                </Text>
+            )}
+            {canLook && own + ownNotOut > 0 && (
                 // Another count: the last search is out of date, start again without it
-                <DownloadMissing key={own} tracker={tracker} id={id} folder={folder} count={own} onStale={onReload} />
+                <DownloadMissing key={`${own}-${ownNotOut}`} tracker={tracker} id={id} folder={folder} count={own} returnTo={returnTo} onStale={onReload} />
             )}
             {canLook && ofOthers > 0 && (
                 <Text type="secondary">
@@ -483,15 +510,6 @@ export default function MissingEpisodes({ tracker, id, title, folder, shared, mi
                 <Text type="secondary">
                     {ofNobody} never downloaded come before the first episode the offset gives to {shared.length > 0 ? "these anime" : "this anime"}:
                     "Download missing" cannot tell which page has them.
-                </Text>
-            )}
-            {missing.starts_at !== null && (
-                <Text type="secondary">The folder starts at episode {missing.starts_at}: the ones before it are not counted.</Text>
-            )}
-            {missing.after && (
-                <Text type="secondary">
-                    Not counted: {missing.after.episodes}, after the last one of the folder. The list says that it ends
-                    at {missing.after.total}; they may not have aired yet.
                 </Text>
             )}
         </Space>

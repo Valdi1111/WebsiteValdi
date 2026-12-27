@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Entity;
 
+use App\AnimeBundle\Model\TrackerIdentifier;
 use App\AnimeBundle\Repository\EpisodeReleaseRepository;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\DBAL\Types\Types;
@@ -26,6 +27,23 @@ class EpisodeRelease
     private ?\DateTimeInterface $created = null;
     #[ORM\Column(length: 50)]
     private ?string $provider = null;
+
+    /**
+     * The provider episode number of a download that an admin deleted: the automatic check does not download that episode
+     * of this anime page again (EpisodeDownloadManager::wasDeleted()). Null for the pages the check only recorded.
+     */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $deletedEpisode = null;
+
+    /**
+     * The series (trigger tracker and id) of the deleted download: the automatic downloads of the other providers do not
+     * bring the episode back either. Null when only this provider must not (DownloadDeleter::rememberDeletion()).
+     */
+    #[ORM\Column(length: 50, nullable: true)]
+    private ?string $deletedTracker = null;
+
+    #[ORM\Column(nullable: true, options: ['unsigned' => true])]
+    private ?int $deletedTrackerId = null;
 
     public function getId(): ?int
     {
@@ -57,6 +75,36 @@ class EpisodeRelease
     public function setProvider(string $provider): static
     {
         $this->provider = $provider;
+
+        return $this;
+    }
+
+    public function getDeletedEpisode(): ?string
+    {
+        return $this->deletedEpisode;
+    }
+
+    public function setDeletedEpisode(?string $deletedEpisode): static
+    {
+        $this->deletedEpisode = $deletedEpisode;
+
+        return $this;
+    }
+
+    public function getDeletedTracker(): ?string
+    {
+        return $this->deletedTracker;
+    }
+
+    public function getDeletedTrackerId(): ?int
+    {
+        return $this->deletedTrackerId;
+    }
+
+    public function setDeletedSeries(TrackerIdentifier $series): static
+    {
+        $this->deletedTracker = $series->getTracker();
+        $this->deletedTrackerId = $series->getTrackerId();
 
         return $this;
     }

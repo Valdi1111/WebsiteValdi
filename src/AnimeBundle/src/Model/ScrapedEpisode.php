@@ -12,6 +12,11 @@ class ScrapedEpisode
     private ?string $linkError = null;
 
     /**
+     * @var list<string>
+     */
+    private array $otherLanguageUrls = [];
+
+    /**
      * @var array<string, TrackerIdentifier>
      */
     private array $trackers = [];
@@ -82,6 +87,25 @@ class ScrapedEpisode
     public function setLinkError(?string $linkError): self
     {
         $this->linkError = $linkError;
+        return $this;
+    }
+
+    /**
+     * The pages (relative URLs) of the same episode in the other languages, see ProviderEpisode::$otherLanguageUrls
+     *
+     * @return list<string>
+     */
+    public function getOtherLanguageUrls(): array
+    {
+        return $this->otherLanguageUrls;
+    }
+
+    /**
+     * @param list<string> $otherLanguageUrls
+     */
+    public function setOtherLanguageUrls(array $otherLanguageUrls): self
+    {
+        $this->otherLanguageUrls = $otherLanguageUrls;
         return $this;
     }
 

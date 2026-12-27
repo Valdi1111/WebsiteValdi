@@ -20,6 +20,7 @@ use App\AnimeBundle\Service\Library\LibraryRelinker;
 use App\AnimeBundle\Service\Library\LibraryScanner;
 use App\AnimeBundle\Service\Reorganization\LibraryFiles;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -290,12 +291,14 @@ class LibraryRelinkerTest extends AnimeDownloadTestCase
     }
 
     /**
-     * A download that failed here, whose episode was placed by hand: it becomes completed with a "relink" attempt,
+     * A download that failed or was cancelled here, whose episode was placed by hand: it becomes completed with a "relink" attempt,
      * and the pieces of its failed download are deleted.
      */
-    public function testAFailedDownloadBecomesCompletedAndItsPiecesAreDeleted(): void
+    #[TestWith([EpisodeDownloadState::error_downloading])]
+    #[TestWith([EpisodeDownloadState::cancelled])]
+    public function testAFailedDownloadBecomesCompletedAndItsPiecesAreDeleted(EpisodeDownloadState $state): void
     {
-        $download = $this->missing(8, self::TEMP, state: EpisodeDownloadState::error_downloading);
+        $download = $this->missing(8, self::TEMP, state: $state);
         $this->writeFile(self::TEMP, 'Show_Ep_08_SUB_ITA.mp4.part', 'half');
         $this->writeFile(self::TEMP, 'Show_Ep_08_SUB_ITA.mp4.part-Frag3', 'frag');
         $this->writeFile(self::SEASON, 'Show_Ep_20_SUB_ITA.mp4');

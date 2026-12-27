@@ -12,10 +12,10 @@ use App\AnimeBundle\Model\MalListAnime;
 use App\AnimeBundle\Model\MalListManga;
 use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\ListMangaRepository;
+use App\AnimeBundle\Service\AnimeSettings;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,8 +42,7 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
         HttpClientInterface    $httpClient,
         private DenormalizerInterface  $denormalizer,
         private ObjectMapperInterface  $objectMapper,
-        #[Autowire(param: 'anime.myanimelist.user')]
-        private string                 $user,
+        private AnimeSettings          $settings,
     ) {
         parent::__construct($httpClient);
     }
@@ -77,7 +76,8 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
         $this->logger->info("Refreshing $type cache for " . self::TRACKER_NAME . "...");
         $denormalizedList = [];
         try {
-            $next = sprintf(self::FETCH_URL, $this->user, $type, self::LIMIT, implode(',', $fields));
+            $user = $this->settings->trackerUser(self::TRACKER_NAME) ?? throw new \RuntimeException('No MyAnimeList user name: set it in the Settings page or in MAL_USER.');
+            $next = sprintf(self::FETCH_URL, rawurlencode($user), $type, self::LIMIT, implode(',', $fields));
             while ($next) {
                 $response = $this->httpClient->request(Request::METHOD_GET, $next);
                 if ($response->getStatusCode() !== Response::HTTP_OK) {
@@ -123,7 +123,7 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
     {
         return $this->refreshCache(
             'anime',
-            ['id', 'title', 'alternative_titles', 'nsfw', 'media_type', 'num_episodes', 'list_status'],
+            ['id', 'title', 'alternative_titles', 'nsfw', 'media_type', 'num_episodes', 'status', 'list_status'],
             MalListAnime::class,
             ListAnime::class
         );

@@ -14,6 +14,8 @@ readonly class ProviderEpisode
         public string $episodeUrl,
         /** The episode of the URL the page was read from */
         public bool   $current = false,
+        /** @var list<string> relative URLs of the pages of the same episode in the other languages (AnimeUnity) */
+        public array  $otherLanguageUrls = [],
     ) {
     }
 }

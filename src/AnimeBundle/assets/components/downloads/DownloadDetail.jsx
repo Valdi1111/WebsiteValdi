@@ -12,6 +12,7 @@ import {
     describeDownloadResult,
 } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { useDownloadsLive } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
+import useDownloadActions, { isCancellable } from "@AnimeBundle/components/downloads/useDownloadActions";
 import { DownloadProgressPanel } from "@AnimeBundle/components/downloads/live/DownloadProgressView";
 import { CatalogTag, errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import {
@@ -27,7 +28,7 @@ import {
     DetailSection,
 } from "@CoreBundle/components/detail/DetailDrawer";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
-import { DownloadOutlined, ExclamationCircleFilled, PauseCircleOutlined, SwapOutlined } from "@ant-design/icons";
+import { CloseOutlined, DeleteOutlined, DownloadOutlined, ExclamationCircleFilled, PauseCircleOutlined, SwapOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Collapse, Table, Tag, Tooltip, Typography } from "antd";
 import { FILMS_LIBRARY } from "@AnimeBundle/components/libraryPaths";
 import React from "react";
@@ -183,8 +184,8 @@ function AttemptsTable({ attempts }) {
  * and URLs (copyable), the season folder of its trigger anime (clickable: it opens that season folder's detail, for
  * the trigger tracker), its trackers, and a collapsible table of every attempt.
  *
- * Admin actions: Retry (Redownload for a completed one; refused while it runs or when rejected), "Switch provider and
- * download" for a download rejected because the series follows another provider, and "Associate folder" / "Edit
+ * Admin actions: Retry (Redownload for a completed one; refused while it runs or when rejected), "Cancel download" for a
+ * queued, waiting or running one, Delete for one that does not run (useDownloadActions), "Switch provider and download" for a download rejected because the series follows another provider, and "Associate folder" / "Edit
  * association" for the season folder of the trigger anime (the dialog opens above the drawer). After a retry or a
  * switch the detail reloads; a 409 (refused, e.g. a season folder operation waiting for its recovery) also asks the
  * recovery banners to check again. A retry or a switch does not count as a library change (the downloads table keeps
@@ -323,6 +324,8 @@ export default function DownloadDetail({ id }) {
         });
     }, [data, modal, runAction]);
 
+    const { confirmCancel, confirmDelete } = useDownloadActions(React.useCallback(() => setReloadToken(token => token + 1), []));
+
     const onSwitchProviderOpen = React.useCallback(() => {
         if (!data) {
             return;
@@ -330,7 +333,7 @@ export default function DownloadDetail({ id }) {
         modal.confirm({
             icon: <ExclamationCircleFilled />,
             title: 'Switch provider and download?',
-            content: `From now on the series follows ${data.download.provider}, and episode ${data.download.original_episode ?? data.download.episode} is downloaded from this page.`,
+            content: `Episode ${data.download.original_episode ?? data.download.episode} is downloaded from ${data.download.provider}. The next episodes still come from the main provider of the Settings page.`,
             onOk: () => runAction('download-switch-provider-loader', 'Switching provider...', downloads => downloads.switchProvider(data.download.id)),
         });
     }, [data, modal, runAction]);
@@ -346,6 +349,9 @@ export default function DownloadDetail({ id }) {
         : isRejected
             ? 'Rejected downloads cannot be retried'
             : state === "completed" ? 'Download the episode again (the file is replaced)' : 'Retry download';
+
+    const lastQueued = data?.attempts?.at(-1);
+    const canCancel = isCancellable(state, lastQueued?.state === "created" && Boolean(lastQueued.scheduled_at));
 
     const sections = React.useMemo(() => {
         if (!data) {
@@ -492,6 +498,8 @@ export default function DownloadDetail({ id }) {
     }, [data, trigger, seasonLookup, animeTitle, requestAnimeTitle]);
 
     const episode = data ? (data.download.episode ?? data.download.original_episode ?? "?") : null;
+    // What the confirmations call it
+    const name = `${animeTitle ?? `Download #${id}`} · Episode ${episode}`;
     const title = data
         ? (
             <>
@@ -527,6 +535,22 @@ export default function DownloadDetail({ id }) {
                     Switch provider and download
                 </Button>
             )}
+            {canCancel && (
+                <Button size="small" danger icon={<CloseOutlined />} onClick={() => confirmCancel(id, name)}>
+                    Cancel download
+                </Button>
+            )}
+            <Tooltip title={data.running === true ? "The episode is being downloaded right now: cancel the download first" : null}>
+                <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled={data.running === true}
+                    onClick={() => confirmDelete({ ...data.download, file_status: data.file_status }, name)}
+                >
+                    Delete
+                </Button>
+            </Tooltip>
             {trigger && (
                 <SeasonFolderButton
                     trigger={trigger}

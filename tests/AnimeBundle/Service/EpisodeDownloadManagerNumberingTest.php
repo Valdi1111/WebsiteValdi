@@ -14,8 +14,10 @@ use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\AutomaticDownloadFilter;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -156,9 +158,12 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
             episodeCalculator: new EpisodeNumberCalculator(),
             releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
             downloadRepository: $this->createStub(EpisodeDownloadRepository::class),
-            animeStorage: new AnimeStorage(new LibraryRoots(sys_get_temp_dir())),
+            // No folder of these tests exists there
+            animeStorage: new AnimeStorage(new LibraryRoots(sys_get_temp_dir(), sys_get_temp_dir())),
             guard: new AnimeLibraryGuard(new LockFactory(new InMemoryStore())),
             retryPolicy: new DownloadRetryPolicy(),
+            settings: $this->createStub(AnimeSettings::class),
+            automaticFilter: $this->createStub(AutomaticDownloadFilter::class),
             logger: new NullLogger(),
         );
 

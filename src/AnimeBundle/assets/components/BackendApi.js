@@ -36,6 +36,8 @@ import axios from "axios";
  * @property {string} url absolute URL of a provider episode page
  * @property {boolean} [all] every episode of the page (else only the episode of the URL)
  * @property {boolean} [filter] only anime that are in a cached tracker list ("Only anime in my lists")
+ * @property {boolean} [manual] a user asked for this download. Without it the request is an automatic download, which
+ *           (with filter) also needs one of the list statuses of the Settings page
  * @property {boolean} [save] false: a preview, nothing is saved or queued; true: the download is done
  * @property {string[]} [episode_urls] only these episodes (the `episode_url` of preview rows, exact match); every
  *           episode of the page is then looked at (`all` is ignored). At least 1, at most 500
@@ -74,6 +76,10 @@ import axios from "axios";
  *           negative episode, 409 library busy, 422 invalid body, 502 provider page unreadable
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} retry
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} switchProvider
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} cancel
+ *           stops a queued, waiting or running download (its worker within a few seconds); 409 when there is nothing to stop
+ * @property {(id: string|number, deleteFile: boolean) => Promise<axios.AxiosResponse<{ok: true}>>} delete
+ *           deletes the record of a download that is not running, and its file when asked; 409 with the reason
  * @property {() => Promise<axios.AxiosResponse<DownloadsLive>>} live
  *           how many downloads run right now (GET /downloads/live, every reader of the downloads): the counter of the
  *           menu (DownloadsLiveProvider)
@@ -99,6 +105,16 @@ import axios from "axios";
 /**
  * @typedef {Object} ListAnimeAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
+ *           each row has "missing": {count, episodes, own}, the missing episodes of the anime from the download records
+ *           only; null for an anime that is not downloaded automatically (by its list status) and for a film
+ * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<{missing: ?EpisodesMissing}>>} missing
+ *           the missing episodes of the anime, with or without season folder, from its downloads and their files; null
+ *           for an anime that is not in the list or not downloaded automatically
+ * @property {(tracker: string, id: string|number, url?: ?string) => Promise<axios.AxiosResponse<MissingEpisodesSearch>>} searchMissing
+ *           looks for the missing episodes of the anime on its provider page (admin): the page of its latest accepted
+ *           download, or `url`. One page read, no download link resolved, nothing saved. 400 for a URL of no provider,
+ *           404 when the anime has no season folder and is not in the list, 422 for an invalid URL; a page that cannot be
+ *           used is an answer
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
  * @property {(tracker: string) => Promise<axios.AxiosResponse<any>>} refresh
  * @property {(tracker: string, q: string) => Promise<axios.AxiosResponse<{results: ListAnimeSearchResult[]}>>} search
@@ -198,10 +214,6 @@ import axios from "axios";
  *           It is also the lookup of the season folder buttons (findSeasonFolder): keep it cheap
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<SeasonFolderDetails>>} details
  *           what the season folder detail shows; 404 when the anime has no season folder
- * @property {(tracker: string, id: string|number, url?: ?string) => Promise<axios.AxiosResponse<MissingEpisodesSearch>>} missingEpisodes
- *           looks for the missing episodes of the anime on its provider page (admin): the page of its latest accepted
- *           download, or `url`. One page read, no download link resolved, nothing saved. 400 for a URL of no provider,
- *           404 when the anime has no season folder, 422 for an invalid URL; a page that cannot be used is an answer
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<SeasonFolderSuggestions>>} suggestions
  *           folder and offset suggestions of the create/edit dialog, for an anime with or without a season folder
  *           (read-only; the first call can take a few seconds: the tracker is read, then cached for a day); 403 for a
@@ -224,30 +236,28 @@ import axios from "axios";
  *           the ".plexmatch" of the series folder (the parent of the season folder; null when there is none):
  *           unavailable when the season folder is at the library root or in the temp folder, unreachable when the
  *           library cannot be read; content only when present (at most 64 KB)
- * @property {SeasonFolderMissing} missing the episodes missing from the folder
+ * @property {EpisodesMissing} missing the episodes missing from the folder
  * @property {DownloadsSummary} downloads the downloads whose trigger tracker is this anime
  */
 
 /**
- * @typedef {Object} SeasonFolderMissing the episodes missing between the first and the last known one of a folder
+ * @typedef {Object} EpisodesMissing the episodes missing from a season folder, or of an anime without one
  * @property {?('film'|'temp')} skipped why the folder is not looked at, null when it is
  * @property {boolean} disk_read false: the library could not be read, so this comes from the download records only
  * @property {?number} first the lowest known episode, null when no episode of the folder has a number
  * @property {?number} last the highest known episode
  * @property {number} count how many episodes are missing (rows with "hole")
  * @property {string} episodes the same as ranges ("8, 11-16")
- * @property {MissingEpisodesRow[]} rows every episode in between that is not available, by number
- * @property {?number} starts_at the first known episode when the folder does not start from its first one
- * @property {?{count: number, episodes: string, total: number}} after the episodes after the last known one, up to the
- *           total the tracker list gives; null when it is unknown or reached. They may not have aired yet
+ * @property {MissingEpisodesRow[]} rows every episode that is not available, by number
  */
 
 /**
  * @typedef {Object} MissingEpisodesRow consecutive episodes that are not available for the same reason
  * @property {string} episodes "8", or "11-16"
  * @property {number} count
- * @property {'never_downloaded'|'failed'|'file_missing'|'in_progress'|'removed'} reason
- * @property {boolean} hole whether they count as missing (not in progress, not removed on purpose)
+ * @property {'never_downloaded'|'failed'|'cancelled'|'file_missing'|'in_progress'|'removed'|'not_out'} reason not_out: after
+ *           the last episode known to be out, and the list does not say that the anime has finished airing
+ * @property {boolean} hole whether they count as missing (not in progress, removed on purpose or perhaps not out)
  * @property {?number} anime_id the anime they belong to when more share the folder (by its download, else by the
  *           offsets); null when no anime of the folder starts that low
  * @property {?number} download_id the download that has them, null when never downloaded
@@ -261,13 +271,14 @@ import axios from "axios";
  * @property {?string} message why it could not, in English
  * @property {?string} provider
  * @property {?string} page_url the page that was read
- * @property {string} missing the episodes looked for, as ranges
+ * @property {string} missing the missing episodes looked for, as ranges
+ * @property {string} not_out the episodes that may not be out yet, looked for too, as ranges
  * @property {{episode_url: string, provider_episode: string, episodes: string}[]} episodes the episodes of the page
  *           that fill them (episode_url is the one of a preview row)
- * @property {string} found the missing episodes the page has, as ranges
- * @property {string} not_found the ones it does not have, as ranges
+ * @property {string} found the ones of both that the page has, as ranges
+ * @property {string} not_found the missing ones it does not have, as ranges
  * @property {number} listed how many episodes the page lists
- * @property {boolean} partial the page may leave out episodes the site has (a long series on AnimeUnity)
+ * @property {boolean} partial the anime has other episodes, in another language than the one of the page (AnimeUnity)
  */
 
 /**
@@ -558,6 +569,35 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} AnimeSettings the choices of the Settings page
+ * @property {string} main_tracker key of TRACKER_CATALOG
+ * @property {string} main_provider key of PROVIDER_CATALOG
+ * @property {Object<string, ?string>} tracker_users user name by tracker, null when the one of .env applies
+ * @property {Object<string, string[]>} download_statuses by tracker, the list statuses (ANIME_STATUS_CATALOG) whose new
+ *           episodes are downloaded automatically
+ */
+
+/**
+ * @typedef {Object} AnimeConfiguration what the configuration files and the code decide; a secret is only a boolean
+ * @property {Object<string, {url: string, api_url: string, default_user: ?string, client_id: boolean, client_secret: boolean}>} trackers
+ * @property {{animeworld: {url: string, api_url: string, client_id: boolean, api_key: boolean}, animeunity: {url: string}}} providers
+ * @property {{series: string, temp: string, films: ?string}} folders temp is relative to the series one; films is null
+ *           without a films library
+ * @property {string} yt_dlp path of the program
+ * @property {{task: string, trigger: string, next_run_at: ?string}[]} schedule the commands, their cron expressions and
+ *           their next runs (ISO dates)
+ * @property {{download_delays: number[], link_delay: number, link_retries: number}} retries delays in seconds
+ */
+
+/**
+ * @typedef {Object} SettingsAPI the Settings page (admin)
+ * @property {() => Promise<axios.AxiosResponse<{settings: AnimeSettings, configuration: AnimeConfiguration}>>} get
+ * @property {(data: AnimeSettings) => Promise<axios.AxiosResponse<{settings: AnimeSettings, refreshed: string[]}>>} save
+ *           every choice at once; "refreshed" has the trackers whose lists are being read again. 400 when the main
+ *           tracker has no user name, 422 for an unknown value
+ */
+
+/**
  * @typedef {Object} AnimeBundleAPI
  * @property {() => string} [fmUrl]
  * @property {() => string} [fmFilmUrl] the file manager of the films library
@@ -569,6 +609,7 @@ import axios from "axios";
  * @property {() => SeasonFolderOperationsAPI} [seasonFolderOperations]
  * @property {() => LibraryCheckAPI} [libraryCheck]
  * @property {() => FilesAPI} [files]
+ * @property {() => SettingsAPI} [settings]
  *
  * @property {() => AnimeBundleAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => AnimeBundleAPI} [withLoadingMessage]
@@ -598,12 +639,17 @@ export default function (apiUrl, { message }) {
     api._downloads.add = async (data) => axiosInstance.post(`/downloads`, data);
     api._downloads.retry = async (id) => axiosInstance.post(`/downloads/${id}/retry`);
     api._downloads.switchProvider = async (id) => axiosInstance.post(`/downloads/${id}/switch-provider`);
+    api._downloads.cancel = async (id) => axiosInstance.post(`/downloads/${id}/cancel`);
+    // A POST: some proxies drop the body of a DELETE
+    api._downloads.delete = async (id, deleteFile) => axiosInstance.post(`/downloads/${id}/delete`, { delete_file: deleteFile });
     api._downloads.live = async () => axiosInstance.get(`/downloads/live`);
 
     api._listAnime = {};
     api._listAnime.table = async (tracker, params) => axiosInstance.get(`/${tracker}/list-anime/table`, { params });
     api._listAnime.getId = async (tracker, id) => axiosInstance.get(`/${tracker}/list-anime/${id}`);
     api._listAnime.refresh = async (tracker) => axiosInstance.post(`/${tracker}/list-anime/refresh`);
+    api._listAnime.missing = async (tracker, id) => axiosInstance.get(`/${tracker}/anime/${id}/missing-episodes`);
+    api._listAnime.searchMissing = async (tracker, id, url = null) => axiosInstance.post(`/${tracker}/anime/${id}/missing-episodes`, { url });
     api._listAnime.search = async (tracker, q) => axiosInstance.get(`/${tracker}/list-anime/search`, { params: { q } });
 
     api._listManga = {};
@@ -615,7 +661,6 @@ export default function (apiUrl, { message }) {
     api._seasonFolders.table = async (tracker, params) => axiosInstance.get(`/${tracker}/season-folders/table`, { params });
     api._seasonFolders.getId = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}`);
     api._seasonFolders.details = async (tracker, id) => axiosInstance.get(`/${tracker}/season-folders/${id}/details`);
-    api._seasonFolders.missingEpisodes = async (tracker, id, url = null) => axiosInstance.post(`/${tracker}/season-folders/${id}/missing-episodes`, { url });
     api._seasonFolders.suggestions = async (tracker, id) => axiosInstance.get(`/${tracker}/anime/${id}/season-folder-suggestions`);
     api._seasonFolders.preview = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders/preview`, data);
     api._seasonFolders.add = async (tracker, data) => axiosInstance.post(`/${tracker}/season-folders`, data);
@@ -640,6 +685,10 @@ export default function (apiUrl, { message }) {
     api._files = {};
     api._files.roots = async () => axiosInstance.get(`/file-roots`);
 
+    api._settings = {};
+    api._settings.get = async () => axiosInstance.get(`/settings`);
+    api._settings.save = async (data) => axiosInstance.put(`/settings`, data);
+
     return {
         ...api,
         tracker: () => api._tracker,
@@ -650,6 +699,7 @@ export default function (apiUrl, { message }) {
         seasonFolderOperations: () => api._seasonFolderOperations,
         libraryCheck: () => api._libraryCheck,
         files: () => api._files,
+        settings: () => api._settings,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

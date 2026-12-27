@@ -28,6 +28,7 @@ class EpisodeDownloadOutcomeTest extends TestCase
         yield 'already queued' => [EpisodeDownloadOutcome::already_queued, false, false];
         yield 'already downloaded' => [EpisodeDownloadOutcome::already_downloaded, false, false];
         yield 'downloading now' => [EpisodeDownloadOutcome::in_progress, false, false];
+        yield 'cancelled' => [EpisodeDownloadOutcome::cancelled, false, false];
     }
 
     #[DataProvider('outcomes')]

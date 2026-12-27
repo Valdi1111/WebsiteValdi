@@ -1,7 +1,7 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
-import { MEDIA_TYPE_TAG_COLOR, NSFW_CATALOG } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
+import { MEDIA_TYPE_TAG_COLOR, NSFW_CATALOG, progressText } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { MANGA_MEDIA_TYPE_CATALOG, MANGA_STATUS_CATALOG } from "@AnimeBundle/components/list-manga/listMangaCatalogs";
 import { CatalogTag, errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { DetailDescriptions, DetailLayout } from "@CoreBundle/components/detail/DetailDrawer";
@@ -14,8 +14,8 @@ const noMargin = { marginInlineEnd: 0 };
 
 /**
  * The detail of a manga of the cached list, in the detail drawer, for an explicit tracker: its title with the status
- * and media type tags (the catalogs of the List Manga table), the tracker link, nsfw, volumes, chapters and the
- * titles. Read-only: no action.
+ * and media type tags (the catalogs of the List Manga table), the tracker link, nsfw, the volumes and chapters
+ * read, the score and the titles. Read-only: no action.
  *
  * @param {string} tracker
  * @param {number} id the manga
@@ -63,13 +63,18 @@ export default function ListMangaDetail({ tracker, id }) {
         },
         {
             key: "volumes",
-            label: "Volumes",
-            children: data.num_volumes,
+            label: "Volumes read",
+            children: progressText(data.num_volumes_read, data.num_volumes),
         },
         {
             key: "chapters",
-            label: "Chapters",
-            children: data.num_chapters,
+            label: "Chapters read",
+            children: progressText(data.num_chapters_read, data.num_chapters),
+        },
+        {
+            key: "score",
+            label: "Score",
+            children: data.score ?? <Text type="secondary">-</Text>,
         },
     ] : [];
 

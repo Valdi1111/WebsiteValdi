@@ -15,6 +15,8 @@ class EpisodeDownloadRequest
 
     private bool $filter = true;
 
+    private bool $manual = false;
+
     private bool $save = true;
 
     private int $delay = 0;
@@ -86,6 +88,23 @@ class EpisodeDownloadRequest
     public function setFilter(bool $filter): static
     {
         $this->filter = $filter;
+        return $this;
+    }
+
+    /**
+     * Whether a user asked for this download (the "Add download" drawer sends it, the console command sets it). Without
+     * it the download is automatic: the external program that listens to the AnimeWorld socket sends no such field. With
+     * the filter, an automatic download must also pass AutomaticDownloadFilter. It never queues again an episode that an
+     * admin cancelled or deleted.
+     */
+    public function isManual(): bool
+    {
+        return $this->manual;
+    }
+
+    public function setManual(bool $manual): static
+    {
+        $this->manual = $manual;
         return $this;
     }
 

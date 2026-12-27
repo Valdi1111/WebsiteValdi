@@ -13,7 +13,6 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
-use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[AsAlias('anime.provider.' . self::PROVIDER_NAME)]
@@ -22,9 +21,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 readonly class AnimeUnityProvider extends AbstractAnimeProvider
 {
     public const string PROVIDER_NAME = "animeunity";
-
-    /** The site puts at most this many episodes in a page; it loads the others of a long series while browsing */
-    public const int EPISODES_PER_PAGE = 120;
 
     public function __construct(
         #[Target('anime.animeunity.client')]
@@ -48,10 +44,14 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
 
     /**
      * @inheritDoc
+     *
+     * "Ultimi episodi" of the home, as its "Sub" button loads it.
      */
     public function fetchLatestEpisodeUrls(): array
     {
-        return [];
+        $videos = $this->fetchJsonList('/api/home/latest-episodes?per_page=20&page=1&language=sub', 'data');
+
+        return array_reverse(array_map(fn(array $video): string => $this->episodeUrl($video['episode']['anime'], $video), $videos));
     }
 
     /**
@@ -164,73 +164,120 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
         return new EpisodeFileLink($downloadUrl, $cleanFilename);
     }
 
-    private function scrapeEpisodeDataFromPage(Crawler $crawler): ?array
+    /**
+     * The data of an anime page: "anime", "loadedEpisodes", and the "episode", "video" and "embedUrl" of the URL (null
+     * for an anime without episodes).
+     *
+     * @throws ScrapeParsingException
+     */
+    private function fetchPageData(string $pagePath): array
     {
-        $videoPlayer = $crawler->filter("video-player");
-        if ($videoPlayer->count() !== 1) {
-            return null;
-        }
-
-        $data = [];
-        foreach ($videoPlayer->first()->getNode(0)->attributes as $attr) {
-            $data[$attr->name] = $attr->value;
-            if (json_validate($attr->value)) {
-                $data[$attr->name] = json_decode($attr->value, true);
-            }
+        $app = $this->fetchPage($pagePath)->filter('#app');
+        $data = json_decode($app->count() === 1 ? (string) $app->attr('data-page') : '', true)['props'] ?? null;
+        if (!is_array($data['anime'] ?? null) || !is_array($data['loadedEpisodes']['episodes'] ?? null) || ($data['loadedEpisodes']['tab_size'] ?? 0) < 1) {
+            throw new ScrapeParsingException(self::PROVIDER_NAME, "Failed to parse anime page structure at: $pagePath");
         }
 
         return $data;
     }
 
     /**
-     * The data of an anime page.
+     * The list $key of a JSON answer of the site.
      *
      * @throws ScrapeParsingException
      */
-    private function fetchPageData(string $pagePath): array
+    private function fetchJsonList(string $path, string $key): array
     {
-        $pageData = $this->scrapeEpisodeDataFromPage($this->fetchPage($pagePath));
-        if (!is_array($pageData['anime'] ?? null) || !is_array($pageData['episodes'] ?? null)) {
-            throw new ScrapeParsingException(self::PROVIDER_NAME, "Failed to parse anime page structure at: $pagePath");
+        $this->fetchPage($path);
+        $data = json_decode($this->httpBrowser->getResponse()->getContent(), true);
+        if (!is_array($data[$key] ?? null)) {
+            throw new ScrapeParsingException(self::PROVIDER_NAME, "No \"$key\" in the answer of $path");
         }
 
-        return $pageData;
+        return $data[$key];
     }
 
     /**
-     * The episodes and the tracker ids of the data of an anime page.
+     * Every episode of the anime of a page. The page has only the group of its episode (120 numbers): the other groups
+     * of a long series are read one by one, as the site does when they are opened.
+     *
+     * @throws ScrapeParsingException
      */
-    private function episodeListOf(array $pageData): ProviderEpisodeList
+    private function fetchEveryEpisode(array $pageData): array
     {
+        $loaded = $pageData['loadedEpisodes'];
         $episodes = [];
-        foreach ($pageData['episodes'] as $episode) {
-            $episodes[] = new ProviderEpisode(
-                (string) $episode['number'],
-                // Relative URL of an episode page: "/anime/<anime id>-<slug>/<episode id>"
-                "/anime/{$pageData['anime']['id']}-{$pageData['anime']['slug']}/{$episode['id']}",
-                $episode['id'] == ($pageData['episode']['id'] ?? null),
-            );
+        for ($start = $loaded['offset']; $start < $loaded['offset'] + $loaded['total']; $start += $loaded['tab_size']) {
+            $group = $start === $loaded['start']
+                ? $loaded['episodes']
+                : $this->fetchJsonList("/api/anime/{$pageData['anime']['id']}/episodes?start=$start", 'episodes');
+            $episodes += array_column($group, null, 'id');
         }
 
+        return array_values($episodes);
+    }
+
+    /**
+     * $episodes as a list, with the tracker ids of the anime. An episode has one video per language, each with its own
+     * page: only the ones in the language of the URL are listed ("partial" says that the anime has others).
+     */
+    private function episodeListOf(array $pageData, array $episodes): ProviderEpisodeList
+    {
+        $current = $pageData['video'] ?? null;
+
+        $listed = [];
+        foreach ($episodes as $episode) {
+            $isCurrent = $current !== null && $episode['id'] === $pageData['episode']['id'];
+            $video = $isCurrent ? $current : array_find($episode['videos'], static fn(array $video): bool => $video['language'] === ($current['language'] ?? null));
+            if ($video !== null) {
+                $listed[] = new ProviderEpisode(
+                    (string) $episode['number'],
+                    $this->episodeUrl($pageData['anime'], $video),
+                    $isCurrent,
+                    array_values(array_map(
+                        fn(array $other): string => $this->episodeUrl($pageData['anime'], $other),
+                        array_filter($episode['videos'], static fn(array $other): bool => $other['language'] !== $video['language']),
+                    )),
+                );
+            }
+        }
+
+        return new ProviderEpisodeList($listed, $this->trackersOf($pageData['anime']), partial: count($listed) < count($episodes));
+    }
+
+    /**
+     * @return list<TrackerIdentifier>
+     */
+    private function trackersOf(array $anime): array
+    {
         $trackers = [];
-        if (!empty($pageData['anime']['mal_id'])) {
-            $trackers[] = TrackerIdentifier::fromMyAnimeList((int) $pageData['anime']['mal_id']);
+        if (!empty($anime['mal_id'])) {
+            $trackers[] = TrackerIdentifier::fromMyAnimeList((int) $anime['mal_id']);
         }
-        if (!empty($pageData['anime']['anilist_id'])) {
-            $trackers[] = TrackerIdentifier::fromAniList((int) $pageData['anime']['anilist_id']);
+        if (!empty($anime['anilist_id'])) {
+            $trackers[] = TrackerIdentifier::fromAniList((int) $anime['anilist_id']);
         }
 
-        return new ProviderEpisodeList($episodes, $trackers, partial: count($episodes) >= self::EPISODES_PER_PAGE);
+        return $trackers;
+    }
+
+    /**
+     * Relative URL of the page of a video: "/anime/<anime id>-<slug>/<video id>". The site only needs the video id: with
+     * an old anime id or slug it redirects.
+     */
+    private function episodeUrl(array $anime, array $video): string
+    {
+        return "/anime/{$anime['id']}-{$anime['slug']}/{$video['id']}";
     }
 
     /**
      * @inheritDoc
-     *
-     * Only the episodes in the page: the ones a long series loads later are not read (see "partial").
      */
     public function listEpisodes(string $pagePath): ProviderEpisodeList
     {
-        return $this->episodeListOf($this->fetchPageData($pagePath));
+        $pageData = $this->fetchPageData($pagePath);
+
+        return $this->episodeListOf($pageData, $this->fetchEveryEpisode($pageData));
     }
 
     /**
@@ -239,9 +286,11 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
     public function scrapeEpisodes(EpisodeDownloadRequest $downloadReq): array
     {
         $pageData = $this->fetchPageData($downloadReq->getUrlPath());
-        $page = $this->episodeListOf($pageData);
+        // Only the episode of the URL, unless every episode or a choice of episodes is asked
+        $page = $this->episodeListOf($pageData, $downloadReq->looksAtAllEpisodes()
+            ? $this->fetchEveryEpisode($pageData)
+            : array_filter([$pageData['episode'] ?? null]));
 
-        // TODO return every episode only when $downloadReq->isAll()
         $episodes = [];
         foreach ($page->episodes as $listed) {
             // Not chosen: skipped before resolving its link
@@ -253,17 +302,14 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
                 ->setProvider(self::PROVIDER_NAME)
                 ->setEpisodeUrl($listed->episodeUrl)
                 ->setEpisodeNumber($listed->number)
+                ->setOtherLanguageUrls($listed->otherLanguageUrls)
                 ->setTrackers($page->trackers);
 
             // A missing link only affects this episode: the others of the page are still returned
             try {
-                if (!$listed->current) {
-                    $link = $this->resolveEpisodeFile($listed->episodeUrl);
-                } elseif (!empty($pageData['embed_url'])) {
-                    $link = $this->scrapeEpisodeFile($pageData['embed_url']);
-                } else {
-                    throw new ScrapeParsingException(self::PROVIDER_NAME, "Cannot retrieve embed_url for {$listed->episodeUrl}");
-                }
+                $link = $listed->current
+                    ? $this->episodeFileOf($pageData, $listed->episodeUrl)
+                    : $this->resolveEpisodeFile($listed->episodeUrl);
                 $episode->setDownloadUrl($link->getDownloadUrl())->setFilename($link->getFilename());
             } catch (ScrapeParsingException $e) {
                 // Network errors are not caught: the whole page is tried again later
@@ -281,14 +327,19 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
      */
     public function resolveEpisodeFile(string $episodeUrl): EpisodeFileLink
     {
-        $episodeCrawler = $this->fetchPage($episodeUrl);
-        $pageData = $this->scrapeEpisodeDataFromPage($episodeCrawler);
+        return $this->episodeFileOf($this->fetchPageData($episodeUrl), $episodeUrl);
+    }
 
-        if (!$pageData || empty($pageData['embed_url'])) {
-            throw new ScrapeParsingException(self::PROVIDER_NAME, "Cannot retrieve embed_url for $episodeUrl");
+    /**
+     * @throws ScrapeParsingException
+     */
+    private function episodeFileOf(array $pageData, string $episodeUrl): EpisodeFileLink
+    {
+        if (empty($pageData['embedUrl'])) {
+            throw new ScrapeParsingException(self::PROVIDER_NAME, "Cannot retrieve embedUrl for $episodeUrl");
         }
 
-        return $this->scrapeEpisodeFile($pageData['embed_url']);
+        return $this->scrapeEpisodeFile($pageData['embedUrl']);
     }
 
     /**

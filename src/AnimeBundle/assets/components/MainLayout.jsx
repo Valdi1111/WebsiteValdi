@@ -10,6 +10,7 @@ import {
     FolderOpenOutlined,
     FolderOutlined,
     PlaySquareOutlined,
+    SettingOutlined,
     UnorderedListOutlined,
     VideoCameraOutlined
 } from "@ant-design/icons";
@@ -44,8 +45,8 @@ function DownloadsLabel({ running }) {
 }
 
 /**
- * The layout of the anime pages, with their menu. "Library Check" is listed only for anime admins (its API is admin
- * only; the route redirects the other users to Downloads), and only once the user is loaded. "Downloads" shows how
+ * The layout of the anime pages, with their menu. "Library Check" and "Settings" are listed only for anime admins (their
+ * API is admin only; the route redirects the other users to Downloads), and only once the user is loaded. "Downloads" shows how
  * many downloads are running right now (the live counter of DownloadsLiveProvider), when there are some.
  *
  * The file manager of each library is an entry of its own, "Series Files" and "Film Files"; with the series library
@@ -102,6 +103,12 @@ export default function MainLayout({ libraries, children }) {
                 label: <Link to={`/files/${FILMS_LIBRARY}`}>Film Files</Link>,
                 pathname_regex: /^\/files\/films(\/|$)/,
                 icon: <VideoCameraOutlined/>
+            },
+            isAdmin && {
+                key: 8,
+                label: <Link to="/settings">Settings</Link>,
+                pathname_regex: /^\/settings$/,
+                icon: <SettingOutlined/>
             },
         ].filter(Boolean)}
         children={children}

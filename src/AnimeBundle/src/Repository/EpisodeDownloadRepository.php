@@ -149,10 +149,12 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
     /**
      * The most recently accepted download of a series, the one that gives its provider (see the bundle README, "One
      * provider per series"): by acceptance time, else creation time (EpisodeDownload::getAcceptanceTime()), then id.
+     *
+     * @param bool $triggerOnly see countSeriesDownloadsByState()
      */
-    public function findLatestAccepted(string $tracker, int $trackerId): ?EpisodeDownload
+    public function findLatestAccepted(string $tracker, int $trackerId, bool $triggerOnly = true): ?EpisodeDownload
     {
-        return $this->seriesQuery($tracker, $trackerId, true)
+        return $this->seriesQuery($tracker, $trackerId, $triggerOnly)
             ->addSelect('COALESCE(e.acceptedAt, e.created) AS HIDDEN acceptanceTime')
             ->andWhere('e.state NOT IN (:rejected)')
             ->setParameter('rejected', array_values(array_filter(EpisodeDownloadState::cases(), static fn(EpisodeDownloadState $s): bool => $s->isRejected())))
@@ -201,6 +203,42 @@ class EpisodeDownloadRepository extends ServiceEntityRepository implements Table
         return $this->libraryRecords($this->createQueryBuilder('e')
             ->andWhere('EXISTS (SELECT s.id FROM ' . SeasonFolder::class . ' s WHERE s.tracker = :tracker AND s.library = e.library AND s.folder = e.folder)')
             ->setParameter('tracker', $tracker));
+    }
+
+    /**
+     * The records with these download ids: no entity is loaded.
+     *
+     * @param list<int> $ids
+     * @return list<LibraryRecord> ordered by id
+     */
+    public function findRecords(array $ids): array
+    {
+        return $this->libraryRecords($this->createQueryBuilder('e')->andWhere('e.id IN (:ids)')->setParameter('ids', $ids));
+    }
+
+    /**
+     * The download ids of the anime of a tracker, whatever tracker triggered them, in one query.
+     *
+     * @param ?int $trackerId only the ones of this anime
+     * @return array<int, list<int>> by anime id
+     */
+    public function findIdsByAnime(string $tracker, ?int $trackerId = null): array
+    {
+        $query = $this->createQueryBuilder('e')
+            ->select('DISTINCT e.id, t.trackerId')
+            ->innerJoin('e.trackers', 't')
+            ->andWhere('t.tracker = :tracker')
+            ->setParameter('tracker', $tracker);
+        if ($trackerId !== null) {
+            $query->andWhere('t.trackerId = :trackerId')->setParameter('trackerId', $trackerId);
+        }
+
+        $ids = [];
+        foreach ($query->getQuery()->getArrayResult() as $row) {
+            $ids[(int) $row['trackerId']][] = (int) $row['id'];
+        }
+
+        return $ids;
     }
 
     /**

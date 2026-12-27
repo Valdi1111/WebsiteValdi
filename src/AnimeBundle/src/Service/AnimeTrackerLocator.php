@@ -28,13 +28,14 @@ readonly class AnimeTrackerLocator implements ServiceCollectionInterface
 
     /**
      * Ensure anime exists in user list across supported trackers.
-     * Returns the first matching tracker identifier found in cache.
      *
+     * @return non-empty-list<TrackerIdentifier> the ids found in the cached lists, in the order of the page
      * @throws CacheAnimeNotFoundException
      */
-    public function ensureAnimeInList(ScrapedEpisode $episode): TrackerIdentifier
+    public function ensureAnimeInList(ScrapedEpisode $episode): array
     {
         $identifiers = $episode->getTrackers();
+        $listed = [];
 
         foreach ($identifiers as $identifier) {
             if (!$this->has($identifier->getTracker())) {
@@ -43,12 +44,11 @@ readonly class AnimeTrackerLocator implements ServiceCollectionInterface
 
             $tracker = $this->get($identifier->getTracker());
             if ($tracker->existsInAnimeCache($identifier->getTrackerId())) {
-                // Match found in at least one tracker cache
-                return $identifier;
+                $listed[] = $identifier;
             }
         }
 
-        throw new CacheAnimeNotFoundException(array_values($identifiers));
+        return $listed ?: throw new CacheAnimeNotFoundException(array_values($identifiers));
     }
 
     public function get(string $id): AnimeTrackerInterface

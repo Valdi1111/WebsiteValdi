@@ -42,6 +42,15 @@ class MalListManga
     #[Context(denormalizationContext: [BackedEnumNormalizer::ALLOW_INVALID_VALUES => true])]
     private ?ListMangaStatus $status = null;
 
+    #[SerializedPath("[list_status][num_volumes_read]")]
+    private ?int $numVolumesRead = 0;
+
+    #[SerializedPath("[list_status][num_chapters_read]")]
+    private ?int $numChaptersRead = 0;
+
+    #[SerializedPath("[list_status][score]")]
+    private ?int $score = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -127,6 +136,39 @@ class MalListManga
     public function setStatus(?ListMangaStatus $status): MalListManga
     {
         $this->status = $status;
+        return $this;
+    }
+
+    public function getNumVolumesRead(): ?int
+    {
+        return $this->numVolumesRead;
+    }
+
+    public function setNumVolumesRead(?int $numVolumesRead): MalListManga
+    {
+        $this->numVolumesRead = $numVolumesRead;
+        return $this;
+    }
+
+    public function getNumChaptersRead(): ?int
+    {
+        return $this->numChaptersRead;
+    }
+
+    public function setNumChaptersRead(?int $numChaptersRead): MalListManga
+    {
+        $this->numChaptersRead = $numChaptersRead;
+        return $this;
+    }
+
+    public function getScore(): ?int
+    {
+        return $this->score;
+    }
+
+    public function setScore(?int $score): MalListManga
+    {
+        $this->score = $score;
         return $this;
     }
 

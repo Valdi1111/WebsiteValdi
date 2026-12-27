@@ -899,7 +899,7 @@ class AnimeLibraryChecker
 
     /**
      * A download whose file is looked for elsewhere: a completed one without file, or one that never completed here
-     * (queued or failed, possibly with pieces of its download left) whose file may have been placed by hand. Never a
+     * (queued, failed or cancelled, possibly with pieces of its download left) whose file may have been placed by hand. Never a
      * download marked as removed: its file is gone on purpose.
      */
     private function isMissingForRelink(LibraryCheckEntry $entry): bool
@@ -910,7 +910,7 @@ class AnimeLibraryChecker
 
         return match ($entry->record->state) {
             EpisodeDownloadState::completed => $entry->fileStatus === LibraryFileStatus::missing,
-            EpisodeDownloadState::created, EpisodeDownloadState::error_starting, EpisodeDownloadState::error_downloading => $entry->fileStatus !== LibraryFileStatus::present,
+            EpisodeDownloadState::created, EpisodeDownloadState::error_starting, EpisodeDownloadState::error_downloading, EpisodeDownloadState::cancelled => $entry->fileStatus !== LibraryFileStatus::present,
             default => false,
         };
     }

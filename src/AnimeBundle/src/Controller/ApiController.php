@@ -11,6 +11,7 @@ use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ReorganizationConflictException;
 use App\AnimeBundle\Exception\ReorganizationFailedException;
 use App\AnimeBundle\Exception\LibraryFixConflictException;
+use App\AnimeBundle\Model\Api\DownloadDeleteInput;
 use App\AnimeBundle\Model\Api\LibraryRelinkInput;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Api\LibraryRemovedInput;
@@ -29,6 +30,7 @@ use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderSuggester;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AnimeUserFacingException;
+use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
 use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
@@ -45,11 +47,15 @@ use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
+use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
+use App\AnimeBundle\Service\Library\DownloadDeleter;
 use App\AnimeBundle\Service\Library\LibraryRelinker;
 use App\AnimeBundle\Service\Library\LibraryRemovedMarks;
 use App\AnimeBundle\Service\Library\DownloadFileStatus;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\Tracker\AniListTracker;
+use App\AnimeBundle\Service\Tracker\MyAnimeListTracker;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\CoreBundle\Model\StandardTable\TableConfiguration;
 use App\CoreBundle\Model\StandardTable\TableJoin;
@@ -88,15 +94,10 @@ class ApiController extends AbstractController
         TableParameters        $params
     ): Response
     {
-        // The missing episodes are computed, not a column: every season folder of the tracker at once (two queries), then
-        // the filter on them becomes a list of ids
+        // The missing episodes are computed, not a column: every season folder of the tracker at once (three queries),
+        // then the filter on them becomes a list of ids
         $reports = $gaps->forTracker($tracker);
-        $filters = $params->getFilters();
-        $withMissing = $this->asksForMissing($filters['missing'] ?? null)
-            ? array_keys(array_filter($reports, static fn(SeasonGapsReport $report): bool => $report->holes() !== []))
-            : null;
-        unset($filters['missing']);
-        $params->setFilters($filters);
+        $withMissing = $this->takeMissingFilter($params, $reports);
 
         $config = fn(?array $ids = null): TableConfiguration => new TableConfiguration(
             rootEntityClass: SeasonFolder::class,
@@ -119,13 +120,7 @@ class ApiController extends AbstractController
             ],
             // {count, episodes, own}: how many episodes the folder misses, which ones, how many of this anime; null for a film
             rowTransformer: static fn(array $row): array => [...$row, 'missing' => ($reports[$row['id']] ?? null)?->summaryFor($row['id'])],
-            queryModifier: static function (QueryBuilder $qb, string $alias) use ($tracker, $ids): void {
-                $qb->andWhere("$alias.tracker = :fixedTracker")->setParameter('fixedTracker', $tracker);
-                if ($ids !== null) {
-                    // No id is 0: an empty list matches nothing
-                    $qb->andWhere("$alias.id IN (:missingIds)")->setParameter('missingIds', $ids ?: [0]);
-                }
-            },
+            queryModifier: self::ofTracker($tracker, $ids),
         );
 
         return $this->json([
@@ -161,13 +156,25 @@ class ApiController extends AbstractController
     }
 
     /**
-     * Look for the missing episodes of a season folder on the provider page of the anime, for "Download missing" (see the
-     * README, "Missing episodes"): the episode URLs to give to "Add download", and the episodes the page does not have.
-     * Reads one page (the one of the latest accepted download, or "url") and resolves no download link; nothing changes.
+     * The missing episodes of an anime of the cached list, with or without season folder (see the README, "Missing
+     * episodes"): {missing}, null for an anime whose list status is not downloaded automatically, as in the list table.
+     */
+    #[Route('/{tracker}/anime/{id}/missing-episodes', name: 'tracker_anime_id_missing_episodes', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function apiAnimeIdMissingEpisodes(string $tracker, int $id, ListAnimeRepository $listRepo, AnimeSettings $settings, SeasonFolderDetails $details): Response
+    {
+        $status = $listRepo->findOneBy(['tracker' => $tracker, 'id' => $id])?->getStatus();
+
+        return $this->json(['missing' => in_array($status, $settings->downloadStatuses($tracker), true) ? $details->animeGaps($tracker, $id)?->toArray() : null]);
+    }
+
+    /**
+     * Look for the missing episodes of an anime on its provider page, for "Download missing" (see the README, "Missing
+     * episodes"): the episode URLs to give to "Add download", and the episodes the page does not have. Reads one page
+     * (the one of the latest accepted download, or "url") and resolves no download link; nothing changes.
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
-    #[Route('/{tracker}/season-folders/{id}/missing-episodes', name: 'tracker_season_folders_id_missing_episodes', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function apiSeasonFoldersIdMissingEpisodes(
+    #[Route('/{tracker}/anime/{id}/missing-episodes', name: 'tracker_anime_id_missing_episodes_search', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function apiAnimeIdMissingEpisodesSearch(
         string                $tracker,
         int                   $id,
         #[MapRequestPayload]
@@ -181,7 +188,7 @@ class ApiController extends AbstractController
             throw AnimeUserFacingException::badRequest('No service has been found for the given url.', $e);
         }
 
-        return $this->json($payload ?? throw $this->createNotFoundException('Season not found.'));
+        return $this->json($payload ?? throw $this->createNotFoundException('Anime not found.'));
     }
 
     /**
@@ -349,11 +356,17 @@ class ApiController extends AbstractController
     public function apiListAnimeTable(
         string              $tracker,
         ListAnimeRepository $listRepo,
+        SeasonGaps          $gaps,
+        AnimeSettings       $settings,
         #[MapQueryString]
         TableParameters     $params
     ): Response
     {
-        $config = new TableConfiguration(
+        // As in the season folders table, but only for the anime that are downloaded automatically
+        $reports = $gaps->forList($tracker, $settings->downloadStatuses($tracker));
+        $withMissing = $this->takeMissingFilter($params, $reports);
+
+        $config = static fn(?array $ids = null): TableConfiguration => new TableConfiguration(
             rootEntityClass: ListAnime::class,
             rootAlias: 'e',
             fieldMappings: [
@@ -362,19 +375,21 @@ class ApiController extends AbstractController
                 'title' => 'e.title',
                 'title_en' => 'e.titleEn',
                 'num_episodes' => 'e.numEpisodes',
+                'num_episodes_watched' => 'e.numEpisodesWatched',
+                'score' => 'e.score',
                 'status' => 'e.status',
                 'media_type' => 'e.mediaType',
                 'nsfw' => 'e.nsfw',
             ],
-            queryModifier: fn($qb, $alias) => $qb
-                ->andWhere("$alias.tracker = :fixedTracker")
-                ->setParameter('fixedTracker', $tracker),
+            // {count, episodes, own}: null for an anime that is not downloaded automatically, or a film
+            rowTransformer: static fn(array $row): array => [...$row, 'missing' => ($reports[$row['id']] ?? null)?->summaryFor($row['id'])],
+            queryModifier: self::ofTracker($tracker, $ids),
         );
 
         return $this->json([
-            'rows' => $listRepo->getTableRows($params, $config),
-            'count' => $listRepo->getTableCount($params, $config),
-            'total_count' => $listRepo->getTableUnfilteredCount($config),
+            'rows' => $listRepo->getTableRows($params, $config($withMissing)),
+            'count' => $listRepo->getTableCount($params, $config($withMissing)),
+            'total_count' => $listRepo->getTableUnfilteredCount($config()),
         ]);
     }
 
@@ -432,6 +447,9 @@ class ApiController extends AbstractController
                 'title_en' => 'e.titleEn',
                 'num_volumes' => 'e.numVolumes',
                 'num_chapters' => 'e.numChapters',
+                'num_volumes_read' => 'e.numVolumesRead',
+                'num_chapters_read' => 'e.numChaptersRead',
+                'score' => 'e.score',
                 'status' => 'e.status',
                 'media_type' => 'e.mediaType',
                 'nsfw' => 'e.nsfw',
@@ -476,6 +494,16 @@ class ApiController extends AbstractController
         TableParameters           $params
     ): Response
     {
+        // The latest first, also when the user clears the sorting
+        if ($params->getSorterField() === null) {
+            $params->setSorterField('id')->setSorterOrder('descend');
+        }
+        // The tracker names as values: MySQL refuses to compare the two columns when their tables have different
+        // collations, which depends on when each database was created
+        $sameTracker = implode(' OR ', array_map(
+            static fn(string $tracker): string => "(dt.tracker = '$tracker' AND l.tracker = '$tracker')",
+            [MyAnimeListTracker::TRACKER_NAME, AniListTracker::TRACKER_NAME],
+        ));
         $config = new TableConfiguration(
             rootEntityClass: EpisodeDownload::class,
             rootAlias: 'e',
@@ -484,6 +512,8 @@ class ApiController extends AbstractController
                 'provider' => 'e.provider',
                 'tracker' => 'dt.tracker',
                 'tracker_id' => 'dt.trackerId',
+                // Of the cached list: null when the anime is no longer in it
+                'title' => 'l.title',
                 'episode_url' => 'e.episodeUrl',
                 'library' => 'e.library',
                 'folder' => 'e.folder',
@@ -502,6 +532,7 @@ class ApiController extends AbstractController
                     alias: 'dt',
                     condition: 'dt.episodeDownload = e AND dt.isTrigger = true'
                 ),
+                TableJoin::left(join: ListAnime::class, alias: 'l', condition: "l.id = dt.trackerId AND ($sameTracker)"),
             ],
             fetchJoins: ['a', 'trackers'],
             hydrateObjects: true,
@@ -537,7 +568,10 @@ class ApiController extends AbstractController
     /**
      * Scrape a page and queue its episodes (or only preview them, with "save": false). Answers {results, missing}: one
      * row per episode of the page (see resultPayload()), and the chosen "episode_urls" the page does not have. The
-     * "Add download" drawer previews first, then saves the chosen episodes (see the README, "Add download").
+     * "Add download" drawer previews first, then saves the chosen episodes (see the README, "Add download"). It sends
+     * "manual": true: without it the request is an automatic download, of the external program that listens to the
+     * AnimeWorld socket: only the anime chosen in the Settings page are accepted, and an episode that an admin cancelled
+     * or deleted is not queued again.
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/downloads', name: 'downloads_add', methods: ['POST'])]
@@ -551,7 +585,7 @@ class ApiController extends AbstractController
             $results = $downloadManager->processDownloadRequest($downloadReq, wait: false);
         } catch (UnsupportedWebsiteException $e) {
             throw AnimeUserFacingException::badRequest("No service has been found for the given url.", $e);
-        } catch (CacheAnimeNotFoundException|InvalidEpisodeNumberException $e) {
+        } catch (CacheAnimeNotFoundException|AutomaticDownloadRefusedException|InvalidEpisodeNumberException $e) {
             throw AnimeUserFacingException::badRequest($e->getMessage(), $e);
         } catch (AnimeLibraryBusyException $e) {
             throw AnimeUserFacingException::conflict($e->getMessage(), $e);
@@ -755,6 +789,47 @@ class ApiController extends AbstractController
     }
 
     /**
+     * Stop a download that is queued, waiting for an automatic retry or running: answers {outcome, message, download}; 409
+     * when there is nothing to stop. The worker of a running one stops within a few seconds.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/downloads/{download}/cancel', name: 'downloads_id_cancel', requirements: ['download' => '\d+'], methods: ['POST'])]
+    public function apiDownloadsIdCancel(
+        #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
+        EpisodeDownloadManager                                       $downloadManager
+    ): Response
+    {
+        try {
+            $result = $downloadManager->cancelDownload($download, wait: false);
+        } catch (DownloadActionException|AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        }
+
+        return $this->json($this->resultPayload($result));
+    }
+
+    /**
+     * Delete the record of a download that is not running, and its file when "delete_file" is true; 409 with the reason
+     * when it cannot. A POST: some proxies drop the body of a DELETE.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/downloads/{download}/delete', name: 'downloads_id_delete', requirements: ['download' => '\d+'], methods: ['POST'])]
+    public function apiDownloadsIdDelete(
+        #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
+        #[MapRequestPayload] DownloadDeleteInput                     $input,
+        DownloadDeleter                                              $deleter
+    ): Response
+    {
+        try {
+            $deleter->delete($download, $input->deleteFile);
+        } catch (DownloadActionException|AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        }
+
+        return $this->json(['ok' => true]);
+    }
+
+    /**
      * "Switch provider and download": accept a download refused because its series followed another provider.
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
@@ -799,7 +874,40 @@ class ApiController extends AbstractController
     }
 
     /**
-     * Whether the "Missing" filter of the season folders table asks for the folders with missing episodes: its only
+     * Takes the "Missing" filter, which is no column, out of the parameters of a table: the ids of the anime with missing
+     * episodes, or null when the table is not filtered by them.
+     *
+     * @param array<int, SeasonGapsReport> $reports by anime id
+     * @return list<int>|null
+     */
+    private function takeMissingFilter(TableParameters $params, array $reports): ?array
+    {
+        $filters = $params->getFilters();
+        $asked = $this->asksForMissing($filters['missing'] ?? null);
+        unset($filters['missing']);
+        $params->setFilters($filters);
+
+        return $asked ? array_keys(array_filter($reports, static fn(SeasonGapsReport $report): bool => $report->holes() !== [])) : null;
+    }
+
+    /**
+     * Limits a table to a tracker, and to these anime when they are given.
+     *
+     * @param list<int>|null $ids
+     */
+    private static function ofTracker(string $tracker, ?array $ids): \Closure
+    {
+        return static function (QueryBuilder $qb, string $alias) use ($tracker, $ids): void {
+            $qb->andWhere("$alias.tracker = :fixedTracker")->setParameter('fixedTracker', $tracker);
+            if ($ids !== null) {
+                // No id is 0: an empty list matches nothing
+                $qb->andWhere("$alias.id IN (:missingIds)")->setParameter('missingIds', $ids ?: [0]);
+            }
+        };
+    }
+
+    /**
+     * Whether the "Missing" filter of a table asks for the anime with missing episodes: its only
      * option, "missing", in a rule {operator: "in", value: ["missing"]} (or a list of rules, as for the other filters).
      */
     private function asksForMissing(mixed $rules): bool

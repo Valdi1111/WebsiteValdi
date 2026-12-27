@@ -174,9 +174,9 @@ class ScheduledRunRecorderTest extends KernelTestCase
     public function testAWorkerAcceptsACommandThatRunNowQueued(): void
     {
         $downloads = $this->createMock(EpisodeDownloadManager::class);
-        $downloads->expects($this->once())->method('checkNewEpisodes')->with('animeworld')->willReturn([]);
+        $downloads->expects($this->once())->method('checkNewEpisodes')->willReturn([]);
         static::getContainer()->set(EpisodeDownloadManager::class, $downloads);
-        $detail = "'anime:check-new-episodes' animeworld";
+        $detail = 'anime:check-new-episodes';
         self::runNow(self::task(RunCommandMessage::class, $detail));
 
         self::consumeQueuedMessages('core_async');

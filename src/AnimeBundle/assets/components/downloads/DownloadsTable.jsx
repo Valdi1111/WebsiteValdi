@@ -1,10 +1,12 @@
 import React, { useRef, useState } from "react";
-import { Button, Grid, Space, Tag, Tooltip } from "antd";
-import { FolderOpenOutlined, PlusOutlined } from "@ant-design/icons";
+import { Button, Dropdown, Grid, Space, Tag, Tooltip, Typography } from "antd";
+import { CloseOutlined, DeleteOutlined, FolderOpenOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
 import DownloadAddDrawer from "@AnimeBundle/components/downloads/DownloadAddDrawer";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { useDownloadsLive } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
 import { DownloadProgressInline } from "@AnimeBundle/components/downloads/live/DownloadProgressView";
+import useDownloadActions, { isCancellable } from "@AnimeBundle/components/downloads/useDownloadActions";
+import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
 import {
@@ -20,9 +22,90 @@ import RemoteTable from "@CoreBundle/components/standard-table/RemoteTable.jsx";
 import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 
 const { useBreakpoint } = Grid;
+const { Text } = Typography;
 
 // File statuses worth a tag in the table: a file on disk ("present") or no file yet (null) shows nothing
 const FILE_STATUS_TAGGED = ["missing", "partial", "unknown"];
+
+/**
+ * A text cut after some lines, whole in its tooltip
+ */
+function Clamped({ lines, title, style, children }) {
+    return (
+        <div
+            title={title}
+            style={{ display: "-webkit-box", WebkitLineClamp: lines, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word", ...style }}
+        >
+            {children}
+        </div>
+    );
+}
+
+/**
+ * What a row is about: the title of its trigger anime in the cached list, else the tracker and the id (an anime that is
+ * no longer in the list), else its file (no trigger tracker)
+ */
+function animeName(record) {
+    if (record.title) {
+        return record.title;
+    }
+    return record.tracker
+        ? `${TRACKER_CATALOG[record.tracker]?.label ?? record.tracker} #${record.tracker_id} (not in list)`
+        : record.file ?? `Download #${record.id}`;
+}
+
+/**
+ * The anime, on two lines at most, with the episode under it where the table has no room for its column
+ */
+function AnimeCell({ record, withEpisode }) {
+    const name = animeName(record);
+    return (
+        <div style={withEpisode ? { width: 130 } : { minWidth: 160, maxWidth: "23vw" }}>
+            <Clamped lines={2} title={name}>
+                <Text type={record.title ? undefined : "secondary"}>{name}</Text>
+            </Clamped>
+            {withEpisode && <Text type="secondary" style={{ fontSize: 12 }}>Episode {record.episode ?? "?"}</Text>}
+        </div>
+    );
+}
+
+/**
+ * The actions of a row: its season folder, and cancel or delete the download (useDownloadActions)
+ */
+function RowMenu({ record, seasonFolderDialog, onCancel, onDelete }) {
+    const target = trackerTarget(record.tracker, record.tracker_id);
+    const checkingRef = `download:${record.id}`;
+    const name = `${animeName(record)} · Episode ${record.episode ?? "?"}`;
+    const items = [
+        target && {
+            key: "season-folder",
+            label: "Season folder...",
+            icon: <FolderOpenOutlined />,
+            onClick: () => seasonFolderDialog.checkAndOpen(target.tracker, target.tracker_id, checkingRef),
+        },
+        isCancellable(record.state, Boolean(record.next_retry_at)) && {
+            key: "cancel",
+            label: "Cancel download",
+            icon: <CloseOutlined />,
+            onClick: () => onCancel(record.id, name),
+        },
+        { key: "delete", label: "Delete", icon: <DeleteOutlined />, danger: true, onClick: () => onDelete(record, name) },
+    ].filter(Boolean);
+    return (
+        // The row opens the details, and the clicks in the menu bubble to it too (React portals)
+        <span onClick={event => event.stopPropagation()}>
+            <Dropdown trigger={["click"]} menu={{ items }} destroyOnHidden>
+                <Button
+                    type="text"
+                    size="small"
+                    icon={<MoreOutlined />}
+                    aria-label="More actions"
+                    loading={seasonFolderDialog.checking === checkingRef}
+                />
+            </Dropdown>
+        </span>
+    );
+}
 
 /**
  * State tooltip: the error of the last finished attempt and the pending automatic retry, if any.
@@ -44,7 +127,8 @@ function stateTooltip(_, record) {
  * file is not on disk (missing, partial, or unknown because the library is unreachable) a file status tag with its
  * own tooltip; a download marked as removed in the library check (its "removed_at") also gets a "Removed" tag, with
  * the meaning and the date of the mark in its tooltip. Each tag has its own tooltip: a tooltip on the whole cell
- * would cover them all.
+ * would cover them all. Under the tags, where a touch screen has no tooltip: when the automatic retry is due, and the
+ * error on one line.
  *
  * A "downloading" row also shows its live progress under the tags (DownloadProgressInline, read from the progress
  * store for this row only, so a progress update re-renders this cell and nothing else), once a first progress came.
@@ -87,15 +171,29 @@ function StateCell({ record }) {
                     </Tooltip>
                 )}
             </Space>
+            {record.next_retry_at && (
+                <Text type="secondary" style={{ display: "block", fontSize: 12, maxWidth: 210 }}>
+                    Retry #{record.retry_index} at {formatDateTimeFromIso(record.next_retry_at)}
+                </Text>
+            )}
+            {record.last_error && (
+                <Clamped lines={1} title={record.last_error} style={{ maxWidth: 210, wordBreak: "break-all" }}>
+                    <Text type="danger" style={{ fontSize: 12 }}>{record.last_error}</Text>
+                </Clamped>
+            )}
             {record.state === "downloading" && <DownloadProgressInline id={record.id} />}
         </>
     );
 }
 
 /**
- * The downloads. A row opens the download detail in the detail drawer. For a download with a trigger tracker, the
- * "Season folder..." row action (admins only) looks up the season folder of the anime of that tracker on click, then
- * opens SeasonFolderModal to associate a folder (none yet, the anime prefilled) or to edit the association.
+ * The downloads: which episode of which anime, what happened to it and when. The columns shown first depend on the
+ * screen, and the settings of the table add the others: provider (from 1600 px), tracker, attempts, id, and on a phone
+ * the episode, which is under the title there.
+ *
+ * A row opens the download detail in the detail drawer. Its menu (admins only, RowMenu) cancels or deletes the download.
+ * For a download with a trigger tracker, "Season folder..." looks up the season folder of the anime of that tracker on
+ * click, then opens SeasonFolderModal to associate a folder (none yet, the anime prefilled) or to edit the association.
  * "Add Download" is for admins only too: it opens DownloadAddDrawer (preview, choice of the episodes, download), a new
  * drawer for each opening; closing it after a download was sent reloads the table.
  *
@@ -113,8 +211,9 @@ function StateCell({ record }) {
  * Live (DownloadsLiveProvider): the rows also reload by themselves after the "changed" updates of the downloads and
  * each time the live updates (re)connect (changesVersion, given to RemoteTable as its reloadSignal): a silent
  * reload that keeps the page, the filters and the sorter, without spinner, and keeps the rows shown if it fails (the
- * silent requests go without the API error toast). A retry or a provider switch therefore shows up here too, through
- * its "changed" update. "Downloading" rows show their live progress in the State column (StateCell).
+ * silent requests go without the API error toast). A retry, a provider switch, a cancellation or a deletion made here or
+ * in a detail reloads them in the same way (downloadsVersion), without waiting for its "changed" update. "Downloading"
+ * rows show their live progress in the State column (StateCell).
  */
 export default function DownloadsTable() {
     const screens = useBreakpoint();
@@ -132,54 +231,30 @@ export default function DownloadsTable() {
     const [savedVersion, setSavedVersion] = useState(0);
     const api = useBackendApi();
     const isAdmin = useIsAnimeAdmin();
-    const { openDetail, libraryVersion, notifyLibraryChanged } = useDetailDrawer();
+    const { openDetail, libraryVersion, downloadsVersion, notifyLibraryChanged } = useDetailDrawer();
     const { changesVersion } = useDownloadsLive();
     const pendingOperation = usePendingOperation();
+    const { confirmCancel, confirmDelete } = useDownloadActions();
+    // The table reads which columns are hidden once, when it mounts: useBreakpoint does not know the screen yet then
+    const [onPhone] = useState(() => window.innerWidth < 576);
+    const [wideScreen] = useState(() => window.innerWidth >= 1600);
 
     // A season folder change moves and renames the downloads of the anime: every view of the library reloads
     const seasonFolderDialog = useSeasonFolderDialog({ onApplied: notifyLibraryChanged, onFailed: pendingOperation.reload });
 
     const columns = [
         {
-            title: "ID",
-            dataIndex: "id",
+            title: "Anime",
+            dataIndex: "title",
             fixed: "left",
-            sorter: true,
-            defaultSortOrder: "descend",
-            filterType: "number",
-            filterOperators: ["eq", "gt", "lt"],
-        },
-        {
-            title: "Provider",
-            dataIndex: "provider",
-            valueType: "tags",
-            filterType: "tags",
-            tagCatalog: PROVIDER_CATALOG,
-        },
-        {
-            title: "Tracker",
-            dataIndex: "tracker",
-            valueType: "tags",
-            filterType: "tags",
-            tagCatalog: TRACKER_TAG_CATALOG,
-        },
-        {
-            title: "Episode URL",
-            dataIndex: "episode_url",
             filterType: "text",
-            ellipsis: true,
-        },
-        {
-            title: "Folder",
-            dataIndex: "folder",
-            filterType: "text",
-            // A film of the films library is tagged: the same path in the series library is another folder
-            render: (value, record) => <><LibraryTag library={record.library} />{value}</>,
+            render: (_, record) => <AnimeCell record={record} withEpisode={onPhone} />,
         },
         {
             title: "Episode",
             dataIndex: "episode",
             filterType: "number",
+            hidden: onPhone,
         },
         {
             title: "State",
@@ -188,18 +263,14 @@ export default function DownloadsTable() {
             filterType: "tags",
             tagCatalog: DOWNLOAD_STATE_CATALOG,
             // The tags (state, file status) are rendered here with their own tooltips; the catalog serves the filter
-            render: (_, record) => <StateCell record={record} />,
+            render: (_, record) => <div style={onPhone ? { width: 170 } : undefined}><StateCell record={record} /></div>,
         },
         {
-            title: "Attempts",
-            dataIndex: "attempts_count",
-            align: "center",
-        },
-        {
-            // Not a table field on the server: no filter, no sorting
-            title: "Next Retry",
-            dataIndex: "next_retry_at",
+            title: "Completed",
+            dataIndex: "completed",
             valueType: "datetime",
+            filterType: "date",
+            sorter: true,
         },
         {
             title: "Started",
@@ -209,40 +280,63 @@ export default function DownloadsTable() {
             sorter: true,
         },
         {
-            title: "Completed",
-            dataIndex: "completed",
-            valueType: "datetime",
-            filterType: "date",
-            sorter: true,
+            title: "Folder",
+            dataIndex: "folder",
+            filterType: "text",
+            // A film of the films library is tagged: the same path in the series library is another folder
+            render: (value, record) => (
+                <Clamped lines={2} title={value} style={{ minWidth: 140, maxWidth: "15vw" }}>
+                    <LibraryTag library={record.library} />
+                    {/* A long path goes to a new line after a slash */}
+                    {value?.split("/").map((part, index) => <React.Fragment key={index}>{index > 0 && <>/<wbr /></>}{part}</React.Fragment>)}
+                </Clamped>
+            ),
         },
-        // Admins only (the season folder dialog is an admin action)
+        {
+            title: "Provider",
+            dataIndex: "provider",
+            valueType: "tags",
+            filterType: "tags",
+            tagCatalog: PROVIDER_CATALOG,
+            hidden: !wideScreen,
+        },
+        {
+            title: "Tracker",
+            dataIndex: "tracker",
+            valueType: "tags",
+            filterType: "tags",
+            tagCatalog: TRACKER_TAG_CATALOG,
+            hidden: true,
+        },
+        {
+            title: "Attempts",
+            dataIndex: "attempts_count",
+            align: "center",
+            hidden: true,
+        },
+        {
+            title: "ID",
+            dataIndex: "id",
+            sorter: true,
+            // The latest first, also while the column is hidden
+            defaultSortOrder: "descend",
+            filterType: "number",
+            filterOperators: ["eq", "gt", "lt"],
+            hidden: true,
+        },
+        // Admins only: every action is an admin one. No title: not in the column settings
         isAdmin && {
-            // Not a table field on the server: column visibility is keyed by dataIndex
-            title: "Season Folder",
+            title: "",
             dataIndex: "actions",
             align: "center",
-            render: (_, record) => {
-                const target = trackerTarget(record.tracker, record.tracker_id);
-                if (!target) {
-                    return null;
-                }
-                return (
-                    <Tooltip title="Associate a folder with the anime of this download, or edit its association">
-                        <Button
-                            size="small"
-                            icon={<FolderOpenOutlined />}
-                            loading={seasonFolderDialog.checking === `download:${record.id}`}
-                            onClick={event => {
-                                // The row opens the details
-                                event.stopPropagation();
-                                seasonFolderDialog.checkAndOpen(target.tracker, target.tracker_id, `download:${record.id}`);
-                            }}
-                        >
-                            Season folder...
-                        </Button>
-                    </Tooltip>
-                );
-            },
+            render: (_, record) => (
+                <RowMenu
+                    record={record}
+                    seasonFolderDialog={seasonFolderDialog}
+                    onCancel={confirmCancel}
+                    onDelete={confirmDelete}
+                />
+            ),
         },
     ].filter(Boolean);
 
@@ -271,10 +365,11 @@ export default function DownloadsTable() {
             <RemoteTable
                 // A new key remounts it (pagination and filters start over), after a library change or a download
                 // added here. The admin flag is part of it because the columns are read when the table mounts, and
-                // the user (with the "Season Folder" column) may be loaded after it
+                // the user (with the menu of the rows) may be loaded after it
                 key={`${libraryVersion}-${savedVersion}-${isAdmin}`}
-                // The live changes reload it silently instead, keeping its page, filters and sorter
-                reloadSignal={changesVersion}
+                // The live changes, and the actions on a download made here, reload it silently instead, keeping its page,
+                // filters and sorter
+                reloadSignal={`${changesVersion}-${downloadsVersion}`}
                 title="Episode Downloads"
                 subtitle="Monitor automated queue status, download jobs, and completion logs"
                 columns={columns}

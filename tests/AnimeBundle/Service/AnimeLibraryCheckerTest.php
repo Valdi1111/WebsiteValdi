@@ -21,6 +21,7 @@ use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
 use App\AnimeBundle\Service\Library\LibraryScanner;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -614,13 +615,15 @@ class AnimeLibraryCheckerTest extends TestCase
      * B3: a failed download (its .part left in the temp folder) whose episode was placed by hand with the right name.
      * A completed download with only its .part is "partial".
      */
-    public function testAFailedDownloadPlacedByHandIsFoundAndAPartialDownloadIsReported(): void
+    #[TestWith([EpisodeDownloadState::error_downloading])]
+    #[TestWith([EpisodeDownloadState::cancelled])]
+    public function testAFailedDownloadPlacedByHandIsFoundAndAPartialDownloadIsReported(EpisodeDownloadState $state): void
     {
         foreach ([1, 2] as $page) {
             $this->record($page, EpisodeDownloadState::completed, self::TEMP, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page), (string) $page, onDisk: false);
             $this->file(self::PART_1, sprintf('Show_Ep_%02d_SUB_ITA.mp4', $page + 12));
         }
-        $this->record(8, EpisodeDownloadState::error_downloading, self::TEMP, 'Show_Ep_08_SUB_ITA.mp4', '8', onDisk: false);
+        $this->record(8, $state, self::TEMP, 'Show_Ep_08_SUB_ITA.mp4', '8', onDisk: false);
         $this->file(self::TEMP, 'Show_Ep_08_SUB_ITA.mp4.part');
         $this->file(self::PART_1, 'Show_Ep_20_SUB_ITA.mp4');
         $this->record(9, EpisodeDownloadState::completed, self::TEMP, 'Show_Ep_09_SUB_ITA.mp4', '9', onDisk: false);

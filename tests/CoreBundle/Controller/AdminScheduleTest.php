@@ -29,7 +29,7 @@ class AdminScheduleTest extends WebTestCase
     use WithoutDatabaseClientTrait;
 
     /** Command line of the task that runs every five minutes, as the scheduler builds it */
-    private const string CHECK_NEW_EPISODES = "'anime:check-new-episodes' animeworld";
+    private const string CHECK_NEW_EPISODES = 'anime:check-new-episodes';
 
     protected function setUp(): void
     {
@@ -167,7 +167,7 @@ class AdminScheduleTest extends WebTestCase
 
         $check = self::task($tasks, RunCommandMessage::class, self::CHECK_NEW_EPISODES);
         $this->assertSame([$nextCheck, $checkOverdue], [$check['next_run_at'], $check['overdue']]);
-        $refresh = self::task($tasks, RunCommandMessage::class, "'anime:cache-refresh' anime --tracker=myanimelist");
+        $refresh = self::task($tasks, RunCommandMessage::class, "'anime:cache-refresh' anime --tracker=main");
         $this->assertSame([$nextRefresh, $refreshOverdue], [$refresh['next_run_at'], $refresh['overdue']]);
     }
 

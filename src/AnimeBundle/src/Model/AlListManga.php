@@ -16,6 +16,9 @@ class AlListManga
     private int $numVolumes = 0;
     private int $numChapters = 0;
     private ListMangaStatus $status = ListMangaStatus::reading;
+    private int $numVolumesRead = 0;
+    private int $numChaptersRead = 0;
+    private ?int $score = null;
 
     public function getId(): int
     {
@@ -102,6 +105,39 @@ class AlListManga
     public function setStatus(ListMangaStatus $status): self
     {
         $this->status = $status;
+        return $this;
+    }
+
+    public function getNumVolumesRead(): int
+    {
+        return $this->numVolumesRead;
+    }
+
+    public function setNumVolumesRead(int $numVolumesRead): self
+    {
+        $this->numVolumesRead = $numVolumesRead;
+        return $this;
+    }
+
+    public function getNumChaptersRead(): int
+    {
+        return $this->numChaptersRead;
+    }
+
+    public function setNumChaptersRead(int $numChaptersRead): self
+    {
+        $this->numChaptersRead = $numChaptersRead;
+        return $this;
+    }
+
+    public function getScore(): ?int
+    {
+        return $this->score;
+    }
+
+    public function setScore(?int $score): self
+    {
+        $this->score = $score;
         return $this;
     }
 }

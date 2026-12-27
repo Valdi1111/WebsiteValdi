@@ -26,7 +26,9 @@ use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\AutomaticDownloadFilter;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -1313,6 +1315,8 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
             animeStorage: $this->storage,
             guard: $guard,
             retryPolicy: new DownloadRetryPolicy(),
+            settings: $this->createStub(AnimeSettings::class),
+            automaticFilter: $this->createStub(AutomaticDownloadFilter::class),
             logger: new NullLogger(),
         );
 

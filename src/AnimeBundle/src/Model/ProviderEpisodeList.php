@@ -10,8 +10,8 @@ readonly class ProviderEpisodeList
     /**
      * @param list<ProviderEpisode> $episodes in the order of the page
      * @param list<TrackerIdentifier> $trackers the anime on the trackers, as the page links them
-     * @param bool $partial the page may leave episodes out (the provider cuts the list of a long series): an episode
-     *                      that is not listed may exist anyway
+     * @param bool $partial the anime has other episodes, which the page has in another language only (AnimeUnity): an
+     *                      episode that is not listed may exist anyway
      */
     public function __construct(
         public array $episodes,

@@ -55,7 +55,7 @@ const INITIAL_VALUES = { url: "", all: false, filter: true, chosen: false };
  * @property {?React.ReactNode} [note] shown above the inputs
  */
 
-const PREVIEW_LOADING_TEXT = "Reading the page resolves the download link of every episode it reads: with \"All episodes of the page\" on, or on an AnimeUnity page (every episode it lists is read), this can take a while.";
+const PREVIEW_LOADING_TEXT = "Reading the page resolves the download link of every episode it reads: with \"All episodes of the page\" on, this can take a while.";
 const SAVE_LOADING_TEXT = "Saving the chosen episodes: their download links are resolved again, this can take a while.";
 
 /**
@@ -63,7 +63,7 @@ const SAVE_LOADING_TEXT = "Saving the chosen episodes: their download links are 
  * opened with ("prefill") only apply to their own page: with another URL they would all be missing from it.
  *
  * @param {?{url: string, episodeUrls: string[]}} prefill
- * @returns {{url: string, all: boolean, filter: boolean, episode_urls: string[]|undefined}}
+ * @returns {{url: string, all: boolean, filter: boolean, manual: true, episode_urls: string[]|undefined}}
  */
 function requestOf(values, prefill) {
     const url = String(values?.url ?? "").trim();
@@ -73,6 +73,9 @@ function requestOf(values, prefill) {
         // The server ignores it with a choice of episodes
         all: !chosen && values?.all === true,
         filter: values?.filter !== false,
+        // Not an automatic download: the list statuses of the Settings page do not matter, and a cancelled or deleted
+        // episode is queued again
+        manual: true,
         episode_urls: chosen ? prefill.episodeUrls : undefined,
     };
 }
@@ -185,7 +188,7 @@ function describeError(err, request, saving) {
                 detail,
                 hint: saving
                     ? "Choose fewer episodes and try again. Some may have been saved anyway: check the Downloads page first."
-                    : "Reading every episode of a long series can go past the time limit of the server. On AnimeWorld, turn off \"All episodes of the page\" to read only the episode of the URL; on AnimeUnity every episode the page lists is read. Or try again later.",
+                    : "Reading every episode of a long series can go past the time limit of the server: turn off \"All episodes of the page\" to read only the episode of the URL, or try again later.",
             };
         default:
             return { title: saving ? "The download failed" : "The preview failed", detail, hint: null };
@@ -992,7 +995,7 @@ export default function DownloadAddDrawer({ open, setOpen, prefill: givenPrefill
                                     label="All episodes of the page"
                                     name="all"
                                     valuePropName="checked"
-                                    extra="On: every episode listed on the page. Off: only the episode of the URL (on AnimeUnity, always every episode the page lists)."
+                                    extra="On: every episode listed on the page (on AnimeUnity, only the ones in the language of the URL). Off: only the episode of the URL."
                                     style={{ marginBottom: 0 }}
                                 >
                                     {/* Left out, not false: a "disabled" of its own would replace the one of the form */}

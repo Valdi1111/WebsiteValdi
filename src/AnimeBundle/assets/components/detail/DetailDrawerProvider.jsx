@@ -52,18 +52,19 @@ function DetailContent({ entry }) {
  *   after the detail one, so it stacks above it, and its confirmation above it in turn; closing it shows the detail
  *   again.
  * - "Add download" opened from a detail with its episodes already chosen (openDownloadAdd, the missing episodes of a
- *   season folder) is a sibling too. Its rows open download details: the detail drawer is then below it, so it is built
- *   again to come out above (its stack stays: "Back" returns to the season folder). Closing that detail shows "Add
+ *   season folder or an anime) is a sibling too. Its rows open download details: the detail drawer is then below it, so
+ *   it is built again to come out above (its stack stays: "Back" returns to the detail). Closing that detail shows "Add
  *   download" again; closing "Add download" shows the detail it was opened from.
  * - After a season folder was created, edited or deleted from a detail the library counts as changed
  *   (notifyLibraryChanged): the open detail, the tables and the banners reload. A deleted season folder leaves the
  *   stack (the previous detail shows again, or the drawer closes when it was the only one).
  * - A failed season folder operation, and the drawer closing, ask the recovery banners to check the pending
  *   operation again (requestPendingCheck): an operation may have been left waiting for its recovery.
- * - A successful retry or provider switch from a detail, and "Add download" closed after a download (or replaced by a
+ * - A download deleted from its detail or from the table leaves the stack in the same way (removeDetail).
+ * - A successful retry, provider switch, cancellation or deletion, and "Add download" closed after a download (or replaced by a
  *   new one while still open below a detail), count as a download change (notifyDownloadsChanged, downloadsVersion), not
  *   as a library change: no file moved, so the tables keep their page and filters; the "Add download" preview becomes
- *   out of date, and the season folder detail and table read the missing episodes again.
+ *   out of date, and the season folder and anime details and tables read the missing episodes again.
  */
 export default function DetailDrawerProvider({ children }) {
     // The details opened in this drawer, the shown one last: {key, type, tracker, id}
@@ -85,7 +86,7 @@ export default function DetailDrawerProvider({ children }) {
 
     const [libraryVersion, setLibraryVersion] = React.useState(0);
     const [pendingCheckVersion, setPendingCheckVersion] = React.useState(0);
-    // A download changed (retry, provider switch) without any file moving: not a library change
+    // A download changed (retry, provider switch, cancellation, deletion) without any file moving: not a library change
     const [downloadsVersion, setDownloadsVersion] = React.useState(0);
     const notifyLibraryChanged = React.useCallback(() => setLibraryVersion(version => version + 1), []);
     const notifyDownloadsChanged = React.useCallback(() => setDownloadsVersion(version => version + 1), []);
@@ -126,11 +127,11 @@ export default function DetailDrawerProvider({ children }) {
         }
     }, [requestPendingCheck]);
 
-    // Removes a detail that does not exist any more (a deleted season folder) from the stack; when nothing else is
+    // Removes a detail that does not exist any more (a deleted season folder or download) from the stack; when nothing else is
     // left, the drawer closes instead (the stack is cleared after the animation)
     const stackRef = React.useRef(stack);
     stackRef.current = stack;
-    const removeTarget = React.useCallback(target => {
+    const removeDetail = React.useCallback(target => {
         const rest = stackRef.current.filter(entry => !sameTarget(entry, target));
         if (rest.length === 0) {
             close();
@@ -153,10 +154,10 @@ export default function DetailDrawerProvider({ children }) {
     }, []);
     const onDeleted = React.useCallback(() => {
         if (deleteTarget) {
-            removeTarget({ type: "season_folder", tracker: deleteTarget.tracker, id: deleteTarget.season.id });
+            removeDetail({ type: "season_folder", tracker: deleteTarget.tracker, id: deleteTarget.season.id });
         }
         notifyLibraryChanged();
-    }, [deleteTarget, removeTarget, notifyLibraryChanged]);
+    }, [deleteTarget, removeDetail, notifyLibraryChanged]);
 
     const openDownloadAdd = React.useCallback((prefill, returnTo = null) => {
         // One still open (below a detail opened from its rows) is replaced without being closed, and only its closing
@@ -184,13 +185,14 @@ export default function DetailDrawerProvider({ children }) {
 
     const value = React.useMemo(() => ({
         openDetail,
+        removeDetail,
         libraryVersion,
         notifyLibraryChanged,
         downloadsVersion,
         notifyDownloadsChanged,
         pendingCheckVersion,
         requestPendingCheck,
-    }), [openDetail, libraryVersion, notifyLibraryChanged, downloadsVersion, notifyDownloadsChanged, pendingCheckVersion, requestPendingCheck]);
+    }), [openDetail, removeDetail, libraryVersion, notifyLibraryChanged, downloadsVersion, notifyDownloadsChanged, pendingCheckVersion, requestPendingCheck]);
 
     // The drawer belongs to the page it was opened from: moving to another page (a menu entry, the browser's back or
     // forward) closes it

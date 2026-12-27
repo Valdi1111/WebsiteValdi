@@ -77,6 +77,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class ApiController extends AbstractController
 {
 
+    /** The options of the "Missing" filter of the tables: from the downloads only, or from the files too */
+    private const string MISSING = 'missing';
+    private const string NOT_ON_DISK = 'not_on_disk';
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
     )
@@ -93,9 +97,10 @@ class ApiController extends AbstractController
     ): Response
     {
         // The missing episodes are computed, not a column: every season folder of the tracker at once (three queries),
-        // then the filter on them becomes a list of ids
-        $reports = $gaps->forTracker($tracker);
-        $withMissing = $this->takeMissingFilter($params, $reports);
+        // then the filter on them becomes a list of ids. The disk is read only for the filter that asks for it
+        $filter = self::takeMissingFilter($params);
+        $reports = $gaps->forTracker($tracker, $filter === self::NOT_ON_DISK);
+        $withMissing = $filter !== null ? self::withMissing($reports) : null;
 
         $config = fn(?array $ids = null): TableConfiguration => new TableConfiguration(
             rootEntityClass: SeasonFolder::class,
@@ -116,7 +121,8 @@ class ApiController extends AbstractController
                     condition: 'a.id = e.id AND a.tracker = e.tracker'
                 ),
             ],
-            // {count, episodes, own}: how many episodes the folder misses, which ones, how many of this anime; null for a film
+            // {count, episodes, own, disk_read}: how many episodes the folder misses, which ones, how many of this anime,
+            // and whether the files were looked at; null for a film
             rowTransformer: static fn(array $row): array => [...$row, 'missing' => ($reports[$row['id']] ?? null)?->summaryFor($row['id'])],
             queryModifier: self::ofTracker($tracker, $ids),
         );
@@ -361,8 +367,9 @@ class ApiController extends AbstractController
     ): Response
     {
         // As in the season folders table, but only for the anime that are downloaded automatically
-        $reports = $gaps->forList($tracker, $settings->downloadStatuses($tracker));
-        $withMissing = $this->takeMissingFilter($params, $reports);
+        $filter = self::takeMissingFilter($params);
+        $reports = $gaps->forList($tracker, $settings->downloadStatuses($tracker), $filter === self::NOT_ON_DISK);
+        $withMissing = $filter !== null ? self::withMissing($reports) : null;
 
         $config = static fn(?array $ids = null): TableConfiguration => new TableConfiguration(
             rootEntityClass: ListAnime::class,
@@ -379,7 +386,7 @@ class ApiController extends AbstractController
                 'media_type' => 'e.mediaType',
                 'nsfw' => 'e.nsfw',
             ],
-            // {count, episodes, own}: null for an anime that is not downloaded automatically, or a film
+            // {count, episodes, own, disk_read}: null for an anime that is not downloaded automatically, or a film
             rowTransformer: static fn(array $row): array => [...$row, 'missing' => ($reports[$row['id']] ?? null)?->summaryFor($row['id'])],
             queryModifier: self::ofTracker($tracker, $ids),
         );
@@ -802,20 +809,32 @@ class ApiController extends AbstractController
     }
 
     /**
-     * Takes the "Missing" filter, which is no column, out of the parameters of a table: the ids of the anime with missing
-     * episodes, or null when the table is not filtered by them.
-     *
-     * @param array<int, SeasonGapsReport> $reports by anime id
-     * @return list<int>|null
+     * Takes the "Missing" filter, which is no column, out of the parameters of a table: MISSING, NOT_ON_DISK (which wins
+     * when both are chosen), or null when the table is not filtered by the missing episodes. It comes in a rule
+     * {operator: "in", value: ["missing"]}, or a list of rules, as the other filters.
      */
-    private function takeMissingFilter(TableParameters $params, array $reports): ?array
+    private static function takeMissingFilter(TableParameters $params): ?string
     {
         $filters = $params->getFilters();
-        $asked = $this->asksForMissing($filters['missing'] ?? null);
+        $rules = $filters['missing'] ?? [];
         unset($filters['missing']);
         $params->setFilters($filters);
 
-        return $asked ? array_keys(array_filter($reports, static fn(SeasonGapsReport $report): bool => $report->holes() !== [])) : null;
+        $values = [];
+        foreach (isset($rules['operator']) ? [$rules] : (array) $rules as $rule) {
+            array_push($values, ...array_values((array) (is_array($rule) ? $rule['value'] ?? [] : [])));
+        }
+
+        return array_find([self::NOT_ON_DISK, self::MISSING], static fn(string $option): bool => in_array($option, $values, true));
+    }
+
+    /**
+     * @param array<int, SeasonGapsReport> $reports by anime id
+     * @return list<int> the ids of the anime with missing episodes
+     */
+    private static function withMissing(array $reports): array
+    {
+        return array_keys(array_filter($reports, static fn(SeasonGapsReport $report): bool => $report->holes() !== []));
     }
 
     /**
@@ -832,19 +851,6 @@ class ApiController extends AbstractController
                 $qb->andWhere("$alias.id IN (:missingIds)")->setParameter('missingIds', $ids ?: [0]);
             }
         };
-    }
-
-    /**
-     * Whether the "Missing" filter of a table asks for the anime with missing episodes: its only
-     * option, "missing", in a rule {operator: "in", value: ["missing"]} (or a list of rules, as for the other filters).
-     */
-    private function asksForMissing(mixed $rules): bool
-    {
-        if (isset($rules['operator'])) {
-            $rules = [$rules];
-        }
-
-        return is_array($rules) && array_any($rules, static fn(mixed $rule): bool => is_array($rule) && in_array('missing', (array) ($rule['value'] ?? []), true));
     }
 
     /**

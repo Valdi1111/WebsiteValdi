@@ -37,6 +37,7 @@ class ApiListAnimeMissingControllerTest extends WebTestCase
     private array $limits = [];
     /** @var list<string> the statuses the gaps were asked for */
     private array $statuses = [];
+    private bool $readDisk = false;
 
     public function testTheTableHasTheMissingEpisodesOfEachAnime(): void
     {
@@ -46,14 +47,15 @@ class ApiListAnimeMissingControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame([
-            ['id' => 1, 'missing' => ['count' => 2, 'episodes' => '1-2', 'own' => 2]],
+            ['id' => 1, 'missing' => ['count' => 2, 'episodes' => '1-2', 'own' => 2, 'disk_read' => true]],
             // Only episodes that may not be out
-            ['id' => 2, 'missing' => ['count' => 0, 'episodes' => '', 'own' => 0]],
+            ['id' => 2, 'missing' => ['count' => 0, 'episodes' => '', 'own' => 0, 'disk_read' => true]],
             // Not downloaded automatically
             ['id' => 3, 'missing' => null],
         ], self::jsonResponse($client)['rows']);
         self::assertSame(['rows' => null, 'count' => null, 'total_count' => null], $this->limits);
         self::assertSame(['watching', 'plan_to_watch'], $this->statuses);
+        self::assertFalse($this->readDisk);
     }
 
     public function testTheMissingFilterBecomesTheIdsOfTheAnimeWithHoles(): void
@@ -64,6 +66,22 @@ class ApiListAnimeMissingControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(['rows' => [1], 'count' => [1], 'total_count' => null], $this->limits);
+        self::assertFalse($this->readDisk);
+    }
+
+    public function testTheNotOnDiskFilterReadsTheFiles(): void
+    {
+        $client = $this->client();
+
+        // With both options, the files are looked at
+        foreach ([['not_on_disk'], ['missing', 'not_on_disk']] as $value) {
+            $this->readDisk = false;
+            $client->request('GET', self::url('anime.domain_name', self::TABLE), ['filters' => ['missing' => [['operator' => 'in', 'value' => $value]]]]);
+
+            self::assertResponseIsSuccessful();
+            self::assertTrue($this->readDisk);
+            self::assertSame(['rows' => [1], 'count' => [1], 'total_count' => null], $this->limits);
+        }
     }
 
     public function testWrongParametersOfTheTableAreRefused(): void
@@ -112,7 +130,8 @@ class ApiListAnimeMissingControllerTest extends WebTestCase
             2 => new SeasonGapsReport(diskRead: true, rows: [new MissingEpisodes([1, 2], MissingReason::not_out, 2)]),
         ];
         $gaps = $this->createStub(SeasonGaps::class);
-        $gaps->method('forList')->willReturnCallback(function (string $tracker, array $statuses) use ($reports): array {
+        $gaps->method('forList')->willReturnCallback(function (string $tracker, array $statuses, bool $readDisk = false) use ($reports): array {
+            $this->readDisk = $readDisk;
             $this->statuses = array_map(static fn(ListAnimeStatus $status): string => $status->value, $statuses);
 
             return $reports;

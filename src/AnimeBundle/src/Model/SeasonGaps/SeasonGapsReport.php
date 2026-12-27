@@ -59,9 +59,9 @@ readonly class SeasonGapsReport
 
     /**
      * What a table shows in the row of an anime: how many episodes its folder misses, which ones, and
-     * how many of them belong to the anime. Null for a folder that is not looked at.
+     * how many of them belong to the anime, and whether the files were looked at. Null for a folder that is not looked at.
      *
-     * @return array{count: int, episodes: string, own: int}|null
+     * @return array{count: int, episodes: string, own: int, disk_read: bool}|null
      */
     public function summaryFor(int $animeId): ?array
     {
@@ -70,7 +70,7 @@ readonly class SeasonGapsReport
         }
         $holes = $this->holes();
 
-        return ['count' => count($holes), 'episodes' => self::ranges($holes), 'own' => count($this->holes($animeId))];
+        return ['count' => count($holes), 'episodes' => self::ranges($holes), 'own' => count($this->holes($animeId)), 'disk_read' => $this->diskRead];
     }
 
     /**

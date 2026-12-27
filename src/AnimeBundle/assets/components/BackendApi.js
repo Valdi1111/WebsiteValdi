@@ -104,8 +104,9 @@ import axios from "axios";
 /**
  * @typedef {Object} ListAnimeAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
- *           each row has "missing": {count, episodes, own}, the missing episodes of the anime from the download records
- *           only; null for an anime that is not downloaded automatically (by its list status) and for a film
+ *           each row has "missing": {count, episodes, own, disk_read}, the missing episodes of the anime from the download
+ *           records (disk_read: from the files too, with the "Not on disk" filter); null for an anime that is not
+ *           downloaded automatically (by its list status) and for a film
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<{missing: ?EpisodesMissing}>>} missing
  *           the missing episodes of the anime, with or without season folder, from its downloads and their files; null
  *           for an anime that is not in the list or not downloaded automatically
@@ -199,8 +200,9 @@ import axios from "axios";
  *
  * @typedef {Object} SeasonFoldersAPI
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} table
- *           each row has "missing": {count, episodes, own} (episodes missing from the folder, their ranges, how many of
- *           them belong to the anime of the row), from the download records only; null for a film or the temp folder
+ *           each row has "missing": {count, episodes, own, disk_read} (episodes missing from the folder, their ranges, how
+ *           many of them belong to the anime of the row, whether the files were looked at too: only with the "Not on
+ *           disk" filter); null for a film or the temp folder
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
  *           the season folder of an anime ({id, tracker, folder, episode_offset, created}); 404 when it has none.
  *           It is also the lookup of the season folder buttons (findSeasonFolder): keep it cheap

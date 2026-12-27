@@ -249,11 +249,7 @@ export default function BaseTable({
                     }}
                     filters={filters}
                     targetRuleFocus={targetRuleFocus}
-                    onApply={(field, rules) => {
-                        onApplyMobileFilters?.(field, rules);
-                        setMobileFilterCol(null);
-                        setTargetRuleFocus(null);
-                    }}
+                    onApply={(field, rules) => onApplyMobileFilters?.(field, rules)}
                     onClear={(field) => {
                         onClearMobileFilters?.(field);
                         setMobileFilterCol(null);

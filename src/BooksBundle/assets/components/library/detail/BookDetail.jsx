@@ -1,5 +1,4 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import missingCoverUrl from "@BooksBundle/images/books-missing-cover.png";
@@ -10,6 +9,7 @@ import {
     DetailSection,
 } from "@CoreBundle/components/detail/DetailDrawer";
 import useWidth from "@CoreBundle/components/detail/useWidth";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { BookOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
 import { Alert, Button, Col, Flex, Image, Row, Spin, Tag, Typography } from "antd";
 import dayjs from "dayjs";

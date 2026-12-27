@@ -1,6 +1,6 @@
-import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { LibrariesContext } from "@BooksBundle/components/libraries/LibrariesContext";
-import ManageLibrariesDrawer from "@BooksBundle/components/libraries/ManageLibrariesDrawer";
+import { LibrariesContext } from "@CoreBundle/components/libraries/LibrariesContext";
+import ManageLibrariesDrawer from "@CoreBundle/components/libraries/ManageLibrariesDrawer";
+import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import { errorDetail } from "@CoreBundle/api-utils";
 import React from "react";
 import { useLocation } from "react-router";
@@ -11,14 +11,19 @@ import { useLocation } from "react-router";
  *
  * While the list was never loaded, because its request failed, it is asked again when the page changes, when the
  * browser is back online and when the tab is shown again. There is no timer: an expired session would keep it going.
+ *
+ * @param {import("@CoreBundle/components/libraries/LibrariesContext").LibrariesSite} site
+ * @param {import("@CoreBundle/components/libraries/librariesApi").LibrariesAPI} api with a stable reference: a new one
+ *        loads the libraries again
+ * @param {React.ReactNode} children
  */
-export default function LibrariesProvider({ children }) {
-    const api = useBackendApi();
+export default function LibrariesProvider({ site, api, children }) {
+    const { user } = useCurrentUser();
+    const isAdmin = Boolean(user?.roles?.includes(site.adminRole));
     const [state, setState] = React.useState({ libraries: null, error: null });
     const [managing, setManaging] = React.useState(false);
 
     const reload = React.useCallback(() => api
-        .libraries()
         .getAll()
         .then(
             res => setState({ libraries: res.data, error: null }),
@@ -57,7 +62,7 @@ export default function LibrariesProvider({ children }) {
 
     const openManage = React.useCallback(() => setManaging(true), []);
     const closeManage = React.useCallback(() => setManaging(false), []);
-    const value = React.useMemo(() => ({ ...state, reload, openManage }), [state, reload, openManage]);
+    const value = React.useMemo(() => ({ site, api, isAdmin, ...state, reload, openManage }), [site, api, isAdmin, state, reload, openManage]);
 
     return <LibrariesContext value={value}>
         {children}

@@ -6958,10 +6958,6 @@
                     "domain_name": {
                         "$ref": "#/$defs/types/scalar",
                         "default": null
-                    },
-                    "base_folder": {
-                        "$ref": "#/$defs/types/scalar",
-                        "default": null
                     }
                 },
                 "additionalProperties": false

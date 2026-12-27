@@ -1,7 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { BOOKS_PER_PAGE } from "@BooksBundle/constants";
 import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import React from "react";
 
 /** The largest page GET …/books/all accepts (BookListQuery) */

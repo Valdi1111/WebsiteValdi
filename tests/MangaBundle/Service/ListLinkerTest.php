@@ -12,6 +12,7 @@ use App\MangaBundle\Repository\ListLinkRepository;
 use App\MangaBundle\Repository\ListMangaRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\MangaBundle\Service\ListLinker;
+use App\Tests\MangaBundle\MangaFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -103,6 +104,10 @@ class ListLinkerTest extends TestCase
         $this->addShelf('Date A Live', '/Date A Live');
         $this->addShelf('Date a live', '/Novels');
         $this->addEntry(3, 'Date A Live', type: ListMangaType::light_novel);
+        // The same series in two libraries
+        $this->addSeries('Berserk', 1);
+        $this->addSeries('Berserk', 2);
+        $this->addEntry(7, 'Berserk');
         // The two titles lead to two series
         $this->addSeries('Kimi');
         $this->addSeries('You');
@@ -167,6 +172,30 @@ class ListLinkerTest extends TestCase
         $this->entries = [];
         $linker->link();
         $this->assertCount(2, $this->links);
+    }
+
+    public function testASeriesStoredBeforeTheLibrariesKeepsItsLink(): void
+    {
+        $this->addEntry(1, 'Citrus');
+        $citrus = $this->addSeries('Citrus');
+        $this->link();
+        new \ReflectionProperty($citrus, 'library')->setValue($citrus, null);
+
+        $this->assertSame(['linked' => 1, 'added' => 0], $this->link(), 'It is still there when a library takes the series');
+        $this->assertSame($citrus, $this->links['anilist 1']->getSeries());
+    }
+
+    public function testASeriesOfALibraryGoesBeforeOneThatIsInNone(): void
+    {
+        $this->addEntry(1, 'Citrus');
+        $old = $this->addSeries('Citrus');
+        $this->link();
+        new \ReflectionProperty($old, 'library')->setValue($old, null);
+        $new = $this->addSeries('citrus');
+
+        $this->link();
+
+        $this->assertSame($new, $this->links['anilist 1']->getSeries());
     }
 
     public function testALinkThatDoesNotMatchAnyMoreGoesAway(): void
@@ -266,9 +295,9 @@ class ListLinkerTest extends TestCase
         return $this->entries[] = new ListManga()->setId($id)->setTracker($tracker)->setTitle($title)->setTitleEn($titleEn)->setMediaType($type);
     }
 
-    private function addSeries(string $folder): Series
+    private function addSeries(string $folder, int $library = 1): Series
     {
-        return $this->series[] = self::withId(new Series($folder));
+        return $this->series[] = self::withId(new Series(MangaFixture::library($library), $folder));
     }
 
     private function addShelf(string $name, string $path): Shelf

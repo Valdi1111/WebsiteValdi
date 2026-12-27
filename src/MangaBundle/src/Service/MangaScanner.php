@@ -2,6 +2,7 @@
 
 namespace App\MangaBundle\Service;
 
+use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Exception\MangaException;
@@ -19,8 +20,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 
 /**
- * Brings the series and the parts of the database in line with the manga folder, one series after the other, and tells
- * its progress (ScanProgress).
+ * Brings the series and the parts of a library in line with its folder, one series after the other, and tells its
+ * progress (ScanProgress).
  *
  * A file or a folder that did not change since the last scan is not opened again. What an admin corrected stays: the
  * title, the kind and the number come from the names once, when a series or a part is found for the first time.
@@ -41,36 +42,44 @@ class MangaScanner
     }
 
     /**
+     * It clears the entity manager: the library given is no longer managed after it.
+     *
      * @return Scan
      */
-    public function scan(): array
+    public function scan(Library $library): array
     {
-        $scan = $this->progress->start();
+        $id = $library->getId();
+        $progress = $this->progress->of($library);
+        $scan = $progress->start();
         // The worker that scans lives longer than a scan
         clearstatcache(true);
         $missing = [];
-        foreach ($this->seriesRepository->findBy(['missing' => false]) as $series) {
+        foreach ($this->seriesRepository->findBy(['library' => $library, 'missing' => false]) as $series) {
             $missing[$series->getPath()] = $series->getId();
         }
 
         try {
-            $root = $this->folder->getRoot();
+            $root = $this->folder->getRoot($library);
             $names = $this->listSeries($root);
             // What the mount point of a disk that is not mounted looks like
             if ($names === [] && $missing !== []) {
                 throw MangaException::unavailable();
             }
         } catch (MangaException $e) {
-            return $this->progress->save(['status' => 'failed', 'error' => $e->getMessage()] + $scan);
+            return $progress->save(['status' => 'failed', 'error' => $e->getMessage()] + $scan);
         }
 
         $scan['total'] = count($names);
         foreach ($names as $name) {
             $this->entityManager->clear();
+            $library = $this->entityManager->find(Library::class, $id);
+            if ($library === null) {
+                return $progress->save(['status' => 'failed', 'error' => 'The library was deleted.'] + $scan);
+            }
             unset($missing[$name]);
             try {
                 if (mb_check_encoding($name, 'UTF-8')) {
-                    $this->scanSeries($root . '/' . $name, $name, $scan);
+                    $this->scanSeries($library, $root . '/' . $name, $name, $scan);
                 } else {
                     $scan['errors'][] = self::error(mb_scrub($name), null, 'The name of the folder is not valid UTF-8.');
                 }
@@ -79,11 +88,11 @@ class MangaScanner
                 $scan['errors'][] = self::error($name, null, 'A folder or a file of the series cannot be read.');
             }
             ++$scan['processed'];
-            $this->progress->save($scan);
+            $progress->save($scan);
         }
 
-        foreach ($missing as $id) {
-            $series = $this->seriesRepository->find($id)?->setMissing(true);
+        foreach ($missing as $seriesId) {
+            $series = $this->seriesRepository->find($seriesId)?->setMissing(true);
             foreach ($series === null ? [] : $this->partRepository->findBySeries($series) as $part) {
                 $part->setMissing(true);
                 ++$scan['missing'];
@@ -91,7 +100,7 @@ class MangaScanner
         }
         $this->entityManager->flush();
 
-        return $this->progress->save(['status' => 'completed'] + $scan);
+        return $progress->save(['status' => 'completed'] + $scan);
     }
 
     /**
@@ -117,16 +126,16 @@ class MangaScanner
     /**
      * @param Scan $scan
      */
-    private function scanSeries(string $folder, string $name, array &$scan): void
+    private function scanSeries(Library $library, string $folder, string $name, array &$scan): void
     {
-        $series = $this->seriesRepository->findOneBy(['path' => $name]);
+        $found = $this->finder->find($folder);
+        $series = $this->seriesRepository->findOneBy(['library' => $library, 'path' => $name]) ?? $this->joinLibrary($library, $name, $found);
         /** @var array<string, Part> $parts also the missing ones */
         $parts = [];
         foreach ($series === null ? [] : $this->partRepository->findBy(['series' => $series]) as $part) {
             $parts[$part->getPath()] = $part;
         }
 
-        $found = $this->finder->find($folder);
         $changed = false;
         foreach ($found as $path => $file) {
             // The keys of an array that look like a number are integers
@@ -149,7 +158,7 @@ class MangaScanner
                 continue;
             }
             if ($series === null) {
-                $series = new Series($name);
+                $series = new Series($library, $name);
                 $this->entityManager->persist($series);
             }
             if ($part === null) {
@@ -189,6 +198,20 @@ class MangaScanner
                 $scan['errors'][] = self::error($series->getPath(), $part->getName(), $part->getError());
             }
         }
+    }
+
+    /**
+     * The series stored before the libraries that has this folder, now in this library. At least one of its parts must be
+     * there: another library may have a folder with the same name.
+     *
+     * @param array<string, mixed> $found by path below the folder
+     */
+    private function joinLibrary(Library $library, string $name, array $found): ?Series
+    {
+        $series = $this->seriesRepository->findOneBy(['library' => null, 'path' => $name]);
+        $parts = $series === null ? [] : $this->partRepository->findBy(['series' => $series]);
+
+        return array_any($parts, static fn (Part $part): bool => isset($found[$part->getPath()])) ? $series->setLibrary($library) : null;
     }
 
     /**

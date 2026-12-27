@@ -9,9 +9,10 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * A manga or a manhwa: a folder right inside the manga folder.
+ * A manga or a manhwa: a folder right inside the folder of its library.
  */
-#[ORM\UniqueConstraint(name: 'IDX_manga_series_path', columns: ['path'])]
+#[ORM\Index(name: 'FK_manga_series_library', columns: ['library_id'])]
+#[ORM\UniqueConstraint(name: 'IDX_manga_series_library_path', columns: ['library_id', 'path'])]
 #[ORM\Table(name: 'manga_series')]
 #[ORM\Entity(repositoryClass: SeriesRepository::class)]
 class Series
@@ -20,6 +21,11 @@ class Series
     #[ORM\GeneratedValue]
     #[ORM\Column]
     private ?int $id = null;
+
+    /** Null only for a series stored before the libraries, until the scan of the one that holds its folder */
+    #[ORM\ManyToOne(targetEntity: Library::class)]
+    #[ORM\JoinColumn(name: 'library_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    private ?Library $library;
 
     /** The name of the folder, compared byte by byte as the disk does: the default collation ignores case and accents */
     #[ORM\Column(length: 255, options: ['collation' => 'utf8mb4_bin'])]
@@ -58,8 +64,9 @@ class Series
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $releasesChecked = null;
 
-    public function __construct(string $path)
+    public function __construct(Library $library, string $path)
     {
+        $this->library = $library;
         $this->path = $path;
         $this->title = $path;
         $this->created = new \DateTimeImmutable();
@@ -69,6 +76,23 @@ class Series
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getLibrary(): ?Library
+    {
+        return $this->library;
+    }
+
+    public function getLibraryId(): ?int
+    {
+        return $this->library?->getId();
+    }
+
+    public function setLibrary(Library $library): static
+    {
+        $this->library = $library;
+
+        return $this;
     }
 
     public function getPath(): string

@@ -12,9 +12,9 @@ use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
-use App\MangaBundle\Service\MangaFolder;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
+use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -170,9 +170,12 @@ class ApiFilesControllerTest extends TestCase
         $controller = match ($controllerClass) {
             AnimeApiFilesController::class => new AnimeApiFilesController($root),
             AnimeApiFilmFilesController::class => new AnimeApiFilmFilesController(new LibraryRoots($this->tempDir, $root)),
-            MangaApiFilesController::class => new MangaApiFilesController(new MangaFolder($root)),
+            MangaApiFilesController::class => new MangaApiFilesController(),
             VideosApiFilesController::class => new VideosApiFilesController($root),
         };
+        if ($controller instanceof MangaApiFilesController) {
+            $controller->setLibrary(MangaFixture::library(folder: $root));
+        }
         $controller->setOpenedFiles(new InMemoryOpenedFileRepository());
         $controller->setContainer($this->containerWithRoles([$role]));
 

@@ -108,16 +108,16 @@ class SeriesView
     /**
      * The volumes to come of every series, by date.
      *
-     * @return list<array{title: string, date: string, series: array{id: int, title: string}}>
+     * @return list<array{title: string, date: string, series: array{id: int, library_id: int, title: string}}>
      */
     public function upcomingVolumes(): array
     {
-        $series = $this->seriesRepository->findBy(['missing' => false]);
+        $series = $this->seriesRepository->findInLibraries();
         $lastVolumes = $this->seriesRepository->lastVolumes(array_map(static fn (Series $item): int => (int) $item->getId(), $series));
         $upcoming = [];
         foreach ($series as $item) {
             foreach ($this->newVolumeFinder->find($item->getReleases(), $lastVolumes[$item->getId()] ?? null)['upcoming'] as $volume) {
-                $upcoming[] = $volume + ['series' => ['id' => (int) $item->getId(), 'title' => $item->getTitle()]];
+                $upcoming[] = $volume + ['series' => ['id' => (int) $item->getId(), 'library_id' => (int) $item->getLibraryId(), 'title' => $item->getTitle()]];
             }
         }
         usort($upcoming, static fn (array $a, array $b): int => $a['date'] <=> $b['date']);

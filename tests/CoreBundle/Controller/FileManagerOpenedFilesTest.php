@@ -10,8 +10,8 @@ use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Repository\OpenedFileRepository;
 use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
-use App\MangaBundle\Service\MangaFolder;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
+use App\Tests\MangaBundle\MangaFixture;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -285,6 +285,8 @@ class FileManagerOpenedFilesTest extends WebTestCase
         (new \ReflectionProperty(Library::class, 'id'))->setValue($library, 4);
         $books = new BooksApiFilesController();
         $books->setLibrary($library);
+        $manga = new MangaApiFilesController();
+        $manga->setLibrary(MangaFixture::library(4, $this->root));
 
         $keys = array_map(
             static fn (object $controller): string => (new \ReflectionMethod($controller, 'getFileManagerKey'))->invoke($controller),
@@ -293,11 +295,11 @@ class FileManagerOpenedFilesTest extends WebTestCase
                 new AnimeApiFilesController($this->root),
                 new AnimeApiFilmFilesController(new LibraryRoots($this->root, $this->root)),
                 $books,
-                new MangaApiFilesController(new MangaFolder($this->root)),
+                $manga,
             ],
         );
 
         // Written in the database: a key that changes loses what was remembered
-        self::assertSame(['videos', 'anime', 'anime_films', 'books:4', 'manga'], $keys);
+        self::assertSame(['videos', 'anime', 'anime_films', 'books:4', 'manga:4'], $keys);
     }
 }

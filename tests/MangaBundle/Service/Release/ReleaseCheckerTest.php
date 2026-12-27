@@ -10,6 +10,7 @@ use App\MangaBundle\Repository\SeriesRepository;
 use App\MangaBundle\Service\Release\MangaBakaClient;
 use App\MangaBundle\Service\Release\ReleaseChecker;
 use App\MangaBundle\Service\Release\ReleaseCheckProgress;
+use App\Tests\MangaBundle\MangaFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -20,7 +21,7 @@ use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * A check of the series of the library: filled from the entry of either tracker, the ones without an entry or with an
+ * A check of the series of the libraries: filled from the entry of either tracker, the ones without an entry or with an
  * error listed, what they had kept after an error, and a site that cannot be reached asked only once.
  */
 class ReleaseCheckerTest extends TestCase
@@ -74,8 +75,8 @@ class ReleaseCheckerTest extends TestCase
             'status' => 'completed',
             'total' => 5,
             'processed' => 5,
-            'unlinked' => [['id' => 3, 'title' => 'Series 3']],
-            'errors' => [['id' => 2, 'title' => 'Series 2']],
+            'unlinked' => [['id' => 3, 'library_id' => 1, 'title' => 'Series 3']],
+            'errors' => [['id' => 2, 'library_id' => 1, 'title' => 'Series 2']],
             'error' => null,
         ], $check, 'The check that was waiting goes on');
         $this->assertSame($check, $this->progress->get());
@@ -109,7 +110,7 @@ class ReleaseCheckerTest extends TestCase
         $check = $this->checker([self::found(7), $answer])->check();
 
         $this->assertSame([7, self::OLD, $checked], [$series->getMangabakaId(), $series->getReleases(), $series->getReleasesChecked()]);
-        $this->assertSame([['id' => 1, 'title' => 'Series 1']], $check['errors']);
+        $this->assertSame([['id' => 1, 'library_id' => 1, 'title' => 'Series 1']], $check['errors']);
     }
 
     /**
@@ -139,7 +140,7 @@ class ReleaseCheckerTest extends TestCase
      */
     private function addSeries(int $id, array ...$entries): Series
     {
-        $series = new Series("Series $id");
+        $series = new Series(MangaFixture::library(), "Series $id");
         new \ReflectionProperty($series, 'id')->setValue($series, $id);
         $this->links[$id] = array_map(static fn (array $entry): ListLink => new ListLink(new ListManga()->setTracker($entry[0])->setId($entry[1])), $entries);
 

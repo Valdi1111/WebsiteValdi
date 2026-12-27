@@ -5,7 +5,7 @@ namespace App\MangaBundle\Model\Api;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/parts/{part}/progress.
+ * Body of PUT /api/libraries/{library}/parts/{part}/progress.
  */
 readonly class ProgressInput
 {

@@ -30,7 +30,7 @@ class SeriesViewTest extends TestCase
     protected function setUp(): void
     {
         $this->user = new User();
-        $this->save($this->manga = new Series('Manga'));
+        $this->save($this->manga = new Series($this->library(), 'Manga'));
         for ($number = 1; $number <= 4; ++$number) {
             $this->save($part = new Part($this->manga, "Chapter $number.zip", PartType::Archive));
             $part->setNumber($number)->setPosition($number);
@@ -91,7 +91,7 @@ class SeriesViewTest extends TestCase
     public function testTheListHasItForTheSeriesBegun(): void
     {
         $this->read(2, 7, false, '-1 day');
-        $this->save($other = new Series('Other'));
+        $this->save($other = new Series($this->library(), 'Other'));
         $this->save(new Part($other, 'Chapter 1.zip', PartType::Archive)->setNumber(1)->setPosition(1));
 
         $this->assertSame(
@@ -128,16 +128,20 @@ class SeriesViewTest extends TestCase
     public function testTheUpcomingVolumesOfEverySeries(): void
     {
         $this->parts[2]->setKind(PartKind::Volume);
-        $this->save($other = new Series('Other'));
+        $this->save($other = new Series($this->library(2), 'Other'));
         $this->save(new Part($other, 'v01.cbz', PartType::Archive)->setKind(PartKind::Volume)->setNumber(1));
-        $this->save($gone = new Series('Gone')->setMissing(true));
+        $this->save($gone = new Series($this->library(), 'Gone')->setMissing(true));
         $this->manga->setReleases(1, [['number' => 2.0, 'date' => '2027-05-01']], new \DateTimeImmutable());
         $other->setReleases(2, [['number' => 2.0, 'date' => '2026-01-01'], ['number' => 3.0, 'date' => '2027-03-02']], new \DateTimeImmutable());
+        $this->save($before = new Series($this->library(), 'Stored before the libraries'));
+        new \ReflectionProperty($before, 'library')->setValue($before, null);
+        $this->save(new Part($before, 'v01.cbz', PartType::Archive)->setKind(PartKind::Volume)->setNumber(1));
+        $before->setReleases(4, [['number' => 2.0, 'date' => '2027-01-01']], new \DateTimeImmutable());
         $gone->setReleases(3, [['number' => 2.0, 'date' => '2027-01-01']], new \DateTimeImmutable());
 
         $this->assertSame([
-            ['title' => 'Volume 3', 'date' => '2027-03-02', 'series' => ['id' => $other->getId(), 'title' => 'Other']],
-            ['title' => 'Volume 2', 'date' => '2027-05-01', 'series' => ['id' => 1, 'title' => 'Manga']],
+            ['title' => 'Volume 3', 'date' => '2027-03-02', 'series' => ['id' => $other->getId(), 'library_id' => 2, 'title' => 'Other']],
+            ['title' => 'Volume 2', 'date' => '2027-05-01', 'series' => ['id' => 1, 'library_id' => 1, 'title' => 'Manga']],
         ], $this->view()->upcomingVolumes());
     }
 

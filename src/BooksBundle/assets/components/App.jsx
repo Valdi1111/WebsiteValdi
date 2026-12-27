@@ -1,9 +1,9 @@
 import BookLayout from "@BooksBundle/components/books/BookLayout";
 import BackendApiContext from "@BooksBundle/components/BackendApiContext";
 import createBackendApi from "@BooksBundle/components/BackendApi";
-import LibrariesProvider from "@BooksBundle/components/libraries/LibrariesProvider";
-import LibraryRoute from "@BooksBundle/components/libraries/LibraryRoute";
-import { AllBooksRedirect, BookRedirect, LibraryRedirect, ShelfRedirect, UnknownAddress } from "@BooksBundle/components/libraries/redirects";
+import LibraryApi from "@BooksBundle/components/libraries/LibraryApi";
+import { AllBooksRedirect, BookRedirect, ShelfRedirect } from "@BooksBundle/components/libraries/redirects";
+import { site } from "@BooksBundle/components/libraries/site";
 import MainLayout from "@BooksBundle/components/library/MainLayout";
 import BookId from "@BooksBundle/pages/BookId";
 import BookEdit from "@BooksBundle/pages/BookEdit";
@@ -12,6 +12,9 @@ import LibraryFiles from "@BooksBundle/pages/LibraryFiles";
 import LibraryNotes from "@BooksBundle/pages/LibraryNotes";
 import LibraryShelf from "@BooksBundle/pages/LibraryShelf";
 import LibraryShelves from "@BooksBundle/pages/LibraryShelves";
+import LibrariesProvider from "@CoreBundle/components/libraries/LibrariesProvider";
+import LibraryRoute from "@CoreBundle/components/libraries/LibraryRoute";
+import { LibraryRedirect, UnknownAddress } from "@CoreBundle/components/libraries/redirects";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import { API_URL, ROOT_URL } from "@BooksBundle/constants";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
@@ -28,9 +31,9 @@ export default function App() {
 
     return <BackendApiContext value={api}>
         <BrowserRouter basename={ROOT_URL}>
-            <LibrariesProvider>
+            <LibrariesProvider site={site} api={api.libraries()}>
                 <Routes>
-                    <Route path="/libraries/:libraryId" element={<LibraryRoute/>}>
+                    <Route path="/libraries/:libraryId" element={<LibraryRoute Api={LibraryApi}/>}>
                         <Route index element={<Navigate to="all" replace/>}/>
                         <Route path="all" element={
                             <MainLayout>

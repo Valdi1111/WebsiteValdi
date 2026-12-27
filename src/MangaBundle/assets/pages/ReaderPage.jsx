@@ -1,6 +1,7 @@
 import useMediaQuery from "@BooksBundle/components/books/useMediaQuery";
 import { keyAction } from "@BooksBundle/utils/pageTurns";
 import { errorDetail } from "@CoreBundle/api-utils";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import PagedView from "@MangaBundle/components/reader/PagedView";
 import PartEnd from "@MangaBundle/components/reader/PartEnd";
@@ -10,7 +11,6 @@ import useSavedProgress from "@MangaBundle/components/reader/useSavedProgress";
 import useZoomed from "@MangaBundle/components/reader/useZoomed";
 import VerticalView from "@MangaBundle/components/reader/VerticalView";
 import { knownSizes, toSpreads } from "@MangaBundle/utils/pageLayout";
-import { paths } from "@MangaBundle/utils/paths";
 import { AUTOMATIC, READING_MODE_LABELS, RIGHT_TO_LEFT, VERTICAL } from "@MangaBundle/utils/readingModes";
 import usePreference from "@MangaBundle/utils/usePreference";
 import { Button, Flex, Layout, Result, Spin } from "antd";
@@ -56,8 +56,8 @@ function startOf({ progress, page_count: count }) {
 }
 
 /**
- * The reader of a volume or a chapter (`/parts/:partId`): one page at a time, two side by side, or the continuous
- * scroll (README §6.3).
+ * The reader of a volume or a chapter (`/libraries/:libraryId/parts/:partId`): one page at a time, two side by side, or
+ * the continuous scroll (README §6.3).
  *
  * - The bars are over the pages. They show when a part opens, until the first turn; then a tap in the middle shows and
  *   hides them.
@@ -65,6 +65,7 @@ function startOf({ progress, page_count: count }) {
  */
 export default function ReaderPage() {
     const { partId } = useParams();
+    const { paths } = useLibrary();
     const api = useBackendApi();
     const navigate = useNavigate();
     // The part, the sizes of its pages as they are known now, and the place in it

@@ -6,8 +6,8 @@ use App\CoreBundle\Exception\UserFacingHttpExceptionInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Something the disk does not give: the folder of the manga, a part, a page. The message is shown to the user, so it
- * never holds an absolute path of the server.
+ * Something that is not there: the folder of a library, a part, a page. The message is shown to the user, so it never
+ * holds an absolute path of the server.
  */
 class MangaException extends \RuntimeException implements UserFacingHttpExceptionInterface
 {
@@ -16,14 +16,9 @@ class MangaException extends \RuntimeException implements UserFacingHttpExceptio
         parent::__construct($message);
     }
 
-    public static function notConfigured(): self
-    {
-        return new self('The manga folder is not configured (MANGA_BASE_FOLDER is empty).', Response::HTTP_SERVICE_UNAVAILABLE);
-    }
-
     public static function unavailable(): self
     {
-        return new self('The manga folder cannot be reached: its disk may not be mounted.', Response::HTTP_SERVICE_UNAVAILABLE);
+        return new self('The folder of the library cannot be reached: its disk may not be mounted.', Response::HTTP_SERVICE_UNAVAILABLE);
     }
 
     public static function notFound(string $message): self

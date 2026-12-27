@@ -1,7 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import FileManager from "@CoreBundle/components/file-manager/FileManager";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import React from "react";
 
 /**

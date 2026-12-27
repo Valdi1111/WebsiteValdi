@@ -4,11 +4,9 @@
  * the library shown from useLibrary().
  */
 
-/** The library shown last, kept per browser: where the addresses without a library lead ("/", the PWA shortcuts) */
-const LAST_LIBRARY_KEY = "books.library";
-
 /**
  * @typedef {Object} LibraryPaths
+ * @property {string} home the first page: All books
  * @property {string} all
  * @property {string} shelves
  * @property {string} notes
@@ -26,6 +24,7 @@ const LAST_LIBRARY_KEY = "books.library";
 export function libraryPaths(libraryId) {
     const root = `/libraries/${libraryId}`;
     return {
+        home: `${root}/all`,
         all: `${root}/all`,
         shelves: `${root}/shelves`,
         notes: `${root}/notes`,
@@ -48,41 +47,4 @@ export function libraryPaths(libraryId) {
 export function samePageIn(pathname, libraryId) {
     const section = pathname.match(/^\/libraries\/[^/]+\/(all|shelves|notes|files)(?:\/|$)/)?.[1] ?? 'all';
     return libraryPaths(libraryId)[section];
-}
-
-/**
- * The id of an address, or null when it cannot be one
- *
- * @param {?string} value
- * @returns {?number}
- */
-export function parseId(value) {
-    return /^[1-9]\d{0,9}$/.test(value ?? '') ? Number(value) : null;
-}
-
-export function rememberLibrary(libraryId) {
-    try {
-        localStorage.setItem(LAST_LIBRARY_KEY, String(libraryId));
-    } catch {
-        // No storage (private browsing, quota): the lowest id is used next time
-    }
-}
-
-/**
- * Where to go without a library in the address: the one shown last if it still exists, else the lowest id
- *
- * @param {{id: number}[]} libraries
- * @returns {?number} null when there are no libraries
- */
-export function defaultLibraryId(libraries) {
-    let last = null;
-    try {
-        last = parseId(localStorage.getItem(LAST_LIBRARY_KEY));
-    } catch {
-        // As above
-    }
-    if (libraries.some(library => library.id === last)) {
-        return last;
-    }
-    return libraries.length > 0 ? Math.min(...libraries.map(library => library.id)) : null;
 }

@@ -58,7 +58,7 @@ function useOperation(enabled, read, begin, key) {
 const readScan = api => api.getScan();
 const startScan = api => api.startScan();
 
-/** The scan of the manga folder */
+/** The scan of the library shown */
 export const useScan = enabled => useOperation(enabled, readScan, startScan, 'scan');
 
 const readCheck = api => api.getReleaseCheck();

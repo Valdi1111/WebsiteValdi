@@ -14,7 +14,7 @@ const PHASES = {
 const ERRORS_SHOWN = 20;
 
 /**
- * The scan of the manga folder, in the banner the other background operations use.
+ * The scan of the library, in the banner the other background operations use.
  *
  * @param {Object} scan Scan
  * @param {() => void} onDismiss

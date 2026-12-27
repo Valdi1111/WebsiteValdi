@@ -2,6 +2,7 @@
 
 namespace App\MangaBundle\Controller;
 
+use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
@@ -31,13 +32,16 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * The volumes and the chapters: their pages for the reader, and the progress of the user. The shape of the answers is
- * in the README of the bundle.
+ * The volumes and the chapters of a library: their pages for the reader, and the progress of the user. The shape of the
+ * answers is in the README of the bundle.
  */
+#[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_USER_MANGA', null, 'Access Denied.')]
-#[Route('/api/parts', name: 'api_parts_', format: 'json')]
+#[Route('/api/libraries/{library}/parts', name: 'api_libraries_id_parts_', requirements: ['library' => '\d+'], format: 'json')]
 class ApiPartsController extends AbstractController
 {
+    use LibraryRouteTrait;
+
     private const int YEAR = 31536000;
 
     public function __construct(
@@ -174,12 +178,12 @@ class ApiPartsController extends AbstractController
     }
 
     /**
-     * Marks some parts as read, or as if the user had never opened them.
+     * Marks some parts as read, or as if the user had never opened them. The ones of another library stay as they are.
      */
     #[Route('/mark-{type}', name: 'mark', requirements: ['type' => 'read|unread'], methods: ['PUT'])]
     public function mark(#[CurrentUser] User $user, #[MapRequestPayload] PartsInput $input, string $type): Response
     {
-        $parts = $this->partRepository->findBy(['id' => $input->parts]);
+        $parts = $this->partRepository->findInLibrary($this->library, $input->parts);
         $progress = $this->progressRepository->findByParts($user, $parts);
         if ($type === 'unread') {
             array_walk($progress, $this->entityManager->remove(...));

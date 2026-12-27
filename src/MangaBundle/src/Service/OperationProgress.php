@@ -13,7 +13,8 @@ use Symfony\Component\Uid\Uuid;
  */
 abstract class OperationProgress
 {
-    protected const string KEY = '';
+    /** Where it is in the cache */
+    protected string $key;
 
     private const int TTL = 86400;
     /** A run that stops without a word (a worker killed) is forgotten: a running one is saved again after each series */
@@ -37,7 +38,7 @@ abstract class OperationProgress
      */
     public function get(): ?array
     {
-        return $this->cache->getItem(static::KEY)->get();
+        return $this->cache->getItem($this->key)->get();
     }
 
     /**
@@ -78,7 +79,7 @@ abstract class OperationProgress
      */
     public function save(array $run): array
     {
-        $item = $this->cache->getItem(static::KEY);
+        $item = $this->cache->getItem($this->key);
         $this->cache->save($item->set($run)->expiresAfter($run['status'] === 'running' ? self::RUNNING_TTL : self::TTL));
 
         return $run;

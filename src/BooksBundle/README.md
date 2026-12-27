@@ -46,7 +46,7 @@ Every page is below its library, `/libraries/{library}` (`…` here):
 | `…/files`, `…/files/{folder path}` | `pages/LibraryFiles.jsx` (CoreBundle `FileManager`) | File manager of the library, on that folder; `?file=` shows a file of it (§7) |
 | anything else | `NotFoundComponent` | "Back Home" to `/` |
 
-The addresses without a library, from before there were several, redirect (`components/libraries/redirects.jsx`); bookmarks, the installed PWA and its shortcuts use them:
+The addresses without a library, from before there were several, redirect (`LibraryRedirect` of CoreBundle, and `components/libraries/redirects.jsx` for a book or a shelf); bookmarks, the installed PWA and its shortcuts use them:
 
 | Old URL | Leads to |
 | :--- | :--- |
@@ -108,27 +108,19 @@ Serializer groups:
 
 ### 4.1 Libraries
 
-A library is a folder of the server with a name; its books, its shelves and its files are its own. The site shows one library at a time.
+A library is a folder of the server with a name; its books, its shelves and its files are its own. The site shows one library at a time. The folders that can become a library, adding and renaming one, the selector of the navbar, the "Manage libraries" drawer and the way the pages get their library are in CoreBundle, shared with the manga: see the [guide](../CoreBundle/src/Service/Library/README.md). This section has what the books add.
 
-**On the server.** `GET /api/libraries` lists the libraries by name with their counts (`LibrarySummary`, one query, no access to the disks); `base_path` is there only for the books admins. Everything inside a library is nested under `/api/libraries/{library}`:
+**On the server.** `GET /api/libraries` lists the libraries by name with their counts (`LibrarySummary`, one query, no access to the disks). Everything inside a library is nested under `/api/libraries/{library}`:
 
-- `#[ResolveEntityFromRoute(setter: 'setLibrary')]` (CoreBundle) resolves the `{library}` id once per controller and `404`s when it does not exist.
-- `BookLibraryListener` checks, for every action of every such route, that the `Book` and the `Shelf` it takes as arguments belong to that library, and answers `404` otherwise. It runs once the role is checked, and before the body is validated. A new action gets the check by taking the entity as an argument (`#[MapEntity]`); `LibraryRoutesTest` fails for a route with `{book}` or `{shelf}` that does not.
+- `BookLibraryListener` answers `404` for a `Book` or a `Shelf` of another library, on every one of these routes.
 - A library whose folder is missing (a disk that is not mounted) answers `503` to "find new", "Add book", and the preview and creation of a shelf. Its lists still work, from the database.
 
-**Managing them** (`LibraryManager`, books admins). Only the table changes: no folder or file is created, moved or deleted.
+**Deleting one** (`LibraryManager::delete()`, books admins) works only without books and shelves, and answers `409` with the counts otherwise: their foreign keys are `SET NULL`, so they would stay in no library. The check and the deletion are one transaction that locks the row of the library.
 
-| Action | Rules |
-| :--- | :--- |
-| Add `{name, folder}` | The **folder** must exist, be readable, and be one of the folders of `BOOKS_LIBRARY_ROOTS` or below one (`LibraryRoots`), also once its links are resolved: a library gives its admins the files of its folder, so the server decides what can become one. It is stored with its links resolved, and cannot be changed later. `400` with the reason otherwise; for a folder outside the allowed ones the answer does not tell whether it exists. It cannot be the folder of another library, nor be inside or contain one (`409`): the same file would be two books. The **name** must be free (`409`). One library is added at a time (`symfony/lock`), since the unique indexes do not see a folder inside another |
-| Rename `{name}` | `409` for the name of another library |
-| Delete | Only without books and shelves, `409` with the counts otherwise: their foreign keys are `SET NULL`, so they would stay in no library. The check and the deletion are one transaction that locks the row of the library |
+**In the site**, `components/libraries/` tells the shared components what is different here (`site.js`):
 
-**In the site** (`components/libraries/`):
-
-- `LibraryRoute` gives the pages below `/libraries/{library}` their library (`useLibrary()`) and an API client that works on it. The pages are keyed by the library: switching mounts them afresh, so no filter, open drawer or folder of the old library stays. The list of the libraries is loaded once (`LibrariesProvider`); a first request that failed is sent again when the page changes, when the browser is back online and when the tab is shown again. An id that is not a number or does not exist shows "This library does not exist" with a link to one that does; without any library, "There are no libraries yet", with **Add a library** for the admins.
-- **Selector** (`LibrarySelector`), in the navbar when there is more than one library: each with its number of books, read again when the menu opens. It leads to the same page of the other library: All books, Shelves (also from the page of a shelf), Notes or Files, without the search and the filters. On a phone it is an icon next to the avatar.
-- **Manage libraries** (`ManageLibrariesDrawer`), for the admins, from the avatar menu and the selector. It shows each library with its folder, its counts and a "Folder not found" tag when its disk is not there, with **Open**, **Rename** (in place) and **Delete** (disabled while it has books or shelves). The **folder** of a new library (`LibraryFolderInput`) is a text field with the folders of the server below it, one level at a time: choosing one fills the field and shows the folders inside it, typing narrows the list down, a `/` opens a folder. The first level comes with the drawer, the others from `GET /libraries/folders` when they are needed. The folders of the libraries and what is inside them are left out; one that contains a library is marked, since it is only a step towards the others in it. The name follows the folder until it is typed by hand. When `BOOKS_LIBRARY_ROOTS` lists no folder, the form is replaced by how to set it. Deleting the library shown leads to another one.
+- The **selector** shows the number of books of each library, and leads to All books, Shelves (also from the page of a shelf), Notes or Files of the other one (`samePageIn()`).
+- The **drawer** shows the books and the shelves of each library, and **Delete** is disabled while it has any.
 
 ### 4.2 Registering books
 
@@ -1191,9 +1183,8 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 | Method | Path | Role | Purpose |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/libraries` | user | The libraries by name: `[{id, name, books_count, shelves_count}]`, with `base_path` for the admins (§4.1) |
-| `GET` | `/api/libraries/manage` | admin | What the drawer needs: `{libraries, unavailable, roots, ignored_roots, folders}`: the ids whose folder is missing, `BOOKS_LIBRARY_ROOTS`, its entries not used, the first level of the allowed folders as `[{path, contains_library}]` |
-| `GET` | `/api/libraries/folders?folder` | admin | `{folders: [{path, contains_library}]}`: the folders right inside one that is allowed, to choose the one of a new library (§4.1); `400` for any other folder, `422` without it |
-| `POST` | `/api/libraries` | admin | Add `{name, folder}`: `{id}`; `400`, `409`, `422` (§4.1) |
+| `GET` | `/api/libraries/manage`, `/api/libraries/folders?folder` | admin | What the "Manage libraries" drawer needs, and the folders right inside one, to choose the one of a new library ([answers](../CoreBundle/src/Service/Library/README.md#2-what-a-bundle-gives-the-server)) |
+| `POST` | `/api/libraries` | admin | Add `{name, folder}`: `{id}`; `400`, `409`, `422` ([rules](../CoreBundle/src/Service/Library/README.md#1-the-folder-of-a-library)) |
 | `PUT`/`DELETE` | `/api/libraries/{library}` | admin | Rename `{name}` / delete an empty library: `{id}`; `409` for a name in use, or a library with books or shelves |
 | `GET` | `/api/books/{book}/library`, `/api/shelves/{shelf}/library` | user | `{library_id}`, for the addresses without a library (§1) |
 | `GET` | `/books/all?limit&offset&q&sort&order&status&shelf` | user | One page of the library, searched, filtered and sorted (`BookListQuery`, §4.4): `{books, books_count, total_count}` |
@@ -1334,7 +1325,7 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Controller/LibraryRoutesTest` | Every route below `/api/libraries/{library}`: its action takes the book or the shelf of the URL as an entity (reflection), and over HTTP a book or a shelf of another library is `404` while its own library passes; without the role the answer is the same for both |
 | `Controller/ManifestTest` | The manifest over HTTP: standalone, without a display mode that comes first or a locked orientation |
 | `Controller/ApiLibrariesControllerTest` | The list without `base_path` for a reader and with it for an admin, the drawer's answer, admins only for the changes, each refusal with its message, invalid bodies, the library of a book and of a shelf |
-| `Service/LibraryRootsTest`, `Service/LibraryManagerTest` | `BOOKS_LIBRARY_ROOTS` (empty, several, relative, `/`), the folders accepted and refused (nested, trailing slash, `..`, missing, a file, unreadable, a link inside and out of the allowed folders, a root that is a link), the folders offered, level by level; a folder already used, above or below another library's, a taken name, the unique indexes, the delete refused with books or shelves |
+| `Service/LibraryRootsTest`, `Service/LibraryManagerTest` | `BOOKS_LIBRARY_ROOTS` (empty, several, relative, `/`); a folder already used, above or below another library's, a taken name, the unique indexes, the folders offered, the delete refused with books or shelves. The folders accepted and refused are in the [tests of CoreBundle](../CoreBundle/src/Service/Library/README.md#4-tests) |
 | `Entity/LibraryTest`, `Repository/LibraryRepositoryTest` | Reading the filesystem of a library never creates its missing folder, links are skipped; the list with its counts is one query |
 | `Service/BooksTopicProviderTest`, `Service/BookUpdatePublisherTest` | The topics per library: published ones covered by the cookie's templates, the same as in `useMercureTopic.js` |
 | `Controller/ApiFilesControllerTest` | Reflection sweep of every non-GET action of `FileManagerTrait` on the five file managers (Books, Anime series, Anime films, Manga, Videos): refused to the regular users of the site with the disk untouched, except the positions and the recent files, which every user has; working for the admins of the bundle; `503` on every route without the root folder, which is never created. Books: `ROLE_ADMIN_BOOKS` writes action by action, `ROLE_USER_BOOKS` reads. The paths, names and links are tried by the CoreBundle tests (see its [guide](../CoreBundle/src/Model/FileManager/README.md#tests)) |

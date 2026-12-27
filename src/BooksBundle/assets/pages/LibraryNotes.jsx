@@ -1,10 +1,10 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { InfiniteList } from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useNoteList from "@BooksBundle/components/library/notes/useNoteList";
 import { HIGHLIGHT_COLORS } from "@BooksBundle/utils/bookOverlayer";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { BookOutlined, DownloadOutlined } from "@ant-design/icons";
 import { Alert, Avatar, Button, Empty, Flex, Select, Spin, theme as antdTheme, Typography } from "antd";
 import { Link, useSearchParams } from "react-router";

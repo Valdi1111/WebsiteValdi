@@ -6,6 +6,7 @@ import BooksToolbar, { useIsMobile } from "@BooksBundle/components/library/list/
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
 import { errorDetail } from "@CoreBundle/api-utils";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatCount, formatDateFromIso } from "@CoreBundle/format-utils";
@@ -17,7 +18,6 @@ import PartEditDrawer from "@MangaBundle/components/series/PartEditDrawer";
 import SeriesEditDrawer from "@MangaBundle/components/series/SeriesEditDrawer";
 import { LastKnownVolume, SeriesNewVolumes, SeriesNextVolume } from "@MangaBundle/components/series/SeriesReleases";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { paths } from "@MangaBundle/utils/paths";
 import { seriesProgress } from "@MangaBundle/utils/progress";
 import { ArrowLeftOutlined, CheckOutlined, CheckSquareOutlined, EditOutlined, ReadOutlined, UndoOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Empty, Flex, Progress, Result, Spin, Tooltip, Typography } from "antd";
@@ -66,6 +66,7 @@ function TrackerProgress({ series: { list_entry: entry, chapters_count: chapters
  * The cover, the progress, here and on the tracker, the last volume that is known, and the button that goes on reading
  */
 function SeriesSummary({ series }) {
+    const { paths } = useLibrary();
     const isMobile = useIsMobile();
     const action = mainAction(series);
 
@@ -93,7 +94,8 @@ function SeriesSummary({ series }) {
 }
 
 /**
- * A series (`/series/:seriesId`): where to go on reading, and its volumes and chapters in their order.
+ * A series (`/libraries/:libraryId/series/:seriesId`): where to go on reading, and its volumes and chapters in their
+ * order.
  *
  * - The volumes that came out after the last one of the library are next to the title, and so is the first one to come,
  *   which on a phone goes below it.
@@ -102,6 +104,7 @@ function SeriesSummary({ series }) {
  */
 export default function SeriesPage() {
     const { seriesId } = useParams();
+    const { paths } = useLibrary();
     const api = useBackendApi();
     const navigate = useNavigate();
     const { modal } = App.useApp();

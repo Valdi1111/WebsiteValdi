@@ -24,7 +24,6 @@ class MangaBundle extends AbstractBundle
     {
         $configurator->import('./config/services.yaml');
         $configurator->parameters()->set('manga.domain_name', $config['domain_name']);
-        $configurator->parameters()->set('manga.base_folder', $config['base_folder']);
     }
 
     public function configure(DefinitionConfigurator $definition): void
@@ -32,7 +31,6 @@ class MangaBundle extends AbstractBundle
         $definition->rootNode()
             ->children()
                 ->scalarNode('domain_name')->defaultNull()->end()
-                ->scalarNode('base_folder')->defaultNull()->end()
             ->end();
     }
 

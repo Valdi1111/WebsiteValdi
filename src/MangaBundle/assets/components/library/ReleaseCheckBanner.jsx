@@ -1,6 +1,6 @@
 import OperationProgressBanner from "@CoreBundle/components/OperationProgressBanner";
 import { isActive } from "@MangaBundle/components/library/useOperation";
-import { paths } from "@MangaBundle/utils/paths";
+import { libraryPaths } from "@MangaBundle/utils/paths";
 import { Tag, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
@@ -14,15 +14,15 @@ const PHASES = {
 
 function SeriesLinks({ label, series }) {
     return series.length > 0 && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-        {label}: {series.map(({ id, title }, index) => <React.Fragment key={id}>
+        {label}: {series.map(({ id, title, library_id: libraryId }, index) => <React.Fragment key={id}>
             {index > 0 && ', '}
-            <Link to={paths.series(id)}>{title}</Link>
+            <Link to={libraryPaths(libraryId).series(id)}>{title}</Link>
         </React.Fragment>)}
     </Typography.Text>;
 }
 
 /**
- * The check for new volumes, in the banner the other background operations use.
+ * The check for new volumes of every library, in the banner the other background operations use.
  *
  * @param {Object} check ReleaseCheck
  * @param {() => void} onDismiss

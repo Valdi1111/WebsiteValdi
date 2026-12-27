@@ -2,7 +2,11 @@
 
 namespace App\Tests\MangaBundle\Service;
 
+use App\CoreBundle\Entity\User;
+use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
+use App\MangaBundle\Entity\Progress;
+use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Service\CoverUrlGenerator;
@@ -17,17 +21,19 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
- * The scan of a temporary manga folder, with the tables in memory:
+ * The scan of the temporary folder of a library, with the tables in memory:
  * - what is a series and what is a part, for archives and folders at any depth;
  * - what a second scan does: nothing for what did not change, the new parts, the ones that are gone or back;
  * - a broken archive is on its part, and what an admin corrected stays;
- * - an empty or missing folder marks nothing as missing.
+ * - an empty or missing folder marks nothing as missing;
+ * - a scan changes only the series of its library, and takes the ones stored before the libraries with all they have.
  */
 class MangaScannerTest extends TestCase
 {
     use MangaDatabaseTrait;
 
     private MangaFixture $fixture;
+    private Library $library;
     private ScanProgress $scanProgress;
 
     /** @var list<array{string, list<string>}> covers removed from the cache: path and filters */
@@ -36,6 +42,7 @@ class MangaScannerTest extends TestCase
     protected function setUp(): void
     {
         $this->fixture = new MangaFixture();
+        $this->library = $this->library(1, $this->fixture->root);
         $this->scanProgress = new ScanProgress(new ArrayAdapter());
     }
 
@@ -253,30 +260,109 @@ class MangaScannerTest extends TestCase
 
         $scan = $this->scan();
 
-        $this->assertSame(['failed', 'The manga folder cannot be reached: its disk may not be mounted.'], [$scan['status'], $scan['error']]);
+        $this->assertSame(['failed', 'The folder of the library cannot be reached: its disk may not be mounted.'], [$scan['status'], $scan['error']]);
         $this->assertFalse($this->part('Chapter 1.zip')->isMissing());
-        $this->assertSame('failed', $this->scan('/nothing/here')['status']);
-        $this->assertSame('The manga folder is not configured (MANGA_BASE_FOLDER is empty).', $this->scan('')['error']);
+        $this->assertSame('failed', $this->scan($this->library(2, '/nothing/here'))['status']);
+    }
+
+    public function testASeriesStoredBeforeTheLibrariesJoinsTheFirstOneWithItsFolder(): void
+    {
+        $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
+        $this->scan();
+        $series = $this->part('Chapter 1.zip')->getSeries()->setTitle('A better title');
+        $this->save($gone = new Series($this->library, 'Gone'));
+        foreach ([$series, $gone] as $item) {
+            new \ReflectionProperty($item, 'library')->setValue($item, null);
+        }
+        $this->save($progress = new Progress($this->part('Chapter 1.zip'), new User())->read(3));
+        $second = new MangaFixture();
+        $second->archive('A/Chapter 1.zip', ['1.jpg', '2.jpg']);
+
+        $scan = $this->scan();
+        $other = $this->scan($this->library(2, $second->root));
+        $second->cleanup();
+
+        $this->assertSame([0, 0, 0], [$scan['added'], $scan['updated'], $scan['missing']]);
+        $this->assertSame($this->library, $series->getLibrary());
+        $this->assertSame([$progress], array_values($this->progress));
+        $this->assertSame($series, $progress->getPart()->getSeries(), 'The same rows, which the progress and the links hang on');
+        $this->assertSame([null, false], [$gone->getLibrary(), $gone->isMissing()], 'Its folder may be in a library to come');
+
+        $this->assertSame(1, $other['added'], 'The other library has its own');
+        $this->assertSame(['A better title: Chapter 1 (1)', 'A: Chapter 1 (2)'], $this->summary());
+    }
+
+    public function testAnotherFolderWithTheSameNameDoesNotTakeASeriesStoredBeforeTheLibraries(): void
+    {
+        $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
+        $this->scan();
+        $series = $this->part('Chapter 1.zip')->getSeries();
+        new \ReflectionProperty($series, 'library')->setValue($series, null);
+        $second = new MangaFixture();
+        $second->file('A/A novel.epub', 'x');
+        $third = new MangaFixture();
+        $third->archive('A/Volume 9.cbz', ['1.jpg']);
+
+        $this->scan($this->library(2, $second->root));
+        $scan = $this->scan($this->library(3, $third->root));
+        $second->cleanup();
+        $third->cleanup();
+
+        $this->assertSame([null, false], [$series->getLibrary(), $series->isMissing()]);
+        $this->assertSame(1, $scan['added'], 'A series of its own');
+        $this->scan();
+        $this->assertSame($this->library, $series->getLibrary());
+    }
+
+    public function testALibraryDeletedDuringItsScan(): void
+    {
+        $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
+        unset($this->libraries[1]);
+
+        $scan = $this->scan();
+
+        $this->assertSame(['failed', 'The library was deleted.'], [$scan['status'], $scan['error']], 'The command goes on with the next one');
+        $this->assertSame([], $this->series);
+    }
+
+    public function testAScanLeavesTheOtherLibrariesAlone(): void
+    {
+        $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
+        $this->scan();
+        $second = new MangaFixture();
+        $second->archive('B/Chapter 1.zip', ['1.jpg']);
+
+        $scan = $this->scan($this->library(2, $second->root));
+        $second->remove('B');
+        $failed = $this->scan($this->library(2));
+        $second->cleanup();
+
+        $this->assertSame([1, 0], [$scan['added'], $scan['missing']]);
+        $this->assertSame(['A: Chapter 1 (1)', 'B: Chapter 1 (1)'], $this->summary());
+        $this->assertSame('failed', $failed['status']);
+        $this->assertSame('completed', $this->scanProgress->of($this->library)->get()['status'], 'Each library has its own state');
     }
 
     public function testTheStateOfTheScan(): void
     {
         $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
-        $queued = $this->scanProgress->queue();
-        $this->assertTrue($this->scanProgress->isActive());
+        $progress = $this->scanProgress->of($this->library);
+        $queued = $progress->queue();
+        $this->assertTrue($progress->isActive());
+        $this->assertFalse($this->scanProgress->of($this->library(2))->isActive());
 
         $scan = $this->scan();
 
         $this->assertSame($queued['id'], $scan['id'], 'The scan that was waiting');
-        $this->assertSame($scan, $this->scanProgress->get());
-        $this->assertFalse($this->scanProgress->isActive());
+        $this->assertSame($scan, $progress->get());
+        $this->assertFalse($progress->isActive());
         $this->assertNotSame($scan['id'], $this->scan()['id']);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function scan(?string $folder = null): array
+    private function scan(?Library $library = null): array
     {
         clearstatcache();
         $cacheManager = $this->createStub(CacheManager::class);
@@ -285,14 +371,14 @@ class MangaScannerTest extends TestCase
         });
 
         return new MangaScanner(
-            new MangaFolder($folder ?? $this->fixture->root),
+            new MangaFolder(),
             new PartFinder(),
             $this->seriesRepository(),
             $this->partRepository(),
             $this->entityManager(),
             $cacheManager,
             $this->scanProgress,
-        )->scan();
+        )->scan($library ?? $this->library);
     }
 
     private function part(string $path): Part

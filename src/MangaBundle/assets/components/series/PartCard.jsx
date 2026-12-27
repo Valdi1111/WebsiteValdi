@@ -1,5 +1,5 @@
 import CoverCard from "@MangaBundle/components/CoverCard";
-import { paths } from "@MangaBundle/utils/paths";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { formatCount } from "@CoreBundle/format-utils";
 import { CheckOutlined, EditOutlined, ReadOutlined, UndoOutlined } from "@ant-design/icons";
 import { Typography } from "antd";
@@ -22,6 +22,7 @@ import React from "react";
  */
 function PartCard({ part, repeated, onMark, onEdit, onSelect, selecting, selected }) {
     const navigate = useNavigate();
+    const { paths } = useLibrary();
     const { id, label, path, name, folder, error, page_count: count, progress } = part;
     const read = Boolean(progress?.finished);
     const place = repeated ? [folder, name].filter(Boolean).join('/') : folder;

@@ -18,9 +18,9 @@ import { SplitAtCursor } from "@BooksBundle/components/editor/SplitMerge";
 import TextFileEditor from "@BooksBundle/components/editor/TextFileEditor";
 import TocDrawer from "@BooksBundle/components/editor/TocDrawer";
 import { isXhtmlPath, xmlLintExtensions } from "@BooksBundle/components/editor/xmlLint";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import "@BooksBundle/styles/editor.css";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import {
     AlignLeftOutlined,

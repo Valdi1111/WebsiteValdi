@@ -3,17 +3,17 @@ import { SERIES_PER_PAGE } from "@MangaBundle/constants";
 import { errorDetail } from "@CoreBundle/api-utils";
 import React from "react";
 
-/** The largest page GET /api/series accepts (SeriesListQuery) */
+/** The largest page the server accepts (SeriesListQuery) */
 const MAX_LIMIT = 100;
-const NOTHING = { configured: true, series: [], series_count: 0, total_count: 0 };
+const NOTHING = { series: [], series_count: 0, total_count: 0 };
 
 /**
  * The series of the library, loaded page by page with the search and the sort of `params`. Other params start over.
  *
  * @param {{q: string, sort: string, order: string}} params empty values are not sent
- * @returns {{configured: boolean, series: Object[], seriesCount: number, totalCount: number, loading: boolean,
- *            loadingMore: boolean, hasMore: boolean, stalled: boolean, error: ?string, loadMore: () => void,
- *            reload: () => void}} `stalled`: the last page failed; reload() reads again every page loaded so far
+ * @returns {{series: Object[], seriesCount: number, totalCount: number, loading: boolean, loadingMore: boolean,
+ *            hasMore: boolean, stalled: boolean, error: ?string, loadMore: () => void, reload: () => void}} `stalled`: the
+ *          last page failed; reload() reads again every page loaded so far
  */
 export default function useSeriesList(params) {
     const api = useBackendApi();
@@ -70,7 +70,6 @@ export default function useSeriesList(params) {
 
     const count = data.series.length;
     return {
-        configured: data.configured,
         series: data.series,
         seriesCount: data.series_count,
         totalCount: data.total_count,

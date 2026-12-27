@@ -1,4 +1,4 @@
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import OperationProgressBanner from "@CoreBundle/components/OperationProgressBanner";
 import { Tag, Typography } from "antd";
 import { Link } from "react-router";

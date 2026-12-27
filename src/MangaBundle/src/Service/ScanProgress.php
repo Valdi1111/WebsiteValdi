@@ -2,8 +2,10 @@
 
 namespace App\MangaBundle\Service;
 
+use App\MangaBundle\Entity\Library;
+
 /**
- * The state of the last scan.
+ * The state of the last scan of a library: of() gives the one to read and write, the service itself is of none.
  *
  * @phpstan-type Scan array{id: string, status: 'queued'|'running'|'completed'|'failed', total: int, processed: int, added: int, updated: int, missing: int, errors: list<array{series: string, part: ?string, error: string}>, error: ?string}
  *
@@ -11,7 +13,13 @@ namespace App\MangaBundle\Service;
  */
 class ScanProgress extends OperationProgress
 {
-    protected const string KEY = 'scan';
+    public function of(Library $library): static
+    {
+        $progress = clone $this;
+        $progress->key = 'scan.' . $library->getId();
+
+        return $progress;
+    }
 
     protected function blank(): array
     {

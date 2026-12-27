@@ -9,6 +9,7 @@ use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Repository\ListLinkRepository;
 use App\MangaBundle\Repository\ListMangaRepository;
 use App\MangaBundle\Service\ListEntryView;
+use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -21,22 +22,22 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 class ListEntryViewTest extends TestCase
 {
     private const array TARGETS = [
-        ['id' => 1, 'seriesId' => 6, 'seriesTitle' => 'Solo Leveling', 'shelfId' => null, 'shelfName' => null, 'libraryId' => null, 'volumes' => 3, 'chapters' => 40, 'books' => 0],
-        ['id' => 2, 'seriesId' => null, 'seriesTitle' => null, 'shelfId' => 36, 'shelfName' => 'Arifureta', 'libraryId' => 5, 'volumes' => 0, 'chapters' => 0, 'books' => 12],
+        ['id' => 1, 'seriesId' => 6, 'seriesTitle' => 'Solo Leveling', 'seriesLibraryId' => 2, 'shelfId' => null, 'shelfName' => null, 'shelfLibraryId' => null, 'volumes' => 3, 'chapters' => 40, 'books' => 0],
+        ['id' => 2, 'seriesId' => null, 'seriesTitle' => null, 'seriesLibraryId' => null, 'shelfId' => 36, 'shelfName' => 'Arifureta', 'shelfLibraryId' => 5, 'volumes' => 0, 'chapters' => 0, 'books' => 12],
     ];
 
     public function testWhatIsOwned(): void
     {
         $this->assertSame([
-            1 => ['kind' => 'series', 'id' => 6, 'title' => 'Solo Leveling', 'volumes' => 3, 'chapters' => 40, 'url' => null],
-            2 => ['kind' => 'shelf', 'id' => 36, 'title' => 'Arifureta', 'volumes' => 12, 'chapters' => 0, 'url' => 'https://books.test/libraries/5/shelves/36'],
+            1 => ['kind' => 'series', 'id' => 6, 'library_id' => 2, 'title' => 'Solo Leveling', 'volumes' => 3, 'chapters' => 40, 'url' => null],
+            2 => ['kind' => 'shelf', 'id' => 36, 'library_id' => null, 'title' => 'Arifureta', 'volumes' => 12, 'chapters' => 0, 'url' => 'https://books.test/libraries/5/shelves/36'],
         ], $this->view()->owned('anilist'));
     }
 
     public function testAUserWithoutTheBooksOnlySeesHowMany(): void
     {
         $this->assertSame(
-            ['kind' => 'shelf', 'id' => null, 'title' => null, 'volumes' => 12, 'chapters' => 0, 'url' => null],
+            ['kind' => 'shelf', 'id' => null, 'library_id' => null, 'title' => null, 'volumes' => 12, 'chapters' => 0, 'url' => null],
             $this->view(books: false)->owned('anilist')[2],
         );
     }
@@ -62,7 +63,7 @@ class ListEntryViewTest extends TestCase
     #[DataProvider('links')]
     public function testTheEntryOfASeries(array $links, array $entries, ?array $expected): void
     {
-        $entry = $this->view($links, $entries)->ofSeries(new Series('A'));
+        $entry = $this->view($links, $entries)->ofSeries(new Series(MangaFixture::library(), 'A'));
 
         $this->assertSame($expected, $entry === null ? null : [$entry->getTracker(), $entry->getId()]);
     }

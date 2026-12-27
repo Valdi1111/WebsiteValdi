@@ -7,7 +7,7 @@
 | `BooksBundle` `ApiFilesController` | `/api/libraries/{library}/files/*` | `Library::$basePath` | `ROLE_USER_BOOKS` | `ROLE_ADMIN_BOOKS` |
 | `AnimeBundle` `ApiFilesController` | `/api/files/*` | `ANIME_BASE_FOLDER` | `ROLE_USER_ANIME` | `ROLE_ADMIN_ANIME` |
 | `AnimeBundle` `ApiFilmFilesController` | `/api/film-files/*` | `ANIME_FILM_FOLDER` | `ROLE_USER_ANIME` | `ROLE_ADMIN_ANIME` |
-| `MangaBundle` `ApiFilesController` | `/api/files/*` | `MANGA_BASE_FOLDER` | `ROLE_USER_MANGA` | `ROLE_ADMIN_MANGA` |
+| `MangaBundle` `ApiFilesController` | `/api/libraries/{library}/files/*` | `Library::$basePath` | `ROLE_USER_MANGA` | `ROLE_ADMIN_MANGA` |
 | `VideosBundle` `ApiFilesController` | `/api/files/*` | `VIDEOS_BASE_FOLDER` | `ROLE_USER_VIDEOS` | `ROLE_ADMIN_VIDEOS` |
 
 A controller that uses the trait implements three methods: `getBaseFolder()`, `getFileManagerWriteRole()` and `getFileManagerKey()`. The second has no default, so that a new file manager has to choose who may write (`null`: everyone who can open it). The third names the root in the database (see [What each user opened](#what-each-user-opened)).
@@ -141,9 +141,9 @@ There is no route for many entries: the page sends one request per entry to the 
 
 `OpenedFilesTrait`, which is a part of `FileManagerTrait`, remembers the files each user opened and where the videos were left.
 
-- **Table** `opened_file` (`Entity/OpenedFile`): user, file manager, path, position and duration in seconds (`null` for a file that was only opened), time of the last change; one row for each user and file. The file manager is the key of its root, `getFileManagerKey()`: `videos`, `anime`, `anime_films`, `books:<library id>`, `manga`. A key is unique among all the sites, and one that changes loses its rows. The user is always the one of the request: nobody reads or writes the rows of another.
+- **Table** `opened_file` (`Entity/OpenedFile`): user, file manager, path, position and duration in seconds (`null` for a file that was only opened), time of the last change; one row for each user and file. The file manager is the key of its root, `getFileManagerKey()`: `videos`, `anime`, `anime_films`, `books:<library id>`, `manga:<library id>`. A key is unique among all the sites, and one that changes loses its rows. The user is always the one of the request: nobody reads or writes the rows of another.
 - **Renamed, moved, deleted**: a file or a folder renamed or moved in the file manager keeps its rows, for every user; a deleted one loses them. A copy starts without one. **A file moved or renamed in any other way loses its position**, since a file is known only by its path: over Samba, by hand on the server, or by the operations of Anime on its library. Its row stays, and serves again if the file comes back to that path.
-- A path longer than 700 characters is not remembered (the unique index has no room for more). The rows of a library of books deleted from the site stay in the table, unused.
+- A path longer than 700 characters is not remembered (the unique index has no room for more). The rows of a library (of the books or of the manga) deleted from the site stay in the table, unused.
 
 ### Where a video was left
 

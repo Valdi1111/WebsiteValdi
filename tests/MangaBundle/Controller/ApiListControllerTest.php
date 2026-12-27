@@ -17,6 +17,7 @@ use App\MangaBundle\Repository\ListMangaRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\MangaBundle\Service\ListLinker;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
+use App\Tests\MangaBundle\MangaFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -34,7 +35,7 @@ class ApiListControllerTest extends WebTestCase
 {
     use WithoutDatabaseClientTrait;
 
-    private const array SERIES = ['kind' => 'series', 'id' => 6, 'title' => 'Solo Leveling', 'volumes' => 13, 'chapters' => 0, 'url' => null];
+    private const array SERIES = ['kind' => 'series', 'id' => 6, 'library_id' => 1, 'title' => 'Solo Leveling', 'volumes' => 13, 'chapters' => 0, 'url' => null];
 
     /** @var array<string, string> the condition on the ids of each query of the table */
     private array $conditions = [];
@@ -61,7 +62,7 @@ class ApiListControllerTest extends WebTestCase
     public function testAShelfIsOnlyForWhoHasTheBooks(): void
     {
         $this->assertSame(
-            ['kind' => 'shelf', 'id' => null, 'title' => null, 'volumes' => 21, 'chapters' => 0, 'url' => null],
+            ['kind' => 'shelf', 'id' => null, 'library_id' => null, 'title' => null, 'volumes' => 21, 'chapters' => 0, 'url' => null],
             $this->json($this->client(['ROLE_USER_MANGA']), 'GET', '/86274')['owned'],
         );
 
@@ -101,8 +102,8 @@ class ApiListControllerTest extends WebTestCase
         $client = $this->client(['ROLE_USER_MANGA', 'ROLE_ADMIN_MANGA', 'ROLE_USER_BOOKS']);
 
         $this->assertSame([
-            ['id' => 6, 'title' => 'Solo Leveling', 'place' => null],
-            ['id' => 7, 'title' => 'Renamed', 'place' => 'Folder'],
+            ['id' => 6, 'title' => 'Solo Leveling', 'place' => 'Manga'],
+            ['id' => 7, 'title' => 'Renamed', 'place' => 'Manhwa: Folder'],
         ], $this->json($client, 'GET', '/105398/targets')['targets']);
         $this->assertSame([['id' => 36, 'title' => 'Arifureta', 'place' => 'Light Novel']], $this->json($client, 'GET', '/86274/targets')['targets']);
     }
@@ -203,17 +204,20 @@ class ApiListControllerTest extends WebTestCase
         static::getContainer()->set(ListMangaRepository::class, $listRepository);
 
         $targets = [
-            ['id' => 105398, 'seriesId' => 6, 'seriesTitle' => 'Solo Leveling', 'shelfId' => null, 'shelfName' => null, 'libraryId' => null, 'volumes' => 13, 'chapters' => 0, 'books' => 0],
-            ['id' => 86274, 'seriesId' => null, 'seriesTitle' => null, 'shelfId' => 36, 'shelfName' => 'Arifureta', 'libraryId' => 5, 'volumes' => 0, 'chapters' => 0, 'books' => 21],
+            ['id' => 105398, 'seriesId' => 6, 'seriesTitle' => 'Solo Leveling', 'seriesLibraryId' => 1, 'shelfId' => null, 'shelfName' => null, 'shelfLibraryId' => null, 'volumes' => 13, 'chapters' => 0, 'books' => 0],
+            ['id' => 86274, 'seriesId' => null, 'seriesTitle' => null, 'seriesLibraryId' => null, 'shelfId' => 36, 'shelfName' => 'Arifureta', 'shelfLibraryId' => 5, 'volumes' => 0, 'chapters' => 0, 'books' => 21],
         ];
         $linkRepository = $this->createStub(ListLinkRepository::class);
         $linkRepository->method('findTargets')->willReturn($targets);
         $linkRepository->method('findByEntry')->willReturnCallback(static fn (ListManga $entry): ListLink => new ListLink($entry)->setManual(true));
         static::getContainer()->set(ListLinkRepository::class, $linkRepository);
 
-        $series = [6 => self::withId(new Series('Solo Leveling'), 6), 7 => self::withId(new Series('Folder')->setTitle('Renamed'), 7)];
+        $series = [
+            6 => self::withId(new Series(MangaFixture::library(), 'Solo Leveling'), 6),
+            7 => self::withId(new Series(MangaFixture::library(2, name: 'Manhwa'), 'Folder')->setTitle('Renamed'), 7),
+        ];
         $seriesRepository = $this->createStub(SeriesRepository::class);
-        $seriesRepository->method('findBy')->willReturn(array_values($series));
+        $seriesRepository->method('findInLibraries')->willReturn(array_values($series));
         $seriesRepository->method('find')->willReturnCallback(static fn (int $id): ?Series => $series[$id] ?? null);
         static::getContainer()->set(SeriesRepository::class, $seriesRepository);
         $shelf = self::withId(new Shelf()->setName('Arifureta')->setLibrary(new Library()->setName('Light Novel')), 36);

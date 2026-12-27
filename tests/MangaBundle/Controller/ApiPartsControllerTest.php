@@ -5,6 +5,7 @@ namespace App\Tests\MangaBundle\Controller;
 use App\CoreBundle\Entity\User;
 use App\MangaBundle\Controller\ApiPartsController;
 use App\MangaBundle\Entity\Part;
+use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Exception\MangaException;
 use App\MangaBundle\Model\Api\PartInput;
@@ -42,7 +43,7 @@ class ApiPartsControllerTest extends KernelTestCase
     {
         $this->fixture = new MangaFixture();
         $this->user = new User();
-        $this->save($series = new Series('A'));
+        $this->save($series = new Series($this->library(folder: $this->fixture->root), 'A'));
         for ($number = 1; $number <= 4; ++$number) {
             $this->fixture->archive("A/Chapter $number.zip", ['1.jpg' => MangaFixture::image('a', 20, 90), '2.jpg' => MangaFixture::image('b', 20, 80)]);
             // Ids 2 to 5
@@ -114,6 +115,20 @@ class ApiPartsControllerTest extends KernelTestCase
         $this->assertSame([3], array_keys($this->progress));
     }
 
+    public function testThePartsOfAnotherLibraryAreNotMarked(): void
+    {
+        $this->save($series = new Series($this->library(2), 'B'));
+        $this->save($other = new Part($series, 'Chapter 1.zip', PartType::Archive));
+        $this->progress[$other->getId()] = $progress = new Progress($other, $this->user)->read(3);
+
+        foreach (['read', 'unread'] as $type) {
+            $this->assertSame(['parts' => [2]], $this->json($this->controller()->mark($this->user, new PartsInput([2, $other->getId()]), $type)));
+        }
+
+        $this->assertSame([$other->getId() => $progress], $this->progress);
+        $this->assertSame([3, false], [$progress->getPage(), $progress->isFinished()]);
+    }
+
     public function testACorrectionMovesTheOthers(): void
     {
         $series = $this->json($this->controller()->edit($this->user, $this->parts[5], new PartInput(PartKind::Volume, 1.5, 1)));
@@ -134,12 +149,13 @@ class ApiPartsControllerTest extends KernelTestCase
             $this->entityManager(),
             $this->partRepository(),
             $this->progressRepository(),
-            new MangaFolder($this->fixture->root),
+            new MangaFolder(),
             new SeriesView($this->seriesRepository(), $this->partRepository(), $this->progressRepository(), $covers, $this->createStub(ListEntryView::class), new NewVolumeFinder(new MockClock())),
         );
         $container = new Container();
         $container->set('serializer', static::getContainer()->get('serializer'));
         $controller->setContainer($container);
+        $controller->setLibrary($this->library());
 
         return $controller;
     }

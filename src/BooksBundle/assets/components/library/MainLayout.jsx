@@ -1,12 +1,12 @@
 import { BookOutlined, FolderOpenOutlined, GroupOutlined, HighlightOutlined } from "@ant-design/icons";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
-import LibrarySelector from "@BooksBundle/components/libraries/LibrarySelector";
-import useManageLibrariesItem from "@BooksBundle/components/libraries/useManageLibrariesItem";
 import BookAddDrawer from "@BooksBundle/components/library/add/BookAddDrawer";
 import { BookAddContext } from "@BooksBundle/components/library/BookAddContext";
 import BookDetailProvider from "@BooksBundle/components/library/detail/BookDetailProvider";
 import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
+import LibrarySelector from "@CoreBundle/components/libraries/LibrarySelector";
+import useManageLibrariesItem from "@CoreBundle/components/libraries/useManageLibrariesItem";
 import { Link, useLocation } from "react-router";
 import React from "react";
 

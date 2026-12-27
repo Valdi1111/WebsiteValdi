@@ -2,12 +2,12 @@
 
 namespace App\MangaBundle\Controller;
 
+use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\Api\SeriesInput;
 use App\MangaBundle\Model\Api\SeriesListQuery;
 use App\MangaBundle\Repository\SeriesRepository;
-use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\SeriesView;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -20,29 +20,32 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * The series and their parts, with the progress of the user. The shape of the answers is in the README of the bundle.
+ * The series of a library and their parts, with the progress of the user. The shape of the answers is in the README of
+ * the bundle.
  */
+#[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_USER_MANGA', null, 'Access Denied.')]
-#[Route('/api', name: 'api_', format: 'json')]
+#[Route('/api/libraries/{library}', name: 'api_libraries_id_', requirements: ['library' => '\d+'], format: 'json')]
 class ApiSeriesController extends AbstractController
 {
+    use LibraryRouteTrait;
+
     public function __construct(private readonly SeriesView $view)
     {
     }
 
     /**
-     * One page of the list, searched and sorted on the server: {configured, series, series_count, total_count}.
+     * One page of the list, searched and sorted on the server: {series, series_count, total_count}.
      */
     #[Route('/series', name: 'series', methods: ['GET'])]
     public function list(
         #[CurrentUser] User $user,
         #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] SeriesListQuery $query,
         SeriesRepository    $seriesRepository,
-        MangaFolder         $folder,
     ): Response {
-        $result = $seriesRepository->search($user, $query);
+        $result = $seriesRepository->search($this->library, $user, $query);
 
-        return $this->json(['configured' => $folder->isConfigured(), 'series' => $this->view->list($user, $result['series'])] + $result);
+        return $this->json(['series' => $this->view->list($user, $result['series'])] + $result);
     }
 
     #[Route('/series/{series}', name: 'series_id', requirements: ['series' => '\d+'], methods: ['GET'])]

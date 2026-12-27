@@ -6,7 +6,7 @@ use App\MangaBundle\Model\ReadingMode;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/series/{series}.
+ * Body of PUT /api/libraries/{library}/series/{series}.
  */
 readonly class SeriesInput
 {

@@ -5,14 +5,14 @@ namespace App\BooksBundle\Controller;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
-use App\BooksBundle\Exception\InvalidLibraryFolderException;
-use App\BooksBundle\Exception\LibraryConflictException;
-use App\BooksBundle\Model\Api\LibraryEditInput;
-use App\BooksBundle\Model\Api\LibraryFoldersQuery;
-use App\BooksBundle\Model\Api\LibraryInput;
 use App\BooksBundle\Model\LibrarySummary;
 use App\BooksBundle\Repository\LibraryRepository;
 use App\BooksBundle\Service\LibraryManager;
+use App\CoreBundle\Exception\InvalidLibraryFolderException;
+use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Model\Library\LibraryEditInput;
+use App\CoreBundle\Model\Library\LibraryFoldersQuery;
+use App\CoreBundle\Model\Library\LibraryInput;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -140,7 +140,8 @@ class ApiLibrariesController extends AbstractController
     }
 
     /**
-     * Runs an action and turns the refusals of LibraryManager into answers with their message.
+     * Runs an action and turns the refusals of LibraryManager into answers with their message, in the shape of
+     * BookProblemTrait: UserFacingHttpExceptionSubscriber would give them another title.
      *
      * @param callable(): Response $action
      */
@@ -148,10 +149,8 @@ class ApiLibrariesController extends AbstractController
     {
         try {
             return $action();
-        } catch (InvalidLibraryFolderException $e) {
-            return $this->problem(Response::HTTP_BAD_REQUEST, $e->getMessage());
-        } catch (LibraryConflictException $e) {
-            return $this->problem(Response::HTTP_CONFLICT, $e->getMessage());
+        } catch (InvalidLibraryFolderException|LibraryConflictException $e) {
+            return $this->problem($e->getStatusCode(), $e->getMessage());
         }
     }
 }

@@ -3,9 +3,12 @@
 namespace App\Tests\MangaBundle\Controller;
 
 use App\MangaBundle\Controller\ApiScanController;
+use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Exception\MangaException;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\ScanProgress;
+use App\MangaBundle\Service\ScanStarter;
+use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
@@ -17,50 +20,73 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 class ApiScanControllerTest extends TestCase
 {
+    private ScanProgress $progress;
+
     /** @var list<array{RunCommandMessage, list<string>}> messages and their transports */
     private array $sent = [];
 
+    protected function setUp(): void
+    {
+        $this->progress = new ScanProgress(new ArrayAdapter());
+    }
+
     public function testAScanIsQueuedOnce(): void
     {
-        $progress = new ScanProgress(new ArrayAdapter());
-        $controller = $this->controller($progress);
-        $this->assertSame(['scan' => null], $this->json($controller->get()));
+        $library = MangaFixture::library(5, sys_get_temp_dir());
+        $this->assertSame(['scan' => null], $this->json($this->controller($library)->get($this->progress)));
 
-        $response = $controller->start(new MangaFolder(sys_get_temp_dir()), $this->bus());
+        $response = $this->start($library);
 
         $this->assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
         $scan = $this->json($response)['scan'];
         $this->assertSame('queued', $scan['status']);
-        $this->assertSame($scan['id'], $this->json($controller->start(new MangaFolder(sys_get_temp_dir()), $this->bus()))['scan']['id']);
+        $this->assertSame(['scan' => $scan], $this->json($this->controller($library)->get($this->progress)));
+        $this->assertSame($scan['id'], $this->json($this->start($library))['scan']['id']);
         $this->assertCount(1, $this->sent, 'Only one waits');
-        $this->assertSame('manga:scan', $this->sent[0][0]->input);
+        $this->assertSame('manga:scan --library=5', $this->sent[0][0]->input);
         $this->assertFalse($this->sent[0][0]->throwOnFailure, 'Or the queue would scan again');
         $this->assertSame(['core_async'], $this->sent[0][1]);
 
+        $progress = $this->progress->of($library);
         $progress->save(['status' => 'completed'] + $progress->start());
-        $controller->start(new MangaFolder(sys_get_temp_dir()), $this->bus());
+        $this->start($library);
         $this->assertCount(2, $this->sent);
+    }
+
+    public function testEachLibraryHasItsOwnScan(): void
+    {
+        $this->start(MangaFixture::library(5, sys_get_temp_dir()));
+        $other = MangaFixture::library(6, sys_get_temp_dir());
+        $this->assertSame(['scan' => null], $this->json($this->controller($other)->get($this->progress)));
+
+        $this->start($other);
+
+        $this->assertSame(['manga:scan --library=5', 'manga:scan --library=6'], array_map(static fn (array $sent): string => $sent[0]->input, $this->sent));
     }
 
     public function testNothingIsQueuedWithoutTheFolder(): void
     {
-        $progress = new ScanProgress(new ArrayAdapter());
-        foreach (['', '/nothing/here'] as $folder) {
-            try {
-                $this->controller($progress)->start(new MangaFolder($folder), $this->bus());
-                $this->fail($folder);
-            } catch (MangaException $e) {
-                $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $e->getStatusCode());
-            }
+        $library = MangaFixture::library(folder: '/nothing/here');
+        try {
+            $this->start($library);
+            $this->fail();
+        } catch (MangaException $e) {
+            $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $e->getStatusCode());
         }
         $this->assertSame([], $this->sent);
-        $this->assertNull($progress->get());
+        $this->assertNull($this->progress->of($library)->get());
     }
 
-    private function controller(ScanProgress $progress): ApiScanController
+    private function start(Library $library): Response
     {
-        $controller = new ApiScanController($progress);
+        return $this->controller($library)->start(new MangaFolder(), new ScanStarter($this->progress, $this->bus()));
+    }
+
+    private function controller(Library $library): ApiScanController
+    {
+        $controller = new ApiScanController();
         $controller->setContainer(new Container());
+        $controller->setLibrary($library);
 
         return $controller;
     }

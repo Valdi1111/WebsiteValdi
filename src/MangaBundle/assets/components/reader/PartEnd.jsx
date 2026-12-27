@@ -1,4 +1,4 @@
-import { paths } from "@MangaBundle/utils/paths";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { Button, Flex, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
@@ -9,6 +9,7 @@ import React from "react";
  * @param {Object} part PartDetail
  */
 export default function PartEnd({ part }) {
+    const { paths } = useLibrary();
     return <Flex vertical align="center" gap="large" style={{ padding: 24, textAlign: 'center' }}>
         <Typography.Title level={4} style={{ margin: 0 }}>End of {part.label}</Typography.Title>
         {part.next

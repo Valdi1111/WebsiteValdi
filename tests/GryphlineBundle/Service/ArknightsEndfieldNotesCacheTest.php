@@ -135,6 +135,20 @@ class ArknightsEndfieldNotesCacheTest extends KernelTestCase
         $this->assertEquals(new \DateTimeImmutable('2026-11-22 10:00:00', new \DateTimeZone('UTC')), $service->getNotes($account)->getFetchedAt());
     }
 
+    public function testWeekliesResetOnMondayOfTheServer(): void
+    {
+        $service = $this->createService([self::success()]);
+        $account = $this->createAccount();
+        $this->assertNull($service->getWeekliesData($account)->getResetsAt(), 'unknown server');
+
+        // The players of Europe are on the server of America
+        $account->getGameProfile()->setRegion('eu')->updateParsedTimezone();
+        $this->assertEquals(new \DateTimeImmutable('2026-11-23 04:00:00 -05:00'), $service->getWeekliesData($account)->getResetsAt());
+
+        $account->getGameProfile()->setRegion('sea')->updateParsedTimezone();
+        $this->assertEquals(new \DateTimeImmutable('2026-11-23 04:00:00 +08:00'), $service->getWeekliesData($account)->getResetsAt());
+    }
+
     public function testFreshCallsTheApiAgain(): void
     {
         $service = $this->createService([self::success(100), self::success(150)]);

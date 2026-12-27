@@ -108,7 +108,7 @@ class EndgamesSectionTest extends TestCase
         $profile = FakeEndgamesProfile::ownedBy(GameProfileRegistryTest::user(1), 1);
         $line = fn (array $results, ?array $settings = null): SummaryLine => $this->section()->summarize($profile, $this->collect($results, $settings));
 
-        $this->assertEquals(new SummaryLine('Endgames', '1/2 at target · next ends in 1 day, 6 hr', '🎯', true), $line([
+        $this->assertEquals(new SummaryLine('Endgames', '1/2 at target · next ends in 1 day, 6 hr', '🎯', true, endsAt: $this->clock->now()->modify('+1 day 6 hours')), $line([
             'first' => [$this->endgame('First', '+5 days', played: true)],
             'second' => [$this->endgame('Second', '+1 day 6 hours')],
             // No current period: not counted
@@ -122,7 +122,7 @@ class EndgamesSectionTest extends TestCase
         ]));
 
         // A mode the profile turned off is not counted; full clear needs the maximum
-        $this->assertEquals(new SummaryLine('Endgames', '0/1 at target · next ends in 5 days, 3 hr', '🎯', true), $line([
+        $this->assertEquals(new SummaryLine('Endgames', '0/1 at target · next ends in 5 days, 3 hr', '🎯', true, endsAt: $this->clock->now()->modify('+5 days 3 hours')), $line([
             'first' => [$this->endgame('First', '+5 days 3 hours', played: true)],
             'second' => [$this->endgame('Second', '+1 day')],
         ], ['first' => ['reminder' => 'full_clear'], 'second' => ['reminder' => 'off']]));

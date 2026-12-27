@@ -42,8 +42,9 @@ abstract class AbstractNotesSection implements ProfileSectionInterface
      * Summary of a list of metrics (dailies, weeklies): the unlocked ones not done yet, or "Done".
      *
      * @param iterable<GameNotesMetricInterface> $metrics
+     * @param \DateTimeImmutable|null           $endsAt  when the pending ones are lost
      */
-    protected function summarizeMetrics(iterable $metrics): SummaryLine
+    protected function summarizeMetrics(iterable $metrics, ?\DateTimeImmutable $endsAt = null): SummaryLine
     {
         $unlocked = 0;
         $pending = [];
@@ -60,7 +61,7 @@ abstract class AbstractNotesSection implements ProfileSectionInterface
         return match (true) {
             $unlocked === 0 => new SummaryLine($this->getLabel(), 'None', $this->getIcon()),
             $pending === [] => new SummaryLine($this->getLabel(), 'Done', $this->getIcon()),
-            default => new SummaryLine($this->getLabel(), implode(', ', $pending), $this->getIcon(), attention: true, items: $pending),
+            default => new SummaryLine($this->getLabel(), implode(', ', $pending), $this->getIcon(), attention: true, items: $pending, endsAt: $endsAt),
         };
     }
 }

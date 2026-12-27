@@ -103,6 +103,7 @@ class ApiProfileStatusControllerTest extends WebTestCase
             'fields' => $stamina['fields'],
             'until' => null,
             'items' => [],
+            'ends_at' => null,
         ], $stamina);
         $this->assertStringStartsWith('120/200', $stamina['value']);
         // The full view of the bot without its profile header (player, region, rank)
@@ -163,6 +164,7 @@ class ApiProfileStatusControllerTest extends WebTestCase
             'fields' => [],
             'until' => null,
             'items' => [],
+            'ends_at' => null,
         ], $json['sections'][1]);
         $this->assertStringNotContainsString('secret', (string) $client->getResponse()->getContent());
     }

@@ -47,6 +47,15 @@ class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, Ha
     public const string GAME_NAME = 'Arknights: Endfield';
     public const string GAME_ICON = 'https://static.skport.com/asset/game/endfield_d7c90672bc2f53dd8f3eb9fea06b3cfd.png';
 
+    /**
+     * Timezone of the servers by getParsedTimezone() of the profile. Not gryphline.timezones, which are the hours of
+     * the player for the reminders: the players of Europe are on the American server.
+     */
+    private const array SERVER_TIMEZONES = [
+        'US_EU' => '-05:00',
+        'SEA' => '+08:00',
+    ];
+
     public function __construct(
         #[Target('gryphline.skport.client')]
         private readonly HttpClientInterface $skportClient,
@@ -171,8 +180,10 @@ class ArknightsEndfieldService implements GameInterface, HasCheckInInterface, Ha
     {
         /** @var ArknightsEndfieldNotes $notes */
         $notes = $this->getNotes($account);
+        $timezone = self::SERVER_TIMEZONES[$account->getGameProfile()->getParsedTimezone()] ?? null;
 
         return new GameNotesWeeklies()
+            ->setResetsAt($timezone !== null ? $notes->weeklyResetAfterFetch(new \DateTimeZone($timezone)) : null)
             ->addWeekly(
                 new GameNotesProgressMetric()
                     ->setName('Weekly Mission')

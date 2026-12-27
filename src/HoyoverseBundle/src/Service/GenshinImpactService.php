@@ -27,6 +27,7 @@ use App\HoyoverseBundle\Model\Game\HoyoversePullTrait;
 use App\HoyoverseBundle\Model\Game\PowershellPullConfig;
 use App\GamesBundle\Model\Game\HasNotesInterface;
 use App\HoyoverseBundle\Model\Game\NotesTrait;
+use App\HoyoverseBundle\Model\Game\ServerTimezoneTrait;
 use App\GamesBundle\Model\Game\HasStaminaInterface;
 use App\GamesBundle\Model\GameNotes\GameNotesDailies;
 use App\HoyoverseBundle\Model\Notes\GameNotesExpeditions;
@@ -59,6 +60,7 @@ class GenshinImpactService extends GameService implements HasNotesInterface, Has
     use AutoCodeRedemptionTrait;
     use GenshinImpactEndgamesTrait;
     use HoyoversePullTrait;
+    use ServerTimezoneTrait;
 
     public const string TYPE = "genshin-impact";
     public const string GAME_BIZ = "hk4e_global";
@@ -235,6 +237,7 @@ class GenshinImpactService extends GameService implements HasNotesInterface, Has
     {
         $notes = $this->getNotes($account);
         return new GameNotesWeeklies()
+            ->setResetsAt($notes->weeklyResetAfterFetch($this->getServerTimezone($account)))
             ->addWeekly(
                 new GameNotesProgressMetric()
                     ->setName("Resin Discounts")

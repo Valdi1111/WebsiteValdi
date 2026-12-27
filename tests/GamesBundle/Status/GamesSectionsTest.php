@@ -122,6 +122,10 @@ class GamesSectionsTest extends TestCase
         $done = new GameNotesWeeklies()->addWeekly($metric('Resin Discounts', 0, 3)->setCheckType(GameNotesMetricCheckType::CURRENT_EQUALS_ZERO));
         $this->assertEquals(new SummaryLine('Weeklies', 'Done', '📆'), $weeklies->summarize(self::profile(), $done));
 
+        $reset = new \DateTimeImmutable('2026-11-23 04:00:00');
+        $left = new GameNotesWeeklies()->addWeekly($metric('Weekly Mission', 4, 10))->setResetsAt($reset);
+        $this->assertEquals(new SummaryLine('Weeklies', 'Weekly Mission 4/10', '📆', true, items: ['Weekly Mission 4/10'], endsAt: $reset), $weeklies->summarize(self::profile(), $left));
+
         $this->assertEquals(new SummaryLine('Dailies', 'None', '📅'), $dailies->summarize(self::profile(), new GameNotesDailies()));
     }
 }

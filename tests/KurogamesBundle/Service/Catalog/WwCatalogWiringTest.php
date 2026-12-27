@@ -11,16 +11,16 @@ use App\KurogamesBundle\Service\WutheringWavesService;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * Container wiring of the catalog: weekly task, console command, cache pool and icon resolver. Nothing is fetched.
+ * Container wiring of the catalog: daily task, console command, cache pool and icon resolver. Nothing is fetched.
  */
 class WwCatalogWiringTest extends KernelTestCase
 {
-    public function testCatalogUpdateIsConfiguredWeekly(): void
+    public function testCatalogUpdateIsConfiguredDaily(): void
     {
         $container = static::getContainer();
 
         $this->assertTrue($container->getParameter('kurogames.task.catalog_update.enabled'));
-        $this->assertSame('0 6 * * 1', $container->getParameter('kurogames.task.catalog_update.cron'));
+        $this->assertSame('0 6 * * *', $container->getParameter('kurogames.task.catalog_update.cron'));
         $this->assertSame(WwCatalogUpdateMessage::class, $container->getParameter('kurogames.task.catalog_update.message_class'));
         $this->assertFalse($container->getParameter('kurogames.task.catalog_update.regional'));
     }

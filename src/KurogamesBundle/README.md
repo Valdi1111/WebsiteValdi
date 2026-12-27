@@ -25,7 +25,7 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | **Pull tracker: backup import** | ✅ | wuwatracker.com export, also for the pulls older than the six months the game keeps (§ 4.5) |
 | **Pity, statistics, rate-up, banner phases** | ✅ | `KurogamesPullStatsCalculator` with the catalog (§ 4.6) |
 | **Missing pulls** | ✅ | Manual 5★ and declared pity (§ 4.7) |
-| **Catalog, icons and splash arts** | ✅ | nanoka (items, images) and irminsul.gg (banners, rate-ups), rebuilt weekly (§ 4.8) |
+| **Catalog, icons and splash arts** | ✅ | nanoka (items, images) and irminsul.gg (banners, rate-ups), rebuilt daily (§ 4.8) |
 | **Pulls share card** | ✅ | `GET .../pulls/card` and the `/pulls` chat command (§ 4.9) |
 | **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)) |
 | Check-in, endgame progress, automatic pull sync | — | No data for global accounts: the record id of the convene history only exists once the player opens it in game |
@@ -354,7 +354,7 @@ The API window covers six months, so the oldest 5★ are missing and the first r
 
 ### 4.8 Catalog, icons and banners (`Service/Catalog/*`, `Service/PullIcon/WwNanokaIconResolver`)
 
-`WwCatalog` is the read side of one cache item (`ww_catalog_v1` in `kurogames.ww_catalog.cache`, no expiry): items by game id (the `resourceId` of the convene records) and the phases of the featured banners. It is **never built on demand**: while it is missing every lookup answers "unknown" (no icons, no rate-up, no phases, records keep the name the API gave). It is rebuilt by `php bin/console kurogames:ww-catalog:update` and by the weekly `catalog_update` task (`WwCatalogUpdater`). No backfill is needed: icons, rate-up flags and phases are read when the pulls are.
+`WwCatalog` is the read side of one cache item (`ww_catalog_v1` in `kurogames.ww_catalog.cache`, no expiry): items by game id (the `resourceId` of the convene records) and the phases of the featured banners. It is **never built on demand**: while it is missing every lookup answers "unknown" (no icons, no rate-up, no phases, records keep the name the API gave). It is rebuilt by `php bin/console kurogames:ww-catalog:update` and by the daily `catalog_update` task (`WwCatalogUpdater`). No backfill is needed: icons, rate-up flags and phases are read when the pulls are.
 
 **Items (nanoka, `kurogames.nanoka.client` on `static.nanoka.cc`)**
 
@@ -419,7 +419,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | `weeklies_reminder` | `0 21 * * 0` | per region, server time | Weekly challenges left |
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
 | `token_refresh` | `0 3 * * *` | global | Renews the accounts whose access token expires within 24 hours |
-| `catalog_update` | `0 6 * * 1` | global | Rebuilds the catalog from nanoka and irminsul.gg |
+| `catalog_update` | `0 6 * * *` | global | Rebuilds the catalog from nanoka and irminsul.gg |
 | `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for `pulls_reminder_days` (30 by default) |
 
 The same file sets the timezone of each region (`kurogames.timezones`, defaults in § 1.1).
@@ -428,7 +428,7 @@ The same file sets the timezone of each region (`kurogames.timezones`, defaults 
 
 1. Run the migrations (`Version20261128181346`: tables; `Version20261128181400`: roles; `Version20261128193128`: unique account per user), then `bin/console cache:pool:clear core.security_hierarchy.cache` (both done by `website-deploy.sh`) and grant `ROLE_USER_KUROGAMES` to the users who need the tab.
 2. Supervisor: the `games` and `games-pulls` workers read the `kurogames` and `kurogames_pulls` queues, and the `all` scheduler runs the `kurogames` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without a `kurogames_pulls` consumer an import stays queued, blocks new imports for 5 minutes (§ 4.3, dead operations), and a pasted link expires in the cache (in development: `bin/console messenger:consume kurogames_pulls -vv`).
-3. Run `bin/console kurogames:ww-catalog:update` once to build the catalog; the weekly task keeps it up to date afterwards. Until then the pulls have no icons, no rate-up flags and no banner phases.
+3. Run `bin/console kurogames:ww-catalog:update` once to build the catalog; the daily task keeps it up to date afterwards. Until then the pulls have no icons, no rate-up flags and no banner phases.
 4. Add the Kuro account from the production site. The captcha step (§ 2.3) did not come up on the first production login (same residential IP as the development machine); if it ever does, check that it works.
 
 ---
@@ -545,7 +545,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 | `Controller/PublicPowershellScriptControllerTest` | Script served without a role, log decoding and last link, `Client.log` read before the web view log, no `Join-Path`, script regex matching what the backend accepts |
 | `Service/Catalog/WwCatalogBuilderTest` | Live then latest items, round icon and splash art, weapons, `assetPath()`, rate-up names resolved with the irminsul items, phase with an unresolved name marked incomplete, time rules, unreadable sources |
 | `Service/Catalog/WwCatalogTest` | Items, phases as UTC instants, server-local limits, `isRateUpIn()` per server, `isRateUp()` needing every server to agree, unknown answer in an incomplete phase, empty or malformed catalog, memo and `reset()` |
-| `Service/Catalog/WwCatalogUpdaterTest`, `Service/Catalog/WwCatalogWiringTest` | Save and counts, failed or truncated rebuild keeping the previous catalog, small decrease accepted with a warning, `--force`, command and scheduled handler, weekly task, wiring of the services and of the icon resolver |
+| `Service/Catalog/WwCatalogUpdaterTest`, `Service/Catalog/WwCatalogWiringTest` | Save and counts, failed or truncated rebuild keeping the previous catalog, small decrease accepted with a warning, `--force`, command and scheduled handler, daily task, wiring of the services and of the icon resolver |
 | `Service/PullIcon/WwNanokaIconResolverTest` | Round icon and splash art of a resonator, weapon previewing its icon, unknown items and missing catalog |
 | `Service/WutheringWavesServiceTest` | Identity, regions, server ids, UID fallback, configured and fixed-offset timezones |
 | `Service/WutheringWavesNotesTest` | Role data parsing (full, not full with `EnergyRecoverTime` in ms, daily activity, weekly challenges left), unknown values, notes cache (shared read, fresh, errors not cached) |

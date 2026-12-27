@@ -9,7 +9,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Manual catalog update; the weekly update runs as the "catalog_update" task of the kurogames schedule.
+ * Manual catalog update; the daily update runs as the "catalog_update" task of the kurogames schedule.
  *
  * A rebuild that loses more than WwCatalogUpdater::MAX_PHASE_DECREASE phases of a list is refused as a truncated
  * source, here and in the scheduled task: --force accepts it once the source has been checked.

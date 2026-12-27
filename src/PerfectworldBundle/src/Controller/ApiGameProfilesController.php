@@ -304,10 +304,8 @@ class ApiGameProfilesController extends AbstractController
         $gameService = $this->getPullTrackerGame($gameProfile);
 
         $bannerGroups = $gameService->getGachaConfig()->getBannerGroups('categories');
-        $bannerKey = $req->query->getString('banner', $req->query->getString('category'));
-        if (!isset($bannerGroups[$bannerKey])) {
-            $bannerKey = (string) array_key_first($bannerGroups);
-        }
+        $bannerKey = $req->query->getString('banner', $req->query->getString('category')) ?: (string) array_key_first($bannerGroups);
+        $bannerGroup = $bannerGroups[$bannerKey] ?? throw new BadRequestHttpException(sprintf('Unknown banner "%s".', $bannerKey));
 
         // Non-negative integers only: 0 selects the filler rows (unknown pulls)
         $rarities = [];
@@ -322,7 +320,7 @@ class ApiGameProfilesController extends AbstractController
 
         $computed = $statsCalculator->compute(
             $pullRepository->findBannerRows($gameProfile, $bannerKey),
-            $bannerGroups[$bannerKey],
+            $bannerGroup,
             $gameService->getBannerPullLabels($bannerKey),
             $catalog->findPoolName(...),
         );

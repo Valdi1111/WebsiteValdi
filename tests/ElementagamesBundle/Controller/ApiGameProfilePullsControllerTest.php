@@ -339,9 +339,12 @@ class ApiGameProfilePullsControllerTest extends TestCase
         self::assertSame([false, true], array_column($data['items'], 'is_up'));
         self::assertSame('Revelations', $data['banner']['pull_label']);
 
-        // An unknown banner falls back to the first one
-        $fallback = json_decode((string) $controller->apiGameProfilePullsList(new Request(['banner' => 'nope']), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator())->getContent(), true);
-        self::assertSame('1001', $fallback['banner']['key']);
-        self::assertSame(['Sylvie', 'Blue'], array_column($fallback['items'], 'name'));
+        // The first banner without a key
+        $first = json_decode((string) $controller->apiGameProfilePullsList(new Request(), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator())->getContent(), true);
+        self::assertSame('1001', $first['banner']['key']);
+        self::assertSame(['Sylvie', 'Blue'], array_column($first['items'], 'name'));
+
+        $this->expectExceptionObject(new BadRequestHttpException('Unknown banner "nope".'));
+        $controller->apiGameProfilePullsList(new Request(['banner' => 'nope']), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator());
     }
 }

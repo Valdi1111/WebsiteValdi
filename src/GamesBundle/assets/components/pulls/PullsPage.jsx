@@ -465,7 +465,8 @@ export default function PullsPage() {
                         onResetFilters={handleResetFilters}
                         accountId={accountId}
                         gameProfileId={gameProfileId}
-                        supportsManualPulls={supportsManualPulls}
+                        // allow_manual: false on a banner missing from the configuration of the game, absent elsewhere
+                        supportsManualPulls={supportsManualPulls && currentBannerSummary?.allow_manual !== false}
                         operationActive={operationActive}
                         onPullsChanged={handlePullsChanged}
                         onTableChange={(pagination) => {

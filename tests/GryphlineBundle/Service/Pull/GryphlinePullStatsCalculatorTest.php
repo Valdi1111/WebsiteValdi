@@ -470,6 +470,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
             'categories' => ['E_CharacterGachaPoolType_Collab'],
             's_max_pity' => 80,
             'a_max_pity' => 10,
+            'allow_manual' => false,
         ], $grouped['E_CharacterGachaPoolType_Collab']['group'], 'Named after the first pool, default pity limits');
         $this->assertSame(['Early collab', 'Late collab'], array_column($grouped['E_CharacterGachaPoolType_Collab']['rows'], 'name'));
 

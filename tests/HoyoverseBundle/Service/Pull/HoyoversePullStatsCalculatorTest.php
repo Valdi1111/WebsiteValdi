@@ -295,6 +295,7 @@ class HoyoversePullStatsCalculatorTest extends TestCase
             'gacha_types' => ['999'],
             's_max_pity' => 90,
             'a_max_pity' => 10,
+            'allow_manual' => false,
         ], $grouped[5]['group'], 'Named after its first row, with default pity limits');
         $this->assertSame([1, 5], array_column($grouped[5]['rows'], 'id'));
         $this->assertSame('Banner 777', $grouped[6]['group']['name']);

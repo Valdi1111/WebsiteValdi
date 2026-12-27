@@ -298,6 +298,26 @@ class ApiGameProfilesManualPullsControllerTest extends TestCase
         $this->assertSame('https://icons.test/1042.png', $data['banner']['recent_s_pulls'][0]['icon_url']);
     }
 
+    public function testTheListOpensTheFirstBannerWithoutAKeyAndRefusesAnUnknownOne(): void
+    {
+        $repository = $this->createStub(PerfectworldPullRepository::class);
+        $repository->method('findBannerRows')->willReturn([]);
+        $list = fn (array $query): Response => $this->createController()->apiGameProfilePullsList(
+            new Request($query),
+            $this->account,
+            $this->profile,
+            $repository,
+            new PerfectworldPullStatsCalculator(new PullGapPlanner()),
+            $this->createIconUrlBuilder(),
+            $this->catalog,
+        );
+
+        $this->assertSame(NevernessToEvernessService::BANNER_LIMITED, self::decode($list([]))['banner']['key']);
+
+        $this->expectExceptionObject(new BadRequestHttpException('Unknown banner "nope".'));
+        $list(['banner' => 'nope']);
+    }
+
     public function testTheArcListShowsTheRateUpAndTheRotations(): void
     {
         $this->catalog->save([

@@ -7,7 +7,9 @@ use App\GamesBundle\Model\Game\RarityConfig;
 use App\GamesBundle\Model\Pull\PullOrigin;
 use App\GamesBundle\Model\Pull\PullTimelineEntry;
 use App\GamesBundle\Service\Pull\PullGapPlanner;
+use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Entity\GryphlinePull;
+use App\GryphlineBundle\Repository\GryphlinePullRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 
@@ -269,7 +271,7 @@ class GryphlinePullStatsCalculator
                 'pity_pool_name' => $poolPity && isset($pools[$lastPityPoolKey]) ? self::poolLabel($pools[$lastPityPoolKey]) : null,
                 // "Add missing S" makes no sense when the pity ends with each banner (ManualPullService refuses it)
                 'allow_add_s' => !$poolPity,
-            ],
+            ] + array_intersect_key($bannerGroup, ['allow_manual' => true]),
             'items' => $items,
             'monthly' => $monthly,
         ];
@@ -345,6 +347,8 @@ class GryphlinePullStatsCalculator
                         'categories' => [$category],
                         's_max_pity' => self::DYNAMIC_S_MAX_PITY,
                         'a_max_pity' => self::DYNAMIC_A_MAX_PITY,
+                        // ManualPullService knows the configured groups only
+                        'allow_manual' => false,
                     ],
                     'rows' => [],
                 ];
@@ -353,6 +357,28 @@ class GryphlinePullStatsCalculator
         }
 
         return $grouped;
+    }
+
+    /**
+     * The banner group of a key and its rows. A pool type missing from the configuration is a banner of its own,
+     * with a key only the rows of the profile know.
+     *
+     * @param array<array-key, array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int}> $bannerGroups Configured groups, as GachaConfig::getBannerGroups('categories')
+     *
+     * @return array{group: array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int, allow_manual?: false}, rows: list<array<string, mixed>>}
+     *
+     * @throws \InvalidArgumentException when the profile has no banner with this key
+     */
+    public function findBanner(GryphlinePullRepository $pullRepo, GryphlineGameProfile $profile, array $bannerGroups, string $bannerKey): array
+    {
+        if (isset($bannerGroups[$bannerKey])) {
+            return ['group' => $bannerGroups[$bannerKey], 'rows' => $pullRepo->findBannerRows($profile, $bannerGroups[$bannerKey]['categories'])];
+        }
+
+        return array_find(
+            $this->groupRowsByBanner($pullRepo->findProfileRows($profile), $bannerGroups),
+            static fn (array $banner): bool => (string) $banner['group']['key'] === $bannerKey,
+        ) ?? throw new \InvalidArgumentException(sprintf('Unknown banner "%s".', $bannerKey));
     }
 
     /**

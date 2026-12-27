@@ -1,5 +1,5 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
-import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
+import ExternalTitleLink, { useAnimeTitleRequests } from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import { useDetailDrawer, useDetailHost } from "@AnimeBundle/components/detail/DetailDrawerContext";
@@ -152,6 +152,7 @@ export default function SeasonFolderDetail({ tracker, id }) {
     const { libraryVersion, downloadsVersion } = useDetailDrawer();
     const { seasonFolderDialog, openSeasonFolderDelete } = useDetailHost();
     const isAdmin = useIsAnimeAdmin();
+    const requestAnimeTitle = useAnimeTitleRequests();
     const trackerConfig = TRACKER_CATALOG[tracker];
     const trackerLabel = trackerConfig?.label ?? tracker;
 
@@ -195,13 +196,14 @@ export default function SeasonFolderDetail({ tracker, id }) {
             {
                 key: "tracker",
                 label: trackerLabel,
+                wide: true,
                 children: trackerConfig ? (
                     <ExternalTitleLink
                         id={id}
                         url={trackerConfig.buildAnimeUrl(id)}
                         initialTitle={data.title}
                         // Not in the cached list any more: the tracker may still know the title
-                        fetchTitle={data.title ? null : () => api.tracker().animeTitle(tracker, id)}
+                        fetchTitle={data.title ? null : () => requestAnimeTitle(tracker, id)}
                     />
                 ) : id,
             },
@@ -221,8 +223,14 @@ export default function SeasonFolderDetail({ tracker, id }) {
                 label: <Tooltip title="Provider episode N becomes episode N + offset">Episode offset</Tooltip>,
                 children: formatOffset(data.season.episode_offset ?? 0),
             },
+            {
+                key: "folder",
+                label: data.season.library === FILMS_LIBRARY ? "Folder (films library)" : "Folder",
+                wide: true,
+                children: <CopyableValue value={data.season.folder} />,
+            },
         ];
-    }, [data, api, tracker, id, trackerConfig, trackerLabel]);
+    }, [data, requestAnimeTitle, tracker, id, trackerConfig, trackerLabel]);
 
     const actions = isAdmin && season ? (
         <>
@@ -263,15 +271,6 @@ export default function SeasonFolderDetail({ tracker, id }) {
             {data && (
                 <>
                     <DetailDescriptions items={items} />
-                    <div style={{ height: 16 }} />
-                    <DetailDescriptions
-                        column={1}
-                        items={[{
-                            key: "folder",
-                            label: data.season.library === FILMS_LIBRARY ? "Folder (films library)" : "Folder",
-                            children: <CopyableValue value={data.season.folder} />,
-                        }]}
-                    />
                     {data.shared?.length > 0 && (
                         <DetailSection title={`Same folder (${data.shared.length})`}>
                             <SharedFolders tracker={tracker} shared={data.shared} />

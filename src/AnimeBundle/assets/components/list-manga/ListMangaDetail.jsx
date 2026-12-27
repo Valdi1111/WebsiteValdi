@@ -51,6 +51,7 @@ export default function ListMangaDetail({ tracker, id }) {
         {
             key: "tracker",
             label: trackerLabel,
+            wide: true,
             children: trackerConfig ? (
                 <ExternalTitleLink id={data.id} url={trackerConfig.buildMangaUrl(data.id)} initialTitle={data.title} />
             ) : data.id,
@@ -76,11 +77,13 @@ export default function ListMangaDetail({ tracker, id }) {
         {
             key: "title",
             label: "Title",
+            wide: true,
             children: data.title,
         },
         {
             key: "title_en",
             label: "Title english",
+            wide: true,
             children: data.title_en || <Text type="secondary">-</Text>,
         },
     ] : [];
@@ -97,9 +100,7 @@ export default function ListMangaDetail({ tracker, id }) {
             loading={!data && !error}
             error={error}
         >
-            <DetailDescriptions items={items} />
-            <div style={{ height: 16 }} />
-            <DetailDescriptions items={longItems} column={1} />
+            <DetailDescriptions items={[...items, ...longItems]} />
         </DetailLayout>
     );
 }

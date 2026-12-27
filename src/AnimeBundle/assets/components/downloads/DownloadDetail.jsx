@@ -1,5 +1,5 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
-import ExternalTitleLink from "@AnimeBundle/components/ExternalTitleLink";
+import ExternalTitleLink, { useAnimeTitleRequests } from "@AnimeBundle/components/ExternalTitleLink";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import useIsAnimeAdmin from "@AnimeBundle/components/useIsAnimeAdmin";
 import { useDetailDrawer, useDetailHost } from "@AnimeBundle/components/detail/DetailDrawerContext";
@@ -147,14 +147,14 @@ function AttemptsTable({ attempts }) {
         {
             title: "Worker",
             dataIndex: "worker",
-            width: 140,
+            width: 180,
             ellipsis: true,
             render: worker => worker ?? "-",
         },
         {
             title: "Error",
             dataIndex: "error_message",
-            width: 260,
+            width: 220,
             ellipsis: { showTitle: false },
             render: error => error
                 ? <Tooltip title={error} placement="topLeft">{error}</Tooltip>
@@ -214,6 +214,7 @@ export default function DownloadDetail({ id }) {
     // The next load is a background one (a live change): a failure then keeps what is shown, without the warning
     const backgroundReload = React.useRef(false);
     const [animeTitle, setAnimeTitle] = React.useState(null);
+    const requestAnimeTitle = useAnimeTitleRequests();
 
     // Loaded when the detail opens, after every library change (its folder, file and episode may have moved) and
     // after an action; a late answer is dropped
@@ -400,8 +401,8 @@ export default function DownloadDetail({ id }) {
             },
             pendingRetry && {
                 key: 'next_retry',
-                label: 'Next automatic retry',
-                children: `${formatDateTimeFromIso(pendingRetry.scheduled_at)} (retry #${pendingRetry.retry_index})`,
+                label: <Tooltip title={`Automatic retry #${pendingRetry.retry_index}`}>Next retry</Tooltip>,
+                children: formatDateTimeFromIso(pendingRetry.scheduled_at),
             },
             worker && {
                 key: 'worker',
@@ -419,13 +420,14 @@ export default function DownloadDetail({ id }) {
                 label: isTrigger
                     ? <Tooltip title="The trigger tracker: the season folder of this anime decides the folder and the episode">{config?.label ?? t.tracker}</Tooltip>
                     : (config?.label ?? t.tracker),
+                wide: true,
                 children: (
                     <ExternalTitleLink
                         id={t.tracker_id}
                         url={config ? config.buildAnimeUrl(t.tracker_id) : `#`}
                         initialTitle={isTrigger ? animeTitle : null}
                         // The trigger title is fetched once by the detail
-                        fetchTitle={t.tracker_id && !isTrigger ? () => api.tracker().animeTitle(t.tracker, t.tracker_id) : null}
+                        fetchTitle={t.tracker_id && !isTrigger ? () => requestAnimeTitle(t.tracker, t.tracker_id) : null}
                     />
                 ),
             };
@@ -468,13 +470,11 @@ export default function DownloadDetail({ id }) {
                 label: 'Last error',
                 children: <Text type="danger" style={{ wordBreak: "break-word" }}>{lastError}</Text>,
             },
-        ].filter(Boolean);
+        ].filter(Boolean).map(item => ({ ...item, wide: true }));
 
         return (
             <>
-                <DetailDescriptions items={[...summaryItems, ...trackerItems]} />
-                <div style={{ height: 16 }} />
-                <DetailDescriptions items={pathItems} column={1} />
+                <DetailDescriptions items={[...summaryItems, ...trackerItems, ...pathItems]} />
                 <DetailSection title="Attempts">
                     <Collapse
                         size="small"
@@ -489,7 +489,7 @@ export default function DownloadDetail({ id }) {
                 </DetailSection>
             </>
         );
-    }, [data, trigger, seasonLookup, animeTitle, api]);
+    }, [data, trigger, seasonLookup, animeTitle, requestAnimeTitle]);
 
     const episode = data ? (data.download.episode ?? data.download.original_episode ?? "?") : null;
     const title = data

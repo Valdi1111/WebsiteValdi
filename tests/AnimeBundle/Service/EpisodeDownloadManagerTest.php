@@ -11,21 +11,30 @@ use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeRelease;
+use App\AnimeBundle\Entity\ListAnime;
+use App\AnimeBundle\Entity\SavedAnimeSettings;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
+use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
 use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadOutcome;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
+use App\AnimeBundle\Model\EpisodeDownloadResult;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\ListAnimeStatus;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Model\TrackerIdentifier;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\EpisodeReleaseRepository;
+use App\AnimeBundle\Repository\ListAnimeRepository;
+use App\AnimeBundle\Repository\SavedAnimeSettingsRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
 use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\AutomaticDownloadFilter;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -33,6 +42,7 @@ use App\AnimeBundle\Service\Provider\AnimeProviderInterface;
 use App\AnimeBundle\Service\Tracker\AnimeTrackerInterface;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 
 /**
@@ -41,6 +51,7 @@ use Symfony\Component\DependencyInjection\ServiceLocator;
 class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
 {
     private const int MAL_ID = 4242;
+    private const int ANILIST_ID = 777;
 
     /** @var list<EpisodeDownload> */
     private array $series = [];
@@ -48,6 +59,16 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
     private ?AnimeProviderInterface $provider = null;
     /** @var list<string> page URLs already in anime_episode_release */
     private array $released = [];
+    private string $mainProvider = 'animeworld';
+    /** @var array<int, EpisodeDownload> the download that gives the provider of a series, by MyAnimeList id */
+    private array $latestAccepted = [];
+    /** @var list<int> MyAnimeList ids that are not in the cached list */
+    private array $notListed = [];
+    /** @var list<string> trackers whose cached list has every anime */
+    private array $listedOn = ['myanimelist'];
+    /** Status of every anime in the cached lists */
+    private ListAnimeStatus $listStatus = ListAnimeStatus::watching;
+    private string $mainTracker = 'myanimelist';
 
     protected function setUp(): void
     {
@@ -384,6 +405,67 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         self::assertSame(EpisodeDownloadState::completed, $partOne->getState());
     }
 
+    public function testTheDubbedEpisodeOfTheSameAnimePageIsAnotherDownload(): void
+    {
+        // AnimeUnity has both on one anime page: the dub must not replace the subtitled file
+        $subtitled = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::completed, provider: 'animeunity', episodeUrl: '/anime/1-show/30');
+        $this->series = [$subtitled];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4');
+
+        $results = $this->process([
+            $this->scraped('3', provider: 'animeunity', url: '/anime/1-show/31', file: 'Show_Ep_03_ITA.mp4'),
+            $this->scraped('3', provider: 'animeunity', url: '/anime/1-show/32'),
+        ]);
+
+        self::assertSame([EpisodeDownloadOutcome::created, EpisodeDownloadOutcome::redownload], array_map(fn($r) => $r->getOutcome(), $results));
+        self::assertSame('Show_Ep_03_ITA.mp4', $results[0]->getDownload()->getFile());
+        self::assertSame($subtitled, $results[1]->getDownload(), 'the subtitled episode published again');
+    }
+
+    /**
+     * @return iterable<string, array{0: EpisodeDownloadState, 1: ?string, 2: ?string}>
+     */
+    public static function unknownFileNameProvider(): iterable
+    {
+        // [state and file name of the subtitled download, file name of the dubbed episode]; null: no link yet
+        yield 'the download waits for its link' => [EpisodeDownloadState::error_starting, null, 'Show_Ep_03_ITA.mp4'];
+        yield 'the other episode has no link yet' => [EpisodeDownloadState::completed, 'Show_Ep_03_SUB_ITA.mp4', null];
+        yield 'neither has a link' => [EpisodeDownloadState::error_starting, null, null];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unknownFileNameProvider')]
+    public function testTheDubbedEpisodeIsAnotherDownloadAlsoWithoutTheFileNames(EpisodeDownloadState $state, ?string $file, ?string $dubbedFile): void
+    {
+        $subtitled = $this->storedDownload(self::MAL_ID, '3', $state, provider: 'animeunity', episodeUrl: '/anime/1-show/30');
+        $subtitled->setOriginalFile($file)->setFile($file);
+        $this->series = [$subtitled];
+        if ($file !== null) {
+            $this->writeFile('/Show/Stagione 1', $file);
+        }
+
+        $results = $this->process([
+            $this->scraped('3', provider: 'animeunity', url: '/anime/1-show/31', file: $dubbedFile, link: $dubbedFile !== null)
+                ->setOtherLanguageUrls(['/anime/1-show/30']),
+        ]);
+
+        self::assertSame($dubbedFile !== null ? EpisodeDownloadOutcome::created : EpisodeDownloadOutcome::waiting_link, $results[0]->getOutcome());
+        self::assertNotSame($subtitled, $results[0]->getDownload());
+        self::assertSame([$state, '/anime/1-show/30', $file], [$subtitled->getState(), $subtitled->getEpisodeUrl(), $subtitled->getFile()]);
+    }
+
+    public function testTheSamePageIsTheSameEpisodeWhateverItsFileNameSays(): void
+    {
+        // The site corrected the file name of the video
+        $existing = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::completed, provider: 'animeunity', episodeUrl: '/anime/1-show/30', file: 'Show_Ep_03_ITA.mp4');
+        $this->series = [$existing];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_ITA.mp4');
+
+        $results = $this->process([$this->scraped('3', provider: 'animeunity', url: '/anime/1-show/30', file: 'Show_Ep_03_SUB_ITA.mp4')]);
+
+        self::assertSame(EpisodeDownloadOutcome::already_downloaded, $results[0]->getOutcome());
+        self::assertSame($existing, $results[0]->getDownload());
+    }
+
     public function testSameFileOnAnotherAnimePageIsARepublication(): void
     {
         // The provider moved the anime to a new page and republished the episode there
@@ -717,21 +799,185 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $results = $this->manager()->checkNewEpisodes('animeworld');
 
         self::assertSame([EpisodeDownloadOutcome::created, EpisodeDownloadOutcome::in_progress], array_map(fn($r) => $r->getOutcome(), $results));
-        $recorded = array_map(fn(EpisodeRelease $r) => $r->getEpisodeUrl(), array_values(array_filter($this->persisted, fn($e) => $e instanceof EpisodeRelease)));
         // The running episode and the unreachable page come back at the next run
-        self::assertSame(['/play/show.abc/new4'], $recorded);
+        self::assertSame(['/play/show.abc/new4'], $this->releases());
+    }
+
+    public function testACheckOfAnotherProviderOnlyHandlesTheSeriesThatFollowIt(): void
+    {
+        $anime = ['/anime/1-followed/10' => self::MAL_ID, '/anime/2-of-the-main-provider/20' => 2, '/anime/3-without-downloads/30' => 3, '/anime/4-not-in-the-lists/40' => 4];
+        $this->notListed = [4];
+        $this->latestAccepted = [
+            self::MAL_ID => new EpisodeDownload()->setProvider('animeunity'),
+            2 => new EpisodeDownload()->setProvider('animeworld'),
+        ];
+        $pagesRead = [];
+        $provider = $this->createStub(AnimeProviderInterface::class);
+        $provider->method('getWebsiteUrl')->willReturn('https://animeunity.cv');
+        $provider->method('fetchLatestEpisodeUrls')->willReturn(array_keys($anime));
+        $provider->method('fetchTrackers')->willReturnCallback(static function (string $path) use ($anime, &$pagesRead): array {
+            $pagesRead[] = $path;
+
+            return [TrackerIdentifier::fromMyAnimeList($anime[$path])];
+        });
+        $provider->method('scrapeEpisodes')->willReturnCallback(fn(EpisodeDownloadRequest $request): array => [
+            $this->scraped('3', provider: 'animeunity', url: $request->getUrlPath(), file: basename($request->getUrlPath()) . '.mp4')
+                ->setTrackers([TrackerIdentifier::fromMyAnimeList($anime[$request->getUrlPath()])]),
+        ]);
+        $this->provider = $provider;
+        $manager = $this->manager();
+
+        $results = $manager->checkNewEpisodes('animeunity');
+
+        self::assertSame([EpisodeDownloadOutcome::created], array_map(fn($r) => $r->getOutcome(), $results));
+        self::assertSame(['/anime/1-followed/10'], array_map(fn(EpisodeDownload $d) => $d->getEpisodeUrl(), $this->persistedDownloads()), 'no refusal is recorded either');
+        self::assertSame(['/anime/1-followed/10'], $this->releases());
+        self::assertSame(array_keys($anime), $pagesRead);
+
+        // The series switched to this provider: its episode is taken at the next run. The pages are not read again
+        $this->released = $this->releases();
+        $this->latestAccepted[2] = new EpisodeDownload()->setProvider('animeunity');
+        $results = $manager->checkNewEpisodes('animeunity');
+
+        self::assertSame(['/anime/2-of-the-main-provider/20'], array_map(fn($r) => $r->getDownload()->getEpisodeUrl(), $results));
+        self::assertCount(count($anime), $pagesRead);
+    }
+
+    public function testTheMainProviderTakesASeriesWithoutDownloads(): void
+    {
+        $this->mainProvider = 'animeunity';
+        $provider = $this->createMock(AnimeProviderInterface::class);
+        $provider->method('getWebsiteUrl')->willReturn('https://animeunity.cv');
+        $provider->method('fetchLatestEpisodeUrls')->willReturn(['/anime/3-without-downloads/30']);
+        $provider->method('scrapeEpisodes')->willReturn([$this->scraped('1', provider: 'animeunity', url: '/anime/3-without-downloads/30')]);
+        $provider->expects(self::never())->method('fetchTrackers');
+        $this->provider = $provider;
+
+        $results = $this->manager()->checkNewEpisodes('animeunity');
+
+        self::assertSame([EpisodeDownloadOutcome::created], array_map(fn($r) => $r->getOutcome(), $results));
+    }
+
+    /**
+     * @return list<string> the pages recorded in anime_episode_release
+     */
+    private function releases(): array
+    {
+        return array_map(static fn(EpisodeRelease $r) => $r->getEpisodeUrl(), array_values(array_filter($this->persisted, static fn($e) => $e instanceof EpisodeRelease)));
+    }
+
+    public function testAnAutomaticDownloadNeedsAStatusChosenInTheSettings(): void
+    {
+        $request = $this->request()->setFilter(true);
+
+        $this->listStatus = ListAnimeStatus::plan_to_watch;
+        $results = $this->manager()->processDownloadRequest($request, $this->provider([$this->scraped('3')]));
+        self::assertSame(EpisodeDownloadOutcome::created, $results[0]->getOutcome());
+
+        $this->dispatched = [];
+        $this->listStatus = ListAnimeStatus::dropped;
+        try {
+            $this->manager()->processDownloadRequest($request, $this->provider([$this->scraped('3')]));
+            self::fail('Refused');
+        } catch (AutomaticDownloadRefusedException $e) {
+            self::assertStringContainsString('has the status "dropped"', $e->getMessage());
+        }
+        self::assertSame([[], []], [$this->persisted, $this->dispatched]);
+    }
+
+    public function testADownloadAddedByHandIsAcceptedWithAnyStatus(): void
+    {
+        $this->listStatus = ListAnimeStatus::dropped;
+
+        $results = $this->manager()->processDownloadRequest($this->request()->setFilter(true)->setManual(true), $this->provider([$this->scraped('3')]));
+
+        self::assertSame(EpisodeDownloadOutcome::created, $results[0]->getOutcome());
+        self::assertCount(1, $this->dispatched);
+    }
+
+    public function testASeriesStartedFromTheAniListListStaysThereWhenMyAnimeListGetsIt(): void
+    {
+        $this->mainTracker = 'anilist';
+        $this->season = new SeasonFolder()->setId(self::ANILIST_ID)->setTracker('anilist')->setFolder('/Show/Stagione 1')->setEpisodeOffset(0);
+        $this->listedOn = ['anilist'];
+
+        $first = $this->processOfBothTrackers('1')->getDownload();
+        self::assertSame('anilist', $first->getTriggerTracker()->getTracker());
+        self::assertSame('/Show/Stagione 1', $first->getFolder());
+
+        $this->series = [$first];
+        $this->listedOn = ['myanimelist', 'anilist'];
+
+        $second = $this->processOfBothTrackers('2')->getDownload();
+        self::assertSame('anilist', $second->getTriggerTracker()->getTracker());
+        self::assertSame('/Show/Stagione 1', $second->getFolder());
+
+        $again = $this->processOfBothTrackers('1');
+        self::assertSame(EpisodeDownloadOutcome::already_queued, $again->getOutcome());
+        self::assertSame($first, $again->getDownload());
+    }
+
+    public function testASeriesWithoutSeasonFolderStaysOnTheTrackerOfItsAcceptedDownloads(): void
+    {
+        $this->season = null;
+        $this->listedOn = ['anilist'];
+        $first = $this->processOfBothTrackers('1', manual: true)->getDownload();
+        $this->series = [$first];
+        $this->listedOn = ['myanimelist', 'anilist'];
+
+        self::assertSame($first, $this->processOfBothTrackers('1', manual: true)->getDownload());
+
+        // A refused download does not make a series: the first tracker of the page, as for a new one
+        $first->setState(EpisodeDownloadState::rejected_collision);
+        self::assertSame('myanimelist', $this->processOfBothTrackers('2', manual: true)->getDownload()->getTriggerTracker()->getTracker());
+    }
+
+    public function testANewSeriesInBothListsStartsFromTheFirstTrackerOfThePage(): void
+    {
+        $this->mainTracker = 'anilist';
+        $this->season = null;
+        $this->listedOn = ['myanimelist', 'anilist'];
+
+        self::assertSame('myanimelist', $this->processOfBothTrackers('1')->getDownload()->getTriggerTracker()->getTracker());
+    }
+
+    public function testCheckNewEpisodesNeverReadsAgainThePageOfARefusedAnime(): void
+    {
+        $this->listStatus = ListAnimeStatus::completed;
+        $provider = $this->createStub(AnimeProviderInterface::class);
+        $provider->method('getWebsiteUrl')->willReturn('https://www.animeworld.ac');
+        $provider->method('fetchLatestEpisodeUrls')->willReturn(['/play/show.abc/new4']);
+        $provider->method('scrapeEpisodes')->willReturn([$this->scraped('4', url: '/play/show.abc/new4')]);
+        $this->provider = $provider;
+
+        self::assertSame([], $this->manager()->checkNewEpisodes('animeworld'));
+
+        self::assertSame([], $this->dispatched);
+        self::assertCount(1, $this->persisted);
+        self::assertInstanceOf(EpisodeRelease::class, $this->persisted[0]);
     }
 
     /**
      * @param list<ScrapedEpisode> $scraped
      * @param list<EpisodeDownload> $fileOwners
-     * @return list<\App\AnimeBundle\Model\EpisodeDownloadResult>
+     * @return list<EpisodeDownloadResult>
      */
     private function process(array $scraped, array $fileOwners = [], int $delay = 0): array
     {
         $this->dispatched = [];
 
         return $this->manager(...$this->series)->processDownloadRequest($this->request($delay), $this->provider($scraped, $fileOwners));
+    }
+
+    /**
+     * One episode of a page with the id of both trackers, only for anime in the cached lists.
+     */
+    private function processOfBothTrackers(string $number, bool $manual = false): EpisodeDownloadResult
+    {
+        $episode = $this->scraped($number)->addTracker(TrackerIdentifier::fromAniList(self::ANILIST_ID));
+        $request = $this->request()->setFilter(true)->setManual($manual);
+
+        return $this->manager(...$this->series)->processDownloadRequest($request, $this->provider([$episode]))[0];
     }
 
     /**
@@ -756,7 +1002,15 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
     private function manager(EpisodeDownload ...$known): EpisodeDownloadManager
     {
         $downloads = $this->createStub(EpisodeDownloadRepository::class);
-        $downloads->method('findSeriesDownloads')->willReturnCallback(fn() => $this->series);
+        $ofSeries = fn(string $tracker): array => array_values(array_filter(
+            $this->series,
+            static fn(EpisodeDownload $d) => $d->getTriggerTracker()?->getTracker() === $tracker,
+        ));
+        $downloads->method('findSeriesDownloads')->willReturnCallback($ofSeries);
+        $downloads->method('findLatestAccepted')->willReturnCallback(
+            fn(string $tracker, int $id): ?EpisodeDownload => $this->latestAccepted[$id]
+                ?? array_find($ofSeries($tracker), static fn(EpisodeDownload $d) => !$d->getState()->isRejected()),
+        );
         $downloads->method('findByProviderAndEpisodeUrl')->willReturn([]);
         $downloads->method('findByFolderAndFile')->willReturnCallback(fn(Library $library, string $folder, string $file) => array_values(array_filter(
             [...$this->fileOwners, ...$this->series],
@@ -764,33 +1018,45 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         )));
 
         $seasons = $this->createStub(SeasonFolderRepository::class);
-        $seasons->method('findFresh')->willReturnCallback(function () {
+        $seasons->method('findFresh')->willReturnCallback(function (string $tracker) {
             $this->seasonLookups++;
 
-            return $this->season;
+            return $this->season?->getTracker() === $tracker ? $this->season : null;
         });
 
         $releases = $this->createStub(EpisodeReleaseRepository::class);
         $releases->method('findOneBy')->willReturnCallback(fn(array $criteria) => in_array($criteria['episodeUrl'], $this->released, true) ? new EpisodeRelease() : null);
 
-        $providers = $this->provider !== null ? ['animeworld' => fn() => $this->provider] : [];
+        $providers = $this->provider !== null ? ['animeworld' => fn() => $this->provider, 'animeunity' => fn() => $this->provider] : [];
 
-        // Every anime is in the cached MyAnimeList list (used by checkNewEpisodes(), which filters)
-        $tracker = $this->createStub(AnimeTrackerInterface::class);
-        $tracker->method('existsInAnimeCache')->willReturn(true);
+        // The cached lists (used by checkNewEpisodes(), which filters)
+        $trackers = [];
+        foreach (['myanimelist', 'anilist'] as $name) {
+            $tracker = $this->createStub(AnimeTrackerInterface::class);
+            $tracker->method('existsInAnimeCache')->willReturnCallback(fn(int $id): bool => in_array($name, $this->listedOn, true) && !in_array($id, $this->notListed, true));
+            $trackers[$name] = static fn() => $tracker;
+        }
+        $list = $this->createStub(ListAnimeRepository::class);
+        $list->method('findOneBy')->willReturn(new ListAnime()->setStatus($this->listStatus));
+        $saved = $this->createStub(SavedAnimeSettingsRepository::class);
+        $saved->method('get')->willReturn(new SavedAnimeSettings()->setMainTracker($this->mainTracker)->setMainProvider($this->mainProvider));
+        $settings = new AnimeSettings(null, null, $saved);
 
         return new EpisodeDownloadManager(
             entityManager: $this->entityManager(...$known, ...$this->series),
             bus: $this->bus,
             providerLocator: new AnimeProviderLocator(new ServiceLocator($providers)),
             folderResolver: new AnimeFolderResolver($seasons, '/0000-temp'),
-            trackerLocator: new AnimeTrackerLocator(new ServiceLocator(['myanimelist' => fn() => $tracker])),
+            trackerLocator: new AnimeTrackerLocator(new ServiceLocator($trackers)),
             episodeCalculator: new EpisodeNumberCalculator(),
             releaseRepository: $releases,
             downloadRepository: $downloads,
             animeStorage: $this->storage,
             guard: $this->guard,
             retryPolicy: new DownloadRetryPolicy(),
+            settings: $settings,
+            cache: new ArrayAdapter(),
+            automaticFilter: new AutomaticDownloadFilter($settings, $list),
             logger: new NullLogger(),
         );
     }

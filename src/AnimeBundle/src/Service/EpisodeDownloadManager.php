@@ -7,6 +7,7 @@ use App\AnimeBundle\Entity\EpisodeDownloadAttempt;
 use App\AnimeBundle\Entity\EpisodeDownloadTracker;
 use App\AnimeBundle\Entity\EpisodeRelease;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
+use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
 use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
@@ -30,6 +31,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 /**
  * Creates, retries and switches episode downloads (see the bundle README, "Download pipeline").
@@ -46,6 +49,9 @@ class EpisodeDownloadManager
 
     /** How long a run started before the download lock existed is considered running (see isRunning()) */
     public const int LEGACY_RUN_SECONDS = 1800;
+
+    /** How long the tracker ids of an anime page are kept (see followsProvider()) */
+    private const int PAGE_TRACKERS_SECONDS = 86400;
 
     /** Downloads created in the current guarded batch, not flushed yet, by series key */
     private array $batch = [];
@@ -68,6 +74,9 @@ class EpisodeDownloadManager
         private readonly AnimeStorage              $animeStorage,
         private readonly AnimeLibraryGuard         $guard,
         private readonly DownloadRetryPolicy       $retryPolicy,
+        private readonly AnimeSettings             $settings,
+        private readonly CacheInterface            $cache,
+        private readonly AutomaticDownloadFilter   $automaticFilter,
         #[Target('anime.episode_downloader')]
         private readonly LoggerInterface           $logger,
     ) {
@@ -79,6 +88,7 @@ class EpisodeDownloadManager
      * @param bool $wait wait for the library guard as long as needed (workers, commands); false for web requests
      * @return list<EpisodeDownloadResult>
      * @throws CacheAnimeNotFoundException when filtering and the anime is not in any cached list
+     * @throws AutomaticDownloadRefusedException when filtering an automatic request (see AutomaticDownloadFilter)
      * @throws InvalidEpisodeNumberException when the season offset makes an episode negative
      * @throws \App\AnimeBundle\Exception\AnimeLibraryBusyException when !$wait and the guard stays busy
      */
@@ -93,10 +103,14 @@ class EpisodeDownloadManager
     }
 
     /**
-     * Check the provider home for new episodes and queue them (scheduled every 5 minutes for AnimeWorld).
+     * Check the provider home for new episodes and queue them (scheduled every 5 minutes for each provider).
+     *
+     * The main provider handles every series. The others only the series that follow them: the entries of the other series
+     * are ignored, with no download and no refusal.
      *
      * A home entry is recorded in anime_episode_release (and never checked again) once handled. It is NOT recorded, so the
-     * next run checks it again, when its page cannot be read or when the same episode is being downloaded right now.
+     * next run checks it again, when it is ignored, when its page cannot be read or when the same episode is being
+     * downloaded right now.
      *
      * @return list<EpisodeDownloadResult>
      */
@@ -114,7 +128,7 @@ class EpisodeDownloadManager
 
         try {
             $urlPaths = $provider->fetchLatestEpisodeUrls();
-        } catch (SiteUnavailableException|ProviderFetchException $e) {
+        } catch (SiteUnavailableException|ProviderFetchException|ScrapeParsingException $e) {
             $this->logger->warning("Skipping {provider} check: {message}", [
                 'provider' => $providerName,
                 'message' => $e->getMessage(),
@@ -131,6 +145,9 @@ class EpisodeDownloadManager
             $downloadReq = new EpisodeDownloadRequest()->setUrl($provider->getWebsiteUrl() . $urlPath);
 
             try {
+                if ($providerName !== $this->settings->mainProvider() && !$this->followsProvider($providerName, $provider, $urlPath)) {
+                    continue;
+                }
                 $scraped = $provider->scrapeEpisodes($downloadReq);
             } catch (SiteUnavailableException|ProviderFetchException|ScrapeParsingException $e) {
                 // Not recorded as released: the next run tries this page again
@@ -153,6 +170,12 @@ class EpisodeDownloadManager
                 $this->entityManager->clear();
                 $this->recordRelease($providerName, $urlPath);
                 continue;
+            } catch (AutomaticDownloadRefusedException $e) {
+                // In the user's lists, but not to download automatically: never checked again
+                $this->logger->info("Skipping {url}: {message}", ['url' => $urlPath, 'message' => $e->getMessage()]);
+                $this->entityManager->clear();
+                $this->recordRelease($providerName, $urlPath);
+                continue;
             } catch (InvalidEpisodeNumberException $e) {
                 // A season offset that makes the episode negative is a configuration error: report it once.
                 // The episodes of the page handled before the error are dropped with the entity manager.
@@ -171,6 +194,33 @@ class EpisodeDownloadManager
         }
 
         return $results;
+    }
+
+    /**
+     * Whether the series of an episode page follows the provider: it is in the lists, and its latest accepted download is
+     * of this provider.
+     *
+     * The home does not give the tracker ids, only the anime page does: they are cached, so an anime whose episodes are
+     * ignored costs one page a day and not one every 5 minutes.
+     */
+    private function followsProvider(string $providerName, AnimeProviderInterface $provider, string $urlPath): bool
+    {
+        $trackers = $this->cache->get(
+            'anime.page_trackers.' . hash('xxh128', $providerName . $this->animePage($urlPath)),
+            static function (ItemInterface $item) use ($provider, $urlPath): array {
+                $item->expiresAfter(self::PAGE_TRACKERS_SECONDS);
+
+                return $provider->fetchTrackers($urlPath);
+            },
+        );
+
+        try {
+            $trigger = $this->chooseTrigger($this->trackerLocator->ensureAnimeInList(new ScrapedEpisode()->setTrackers($trackers)));
+        } catch (CacheAnimeNotFoundException) {
+            return false;
+        }
+
+        return $this->downloadRepository->findLatestAccepted($trigger->getTracker(), $trigger->getTrackerId())?->getProvider() === $providerName;
     }
 
     /**
@@ -539,10 +589,13 @@ class EpisodeDownloadManager
                     continue;
                 }
 
-                // Trigger tracker: the first id found in a cached list, or simply the first one without the filter
+                // Trigger tracker: an id found in a cached list, or simply the first one without the filter
                 $trigger = $downloadReq->isFilter()
-                    ? $this->trackerLocator->ensureAnimeInList($dto)
+                    ? $this->chooseTrigger($this->trackerLocator->ensureAnimeInList($dto))
                     : $dto->getFirstTracker();
+                if ($downloadReq->isFilter() && !$downloadReq->isManual()) {
+                    $this->automaticFilter->check($dto);
+                }
 
                 $this->retiredByEpisode = [];
                 [$result, $dispatch] = $this->processEpisode($dto, $trigger);
@@ -578,6 +631,23 @@ class EpisodeDownloadManager
     }
 
     /**
+     * The trigger tracker among the ids of an anime found in the cached lists: the one its series already uses (it has a
+     * season folder or an accepted download), else the first one. A list may get the anime after another one started
+     * the series: the next episodes must not move to it.
+     *
+     * @param non-empty-list<TrackerIdentifier> $listed
+     */
+    private function chooseTrigger(array $listed): TrackerIdentifier
+    {
+        if (count($listed) === 1) {
+            return $listed[0];
+        }
+
+        return array_find($listed, fn(TrackerIdentifier $id): bool => $this->folderResolver->resolveSeasonFolder($id) !== null
+            || $this->downloadRepository->findLatestAccepted($id->getTracker(), $id->getTrackerId()) !== null) ?? $listed[0];
+    }
+
+    /**
      * Decide what to do with one scraped episode. Must be called holding the guard.
      *
      * @return array{0: EpisodeDownloadResult, 1: array{0: EpisodeDownloadAttempt, 1: ?int}|null} the result and the
@@ -606,14 +676,16 @@ class EpisodeDownloadManager
 
         // 2. The same episode of the same provider is never recorded twice: retry the existing download.
         // Same provider episode number is not enough: a provider may split a series on two anime pages whose numbering restarts
-        // (part 2, episode 1), so the anime page or the provider file name must match too.
+        // (part 2, episode 1), so the anime page or the provider file name must match too. An anime page of AnimeUnity has
+        // both the subtitled and the dubbed episode: they are different files.
         $pageNumbers = $this->episodeCalculator->parseEpisodes($dto->getEpisodeNumber());
         foreach ($accepted as $existing) {
             $same = $trigger === null
                 ? $existing->getEpisodeUrl() === $dto->getEpisodeUrl()
                 : $existing->getProvider() === $dto->getProvider()
                     && $this->sameEpisodeNumbers($existing, $dto->getEpisodeNumber(), $pageNumbers)
-                    && ($this->animePage($existing->getEpisodeUrl()) === $this->animePage($dto->getEpisodeUrl())
+                    && (($this->animePage($existing->getEpisodeUrl()) === $this->animePage($dto->getEpisodeUrl())
+                            && !$this->isOtherLanguage($existing, $dto))
                         || ($dto->getFilename() !== null && $existing->getOriginalFile() === $dto->getFilename()));
             if ($same) {
                 return $this->processExisting($existing, $dto, $trigger);
@@ -712,6 +784,26 @@ class EpisodeDownloadManager
     private function animePage(?string $episodeUrl): string
     {
         return dirname((string) $episodeUrl);
+    }
+
+    /**
+     * Whether a download has the scraped episode in another language (one subtitled, the other dubbed).
+     *
+     * The page tells the pages of the other languages. The file names ("Show_Ep_01_SUB_ITA.mp4", "Show_Ep_01_ITA.mp4") are
+     * for a download whose page the site has replaced since; false when one of them is unknown.
+     */
+    private function isOtherLanguage(EpisodeDownload $existing, ScrapedEpisode $dto): bool
+    {
+        if ($existing->getEpisodeUrl() === $dto->getEpisodeUrl()) {
+            return false;
+        }
+        if (in_array($existing->getEpisodeUrl(), $dto->getOtherLanguageUrls(), true)) {
+            return true;
+        }
+        $file = $existing->getOriginalFile();
+        $otherFile = $dto->getFilename();
+
+        return $file !== null && $otherFile !== null && str_contains($file, '_SUB_') !== str_contains($otherFile, '_SUB_');
     }
 
     /**

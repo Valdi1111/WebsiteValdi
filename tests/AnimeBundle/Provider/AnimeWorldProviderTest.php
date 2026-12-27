@@ -82,6 +82,7 @@ class AnimeWorldProviderTest extends TestCase
         self::assertNull($list->trackerId('anilist'));
         self::assertFalse($list->partial);
         self::assertSame([], $resolved->getArrayCopy());
+        self::assertEquals($list->trackers, $this->pageProvider()[0]->fetchTrackers('/play/show.ab12/ep1'));
     }
 
     public function testAPageWithoutEpisodesIsAnEmptyList(): void

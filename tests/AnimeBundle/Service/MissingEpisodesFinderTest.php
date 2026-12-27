@@ -167,17 +167,23 @@ class MissingEpisodesFinderTest extends TestCase
         self::assertSame('ready', $this->finder([3])->find('myanimelist', 1)['status']);
     }
 
-    public function testAPageThatMayLeaveEpisodesOutSaysSo(): void
+    public function testAPageThatLeavesEpisodesOutSaysSo(): void
     {
         $this->latest = new EpisodeDownload()->setProvider('animeunity')->setEpisodeUrl('/anime/1-show/10');
-        $episodes = array_map(static fn(int $n): array => ['id' => $n, 'number' => (string) $n], range(1, AnimeUnityProvider::EPISODES_PER_PAGE));
-        $this->page = sprintf('<html><body><video-player anime=\'{"id":1,"slug":"show"}\' episodes=\'%s\' episode=\'{"id":10}\'></video-player></body></html>', json_encode($episodes));
+        // The page is the one of the dubbed episode 1; the episode 4 has no dub
+        $episodes = array_map(static fn(int $n, string $language): array => ['id' => $n, 'number' => (string) $n, 'videos' => [['id' => $n * 10, 'language' => $language]]], [1, 3, 4], ['ita', 'ita', 'jpn']);
+        $this->page = sprintf('<html><body><div id="app" data-page="%s"></div></body></html>', htmlspecialchars(json_encode(['props' => [
+            'anime' => ['id' => 1, 'slug' => 'show'],
+            'episode' => $episodes[0],
+            'video' => $episodes[0]['videos'][0],
+            'loadedEpisodes' => ['episodes' => $episodes, 'start' => 1, 'tab_size' => 120, 'total' => 4, 'offset' => 1],
+        ]])));
 
-        $answer = $this->finder([3, 500])->find('myanimelist', 1);
+        $answer = $this->finder([3, 4])->find('myanimelist', 1);
 
         self::assertTrue($answer['partial']);
-        self::assertSame(['animeunity', '500'], [$answer['provider'], $answer['not_found']]);
-        self::assertSame('/anime/1-show/3', $answer['episodes'][0]['episode_url']);
+        self::assertSame(['animeunity', '4'], [$answer['provider'], $answer['not_found']]);
+        self::assertSame(['/anime/1-show/30'], array_column($answer['episodes'], 'episode_url'));
     }
 
     public function testAUrlOfAnotherSiteIsRefused(): void
@@ -214,7 +220,7 @@ class MissingEpisodesFinderTest extends TestCase
         $node = new MockHttpClient(static fn() => self::fail('No download link is resolved'));
         $providers = new AnimeProviderLocator(new ServiceLocator([
             'animeworld' => static fn() => new AnimeWorldProvider($site, $node, '/^https:\/\/www\.animeworld\.ac/', self::SITE),
-            'animeunity' => static fn() => new AnimeUnityProvider($site, '/^https:\/\/www\.animeunity\.so/', 'https://www.animeunity.so'),
+            'animeunity' => static fn() => new AnimeUnityProvider($site, '/^https:\/\/animeunity\.cv/', 'https://animeunity.cv'),
         ]));
 
         return new MissingEpisodesFinder($seasons, $details, $downloads, $providers, new EpisodeNumberCalculator());

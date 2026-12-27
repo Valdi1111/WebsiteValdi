@@ -22,7 +22,8 @@ anime:
         client_id: '%env(AW_CLIENT_ID)%'
         api_key: '%env(AW_API_KEY)%'
     animeunity:
-        url_regex: '/^https:\/\/www\.animeunity\.(to|so)\/.*/'
-        url: 'https://www.animeunity.so'
+        # The pages of the former domains (so, to) have the same path on the new one
+        url_regex: '/^https:\/\/(www\.)?animeunity\.(cv|so|to)\/.*/'
+        url: 'https://animeunity.cv'
     youtube_dl:
         bin_path: '%env(YOUTUBE_DL_BIN_PATH)%'

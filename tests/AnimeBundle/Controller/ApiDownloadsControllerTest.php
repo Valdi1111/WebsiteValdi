@@ -7,12 +7,14 @@ use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
+use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadOutcome;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\EpisodeDownloadResult;
 use App\AnimeBundle\Model\EpisodeDownloadState;
+use App\AnimeBundle\Model\ListAnimeStatus;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
@@ -95,6 +97,23 @@ class ApiDownloadsControllerTest extends WebTestCase
         self::assertSame(['/play/show.abc/4'], self::jsonResponse($client)['missing']);
     }
 
+    public function testOnlyARequestThatSaysSoIsManual(): void
+    {
+        $client = $this->client();
+        $manual = [];
+        $this->manager->method('processDownloadRequest')->willReturnCallback(static function (EpisodeDownloadRequest $request) use (&$manual): array {
+            $manual[] = $request->isManual();
+
+            return [];
+        });
+
+        // The external program that listens to the AnimeWorld socket sends only the page
+        $this->add($client);
+        $this->add($client, ['manual' => true]);
+
+        self::assertSame([false, true], $manual);
+    }
+
     public function testAnEmptyChoiceOfEpisodesIsRefused(): void
     {
         $client = $this->client();
@@ -148,6 +167,7 @@ class ApiDownloadsControllerTest extends WebTestCase
     {
         yield 'library busy' => [new AnimeLibraryBusyException(), 409, 'Another operation on the anime library is running'];
         yield 'negative episode' => [new InvalidEpisodeNumberException('5', -12), 400, 'would have a negative number'];
+        yield 'status not chosen' => [new AutomaticDownloadRefusedException('myanimelist', ListAnimeStatus::dropped), 400, 'has the status "dropped"'];
         yield 'provider down' => [new SiteUnavailableException('[animeworld] Site is currently unavailable (HTTP 503)'), 502, 'The provider page could not be read'];
     }
 

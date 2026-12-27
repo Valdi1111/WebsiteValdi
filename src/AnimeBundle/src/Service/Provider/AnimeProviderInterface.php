@@ -9,6 +9,7 @@ use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Model\EpisodeFileLink;
 use App\AnimeBundle\Model\ProviderEpisodeList;
 use App\AnimeBundle\Model\ScrapedEpisode;
+use App\AnimeBundle\Model\TrackerIdentifier;
 
 interface AnimeProviderInterface
 {
@@ -21,17 +22,29 @@ interface AnimeProviderInterface
     public function supports(string $url): bool;
 
     /**
-     * Fetch newly released episode relative/absolute URLs
+     * The page URLs (relative) of the subtitled episodes published last, as the home of the site lists them, oldest first
      *
      * @return string[]
      * @throws SiteUnavailableException
      * @throws ProviderFetchException
+     * @throws ScrapeParsingException when the list cannot be parsed
      */
     public function fetchLatestEpisodeUrls(): array;
 
     /**
-     * The episodes an anime page lists, with their number and URL: one page read, no download link resolved. A page
-     * without episodes gives an empty list.
+     * The tracker ids of the anime of an episode page: one page read, no download link resolved.
+     *
+     * @param string $pagePath path of an episode page of the anime, as stored in EpisodeDownload::getEpisodeUrl()
+     * @return list<TrackerIdentifier>
+     * @throws SiteUnavailableException when the anime page cannot be reached
+     * @throws ProviderFetchException when the anime page answers with an error
+     * @throws ScrapeParsingException when the anime page cannot be parsed
+     */
+    public function fetchTrackers(string $pagePath): array;
+
+    /**
+     * The episodes of an anime page, with their number and URL, no download link resolved: one page read, or a few for a
+     * long series. A page without episodes gives an empty list.
      *
      * @param string $pagePath path of an episode page of the anime, as stored in EpisodeDownload::getEpisodeUrl()
      * @throws SiteUnavailableException when the anime page cannot be reached

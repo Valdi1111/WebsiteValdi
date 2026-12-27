@@ -36,6 +36,8 @@ import axios from "axios";
  * @property {string} url absolute URL of a provider episode page
  * @property {boolean} [all] every episode of the page (else only the episode of the URL)
  * @property {boolean} [filter] only anime that are in a cached tracker list ("Only anime in my lists")
+ * @property {boolean} [manual] a user asked for this download. Without it the request is an automatic download, which
+ *           (with filter) also needs one of the list statuses of the Settings page
  * @property {boolean} [save] false: a preview, nothing is saved or queued; true: the download is done
  * @property {string[]} [episode_urls] only these episodes (the `episode_url` of preview rows, exact match); every
  *           episode of the page is then looked at (`all` is ignored). At least 1, at most 500
@@ -267,7 +269,7 @@ import axios from "axios";
  * @property {string} found the missing episodes the page has, as ranges
  * @property {string} not_found the ones it does not have, as ranges
  * @property {number} listed how many episodes the page lists
- * @property {boolean} partial the page may leave out episodes the site has (a long series on AnimeUnity)
+ * @property {boolean} partial the anime has other episodes, in another language than the one of the page (AnimeUnity)
  */
 
 /**
@@ -558,6 +560,35 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} AnimeSettings the choices of the Settings page
+ * @property {string} main_tracker key of TRACKER_CATALOG
+ * @property {string} main_provider key of PROVIDER_CATALOG
+ * @property {Object<string, ?string>} tracker_users user name by tracker, null when the one of .env applies
+ * @property {Object<string, string[]>} download_statuses by tracker, the list statuses (ANIME_STATUS_CATALOG) whose new
+ *           episodes are downloaded automatically
+ */
+
+/**
+ * @typedef {Object} AnimeConfiguration what the configuration files and the code decide; a secret is only a boolean
+ * @property {Object<string, {url: string, api_url: string, default_user: ?string, client_id: boolean, client_secret: boolean}>} trackers
+ * @property {{animeworld: {url: string, api_url: string, client_id: boolean, api_key: boolean}, animeunity: {url: string}}} providers
+ * @property {{series: string, temp: string, films: ?string}} folders temp is relative to the series one; films is null
+ *           without a films library
+ * @property {string} yt_dlp path of the program
+ * @property {{task: string, trigger: string, next_run_at: ?string}[]} schedule the commands, their cron expressions and
+ *           their next runs (ISO dates)
+ * @property {{download_delays: number[], link_delay: number, link_retries: number}} retries delays in seconds
+ */
+
+/**
+ * @typedef {Object} SettingsAPI the Settings page (admin)
+ * @property {() => Promise<axios.AxiosResponse<{settings: AnimeSettings, configuration: AnimeConfiguration}>>} get
+ * @property {(data: AnimeSettings) => Promise<axios.AxiosResponse<{settings: AnimeSettings, refreshed: string[]}>>} save
+ *           every choice at once; "refreshed" has the trackers whose lists are being read again. 400 when the main
+ *           tracker has no user name, 422 for an unknown value
+ */
+
+/**
  * @typedef {Object} AnimeBundleAPI
  * @property {() => string} [fmUrl]
  * @property {() => string} [fmFilmUrl] the file manager of the films library
@@ -569,6 +600,7 @@ import axios from "axios";
  * @property {() => SeasonFolderOperationsAPI} [seasonFolderOperations]
  * @property {() => LibraryCheckAPI} [libraryCheck]
  * @property {() => FilesAPI} [files]
+ * @property {() => SettingsAPI} [settings]
  *
  * @property {() => AnimeBundleAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => AnimeBundleAPI} [withLoadingMessage]
@@ -640,6 +672,10 @@ export default function (apiUrl, { message }) {
     api._files = {};
     api._files.roots = async () => axiosInstance.get(`/file-roots`);
 
+    api._settings = {};
+    api._settings.get = async () => axiosInstance.get(`/settings`);
+    api._settings.save = async (data) => axiosInstance.put(`/settings`, data);
+
     return {
         ...api,
         tracker: () => api._tracker,
@@ -650,6 +686,7 @@ export default function (apiUrl, { message }) {
         seasonFolderOperations: () => api._seasonFolderOperations,
         libraryCheck: () => api._libraryCheck,
         files: () => api._files,
+        settings: () => api._settings,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

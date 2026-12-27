@@ -42,6 +42,8 @@ class AnimeAddDownloadCommandTest extends TestCase
         self::assertTrue($this->request->isAll());
         self::assertTrue($this->request->isSave());
         self::assertTrue($this->request->isFilter());
+        // The list statuses of the Settings page only choose the automatic downloads
+        self::assertTrue($this->request->isManual());
     }
 
     public function testDryRunSavesNothing(): void

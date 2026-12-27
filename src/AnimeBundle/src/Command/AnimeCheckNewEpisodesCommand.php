@@ -12,6 +12,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 #[AsCronTask('*/5 * * * *', arguments: ['service' => 'animeworld'], transports: 'core_async')]
+#[AsCronTask('2-59/5 * * * *', arguments: ['service' => 'animeunity'], transports: 'core_async')]
 #[AsCommand(name: 'anime:check-new-episodes', description: 'Anime check new episodes')]
 class AnimeCheckNewEpisodesCommand extends Command
 {

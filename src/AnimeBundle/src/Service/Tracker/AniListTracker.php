@@ -12,10 +12,10 @@ use App\AnimeBundle\Model\AlListAnime;
 use App\AnimeBundle\Model\AlListManga;
 use App\AnimeBundle\Repository\ListAnimeRepository;
 use App\AnimeBundle\Repository\ListMangaRepository;
+use App\AnimeBundle\Service\AnimeSettings;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -83,8 +83,7 @@ readonly class AniListTracker extends AbstractAnimeTracker
         HttpClientInterface            $httpClient,
         private DenormalizerInterface  $denormalizer,
         private ObjectMapperInterface  $objectMapper,
-        #[Autowire(param: 'anime.anilist.user')]
-        private string                 $user,
+        private AnimeSettings          $settings,
     ) {
         parent::__construct($httpClient);
     }
@@ -121,7 +120,7 @@ readonly class AniListTracker extends AbstractAnimeTracker
                 'json' => [
                     'query' => self::GRAPHQL_QUERY,
                     'variables' => [
-                        'userName' => $this->user,
+                        'userName' => $this->settings->trackerUser(self::TRACKER_NAME) ?? throw new \RuntimeException('No AniList user name: set it in the Settings page or in AL_USER.'),
                         'type' => strtoupper($type),
                     ],
                 ],

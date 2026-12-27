@@ -2,6 +2,7 @@
 
 namespace App\AnimeBundle\Command;
 
+use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
 use App\AnimeBundle\Model\EpisodeDownloadRequest;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
@@ -174,7 +175,7 @@ class AnimeAwSocketListener extends Command
                 'tracker' => $triggerTracker?->getTracker(),
                 'trackerId' => $triggerTracker?->getTrackerId(),
             ]);
-        } catch (CacheAnimeNotFoundException $e) {
+        } catch (CacheAnimeNotFoundException|AutomaticDownloadRefusedException $e) {
             $this->logger->warning($e->getMessage());
         } finally {
             // Long-running process: never reuse season folders or downloads cached in the entity manager

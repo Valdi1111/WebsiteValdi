@@ -7,6 +7,7 @@ import LibraryCheckPage from "@AnimeBundle/components/library-check/LibraryCheck
 import FilesPage from "@AnimeBundle/components/files/FilesPage";
 import ListAnimeTable from "@AnimeBundle/components/list-anime/ListAnimeTable";
 import ListMangaTable from "@AnimeBundle/components/list-manga/ListMangaTable";
+import SettingsPage from "@AnimeBundle/components/settings/SettingsPage";
 import MainLayout from "@AnimeBundle/components/MainLayout";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import BackendApiContext from "@AnimeBundle/components/BackendApiContext";
@@ -72,6 +73,11 @@ export default function App({ libraries }) {
                                     <Route path="/list-manga" element={<ListMangaTable/>}/>
                                     {/* Below the library comes the folder, which the file manager reads */}
                                     <Route path="/files/:library?/*" element={<FilesPage/>}/>
+                                    <Route path="/settings" element={
+                                        <AnimeAdminOnly>
+                                            <SettingsPage/>
+                                        </AnimeAdminOnly>
+                                    }/>
                                     <Route path="*" element={
                                         <NotFoundComponent redirectPath="/downloads" redirectText="Back Home"/>
                                     }/>

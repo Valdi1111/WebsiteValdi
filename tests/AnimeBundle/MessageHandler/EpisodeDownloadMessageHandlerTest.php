@@ -22,8 +22,10 @@ use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeProviderLocator;
+use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\Downloader\EpisodeDownloaderInterface;
+use App\AnimeBundle\Service\AutomaticDownloadFilter;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
@@ -39,6 +41,7 @@ use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Lock\LockFactory;
@@ -430,6 +433,9 @@ class EpisodeDownloadMessageHandlerTest extends AnimeDownloadTestCase
             animeStorage: $this->storage,
             guard: $this->guard,
             retryPolicy: new DownloadRetryPolicy(),
+            settings: $this->createStub(AnimeSettings::class),
+            cache: new ArrayAdapter(),
+            automaticFilter: $this->createStub(AutomaticDownloadFilter::class),
             logger: new NullLogger(),
         );
 

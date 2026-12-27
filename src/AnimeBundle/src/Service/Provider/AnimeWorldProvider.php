@@ -136,13 +136,17 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
 
     /**
      * @inheritDoc
-     *
-     * The page has every episode, also of a long series (it only shows them in ranges).
      */
-    public function listEpisodes(string $pagePath): ProviderEpisodeList
+    public function fetchTrackers(string $pagePath): array
     {
-        $page = $this->fetchPage($pagePath);
+        return $this->trackersOf($this->fetchPage($pagePath));
+    }
 
+    /**
+     * @return list<TrackerIdentifier>
+     */
+    private function trackersOf(Crawler $page): array
+    {
         $trackers = [];
         $malId = $this->scrapeIdFromButton($page, 'mal-button');
         if ($malId !== null) {
@@ -153,6 +157,18 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
             $trackers[] = TrackerIdentifier::fromAniList($alId);
         }
 
+        return $trackers;
+    }
+
+    /**
+     * @inheritDoc
+     *
+     * The page has every episode, also of a long series (it only shows them in ranges).
+     */
+    public function listEpisodes(string $pagePath): ProviderEpisodeList
+    {
+        $page = $this->fetchPage($pagePath);
+
         $episodes = $page->filter("div.server.active ul.episodes.range li.episode a")->each(
             static fn(Crawler $link): ProviderEpisode => new ProviderEpisode(
                 (string) $link->attr("data-episode-num"),
@@ -161,7 +177,7 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
             ),
         );
 
-        return new ProviderEpisodeList($episodes, $trackers);
+        return new ProviderEpisodeList($episodes, $this->trackersOf($page));
     }
 
     /**

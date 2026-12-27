@@ -29,6 +29,7 @@ use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
 use App\AnimeBundle\Service\Reorganization\SeasonFolderSuggester;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AnimeUserFacingException;
+use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
 use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
@@ -537,7 +538,9 @@ class ApiController extends AbstractController
     /**
      * Scrape a page and queue its episodes (or only preview them, with "save": false). Answers {results, missing}: one
      * row per episode of the page (see resultPayload()), and the chosen "episode_urls" the page does not have. The
-     * "Add download" drawer previews first, then saves the chosen episodes (see the README, "Add download").
+     * "Add download" drawer previews first, then saves the chosen episodes (see the README, "Add download"). It sends
+     * "manual": true: without it the request is an automatic download, of the external program that listens to the
+     * AnimeWorld socket, and only the anime chosen in the Settings page are accepted.
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/downloads', name: 'downloads_add', methods: ['POST'])]
@@ -551,7 +554,7 @@ class ApiController extends AbstractController
             $results = $downloadManager->processDownloadRequest($downloadReq, wait: false);
         } catch (UnsupportedWebsiteException $e) {
             throw AnimeUserFacingException::badRequest("No service has been found for the given url.", $e);
-        } catch (CacheAnimeNotFoundException|InvalidEpisodeNumberException $e) {
+        } catch (CacheAnimeNotFoundException|AutomaticDownloadRefusedException|InvalidEpisodeNumberException $e) {
             throw AnimeUserFacingException::badRequest($e->getMessage(), $e);
         } catch (AnimeLibraryBusyException $e) {
             throw AnimeUserFacingException::conflict($e->getMessage(), $e);

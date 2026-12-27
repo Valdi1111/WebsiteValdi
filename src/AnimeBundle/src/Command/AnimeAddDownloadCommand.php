@@ -38,7 +38,7 @@ class AnimeAddDownloadCommand extends Command
     {
         $this
             ->addArgument('url', InputArgument::REQUIRED, 'Episode page URL, with the host (e.g. https://www.animeworld.ac/play/<anime>/<episode>)')
-            ->addOption('all', 'a', InputOption::VALUE_NONE, 'Every episode of the anime page, not only the episode of the URL (AnimeWorld; AnimeUnity always returns every episode)')
+            ->addOption('all', 'a', InputOption::VALUE_NONE, 'Every episode of the anime page, not only the episode of the URL')
             ->addOption('no-filter', 'f', InputOption::VALUE_NONE, 'Also anime that are not in a cached tracker list: the first tracker of the page becomes the trigger tracker')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show what would be done, without saving anything nor touching any file')
             ->setHelp(<<<'HELP'
@@ -64,6 +64,7 @@ class AnimeAddDownloadCommand extends Command
             ->setUrl($url)
             ->setAll((bool) $input->getOption('all'))
             ->setFilter(!$input->getOption('no-filter'))
+            ->setManual(true)
             ->setSave(!$dryRun);
 
         try {

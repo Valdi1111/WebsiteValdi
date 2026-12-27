@@ -1,0 +1,71 @@
+{
+  "current_page": 1,
+  "per_page": 20,
+  "last_page": 9,
+  "total": 180,
+  "data": [
+    {
+      "id": 113052,
+      "language": "chn",
+      "runtime": 1516,
+      "scws_id": 805552,
+      "is_hidden": false,
+      "episode": {
+        "id": 90220,
+        "number": "4",
+        "seq_number_start": 4,
+        "seq_number_end": 4,
+        "is_filler": false,
+        "anime": {
+          "id": 8204,
+          "slug": "huo-wang",
+          "title": "Huo Wang",
+          "type": "ona",
+          "total_episodes": 18
+        }
+      }
+    },
+    {
+      "id": 113050,
+      "language": "jpn",
+      "runtime": 1503,
+      "scws_id": 805547,
+      "is_hidden": false,
+      "episode": {
+        "id": 90219,
+        "number": "12",
+        "seq_number_start": 12,
+        "seq_number_end": 12,
+        "is_filler": false,
+        "anime": {
+          "id": 7857,
+          "slug": "horror-collector",
+          "title": "Horror Collector",
+          "type": "tv",
+          "total_episodes": 12
+        }
+      }
+    },
+    {
+      "id": 113049,
+      "language": "jpn",
+      "runtime": 1423,
+      "scws_id": 805546,
+      "is_hidden": false,
+      "episode": {
+        "id": 90218,
+        "number": "12",
+        "seq_number_start": 12,
+        "seq_number_end": 12,
+        "is_filler": false,
+        "anime": {
+          "id": 7780,
+          "slug": "even-the-student-council-has-its-holes",
+          "title": "Even the Student Council Has Its Holes!",
+          "type": "tv",
+          "total_episodes": 12
+        }
+      }
+    }
+  ]
+}

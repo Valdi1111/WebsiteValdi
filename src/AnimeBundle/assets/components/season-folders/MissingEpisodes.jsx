@@ -114,7 +114,7 @@ function notFoundText(search) {
     }
     const provider = PROVIDER_CATALOG[search.provider]?.text ?? search.provider;
     return search.partial
-        ? `The page does not list ${search.not_found}. ${provider} shows only a part of the episodes of a long series, so they may be on the site anyway: open one of them there and use its URL.`
+        ? `The page does not have ${search.not_found} in its language. ${provider} has other episodes of this anime in another language: if they are among them, open one there and use its URL.`
         : `The page does not have ${search.not_found}: ${provider} may number the episodes differently, or not have them.`;
 }
 

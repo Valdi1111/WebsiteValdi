@@ -8,8 +8,8 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 
 | Feature | Details |
 | :--- | :--- |
-| **List cache** | MyAnimeList and AniList anime/manga lists cached in `anime_list` / `manga_list`, refreshed every night (MyAnimeList) or on demand |
-| **New episode check** | Every 5 minutes the AnimeWorld home page is read and new episodes of listed anime are queued |
+| **List cache** | MyAnimeList and AniList anime/manga lists cached in `anime_list` / `manga_list`, refreshed every night (the main tracker) or on demand |
+| **New episode check** | Every 5 minutes the latest episodes of AnimeWorld and of AnimeUnity are read, and the new ones are queued when the anime is in the list of the main tracker with one of the chosen statuses, each series from the provider it follows |
 | **Manual downloads** | From the site, the API, or `anime:add-download` |
 | **Download worker** | Messenger transport `anime_episode_download`, one `yt-dlp` run per download, with attempts, states and automatic retries |
 | **Library guard** | One lock serializes every operation that decides where a file is; a lock per download tells running from interrupted |
@@ -19,6 +19,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | **Films library** | An optional second root (`ANIME_FILM_FOLDER`, "Anime Film" next to "Anime"): a season folder can be a film, in its own "Title (Year)" folder, without offset nor `.plexmatch`, and a film split by the provider in parts gets "<name>_part<N>" names so that Plex joins them (§6.10) |
 | **Missing episodes** | The holes between the first and the last episode of a season folder, counted in the Season folders table and listed with their reasons in its detail; "Download missing" finds the ones never downloaded on the provider page and opens "Add download" with them (§6.11) |
 | **Library check** | Comparison of the download records with the files on disk, series by series, with the reasons and proposals (`anime:library:check`, "Library check" page); from the page, Relink points records to files found on disk and the removed mark keeps downloads whose file is gone on purpose |
+| **Settings** | A page for the admins (§11): main tracker and provider, user names, list statuses downloaded automatically, and the rest of the configuration, only shown |
 | **File manager** | Two pages of the menu, "Series Files" and "Film Files", browse the two libraries (just "Files" without a films library) (`/api/files` and `/api/film-files`, shared `FileManagerTrait`); only admins write (§10) |
 
 ---
@@ -33,8 +34,8 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | `anime.film_folder` | `ANIME_FILM_FOLDER` (default empty) | Root of the **films library** (§6.10), optional: empty means there is none, and the choice "Films library" is not offered (season folder drawer, Relink) nor is "Film Files" in the menu. It must be on the **same disk** as the series library (files move between them with `link()`, never by copying); the site never creates it |
 | `anime.temp_folder` | `ANIME_TEMP_FOLDER` (default `/0000-temp`) | Folder, relative to the root of the series library, for downloads of anime without a season folder |
 | `anime.youtube_dl.bin_path` | `YOUTUBE_DL_BIN_PATH` | `yt-dlp` executable |
-| `anime.myanimelist.*` | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_USER` | MyAnimeList API v2 client and the user whose list is cached |
-| `anime.anilist.*` | `AL_CLIENT_ID`, `AL_CLIENT_SECRET`, `AL_USER` | AniList GraphQL API and the user whose list is cached |
+| `anime.myanimelist.*` | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_USER` | MyAnimeList API v2 client, and the user whose lists are cached unless the Settings page has another one (§11) |
+| `anime.anilist.*` | `AL_CLIENT_ID`, `AL_CLIENT_SECRET`, `AL_USER` | AniList GraphQL API, and the user whose lists are cached unless the Settings page has another one (§11) |
 | `anime.animeworld.*` | `AW_CLIENT_ID`, `AW_API_KEY` | AnimeWorld site URL and URL regex; socket credentials of the (unused) PHP listener |
 | `anime.animeunity.*` | — | AnimeUnity site URL and URL regex |
 
@@ -42,7 +43,7 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 
 `LibraryRoots` is the one place that turns a library and a folder into an absolute path (`absolute(library, folder, name)`): every service that touches the disk goes through it. A place is always a library **and** a folder: the same path in the two libraries is two different places, also in every byte-for-byte comparison of records (`findByFolderAndFile(library, folder, file)`).
 
-**Roles:** `ROLE_USER_ANIME` reads everything; `ROLE_ADMIN_ANIME` adds downloads, retries them, refreshes the lists, edits season folders and writes in the file managers (§10). The pages hide the admin actions (and the Library check page) from the other users (`assets/components/useIsAnimeAdmin.js`); the server checks the role on every action anyway.
+**Roles:** `ROLE_USER_ANIME` reads everything; `ROLE_ADMIN_ANIME` adds downloads, retries them, refreshes the lists, edits season folders, changes the settings (§11) and writes in the file managers (§10). The pages hide the admin actions (and the Library check and Settings pages) from the other users (`assets/components/useIsAnimeAdmin.js`); the server checks the role on every action anyway.
 
 **Logs** (prod, `var/log/`): `anime-cache.log` (channel `anime.cache`), `anime-episode-downloader.log` (`anime.episode_downloader`), `anime-aw-handler.log` (`anime.aw_handler`).
 
@@ -52,9 +53,10 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 
 `AnimeTrackerLocator` finds the trackers by their `anime.tracker` tag key: `myanimelist` (`MyAnimeListTracker`) and `anilist` (`AniListTracker`).
 
-- `anime:cache-refresh <anime|manga> [--tracker myanimelist|anilist|all]` replaces the cached list of a tracker in one transaction, so a failed fetch never leaves an empty cache. It runs every night for MyAnimeList (`#[AsCronTask('@midnight')]` on `core_async`) and from the site (`POST /api/{tracker}/list-anime/refresh`, run asynchronously).
+- `anime:cache-refresh <anime|manga> [--tracker myanimelist|anilist|main|all]` replaces the cached list of a tracker in one transaction, so a failed fetch never leaves an empty cache. `main` is the main tracker of the Settings page, read when the command runs; without the option, every tracker is refreshed. It runs every night with `--tracker=main` (`#[AsCronTask('@midnight')]` on `core_async`), from the site for one tracker (`POST /api/{tracker}/list-anime/refresh`, run asynchronously), and after a change in the Settings page (§11).
+- The lists are the public ones of a user name (`AnimeSettings::trackerUser()`): the one of the Settings page, else `MAL_USER` / `AL_USER`. There is no login. Without a user name the refresh fails before any request, and the cached list stays.
 - `anime_list` (entity `ListAnime`) stores id, tracker, title (MyAnimeList main title, AniList romaji), English title, media type, episode count, status and NSFW flag.
-- `existsInAnimeCache(id)` tells whether an anime is in the user's list: it is the filter of the automatic downloads.
+- `existsInAnimeCache(id)` tells whether an anime is in the cached list of a tracker, with any status: it is the filter "Only anime in my lists" of every download. The automatic downloads also need the main tracker and a chosen status (§4.4).
 - `GET /api/{tracker}/list-anime/search?q=` searches the cached list of a tracker by title or English title (case-insensitive, `%` and `_` taken literally) or by exact id, at most 20 results, each with the folder and offset of its season folder when it has one (`ListAnimeRepository::search()`). Results are sorted by title; when the query is a number, the anime with that id comes first. The season folder drawer uses it to pick the anime.
 - `GET /api/{tracker}/anime-title/{id}` reads a title from the tracker page (`og:title`), for anime that are not in the list.
 - `fetchAnimeEntry(id)` reads an anime with its related anime (format, start date, relation type) from the tracker API, for the `.plexmatch` (§7.1). Failures raise `TrackerApiException`.
@@ -67,21 +69,29 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 
 | Source | Entry point | Notes |
 | :--- | :--- | :--- |
-| **New episode check** | `anime:check-new-episodes animeworld`, scheduled every 5 minutes on `core_async` | Reads only the subtitled tab of the AnimeWorld home (`data-name='sub'`): dubbed episodes are never picked. AnimeUnity has no home reader yet, so series that switched to AnimeUnity get new episodes only by hand. |
-| **Site / API** | `POST /api/downloads` (`EpisodeDownloadRequest`: `url`, `all`, `filter`, `save`, `delay`) | Also used by an external program that listens to the AnimeWorld socket. Answers one `{outcome, message, download}` per episode (§4.4). |
-| **Console** | `anime:add-download <url> [--all] [--no-filter] [--dry-run]` | Same as the site's "Add download": a table with each episode (download id, provider episode number → numbered episode, folder, file, result and reason) and a summary per result. `--all`: every episode of the anime page; `--no-filter`: also anime not in a cached list; `--dry-run`: shows what would be done without saving anything nor touching any file. Exit code 2 for an unsupported URL, 1 for an anime not in the lists (with the `--no-filter` hint), an invalid offset, an unreadable provider page or a blocked library. |
-| **PHP socket listener** | `anime:aw-socket-listener` | Not used: it does not reconnect after a network drop. It skips dubbed releases and clears the entity manager after each episode, so it never reuses a stale season folder. |
+| **New episode check** (automatic) | `anime:check-new-episodes <provider>`, scheduled on `core_async` every 5 minutes for `animeworld` (minutes 0, 5, 10…) and for `animeunity` (minutes 2, 7, 12…) | Reads only the subtitled episodes of the home of the site: dubbed episodes are never picked. The main provider (AnimeWorld, unless the Settings page says otherwise) takes any series, the other one only the series that follow it (§4.4, "The 5-minute check"). |
+| **Site** (by hand) | `POST /api/downloads` (`EpisodeDownloadRequest`: `url`, `all`, `filter`, `manual`, `save`, `delay`) | The "Add download" drawer, also when "Download missing" opens it. It always sends `manual: true`. Answers one `{outcome, message, download}` per episode (§4.4). |
+| **External program** (automatic) | The same route, without `manual` | It listens to the AnimeWorld socket and sends the page of each new episode. An anime refused by the automatic filter answers 400 with the reason. |
+| **Console** (by hand) | `anime:add-download <url> [--all] [--no-filter] [--dry-run]` | Same as the site's "Add download": a table with each episode (download id, provider episode number → numbered episode, folder, file, result and reason) and a summary per result. `--all`: every episode of the anime page; `--no-filter`: also anime not in a cached list; `--dry-run`: shows what would be done without saving anything nor touching any file. Exit code 2 for an unsupported URL, 1 for an anime not in the lists (with the `--no-filter` hint), an invalid offset, an unreadable provider page or a blocked library. |
+| **PHP socket listener** (automatic) | `anime:aw-socket-listener` | Not used: it does not reconnect after a network drop. It skips dubbed releases and clears the entity manager after each episode, so it never reuses a stale season folder. |
+
+A retry (§4.6) and a provider switch (§4.7) act on a download that exists: no list and no status matters.
 
 ### 4.2 Scraping (`AnimeProviderInterface`)
 
 Providers are found by the `anime.provider` tag key, or by matching the request URL against their URL regex.
 
 - **AnimeWorld** (`AnimeWorldProvider`): reads the anime page, the MyAnimeList and AniList ids from its buttons, and the active episode (or every episode with `all`, or the chosen ones with `episode_urls`). The page has every episode, also of a long series. The download link and the file name of each episode come from the node service, which waits for the player's video source to end with `.mp4`; the file name is the last segment of that URL, without query string nor fragment (taking everything after the last `/` once left a trailing `?` in some names), and an empty name is refused.
-- **AnimeUnity** (`AnimeUnityProvider`): reads the `video-player` attributes of the page (anime, episodes, tracker ids), then the `window.downloadUrl` of each embed page. The file name comes from the `filename` query parameter, the video name, or the last URL segment, with spaces turned into underscores. It returns every episode the page lists (or the chosen ones with `episode_urls`), whatever `all` says. A page lists **at most 120 episodes** (`EPISODES_PER_PAGE`): the site loads the others of a long series while browsing, and they are not read. See also §4.12: the site changed, and its pages cannot be read today.
+- **AnimeUnity** (`AnimeUnityProvider`): reads the JSON in the `data-page` attribute of `#app` (anime, tracker ids, episodes, and the embed page of the episode of the URL), then the `window.downloadUrl` of the embed page. The file name comes from the `filename` query parameter, the video name, or the last URL segment, with spaces turned into underscores. As on AnimeWorld, it returns the episode of the URL, or every episode with `all`, or the chosen ones with `episode_urls`. Each episode other than the one of the URL costs two requests: its page and its embed page.
+  - **Languages:** an episode has one video per language (the original one with Italian subtitles, the Italian dub), and the last segment of a page URL is the id of the **video**: `/anime/<anime id>-<slug>/<video id>`. Only the episodes that have the language of the URL are listed, each with the page of that video. An anime page has its subtitled and its dubbed episodes, unlike on AnimeWorld, where they are two pages.
+  - **Long series:** a page has a group of 120 numbers (`loadedEpisodes`: `start`, `tab_size`, `total`, `offset`) with the episode of the URL. The other groups are read from `/api/anime/<anime id>/episodes?start=<first number>`, one request each, only for `all`, for a choice of episodes and for the list alone.
+  - **Address:** `https://animeunity.cv` (`config/packages/anime.yaml`). The site changes domain from time to time, but the page paths stay valid: it finds a page from the video id alone, and redirects when the anime id or the slug is an old one (checked on 2026-12-26 with the paths stored by downloads made on the former domain). For this reason the URL regex also accepts the former domains (`.so`, `.to`): the page is always read on the configured address.
 
-**The list alone:** `listEpisodes(pagePath)` reads one anime page and gives its episodes (`ProviderEpisode`: number, page URL, whether it is the episode of the URL) and the tracker ids of the anime (`ProviderEpisodeList`), without resolving any download link. `scrapeEpisodes()` starts from the same list, so the page is parsed in one place. A page without episodes gives an empty list; `partial` says that the page may leave episodes out (AnimeUnity, with 120 episodes or more). The missing episodes (§6.11) use it.
+**The list alone:** `listEpisodes(pagePath)` reads one anime page (and the other groups of a long series on AnimeUnity) and gives its episodes (`ProviderEpisode`: number, page URL, whether it is the episode of the URL) and the tracker ids of the anime (`ProviderEpisodeList`), without resolving any download link. `scrapeEpisodes()` starts from the same list, so the page is parsed in one place. A page without episodes gives an empty list; `partial` says that the anime has other episodes, which the page has in another language only (AnimeUnity). The missing episodes (§6.11) use it.
 
-Each episode becomes a `ScrapedEpisode`: provider, page URL, provider episode number, download URL, provider file name and tracker ids. **An episode whose link cannot be resolved is still returned**, without URL and file name and with the reason in `getLinkError()`: one episode announced before its file is online never hides the others. Only an unreachable or unparsable anime page fails the whole scrape.
+**The latest episodes:** `fetchLatestEpisodeUrls()` gives the page URLs of the subtitled episodes published last, oldest first. AnimeWorld: the "sub" tab of the home page (`data-name='sub'`). AnimeUnity: the list "Ultimi episodi" of the home, as its "Sub" button loads it (`/api/home/latest-episodes?language=sub`, the last 20 videos that are not dubbed in Italian). `fetchTrackers(pagePath)` reads only the tracker ids of an anime page.
+
+Each episode becomes a `ScrapedEpisode`: provider, page URL, provider episode number, download URL, provider file name, tracker ids, and the page URLs of the same episode in the other languages (AnimeUnity). **An episode whose link cannot be resolved is still returned**, without URL and file name and with the reason in `getLinkError()`: one episode announced before its file is online never hides the others. Only an unreachable or unparsable anime page fails the whole scrape.
 
 `resolveEpisodeFile(episodeUrl)` gives a fresh link and file name for one episode page; the worker uses it for retries (links expire).
 
@@ -108,9 +118,12 @@ The page is scraped first, outside the guard: only the episode of the URL, or ev
 
 Then, holding the guard, for each scraped episode:
 
-1. **Trigger tracker.** With `filter` (the default), it is the first scraped tracker id found in the list cache; if none is, `CacheAnimeNotFoundException` is raised (the API answers 400). Without `filter`, it is simply the first scraped tracker. Every scraped tracker is stored in `anime_episode_download_tracker`; the trigger one has `is_trigger = 1`. A **series** is a trigger tracker + id: only the trigger tracker counts, everywhere.
+1. **Trigger tracker.** With `filter` (the default), it is a scraped tracker id found in the list cache; if none is, `CacheAnimeNotFoundException` is raised (the API answers 400). When the ids of both trackers are found, it is the one the series already uses: the first with a season folder or an accepted download, else the first of the page (MyAnimeList). Without `filter`, it is simply the first scraped tracker. Every scraped tracker is stored in `anime_episode_download_tracker`; the trigger one has `is_trigger = 1`. A **series** is a trigger tracker + id: only the trigger tracker counts, everywhere.
+   **Automatic downloads** (`AutomaticDownloadFilter`). A request with `filter` that is not `manual` must also pass this check: the anime is in the cached list of the **main tracker**, with one of the statuses chosen for that tracker in the Settings page (§11; "watching" and "plan to watch" until an admin changes them). Else `AutomaticDownloadRefusedException` says which status the anime has, or that it is not in that list (the API answers 400). The 5-minute check logs the reason at the info level and records the page as handled, as for an anime in no list: it does not come back when the status changes later. "Add download" or "Download missing" (§6.11) gets the episodes left behind. A request with `manual`, or without `filter`, skips the check.
+
+   The check only accepts or refuses: the main tracker does not choose the trigger tracker. A series keeps its season folder and its downloads when the main tracker changes, or when the list of the other tracker gets the anime later, as long as the anime stays in the list it started from. With `filter`, an episode gets the same trigger by hand and automatically.
 2. **One provider per series.** The series follows the provider of its most recently *accepted* download (`accepted_at`, or the creation time for downloads recorded before it existed). An episode from another provider is recorded as `rejected_provider` (no folder, no file, the reason on its attempt), logged as a warning, and not queued; the same refused page is never recorded twice. "Switch provider and download" accepts it (§4.7).
-3. **The same episode is never recorded twice.** An accepted download of the same series, same provider and same provider episode number ("07" = "7", "7-8" = "7_8") is the same episode when it also comes from the same anime page (the page URL without its last segment) or has the same provider file name: AnimeWorld sometimes republishes an episode with a new link, or moves an anime to a new page, but may also split a series on two anime pages whose numbering restarts (part 2, episode 1), which are different episodes. Without trigger tracker, the same page URL is the same episode. Instead of a new record:
+3. **The same episode is never recorded twice.** An accepted download of the same series, same provider and same provider episode number ("07" = "7", "7-8" = "7_8") is the same episode when it also comes from the same anime page (the page URL without its last segment) or has the same provider file name: AnimeWorld sometimes republishes an episode with a new link, or moves an anime to a new page, but may also split a series on two anime pages whose numbering restarts (part 2, episode 1), which are different episodes. The subtitled and the dubbed episode are different episodes too, also on the same anime page (AnimeUnity): the scraped episode has the page URLs of its other languages (`getOtherLanguageUrls()`), so a download of one of them is recognised also while it waits for its link. A download whose page the site has replaced is recognised by its file name: only the one of the subtitled episode has `_SUB_`. The same page URL is always the same language. Without trigger tracker, the same page URL is the same episode. Instead of a new record:
 
    | Existing download | Same page URL | New page URL (republished) |
    | :--- | :--- | :--- |
@@ -143,7 +156,12 @@ A provider switch (§4.7) answers the same kind of result, with the downloads it
 
 **A preview** (`save: false`) computes the outcomes under the guard but never flushes, dispatches or deletes anything. The `download` it answers shows the simulated state (an existing failed download appears queued again): the outcome is what counts.
 
-**The 5-minute check** (`checkNewEpisodes()`) reads the home, skips entries already in `anime_episode_release` (unique on page URL + provider) and handles each new entry on its own: scrape, then the steps above. An entry is recorded in `anime_episode_release` once handled, also when the anime is not in the lists or its offset is invalid (logged as an error). It is **not** recorded, so the next run tries it again, when its page cannot be reached or parsed, or when the same episode is being downloaded right now.
+**The 5-minute check** (`checkNewEpisodes()`), one run per provider, reads the latest episodes of the site (§4.2), skips entries already in `anime_episode_release` (unique on page URL + provider) and handles each new entry on its own: scrape, then the steps above. An entry is recorded in `anime_episode_release` once handled, also when the anime is not in the lists or its offset is invalid (logged as an error). It is **not** recorded, so the next run tries it again, when its page cannot be reached or parsed, or when the same episode is being downloaded right now. When the list itself cannot be read, the run ends with a warning in the log.
+
+**Which provider takes a series** in this check:
+- **The main provider** (`AnimeSettings::mainProvider()`, AnimeWorld) handles every series, so a series without any accepted download starts from it. An episode of a series that follows another provider is recorded as `rejected_provider` (step 2).
+- **Another provider** (AnimeUnity) handles only the series that follow it: the ones in the lists whose latest accepted download is of this provider (`followsProvider()`, the same rule as step 2). The other entries are ignored: no download, no refusal, no warning, and nothing in `anime_episode_release`, so an entry is taken at the next run if its series switches to this provider while the entry is still in the list of the site. The older episodes are for "Add download" or "Download missing" (§6.11).
+  - The lists of the sites do not have the tracker ids, so the anime page of each entry must be read to know its series. The ids are cached for a day per anime page (`cache.app`): an ignored anime costs one page a day, and an id added to the page later is seen the day after.
 
 ### 4.5 Worker (`EpisodeDownloadMessageHandler`)
 
@@ -200,7 +218,7 @@ The 6 `anime_episode_download` workers (`--limit=1 --time-limit=3600`) use the `
 ### 4.10 In the site (Downloads tab)
 
 - **Table:** one tag per state (`error_starting` reads "Waiting for Link", the two rejections "Rejected (Provider)" / "Rejected (Collision)"); the state tooltip shows the last error and the pending automatic retry, and a "Next Retry" column shows when it is due.
-- **Add download** (a drawer on the right, `downloads/DownloadAddDrawer.jsx`, admins only; 70% of the screen and at least 1300 px wide, the whole width on a phone, resizable from its edge, each opening starting again at that width): the URL, "All episodes of the page" and "Only anime in my lists". "Preview" is mandatory: it reads the page without saving and lists one row per episode (provider episode, episode after the offset, folder, file, outcome and reason; a redownload warns that it replaces the file; retired downloads are named). Rows that can be chosen have a checkbox (initially the ones that would be queued); when the anime has no season folder an alert says the files go to the temp folder, with "Associate folder", after which the preview runs again. "Download (N)" asks for a confirmation with the summary, then saves only the chosen episodes (`episode_urls`) and shows the real outcomes; chosen episodes the page no longer has are listed (`missing`). The preview is out of date, and "Download" disabled until it runs again, when the URL or a switch changes, when the library changes (a season folder change or a recovery) or when a download is retried or switched to another provider from a detail. A new preview replaces one still running; at most 500 episodes per download. A preview resolves the link of every episode it reads: with all the episodes of a long series it can take a while. On AnimeUnity every episode the page lists is read (at most 120, §4.2), whatever "All episodes of the page" says.
+- **Add download** (a drawer on the right, `downloads/DownloadAddDrawer.jsx`, admins only; 70% of the screen and at least 1300 px wide, the whole width on a phone, resizable from its edge, each opening starting again at that width): the URL, "All episodes of the page" and "Only anime in my lists". "Preview" is mandatory: it reads the page without saving and lists one row per episode (provider episode, episode after the offset, folder, file, outcome and reason; a redownload warns that it replaces the file; retired downloads are named). Rows that can be chosen have a checkbox (initially the ones that would be queued); when the anime has no season folder an alert says the files go to the temp folder, with "Associate folder", after which the preview runs again. "Download (N)" asks for a confirmation with the summary, then saves only the chosen episodes (`episode_urls`) and shows the real outcomes; chosen episodes the page no longer has are listed (`missing`). The preview is out of date, and "Download" disabled until it runs again, when the URL or a switch changes, when the library changes (a season folder change or a recovery) or when a download is retried or switched to another provider from a detail. A new preview replaces one still running; at most 500 episodes per download. A preview resolves the link of every episode it reads: with all the episodes of a long series it can take a while. On AnimeUnity "All episodes of the page" means the ones in the language of the URL (§4.2).
   - **With the episodes already chosen** (`prefill`: `{url, episodeUrls, label, note}`): "Download missing" (§6.11) opens the drawer with the page and its missing episodes. The preview runs at once, only for them (`episode_urls` with `save` false: only their links are resolved), and lists as missing the ones no longer on the page. The switch "Only the missing episodes (N)" goes back to the normal choices when turned off; another URL does the same. More than 500 episodes are cut to the first 500, and the drawer says so. Nothing is downloaded before "Download (N)" and its confirmation, as always.
 - **Live** (§4.11, `downloads/live/`):
   - **Counter:** the "Downloads" menu item shows how many downloads run right now (a small tag with a spinning icon and the number, nothing at 0), on every Anime page.
@@ -259,8 +277,7 @@ The pages resynchronize by themselves (a counter that moves without an update re
   - A live "changed" update does not mark an open "Add download" preview out of date: only a retry or a switch from a detail does.
   - A notification of a download that gave up stays until it is closed.
 
-- AnimeUnity has no home reader: its episodes are only added by hand.
-- **AnimeUnity pages cannot be read today** (seen on 2026-12-25): the configured host (`animeunity.so`) redirects to what looks like a parked domain, and the site, now on another domain, was rewritten. Its pages have no `video-player` any more: the data is JSON in the `data-page` attribute of `#app`, with 120 episodes per page and the total. `AnimeUnityProvider` must be written again for it, also to read the other pages of a long series.
+- The address of a provider is in `config/packages/anime.yaml`: when a site changes domain, a release is needed.
 - The file managers are outside the guard (§4.3).
 
 ### 4.13 Progress of `yt-dlp` (`YtDlpProgressParser`)
@@ -548,8 +565,8 @@ The detail answers `missing`: `{skipped, disk_read, first, last, count, episodes
 
 **"Download missing"** (admins, `MissingEpisodesFinder`) is for the episodes never downloaded of the anime of the detail; the other anime of the folder have their own page, so their own detail. The failed and file-missing ones have a download already: they use the retry of that download (§4.6), never a new request.
 1. **The page** is the one of the latest accepted download of the anime (the one that gives its provider, §4.4), built on the server from the record. The user can give the URL of another page, checked like the one of "Add download" (a valid URL, of a known provider).
-2. The page is read once (`listEpisodes()`, §4.2) and its numbers, plus the offset, are matched with the holes.
-3. **Status:** `ready`; `no_page` (no accepted download, or its provider is gone); `unreadable` (the page is gone, changed, or lists no episode); `other_anime` (the page links another anime of this tracker); `nothing_missing`; `library_unreachable` (the files cannot be read, so an episode added by hand, without record, would look missing: no page is read, and the site does not offer "Download missing" at all while `disk_read` is false). For the pages that cannot be used, and when some episodes are not on the page (`not_found`), the site asks for another URL. When the page may leave episodes out (`partial`), it says that they may be on the site anyway.
+2. The episodes of the page are listed (`listEpisodes()`, §4.2) and their numbers, plus the offset, are matched with the holes.
+3. **Status:** `ready`; `no_page` (no accepted download, or its provider is gone); `unreadable` (the page is gone, changed, or lists no episode); `other_anime` (the page links another anime of this tracker); `nothing_missing`; `library_unreachable` (the files cannot be read, so an episode added by hand, without record, would look missing: no page is read, and the site does not offer "Download missing" at all while `disk_read` is false). For the pages that cannot be used, and when some episodes are not on the page (`not_found`), the site asks for another URL. When the anime has other episodes in another language only (`partial`, AnimeUnity), it says so: the missing ones may be among them.
 4. "Add download" opens with the episodes found (§4.10): its preview and its confirmation decide, with all the usual rules (one provider per series, duplicates, refusals).
 
 **Limits:**
@@ -713,7 +730,7 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | `GET /{tracker}/anime-title/{id}`, `GET /{tracker}/manga-title/{id}` | Title read from the tracker page |
 | `GET /{tracker}/anime/{id}/downloads` | Downloads of an anime, whatever tracker triggered them (§4.14): `{total, by_state, recent, limit}`; 404 for an unknown tracker |
 | `GET /downloads/table` | Downloads with trigger tracker, last error, attempt count, `next_retry_at`, `retry_index` and `file_status` (§8.6) |
-| `POST /downloads` (admin) | Scrape a page and handle its episodes (§4.4). Body `{url, all, filter, save, episode_urls?}`; answers `{results: [{episode_url, provider_episode, outcome, message, selectable, default_selected, no_season_folder, retired, download}], missing}`; 400 (unsupported URL, anime not listed, negative episode), 409 (library busy), 422 (invalid body, empty `episode_urls`), 502 (provider page unreadable) |
+| `POST /downloads` (admin) | Scrape a page and handle its episodes (§4.4). Body `{url, all, filter, manual, save, episode_urls?}` (without `manual: true` the automatic filter applies, §4.4); answers `{results: [{episode_url, provider_episode, outcome, message, selectable, default_selected, no_season_folder, retired, download}], missing}`; 400 (unsupported URL, anime not listed, automatic download refused, negative episode), 409 (library busy), 422 (invalid body, empty `episode_urls`), 502 (provider page unreadable) |
 | `GET /downloads/{id}` | One download with its attempts, `running`, `interrupted` and `file_status` |
 | `GET /downloads/live` | `{running}`: the downloads running right now (§4.11); `null` while the library is busy |
 | `POST /downloads/{id}/retry` (admin) | Manual retry (§4.6): one result row as above (no provider episode: `episode_url` and `provider_episode` are null); 409 while running or rejected |
@@ -723,6 +740,7 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | `POST /library-check/relink/preview`, `POST /library-check/relink` (admin) | Relink records to files found on disk (§8.7) |
 | `GET /library-check/unowned-files?folder=&library=` (admin) | Video files of a folder of a library that no record uses, for a manual pick (§8.7) |
 | `POST /library-check/removed/preview`, `POST /library-check/removed` (admin) | Mark, unmark or redownload downloads whose file is gone on purpose (§8.8) |
+| `GET /settings`, `PUT /settings` (admin) | Read and save the settings of the Settings page (§11) |
 | `GET /file-roots` | The libraries of the file manager pages (§10): `[{key, available}]`, `key` = `series` or `films` (only when it is configured), `available` = false when its folder is missing or cannot be read. Never a path |
 | `GET /files/*`, `POST /files/*` (admin) | File manager of the series library (§10) |
 | `GET /film-files/*`, `POST /film-files/*` (admin) | File manager of the films library (404 without `ANIME_FILM_FOLDER`), also the folder picker of a films season folder (§6.10, §10) |
@@ -760,3 +778,35 @@ The routes, their parameters and their rules are in the [file manager guide](../
 - **No link with the records**: the file managers take no lock (§4.3) and do not update the download records or the season folders. After a change by hand, the library check (§8) shows what no longer matches.
 
 Tests: `tests/AnimeBundle/Controller/ApiFileRootsControllerTest` (the libraries without films, with films, with a missing folder; no path in the answer; the role), `tests/BooksBundle/Controller/ApiFilesControllerTest` (roles and missing folder, on both controllers), `tests/AnimeBundle/Controller/ApiSeasonFoldersControllerTest` (the films routes without a films library, and with its folder missing) and the CoreBundle tests of the guide.
+
+---
+
+## 11. Settings Page (`AnimeSettings`)
+
+"Settings" in the menu (`/settings`, `assets/components/settings/`), only for the admins: the other users are sent to Downloads, and the API refuses them. The first row of blocks is a form with one "Save" button. The blocks below it only show the rest of the configuration.
+
+**What the admins choose**
+
+| Choice | Without a saved value | Effect |
+| :--- | :--- | :--- |
+| Main tracker | MyAnimeList | Its anime and manga lists are refreshed every night (§3), and its anime list decides the automatic downloads (§4.4) |
+| Main provider | AnimeWorld | `mainProvider()`: the provider a series without downloads starts from. A series with downloads follows its own provider (§4.4) |
+| User name, one per tracker | `MAL_USER`, `AL_USER` | Whose public lists are read. An empty field goes back to the one of `.env` |
+| Statuses, one group per tracker | "Watching" and "Plan To Watch" | Which anime of the list are downloaded automatically while that tracker is the main one. With no status, nothing is downloaded automatically |
+
+- **Storage:** `SavedAnimeSettings` (table `anime_settings`), one row with the id 1. The row exists only after the first save: until then the default values of the entity apply. The two values per tracker are JSON objects by tracker name.
+- **Reading:** always through the service `AnimeSettings` (`mainTracker()`, `mainProvider()`, `trackerUser()`, `downloadStatuses()`). The workers see a change at their next message.
+- **Saving** (`PUT /api/settings`): the body has every choice (`main_tracker`, `main_provider`, `tracker_users`, `download_statuses`, the last two with both trackers). An unknown tracker, provider or status answers 422. A main tracker without a user name, neither on the page nor in `.env`, answers 400.
+- **Refresh after a save:** the lists of a tracker whose user name changed, and the ones of a new main tracker, are refreshed at once on `core_async` (`refreshed` in the answer names the trackers). Without it, the automatic downloads would follow an old list, or an empty one, until midnight, and the episodes refused meanwhile would not be checked again. A wrong user name makes the refresh fail: the cached list stays, and the failed message is in the **Background jobs** admin page.
+
+**What the page only shows** (`configuration` in `GET /api/settings`)
+
+| Block | Values | Where they come from |
+| :--- | :--- | :--- |
+| Addresses | Sites of the providers and trackers, their APIs, the AnimeWorld socket | `config/packages/anime.yaml`: a change needs a release |
+| Folders and yt-dlp | Series library, temp folder, films library, path of `yt-dlp` | `.env.local` |
+| Scheduled checks | Every scheduled `anime:` command, with its cron expression and its next run | `#[AsCronTask]` of the commands, read with the `ScheduledTaskManager` of the Background jobs page |
+| Automatic downloads | Subtitled only (§4.1), the automatic retries (§4.6) | The code: `AnimeWorldProvider`, `DownloadRetryPolicy` |
+| API keys | "Set" or "Not set" for each client id, secret and key | `.env.local`. The server never sends a value |
+
+Tests: `tests/AnimeBundle/Controller/ApiSettingsControllerTest` (both routes, the secrets, the role, the refresh), `tests/AnimeBundle/Service/AnimeSettingsTest` (defaults, saved values, automatic filter), `tests/AnimeBundle/Command/AnimeCacheRefreshCommandTest` (which tracker is refreshed, whose lists), `tests/AnimeBundle/Service/EpisodeDownloadManagerTest` (automatic and manual requests).

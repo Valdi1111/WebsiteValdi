@@ -351,8 +351,8 @@ class ApiGameProfilesManualPullsControllerTest extends TestCase
             $row(3, '2026-11-11 16:01:00', 'fork_elyms', 5, 'ForkLottery_YeErMu'),
         ]);
 
-        $data = self::decode($this->createController()->apiGameProfilePullsList(
-            new Request(['banner' => NevernessToEvernessService::BANNER_ARC, 'rarities' => '5,4,3']),
+        $list = fn (array $filter = []): array => self::decode($this->createController()->apiGameProfilePullsList(
+            new Request(['banner' => NevernessToEvernessService::BANNER_ARC, 'rarities' => '5,4,3'] + $filter),
             $this->account,
             $this->profile,
             $repository,
@@ -360,6 +360,7 @@ class ApiGameProfilesManualPullsControllerTest extends TestCase
             $this->createIconUrlBuilder(),
             $this->catalog,
         ));
+        $data = $list();
 
         $this->assertSame([3 => true, 2 => null, 1 => false], array_column($data['items'], 'is_up', 'id'));
         $this->assertSame([true, false], array_column($data['banner']['recent_s_pulls'], 'is_up'));
@@ -373,6 +374,12 @@ class ApiGameProfilesManualPullsControllerTest extends TestCase
             [['item_id' => 'fork_elyms', 'name' => 'Echoes on Hold', 'item_type' => 'arc', 'rarity' => 5, 'icon_url' => 'https://icons.test/fork_elyms.png']],
             $data['banner']['pools'][1]['featured'],
         );
+
+        // One rotation: the list is filtered, the summary stays the one of the whole banner
+        $filtered = $list(['pool' => $data['banner']['pools'][1]['key']]);
+        $this->assertSame([3, 2], array_column($filtered['items'], 'id'));
+        $this->assertSame([1], array_column($list(['pool' => ''])['items'], 'id'), 'The pulls without a pool id');
+        $this->assertSame($data['banner'], $filtered['banner']);
     }
 
     public function testTheOverviewGivesTheFeaturedItemsOfEachRotationTheirIcon(): void

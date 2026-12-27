@@ -381,7 +381,9 @@ class ApiGameProfilesController extends AbstractController
             $bannerGroup,
             WwConveneBanners::findServerTimezone($gameService, $gameProfile),
         );
-        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $req->query->getString('search') ?: null, $page, $limit);
+        // An empty key is the entry of the pulls outside every known banner
+        $pool = $req->query->has('pool') ? $req->query->getString('pool') : null;
+        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $req->query->getString('search') ?: null, $page, $limit, $pool);
 
         return $this->json([
             'banner' => $this->enrichSummaryIcons($iconUrlBuilder, $gameService, $computed['summary']),

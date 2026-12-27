@@ -740,6 +740,16 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
         $this->assertSame([], $data['banner']['pools'][0]['featured'], 'No featured items outside every phase');
         $this->assertSame(['Mitya', 'Furina'], array_column($data['banner']['pools'][1]['featured'], 'name'));
         $this->assertCount(2, array_column($data['banner']['pools'][1]['featured'], 'icon_url'), 'Each featured item gets its icon');
+
+        // One entry of the breakdown: the list is filtered, the summary stays the one of the whole banner
+        foreach (['character:10107' => ['Jean', 'Bennett', 'Furina', 'Rosaria'], '' => ['Cool Steel']] as $pool => $names) {
+            $req = Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => '301', 'pool' => $pool]);
+            $res = $controller->apiGameProfilePullsList($req, $account, $profile, $pullRepo, self::calculator(), $this->createIconBuilder(), self::timezoneResolver(), self::rateUpLookups($catalog));
+            $filtered = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame($names, array_column($filtered['items'], 'name'));
+            $this->assertSame(count($names), $filtered['total']);
+            $this->assertSame($data['banner'], $filtered['banner']);
+        }
     }
 
     public function testManualSuggestionsShape(): void

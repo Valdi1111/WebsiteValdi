@@ -758,11 +758,12 @@ class HoyoversePullStatsCalculatorTest extends TestCase
             self::pull(8, '2026-11-30 10:00:00', 3),
         ];
 
-        $summary = self::calculator()->compute($rows, self::genshinGroup('301'), self::genshinRarity(), null, self::genshinRateUp())['summary'];
+        ['summary' => $summary, 'items' => $items] = self::calculator()->compute($rows, self::genshinGroup('301'), self::genshinRarity(), null, self::genshinRateUp());
 
         $this->assertSame('pools', array_key_last($summary), 'Appended after the existing keys');
         $this->assertSame([
             [
+                'key' => '',
                 'pool_id' => null,
                 'pool_name' => 'Character Event Wish',
                 'pool_version' => null,
@@ -777,6 +778,7 @@ class HoyoversePullStatsCalculatorTest extends TestCase
                 'featured' => [],
             ],
             [
+                'key' => 'character:10106',
                 'pool_id' => '10106',
                 'pool_name' => '7.1.2 · Skirk',
                 'pool_version' => null,
@@ -791,6 +793,7 @@ class HoyoversePullStatsCalculatorTest extends TestCase
                 'featured' => [['item_id' => null, 'name' => 'Skirk', 'item_type' => 'Character', 'rarity' => 5]],
             ],
             [
+                'key' => 'character:10107',
                 'pool_id' => '10107',
                 'pool_name' => '7.2.1 · Mitya, Furina',
                 'pool_version' => null,
@@ -810,6 +813,12 @@ class HoyoversePullStatsCalculatorTest extends TestCase
             ],
         ], $summary['pools'], 'Ordered by first pull; rows outside every phase share the entry named after the banner');
         $this->assertSame(8, $summary['total_pulls']);
+
+        // The list of one phase holds its pulls only
+        $list = static fn (?string $pool, array $rarities = []): array => array_column(self::calculator()->filterAndPaginate($items, $rarities, null, 1, 15, $pool)['items'], 'id');
+        $this->assertSame([[8, 4, 1], [3, 2], [7, 6, 5]], array_map($list, array_column($summary['pools'], 'key')));
+        $this->assertSame([7, 6], $list('character:10107', [5, 4]));
+        $this->assertSame([8, 7, 6, 5, 4, 3, 2, 1], $list(null));
     }
 
     public function testNoPoolsWhenNoRowFallsInAPhase(): void

@@ -33,7 +33,7 @@ import {
     WarningOutlined,
     CheckCircleOutlined,
 } from "@ant-design/icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -247,6 +247,8 @@ export default function PullsBannerDetail({
     onSearchChange,
     onSearchSubmit,
     onResetFilters,
+    selectedPool = null,
+    onSelectPool,
     onTableChange,
     accountId,
     gameProfileId,
@@ -268,6 +270,7 @@ export default function PullsBannerDetail({
     // { bannerKey, anchor, window } snapshot for ManualSPullModal
     const [manualTarget, setManualTarget] = useState(null);
     const [manualOpen, setManualOpen] = useState(false);
+    const listRef = useRef(null);
 
     const openDeclareModal = (record) => {
         setDeclareTarget(record);
@@ -603,10 +606,7 @@ export default function PullsBannerDetail({
     // Per-banner counters of a group (Endfield, NTE, HoYoverse phases): one row per pool, the same pool may come back as a rerun.
     // The backend sends them oldest first: shown newest first, as long histories (Genshin) reach dozens of phases.
     // The entry without a pool (pulls outside every known banner) aggregates any time, so it always goes last
-    const allPoolRows = (Array.isArray(banner?.pools) ? banner.pools : []).map((pool, index) => ({
-        ...pool,
-        key: `${pool?.pool_id ?? "pool"}-${pool?.pool_version ?? 0}-${index}`,
-    })).reverse();
+    const allPoolRows = [...(banner?.pools ?? [])].reverse();
     const poolRows = [
         ...allPoolRows.filter((pool) => hasValue(pool.pool_id)),
         ...allPoolRows.filter((pool) => !hasValue(pool.pool_id)),
@@ -629,7 +629,8 @@ export default function PullsBannerDetail({
 
                 return (
                     <Space size={10} align="center">
-                        <Space size={4} align="center">
+                        {/* A click on an icon opens its artwork: neither that click nor those in the preview filter the list */}
+                        <Space size={4} align="center" onClick={(event) => event.stopPropagation()}>
                             {featured.map((item, index) => (
                                 <FeaturedItemThumbnail key={`${item?.item_id ?? item?.name ?? "item"}-${index}`} item={item} />
                             ))}
@@ -719,6 +720,14 @@ export default function PullsBannerDetail({
             : !openWindowUsable
                 ? `No valid date to place a ${sLabel} in this banner`
                 : undefined;
+
+    const handlePoolClick = (pool) => {
+        // Before the request: the page puts the scroll position back once the list is loaded
+        listRef.current?.scrollIntoView();
+        onSelectPool(pool.key === selectedPool?.key
+            ? null
+            : { key: pool.key, name: formatPoolName(pool.pool_name, pool.pool_version) });
+    };
 
     const closeManualModal = () => setManualOpen(false);
     const closeDeclareModal = () => setDeclareOpen(false);
@@ -845,6 +854,13 @@ export default function PullsBannerDetail({
                         size="small"
                         columns={poolColumns}
                         dataSource={poolRows}
+                        onRow={(pool) => ({
+                            onClick: () => handlePoolClick(pool),
+                            style: {
+                                cursor: "pointer",
+                                background: pool.key === selectedPool?.key ? "rgba(22, 119, 255, 0.1)" : undefined,
+                            },
+                        })}
                         pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false, size: "small" }}
                         scroll={{ x: isMobile ? 520 : undefined }}
                     />
@@ -853,6 +869,7 @@ export default function PullsBannerDetail({
 
             {/* Detailed Pulls Table with Rarity Pill Toggles (B / 3* hidden by default) */}
             <Card
+                ref={listRef}
                 styles={{
                     header: {
                         height: "auto",
@@ -904,6 +921,11 @@ export default function PullsBannerDetail({
                                     </Tooltip>
                                 ) : pill;
                             })}
+                            {selectedPool && (
+                                <Tag color="blue" closable onClose={() => onSelectPool(null)} style={{ margin: 0 }}>
+                                    {selectedPool.name}
+                                </Tag>
+                            )}
                         </Space>
 
                         {/* Search Input */}

@@ -580,14 +580,15 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             new PullOperationTracker(new ArrayAdapter(), $hub, 'games.test'),
             $this->mercureCookie(),
         );
-        $list = $controller->apiGameProfilePullsList(
-            Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => 'E_CharacterGachaPoolType_Special']),
+        $pullsOf = fn (array $filter = []): Response => $controller->apiGameProfilePullsList(
+            Request::create('/api/accounts/1/gameProfiles/10/pulls', 'GET', ['banner' => 'E_CharacterGachaPoolType_Special'] + $filter),
             $account,
             $profile,
             $pullRepo,
             $calculator,
             $this->createIconUrlBuilder(),
         );
+        $list = $pullsOf();
 
         $overviewBanner = json_decode((string) $overview->getContent(), true, 512, JSON_THROW_ON_ERROR)['banners'][0];
         $listBanner = json_decode((string) $list->getContent(), true, 512, JSON_THROW_ON_ERROR)['banner'];
@@ -601,6 +602,11 @@ class ApiGameProfilesPullsImportControllerTest extends TestCase
             );
             $this->assertSame([], $banner['pools'][1]['featured'], $endpoint . ': nothing featured by an unknown banner');
         }
+
+        // One entry of the breakdown: the list is filtered, the summary stays the one of the whole banner
+        $filtered = json_decode((string) $pullsOf(['pool' => 'pool_1'])->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([2], array_column($filtered['items'], 'id'));
+        $this->assertSame($listBanner, $filtered['banner']);
     }
 
     public function testPullsListAcceptsRarityZeroForUnknownPulls(): void

@@ -37,7 +37,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
     private const array ITEM_KEYS = [
         'id', 'pull_number', 'seq_id', 'pool_type', 'pool_category', 'pool_name', 'gacha_name', 'item_type',
         'item_type_label', 'item_id', 'name', 'rarity', 'pity', 'pulled_at', 'origin', 'declared_pity', 'is_up',
-        'kind', 'is_free', 'pool_version', 'bonus_label',
+        'kind', 'is_free', 'pool_version', 'bonus_label', 'pool_key',
     ];
 
     /** Keys only S items (and their recent_s_pulls copies) carry, after the others */
@@ -621,6 +621,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
             'is_free' => false,
             'pool_version' => null,
             'bonus_label' => null,
+            'pool_key' => 'pool_1',
         ], $items[1]);
         $this->assertNull(GryphlinePullStatsCalculator::getItemTypeLabel(null));
     }
@@ -1146,6 +1147,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
         $this->assertFalse($summary['allow_add_s']);
         $this->assertSame([
             [
+                'key' => 'pool_a',
                 'pool_id' => 'pool_a',
                 'pool_name' => 'Banner A',
                 'pool_version' => null,
@@ -1160,6 +1162,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
                 'featured' => [],
             ],
             [
+                'key' => 'pool_b',
                 'pool_id' => 'pool_b',
                 'pool_name' => 'Banner B',
                 'pool_version' => null,
@@ -1218,6 +1221,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
         $this->assertFalse($summary['allow_add_s']);
         $this->assertSame([
             [
+                'key' => 'rerun_wpn_x#1',
                 'pool_id' => 'rerun_wpn_x',
                 'pool_name' => 'Aglina Issue',
                 'pool_version' => 1,
@@ -1232,6 +1236,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
                 'featured' => [],
             ],
             [
+                'key' => 'rerun_wpn_y',
                 'pool_id' => 'rerun_wpn_y',
                 'pool_name' => 'Ember Issue',
                 'pool_version' => null,
@@ -1246,6 +1251,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
                 'featured' => [],
             ],
             [
+                'key' => 'rerun_wpn_x#2',
                 'pool_id' => 'rerun_wpn_x',
                 'pool_name' => 'Aglina Issue',
                 'pool_version' => 2,
@@ -1295,7 +1301,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
 
         $pools = $this->calculator($catalog)->compute($rows, $this->bannerGroups()[$groupKey], $this->rarityConfig())['summary']['pools'];
 
-        $this->assertSame(['pool_id', 'pool_name', 'pool_version', 'total_pulls', 's_count', 's_pity', 'a_pity', 'first_pulled_at', 'last_pulled_at', 'start_at', 'end_at', 'featured'], array_keys($pools[0]));
+        $this->assertSame(['key', 'pool_id', 'pool_name', 'pool_version', 'total_pulls', 's_count', 's_pity', 'a_pity', 'first_pulled_at', 'last_pulled_at', 'start_at', 'end_at', 'featured'], array_keys($pools[0]));
         $this->assertSame([
             ['rerun_wpn_aglina', 1, $run1['start_at'], $run1['end_at']],
             ['rerun_wpn_aglina', 2, $run2['start_at'], $run2['end_at']],
@@ -1475,6 +1481,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
         $this->assertTrue($summary['allow_add_s']);
         $this->assertSame([
             [
+                'key' => 'rerun_a',
                 'pool_id' => 'rerun_a',
                 'pool_name' => 'Laevatain Rerun',
                 'pool_version' => null,
@@ -1489,6 +1496,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
                 'featured' => [],
             ],
             [
+                'key' => 'rerun_b',
                 'pool_id' => 'rerun_b',
                 'pool_name' => 'Ember Rerun',
                 'pool_version' => null,
@@ -1535,6 +1543,30 @@ class GryphlinePullStatsCalculatorTest extends TestCase
         $this->assertSame([], $summary['pools']);
         $this->assertNull($summary['pity_pool_name']);
         $this->assertTrue($summary['allow_add_s']);
+    }
+
+    public function testTheListKeepsTheRowsOfOneBanner(): void
+    {
+        $rows = [
+            $this->row(4, poolId: 'pool_a'),
+            $this->row(6, 'Liino', poolId: 'pool_a'),
+            $this->row(5, 'Perlica', poolId: 'pool_b'),
+            $this->row(4, poolId: 'pool_a', poolVersion: 2),
+            $this->row(4, poolId: null),
+        ];
+        $calculator = $this->calculator();
+        ['summary' => $summary, 'items' => $items] = $calculator->compute($rows, $this->bannerGroups()[self::SPECIAL], $this->rarityConfig());
+
+        $ids = static fn (?string $pool, array $rarities = [], ?string $search = null): array => array_column($calculator->filterAndPaginate($items, $rarities, $search, 1, 15, $pool)['items'], 'id');
+        $this->assertSame([5, 4, 3, 2, 1], $ids(null));
+        $this->assertSame(
+            ['pool_a' => [2, 1], 'pool_b' => [3], 'pool_a#2' => [4], '' => [5]],
+            array_combine($keys = array_column($summary['pools'], 'key'), array_map($ids, $keys)),
+            'An empty key is the entry without a pool',
+        );
+        $this->assertSame([2], $ids('pool_a', [6, 5]), 'With the rarity filter');
+        $this->assertSame([], $ids('pool_a', [], 'perlica'), 'With the search');
+        $this->assertSame([], $ids('nope'));
     }
 
     public function testCharteredListsItsBannersWithTheSharedPity(): void

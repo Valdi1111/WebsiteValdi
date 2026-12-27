@@ -185,7 +185,7 @@ class KurogamesPullStatsCalculator
 
             if ([] !== $phases) {
                 $hasPhase = $hasPhase || null !== $phaseIndex;
-                $this->addToPool($pools, $phases, $phaseIndex, $bannerGroup, $isS, $pulledAtFormatted, $serverTimezone);
+                $item['pool_key'] = $this->addToPool($pools, $phases, $phaseIndex, $bannerGroup, $isS, $pulledAtFormatted, $serverTimezone);
             }
 
             if ($isS) {
@@ -239,16 +239,20 @@ class KurogamesPullStatsCalculator
      *
      * @param list<array<string, mixed>> $items    Items as returned by compute() (oldest first)
      * @param list<int>                  $rarities Empty: every rarity
+     * @param ?string                    $pool     Key of a "pools" entry: only its rows; null for every row
      *
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit): array
+    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
     {
         $raritySet = [] !== $rarities ? array_flip(array_map(intval(...), $rarities)) : null;
         $search = null !== $search ? mb_strtolower(trim($search)) : '';
 
         $filtered = [];
         foreach (array_reverse($items) as $item) {
+            if (null !== $pool && ($item['pool_key'] ?? null) !== $pool) {
+                continue;
+            }
             if (null !== $raritySet && !isset($raritySet[(int) $item['rarity']])) {
                 continue;
             }
@@ -345,14 +349,17 @@ class KurogamesPullStatsCalculator
      * @param array<string, array<string, mixed>> $pools
      * @param list<WwBannerPhase>                 $phases
      * @param array{name: string}                 $bannerGroup
+     *
+     * @return string key of the entry
      */
-    private function addToPool(array &$pools, array $phases, ?int $phaseIndex, array $bannerGroup, bool $isS, string $pulledAt, ?\DateTimeZone $serverTimezone): void
+    private function addToPool(array &$pools, array $phases, ?int $phaseIndex, array $bannerGroup, bool $isS, string $pulledAt, ?\DateTimeZone $serverTimezone): string
     {
         // Overlapping phases can share their version: the catalog index tells them apart
         $key = null !== $phaseIndex ? 'phase:'.$phaseIndex : '';
         if (!isset($pools[$key])) {
             $phase = null !== $phaseIndex ? $phases[$phaseIndex] : null;
             $pools[$key] = [
+                'key' => $key,
                 'pool_id' => null !== $phase ? $phase->version.'#'.$phaseIndex : null,
                 'pool_name' => null !== $phase ? $this->phaseLabel($phase) : $bannerGroup['name'],
                 'pool_version' => null,
@@ -374,6 +381,8 @@ class KurogamesPullStatsCalculator
             ++$pools[$key]['s_count'];
         }
         $pools[$key]['last_pulled_at'] = $pulledAt;
+
+        return $key;
     }
 
     /**

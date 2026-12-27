@@ -243,18 +243,17 @@ class HoyoversePullStatsCalculator
                 self::STORED_PULL_NUMBER_FIELD => $storedPullNumber,
                 ...$window,
             ];
-            $items[] = $item;
-            if ($isS) {
-                $oldestS ??= $item;
-            }
-
             if ($rateUp !== null) {
                 // Only the wall-clock digits matter: a hydrated date is used as it is
                 $phase = $pulledAt !== null
                     ? $rateUp->phaseFor((string) $row['gachaType'], $pulledAt instanceof \DateTimeInterface ? $pulledAt : self::wallClockOf($pulledAt))
                     : null;
                 $hasPhase = $hasPhase || $phase !== null;
-                self::addToPool($pools, $rateUp, $phase, $bannerGroup, $countsAsPull, $isS, $pulledAtFormatted);
+                $item['pool_key'] = self::addToPool($pools, $rateUp, $phase, $bannerGroup, $countsAsPull, $isS, $pulledAtFormatted);
+            }
+            $items[] = $item;
+            if ($isS) {
+                $oldestS ??= $item;
             }
 
             if ($pulledAt instanceof \DateTimeInterface) {
@@ -300,16 +299,20 @@ class HoyoversePullStatsCalculator
      *
      * @param list<array<string, mixed>> $items    Items as returned by compute() (oldest first)
      * @param list<int>                  $rarities Empty: every rarity
+     * @param ?string                    $pool     Key of a "pools" entry: only its rows; null for every row
      *
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit): array
+    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
     {
         $raritySet = $rarities !== [] ? array_flip(array_map('intval', $rarities)) : null;
         $search = $search !== null ? mb_strtolower(trim($search)) : '';
 
         $filtered = [];
         foreach (array_reverse($items) as $item) {
+            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
+                continue;
+            }
             if ($raritySet !== null && !isset($raritySet[(int) $item['rarity']])) {
                 continue;
             }
@@ -409,14 +412,17 @@ class HoyoversePullStatsCalculator
      * @param array<string, array<string, mixed>> $pools
      * @param array<string, mixed>|null           $phase       HoyoverseRateUpLookup::phaseFor() of the row
      * @param BannerGroup                         $bannerGroup
+     *
+     * @return string key of the entry
      */
-    private static function addToPool(array &$pools, HoyoverseRateUpLookup $rateUp, ?array $phase, array $bannerGroup, bool $countsAsPull, bool $isS, string $pulledAt): void
+    private static function addToPool(array &$pools, HoyoverseRateUpLookup $rateUp, ?array $phase, array $bannerGroup, bool $countsAsPull, bool $isS, string $pulledAt): string
     {
         // Phase ids are only unique within a category
         $key = $phase !== null ? $phase['category'].':'.$phase['id'] : '';
         if (!isset($pools[$key])) {
             $window = $phase !== null ? $rateUp->phaseWindow($phase) : ['start_at' => null, 'end_at' => null];
             $pools[$key] = [
+                'key' => $key,
                 'pool_id' => $phase !== null ? (string) $phase['id'] : null,
                 'pool_name' => $phase !== null ? $rateUp->phaseLabel($phase) : $bannerGroup['name'],
                 'pool_version' => null,
@@ -439,6 +445,8 @@ class HoyoversePullStatsCalculator
             ++$pools[$key]['s_count'];
         }
         $pools[$key]['last_pulled_at'] = $pulledAt;
+
+        return $key;
     }
 
     /**

@@ -389,7 +389,9 @@ class ApiGameProfilesController extends AbstractController
             $bannerGroup,
             $rarityConfig,
         );
-        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $search ?: null, $page, $limit);
+        // An empty key is the entry of the pulls outside every known banner
+        $pool = $req->query->has('pool') ? $req->query->getString('pool') : null;
+        $result = $statsCalculator->filterAndPaginate($computed['items'], $rarities, $search ?: null, $page, $limit, $pool);
 
         $banner = $this->enrichBannerIcons($iconUrlBuilder, $gameService, $computed['summary']);
         // Bonus entries without an item (e.g. the Headhunting Dossier) get no image from the builder

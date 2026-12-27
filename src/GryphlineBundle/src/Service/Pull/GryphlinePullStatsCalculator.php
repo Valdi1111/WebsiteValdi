@@ -73,6 +73,7 @@ class GryphlinePullStatsCalculator
         $aRarity = $rarityConfig->getA()->getRarity();
         $sResetsAPity = $rarityConfig->isSResetsAPity();
         $poolPity = $this->isPoolPityGroup($bannerGroup);
+        $listPools = \in_array($bannerGroup['key'], self::POOLS_BREAKDOWN_BANNERS, true);
         $now ??= self::now();
 
         $rows = $this->sortRows($rows);
@@ -212,6 +213,9 @@ class GryphlinePullStatsCalculator
                 'pity' => $itemPity,
                 'pulled_at' => $pulledAtFormatted,
             ] + $declared + $recordFields;
+            if ($listPools) {
+                $item['pool_key'] = self::pityPoolKey($row);
+            }
             if ($isS && !$isFree) {
                 // Limits of the manual pull forms (declare a pity, add an earlier S)
                 $item += $windows[$row['id']]->toArray();
@@ -219,7 +223,7 @@ class GryphlinePullStatsCalculator
             }
             $items[] = $item;
 
-            if ($isDraw && \in_array($bannerGroup['key'], self::POOLS_BREAKDOWN_BANNERS, true)) {
+            if ($isDraw && $listPools) {
                 $this->addToPool($pools, $row, $bannerGroup, $countsAsPull, $isS, $pulledAtFormatted);
             }
 
@@ -283,15 +287,19 @@ class GryphlinePullStatsCalculator
      *
      * @param list<array<string, mixed>> $items Items as returned by compute() (oldest first)
      * @param list<int> $rarities
+     * @param ?string $pool Key of a "pools" entry: only its rows; null for every row
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit): array
+    public function filterAndPaginate(array $items, array $rarities, ?string $search, int $page, int $limit, ?string $pool = null): array
     {
         $raritySet = $rarities !== [] ? array_flip(array_map('intval', $rarities)) : null;
         $search = $search !== null ? mb_strtolower(trim($search)) : '';
 
         $filtered = [];
         foreach (array_reverse($items) as $item) {
+            if ($pool !== null && ($item['pool_key'] ?? null) !== $pool) {
+                continue;
+            }
             $isBonus = ($item['bonus_label'] ?? null) !== null;
             if ($raritySet !== null && !$isBonus && ($item['rarity'] === null || !isset($raritySet[(int) $item['rarity']]))) {
                 continue;
@@ -556,6 +564,7 @@ class GryphlinePullStatsCalculator
     {
         $key = self::pityPoolKey($row);
         $pools[$key] ??= [
+            'key' => $key,
             'pool_id' => isset($row['poolId']) && $row['poolId'] !== '' ? (string) $row['poolId'] : null,
             'pool_name' => (string) ($row['poolName'] ?: $bannerGroup['name']),
             'pool_version' => self::poolVersionOf($row),

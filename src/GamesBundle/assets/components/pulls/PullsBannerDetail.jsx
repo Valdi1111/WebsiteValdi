@@ -8,14 +8,12 @@ import {
     Row,
     Col,
     Card,
-    Statistic,
     Space,
     Button,
     Table,
     Tag,
     Input,
     Typography,
-    Empty,
     Grid,
     Tooltip,
     Dropdown,
@@ -81,9 +79,9 @@ function formatPoolName(name, poolVersion) {
     return name.endsWith(suffix) ? name : `${name}${suffix}`;
 }
 
-// Date part of a "Y-m-d H:i:s" (or ISO) timestamp
+// Date part of a "Y-m-d H:i:s" (or ISO) timestamp, with non-breaking hyphens: a narrow cell wraps between two dates only
 function formatPoolDate(value) {
-    return hasValue(value) && value !== "" ? String(value).split(/[ T]/)[0] : null;
+    return hasValue(value) && value !== "" ? String(value).split(/[ T]/)[0].replaceAll("-", "\u2011") : null;
 }
 
 /**
@@ -293,12 +291,6 @@ export default function PullsBannerDetail({
     const pullLabel = banner?.pull_label || rarityConfig?.pull_label || "Pulls";
     const pullSingularLabel = banner?.pull_singular_label || rarityConfig?.pull_singular_label || "Pull";
 
-    const cardStyles = {
-        body: {
-            padding: isMobile ? "12px 14px" : "18px 22px",
-        },
-    };
-
     const sMaxPity = banner?.s_max_pity || 90;
 
     const rarityToggles = [
@@ -353,8 +345,35 @@ export default function PullsBannerDetail({
     // Bonus entries have no rarity colour, even when they carry a rarity (e.g. a gifted weapon)
     const getRecordColor = (record) => (getBonusLabel(record) ? undefined : getRowColor(record.rarity));
 
+    // Banner of a row: the one of the banners table when there is one (the HoYoverse records only name the group)
+    const poolNames = new Map((banner?.pools ?? []).map((pool) => [pool.key, formatPoolName(pool.pool_name, pool.pool_version)]));
+    const getPoolName = (record) =>
+        poolNames.get(record.pool_key) ?? formatPoolName(record.gacha_name || banner?.name, record.pool_version);
+
+    // On a phone, and next to the banners on a small desktop, the lines under the item replace the other columns
+    const compactList = isMobile || (screens.xl && !screens.xxl);
+    const renderRowDetails = (record) => (
+        <Text type="secondary" style={{ display: "block", fontSize: 12 }}>
+            {[
+                hasValue(record.pull_number) && `#${record.pull_number}`,
+                record.roll_label && (/^\d+$/.test(record.roll_label) ? `Roll ${record.roll_label}` : record.roll_label),
+                `${isFiller(record) ? "≈ " : ""}${record.pulled_at.slice(0, 16)}`,
+            ].filter(Boolean).join(" · ")}
+            {poolNames.size > 0 && !selectedPool && <div>{getPoolName(record)}</div>}
+        </Text>
+    );
+    const renderItem = (thumbnail, record, labels) => (
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {thumbnail}
+            <div style={{ minWidth: 0 }}>
+                <Space size={[8, 2]} align="center" wrap>{labels}</Space>
+                {compactList && renderRowDetails(record)}
+            </div>
+        </div>
+    );
+
     const columns = [
-        {
+        ...(compactList ? [] : [{
             title: "#",
             dataIndex: "pull_number",
             key: "pull_number",
@@ -369,9 +388,9 @@ export default function PullsBannerDetail({
                     {num}
                 </Text>
             )),
-        },
+        }]),
         // Optional per-row roll outcome (NTE boards: dice value, Points Gift, Slumberland)
-        ...(hasRollLabels ? [{
+        ...(hasRollLabels && !compactList ? [{
             title: "Roll",
             dataIndex: "roll_label",
             key: "roll_label",
@@ -392,14 +411,15 @@ export default function PullsBannerDetail({
             key: "name",
             render: (name, record) => {
                 if (isFiller(record)) {
-                    return (
-                        <Space size={8} align="center" wrap>
-                            <PullItemThumbnail placeholder="?" borderColor={UNKNOWN_COLOR} />
+                    return renderItem(
+                        <PullItemThumbnail placeholder="?" borderColor={UNKNOWN_COLOR} />,
+                        record,
+                        <>
                             <Text italic style={{ color: UNKNOWN_COLOR }}>
                                 Unknown pull
                             </Text>
                             <Tag style={{ margin: 0 }}>?</Tag>
-                        </Space>
+                        </>,
                     );
                 }
 
@@ -411,16 +431,17 @@ export default function PullsBannerDetail({
                 const rankText = isTop ? sShort : isSec ? aShort : bShort;
                 const rowColor = getRecordColor(record);
 
-                return (
-                    <Space size={8} align="center" wrap>
-                        <PullItemThumbnail
-                            iconUrl={record.icon_url}
-                            previewUrl={record.preview_url}
-                            name={name}
-                            borderColor={rowColor}
-                            // Rate-up flag on the image: same place on every row, easy to scan down the list
-                            isUp={record.is_up === true}
-                        />
+                return renderItem(
+                    <PullItemThumbnail
+                        iconUrl={record.icon_url}
+                        previewUrl={record.preview_url}
+                        name={name}
+                        borderColor={rowColor}
+                        // Rate-up flag on the image: same place on every row, easy to scan down the list
+                        isUp={record.is_up === true}
+                    />,
+                    record,
+                    <>
                         <Text
                             strong={isTop || isSec}
                             style={{
@@ -461,13 +482,13 @@ export default function PullsBannerDetail({
                                 </Tag>
                             </Tooltip>
                         )}
-                        {record.item_type && !(bonusLabel && !record.item_id) && (
+                        {!isMobile && record.item_type && !(bonusLabel && !record.item_id) && (
                             // A bonus entry without an item (e.g. a dossier) is no operator or weapon
                             <Text type="secondary" style={{ fontSize: 12 }}>
                                 ({record.item_type_label ?? record.item_type})
                             </Text>
                         )}
-                    </Space>
+                    </>,
                 );
             },
         },
@@ -475,7 +496,7 @@ export default function PullsBannerDetail({
             title: "Pity",
             dataIndex: "pity",
             key: "pity",
-            width: supportsManualPulls ? 120 : 90,
+            width: isMobile ? 56 : supportsManualPulls ? 120 : 90,
             render: (pity, record) => {
                 // No pity value: unknown pulls, bonus rows and rewards that do not reset pity (e.g. S items)
                 if (isFiller(record) || pity === null || pity === undefined) {
@@ -536,18 +557,17 @@ export default function PullsBannerDetail({
                 return <Text type="secondary">{pity}</Text>;
             },
         },
-        {
+        ...(compactList ? [] : [{
             title: "Banner",
             dataIndex: "gacha_name",
             key: "gacha_name",
             responsive: ["md"],
-            render: (text, record) => (
+            render: (_, record) => (
                 <Text
                     type={isFiller(record) ? "secondary" : undefined}
                     style={{ color: getRecordColor(record) || undefined, opacity: 0.85 }}
                 >
-                    {/* Rerun number (Endfield pool_version) appended as "#N" */}
-                    {formatPoolName(text || banner?.name, record.pool_version) || "—"}
+                    {getPoolName(record) || "—"}
                 </Text>
             ),
         },
@@ -555,19 +575,19 @@ export default function PullsBannerDetail({
             title: "Time",
             dataIndex: "pulled_at",
             key: "pulled_at",
-            width: isMobile ? 135 : 180,
+            width: 180,
             render: (text, record) => (isFiller(record) ? (
                 <Tooltip title="Estimated date">
-                    <Text type="secondary" style={{ fontSize: isMobile ? 12 : 13 }}>
+                    <Text type="secondary" style={{ fontSize: 13 }}>
                         ≈ {text}
                     </Text>
                 </Tooltip>
             ) : (
-                <Text style={{ color: getRecordColor(record) || "inherit", fontSize: isMobile ? 12 : 13 }}>
+                <Text style={{ color: getRecordColor(record) || "inherit", fontSize: 13 }}>
                     {text}
                 </Text>
             )),
-        },
+        }]),
         ...(supportsManualPulls ? [{
             title: "",
             key: "actions",
@@ -596,13 +616,6 @@ export default function PullsBannerDetail({
 
     const recentSPulls = banner?.recent_s_pulls || [];
 
-    // Banner the pity counters refer to, for groups whose pity resets per banner (Endfield)
-    const pityPoolName = typeof banner?.pity_pool_name === "string" && banner.pity_pool_name.trim() !== ""
-        ? banner.pity_pool_name
-        : null;
-    // Only the S card grows with the pity banner line: stretch the KPI cards to keep the row even
-    const kpiCardStyle = pityPoolName ? { height: "100%" } : undefined;
-
     // Per-banner counters of a group (Endfield, NTE, HoYoverse phases): one row per pool, the same pool may come back as a rerun.
     // The backend sends them oldest first: shown newest first, as long histories (Genshin) reach dozens of phases.
     // The entry without a pool (pulls outside every known banner) aggregates any time, so it always goes last
@@ -614,86 +627,83 @@ export default function PullsBannerDetail({
     const poolsHaveSPity = poolRows.some((pool) => hasValue(pool.s_pity));
     const poolsHaveAPity = poolRows.some((pool) => hasValue(pool.a_pity));
     const formatCount = (value) => (typeof value === "number" ? value.toLocaleString() : "—");
+    // Banner dates when the backend knows them (irminsul.gg schedules), else the first and last pull
+    const formatPeriod = (pool) => {
+        const start = formatPoolDate(pool.start_at);
+        const end = formatPoolDate(pool.end_at);
+        const [from, to] = start && end ? [start, end] : [formatPoolDate(pool.first_pulled_at), formatPoolDate(pool.last_pulled_at)];
+        return from && to && from !== to ? `${from} → ${to}` : from || to || "—";
+    };
+    // Next to the list or on a phone the names need the room: the period and the pity go under them
+    const compactPools = !screens.xxl;
     const poolColumns = [
         {
             title: "Banner",
             dataIndex: "pool_name",
             key: "pool_name",
-            render: (name, pool) => {
-                const label = <Text strong>{formatPoolName(name, pool.pool_version) || "—"}</Text>;
-                // Featured (rate-up) items of the banner, with the same icons as the pulls
-                const featured = Array.isArray(pool.featured) ? pool.featured : [];
-                if (featured.length === 0) {
-                    return label;
-                }
-
-                return (
-                    <Space size={10} align="center">
-                        {/* A click on an icon opens its artwork: neither that click nor those in the preview filter the list */}
+            render: (name, pool) => (
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {/* Featured (rate-up) items of the banner, with the same icons as the pulls. A click on an icon opens its
+                        artwork: neither that click nor those in the preview filter the list */}
+                    {pool.featured?.length > 0 && (
                         <Space size={4} align="center" onClick={(event) => event.stopPropagation()}>
-                            {featured.map((item, index) => (
+                            {pool.featured.map((item, index) => (
                                 <FeaturedItemThumbnail key={`${item?.item_id ?? item?.name ?? "item"}-${index}`} item={item} />
                             ))}
                         </Space>
-                        {label}
-                    </Space>
-                );
-            },
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                        <Text strong>{formatPoolName(name, pool.pool_version) || "—"}</Text>
+                        {compactPools && (
+                            <Text type="secondary" style={{ display: "block", fontSize: 12 }}>
+                                {formatPeriod(pool)}
+                                {poolsHaveSPity && <div>{`Pity ${sShort} ${pool.s_pity ?? "—"} · ${aShort} ${pool.a_pity ?? "—"}`}</div>}
+                            </Text>
+                        )}
+                    </div>
+                </div>
+            ),
         },
         {
             title: pullLabel,
             dataIndex: "total_pulls",
             key: "total_pulls",
+            width: isMobile ? 64 : 90,
             render: (value) => <Text style={{ color: "#1677ff" }}>{formatCount(value)}</Text>,
         },
         {
             title: sShort,
             dataIndex: "s_count",
             key: "s_count",
+            width: compactPools ? 40 : 60,
             render: (value) => <Text style={{ color: "#fa8c16" }}>{formatCount(value)}</Text>,
         },
-        ...(poolsHaveSPity ? [{
+        ...(poolsHaveSPity && !compactPools ? [{
             title: `${sShort} Pity`,
             dataIndex: "s_pity",
             key: "s_pity",
+            width: 80,
             render: (value) => (hasValue(value)
                 ? <Text strong style={{ color: "#fa8c16" }}>{value}</Text>
                 : <Text type="secondary">—</Text>),
         }] : []),
-        ...(poolsHaveAPity ? [{
+        ...(poolsHaveAPity && !compactPools ? [{
             title: `${aShort} Pity`,
             dataIndex: "a_pity",
             key: "a_pity",
+            width: 80,
             render: (value) => (hasValue(value)
                 ? <Text strong style={{ color: "#722ed1" }}>{value}</Text>
                 : <Text type="secondary">—</Text>),
         }] : []),
-        {
+        ...(compactPools ? [] : [{
             title: "Period",
             key: "period",
-            render: (_, pool) => {
-                // Banner dates when the backend knows them (irminsul.gg schedules), else the first and last pull
-                const start = formatPoolDate(pool.start_at);
-                const end = formatPoolDate(pool.end_at);
-                if (start && end) {
-                    return (
-                        <Text type="secondary" style={{ fontSize: 13, whiteSpace: "nowrap" }}>
-                            {`${start} → ${end}`}
-                        </Text>
-                    );
-                }
-                const first = formatPoolDate(pool.first_pulled_at);
-                const last = formatPoolDate(pool.last_pulled_at);
-                if (!first && !last) {
-                    return <Text type="secondary">—</Text>;
-                }
-                return (
-                    <Text type="secondary" style={{ fontSize: 13, whiteSpace: "nowrap" }}>
-                        {first && last && first !== last ? `${first} → ${last}` : first || last}
-                    </Text>
-                );
-            },
-        },
+            width: 200,
+            render: (_, pool) => (
+                <Text type="secondary" style={{ fontSize: 13, whiteSpace: "nowrap" }}>{formatPeriod(pool)}</Text>
+            ),
+        }]),
     ];
 
     // "Add missing S" goes before the chronologically first S (banner.oldest_s; recent_s_pulls is
@@ -722,8 +732,11 @@ export default function PullsBannerDetail({
                 : undefined;
 
     const handlePoolClick = (pool) => {
-        // Before the request: the page puts the scroll position back once the list is loaded
-        listRef.current?.scrollIntoView();
+        // Below the banners on a narrow screen, next to them on a wide one. Before the request: the page puts the scroll
+        // position back once the list is loaded
+        if (!screens.xl) {
+            listRef.current?.scrollIntoView();
+        }
         onSelectPool(pool.key === selectedPool?.key
             ? null
             : { key: pool.key, name: formatPoolName(pool.pool_name, pool.pool_version) });
@@ -732,83 +745,65 @@ export default function PullsBannerDetail({
     const closeManualModal = () => setManualOpen(false);
     const closeDeclareModal = () => setDeclareOpen(false);
 
-    return (
-        <Space orientation="vertical" size={isMobile ? "middle" : "large"} style={{ width: "100%" }}>
-            {/* Top KPI Summary Cards (like zzz.rng.moe detail header) */}
-            <Row gutter={[16, 16]}>
-                <Col xs={12} sm={8} md={4}>
-                    <Card variant="borderless" styles={cardStyles} style={kpiCardStyle}>
-                        <Statistic
-                            title={`Total ${pullLabel}`}
-                            value={banner?.total_pulls || 0}
-                            styles={{ content: { color: "#1677ff", fontWeight: "bold" } }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={8} md={5}>
-                    <Card variant="borderless" styles={cardStyles} style={kpiCardStyle}>
-                        <Statistic
-                            title={`${sLabel} ${pullLabel}`}
-                            value={banner?.s_count || 0}
-                            suffix={
-                                <Text type="secondary" style={{ fontSize: 13 }}>
-                                    (Pity: {banner?.s_pity || 0}/{banner?.s_max_pity || 90})
-                                </Text>
-                            }
-                            styles={{ content: { color: "#fa8c16", fontWeight: "bold" } }}
-                        />
-                        {pityPoolName && (
-                            <Text
-                                type="secondary"
-                                ellipsis={{ tooltip: `Pity in ${pityPoolName}` }}
-                                style={{ display: "block", fontSize: 12 }}
-                            >
-                                Pity in {pityPoolName}
+    const stats = [
+        { label: `Total ${pullLabel}`, value: (banner?.total_pulls || 0).toLocaleString(), color: "#1677ff" },
+        {
+            label: `${sLabel} ${pullLabel}`,
+            value: (banner?.s_count || 0).toLocaleString(),
+            color: "#fa8c16",
+            pity: `${banner?.s_pity || 0}/${sMaxPity}`,
+            // Banner the pity counters refer to, for groups whose pity resets per banner (Endfield)
+            pityOf: banner?.pity_pool_name,
+        },
+        {
+            label: `${aLabel} ${pullLabel}`,
+            value: (banner?.a_count || 0).toLocaleString(),
+            color: "#722ed1",
+            pity: `${banner?.a_pity || 0}/${banner?.a_max_pity || 10}`,
+        },
+        { label: `Avg ${sLabel} Pity`, value: (banner?.avg_s_pity || 0).toFixed(2), color: "#d48806" },
+        { label: `Avg ${aLabel} Pity`, value: (banner?.avg_a_pity || 0).toFixed(2), color: "#531dab" },
+    ];
+
+    const summaryCard = (
+        <Card styles={{ body: { padding: isMobile ? "12px 14px" : "16px 20px" } }}>
+            <div
+                style={{
+                    display: "grid",
+                    gridTemplateColumns: isMobile ? "repeat(3, 1fr)" : "repeat(auto-fit, minmax(110px, max-content))",
+                    gap: isMobile ? "10px 8px" : "12px 28px",
+                }}
+            >
+                {stats.map((stat) => (
+                    <div key={stat.label} style={{ minWidth: 0 }}>
+                        <Text type="secondary" style={{ display: "block", fontSize: isMobile ? 11 : 13 }}>
+                            {stat.label}
+                        </Text>
+                        <Text strong style={{ color: stat.color, fontSize: isMobile ? 17 : 22 }}>
+                            {stat.value}
+                        </Text>
+                        {stat.pity && (
+                            <Text type="secondary" style={{ display: "block", fontSize: isMobile ? 11 : 12 }}>
+                                Pity {stat.pity}
+                                {stat.pityOf && ` in ${stat.pityOf}`}
                             </Text>
                         )}
-                    </Card>
-                </Col>
-                <Col xs={12} sm={8} md={5}>
-                    <Card variant="borderless" styles={cardStyles} style={kpiCardStyle}>
-                        <Statistic
-                            title={`${aLabel} ${pullLabel}`}
-                            value={banner?.a_count || 0}
-                            suffix={
-                                <Text type="secondary" style={{ fontSize: 13 }}>
-                                    (Pity: {banner?.a_pity || 0}/{banner?.a_max_pity || 10})
-                                </Text>
-                            }
-                            styles={{ content: { color: "#722ed1", fontWeight: "bold" } }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={12} md={5}>
-                    <Card variant="borderless" styles={cardStyles} style={kpiCardStyle}>
-                        <Statistic
-                            title={`Avg ${sLabel} Pity`}
-                            value={banner?.avg_s_pity || 0}
-                            precision={2}
-                            styles={{ content: { color: "#d48806", fontWeight: "bold" } }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={12} md={5}>
-                    <Card variant="borderless" styles={cardStyles} style={kpiCardStyle}>
-                        <Statistic
-                            title={`Avg ${aLabel} Pity`}
-                            value={banner?.avg_a_pity || 0}
-                            precision={2}
-                            styles={{ content: { color: "#531dab", fontWeight: "bold" } }}
-                        />
-                    </Card>
-                </Col>
-            </Row>
+                    </div>
+                ))}
+            </div>
 
-            {/* Recent S / 5* / 6* Signals Section */}
-            <Card
-                title={`Recent ${sLabel} ${pullLabel} (${recentSPulls.length})`}
-                // allow_add_s: false on banners whose pity resets with each banner (Endfield), absent elsewhere
-                extra={supportsManualPulls && banner?.allow_add_s !== false ? (
+            <div
+                style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                    margin: isMobile ? "12px 0 10px" : "16px 0 12px",
+                }}
+            >
+                <Text strong>{`Recent ${sLabel} ${pullLabel} (${recentSPulls.length})`}</Text>
+                {/* allow_add_s: false on banners whose pity resets with each banner (Endfield), absent elsewhere */}
+                {supportsManualPulls && banner?.allow_add_s !== false && (
                     <Tooltip title={addMissingSHint}>
                         <Button
                             size="small"
@@ -819,163 +814,185 @@ export default function PullsBannerDetail({
                             {isMobile ? "Add" : `Add missing ${sLabel}`}
                         </Button>
                     </Tooltip>
-                ) : undefined}
-                styles={{
-                    header: { padding: isMobile ? "12px 14px" : "14px 20px" },
-                    body: { padding: isMobile ? "12px 14px" : "18px 20px" },
-                }}
-            >
-                {recentSPulls.length > 0 ? (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
-                        {recentSPulls.map((pull) => (
-                            <PullsRecentBadge
-                                key={pull.id}
-                                pull={pull}
-                                maxPity={banner?.s_max_pity || 90}
-                                pullSingularLabel={pullSingularLabel}
-                            />
-                        ))}
-                    </div>
-                ) : (
-                    <Empty description={`No ${sLabel} ${pullLabel} found in this banner`} />
                 )}
-            </Card>
-
-            {/* Per-banner counters of the group (Endfield pools), only when the backend sends them */}
-            {poolRows.length > 0 && (
-                <Card
-                    title={`Banners (${poolRows.length})`}
-                    styles={{
-                        header: { padding: isMobile ? "12px 14px" : "14px 20px" },
-                        body: { padding: isMobile ? "12px 8px" : "18px 20px" },
+            </div>
+            {recentSPulls.length > 0 ? (
+                <div
+                    style={{
+                        display: "flex",
+                        // A long history takes dozens of rows on a phone: one row there, scrolled sideways
+                        flexWrap: isMobile ? "nowrap" : "wrap",
+                        overflowX: isMobile ? "auto" : undefined,
+                        gap: isMobile ? 6 : 14,
+                        // Room for the badges around the circles, which the scrolled row would cut
+                        padding: isMobile ? "6px 6px 4px" : undefined,
                     }}
                 >
-                    <Table
-                        size="small"
-                        columns={poolColumns}
-                        dataSource={poolRows}
-                        onRow={(pool) => ({
-                            onClick: () => handlePoolClick(pool),
-                            style: {
-                                cursor: "pointer",
-                                background: pool.key === selectedPool?.key ? "rgba(22, 119, 255, 0.1)" : undefined,
-                            },
-                        })}
-                        pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false, size: "small" }}
-                        scroll={{ x: isMobile ? 520 : undefined }}
-                    />
-                </Card>
+                    {recentSPulls.map((pull) => (
+                        <PullsRecentBadge
+                            key={pull.id}
+                            pull={pull}
+                            maxPity={sMaxPity}
+                            pullSingularLabel={pullSingularLabel}
+                        />
+                    ))}
+                </div>
+            ) : (
+                <Text type="secondary">{`No ${sLabel} ${pullLabel} found in this banner`}</Text>
             )}
+        </Card>
+    );
 
-            {/* Detailed Pulls Table with Rarity Pill Toggles (B / 3* hidden by default) */}
-            <Card
-                ref={listRef}
-                styles={{
-                    header: {
-                        height: "auto",
-                        padding: isMobile ? "12px 12px" : "16px 20px",
+    // Per-banner counters of the group, only when the backend sends them
+    const poolsCard = poolRows.length > 0 && (
+        <Card
+            title={`Banners (${poolRows.length})`}
+            styles={{
+                header: { padding: isMobile ? "12px 14px" : "14px 20px" },
+                body: { padding: isMobile ? "12px 8px" : "18px 20px" },
+            }}
+        >
+            <Table
+                size="small"
+                columns={poolColumns}
+                dataSource={poolRows}
+                onRow={(pool) => ({
+                    onClick: () => handlePoolClick(pool),
+                    style: {
+                        cursor: "pointer",
+                        background: pool.key === selectedPool?.key ? "rgba(22, 119, 255, 0.1)" : undefined,
                     },
-                    body: {
-                        padding: isMobile ? "12px 8px" : "20px 24px",
-                    },
-                }}
-                title={
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            flexWrap: "wrap",
-                            gap: 12,
-                            width: "100%",
-                        }}
-                    >
-                        {/* Rarity Filter Pills (inspired by zzz.rng.moe) */}
-                        <Space size={8} wrap>
-                            <Text strong style={{ marginRight: 4 }}>
-                                Rarity Filter:
-                            </Text>
-                            {rarityToggles.map((rt) => {
-                                const active = selectedRarities.includes(rt.rarity);
-                                const pill = (
-                                    <Button
-                                        key={rt.rarity}
-                                        size="small"
-                                        shape="round"
-                                        onClick={() => onToggleRarity(rt.rarity)}
-                                        style={{
-                                            fontWeight: 700,
-                                            minWidth: 42,
-                                            backgroundColor: active ? rt.color : "rgba(0, 0, 0, 0.06)",
-                                            borderColor: active ? rt.color : "transparent",
-                                            color: active ? rt.textColor : "rgba(0, 0, 0, 0.45)",
-                                            opacity: active ? 1 : 0.65,
-                                        }}
-                                    >
-                                        {rt.label}
-                                    </Button>
-                                );
-                                return rt.tooltip ? (
-                                    <Tooltip key={rt.rarity} title={rt.tooltip}>
-                                        {pill}
-                                    </Tooltip>
-                                ) : pill;
-                            })}
-                            {selectedPool && (
-                                <Tag color="blue" closable onClose={() => onSelectPool(null)} style={{ margin: 0, whiteSpace: "normal" }}>
-                                    {selectedPool.name}
-                                </Tag>
-                            )}
-                        </Space>
+                })}
+                pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false, size: "small" }}
+            />
+        </Card>
+    );
 
-                        {/* Search Input */}
-                        <Space wrap size="small" style={{ flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
-                            <Input
-                                placeholder="Search item..."
-                                value={search}
-                                onChange={(e) => onSearchChange(e.target.value)}
-                                onPressEnter={onSearchSubmit}
-                                prefix={<SearchOutlined />}
-                                allowClear
-                                style={{ width: isMobile ? "100%" : 220 }}
-                            />
-                            <Button type="primary" onClick={onSearchSubmit}>
-                                Search
-                            </Button>
-                            {search && (
-                                <Button icon={<CloseCircleOutlined />} onClick={onResetFilters}>
-                                    Reset
-                                </Button>
-                            )}
-                        </Space>
-                    </div>
-                }
-            >
-                <Table
-                    rowKey="id"
-                    size="small"
-                    columns={columns}
-                    dataSource={items}
-                    loading={loading}
-                    // Free pulls (Endfield Urgent Recruitment) are muted; every other row gets no extra props
-                    onRow={(record) => (isFreePull(record) ? { style: { opacity: 0.7 } } : {})}
-                    onChange={onTableChange}
-                    scroll={{ x: isMobile ? (supportsManualPulls ? 480 : 420) : undefined }}
-                    pagination={{
-                        current: page,
-                        pageSize: pageSize,
-                        total: total,
-                        responsive: true,
-                        simple: isMobile,
-                        showSizeChanger: !isMobile,
-                        pageSizeOptions: [10, 15, 25, 50, 100],
-                        showTotal: isMobile
-                            ? undefined
-                            : (totalCount, range) => `${range[0]}-${range[1]} of ${totalCount} ${pullLabel.toLowerCase()}`,
-                        scrollToFirstRowOnChange: false,
+    // Pulls with rarity pill toggles (B / 3* hidden by default)
+    const listCard = (
+        <Card
+            ref={listRef}
+            styles={{
+                header: {
+                    height: "auto",
+                    padding: isMobile ? "12px 12px" : "16px 20px",
+                },
+                body: {
+                    padding: isMobile ? "12px 8px" : "20px 24px",
+                },
+            }}
+            title={
+                <div
+                    style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 12,
+                        width: "100%",
                     }}
-                />
-            </Card>
+                >
+                    {/* Rarity Filter Pills (inspired by zzz.rng.moe) */}
+                    <Space size={8} wrap>
+                        <Text strong style={{ marginRight: 4 }}>
+                            Rarity Filter:
+                        </Text>
+                        {rarityToggles.map((rt) => {
+                            const active = selectedRarities.includes(rt.rarity);
+                            const pill = (
+                                <Button
+                                    key={rt.rarity}
+                                    size="small"
+                                    shape="round"
+                                    onClick={() => onToggleRarity(rt.rarity)}
+                                    style={{
+                                        fontWeight: 700,
+                                        minWidth: 42,
+                                        backgroundColor: active ? rt.color : "rgba(0, 0, 0, 0.06)",
+                                        borderColor: active ? rt.color : "transparent",
+                                        color: active ? rt.textColor : "rgba(0, 0, 0, 0.45)",
+                                        opacity: active ? 1 : 0.65,
+                                    }}
+                                >
+                                    {rt.label}
+                                </Button>
+                            );
+                            return rt.tooltip ? (
+                                <Tooltip key={rt.rarity} title={rt.tooltip}>
+                                    {pill}
+                                </Tooltip>
+                            ) : pill;
+                        })}
+                        {selectedPool && (
+                            <Tag color="blue" closable onClose={() => onSelectPool(null)} style={{ margin: 0, whiteSpace: "normal" }}>
+                                {selectedPool.name}
+                            </Tag>
+                        )}
+                    </Space>
+
+                    {/* Search Input */}
+                    <Space wrap size="small" style={{ flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
+                        <Input
+                            placeholder="Search item..."
+                            value={search}
+                            onChange={(e) => onSearchChange(e.target.value)}
+                            onPressEnter={onSearchSubmit}
+                            prefix={<SearchOutlined />}
+                            allowClear
+                            style={{ width: isMobile ? "100%" : 220 }}
+                        />
+                        <Button type="primary" onClick={onSearchSubmit}>
+                            Search
+                        </Button>
+                        {search && (
+                            <Button icon={<CloseCircleOutlined />} onClick={onResetFilters}>
+                                Reset
+                            </Button>
+                        )}
+                    </Space>
+                </div>
+            }
+        >
+            <Table
+                rowKey="id"
+                size="small"
+                columns={columns}
+                dataSource={items}
+                loading={loading}
+                // Free pulls (Endfield Urgent Recruitment) are muted; every other row gets no extra props
+                onRow={(record) => (isFreePull(record) ? { style: { opacity: 0.7 } } : {})}
+                onChange={onTableChange}
+                pagination={{
+                    current: page,
+                    pageSize: pageSize,
+                    total: total,
+                    responsive: true,
+                    simple: isMobile,
+                    showSizeChanger: !isMobile,
+                    pageSizeOptions: [10, 15, 25, 50, 100],
+                    showTotal: isMobile
+                        ? undefined
+                        : (totalCount, range) => `${range[0]}-${range[1]} of ${totalCount} ${pullLabel.toLowerCase()}`,
+                    scrollToFirstRowOnChange: false,
+                }}
+            />
+        </Card>
+    );
+
+    // Side by side on a wide screen: a click on a banner filters the list next to it
+    return (
+        <>
+            <Row gutter={isMobile ? [0, 12] : [16, 16]}>
+                {poolsCard ? (
+                    <>
+                        <Col span={24}>{summaryCard}</Col>
+                        <Col xs={24} xl={10} xxl={9}>{poolsCard}</Col>
+                    </>
+                ) : (
+                    <Col xs={24} xl={10} xxl={9}>{summaryCard}</Col>
+                )}
+                <Col xs={24} xl={14} xxl={15}>{listCard}</Col>
+            </Row>
 
             {supportsManualPulls && (
                 <>
@@ -1009,6 +1026,6 @@ export default function PullsBannerDetail({
                     />
                 </>
             )}
-        </Space>
+        </>
     );
 }

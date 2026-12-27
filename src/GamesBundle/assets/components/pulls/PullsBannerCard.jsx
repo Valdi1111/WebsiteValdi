@@ -91,6 +91,7 @@ export function PullsRecentBadge({ pull, maxPity = 90, pullSingularLabel = "Pull
                     flexDirection: "column",
                     alignItems: "center",
                     width: 68,
+                    flexShrink: 0,
                     cursor: "default",
                 }}
             >

@@ -342,7 +342,8 @@ export default function PullsPage() {
                     flexShrink: 0,
                 }}
             >
-                <Breadcrumb style={{ marginBottom: isMobile ? 8 : 12 }} items={breadcrumbItems} />
+                {/* Three lines on a phone, for a path that the Back button and the selector already give */}
+                {!isMobile && <Breadcrumb style={{ marginBottom: 12 }} items={breadcrumbItems} />}
 
                 <div
                     style={{
@@ -350,26 +351,23 @@ export default function PullsPage() {
                         justifyContent: "space-between",
                         alignItems: "center",
                         flexWrap: "wrap",
-                        gap: isMobile ? 12 : 16,
+                        gap: isMobile ? 8 : 16,
                     }}
                 >
-                    <div>
-                        <Title level={isMobile ? 4 : 3} style={{ margin: 0 }}>
-                            {selectedBannerKey && currentBannerSummary
-                                ? currentBannerSummary.name
-                                : "Pulls Tracker"}
-                        </Title>
-                        <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
-                            {profile?.nickname} - UID: {profile?.game_uid}
-                        </Text>
-                        {profile && (
-                            <div>
-                                <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
-                                    <LastPullsImport profile={profile} />
-                                </Text>
-                            </div>
-                        )}
-                    </div>
+                    {/* On a phone the selector below already names the open banner */}
+                    {!(isMobile && selectedBannerKey) && (
+                        <div>
+                            <Title level={isMobile ? 5 : 3} style={{ margin: 0 }}>
+                                {selectedBannerKey && currentBannerSummary
+                                    ? currentBannerSummary.name
+                                    : isMobile && profile ? `${profile.game_name} pulls` : "Pulls Tracker"}
+                            </Title>
+                            <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>
+                                {profile?.nickname} · UID: {profile?.game_uid}
+                                {profile && <> · <LastPullsImport profile={profile} /></>}
+                            </Text>
+                        </div>
+                    )}
 
                     {/* Controls bar */}
                     <div
@@ -512,7 +510,7 @@ export default function PullsPage() {
                         {/* Banner Cards Grid (inspired by zzz.rng.moe) */}
                         <Row gutter={[16, 16]} align="stretch">
                             {banners.map((banner) => (
-                                <Col key={banner.key} xs={24} md={12} xl={8}>
+                                <Col key={banner.key} xs={24} md={12} xl={8} xxl={6}>
                                     <PullsBannerCard
                                         banner={banner}
                                         rarityConfig={rarityConfig}

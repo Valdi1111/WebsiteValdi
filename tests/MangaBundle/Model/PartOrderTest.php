@@ -8,6 +8,7 @@ use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartName;
 use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\PartType;
+use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -58,7 +59,7 @@ class PartOrderTest extends TestCase
      */
     private static function parts(array $paths): array
     {
-        $series = new Series('Title');
+        $series = new Series(MangaFixture::library(), 'Title');
 
         return array_map(static function (string $path) use ($series): Part {
             $name = PartName::read(basename($path));

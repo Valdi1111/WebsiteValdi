@@ -101,7 +101,8 @@ class ApiListController extends AbstractController
 
     /**
      * What an admin can link an entry to: {targets: [{id, title, place}]}, the shelves of every library for a light novel,
-     * which need the role of the books, the series of the manga library for the others.
+     * which need the role of the books, the series of every library of the manga for the others. `place` is the library,
+     * and the folder of a series whose title is another one.
      */
     #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
     #[Route('/{tracker}/{id}/targets', name: 'id_targets', methods: ['GET'])]
@@ -116,8 +117,9 @@ class ApiListController extends AbstractController
                 $targets[] = ['id' => $shelf->getId(), 'title' => $shelf->getName(), 'place' => $shelf->getLibrary()?->getName()];
             }
         } else {
-            foreach ($this->seriesRepository->findBy(['missing' => false], ['title' => \SortDirection::Ascending]) as $series) {
-                $targets[] = ['id' => $series->getId(), 'title' => $series->getTitle(), 'place' => $series->getPath() === $series->getTitle() ? null : $series->getPath()];
+            foreach ($this->seriesRepository->findInLibraries() as $series) {
+                $place = $series->getLibrary()->getName() . ($series->getPath() === $series->getTitle() ? '' : ': ' . $series->getPath());
+                $targets[] = ['id' => $series->getId(), 'title' => $series->getTitle(), 'place' => $place];
             }
         }
 

@@ -6,7 +6,7 @@ use App\MangaBundle\Model\SeriesListSort;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Query string of GET /api/series: one page of the list, searched and sorted on the server.
+ * Query string of GET /api/libraries/{library}/series: one page of the list, searched and sorted on the server.
  */
 readonly class SeriesListQuery
 {

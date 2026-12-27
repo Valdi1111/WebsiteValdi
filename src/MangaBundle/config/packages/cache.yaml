@@ -1,6 +1,6 @@
 cache:
     pools:
-        # State of the last scan and of the last check for new volumes (OperationProgress)
+        # State of the last scan of each library and of the last check for new volumes (OperationProgress)
         manga.scan.cache:
             adapter: cache.adapter.filesystem
         # Width and height of the pages of each part (PageSizeReader)

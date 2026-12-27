@@ -185,7 +185,7 @@ export default function ListPage() {
                         <TrackerSelector />
                         {isAdmin && (
                             <>
-                                <Tooltip title="Looks for the series of the library and the shelves of the books that have the title of an entry">
+                                <Tooltip title="Looks for the series of the libraries and the shelves of the books that have the title of an entry">
                                     <Button icon={<FolderOpenOutlined />} onClick={findOwned} aria-label="Find owned">
                                         Find owned
                                     </Button>

@@ -2,51 +2,44 @@
 
 namespace App\MangaBundle\Controller;
 
+use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\ScanProgress;
+use App\MangaBundle\Service\ScanStarter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * "Scan" of the admins: the same command that runs at night, on the core_async worker.
+ * "Scan" of the admins, for one library.
  */
+#[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
-#[Route('/api/scan', name: 'api_scan_', format: 'json')]
+#[Route('/api/libraries/{library}/scan', name: 'api_libraries_id_scan_', requirements: ['library' => '\d+'], format: 'json')]
 class ApiScanController extends AbstractController
 {
-    public function __construct(private readonly ScanProgress $progress)
-    {
-    }
+    use LibraryRouteTrait;
 
     /**
      * {scan}: the last scan (ScanProgress), null when there was none in the last day. The page asks again while its
      * status is "queued" or "running".
      */
     #[Route('', name: 'get', methods: ['GET'])]
-    public function get(): Response
+    public function get(ScanProgress $progress): Response
     {
-        return $this->json(['scan' => $this->progress->get()]);
+        return $this->json(['scan' => $progress->of($this->library)->get()]);
     }
 
     /**
      * Queues a scan and answers its state: the one already waiting or running, if any. 503 when the folder is not
-     * configured or not there.
+     * there.
      */
     #[Route('', name: 'start', methods: ['POST'])]
-    public function start(MangaFolder $folder, MessageBusInterface $bus): Response
+    public function start(MangaFolder $folder, ScanStarter $starter): Response
     {
-        $folder->getRoot();
-        if (!$this->progress->isActive()) {
-            $this->progress->queue();
-            // Not tried again by the queue: a failed scan is shown by the page, and the button starts a new one
-            $bus->dispatch(new RunCommandMessage('manga:scan', throwOnFailure: false), [new TransportNamesStamp('core_async')]);
-        }
+        $folder->getRoot($this->library);
 
-        return $this->json(['scan' => $this->progress->get()], Response::HTTP_ACCEPTED);
+        return $this->json(['scan' => $starter->start($this->library)], Response::HTTP_ACCEPTED);
     }
 }

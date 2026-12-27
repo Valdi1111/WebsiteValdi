@@ -47,7 +47,7 @@ class ReleaseChecker
             $this->entityManager->clear();
             $series = $this->seriesRepository->find($id);
             if ($series !== null) {
-                $item = ['id' => $id, 'title' => $series->getTitle()];
+                $item = ['id' => $id, 'library_id' => $series->getLibraryId(), 'title' => $series->getTitle()];
                 try {
                     if (!$this->update($series, $now)) {
                         $check['unlinked'][] = $item;

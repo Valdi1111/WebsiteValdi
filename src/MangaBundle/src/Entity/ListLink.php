@@ -7,7 +7,7 @@ use App\MangaBundle\Repository\ListLinkRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * What the user owns of an entry of the list: a series of the library, or a shelf of the books for a light novel. Its
+ * What the user owns of an entry of the list: a series of a library, or a shelf of the books for a light novel. Its
  * key is the one of the entry (ListManga), whose row is deleted and written again at each refresh of the list.
  *
  * Found by title (ListLinker), or chosen by an admin. Without a series and a shelf the admin said that there is none.

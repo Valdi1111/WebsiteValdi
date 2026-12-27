@@ -1,5 +1,5 @@
 import BookFullscreen from "@BooksBundle/components/books/BookFullscreen";
-import { paths } from "@MangaBundle/utils/paths";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import {
     ArrowLeftOutlined,
     DownOutlined,
@@ -29,6 +29,7 @@ const BarButton = ({ label, ...props }) => <Button title={label} aria-label={lab
 export function ReaderHeader({ part, hidden, settings }) {
     const { token } = antdTheme.useToken();
     const navigate = useNavigate();
+    const { paths } = useLibrary();
 
     const toPart = (other, name, icon) => <BarButton
         icon={icon}

@@ -17,7 +17,7 @@ class MangaReleasesCheckCommandTest extends TestCase
 {
     public function testItPrintsTheResult(): void
     {
-        $tester = $this->tester(['unlinked' => [['id' => 5, 'title' => 'Citrus']], 'errors' => [['id' => 6, 'title' => 'Broken']]]);
+        $tester = $this->tester(['unlinked' => [['id' => 5, 'library_id' => 1, 'title' => 'Citrus']], 'errors' => [['id' => 6, 'library_id' => 1, 'title' => 'Broken']]]);
 
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
         $this->assertStringContainsString('* Citrus', $tester->getDisplay());

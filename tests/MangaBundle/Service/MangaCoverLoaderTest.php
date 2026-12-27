@@ -58,6 +58,18 @@ class MangaCoverLoaderTest extends KernelTestCase
         }
     }
 
+    public function testAPartInNoLibrary(): void
+    {
+        $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
+        $id = $this->createPart('Chapter 1.zip');
+        $series = $this->parts[$id]->getSeries();
+        new \ReflectionProperty($series, 'library')->setValue($series, null);
+
+        $this->expectException(NotLoadableException::class);
+
+        $this->loader()->find($id);
+    }
+
     /**
      * The page of a manhwa may be a long strip: the cover is its top, not a line of a few pixels.
      */
@@ -76,12 +88,12 @@ class MangaCoverLoaderTest extends KernelTestCase
 
     private function loader(): MangaCoverLoader
     {
-        return new MangaCoverLoader($this->partRepository(), new MangaFolder($this->fixture->root));
+        return new MangaCoverLoader($this->partRepository(), new MangaFolder());
     }
 
     private function createPart(string $path): int
     {
-        $this->save($part = new Part(new Series('A'), $path, PartType::Archive));
+        $this->save($part = new Part(new Series($this->library(folder: $this->fixture->root), 'A'), $path, PartType::Archive));
 
         return $part->getId();
     }

@@ -2,6 +2,7 @@
 
 namespace App\MangaBundle\Repository;
 
+use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -30,6 +31,41 @@ class PartRepository extends ServiceEntityRepository
     public function findBySeries(Series $series): array
     {
         return $this->findBy(['series' => $series, 'missing' => false], ['position' => \SortDirection::Ascending]);
+    }
+
+    /**
+     * The ones of these parts that are in a library.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<Part>
+     */
+    public function findInLibrary(Library $library, array $ids): array
+    {
+        return $this->createQueryBuilder('p')
+            ->innerJoin('p.series', 's')
+            ->andWhere('p.id IN (:ids)')
+            ->andWhere('s.library = :library')
+            ->setParameter('ids', $ids)
+            ->setParameter('library', $library)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Every part of a library, also the missing ones.
+     *
+     * @return list<int>
+     */
+    public function findIdsByLibrary(Library $library): array
+    {
+        return $this->createQueryBuilder('p')
+            ->select('p.id')
+            ->innerJoin('p.series', 's')
+            ->andWhere('s.library = :library')
+            ->setParameter('library', $library)
+            ->getQuery()
+            ->getSingleColumnResult();
     }
 
     /**

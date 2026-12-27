@@ -2,33 +2,31 @@
 
 namespace App\MangaBundle\Controller;
 
+use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Controller\FileManagerTrait;
-use App\MangaBundle\Service\MangaFolder;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * The file manager of the manga folder. Every route answers 503 when it is not configured or not there.
+ * The file manager of a library. Every route answers 503 when its folder is not there.
  */
+#[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_USER_MANGA', null, 'Access Denied.')]
-#[Route('/api/files', name: 'api_files_', format: 'json')]
+#[Route('/api/libraries/{library}/files', name: 'api_libraries_id_files_', requirements: ['library' => '\d+'], format: 'json')]
 class ApiFilesController extends AbstractController
 {
     use FileManagerTrait;
-
-    public function __construct(private readonly MangaFolder $folder)
-    {
-    }
+    use LibraryRouteTrait;
 
     protected function getBaseFolder(): string
     {
-        return $this->folder->getPath();
+        return $this->library->getBasePath();
     }
 
     protected function getFileManagerKey(): string
     {
-        return 'manga';
+        return 'manga:' . $this->library->getId();
     }
 
     protected function getFileManagerWriteRole(): ?string

@@ -21,7 +21,7 @@ class PageSizeReaderTest extends TestCase
     {
         $this->fixture = new MangaFixture();
         $this->cache = new ArrayAdapter();
-        $this->part = new Part(new Series('A'), 'a.zip', PartType::Archive);
+        $this->part = new Part(new Series(MangaFixture::library(), 'A'), 'a.zip', PartType::Archive);
         new \ReflectionProperty(Part::class, 'id')->setValue($this->part, 7);
     }
 

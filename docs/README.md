@@ -29,6 +29,11 @@
 - 📡 **[Mercure Authorization Guide](../src/CoreBundle/src/Service/Mercure/README.md)**\
   The one Mercure authorization cookie of the site (topics declared by every bundle, set on page load, renewed by the pages), the shared `useMercureSubscription` hook, and what the hub (Mercure 1.x) checks in the tokens.
 
+## Core Libraries
+
+- **[Libraries of a Site Guide](../src/CoreBundle/src/Service/Library/README.md)**\
+  What the books and the manga share for their libraries: the folders of the server that can become one (`BOOKS_LIBRARY_ROOTS`, `MANGA_LIBRARY_ROOTS`), the API and the drawer to manage them, the selector and the addresses, and what a bundle gives to have libraries of its own.
+
 ## Anime Bundle
 
 - 📺 **[Anime Bundle Guide](../src/AnimeBundle/README.md)**  
@@ -42,7 +47,7 @@
 ## Manga Bundle
 
 - **[Manga Bundle Guide](../src/MangaBundle/README.md)**  
-  `MangaBundle`: how the series, the volumes and the chapters are found on the disk (`.cbz`, `.zip` and folders of images), the numbers read from the names, the order and its corrections, the nightly scan, the API of the library and of the reader, the list of the trackers with its links, and the new volumes.
+  `MangaBundle`: the libraries, how the series, the volumes and the chapters are found on the disk (`.cbz`, `.zip` and folders of images), the numbers read from the names, the order and its corrections, the nightly scan, the API of the libraries and of the reader, the list of the trackers with its links, and the new volumes.
 
 ## Game Integration Bundles
 

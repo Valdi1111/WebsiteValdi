@@ -20,7 +20,7 @@ class ApiReleasesControllerTest extends WebTestCase
     public function testTheUpcomingVolumesAndTheCheck(): void
     {
         $client = $this->createClientWithoutDatabase();
-        $upcoming = [['title' => 'Volume 3', 'date' => '2027-03-02', 'series' => ['id' => 6, 'title' => 'Solo Leveling']]];
+        $upcoming = [['title' => 'Volume 3', 'date' => '2027-03-02', 'series' => ['id' => 6, 'library_id' => 1, 'title' => 'Solo Leveling']]];
         static::getContainer()->set(SeriesView::class, $this->createConfiguredStub(SeriesView::class, ['upcomingVolumes' => $upcoming]));
         $progress = new ReleaseCheckProgress(new ArrayAdapter());
         static::getContainer()->set(ReleaseCheckProgress::class, $progress);

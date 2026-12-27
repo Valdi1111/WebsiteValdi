@@ -1,12 +1,26 @@
 import { createProxy, withErrorHandling, withLoadingMessage } from "@CoreBundle/api-utils";
+import { createLibrariesApi } from "@CoreBundle/components/libraries/librariesApi";
 import axios from "axios";
 
 /**
- * The shape of every answer is in the README of the bundle (§4).
+ * The libraries themselves.
+ *
+ * @typedef {import("@CoreBundle/components/libraries/librariesApi").LibrariesAPI & MangaLibrariesAPI} LibrariesAPI the
+ *          libraries have series_count; add also starts the scan of the new library
+ *
+ * @typedef {Object} MangaLibrariesAPI
+ * @property {(seriesId: string|number) => Promise<axios.AxiosResponse<any>>} ofSeries {library_id}
+ * @property {(partId: string|number) => Promise<axios.AxiosResponse<any>>} ofPart {library_id}
+ */
+
+/**
+ * The series, the parts, the files and the scan are the ones of a library. The list and the releases are the same for
+ * every library. The shape of every answer is in the README of the bundle (§4).
  *
  * @typedef {Object} MangaBundleAPI
+ * @property {LibrariesAPI} libraries
  * @property {(params: {limit?: number, offset?: number, q?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
- *           {configured, series: Series[], series_count, total_count}
+ *           {series: Series[], series_count, total_count}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getSeries SeriesDetail
  * @property {(id: string|number, data: {title: string, reading_mode: string}) => Promise<axios.AxiosResponse<any>>} editSeries
  *           SeriesDetail (manga admins)
@@ -21,7 +35,8 @@ import axios from "axios";
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {() => Promise<axios.AxiosResponse<any>>} getScan {scan: ?Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startScan {scan: Scan} (manga admins)
- * @property {() => Promise<axios.AxiosResponse<any>>} getUpcomingVolumes {upcoming_volumes: {title, date, series: {id, title}}[]}
+ * @property {() => Promise<axios.AxiosResponse<any>>} getUpcomingVolumes
+ *           {upcoming_volumes: {title, date, series: {id, title, library_id}}[]}
  * @property {() => Promise<axios.AxiosResponse<any>>} getReleaseCheck {check: ?ReleaseCheck} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startReleaseCheck {check: ReleaseCheck} (manga admins)
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} getListTable {rows, count, total_count}
@@ -35,8 +50,13 @@ import axios from "axios";
  * @property {() => string} fmUrl
  */
 
-/** @type {MangaBundleAPI} */
-export default function (apiUrl, { message }) {
+/**
+ * @param {string} apiUrl
+ * @param {?number} libraryId null outside the pages of a library
+ * @param {{message: Object}} app
+ * @returns {MangaBundleAPI}
+ */
+export default function (apiUrl, libraryId, { message }) {
 
     const axiosInstance = axios.create({
         baseURL: apiUrl
@@ -44,25 +64,31 @@ export default function (apiUrl, { message }) {
 
     const api = {};
 
-    api.getSeriesList = (params) => axiosInstance.get(`/series`, { params });
-    api.getSeries = (id) => axiosInstance.get(`/series/${id}`);
-    api.editSeries = (id, data) => axiosInstance.put(`/series/${id}`, data);
+    api.libraries = {
+        ...createLibrariesApi(axiosInstance),
+        ofSeries: (id) => axiosInstance.get(`/series/${id}/library`),
+        ofPart: (id) => axiosInstance.get(`/parts/${id}/library`),
+    };
 
-    api.getPart = (id) => axiosInstance.get(`/parts/${id}`);
+    api.getSeriesList = (params) => axiosInstance.get(`/libraries/${libraryId}/series`, { params });
+    api.getSeries = (id) => axiosInstance.get(`/libraries/${libraryId}/series/${id}`);
+    api.editSeries = (id, data) => axiosInstance.put(`/libraries/${libraryId}/series/${id}`, data);
+
+    api.getPart = (id) => axiosInstance.get(`/libraries/${libraryId}/parts/${id}`);
     api.pageUrl = (id, page, version, small) => axiosInstance.getUri({
-        url: `/parts/${id}/pages/${page}`,
+        url: `/libraries/${libraryId}/parts/${id}/pages/${page}`,
         params: { v: version, small: small ? 1 : undefined },
     });
-    api.editPart = (id, data) => axiosInstance.put(`/parts/${id}`, data);
-    api.saveProgress = (id, progress) => axiosInstance.put(`/parts/${id}/progress`, progress, {
+    api.editPart = (id, data) => axiosInstance.put(`/libraries/${libraryId}/parts/${id}`, data);
+    api.saveProgress = (id, progress) => axiosInstance.put(`/libraries/${libraryId}/parts/${id}/progress`, progress, {
         adapter: 'fetch',
         fetchOptions: { keepalive: true },
     });
-    api.markRead = (ids) => axiosInstance.put(`/parts/mark-read`, { parts: ids });
-    api.markUnread = (ids) => axiosInstance.put(`/parts/mark-unread`, { parts: ids });
+    api.markRead = (ids) => axiosInstance.put(`/libraries/${libraryId}/parts/mark-read`, { parts: ids });
+    api.markUnread = (ids) => axiosInstance.put(`/libraries/${libraryId}/parts/mark-unread`, { parts: ids });
 
-    api.getScan = () => axiosInstance.get(`/scan`);
-    api.startScan = () => axiosInstance.post(`/scan`);
+    api.getScan = () => axiosInstance.get(`/libraries/${libraryId}/scan`);
+    api.startScan = () => axiosInstance.post(`/libraries/${libraryId}/scan`);
 
     api.getUpcomingVolumes = () => axiosInstance.get(`/releases`);
     api.getReleaseCheck = () => axiosInstance.get(`/releases/check`);
@@ -75,7 +101,7 @@ export default function (apiUrl, { message }) {
     api.findOwned = () => axiosInstance.post(`/list/link`);
     api.refreshList = (tracker) => axiosInstance.post(`/list/${tracker}/refresh`);
 
-    api.fmUrl = () => axiosInstance.getUri({ url: `/files` });
+    api.fmUrl = () => axiosInstance.getUri({ url: `/libraries/${libraryId}/files` });
 
     return {
         ...api,

@@ -3,7 +3,7 @@
 namespace App\MangaBundle\Model;
 
 /**
- * Orders of the list of series (GET /api/series?sort=). Each has a natural direction, used when the request does not
+ * Orders of the list of series (GET /api/libraries/{library}/series?sort=). Each has a natural direction, used when the request does not
  * give one.
  */
 enum SeriesListSort: string

@@ -11,13 +11,13 @@ import { isActive, useReleaseCheck, useScan } from "@MangaBundle/components/libr
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
 import Page from "@MangaBundle/components/Page";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { paths } from "@MangaBundle/utils/paths";
+import { libraryPaths } from "@MangaBundle/utils/paths";
 import { CalendarOutlined, FileSearchOutlined, SortAscendingOutlined, SortDescendingOutlined, SyncOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Flex, Select, Spin, Tooltip, Typography } from "antd";
 import { useSearchParams } from "react-router";
 import React from "react";
 
-/** The sorts of GET /api/series, with the direction each takes when none is chosen */
+/** The sorts of the server (SeriesListSort), with the direction each takes when none is chosen */
 const SORTS = [
     { value: 'recent', label: 'Recently read', descending: true },
     { value: 'updated', label: 'Recently updated', descending: true },
@@ -25,11 +25,13 @@ const SORTS = [
 ];
 
 /**
- * The library (`/`): every series in a grid of cards loaded page by page. The search, the sort and its direction are
- * applied by the server and kept in the URL (?q=&sort=&order=). The default order is the series read most recently first.
+ * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the sort and
+ * its direction are applied by the server and kept in the URL (?q=&sort=&order=). The default order is the series read
+ * most recently first.
  *
- * "Upcoming" lists the volumes to come of every series. Admins get "Scan", and "Check new volumes" of the series. The list
- * is loaded again while a scan runs, each time its state says that it went on, and at the end of a check.
+ * "Upcoming" lists the volumes to come of every library. Admins get "Scan", which is about this library, and "Check new
+ * volumes", which is about every library. The list is loaded again while a scan runs, each time its state says that it
+ * went on, and at the end of a check.
  */
 export default function Library() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -79,16 +81,11 @@ export default function Library() {
     let content;
     if (list.loading && list.series.length === 0) {
         content = <Flex justify="center" style={{ padding: 48 }}><Spin size="large"/></Flex>;
-    } else if (!list.configured) {
-        content = <Empty description={<>
-            <div>The manga folder is not configured</div>
-            {isAdmin && <div>Write its path in <code>MANGA_BASE_FOLDER</code>, in the <code>.env.local</code> of the server.</div>}
-        </>}/>;
     } else if (list.error && list.series.length === 0) {
         content = <Alert type="error" showIcon title="The series could not be loaded" description={list.error}/>;
     } else if (list.totalCount === 0) {
-        content = <Empty description={last?.status === 'completed' ? 'The scan found no series in the manga folder' : 'The library has no series yet'}>
-            {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the manga folder' })}
+        content = <Empty description={last?.status === 'completed' ? 'The scan found no series in the folder of the library' : 'The library has no series yet'}>
+            {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the library' })}
         </Empty>;
     } else if (list.series.length === 0) {
         content = <Empty description="No series matches the search">
@@ -115,7 +112,7 @@ export default function Library() {
             open={upcomingOpen}
             onClose={() => setUpcomingOpen(false)}
             volumes={upcoming}
-            linkOf={({ series }) => ({ to: paths.series(series.id), name: series.title })}
+            linkOf={({ series }) => ({ to: libraryPaths(series.library_id).series(series.id), name: series.title })}
             note={<Typography.Text type="secondary">
                 Dates from <a href="https://mangabaka.org" target="_blank" rel="noreferrer">MangaBaka</a>
             </Typography.Text>}
@@ -123,43 +120,41 @@ export default function Library() {
         <BooksToolbar
             title="Library"
             count={list.totalCount > 0 && <CountTag total={list.totalCount} filtered={q ? list.seriesCount : null} compact={isMobile} noun="series"/>}
-            actions={list.configured && <>
-                <Button icon={<CalendarOutlined/>} disabled={list.totalCount === 0} onClick={showUpcoming} aria-label="Upcoming">
+            actions={<>
+                <Button icon={<CalendarOutlined/>} onClick={showUpcoming} aria-label="Upcoming">
                     {isMobile ? null : 'Upcoming'}
                 </Button>
                 {isAdmin && <>
                     <Tooltip title="Looks for the volumes of each series that came out after the last one of the library">
-                        <Button icon={<FileSearchOutlined/>} disabled={list.totalCount === 0 || checking} onClick={startCheck} aria-label="Check new volumes">
+                        <Button icon={<FileSearchOutlined/>} disabled={checking} onClick={startCheck} aria-label="Check new volumes">
                             {isMobile ? null : 'Check new volumes'}
                         </Button>
                     </Tooltip>
-                    <Tooltip title="Looks for new and changed files in the manga folder">
+                    <Tooltip title="Looks for new and changed files in the folder of the library">
                         {scanButton({ children: isMobile ? null : 'Scan' })}
                     </Tooltip>
                 </>}
             </>}
         >
-            {list.configured && <>
-                <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
-                <Flex gap={4}>
-                    <Select
-                        value={sort.value}
-                        // A new sort starts with its own natural direction
-                        onChange={value => setParams({ sort: value, order: '' })}
-                        options={SORTS.map(({ value, label }) => ({ value, label }))}
-                        style={{ width: 170 }}
-                        aria-label="Sort by"
+            <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
+            <Flex gap={4}>
+                <Select
+                    value={sort.value}
+                    // A new sort starts with its own natural direction
+                    onChange={value => setParams({ sort: value, order: '' })}
+                    options={SORTS.map(({ value, label }) => ({ value, label }))}
+                    style={{ width: 170 }}
+                    aria-label="Sort by"
+                />
+                <Tooltip title={descending ? 'Descending' : 'Ascending'}>
+                    <Button
+                        icon={descending ? <SortDescendingOutlined/> : <SortAscendingOutlined/>}
+                        onClick={() => setParams({ order: descending ? 'asc' : 'desc' })}
+                        aria-label="Reverse the order"
                     />
-                    <Tooltip title={descending ? 'Descending' : 'Ascending'}>
-                        <Button
-                            icon={descending ? <SortDescendingOutlined/> : <SortAscendingOutlined/>}
-                            onClick={() => setParams({ order: descending ? 'asc' : 'desc' })}
-                            aria-label="Reverse the order"
-                        />
-                    </Tooltip>
-                </Flex>
-                {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
-            </>}
+                </Tooltip>
+            </Flex>
+            {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
         {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}
         {check && <ReleaseCheckBanner check={check} onDismiss={dismissCheck}/>}

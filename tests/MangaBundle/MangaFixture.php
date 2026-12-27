@@ -2,10 +2,11 @@
 
 namespace App\Tests\MangaBundle;
 
+use App\MangaBundle\Entity\Library;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * A temporary manga folder, with real images, archives and folders. Call cleanup() at the end of the test.
+ * The temporary folder of a library, with real images, archives and folders. Call cleanup() at the end of the test.
  */
 final class MangaFixture
 {
@@ -22,6 +23,17 @@ final class MangaFixture
     public function cleanup(): void
     {
         $this->filesystem->remove($this->root);
+    }
+
+    /**
+     * A library as it is once it is saved.
+     */
+    public static function library(int $id = 1, string $folder = '/manga', string $name = 'Manga'): Library
+    {
+        $library = new Library($name, $folder);
+        new \ReflectionProperty($library, 'id')->setValue($library, $id);
+
+        return $library;
     }
 
     /**

@@ -1,8 +1,8 @@
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 
 /**
- * The role that unlocks the write actions of the manga: the scan, the corrections of the series and of the parts, and
- * the write actions of the file manager. The other users of the manga host (ROLE_USER_MANGA) read.
+ * The role that unlocks the write actions of the manga: the libraries, the scan, the corrections of the series and of the
+ * parts, and the write actions of the file manager. The other users of the manga host (ROLE_USER_MANGA) read.
  */
 export const MANGA_ADMIN_ROLE = "ROLE_ADMIN_MANGA";
 

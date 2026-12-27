@@ -184,7 +184,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  * }
  * @psalm-type MangaConfig = array{
  *     domain_name?: scalar|Param|null, // Default: null
- *     base_folder?: scalar|Param|null, // Default: null
  * }
  * @psalm-type HoyoverseConfig = array{
  *     timezones?: array{

@@ -3,6 +3,7 @@
 namespace App\MangaBundle\Repository;
 
 use App\CoreBundle\Entity\User;
+use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
@@ -30,15 +31,17 @@ class SeriesRepository extends ServiceEntityRepository
     }
 
     /**
-     * One page of the list, without the missing series.
+     * One page of the list of a library, without the missing series.
      *
      * @return array{series: Series[], series_count: int, total_count: int} `series_count` counts the series that
      *         match, `total_count` all of them
      */
-    public function search(User $user, SeriesListQuery $query): array
+    public function search(Library $library, User $user, SeriesListQuery $query): array
     {
         $all = $this->createQueryBuilder('s')
+            ->andWhere('s.library = :library')
             ->andWhere('s.missing = :missing')
+            ->setParameter('library', $library)
             ->setParameter('missing', false);
         $filtered = clone $all;
         foreach ($query->terms() as $i => $term) {
@@ -77,8 +80,25 @@ class SeriesRepository extends ServiceEntityRepository
     }
 
     /**
-     * The series with numbered volumes, without the missing ones. The ones whose releases were read longest ago come
-     * first: a check that stops halfway leaves the others for the next one.
+     * The series of every library by title, without the missing ones.
+     *
+     * @return list<Series>
+     */
+    public function findInLibraries(): array
+    {
+        return $this->createQueryBuilder('s')
+            ->addSelect('l')
+            ->innerJoin('s.library', 'l')
+            ->andWhere('s.missing = :missing')
+            ->setParameter('missing', false)
+            ->addOrderBy('s.title', \SortDirection::Ascending)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * The series of every library with numbered volumes, without the missing ones. The ones whose releases were read
+     * longest ago come first: a check that stops halfway leaves the others for the next one.
      *
      * @return list<int>
      */
@@ -86,6 +106,7 @@ class SeriesRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('s')
             ->select('s.id')
+            ->andWhere('s.library IS NOT NULL')
             ->andWhere('s.missing = :missing')
             ->andWhere(sprintf('EXISTS (SELECT p.id FROM %s p WHERE p.series = s AND p.missing = :missing AND p.kind = :volume AND p.number IS NOT NULL)', Part::class))
             ->setParameter('missing', false)

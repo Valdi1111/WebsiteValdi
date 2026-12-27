@@ -8,7 +8,6 @@ use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Repository\ListMangaRepository;
-use App\MangaBundle\Service\MangaFolder;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,16 +20,17 @@ use Symfony\Component\Routing\Route;
 
 /**
  * The routes of the manga host through the whole stack, without a database: who may call them, and the image of a page.
- * Part 11 is an archive with two images and a page of HTML, part 12 a folder, part 13 a file that is gone.
+ * In library 3, part 11 is an archive with two images and a page of HTML, part 12 a folder, part 13 a file that is gone.
+ * Library 4 has part 21, and its folder is not there. LibraryRoutesTest covers the parts of another library.
  */
 class MangaRoutesTest extends WebTestCase
 {
     use WithoutDatabaseClientTrait;
 
     /** The writes of a reader: their own progress. Any other one is for the admins */
-    private const array USER_WRITES = ['manga_api_parts_id_progress', 'manga_api_parts_mark'];
+    private const array USER_WRITES = ['manga_api_libraries_id_parts_id_progress', 'manga_api_libraries_id_parts_mark'];
     /** Read by the admins only */
-    private const array ADMIN_READS = ['manga_api_scan_get', 'manga_api_list_id_targets', 'manga_api_releases_check'];
+    private const array ADMIN_READS = ['manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_scan_get', 'manga_api_list_id_targets', 'manga_api_releases_check'];
 
     private MangaFixture $fixture;
 
@@ -90,7 +90,7 @@ class MangaRoutesTest extends WebTestCase
     public function testTheImageOfAPage(int $part, int $page, string $type, string $content): void
     {
         $client = $this->client(['ROLE_USER_MANGA']);
-        $url = self::url('manga.domain_name', "/api/parts/$part/pages/$page");
+        $url = self::url('manga.domain_name', "/api/libraries/3/parts/$part/pages/$page");
 
         $client->request('GET', $url);
         $response = $client->getResponse();
@@ -110,16 +110,16 @@ class MangaRoutesTest extends WebTestCase
         $client = $this->client(['ROLE_USER_MANGA']);
         $this->fixture->archive('A/Chapter 1.zip', ['1.jpg' => MangaFixture::image('one', 1500, 2100), '2.jpg' => MangaFixture::image('two')]);
 
-        $client->request('GET', self::url('manga.domain_name', '/api/parts/11/pages/1?small=1'));
+        $client->request('GET', self::url('manga.domain_name', '/api/libraries/3/parts/11/pages/1?small=1'));
         $content = $client->getInternalResponse()->getContent();
         $response = $client->getResponse();
         $this->assertSame([1200, 1680], array_slice((array) getimagesizefromstring($content), 0, 2));
         $this->assertSame(['image/jpeg', (string) strlen($content)], [$response->headers->get('Content-Type'), $response->headers->get('Content-Length')]);
 
-        $client->request('GET', self::url('manga.domain_name', '/api/parts/11/pages/1'));
+        $client->request('GET', self::url('manga.domain_name', '/api/libraries/3/parts/11/pages/1'));
         $this->assertNotSame($response->getEtag(), $client->getResponse()->getEtag());
 
-        $client->request('GET', self::url('manga.domain_name', '/api/parts/11/pages/2?small=1'));
+        $client->request('GET', self::url('manga.domain_name', '/api/libraries/3/parts/11/pages/2?small=1'));
         $this->assertSame(MangaFixture::image('two'), $client->getInternalResponse()->getContent(), 'It is not larger');
     }
 
@@ -130,10 +130,10 @@ class MangaRoutesTest extends WebTestCase
         $file = $this->fixture->root . '/A/Chapter 1.zip';
         $version = dechex(filemtime($file)) . '-' . dechex(filesize($file));
 
-        $client->request('GET', self::url('manga.domain_name', "/api/parts/11/pages/1?v=$version"));
+        $client->request('GET', self::url('manga.domain_name', "/api/libraries/3/parts/11/pages/1?v=$version"));
         $this->assertSame('immutable, max-age=31536000, private', $client->getResponse()->headers->get('Cache-Control'));
 
-        $client->request('GET', self::url('manga.domain_name', '/api/parts/11/pages/1?v=old'));
+        $client->request('GET', self::url('manga.domain_name', '/api/libraries/3/parts/11/pages/1?v=old'));
         $this->assertSame('no-cache, private', $client->getResponse()->headers->get('Cache-Control'));
     }
 
@@ -142,10 +142,10 @@ class MangaRoutesTest extends WebTestCase
      */
     public static function refusedPages(): iterable
     {
-        yield 'a page of HTML called .jpg' => ['/api/parts/11/pages/3', 422, 'This page is not an image.'];
-        yield 'after the last one' => ['/api/parts/11/pages/4', 404, 'Page not found.'];
-        yield 'a file that is gone' => ['/api/parts/13/pages/1', 404, 'Chapter 3 is no longer in the manga folder'];
-        yield 'a folder that became a link to another place' => ['/api/parts/14/pages/1', 404, 'is no longer in the manga folder'];
+        yield 'a page of HTML called .jpg' => ['/api/libraries/3/parts/11/pages/3', 422, 'This page is not an image.'];
+        yield 'after the last one' => ['/api/libraries/3/parts/11/pages/4', 404, 'Page not found.'];
+        yield 'a file that is gone' => ['/api/libraries/3/parts/13/pages/1', 404, 'Chapter 3 is no longer in the library'];
+        yield 'a folder that became a link to another place' => ['/api/libraries/3/parts/14/pages/1', 404, 'is no longer in the library'];
     }
 
     #[DataProvider('refusedPages')]
@@ -182,20 +182,22 @@ class MangaRoutesTest extends WebTestCase
     {
         $client = $this->client(['ROLE_USER_MANGA']);
 
-        $client->jsonRequest('PUT', self::url('manga.domain_name', '/api/parts/11/progress'), $progress);
+        $client->jsonRequest('PUT', self::url('manga.domain_name', '/api/libraries/3/parts/11/progress'), $progress);
 
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
-    public function testASiteWithoutAMangaFolder(): void
+    public function testALibraryWhoseFolderIsNotThere(): void
     {
-        $client = $this->client(['ROLE_ADMIN_MANGA'], '');
+        $client = $this->client(['ROLE_ADMIN_MANGA']);
 
-        foreach (['/api/parts/11/pages/1' => 'GET', '/api/files/files' => 'GET', '/api/scan' => 'POST'] as $path => $method) {
-            $client->request($method, self::url('manga.domain_name', $path));
+        foreach (['/parts/21/pages/1' => 'GET', '/scan' => 'POST', '/files/files' => 'GET'] as $path => $method) {
+            $client->request($method, self::url('manga.domain_name', "/api/libraries/4$path"));
 
             $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $client->getResponse()->getStatusCode(), $path);
-            $this->assertSame('The manga folder is not configured (MANGA_BASE_FOLDER is empty).', self::jsonResponse($client)['detail']);
+            if ($path !== '/files/files') {
+                $this->assertSame('The folder of the library cannot be reached: its disk may not be mounted.', self::jsonResponse($client)['detail']);
+            }
         }
     }
 
@@ -217,7 +219,7 @@ class MangaRoutesTest extends WebTestCase
     private static function path(Route $route): string
     {
         return strtr($route->getPath(), [
-            '{series}' => '5', '{part}' => '11', '{page}' => '1', '{type}' => 'read', '{name}' => 'a', '{size}' => 'a', '{skin}' => 'a',
+            '{library}' => '3', '{series}' => '5', '{part}' => '11', '{page}' => '1', '{type}' => 'read', '{name}' => 'a', '{size}' => 'a', '{skin}' => 'a',
             '{tracker}' => 'anilist', '{id}' => '7',
         ]);
     }
@@ -225,28 +227,32 @@ class MangaRoutesTest extends WebTestCase
     /**
      * @param list<string> $roles
      */
-    private function client(array $roles, ?string $folder = null): KernelBrowser
+    private function client(array $roles): KernelBrowser
     {
         $user = self::role('ROLE_USER_MANGA', 'User manga', 'MangaBundle', self::role('ROLE_USER', 'User', null));
         $this->roles = ['ROLE_USER_MANGA' => $user, 'ROLE_ADMIN_MANGA' => self::role('ROLE_ADMIN_MANGA', 'Admin manga', 'MangaBundle', $user)];
         $client = $this->createClientWithoutDatabase();
-        static::getContainer()->set(MangaFolder::class, new MangaFolder($folder ?? $this->fixture->root));
         $listRepository = $this->createStub(ListMangaRepository::class);
         $listRepository->method('findOneBy')->willReturnCallback(static fn (array $criteria): ?ListManga => $criteria === ['id' => '7', 'tracker' => 'anilist'] ? new ListManga()->setId(7)->setTracker('anilist')->setTitle('A') : null);
         static::getContainer()->set(ListMangaRepository::class, $listRepository);
         $this->logIn($client, $this->createUser($roles));
         // At each request: Doctrine is reset before
-        static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, static function (RequestEvent $event): void {
+        $folder = $this->fixture->root;
+        static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, static function (RequestEvent $event) use ($folder): void {
             if (!$event->isMainRequest()) {
                 return;
             }
-            $series = new Series('A');
+            $series = new Series($library = MangaFixture::library(3, $folder), 'A');
+            $away = MangaFixture::library(4, '/nothing/here');
             foreach ([
+                [$library, 3],
+                [$away, 4],
                 [$series, 5],
                 [new Part($series, 'Chapter 1.zip', PartType::Archive)->setNumber(1), 11],
                 [new Part($series, 'Chapter 2', PartType::Folder)->setNumber(2), 12],
                 [new Part($series, 'Chapter 3.zip', PartType::Archive)->setNumber(3), 13],
                 [new Part($series, 'Link', PartType::Folder), 14],
+                [new Part(new Series($away, 'B'), 'Chapter 1.zip', PartType::Archive), 21],
             ] as [$entity, $id]) {
                 new \ReflectionProperty($entity, 'id')->setValue($entity, $id);
                 static::getContainer()->get('doctrine')->getManager()->getUnitOfWork()->registerManaged($entity, ['id' => $id], []);

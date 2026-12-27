@@ -9,11 +9,11 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 /**
- * Looks for new volumes of the series of the library (ReleaseChecker): every night, after the scan, and with
- * "Check new volumes" in the library.
+ * Looks for new volumes of the series of every library (ReleaseChecker): every night, after the scan, and with
+ * "Check new volumes" in a library.
  */
 #[AsCronTask('30 5 * * *', transports: 'core_async')]
-#[AsCommand(name: 'manga:releases:check', description: 'Look for new volumes of the series of the manga library')]
+#[AsCommand(name: 'manga:releases:check', description: 'Look for new volumes of the series of the manga libraries')]
 class MangaReleasesCheckCommand extends Command
 {
     public function __construct(private readonly ReleaseChecker $checker)

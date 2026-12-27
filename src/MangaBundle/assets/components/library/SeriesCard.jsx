@@ -1,5 +1,5 @@
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import CoverCard from "@MangaBundle/components/CoverCard";
-import { paths } from "@MangaBundle/utils/paths";
 import { isSeriesRead, seriesProgress } from "@MangaBundle/utils/progress";
 import { ReadOutlined } from "@ant-design/icons";
 import { Button, Tag } from "antd";
@@ -12,6 +12,7 @@ import React from "react";
  * @param {Object} series Series
  */
 function SeriesCard({ series }) {
+    const { paths } = useLibrary();
     const { id, title, path, cover_url: coverUrl, continue: next, new_volumes_count: newVolumes } = series;
 
     return <CoverCard

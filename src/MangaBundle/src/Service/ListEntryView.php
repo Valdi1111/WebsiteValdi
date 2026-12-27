@@ -14,7 +14,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * What the user owns of the entries of the list, and the entry of a series, as the API answers them.
  *
- * @phpstan-type Owned array{kind: 'series'|'shelf', id: ?int, title: ?string, volumes: int, chapters: int, url: ?string}
+ * @phpstan-type Owned array{kind: 'series'|'shelf', id: ?int, library_id: ?int, title: ?string, volumes: int, chapters: int, url: ?string}
  */
 class ListEntryView
 {
@@ -40,6 +40,7 @@ class ListEntryView
             $owned[$row['id']] = $row['seriesId'] !== null ? [
                 'kind' => 'series',
                 'id' => $row['seriesId'],
+                'library_id' => $row['seriesLibraryId'],
                 'title' => $row['seriesTitle'],
                 'volumes' => $row['volumes'],
                 'chapters' => $row['chapters'],
@@ -47,11 +48,12 @@ class ListEntryView
             ] : [
                 'kind' => 'shelf',
                 'id' => $seesShelves ? $row['shelfId'] : null,
+                'library_id' => null,
                 'title' => $seesShelves ? $row['shelfName'] : null,
                 'volumes' => $row['books'],
                 'chapters' => 0,
-                'url' => $seesShelves && $row['libraryId'] !== null
-                    ? $this->urlGenerator->generate('books_index', ['path' => "libraries/{$row['libraryId']}/shelves/{$row['shelfId']}"], UrlGeneratorInterface::ABSOLUTE_URL)
+                'url' => $seesShelves && $row['shelfLibraryId'] !== null
+                    ? $this->urlGenerator->generate('books_index', ['path' => "libraries/{$row['shelfLibraryId']}/shelves/{$row['shelfId']}"], UrlGeneratorInterface::ABSOLUTE_URL)
                     : null,
             ];
         }

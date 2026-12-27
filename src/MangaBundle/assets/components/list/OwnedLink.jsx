@@ -1,5 +1,5 @@
 import { formatCount } from "@CoreBundle/format-utils";
-import { paths } from "@MangaBundle/utils/paths";
+import { libraryPaths } from "@MangaBundle/utils/paths";
 import { Link } from "react-router";
 import React from "react";
 
@@ -7,10 +7,10 @@ import React from "react";
  * "12 volumes", "3 volumes, 40 chapters": how much the user owns of an entry of the list. It leads to the series, or to
  * the shelf on the site of the books for who can open it.
  *
- * @param {{kind: string, id: ?number, volumes: number, chapters: number, url: ?string}} owned Owned
+ * @param {{kind: string, id: ?number, library_id: ?number, volumes: number, chapters: number, url: ?string}} owned Owned
  */
 export default function OwnedLink({ owned }) {
-    const { kind, id, volumes, chapters, url } = owned;
+    const { kind, id, library_id: libraryId, volumes, chapters, url } = owned;
     const text = [
         (volumes > 0 || chapters === 0) && formatCount(volumes, "volume"),
         chapters > 0 && formatCount(chapters, "chapter"),
@@ -19,7 +19,7 @@ export default function OwnedLink({ owned }) {
     const stop = event => event.stopPropagation();
 
     if (kind === "series") {
-        return <Link to={paths.series(id)} onClick={stop}>{text}</Link>;
+        return <Link to={libraryPaths(libraryId).series(id)} onClick={stop}>{text}</Link>;
     }
     return url ? <a href={url} onClick={stop}>{text}</a> : text;
 }

@@ -16,7 +16,7 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Links the entries of the list to what the user owns by their title: a light novel or a novel to a shelf of any library
- * of the books, the others to a series of the manga library.
+ * of the books, the others to a series of any library of the manga.
  *
  * Only a certain match counts: the whole title is the same, the entry matches one thing, and nothing else of the same
  * tracker matches that thing. What an admin chose is left alone.
@@ -52,7 +52,11 @@ class ListLinker
             }
         }
 
-        $series = self::byTitle($this->seriesRepository->findBy(['missing' => false]), static fn (Series $series): array => [$series->getTitle(), $series->getPath()]);
+        $seriesTitles = static fn (Series $series): array => [$series->getTitle(), $series->getPath()];
+        $allSeries = $this->seriesRepository->findBy(['missing' => false]);
+        // The ones stored before the libraries keep their links until they join one, but give way to the others
+        $series = self::byTitle(array_filter($allSeries, static fn (Series $series): bool => $series->getLibrary() !== null), $seriesTitles)
+            + self::byTitle($allSeries, $seriesTitles);
         $shelves = self::byTitle($this->shelfRepository->findAll(), self::shelfTitles(...));
         /** @var array<string, list<array{ListManga, Series|Shelf}>> $matches by what is matched */
         $matches = [];

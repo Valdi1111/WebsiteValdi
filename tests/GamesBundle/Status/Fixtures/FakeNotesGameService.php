@@ -25,6 +25,9 @@ class FakeNotesGameService implements HasStaminaInterface, HasDailiesInterface
 
     public ?\Throwable $dailiesError = null;
 
+    /** Called by each getNotes() */
+    public ?\Closure $onNotes = null;
+
     public function __construct(
         public ?\DateTimeImmutable $fetchedAt = null,
         public int $stamina = 120,
@@ -39,6 +42,9 @@ class FakeNotesGameService implements HasStaminaInterface, HasDailiesInterface
     public function getNotes(RuntimeAccountDataInterface $account, bool $fresh = false): GameNotes
     {
         $this->notesCalls[] = $fresh;
+        if ($this->onNotes !== null) {
+            ($this->onNotes)();
+        }
         if ($this->notesError !== null) {
             throw $this->notesError;
         }

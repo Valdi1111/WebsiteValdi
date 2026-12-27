@@ -57,6 +57,7 @@ class GamesRoutingTest extends KernelTestCase
         yield 'gryphline geetest frame' => ['/api/gryphline/accounts/login/geetest-frame', 'gryphline_api_gryphline_accounts_auth_geetest_frame'];
         // Built by BackendApi.getCaptchaFrameUrl() in the SPA
         yield 'elementagames captcha frame' => ['/api/elementagames/accounts/login/captcha-frame', 'elementagames_api_elementagames_accounts_auth_captcha_frame'];
+        yield 'dashboard profiles' => ['/api/gameProfiles', 'games_api_dashboard_profiles'];
         yield 'shared geetest script' => ['/api/geetest-script/v4', 'games_geetest_script'];
         yield 'spa root' => ['/', 'games_index'];
         yield 'spa hoyoverse tab' => ['/hoyoverse', 'games_index'];

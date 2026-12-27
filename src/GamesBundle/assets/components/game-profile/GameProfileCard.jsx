@@ -1,16 +1,8 @@
-import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import GameProfileAvatar from "@GamesBundle/components/game-profile/GameProfileAvatar";
+import useGameProfileActions from "@GamesBundle/components/game-profile/useGameProfileActions";
 import LastPullsImport from "@GamesBundle/components/pulls/LastPullsImport";
-import {
-    SettingOutlined,
-    LinkOutlined,
-    WarningOutlined,
-    AreaChartOutlined,
-    HistoryOutlined,
-    DashboardOutlined,
-} from "@ant-design/icons";
+import { WarningOutlined } from "@ant-design/icons";
 import { Card, Tag, Tooltip, Typography, Space } from "antd";
-import { useNavigate } from "react-router";
 import React from "react";
 
 const { Text } = Typography;
@@ -18,55 +10,10 @@ const { Text } = Typography;
 /**
  * Game profile summary card. Tags and actions are driven by the fields the backend exposes
  * for the profile (`"field" in profile`), so the same card serves every provider.
- * Providers can add their own page links through `profileActions` in their descriptor.
  */
 export default function GameProfileCard({ profile, account, onOpenSettings, onOpenStatus }) {
-    const navigate = useNavigate();
-    const { basePath, profileActions = [] } = useGameProvider();
-
-    const profilePath = `${basePath}/accounts/${account.id}/profiles/${profile.id}`;
-    // The diary feature is supported only if the profile defines sync_diary
-    const supportsDiary = "sync_diary" in profile;
+    const actions = useGameProfileActions({ profile, account, onOpenSettings, onOpenStatus });
     const isEnabled = (field) => field in profile && Boolean(profile[field]);
-    // Empty for games/providers without live data: the status view would have nothing to show
-    const supportsStatus = profile.status_sections?.length > 0 && Boolean(onOpenStatus);
-    // Provider-only pages of the profile (e.g. Elementa Games code redemption), under the profile path
-    const providerActions = profileActions
-        .filter((action) => !action.isAvailable || action.isAvailable(profile))
-        .map((action) => (
-            <Tooltip title={action.title} key={`provider-${action.key}`}>
-                {React.cloneElement(action.icon, { onClick: () => navigate(`${profilePath}/${action.path}`) })}
-            </Tooltip>
-        ));
-
-    const actions = [
-        supportsStatus ? (
-            <Tooltip title="View Status" key="status">
-                <DashboardOutlined onClick={() => onOpenStatus(profile.id)} />
-            </Tooltip>
-        ) : null,
-        supportsDiary ? (
-            <Tooltip title="View Resource Diary" key="diary">
-                <AreaChartOutlined onClick={() => navigate(`${profilePath}/diary`)} />
-            </Tooltip>
-        ) : null,
-        profile.supports_pulls ? (
-            <Tooltip title="View Pulls History" key="pulls">
-                <HistoryOutlined onClick={() => navigate(`${profilePath}/pulls`)} />
-            </Tooltip>
-        ) : null,
-        ...providerActions,
-        <Tooltip title="Configure Settings" key="settings">
-            <SettingOutlined onClick={() => onOpenSettings(profile.id)} />
-        </Tooltip>,
-        profile.hoyolab_url ? (
-            <Tooltip title="Open on HoYoLAB" key="link">
-                <a href={profile.hoyolab_url} target="_blank" rel="noreferrer">
-                    <LinkOutlined />
-                </a>
-            </Tooltip>
-        ) : null,
-    ].filter(Boolean);
 
     return (
         <Card

@@ -2,9 +2,9 @@
 
 namespace App\GamesBundle\Model\Game;
 
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Cache\CacheInterface;
-use Symfony\Contracts\Cache\ItemInterface;
 
 /**
  * Per game profile cache entry of a raw API payload, shared by the notes, the endgames and the check-in status.
@@ -25,26 +25,26 @@ final class CachedProfileData
      *                                                                   whether it may be cached
      * @return array{fetchedAt: int, data: array<string, mixed>}
      */
-    public static function get(?CacheInterface $pool, ?string $key, bool $fresh, \Closure $fetch, ?ClockInterface $clock): array
+    public static function get((CacheInterface&CacheItemPoolInterface)|null $pool, ?string $key, bool $fresh, \Closure $fetch, ?ClockInterface $clock): array
     {
-        $compute = static function (?ItemInterface $item = null, bool &$save = true) use ($fetch, $clock): array {
-            [$data, $save] = $fetch();
-
-            return [
-                'fetchedAt' => ($clock?->now() ?? new \DateTimeImmutable())->getTimestamp(),
-                'data' => $data,
-            ];
-        };
-
-        if ($pool === null || $key === null) {
-            return $compute();
+        // Not $pool->get(): in a web request it waits for any other computation of the same key, whatever the pool, so
+        // profile 1 of a provider would wait for the game API of profile 1 of another one
+        $item = $pool !== null && $key !== null ? $pool->getItem($key) : null;
+        if ($item !== null && $item->isHit() && !$fresh) {
+            $entry = $item->get();
+            // An entry of another shape (written by another version of this class) is fetched again
+            if (is_array($entry) && is_int($entry['fetchedAt'] ?? null) && is_array($entry['data'] ?? null)) {
+                return $entry;
+            }
         }
 
-        // INF forces the recompute while keeping the stampede protection of get()
-        $entry = $pool->get($key, $compute, $fresh ? INF : null);
-        if (!is_array($entry) || !is_int($entry['fetchedAt'] ?? null) || !is_array($entry['data'] ?? null)) {
-            // Entry of another shape (written by another version of this class): fetch it again
-            $entry = $pool->get($key, $compute, INF);
+        [$data, $cacheable] = $fetch();
+        $entry = [
+            'fetchedAt' => ($clock?->now() ?? new \DateTimeImmutable())->getTimestamp(),
+            'data' => $data,
+        ];
+        if ($item !== null && $cacheable) {
+            $pool->save($item->set($entry));
         }
 
         return $entry;

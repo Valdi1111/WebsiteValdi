@@ -130,7 +130,7 @@ Modelled on the HoYoverse cookie refresh (`UpdateCookieMessageHandler`):
 - The owner is notified (`UnifiedNotificationService`) only on transitions: first refusal ("Session Expired") and recovery ("Session Restored").
 - Profiles are **not** synced by the keep-alive (same as the other providers: after login, from the account card, or from the CLI).
 
-The account card shows the shared `SessionStatusTag` ("Session Active" / "Session Refresh Failed"); it also turns red once `token_expires_at` is past, since an expired session cannot renew itself.
+The account card shows the shared `SessionStatusTag` ("Session Active" / "Session Refresh Failed"); it also turns red once `token_expires_at` is past, since an expired session cannot renew itself. The dashboard of the games site also warns in the last 5 days of the session, which the keep-alive reaches only when it failed for weeks.
 
 ---
 

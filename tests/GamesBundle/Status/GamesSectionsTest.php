@@ -86,7 +86,7 @@ class GamesSectionsTest extends TestCase
         $line = static fn (GameNotesStamina $data, int $threshold = -1): SummaryLine => $section->summarize(self::profile($threshold), $data);
 
         $notFull = new GameNotesStamina()->setCurrentStamina(120)->setMaxStamina(200)->setFullAt($now->modify('+5 hours 20 minutes 10 seconds'));
-        $this->assertEquals(new SummaryLine('Stamina', '120/200 · full in 5 hr, 20 min', '🔋'), $line($notFull));
+        $this->assertEquals(new SummaryLine('Stamina', '120/200 · full in 5 hr, 20 min', '🔋', until: $notFull->getFullAt()), $line($notFull));
         $this->assertTrue($line($notFull, 100)->attention, 'at the threshold of the profile');
 
         $full = new GameNotesStamina()->setCurrentStamina(200)->setMaxStamina(200)->setStaminaRecoverTime(0);
@@ -117,7 +117,7 @@ class GamesSectionsTest extends TestCase
             ->addDaily($metric('Synthesis', 1, 1))
             ->addDaily($metric('Locked Event', 0, 1)->setUnlocked(false))
             ->addDaily($metric('Engagement', 100, 400));
-        $this->assertEquals(new SummaryLine('Dailies', 'Daily Tasks 2/4, Engagement 100/400', '📅', true), $dailies->summarize(self::profile(), $pending));
+        $this->assertEquals(new SummaryLine('Dailies', 'Daily Tasks 2/4, Engagement 100/400', '📅', true, items: ['Daily Tasks 2/4', 'Engagement 100/400']), $dailies->summarize(self::profile(), $pending));
 
         $done = new GameNotesWeeklies()->addWeekly($metric('Resin Discounts', 0, 3)->setCheckType(GameNotesMetricCheckType::CURRENT_EQUALS_ZERO));
         $this->assertEquals(new SummaryLine('Weeklies', 'Done', '📆'), $weeklies->summarize(self::profile(), $done));

@@ -42,7 +42,7 @@
 ## Game Integration Bundles
 
 - 🎮 **[Games Bundle Guide](../src/GamesBundle/README.md)**  
-  `GamesBundle`: shared game models and interfaces, pull tracking and icons, GeeTest/auth helpers, scheduled task configuration, and the unified `games.<domain>` frontend with one tab per provider.
+  `GamesBundle`: shared game models and interfaces, pull tracking and icons, GeeTest/auth helpers, scheduled task configuration, and the unified `games.<domain>` frontend with a dashboard of every game profile and one tab per provider.
 
 - 🌌 **[HoYoverse Bundle Guide](../src/HoyoverseBundle/README.md)**  
   Complete reference for `HoyoverseBundle` (Genshin Impact, Honkai: Star Rail, Zenless Zone Zero, Honkai Impact 3rd, Tears of Themis): direct email/password login with GeeTest Aigis & Email OTP, cookie management & auto-refresh, daily check-in, automatic promo code redemption, real-time Game Notes & Endgame reminders, Diary currency sync with a completeness check per month, and Pulls Tracker (automatic `stoken_v2` & PowerShell script import).

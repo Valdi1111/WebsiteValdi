@@ -7,6 +7,7 @@ use App\CoreBundle\Service\UserRoleResolver;
 use App\GamesBundle\Model\Profile\AccountHealth;
 use App\GamesBundle\Presenter\ProfileSummaryPresenter;
 use App\GamesBundle\Service\Profile\GameProfileRegistry;
+use App\GamesBundle\Service\Status\LiveReadDeadline;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use App\Tests\GamesBundle\Status\Fixtures\FakeGameProfile;
 use App\Tests\GamesBundle\Status\Fixtures\FakeNotesGameService;
@@ -82,7 +83,7 @@ class ApiProfileStatusControllerTest extends WebTestCase
         $json = self::jsonResponse($client);
         $this->assertSame('fake:5', $json['ref']);
         $this->assertSame(['slug' => 'fg', 'name' => 'Game fake_game'], $json['game']);
-        $this->assertSame(['ok' => true, 'problem' => null], $json['account']);
+        $this->assertSame(['ok' => true, 'problem' => null, 'warning' => null], $json['account']);
         $this->assertNull($json['error']);
         $this->assertEquals($this->service->fetchedAt, new \DateTimeImmutable($json['fetched_at']));
         $this->assertGreaterThan(new \DateTimeImmutable($json['fetched_at']), new \DateTimeImmutable($json['generated_at']));
@@ -100,6 +101,8 @@ class ApiProfileStatusControllerTest extends WebTestCase
             'value' => $stamina['value'],
             'description' => null,
             'fields' => $stamina['fields'],
+            'until' => null,
+            'items' => [],
         ], $stamina);
         $this->assertStringStartsWith('120/200', $stamina['value']);
         // The full view of the bot without its profile header (player, region, rank)
@@ -108,6 +111,35 @@ class ApiProfileStatusControllerTest extends WebTestCase
         $this->assertTrue($dailies['available']);
         $this->assertTrue($dailies['attention'], '2/4 dailies are something to do');
         $this->assertSame('Daily Tasks', $dailies['fields'][0]['name']);
+    }
+
+    public function testTheSessionIsReleasedBeforeTheGameApiIsRead(): void
+    {
+        $client = $this->createStatusClient();
+        $sessionOpen = null;
+        $this->service->onNotes = static function () use (&$sessionOpen): void {
+            $sessionOpen = static::getContainer()->get('request_stack')->getSession()->isStarted();
+        };
+
+        $this->getStatus($client, '/api/fake/gameProfiles/5/status');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertFalse($sessionOpen, 'A slow game API must not hold the other requests of the user');
+    }
+
+    public function testTheGameApiHasLimitedTimeToAnswer(): void
+    {
+        $client = $this->createStatusClient();
+        $secondsLeft = null;
+        $this->service->onNotes = static function () use (&$secondsLeft): void {
+            $secondsLeft = static::getContainer()->get(LiveReadDeadline::class)->getSecondsLeft();
+        };
+
+        $this->getStatus($client, '/api/fake/gameProfiles/5/status');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertNotNull($secondsLeft, 'A game API that does not answer must not hold a PHP process for minutes');
+        $this->assertLessThanOrEqual(10, $secondsLeft);
     }
 
     public function testFailedSectionIsGeneric(): void
@@ -129,6 +161,8 @@ class ApiProfileStatusControllerTest extends WebTestCase
             'value' => ProfileSummaryPresenter::UNAVAILABLE,
             'description' => null,
             'fields' => [],
+            'until' => null,
+            'items' => [],
         ], $json['sections'][1]);
         $this->assertStringNotContainsString('secret', (string) $client->getResponse()->getContent());
     }
@@ -145,7 +179,7 @@ class ApiProfileStatusControllerTest extends WebTestCase
         $json = self::jsonResponse($client);
         $this->assertSame(ProfileSummaryPresenter::PROFILE_UNAVAILABLE, $json['error']);
         $this->assertSame([], $json['sections']);
-        $this->assertSame(['ok' => false, 'problem' => 'Log in again on the site.'], $json['account']);
+        $this->assertSame(['ok' => false, 'problem' => 'Log in again on the site.', 'warning' => null], $json['account']);
         $this->assertStringNotContainsString('secret', (string) $client->getResponse()->getContent());
     }
 

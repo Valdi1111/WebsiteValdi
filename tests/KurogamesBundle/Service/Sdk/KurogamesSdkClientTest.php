@@ -2,6 +2,7 @@
 
 namespace App\Tests\KurogamesBundle\Service\Sdk;
 
+use App\GamesBundle\Service\Status\LiveReadDeadline;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
 use App\KurogamesBundle\Exception\KurogamesCaptchaRequiredException;
 use App\KurogamesBundle\Exception\KurogamesException;
@@ -53,7 +54,7 @@ class KurogamesSdkClientTest extends TestCase
     /**
      * @param list<MockResponse|\Throwable> $responses
      */
-    private function createClient(array $responses): KurogamesSdkClient
+    private function createClient(array $responses, ?LiveReadDeadline $deadline = null): KurogamesSdkClient
     {
         $mock = new MockHttpClient(function (string $method, string $url, array $options) use (&$responses): MockResponse {
             $this->requests[] = ['method' => $method, 'url' => $url, 'options' => $options];
@@ -66,7 +67,7 @@ class KurogamesSdkClientTest extends TestCase
             return $response;
         });
 
-        return new KurogamesSdkClient($mock, $this->logger, $this->clock);
+        return new KurogamesSdkClient($mock, $this->logger, $this->clock, $deadline);
     }
 
     private static function json(array $data, int $status = 200): MockResponse
@@ -401,6 +402,32 @@ class KurogamesSdkClientTest extends TestCase
 
         $this->expectException(KurogamesAuthException::class);
         $client->generateOauthCode('ACCESS-TOKEN', self::DEVICE);
+    }
+
+    /**
+     * While a page waits, only the calls that read are limited: "auto.lg" has already replaced the auto token when its
+     * answer is late, so that answer must be awaited.
+     */
+    public function testOnlyTheReadCallsAreLimitedWhileAPageWaits(): void
+    {
+        $deadline = new LiveReadDeadline($this->clock);
+        $client = $this->createClient([
+            self::json(['codes' => 0, 'autoToken' => 'NEW-AUTO-TOKEN', 'code' => 'LOGIN-CODE']),
+            self::json(['codes' => 0, 'access_token' => 'ACCESS-TOKEN', 'expires_in' => 259200]),
+            self::json(['codes' => 0, 'oauthCode' => 'OAUTH-CODE']),
+            self::json(['code' => 0, 'data' => ['Europe' => ['Base' => ['Name' => 'Rover']]]]),
+            self::json(['codes' => 0, 'oauthCode' => 'OAUTH-CODE']),
+        ], $deadline);
+
+        $deadline->run(10, static function () use ($client): void {
+            $client->autoLogin(self::SECRET_AUTO_TOKEN, self::DEVICE);
+            $client->getToken('LOGIN-CODE', self::DEVICE);
+            $client->generateOauthCode('ACCESS-TOKEN', self::DEVICE);
+            $client->queryRole('OAUTH-CODE', '600000001', 'Europe');
+        });
+        $client->generateOauthCode('ACCESS-TOKEN', self::DEVICE);
+
+        $this->assertEquals([0, 0, 10, 10, 0], array_map(static fn (array $request): float => $request['options']['max_duration'], $this->requests));
     }
 
     /**

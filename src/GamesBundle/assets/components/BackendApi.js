@@ -16,6 +16,7 @@ import axios from "axios";
 
 /**
  * @typedef {Object} GamesGameProfilesAPI
+ * @property {() => Promise<axios.AxiosResponse<Array<{ provider: string, account: Object, profile: Object }>>>} getAll Active profiles of every provider, for the dashboard: only on the client of "/api"
  * @property {(accountId: string|number) => Promise<axios.AxiosResponse<any>>} get
  * @property {(accountId: string|number, gameProfileId: string|number) => Promise<axios.AxiosResponse<any>>} getId
  * @property {(gameProfileId: string|number, options?: { fresh?: boolean }) => Promise<axios.AxiosResponse<any>>} getStatus
@@ -77,6 +78,7 @@ export default function (apiUrl, { message }) {
     api._accounts.getCaptchaFrameUrl = (loginSessionId) => `${apiUrl}/accounts/login/captcha-frame?login_session_id=${encodeURIComponent(loginSessionId)}`;
 
     api._gameProfiles = {};
+    api._gameProfiles.getAll = async () => axiosInstance.get(`/gameProfiles`);
     api._gameProfiles.get = async (id) => axiosInstance.get(`/accounts/${id}/gameProfiles`);
     api._gameProfiles.getId = async (accountId, gameProfileId) => axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}`);
     api._gameProfiles.updateSettings = async (accountId, gameProfileId, data) => axiosInstance.patch(`/accounts/${accountId}/gameProfiles/${gameProfileId}/settings`, data);

@@ -2,6 +2,7 @@
 
 namespace App\KurogamesBundle\Service\Sdk;
 
+use App\GamesBundle\Service\Status\LiveReadDeadline;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
 use App\KurogamesBundle\Exception\KurogamesCaptchaRequiredException;
 use App\KurogamesBundle\Exception\KurogamesException;
@@ -87,6 +88,7 @@ class KurogamesSdkClient
         #[Target('kurogames')]
         private readonly LoggerInterface $logger,
         private readonly ClockInterface $clock,
+        private readonly ?LiveReadDeadline $deadline = null,
     ) {
     }
 
@@ -275,7 +277,7 @@ class KurogamesSdkClient
             'projectId' => self::PROJECT_ID,
             'redirect_uri' => 1,
             'scope' => self::OAUTH_SCOPE,
-        ]);
+        ], $this->getLiveReadOptions());
 
         $oauthCode = self::stringOrNull($data['oauthCode'] ?? null);
         if (null === $oauthCode) {
@@ -382,12 +384,13 @@ class KurogamesSdkClient
      * Form-encoded SDK call: the status is in "codes" (absent or 0 on success).
      *
      * @param array<string, scalar> $form
+     * @param array<string, mixed>  $options
      *
      * @return array<string, mixed>
      */
-    private function sdkRequest(string $endpoint, #[\SensitiveParameter] array $form): array
+    private function sdkRequest(string $endpoint, #[\SensitiveParameter] array $form, array $options = []): array
     {
-        $data = $this->request($endpoint, self::SDK_BASE_URL.'/'.$endpoint, ['body' => $form]);
+        $data = $this->request($endpoint, self::SDK_BASE_URL.'/'.$endpoint, ['body' => $form] + $options);
 
         $code = self::intOrNull($data['codes'] ?? null);
         $this->assertNotInMaintenance($endpoint, $code, $data);
@@ -416,7 +419,7 @@ class KurogamesSdkClient
     {
         $delay = self::LAUNCHER_RETRY_DELAY;
         for ($attempt = 1; ; ++$attempt) {
-            $response = $this->request($endpoint, self::LAUNCHER_BASE_URL.'/'.$endpoint, ['json' => $body]);
+            $response = $this->request($endpoint, self::LAUNCHER_BASE_URL.'/'.$endpoint, ['json' => $body] + $this->getLiveReadOptions());
             $code = self::intOrNull($response['code'] ?? null);
             if (self::LAUNCHER_CODE_RETRY !== $code) {
                 break;
@@ -442,6 +445,19 @@ class KurogamesSdkClient
         }
 
         return $data;
+    }
+
+    /**
+     * Limit of the calls that read the live data, while a page waits for them. The calls that renew the tokens never get
+     * it: Kuro replaces the auto token as soon as it is sent, so an answer that is not awaited loses the session.
+     *
+     * @return array{max_duration?: float}
+     */
+    private function getLiveReadOptions(): array
+    {
+        $secondsLeft = $this->deadline?->getSecondsLeft();
+
+        return null === $secondsLeft ? [] : ['max_duration' => $secondsLeft];
     }
 
     /**

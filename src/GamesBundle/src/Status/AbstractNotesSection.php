@@ -60,7 +60,7 @@ abstract class AbstractNotesSection implements ProfileSectionInterface
         return match (true) {
             $unlocked === 0 => new SummaryLine($this->getLabel(), 'None', $this->getIcon()),
             $pending === [] => new SummaryLine($this->getLabel(), 'Done', $this->getIcon()),
-            default => new SummaryLine($this->getLabel(), implode(', ', $pending), $this->getIcon(), attention: true),
+            default => new SummaryLine($this->getLabel(), implode(', ', $pending), $this->getIcon(), attention: true, items: $pending),
         };
     }
 }

@@ -90,7 +90,7 @@ class PerfectworldProfileProvider extends AbstractGameProfileProvider
             return AccountHealth::problem('The Perfect World login has expired: log in again on the site.');
         }
 
-        return AccountHealth::ok();
+        return $expiresAt !== null ? AccountHealth::validUntil('The Perfect World login', $expiresAt, $this->clock->now()) : AccountHealth::ok();
     }
 
     protected function createGameDescriptors(): iterable

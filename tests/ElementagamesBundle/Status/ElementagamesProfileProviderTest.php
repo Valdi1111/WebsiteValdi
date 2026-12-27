@@ -197,6 +197,17 @@ class ElementagamesProfileProviderTest extends TestCase
         self::assertNull($health->problem);
     }
 
+    public function testASessionThatEndsSoonIsOkWithAWarning(): void
+    {
+        $account = self::createAccount(1, self::createUser(1))
+            ->setTokenExpiresAt(new \DateTimeImmutable(self::NOW)->modify('+3 days'));
+
+        $health = $this->createProvider()->getAccountHealth($account);
+
+        self::assertTrue($health->ok);
+        self::assertSame('The Elementa Games session expires in 3 days: log in again on the site.', $health->warning);
+    }
+
     public function testTheAccountOfAnotherProviderIsOk(): void
     {
         self::assertTrue($this->createProvider()->getAccountHealth($this->createStub(GameAccountInterface::class))->ok);

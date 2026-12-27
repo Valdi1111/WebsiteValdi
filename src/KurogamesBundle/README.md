@@ -84,6 +84,7 @@ Chain of a session: `emailLogin()` or `autoLogin()` → `getToken()` → `genera
 - SDK calls are form-encoded and return their status in `codes` (absent or `0` = success). `sign()` is the MD5 of the sorted `key=value&` pairs followed by the app key, with three pairs of characters swapped. The captcha fields are added after the signature and are not part of it.
 - Launcher calls answer `code 1005` while the data is being prepared: they are sent up to 5 times in all (`LAUNCHER_MAX_ATTEMPTS`), 0.5 s to 2 s apart, then raise `KurogamesUnavailableException`.
 - The HTTP client is declared inline, without logger nor retry: passwords, tokens and record ids travel in the request bodies, and a retried `auto.lg` would rotate the token twice.
+- While a page of the games site waits for the live data (`LiveReadDeadline` of the GamesBundle), `oauth/code/generate.lg` and the launcher calls get only the time that is left. `auto.lg` and `getToken.lg` never do: Kuro replaces the auto token as soon as it receives it, so a page that stops waiting for the answer would lose the session.
 - The device number (`generateDeviceNum()`, an uppercase UUID v4) is fixed per account and sent with every SDK call.
 - The constants (`CLIENT_ID`, `PRODUCT_KEY`, `APP_KEY`, `SDK_VERSION`…) come from the SDK configuration of the game and live in the class.
 
@@ -524,7 +525,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 
 | Test | Covers |
 | :--- | :--- |
-| `Service/Sdk/KurogamesSdkClientTest` | `sign()` and `scramble()` against vectors produced by the real login probe, request forms, captcha fields outside the signature, error mapping, launcher retry (5 attempts with backoff), convene records (parameters, empty history, expired record id), secrets kept out of messages and logs |
+| `Service/Sdk/KurogamesSdkClientTest` | `sign()` and `scramble()` against vectors produced by the real login probe, request forms, captcha fields outside the signature, error mapping, launcher retry (5 attempts with backoff), time limit of a page on the read calls only, convene records (parameters, empty history, expired record id), secrets kept out of messages and logs |
 | `Service/KurogamesSessionServiceTest` | Access token reuse, renewal order and flushes, stale auto token after waiting for the lock, refused access token renewed once, forced refresh, refusals and outages, rotation saved without `code`, no flag after a saved rotation, flagged accounts never sent to `auto.lg` |
 | `Service/KurogamesAuthServiceTest`, `Doctrine/KurogamesAccountMappingTest` | New account, deduplication, re-login (device number, other Kuro account, other user), renewal lock held from the first Kuro call to the write and released on failure or captcha, concurrent first login updating the other row, unique `(user, account_uid)`, refusals as `422`, outages, failed profile sync, captcha session (encrypted password, resume, asked again, refusal, expiry) |
 | `Service/KurogamesProfileSyncServiceTest` | One profile per region, the game icon, updates, profiles no longer listed kept, unknown region key, failures change nothing |

@@ -80,6 +80,12 @@ class StaminaSection extends AbstractNotesSection
             $value .= ' · full in ' . $this->durationFormatter->format($secondsUntilFull, 2);
         }
 
-        return new SummaryLine($this->getLabel(), $value, $this->getIcon(), attention: $data->reachesThreshold($profile->getStaminaThreshold()));
+        return new SummaryLine(
+            $this->getLabel(),
+            $value,
+            $this->getIcon(),
+            attention: $data->reachesThreshold($profile->getStaminaThreshold()),
+            until: $data->isFull() ? null : $data->getFullAt(),
+        );
     }
 }

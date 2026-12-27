@@ -280,6 +280,29 @@ class PerfectworldProfileProviderTest extends TestCase
         self::assertNull($health->problem);
     }
 
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provideExpiryWarnings(): iterable
+    {
+        yield 'within a day' => ['+23 hours', 'The Perfect World login expires in less than a day: log in again on the site.'];
+        yield 'one day' => ['+47 hours', 'The Perfect World login expires in 1 day: log in again on the site.'];
+        yield 'the last warning day' => ['+119 hours', 'The Perfect World login expires in 4 days: log in again on the site.'];
+        yield 'not yet' => ['+120 hours', null];
+    }
+
+    #[DataProvider('provideExpiryWarnings')]
+    public function testAccountHealthWarnsInTheLastDaysOfTheToken(string $offset, ?string $warning): void
+    {
+        $account = self::createAccount(1, self::createUser(1))
+            ->setTokenExpiresAt(new \DateTimeImmutable(self::NOW)->modify($offset));
+
+        $health = $this->createProvider()->getAccountHealth($account);
+
+        self::assertTrue($health->ok);
+        self::assertSame($warning, $health->warning);
+    }
+
     public function testAccountHealthOfAnotherProviderAccountIsOk(): void
     {
         self::assertTrue($this->createProvider()->getAccountHealth($this->createStub(GameAccountInterface::class))->ok);

@@ -235,6 +235,31 @@ class GameProfileStatusCollectorTest extends TestCase
         $this->assertSame('Log in again.', $status->accountHealth->problem);
     }
 
+    public function testSessionLostDuringTheReadIsReportedByTheSameRead(): void
+    {
+        // SkportAuthService flags the account when Gryphline refuses the renewal that the read of the notes asks for
+        $this->service->onNotes = function (): void {
+            $this->provider->health = AccountHealth::problem('Log in again.');
+        };
+        $this->service->notesError = new \RuntimeException('refused');
+
+        [$status] = $this->collector()->collect([$this->profile()]);
+
+        $this->assertFalse($status->sections['stamina']->isSuccessful());
+        $this->assertSame('Log in again.', $status->accountHealth->problem);
+    }
+
+    public function testAccountHealthIsReportedForAProfileThatCannotBeRead(): void
+    {
+        $this->provider->health = AccountHealth::problem('Log in again.');
+        $this->provider->contextError = new \RuntimeException('unreadable cookie');
+
+        [$status] = $this->collector()->collect([$this->profile()]);
+
+        $this->assertNotNull($status->error);
+        $this->assertSame('Log in again.', $status->accountHealth->problem);
+    }
+
     public function testTheOldestFetchTimeOfTheSectionsIsKept(): void
     {
         $aged = new class implements ProfileSectionInterface {

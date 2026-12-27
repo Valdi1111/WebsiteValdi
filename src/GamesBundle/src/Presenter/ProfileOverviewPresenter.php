@@ -111,7 +111,7 @@ class ProfileOverviewPresenter
     }
 
     /**
-     * "Stamina reminder (≥ 180)"; a setting with a threshold field and no threshold (null or negative) reminds when full.
+     * "Stamina reminder (≥ 180)", "Pulls import reminder (≥ 30 days)"; a setting with a threshold field and no threshold (null or negative) reminds when full.
      */
     private static function describeReminder(ProfileSettingValue $value): string
     {
@@ -120,7 +120,7 @@ class ProfileOverviewPresenter
         }
 
         return $value->threshold !== null && $value->threshold >= 0
-            ? sprintf('%s (≥ %d)', $value->setting->label, $value->threshold)
+            ? sprintf('%s (≥ %d%s)', $value->setting->label, $value->threshold, $value->setting->thresholdUnit !== null ? ' ' . $value->setting->thresholdUnit : '')
             : sprintf('%s (when full)', $value->setting->label);
     }
 

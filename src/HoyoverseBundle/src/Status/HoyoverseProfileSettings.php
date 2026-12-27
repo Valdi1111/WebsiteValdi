@@ -47,7 +47,7 @@ final class HoyoverseProfileSettings
             new ProfileSetting('endgames', 'Endgames reminder', ProfileSettingKind::Reminder, HasEndgamesInterface::class, 'endgamesCheck', extraFields: ['endgamesSettings']),
             new ProfileSetting('sync_diary', 'Diary sync', ProfileSettingKind::Sync, HasDiaryInterface::class, 'syncDiary'),
             new ProfileSetting('sync_pulls', 'Pulls sync', ProfileSettingKind::Sync, HasStokenPullImportInterface::class, 'syncPulls'),
-            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasPullTrackerInterface::class, 'pullsReminder'),
+            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasPullTrackerInterface::class, 'pullsReminder', 'pullsReminderDays', thresholdUnit: 'days'),
         ];
     }
 }

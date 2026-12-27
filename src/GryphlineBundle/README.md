@@ -145,7 +145,7 @@ Using `u8_token`, the async worker `SyncPullsPageProfileHandler` (on the dedicat
 - **Execution Modes**:
   - **Nightly Auto Sync (`SyncPullsBatchMessage`)**: runs daily at `01:00` (`0 1 * * *`) for all profiles with `syncPulls = true` enabled in `GameProfileSettingsDrawer`.
   - **Manual UI Sync**: click **Sync Pulls** on `PullsPage`.
-  - **Pulls Import Reminder** (daily `pulls_reminder` task, setting `pullsReminder`): notifies the profiles with the automatic sync off when the last import is 30 days old ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)).
+  - **Pulls Import Reminder** (daily `pulls_reminder` task, settings `pullsReminder` and `pullsReminderDays`): notifies the profiles with the automatic sync off when the last import is as old as the chosen days, 30 by default ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)).
 - **Concurrency Protection (`symfony/lock`)**: every pull write operation (manual sync, nightly sync, or future backup import) acquires an exclusive per-profile lock (`gryphline_profile_pulls_{profileId}`, configured in `config/packages/lock.yaml`). On contention, Messenger workers re-queue the message with a `DelayStamp` without overlapping or losing data.
 
 ### 5.3 Item Icons & Image Caching (`LiipImagine`)

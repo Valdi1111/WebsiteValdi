@@ -26,6 +26,12 @@ trait PullsImportTrait
     #[ORM\Column(options: ['default' => '1'])]
     private bool $pullsReminder = true;
 
+    /**
+     * Days without an import before the first reminder, and between two reminders.
+     */
+    #[ORM\Column(options: ['default' => '30'])]
+    private int $pullsReminderDays = 30;
+
     #[Ignore]
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $pullsReminderSentAt = null;
@@ -48,6 +54,21 @@ trait PullsImportTrait
     public function setPullsReminder(bool $pullsReminder): static
     {
         $this->pullsReminder = $pullsReminder;
+
+        return $this;
+    }
+
+    public function getPullsReminderDays(): int
+    {
+        return $this->pullsReminderDays;
+    }
+
+    /**
+     * From 1 to 180: the games delete the old history after about six months.
+     */
+    public function setPullsReminderDays(int $pullsReminderDays): static
+    {
+        $this->pullsReminderDays = min(180, max(1, $pullsReminderDays));
 
         return $this;
     }

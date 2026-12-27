@@ -258,6 +258,15 @@ class ProfileOverviewPresenterTest extends TestCase
         $this->assertSame('The login has expired: log in again on the site.', self::fields($embed)['Account']);
     }
 
+    public function testTheUnitOfAThresholdIsShown(): void
+    {
+        $this->provider->settings = [new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasStaminaInterface::class, 'staminaCheck', 'staminaThreshold', thresholdUnit: 'days')];
+        $profile = self::profile()->setStaminaThreshold(30);
+        $profile->staminaCheck = true;
+
+        $this->assertSame('Pulls import reminder (≥ 30 days)', self::fields($this->presenter()->present($profile))['Reminders']);
+    }
+
     public function testLongListsAreCutAtAWholeLineWithinTheFieldLimit(): void
     {
         $settings = [];

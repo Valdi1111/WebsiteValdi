@@ -131,7 +131,7 @@ class KurogamesProfileProviderTest extends TestCase
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],
-            GameInterface::class => ['pullsReminder'],
+            GameInterface::class => ['pullsReminder', 'pullsReminderDays'],
         ], ProfileSetting::fieldsByCapability(KurogamesProfileSettings::all()));
 
         // Every field is a property of the profile entity

@@ -132,7 +132,7 @@ export default {
 
 Shared components are driven by the fields the backend exposes for each profile (`"field" in profile`) and by common capability flags: `supports_pulls` (pull tracker available), `supports_pull_sync` (server-side automatic sync), `supports_manual_pulls` (missing pulls: correct pity / add earlier S).
 
-Every profile also has `last_pulls_import_at` (date and time with its offset, `null` when no import has been recorded) and `last_pulls_import_automatic` (whether it was the scheduled sync). `pulls/LastPullsImport` shows them on the profile card and on the pulls page. The shared settings drawer shows the `pulls_reminder` switch for every profile that has the field.
+Every profile also has `last_pulls_import_at` (date and time with its offset, `null` when no import has been recorded) and `last_pulls_import_automatic` (whether it was the scheduled sync). `pulls/LastPullsImport` shows them on the profile card and on the pulls page. The shared settings drawer shows the `pulls_reminder` switch and the `pulls_reminder_days` for every profile that has the fields.
 
 Optional fields understood by the shared pulls pages:
 
@@ -278,9 +278,10 @@ Some games publish the whole history of the S pulls of each banner, older than t
 - The date was not stored before migration `Version20261227090000`: older profiles show "Last import: unknown" until their next import.
 - The date is written with an `UPDATE`, not with a flush, because the entity manager may still hold the changes of a failed import. An error is logged and never breaks the import.
 
-**Reminder.** The games delete the old history after about six months. The daily `pulls_reminder` task of each provider (18:00, `config/packages/<provider>.yaml`) sends one notification when the last import is 30 days old, then one every 30 days until the next import (`PullsReminderNotifier::REMINDER_DAYS`, counted in calendar days).
+**Reminder.** The games delete the old history after about six months. The daily `pulls_reminder` task of each provider (18:00, `config/packages/<provider>.yaml`) sends one notification when the last import is as old as the days chosen in the profile, then one after the same days until the next import. The days are calendar days.
 
 - Only active profiles with the "Pulls Import Reminder" switch on (`pulls_reminder`, on by default) and a recorded import.
+- "Days Without an Import" (`pulls_reminder_days`): 30 by default, from 1 to 180. `setPullsReminderDays()` brings any other number inside these limits. A change counts from the next run.
 - Never a profile whose automatic sync is on. Honkai: Star Rail, Neverness to Everness, Silver Palace and Wuthering Waves have no automatic sync.
 - A profile is skipped and not marked as reminded when it has no notification platforms, or when the player linked none of them on the profile page of the site. It gets the reminder at the first run that can reach the player.
 - `pulls_reminder_sent_at` holds the last reminder. It is saved after each notification, so a failed one is sent by the next run.

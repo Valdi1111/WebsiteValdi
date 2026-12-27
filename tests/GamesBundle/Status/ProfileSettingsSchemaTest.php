@@ -29,7 +29,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * The settings of each provider are the single definition of what the profile normalizers expose and accept: the map
  * derived from them must stay the CONDITIONAL_SETTINGS the normalizers held before, fields and order included, plus the
- * settings added since (pullsReminder).
+ * settings added since (pullsReminder, pullsReminderDays).
  */
 class ProfileSettingsSchemaTest extends TestCase
 {
@@ -49,7 +49,7 @@ class ProfileSettingsSchemaTest extends TestCase
             HasEndgamesInterface::class => ['endgamesCheck', 'endgamesSettings'],
             HasDiaryInterface::class => ['syncDiary'],
             HasStokenPullImportInterface::class => ['syncPulls'],
-            HasPullTrackerInterface::class => ['pullsReminder'],
+            HasPullTrackerInterface::class => ['pullsReminder', 'pullsReminderDays'],
         ], ProfileSetting::fieldsByCapability(HoyoverseProfileSettings::all()));
     }
 
@@ -60,7 +60,7 @@ class ProfileSettingsSchemaTest extends TestCase
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],
-            HasAutoPullImportInterface::class => ['syncPulls', 'pullsReminder'],
+            HasAutoPullImportInterface::class => ['syncPulls', 'pullsReminder', 'pullsReminderDays'],
         ], ProfileSetting::fieldsByCapability(GryphlineProfileSettings::all()));
     }
 
@@ -71,7 +71,7 @@ class ProfileSettingsSchemaTest extends TestCase
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],
-            GameInterface::class => ['pullsReminder'],
+            GameInterface::class => ['pullsReminder', 'pullsReminderDays'],
         ], ProfileSetting::fieldsByCapability(KurogamesProfileSettings::all()));
     }
 

@@ -20,7 +20,7 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | **Dailies reminder** | ✅ | Daily activity (`100`), 21:00 server time (§ 3.2) |
 | **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 21:00 server time (§ 3.2) |
 | **Redeem code notification** | ✅ | Notification only (codes are redeemed in game), once per code and profile (§ 3.3) |
-| **Pulls import reminder** | ✅ | When the last import is 30 days old, then every 30 days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)) |
+| **Pulls import reminder** | ✅ | When the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)) |
 | **Pull tracker: convene history URL** | ✅ | PC only: a PowerShell script finds the link in the game log, the user pastes it, the 13 banner types are imported in the background (§ 4.3, § 4.4) |
 | **Pull tracker: backup import** | ✅ | wuwatracker.com export, also for the pulls older than the six months the game keeps (§ 4.5) |
 | **Pity, statistics, rate-up, banner phases** | ✅ | `KurogamesPullStatsCalculator` with the catalog (§ 4.6) |
@@ -419,7 +419,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
 | `token_refresh` | `0 3 * * *` | global | Renews the accounts whose access token expires within 24 hours |
 | `catalog_update` | `0 6 * * 1` | global | Rebuilds the catalog from nanoka and irminsul.gg |
-| `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for 30 days |
+| `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for `pulls_reminder_days` (30 by default) |
 
 The same file sets the timezone of each region (`kurogames.timezones`, defaults in § 1.1).
 

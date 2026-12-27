@@ -6,6 +6,7 @@ import React, { useState, useCallback } from "react";
 import {
     Drawer,
     Form,
+    InputNumber,
     Switch,
     Select,
     Button,
@@ -22,6 +23,7 @@ import {
 const COMMON_DEFAULTS = {
     active: true,
     pulls_reminder: true,
+    pulls_reminder_days: 30,
     notification_platforms: [],
 };
 
@@ -219,12 +221,24 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
                                 <SettingRow
                                     label="Pulls Import Reminder"
                                     description={
-                                        "Notify every 30 days without an import: the game deletes the old history after about six months"
+                                        "Notify when the pulls have not been imported for a while: the game deletes the old history after about six months"
                                         + (profile.supports_pull_sync ? ". Not sent while the automatic sync is on" : "")
                                     }
                                 >
                                     <Form.Item name="pulls_reminder" valuePropName="checked" noStyle>
                                         <Switch disabled={!isProfileActive} />
+                                    </Form.Item>
+                                </SettingRow>
+                                <SettingRow
+                                    label="Days Without an Import"
+                                    description="Days before the first reminder, and between two reminders (1 to 180)"
+                                >
+                                    <Form.Item
+                                        name="pulls_reminder_days"
+                                        rules={[{ required: true, message: "From 1 to 180" }]}
+                                        style={{ marginBottom: 0 }}
+                                    >
+                                        <InputNumber min={1} max={180} precision={0} suffix="days" style={{ width: 120 }} disabled={!isProfileActive} />
                                     </Form.Item>
                                 </SettingRow>
                             </>

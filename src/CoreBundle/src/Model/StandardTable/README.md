@@ -52,7 +52,7 @@ The **Standard Table Backend Architecture** (`App\CoreBundle\Model\StandardTable
 
 ### `TableParameters` (Request DTO)
 
-`TableParameters` captures the pagination, sorting, and multi-condition filtering parameters sent by the frontend table, and validates the pagination. It uses Symfony Serializer attributes (`#[SerializedPath]`) to bind deep JSON-like query parameters automatically:
+`TableParameters` captures the pagination, sorting, and multi-condition filtering parameters sent by the frontend table, and validates them: at most 100 rows per page (`MAX_PAGE_SIZE`), and for each filter rule a known operator with a value of the right shape. It uses Symfony Serializer attributes (`#[SerializedPath]`) to bind deep JSON-like query parameters automatically:
 
 ```php
 namespace App\CoreBundle\Model\StandardTable;
@@ -64,10 +64,12 @@ use Symfony\Component\Validator\Constraints as Assert;
 class TableParameters
 {
     #[Assert\Positive]
+    #[Assert\LessThanOrEqual(self::MAX_PAGE_SIZE)]
     #[SerializedPath('[pagination][pageSize]')]
     private int $pageSize = 10;
 
     #[Assert\Positive]
+    #[Assert\LessThanOrEqual(1_000_000)]
     #[SerializedPath('[pagination][current]')]
     private int $current = 1;
 
@@ -84,9 +86,11 @@ class TableParameters
     #[SerializedName('filters')]
     private array $filters = [];
 
-    // Getters and fluent setters...
+    // Getters, fluent setters, and validateFilters() (#[Assert\Callback])...
 }
 ```
+
+In a controller, map it with `#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]`: without the option, wrong parameters answer `404`.
 
 #### Supported Request Query Format
 
@@ -139,6 +143,7 @@ $config = new TableConfiguration(
 | `hydrateObjects` | `bool` | `false` | When `false` (`Path B`), runs flat scalar projection. When `true` (`Path A`), hydrates full entity instances. |
 | `rowTransformer` | `?callable` | `null` | Post-processing callback: `function(array $row, ?object $entity): array`. |
 | `queryModifier` | `?callable` | `null` | Callback to apply fixed WHERE clauses or parameters: `function(QueryBuilder $qb, string $alias): void`. |
+| `filterMappings` | `array<string, string>` | `[]` | DQL expression compared by the filters of a column, when it is not the one of `fieldMappings`. Example: a number kept as text, as the episode of the downloads (`'7-8'`, `'14.5'`). |
 
 #### Content of `$row` in `rowTransformer`
 
@@ -365,12 +370,12 @@ $config = new TableConfiguration(
 
 | Operator | Frontend Type | DQL / SQL Expression | Parameter Format & Notes |
 | :--- | :--- | :--- | :--- |
-| `like` | `text` | `LOWER(target) LIKE :p` | `%:value%` (lowercased via `mb_strtolower`) |
-| `notLike` | `text` | `LOWER(target) NOT LIKE :p` | `%:value%` (lowercased via `mb_strtolower`) |
+| `like` | `text` | `LOWER(target) LIKE :p` | `%:value%` (lowercased via `mb_strtolower`). `%` and `_` in the value are escaped: they are characters to look for |
+| `notLike` | `text` | `LOWER(target) NOT LIKE :p OR target IS NULL` | As `like`. The rows without a value match |
 | `startsWith` | `text` | `LOWER(target) LIKE :p` | `:value%` |
 | `endsWith` | `text` | `LOWER(target) LIKE :p` | `%:value` |
 | `exact`, `eq` | `text`, `number` | `target = :p` | Exact raw scalar match |
-| `neq` | `text`, `number` | `target != :p` | Not equal raw scalar match |
+| `neq` | `text`, `number` | `target <> :p OR target IS NULL` | Not equal raw scalar match. The rows without a value match |
 | `in` | `tags`, or `filters` without a `filterType` | `target IN (:p)` | Array of scalars (`['watching', 'completed']`) |
 | `gt` | `number` | `target > :p` | Numeric comparison |
 | `gte` | `number` | `target >= :p` | Numeric comparison |

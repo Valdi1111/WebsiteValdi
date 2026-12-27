@@ -116,6 +116,9 @@ function FilesTable() {
             title: "Size",
             dataIndex: "size",
             filterType: "number",
+            // The size shown is rounded: no "equals"
+            filterOperators: ["gt", "lt", "between"],
+            filterUnit: { label: "MB", size: 1024 * 1024 },
             width: narrow ? 92 : 130,
             render: (size, row) => (row.type === "folder" ? "-" : formatBytes(size)),
             sortDirections: ["ascend", "descend"],

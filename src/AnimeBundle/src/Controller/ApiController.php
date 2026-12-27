@@ -88,7 +88,7 @@ class ApiController extends AbstractController
         string                 $tracker,
         SeasonFolderRepository $foldersRepo,
         SeasonGaps             $gaps,
-        #[MapQueryString]
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         TableParameters        $params
     ): Response
     {
@@ -356,7 +356,7 @@ class ApiController extends AbstractController
         ListAnimeRepository $listRepo,
         SeasonGaps          $gaps,
         AnimeSettings       $settings,
-        #[MapQueryString]
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         TableParameters     $params
     ): Response
     {
@@ -417,7 +417,7 @@ class ApiController extends AbstractController
     }
 
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
-    #[Route('/{tracker}/list-anime/refresh', name: 'tracker_list_anime_refresh', methods: ['POST'])]
+    #[Route('/{tracker}/list-anime/refresh', name: 'tracker_list_anime_refresh', requirements: ['tracker' => MyAnimeListTracker::TRACKER_NAME . '|' . AniListTracker::TRACKER_NAME], methods: ['POST'])]
     public function apiListAnimeRefresh(
         string              $tracker,
         MessageBusInterface $bus
@@ -431,7 +431,7 @@ class ApiController extends AbstractController
     public function apiDownloadsTable(
         EpisodeDownloadRepository $episodeRepo,
         DownloadFileStatus        $fileStatus,
-        #[MapQueryString]
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)]
         TableParameters           $params
     ): Response
     {
@@ -496,7 +496,9 @@ class ApiController extends AbstractController
                 $row['trackers'] = $trackersMap;
 
                 return $row;
-            }
+            },
+            // The episode is a text ("7-8", "14.5", "OVA"): its filter compares the first number, none for a text
+            filterMappings: ['episode' => "NULLIF(CASE WHEN e.episode LIKE '0%' OR e.episode + 0 <> 0 THEN e.episode + 0 ELSE -1 END, -1)"],
         );
 
         return $this->json([

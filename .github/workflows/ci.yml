@@ -52,6 +52,10 @@ jobs:
             -   name: Install Node.js dependencies
                 run: npm ci
 
+            # Run the tests of the JavaScript helpers
+            -   name: Run the JavaScript tests
+                run: npm test
+
             # Build the assets with Webpack Encore
             -   name: Build Webpack
                 run: npm run build

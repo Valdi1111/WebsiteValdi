@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
+import { Alert, Button } from "antd";
 import BaseTable from "@CoreBundle/components/standard-table/BaseTable";
+import { applyTableChange, lastPage } from "@CoreBundle/components/standard-table/tableState";
 
 /**
  * A request older than this (ms) no longer holds back the silent reloads: a request that never settles (no timeout
@@ -28,7 +30,8 @@ function buildParams(pag, filt, sort) {
  *
  * **Loads.** The rows are loaded when the table mounts, whenever the page, the page size, the filters or the sorter
  * change, and from the toolbar's reload button: these loads show the table spinner, and a failure keeps the rows
- * shown (the error toast, if any, is fetchData's own, e.g. a `withErrorHandling()` API).
+ * shown under an alert that says so, until a request succeeds (the error toast, if any, is fetchData's own, e.g. a
+ * `withErrorHandling()` API). When the page is past the last one (its rows were deleted meanwhile), the last one loads.
  *
  * **Silent reloads (`reloadSignal`, optional).** When the value of `reloadSignal` changes after the first render
  * (any value: a counter bumped by a live update, for example), the table reloads silently: the same page, filters and
@@ -75,6 +78,8 @@ export default function RemoteTable({
     const [total, setTotal] = useState(0); // Current filtered count
     const [unfilteredTotal, setUnfilteredTotal] = useState(0); // Global table total
     const [loading, setLoading] = useState(false);
+    // The rows shown are not the ones asked for: the last load failed
+    const [failed, setFailed] = useState(false);
 
     const [pagination, setPagination] = useState({ current: 1, pageSize: 10 });
     const [filters, setFilters] = useState({});
@@ -113,11 +118,20 @@ export default function RemoteTable({
 
     const isNewest = (seq) => mounted.current && seq === requestSeq.current;
 
-    const applyResult = (res) => {
-        setData(res.data.rows || []);
-        setTotal(res.data.count ?? 0);
+    const applyResult = (res, page) => {
+        const rows = res.data.rows || [];
+        const count = res.data.count ?? 0;
+        setTotal(count);
         // Fall back to count if backend does not yet return total_count
-        setUnfilteredTotal(res.data.total_count ?? res.data.count ?? 0);
+        setUnfilteredTotal(res.data.total_count ?? count);
+        setFailed(false);
+        const last = lastPage(count, page.pageSize);
+        if (rows.length === 0 && page.current > last) {
+            // Past the end: the rows shown stay until the ones of the last page arrive
+            setPagination((prev) => ({ ...prev, current: last }));
+        } else {
+            setData(rows);
+        }
     };
 
     // Silent reload (reloadSignal): same page, filters and sorter, no spinner, failures ignored. One at a time plus
@@ -143,7 +157,7 @@ export default function RemoteTable({
             .then(() => fetchPage(buildParams(pag, filt, sort), { silent: true }))
             .then((res) => {
                 if (isNewest(seq)) {
-                    applyResult(res);
+                    applyResult(res, pag);
                 }
             })
             .catch(() => {
@@ -172,7 +186,11 @@ export default function RemoteTable({
         try {
             const res = await fetchData(buildParams(pag, filt, sort));
             if (isNewest(seq)) {
-                applyResult(res);
+                applyResult(res, pag);
+            }
+        } catch {
+            if (isNewest(seq)) {
+                setFailed(true);
             }
         } finally {
             loudPending.current--;
@@ -208,30 +226,12 @@ export default function RemoteTable({
         silentReload();
     }, [reloadSignal]);
 
-    /**
-     * Handles table change events emitted by Ant Design (pagination, filters, sorter).
-     * Normalizes both multi-condition arrays and standard enum checkbox selections.
-     */
-    const handleTableChange = (newPagination, newFilters, newSorter) => {
-        const activeSorter = Array.isArray(newSorter) ? newSorter[0] : newSorter;
-        const formattedFilters = {};
-
-        Object.entries(newFilters || {}).forEach(([key, val]) => {
-            if (!val || val.length === 0) return;
-
-            // MultiFilterDropdown output: [[ { operator, value }, ... ]]
-            if (Array.isArray(val[0])) {
-                formattedFilters[key] = val[0];
-            }
-            // Standard Ant Design checkbox dropdown output (Enum filters): ['reading', 'completed']
-            else {
-                formattedFilters[key] = [{ operator: "in", value: val }];
-            }
-        });
-
-        setPagination(newPagination);
-        setFilters(formattedFilters);
-        setSorter(activeSorter?.field ? { field: activeSorter.field, order: activeSorter.order } : {});
+    // Page, filters or sorter changed in the table
+    const handleTableChange = (newPagination, newFilters, newSorter, { action }) => {
+        const next = applyTableChange({ pagination, filters, sorter }, { pagination: newPagination, filters: newFilters, sorter: newSorter, action });
+        setPagination(next.pagination);
+        setFilters(next.filters);
+        setSorter(next.sorter);
     };
 
     // Removes a single filter condition by field name and rule index
@@ -306,6 +306,14 @@ export default function RemoteTable({
             compactHeaderOnMobile={compactHeaderOnMobile}
             collapseHeaderActionsOnMobile={collapseHeaderActionsOnMobile}
             onReload={() => loadData()}
+            alert={failed && <Alert
+                type="warning"
+                showIcon
+                title={data.length > 0
+                    ? "The rows could not be loaded: these are the previous ones."
+                    : "The rows could not be loaded."}
+                action={<Button size="small" onClick={() => loadData()}>Try again</Button>}
+            />}
             onChange={handleTableChange}
             onRemoveCondition={handleRemoveCondition}
             onClearAllFilters={handleClearAllFilters}

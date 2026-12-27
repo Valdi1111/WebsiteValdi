@@ -1,5 +1,6 @@
 import React from "react";
-import { FILTER_OPERATORS } from "@CoreBundle/components/standard-table/filterCatalog";
+// Relative, with its extension: node runs the tests of this file
+import { FILTER_OPERATORS } from "./filterCatalog.js";
 
 /**
  * Resolves a raw filter value into its human-readable display label.
@@ -69,10 +70,11 @@ export function getRuleDescription(rule, col) {
     const opItem = catalog.find((o) => o.value === rule.operator);
     const opLabel = opItem ? opItem.label : rule.operator;
 
+    // The value as it was typed
+    const unit = col?.filterUnit ? ` ${col.filterUnit.label}` : "";
     if (Array.isArray(rule.value)) {
-        const formattedRange = rule.value.map((v) => resolveHumanLabel(v, col));
-        return `${opLabel} [${formattedRange.join(" - ")}]`;
+        return `${opLabel} [${rule.value.join(" - ")}]${unit}`;
     }
 
-    return `${opLabel} "${resolveHumanLabel(rule.value, col)}"`;
+    return unit ? `${opLabel} ${rule.value}${unit}` : `${opLabel} "${rule.value}"`;
 }

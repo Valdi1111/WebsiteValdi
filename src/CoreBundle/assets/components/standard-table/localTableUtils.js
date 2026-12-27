@@ -116,33 +116,13 @@ export function evaluateFilterRule(recordValue, rule, col = {}) {
         }
     }
 
-    // 4. Text Operators
-    if (filterType === "text" || typeof recordValue === "string") {
-        const strVal = normalizeString(recordValue);
-        const searchVal = normalizeString(value);
-
-        switch (operator) {
-            case "like":
-                return strVal.includes(searchVal);
-            case "notLike":
-                return !strVal.includes(searchVal);
-            case "startsWith":
-                return strVal.startsWith(searchVal);
-            case "endsWith":
-                return strVal.endsWith(searchVal);
-            case "exact":
-                return strVal === searchVal;
-            case "neq":
-                return strVal !== searchVal;
-            default:
-                return strVal.includes(searchVal);
-        }
-    }
-
-    // 5. Number Operators
-    if (filterType === "number" || typeof recordValue === "number") {
-        const numVal = Number(recordValue);
-        if (Number.isNaN(numVal)) return false;
+    // 4. Number Operators (before the text ones: a number may arrive as a string)
+    if (filterType === "number" || (filterType !== "text" && typeof recordValue === "number")) {
+        const numVal = recordValue === null || recordValue === undefined || recordValue === ""
+            ? NaN
+            : Number(recordValue) / (col.filterUnit?.size ?? 1);
+        // No number is different from every number, as in RemoteTable
+        if (Number.isNaN(numVal)) return operator === "neq";
 
         switch (operator) {
             case "eq":
@@ -167,6 +147,29 @@ export function evaluateFilterRule(recordValue, rule, col = {}) {
             }
             default:
                 return true;
+        }
+    }
+
+    // 5. Text Operators
+    if (filterType === "text" || typeof recordValue === "string") {
+        const strVal = normalizeString(recordValue);
+        const searchVal = normalizeString(value);
+
+        switch (operator) {
+            case "like":
+                return strVal.includes(searchVal);
+            case "notLike":
+                return !strVal.includes(searchVal);
+            case "startsWith":
+                return strVal.startsWith(searchVal);
+            case "endsWith":
+                return strVal.endsWith(searchVal);
+            case "exact":
+                return strVal === searchVal;
+            case "neq":
+                return strVal !== searchVal;
+            default:
+                return strVal.includes(searchVal);
         }
     }
 

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react";
 import BaseTable from "@CoreBundle/components/standard-table/BaseTable";
 import { filterRecordsLocally, sortRecordsLocally } from "@CoreBundle/components/standard-table/localTableUtils";
+import { applyTableChange, lastPage } from "@CoreBundle/components/standard-table/tableState";
 
 /**
  * LocalTable component managing in-memory filtering, sorting, and pagination
@@ -65,49 +66,27 @@ export default function LocalTable({
         return sortRecordsLocally(filteredData, sorter, initialColumns);
     }, [filteredData, sorter, initialColumns]);
 
+    const total = filteredData.length;
+    // The last page when the current one is past the end (its rows are gone)
+    const currentPage = pagination && Math.min(pagination.current, lastPage(total, pagination.pageSize));
+
     // 3. Slice records for the current page if pagination is enabled
     const paginatedData = useMemo(() => {
         if (!isPaginationEnabled || !pagination) {
             return sortedData;
         }
-        const { current, pageSize } = pagination;
-        const start = (current - 1) * pageSize;
-        return sortedData.slice(start, start + pageSize);
-    }, [sortedData, pagination, isPaginationEnabled]);
+        const start = (currentPage - 1) * pagination.pageSize;
+        return sortedData.slice(start, start + pagination.pageSize);
+    }, [sortedData, pagination, currentPage, isPaginationEnabled]);
 
-    const total = filteredData.length;
     const unfilteredTotal = dataSource.length;
 
-    /**
-     * Handles table change events emitted by Ant Design (pagination, filters, sorter).
-     */
-    const handleTableChange = (newPagination, newFilters, newSorter) => {
-        const activeSorter = Array.isArray(newSorter) ? newSorter[0] : newSorter;
-        const formattedFilters = {};
-
-        Object.entries(newFilters || {}).forEach(([key, val]) => {
-            if (!val || val.length === 0) return;
-
-            // MultiFilterDropdown output: [[ { operator, value }, ... ]]
-            if (Array.isArray(val[0])) {
-                formattedFilters[key] = val[0];
-            }
-            // Standard Ant Design checkbox dropdown output (Enum filters): ['reading', 'completed']
-            else {
-                formattedFilters[key] = [{ operator: "in", value: val }];
-            }
-        });
-
-        if (isPaginationEnabled) {
-            setPagination((prev) => ({
-                ...prev,
-                current: newPagination.current,
-                pageSize: newPagination.pageSize,
-            }));
-        }
-
-        setFilters(formattedFilters);
-        setSorter(activeSorter?.field ? { field: activeSorter.field, order: activeSorter.order } : {});
+    // Page, filters or sorter changed in the table
+    const handleTableChange = (newPagination, newFilters, newSorter, { action }) => {
+        const next = applyTableChange({ pagination, filters, sorter }, { pagination: newPagination, filters: newFilters, sorter: newSorter, action });
+        setPagination(next.pagination);
+        setFilters(next.filters);
+        setSorter(next.sorter);
     };
 
     // Removes a single filter condition by field name and rule index
@@ -172,7 +151,7 @@ export default function LocalTable({
             total={total}
             unfilteredTotal={unfilteredTotal}
             loading={loading}
-            pagination={pagination}
+            pagination={pagination && { ...pagination, current: currentPage }}
             filters={filters}
             sorter={sorter}
             rowKey={rowKey}

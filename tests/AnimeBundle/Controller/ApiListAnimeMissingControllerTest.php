@@ -21,6 +21,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Routing\Exception\InvalidParameterException;
 
 /**
  * The missing episodes in the anime list: the column and the filter of the table, and the ones of one anime for its
@@ -63,6 +64,27 @@ class ApiListAnimeMissingControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(['rows' => [1], 'count' => [1], 'total_count' => null], $this->limits);
+    }
+
+    public function testWrongParametersOfTheTableAreRefused(): void
+    {
+        $client = $this->client();
+
+        foreach ([['pagination' => ['pageSize' => 1000]], ['filters' => ['title' => 'abc']]] as $query) {
+            $client->request('GET', self::url('anime.domain_name', self::TABLE), $query);
+
+            self::assertResponseStatusCodeSame(400);
+        }
+    }
+
+    public function testOnlyTheListOfATrackerIsRefreshed(): void
+    {
+        $router = static::getContainer()->get('router');
+        $path = static fn (string $tracker): string => $router->generate('anime_api_tracker_list_anime_refresh', ['tracker' => $tracker]);
+
+        self::assertSame('/api/anilist/list-anime/refresh', parse_url($path('anilist'), \PHP_URL_PATH));
+        $this->expectException(InvalidParameterException::class);
+        $path('anilist --tracker=all');
     }
 
     public function testTheMissingEpisodesOfOneAnime(): void

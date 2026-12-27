@@ -420,7 +420,7 @@ export default function CodesPage() {
                         <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
                             <Text type="secondary">
                                 Every code redeemed by this role, also from the official page or in game.
-                                Times are the game server&apos;s clock.
+                                Times are in your local time.
                             </Text>
                             <Table
                                 size="small"

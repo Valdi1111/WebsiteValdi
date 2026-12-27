@@ -1,0 +1,131 @@
+<?php
+
+namespace App\CoreBundle\Model\FileManager;
+
+use App\CoreBundle\Exception\FileManagerException;
+use League\Flysystem\Filesystem;
+use League\Flysystem\FilesystemException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+
+/**
+ * A large file on its way, sent in parts one after the other: a temporary file in a hidden folder of the root, so on the
+ * same disk as its destination, where a rename puts it at the end. Its folder is there only while something is uploaded.
+ *
+ * Nothing else is kept between two parts: the page names the upload, and each part says where it goes.
+ */
+final readonly class PartialUpload
+{
+    private const string FOLDER = '/' . FileManagerRoot::UPLOADS_FOLDER;
+    private const int ABANDONED_AFTER = 86400;
+
+    private string $path;
+
+    /**
+     * @param string $id chosen by the page, 32 hexadecimal digits
+     *
+     * @throws FileManagerException 400 for another kind of id
+     */
+    public function __construct(private FileManagerRoot $root, private Filesystem $filesystem, string $id)
+    {
+        if (preg_match('/^[0-9a-f]{32}$/D', $id) !== 1) {
+            throw FileManagerException::badRequest('Invalid upload.');
+        }
+        $this->path = self::FOLDER . '/' . $id;
+    }
+
+    /**
+     * The temporary file, empty, also when its first part is sent again.
+     *
+     * @throws FilesystemException
+     */
+    public function start(): void
+    {
+        $this->filesystem->write($this->path, '');
+    }
+
+    /**
+     * Writes a part at its place. What is already there from that point on is of a try that failed halfway, or whose
+     * answer was lost: the part takes its place.
+     *
+     * @return int the size of the file so far
+     *
+     * @throws FileManagerException 409 when the parts before it are not here
+     */
+    public function append(int $offset, UploadedFile $part): int
+    {
+        $file = @fopen($this->root->absolute($this->path), 'r+b');
+        // The try before this one may still be writing
+        if ($file === false || !flock($file, LOCK_EX) || fstat($file)['size'] < $offset) {
+            throw FileManagerException::conflict('The beginning of this file is no longer here: upload it again.');
+        }
+        ftruncate($file, $offset);
+        fseek($file, $offset);
+        $source = fopen($part->getPathname(), 'rb');
+        $written = stream_copy_to_stream($source, $file);
+        fclose($source);
+        fclose($file);
+        if ($written !== $part->getSize()) {
+            throw new \RuntimeException('The part was not written whole.');
+        }
+
+        return $offset + $written;
+    }
+
+    /**
+     * @param string $path free, and checked by FileManagerRoot
+     *
+     * @throws FilesystemException
+     */
+    public function finish(string $path): void
+    {
+        $this->filesystem->move($this->path, $path);
+        $this->removeFolder();
+    }
+
+    /**
+     * Whether the file is already in its place, with this part as its end.
+     *
+     * @param string $path checked by FileManagerRoot
+     */
+    public function isFinished(string $path, int $offset, UploadedFile $part): bool
+    {
+        $file = $this->root->absolute($path);
+
+        // While the temporary file is there the upload is not over, and the name belongs to another file
+        return !file_exists($this->root->absolute($this->path))
+            && is_file($file)
+            && filesize($file) === $offset + $part->getSize()
+            && file_get_contents($file, offset: $offset) === $part->getContent();
+    }
+
+    /**
+     * @throws FilesystemException
+     */
+    public function cancel(): void
+    {
+        $this->filesystem->delete($this->path);
+        $this->removeFolder();
+    }
+
+    /**
+     * Removes the files of the uploads that nobody finished or cancelled: the page was closed.
+     *
+     * @throws FilesystemException
+     */
+    public static function removeAbandoned(Filesystem $filesystem): void
+    {
+        foreach ($filesystem->listContents(self::FOLDER) as $file) {
+            if ($file->lastModified() < time() - self::ABANDONED_AFTER) {
+                $filesystem->delete($file->path());
+            }
+        }
+    }
+
+    /**
+     * Fails while other uploads are in it.
+     */
+    private function removeFolder(): void
+    {
+        @rmdir($this->root->absolute(self::FOLDER));
+    }
+}

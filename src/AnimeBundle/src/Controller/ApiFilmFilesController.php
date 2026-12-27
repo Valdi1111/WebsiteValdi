@@ -36,6 +36,11 @@ class ApiFilmFilesController extends AbstractController
         return $this->roots->root(Library::films);
     }
 
+    protected function getFileManagerKey(): string
+    {
+        return 'anime_films';
+    }
+
     protected function getFileManagerWriteRole(): ?string
     {
         return 'ROLE_ADMIN_ANIME';

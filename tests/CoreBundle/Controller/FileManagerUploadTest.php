@@ -1,0 +1,293 @@
+<?php
+
+namespace App\Tests\CoreBundle\Controller;
+
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\Lock\Key;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
+
+/**
+ * The files uploaded in parts, on the videos host. The paths, the names and the roles of the uploads are tried with the
+ * ones of the other actions, by FileManagerConfinementTest.
+ */
+class FileManagerUploadTest extends WebTestCase
+{
+    use WithoutDatabaseClientTrait;
+
+    private const string ENV = 'VIDEOS_BASE_FOLDER';
+    private const string UPLOAD = '0123456789abcdef0123456789abcdef';
+    private const string TEMPORARY = '/.fm-uploads/' . self::UPLOAD;
+
+    private string $tempDir;
+    private string $root;
+    private Filesystem $fs;
+    private KernelBrowser $client;
+
+    /** @var array{server: mixed, env: mixed} */
+    private array $previousEnv;
+
+    protected function setUp(): void
+    {
+        $this->fs = new Filesystem();
+        $this->tempDir = sys_get_temp_dir() . '/file-manager-upload-' . bin2hex(random_bytes(4));
+        $this->root = $this->tempDir . '/root';
+        $this->fs->mkdir($this->root . '/dir');
+        $this->previousEnv = ['server' => $_SERVER[self::ENV] ?? null, 'env' => $_ENV[self::ENV] ?? null];
+        $_SERVER[self::ENV] = $_ENV[self::ENV] = $this->root;
+
+        $this->client = $this->createClientWithoutDatabase();
+        $this->logIn($this->client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', 'ROLE_ADMIN_VIDEOS']));
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        $this->fs->remove($this->tempDir);
+        foreach (['server' => '_SERVER', 'env' => '_ENV'] as $key => $global) {
+            if ($this->previousEnv[$key] === null) {
+                unset($GLOBALS[$global][self::ENV]);
+            } else {
+                $GLOBALS[$global][self::ENV] = $this->previousEnv[$key];
+            }
+        }
+    }
+
+    /**
+     * @param array<string, string|int> $values
+     */
+    private function send(string $route, array $values, ?string $content = null): int
+    {
+        $files = [];
+        if ($content !== null) {
+            $source = $this->tempDir . '/part-' . bin2hex(random_bytes(4));
+            $this->fs->dumpFile($source, $content);
+            $files['file'] = new UploadedFile($source, 'blob', 'application/octet-stream', null, true);
+        }
+        $this->client->request('POST', self::url('videos.domain_name', '/api/files' . $route . '?id=/dir'), $values, $files);
+
+        return $this->client->getResponse()->getStatusCode();
+    }
+
+    /**
+     * @param array<string, string|int> $values
+     */
+    private function sendPart(int $offset, ?string $content, int $size = 9, array $values = []): int
+    {
+        return $this->send('/upload-part', ['upload' => self::UPLOAD, 'original_path' => 'film.mkv', 'offset' => $offset, 'size' => $size, ...$values], $content);
+    }
+
+    /**
+     * @return list<string> the ids of a listing
+     */
+    private function get(string $route, string $id): array
+    {
+        $this->client->request('GET', self::url('videos.domain_name', '/api/files' . $route), ['id' => $id, 'q' => '0123']);
+        self::assertResponseIsSuccessful();
+        $answer = self::jsonResponse($this->client);
+
+        return array_column($answer['entries'] ?? $answer, 'id');
+    }
+
+    public function testThePartsBecomeTheFileWithTheLastOne(): void
+    {
+        self::assertSame(200, $this->sendPart(0, 'one', values: ['original_path' => 'Saga/Season 1/film.mkv']));
+        self::assertSame('one', file_get_contents($this->root . self::TEMPORARY));
+        self::assertSame(200, $this->sendPart(3, 'two', values: ['original_path' => 'Saga/Season 1/film.mkv']));
+        self::assertDirectoryDoesNotExist($this->root . '/dir/Saga');
+        self::assertSame(200, $this->sendPart(6, 'end', values: ['original_path' => 'Saga/Season 1/film.mkv']));
+
+        self::assertSame('onetwoend', file_get_contents($this->root . '/dir/Saga/Season 1/film.mkv'));
+        self::assertSame('0664', substr(sprintf('%o', fileperms($this->root . '/dir/Saga/Season 1/film.mkv')), -4));
+        self::assertSame(['.', '..', 'dir'], scandir($this->root));
+    }
+
+    public function testAFileOnItsWayIsNowhereInTheFileManager(): void
+    {
+        self::assertSame(200, $this->sendPart(0, 'one'));
+
+        self::assertSame(['/dir/'], $this->get('/files', '/'));
+        self::assertSame(['/dir/'], $this->get('/folders', '/'));
+        self::assertSame([], $this->get('/search', '/'));
+        foreach (['/files' => '/.fm-uploads', '/direct' => self::TEMPORARY] as $route => $id) {
+            $this->client->request('GET', self::url('videos.domain_name', '/api/files' . $route), ['id' => $id]);
+            self::assertResponseStatusCodeSame(404);
+        }
+    }
+
+    public function testAPartSentAgainTakesThePlaceOfTheFirstTry(): void
+    {
+        self::assertSame(200, $this->sendPart(0, 'one'));
+        // The answer of this one was lost, and it was cut
+        self::assertSame(200, $this->sendPart(3, 'tw'));
+        self::assertSame(200, $this->sendPart(3, 'two'));
+        self::assertSame(200, $this->sendPart(6, 'end'));
+        self::assertSame('onetwoend', file_get_contents($this->root . '/dir/film.mkv'));
+
+        // From the first part too
+        $this->fs->remove($this->root . '/dir/film.mkv');
+        self::assertSame(200, $this->sendPart(0, 'old old'));
+        self::assertSame(200, $this->sendPart(0, 'one'));
+        self::assertSame('one', file_get_contents($this->root . self::TEMPORARY));
+    }
+
+    public function testTheLastPartSentAgainFindsTheFileInItsPlace(): void
+    {
+        self::assertSame(200, $this->sendPart(0, 'one', size: 6));
+        // The answer of the first one was lost
+        self::assertSame(200, $this->sendPart(3, 'two', size: 6));
+        self::assertSame(200, $this->sendPart(3, 'two', size: 6));
+        self::assertSame('onetwo', file_get_contents($this->root . '/dir/film.mkv'));
+        self::assertSame(['.', '..', 'dir'], scandir($this->root));
+
+        // Not the end of that file, or not its last part
+        self::assertSame(409, $this->sendPart(3, 'end', size: 6));
+        self::assertSame(409, $this->sendPart(0, 'one', size: 6));
+        self::assertSame('onetwo', file_get_contents($this->root . '/dir/film.mkv'));
+    }
+
+    public function testTheLastPartSentAgainWhileTheFirstTryEnds(): void
+    {
+        $this->fs->dumpFile($this->root . self::TEMPORARY, 'one');
+        // The first try has the turn before, and puts the file in its place
+        $store = new class($this->root . self::TEMPORARY, $this->root . '/dir/film.mkv') extends InMemoryStore {
+            public function __construct(private readonly string $temporary, private readonly string $file)
+            {
+            }
+
+            public function save(Key $key): void
+            {
+                rename($this->temporary, $this->file);
+                parent::save($key);
+            }
+        };
+        static::getContainer()->set('lock.default.factory', new LockFactory($store));
+
+        self::assertSame(200, $this->sendPart(3, 'two', size: 6));
+        self::assertSame('onetwo', file_get_contents($this->root . '/dir/film.mkv'));
+    }
+
+    public function testAPartWithoutTheOnesBeforeItIsRefused(): void
+    {
+        self::assertSame(409, $this->sendPart(3, 'two'));
+        self::assertSame(200, $this->sendPart(0, 'one'));
+        self::assertSame(409, $this->sendPart(6, 'end'));
+        self::assertSame('one', file_get_contents($this->root . self::TEMPORARY));
+        self::assertFileDoesNotExist($this->root . '/dir/film.mkv');
+    }
+
+    public function testANameTakenMeanwhileIsNotOverwritten(): void
+    {
+        self::assertSame(200, $this->sendPart(0, 'one', size: 6));
+        $this->fs->dumpFile($this->root . '/dir/film.mkv', 'of someone else');
+
+        self::assertSame(409, $this->sendPart(3, 'two', size: 6));
+        self::assertSame('File already exists!', self::jsonResponse($this->client)['detail']);
+        self::assertSame('of someone else', file_get_contents($this->root . '/dir/film.mkv'));
+
+        // Also with the same size and the same end: this upload is not over
+        $this->fs->dumpFile($this->root . '/dir/film.mkv', '???two');
+        self::assertSame(409, $this->sendPart(3, 'two', size: 6));
+        self::assertSame('???two', file_get_contents($this->root . '/dir/film.mkv'));
+    }
+
+    public function testTwoUploadsThatEndTogetherDoNotTakeTheSameName(): void
+    {
+        $file = $this->root . '/dir/film.mkv';
+        // The other upload has the turn before: it takes the name when this one has already found it free
+        $store = new class($file) extends InMemoryStore {
+            public function __construct(private readonly string $file)
+            {
+            }
+
+            public function save(Key $key): void
+            {
+                file_put_contents($this->file, 'of someone else');
+                parent::save($key);
+            }
+        };
+        static::getContainer()->set('lock.default.factory', new LockFactory($store));
+
+        self::assertSame(409, $this->sendPart(0, 'one', size: 3));
+        self::assertSame('File already exists!', self::jsonResponse($this->client)['detail']);
+        self::assertSame('of someone else', file_get_contents($file));
+
+        $this->fs->remove($file);
+        self::assertSame(409, $this->send('/upload', ['original_path' => 'film.mkv'], 'one'));
+        self::assertSame('of someone else', file_get_contents($file));
+    }
+
+    public function testACancelledUploadLeavesNothing(): void
+    {
+        self::assertSame(200, $this->sendPart(0, 'one'));
+        self::assertSame(200, $this->send('/upload-cancel', ['upload' => self::UPLOAD]));
+        self::assertSame(['.', '..', 'dir'], scandir($this->root));
+
+        // Nothing to cancel, or already over
+        self::assertSame(200, $this->send('/upload-cancel', ['upload' => self::UPLOAD]));
+    }
+
+    public function testTheUploadsAbandonedForADayAreRemovedAtTheNextOne(): void
+    {
+        $old = $this->root . '/.fm-uploads/' . str_repeat('a', 32);
+        $recent = $this->root . '/.fm-uploads/' . str_repeat('b', 32);
+        foreach (['/upload', '/upload-part'] as $route) {
+            $this->fs->dumpFile($old, 'old');
+            $this->fs->dumpFile($recent, 'recent');
+            touch($old, time() - 86400 - 60);
+            touch($recent, time() - 86400 + 60);
+
+            self::assertSame(200, $this->send($route, ['upload' => self::UPLOAD, 'original_path' => trim($route, '/'), 'offset' => 0, 'size' => 3], 'one'));
+            self::assertFileDoesNotExist($old);
+            self::assertFileExists($recent);
+        }
+    }
+
+    public function testAFileLargerThanTheFreeSpaceIsRefusedBeforeItStarts(): void
+    {
+        self::assertSame(409, $this->sendPart(0, 'one', size: \PHP_INT_MAX));
+        self::assertStringContainsString('free space', self::jsonResponse($this->client)['detail']);
+        self::assertSame(['.', '..', 'dir'], scandir($this->root));
+    }
+
+    public function testAFolderThatCannotBeWrittenIsRefusedBeforeTheUploadStarts(): void
+    {
+        if (posix_geteuid() === 0) {
+            self::markTestSkipped('root writes in every folder.');
+        }
+        chmod($this->root . '/dir', 0555);
+
+        foreach (['film.mkv', 'Saga/Season 1/film.mkv'] as $path) {
+            self::assertSame(409, $this->sendPart(0, 'one', values: ['original_path' => $path]), $path);
+            self::assertSame('The server cannot write in the folder "/dir".', self::jsonResponse($this->client)['detail']);
+            self::assertSame(409, $this->send('/upload', ['original_path' => $path], 'one'), $path);
+        }
+        self::assertSame(['.', '..', 'dir'], scandir($this->root));
+    }
+
+    public function testAFileInThePlaceOfAFolderIsRefusedBeforeTheUploadStarts(): void
+    {
+        $this->fs->dumpFile($this->root . '/dir/Saga', 'a file');
+
+        self::assertSame(409, $this->sendPart(0, 'one', values: ['original_path' => 'Saga/film.mkv']));
+        self::assertSame(409, $this->send('/upload', ['original_path' => 'Saga/film.mkv'], 'one'));
+        self::assertSame(['.', '..', 'dir'], scandir($this->root));
+    }
+
+    public function testRequestsThatMakeNoSenseAreRefused(): void
+    {
+        foreach (['', 'abc', '../../dir/film.mkv', strtoupper(self::UPLOAD), self::UPLOAD . "\n"] as $id) {
+            self::assertSame(400, $this->sendPart(0, 'one', values: ['upload' => $id]), $id);
+            self::assertSame(400, $this->send('/upload-cancel', ['upload' => $id]), $id);
+        }
+        self::assertSame(400, $this->sendPart(-3, 'one'));
+        self::assertSame(400, $this->sendPart(7, 'one'));
+        self::assertSame(400, $this->sendPart(0, null));
+        self::assertSame(400, $this->send('/upload', ['original_path' => 'film.mkv']));
+        self::assertSame(['.', '..', 'dir'], scandir($this->root));
+    }
+}

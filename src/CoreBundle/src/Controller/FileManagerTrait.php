@@ -5,8 +5,10 @@ namespace App\CoreBundle\Controller;
 use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
 use App\CoreBundle\Model\FileManager\FileManagerRoot;
+use App\CoreBundle\Model\FileManager\PartialUpload;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\FileSearcher;
+use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use League\Flysystem\Config;
 use League\Flysystem\CorruptedPathDetected;
 use League\Flysystem\Filesystem;
@@ -23,7 +25,9 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\HttpKernel\EventListener\AbstractSessionListener;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -37,6 +41,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  */
 trait FileManagerTrait
 {
+    use OpenedFilesTrait;
+
     private ?Filesystem $filesystem = null;
     private ?FileManagerRoot $fileManagerRoot = null;
 
@@ -136,6 +142,17 @@ trait FileManagerTrait
     {
         if ($this->root()->isTaken($path)) {
             throw FileManagerException::conflict('This name is already in use!');
+        }
+    }
+
+    /**
+     * For an action that takes time. The session is locked while a request uses it (PdoSessionHandler): the other
+     * requests of the user would wait for its end.
+     */
+    private static function closeSession(Request $req): void
+    {
+        if ($req->hasSession() && $req->getSession()->isStarted()) {
+            $req->getSession()->save();
         }
     }
 
@@ -275,11 +292,7 @@ trait FileManagerTrait
     public function fmSearch(Request $req, FileSearcher $searcher): Response
     {
         $path = $this->root()->folder($req->query->getString('id'));
-        // The session is locked while a request uses it (PdoSessionHandler): the other requests of the user would wait
-        // for the end of the search
-        if ($req->hasSession() && $req->getSession()->isStarted()) {
-            $req->getSession()->save();
-        }
+        self::closeSession($req);
 
         $result = $searcher->search($this->root(), $path, $req->query->getString('q'));
         $entries = [];
@@ -405,6 +418,29 @@ trait FileManagerTrait
         );
     }
 
+    /**
+     * The thumbnail of an image or a video, a 404 without a body when it has none. The page adds the size and the time of
+     * the file to the address (`v`), so the browser keeps the answer and does not ask again.
+     */
+    #[IsGranted('ROLE_USER', null, 'Access Denied.')]
+    #[Route('/thumbnail', name: 'thumbnail', methods: ['GET'])]
+    public function fmThumbnail(Request $req, ThumbnailMaker $thumbnails): Response
+    {
+        $path = $this->root()->path($req->query->getString('id'));
+        $this->checkFileOrException($path);
+        self::closeSession($req);
+        $thumbnail = $thumbnails->get($this->root()->absolute($path), self::getFileType(Path::getExtension($path)));
+
+        $response = $thumbnail === null
+            ? new Response(status: Response::HTTP_NOT_FOUND)
+            : new Response($thumbnail, headers: ['Content-Type' => 'image/webp']);
+        $response->setPrivate()->setMaxAge($thumbnail === null ? ThumbnailMaker::KEEP_FAILURE_SECONDS : ThumbnailMaker::KEEP_SECONDS);
+        // Symfony makes every answer that used the session expire at once
+        $response->headers->set(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER, 'true');
+
+        return $response;
+    }
+
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/text', name: 'text_get', methods: ['GET'])]
     public function fmTextGet(Request $req): Response
@@ -477,6 +513,7 @@ trait FileManagerTrait
             } catch (FilesystemException $e) {
                 throw new HttpException(500, "Error renaming folder", $e);
             }
+            $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
         }
 
         return $this->jsonFolder($folder, $this->fileInfo($newPath));
@@ -507,6 +544,7 @@ trait FileManagerTrait
             } catch (FilesystemException $e) {
                 throw new HttpException(500, "Error renaming file", $e);
             }
+            $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
         }
 
         return $this->jsonFile($folder, $this->fileInfo($newPath));
@@ -582,6 +620,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error moving file", $e);
         }
+        $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
 
         return $this->jsonFile($to, $this->fileInfo($newPath));
     }
@@ -608,6 +647,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error deleting folder", $e);
         }
+        $this->openedFiles->forget($this->getFileManagerKey(), $path);
 
         return $this->json([]);
     }
@@ -629,34 +669,155 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error deleting file", $e);
         }
+        $this->openedFiles->forget($this->getFileManagerKey(), $path);
 
         return $this->json([]);
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/upload', name: 'upload', methods: ['POST'])]
-    public function fmUpload(Request $req): Response
+    public function fmUpload(Request $req, LockFactory $lockFactory): Response
     {
         $this->denyAccessUnlessWriteGranted();
 
         $path = $this->root()->path($req->query->getString('id'));
 
-        /** @var UploadedFile $upload */
-        $upload = $req->files->get('file');
+        // First of all: PHP drops every field of a request over post_max_size
+        $upload = self::uploadedFile($req);
         // The name of the file, with its sub-folders when a whole folder is uploaded
         $newPath = $this->root()->descendant($path, $req->getPayload()->getString('original_path'));
 
         // Ensure no file exists at destination to prevent accidental overwrites
         $this->checkFileOrException($newPath, false);
 
-        // Write uploaded file stream/content to the filesystem
+        self::closeSession($req);
         try {
-            $this->getFilesystem()->write($newPath, $upload->getContent());
+            $this->prepareUpload($newPath, $upload->getSize());
+            $this->takeName($lockFactory, $newPath, function () use ($upload, $newPath): void {
+                $stream = fopen($upload->getPathname(), 'rb');
+                $this->getFilesystem()->writeStream($newPath, $stream);
+                fclose($stream);
+            });
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error uploading file", $e);
         }
 
         return $this->json([]);
+    }
+
+    /**
+     * One part of a file over the size PHP takes in one request. The page sends the parts in order, each with the name of
+     * the upload, its place in the file (`offset`) and the size of the whole file: the last one puts the file in its
+     * folder. The same part can be sent again.
+     */
+    #[IsGranted('ROLE_USER', null, 'Access Denied.')]
+    #[Route('/upload-part', name: 'upload_part', methods: ['POST'])]
+    public function fmUploadPart(Request $req, LockFactory $lockFactory): Response
+    {
+        $this->denyAccessUnlessWriteGranted();
+
+        $payload = $req->getPayload();
+        $path = $this->root()->path($req->query->getString('id'));
+        $newPath = $this->root()->descendant($path, $payload->getString('original_path'));
+        $upload = new PartialUpload($this->root(), $this->getFilesystem(), $payload->getString('upload'));
+
+        $part = self::uploadedFile($req);
+        $offset = $payload->getInt('offset');
+        $size = $payload->getInt('size');
+        if ($offset < 0 || $offset + $part->getSize() > $size) {
+            throw FileManagerException::badRequest('This part is not inside the file.');
+        }
+        self::closeSession($req);
+        try {
+            // At every part, and not only at the end: the name may have been taken since the first one
+            $this->checkFileOrException($newPath, false);
+            if ($offset === 0) {
+                $this->prepareUpload($newPath, $size);
+                $upload->start();
+            }
+            if ($upload->append($offset, $part) === $size) {
+                $this->takeName($lockFactory, $newPath, static fn () => $upload->finish($newPath));
+            }
+        } catch (FilesystemException $e) {
+            throw new HttpException(500, "Error uploading file", $e);
+        } catch (FileManagerException $e) {
+            // The answer to the last part was lost, and the page sent it again: the name is taken by this same file
+            if (!$upload->isFinished($newPath, $offset, $part)) {
+                throw $e;
+            }
+        }
+
+        return $this->json([]);
+    }
+
+    #[IsGranted('ROLE_USER', null, 'Access Denied.')]
+    #[Route('/upload-cancel', name: 'upload_cancel', methods: ['POST'])]
+    public function fmUploadCancel(Request $req): Response
+    {
+        $this->denyAccessUnlessWriteGranted();
+
+        try {
+            new PartialUpload($this->root(), $this->getFilesystem(), $req->getPayload()->getString('upload'))->cancel();
+        } catch (FilesystemException $e) {
+            throw new HttpException(500, "Error cancelling the upload", $e);
+        }
+
+        return $this->json([]);
+    }
+
+    private static function uploadedFile(Request $req): UploadedFile
+    {
+        /** @var UploadedFile|null $file */
+        $file = $req->files->get('file');
+        if (!$file?->isValid()) {
+            // PHP marks a file over upload_max_filesize, and drops the whole body of a request over post_max_size
+            $max = UploadedFile::getMaxFilesize();
+            throw ($file === null ? (int) $req->headers->get('Content-Length') > $max : $file->getError() === UPLOAD_ERR_INI_SIZE)
+                ? new FileManagerException(sprintf('The file is too large: %d MB at most.', $max / 1024 ** 2), Response::HTTP_REQUEST_ENTITY_TOO_LARGE)
+                : FileManagerException::badRequest('The file did not arrive whole: try again.');
+        }
+
+        return $file;
+    }
+
+    /**
+     * Checks that a new file can be put in its folder, and makes room for it.
+     *
+     * @throws FilesystemException
+     */
+    private function prepareUpload(string $path, int $size): void
+    {
+        // The nearest folder that exists: the ones of an uploaded folder are made with the file
+        $folder = $path;
+        do {
+            $folder = Path::getDirectory($folder);
+        } while (!file_exists($this->root()->absolute($folder)));
+        if (!is_dir($this->root()->absolute($folder)) || !is_writable($this->root()->absolute($folder))) {
+            throw FileManagerException::conflict(sprintf('The server cannot write in the folder "%s".', $folder));
+        }
+
+        PartialUpload::removeAbandoned($this->getFilesystem());
+        if (disk_free_space($this->root()->absolute('/')) < $size) {
+            throw FileManagerException::conflict('There is not enough free space on the disk for this file.');
+        }
+    }
+
+    /**
+     * Puts an uploaded file in its place, if the name is still free. Two uploads that end together take turns: both would
+     * find it free, and one would replace the other.
+     *
+     * @param \Closure(): void $put
+     */
+    private function takeName(LockFactory $lockFactory, string $path, \Closure $put): void
+    {
+        $lock = $lockFactory->createLock('file_manager_upload_' . hash('xxh128', $this->root()->absolute($path)));
+        $lock->acquire(true);
+        try {
+            $this->checkFileOrException($path, false);
+            $put();
+        } finally {
+            $lock->release();
+        }
     }
 
 }

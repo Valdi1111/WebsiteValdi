@@ -21,6 +21,8 @@ import axios from "axios";
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirect
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirectHead
  * @property {(id: string|number, download?: boolean) => string} fmDirectUrl
+ * @property {(file: {id: string, size: number, date: number}) => string} fmThumbnailUrl of an image or a video, as the
+ *           server lists it: a file that changes has a new address, so the browser can keep the picture
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmMakeFile
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmMakeFolder
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDeleteFile
@@ -29,11 +31,24 @@ import axios from "axios";
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmRenameFolder
  * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmCopy
  * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmMove
- * @property {(id: string|number, download?: boolean) => string} fmUploadUrl
+ * @property {(id: string, data: {file: Blob, original_path: string}, config?: axios.AxiosRequestConfig) => Promise<axios.AxiosResponse<any>>} fmUpload
+ *           a whole file into the folder `id`
+ * @property {(id: string, data: {file: Blob, original_path: string, upload: string, offset: number, size: number}, config?: axios.AxiosRequestConfig) => Promise<axios.AxiosResponse<any>>} fmUploadPart
+ *           a part of a large file (uploadFile)
+ * @property {(upload: string) => Promise<axios.AxiosResponse<any>>} fmUploadCancel
  * @property {(size?: string, type?: string, name?: string) => string} fmIconUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDownload
  * @property {(id: string|number) => Promise<axios.AxiosResponse<string>>} fmTextGet
  * @property {(id: string|number, content: string) => Promise<axios.AxiosResponse<any>>} fmTextPost
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmPosition where the user left a video: {position, duration}
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmPositions of the files of a folder: [{id, position, duration}]
+ * @property {() => Promise<axios.AxiosResponse<any>>} fmRecent the files the user opened last, the newest first: entries
+ *           with position, duration and opened_at
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmAddRecent
+ * @property {(id: string) => Promise<axios.AxiosResponse<any>>} fmRemoveRecent its position goes too
+ * @property {() => Promise<axios.AxiosResponse<any>>} fmClearRecent
+ * @property {(id: string, position: number, duration: number) => Promise<Response>} fmSavePosition also while the page is
+ *           being closed
  *
  * @property {() => FileManagerAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => FileManagerAPI} [withLoadingMessage]
@@ -56,6 +71,7 @@ export default function (apiUrl, { message }) {
     api.fmDirect = async (id, download = false) => axiosInstance.get(`/direct`, { params: { id, download } });
     api.fmDirectHead = async (id, download = false) => axiosInstance.head(`/direct`, { params: { id, download } });
     api.fmDirectUrl = (id, download = false) => axiosInstance.getUri({ url: `/direct`, params: { id, download } });
+    api.fmThumbnailUrl = ({ id, size, date }) => axiosInstance.getUri({ url: `/thumbnail`, params: { id, v: `${date}-${size}` } });
     api.fmMakeFile = async (id, name) => axiosInstance.post(`/make-file`, { id, name });
     api.fmMakeFolder = async (id, name) => axiosInstance.post(`/make-folder`, { id, name });
     api.fmDeleteFile = async (id) => axiosInstance.post(`/delete-file`, { id });
@@ -64,7 +80,9 @@ export default function (apiUrl, { message }) {
     api.fmRenameFolder = async (id, name) => axiosInstance.post(`/rename-folder`, { id, name });
     api.fmCopy = async (id, to) => axiosInstance.post(`/copy`, { id, to });
     api.fmMove = async (id, to) => axiosInstance.post(`/move`, { id, to });
-    api.fmUploadUrl = (id) => axiosInstance.getUri({ url: `/upload`, params: { id } });
+    api.fmUpload = async (id, data, config) => axiosInstance.postForm(`/upload`, data, { params: { id }, ...config });
+    api.fmUploadPart = async (id, data, config) => axiosInstance.postForm(`/upload-part`, data, { params: { id }, ...config });
+    api.fmUploadCancel = async (upload) => axiosInstance.post(`/upload-cancel`, { upload });
     api.fmIconUrl = (size = 'big', type = 'none', name = undefined) => axiosInstance.getUri({ url: `/icons/${size}/${type}/${name}.svg` });
     api.fmDownload = (id) => api.fmDirectHead(id, true).then(
         res => {
@@ -82,6 +100,19 @@ export default function (apiUrl, { message }) {
     );
     api.fmTextGet = async (id) => axiosInstance.get(`/text`, { params: { id }, responseType: 'text' });
     api.fmTextPost = async (id, content) => axiosInstance.post(`/text`, { id, content });
+    api.fmPosition = async (id) => axiosInstance.get(`/position`, { params: { id } });
+    api.fmPositions = async (id) => axiosInstance.get(`/positions`, { params: { id } });
+    api.fmRecent = async () => axiosInstance.get(`/recent`);
+    api.fmAddRecent = async (id) => axiosInstance.post(`/recent`, { id });
+    api.fmRemoveRecent = async (id) => axiosInstance.post(`/recent/remove`, { id });
+    api.fmClearRecent = async () => axiosInstance.post(`/recent/clear`);
+    // fetch() and not axios, for keepalive: the request goes on when the page is closed
+    api.fmSavePosition = async (id, position, duration) => fetch(axiosInstance.getUri({ url: `/position` }), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, position, duration }),
+        keepalive: true,
+    });
 
     return {
         ...api,

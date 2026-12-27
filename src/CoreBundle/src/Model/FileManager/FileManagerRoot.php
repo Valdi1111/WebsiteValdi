@@ -14,6 +14,12 @@ use App\CoreBundle\Exception\FileManagerException;
  */
 final readonly class FileManagerRoot
 {
+    /** The files being uploaded (PartialUpload). A folder with this name does not exist for the file manager, wherever it is */
+    public const string UPLOADS_FOLDER = '.fm-uploads';
+
+    /** In bytes, the limit of the file systems of Linux */
+    private const int MAX_NAME_LENGTH = 255;
+
     private string $folder;
     private string $realFolder;
 
@@ -47,6 +53,9 @@ final readonly class FileManagerRoot
         // Only whole ".." / "." segments: "I see.. Dragon summoning.epub" is a legitimate name
         if (in_array('..', $segments, true) || in_array('.', $segments, true)) {
             throw FileManagerException::badRequest('Invalid path: "." and ".." are not allowed.');
+        }
+        if (in_array(self::UPLOADS_FOLDER, $segments, true)) {
+            throw FileManagerException::notFound('File or folder not found!');
         }
         $path = '/' . implode('/', $segments);
         $this->assertInside($path);
@@ -109,6 +118,9 @@ final readonly class FileManagerRoot
         if (trim($relativePath) === '' || str_ends_with($relativePath, '/')) {
             throw FileManagerException::badRequest('Invalid file name.');
         }
+        if (array_any(explode('/', $relativePath), static fn (string $name): bool => strlen($name) > self::MAX_NAME_LENGTH)) {
+            throw FileManagerException::badRequest('The name of the file, or of one of its folders, is too long.');
+        }
 
         return $this->path($folder . '/' . $relativePath);
     }
@@ -132,11 +144,14 @@ final readonly class FileManagerRoot
     }
 
     /**
-     * Whether an entry of a listing is shown: everything but the links that lead outside the root and the broken
-     * ones. Only links are resolved, so that a long listing costs one lstat() per entry.
+     * Whether an entry of a listing is shown: everything but the links that lead outside the root, the broken ones and
+     * the files being uploaded. Only links are resolved, so that a long listing costs one lstat() per entry.
      */
     public function shows(\SplFileInfo $entry): bool
     {
+        if ($entry->getFilename() === self::UPLOADS_FOLDER) {
+            return false;
+        }
         if (!$entry->isLink()) {
             return true;
         }

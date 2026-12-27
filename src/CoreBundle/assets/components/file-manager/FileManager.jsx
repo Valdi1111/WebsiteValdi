@@ -6,7 +6,9 @@ import FilePreview from "@CoreBundle/components/file-manager/preview/FilePreview
 import FoldersTree from "@CoreBundle/components/file-manager/folders/FoldersTree";
 import { clipboardAfterChange } from "@CoreBundle/components/file-manager/files/clipboard";
 import FilesTable from "@CoreBundle/components/file-manager/files/FilesTable";
+import useFilesView from "@CoreBundle/components/file-manager/files/useFilesView";
 import FileManagerToolbar from "@CoreBundle/components/file-manager/FileManagerToolbar";
+import usePositions from "@CoreBundle/components/file-manager/playback/usePositions";
 import SearchResults from "@CoreBundle/components/file-manager/search/SearchResults";
 import useFileSearch from "@CoreBundle/components/file-manager/search/useFileSearch";
 import useFolderAddress from "@CoreBundle/components/file-manager/useFolderAddress";
@@ -53,6 +55,7 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     const [clipboard, setClipboard] = React.useState(null);
     const [treeDrawerOpen, setTreeDrawerOpen] = React.useState(false);
     const [showTree, setShowTree] = React.useState(true); // Controls desktop directory tree collapse state
+    const [view, setView] = useFilesView();
     // Widths of the side panels of the desktop splitter, kept while they are hidden. Always percentages: antd limits the
     // sizes only while dragging, so with px widths a narrower window would leave no room for the files table
     const [treeSize, setTreeSize] = React.useState("20%");
@@ -100,6 +103,7 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     }), [app.message]);
     const api = React.useMemo(() => createFileManagerApi(apiUrl, { message }), [apiUrl]);
 
+    const positions = usePositions(api, listing.folderId, listing.files);
     const searchResults = useFileSearch(api, query, searchInFolder ? selectedFolder.id : ROOT_ID);
 
     // A link to a search does not need the tree until the search is closed
@@ -205,6 +209,11 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         [openFolder],
     );
 
+    const showFile = React.useCallback(
+        file => openFolder(parentId(file.id), { fileName: file.title, preview: true }),
+        [openFolder],
+    );
+
     // Initialize the storage statistics on mount
     React.useEffect(() => {
         setClipboard(null);
@@ -287,15 +296,17 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         info, setInfo,
         selectedFolder, setSelectedFolder: handleSelectFolder,
         selectedFile, setSelectedFile,
-        linkedFile, linkTo, addressOf, openFolderOf,
+        linkedFile, linkTo, addressOf, openFolderOf, showFile,
         query, searching, searchInFolder, search, closeSearch, searchResults,
         clipboard, setClipboard,
         entryChanged,
         folders, reloadFolders,
         files, reloadFiles, filesLoading,
+        positions,
         treeDrawerOpen, setTreeDrawerOpen,
         showTree, setShowTree,
         showPreview, setShowPreview,
+        view, setView,
         isMobile,
         readOnly,
         api,

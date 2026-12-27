@@ -1,9 +1,11 @@
 import React from "react";
 import EntryIcon from "@CoreBundle/components/file-manager/files/EntryIcon";
+import FilesGrid from "@CoreBundle/components/file-manager/files/FilesGrid";
 import FilesSelectionBar from "@CoreBundle/components/file-manager/files/FilesSelectionBar";
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
 import useFileActions from "@CoreBundle/components/file-manager/files/useFileActions";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
+import PlaybackMark from "@CoreBundle/components/file-manager/playback/PlaybackMark";
 import scrollToElement from "@CoreBundle/components/file-manager/scrollToElement";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
@@ -49,6 +51,9 @@ const TABLE_COMPONENTS = { body: { row: FileRow } };
  *   opening it.
  * The selection stays while the rows are sorted, filtered or loaded again, and ends when another folder is opened.
  *
+ * As a grid (FilesGrid) the rows are cards under the header of the table, which still sorts and filters. All the rest is
+ * the same: changing the view loses nothing.
+ *
  * During a search the table is hidden, not removed: its sorting, filters, selection and position are there afterwards.
  */
 function FilesTable() {
@@ -63,6 +68,7 @@ function FilesTable() {
         setShowPreview,
         clipboard,
         isMobile,
+        view,
         reloadFiles,
         readOnly,
     } = useFileManager();
@@ -83,7 +89,11 @@ function FilesTable() {
         }
     }, [linkedFile]);
 
-    const columns = [
+    const isGrid = view === "grid";
+    // The header of the grid fits a phone, where the list scrolls sideways
+    const narrow = isGrid && isMobile;
+
+    const columns = React.useMemo(() => [
         {
             title: "Name",
             dataIndex: "title",
@@ -97,6 +107,7 @@ function FilesTable() {
                     <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {text}
                     </div>
+                    <PlaybackMark entry={row} />
                 </Flex>
             ),
             className: "fm-table-title-td",
@@ -105,7 +116,7 @@ function FilesTable() {
             title: "Size",
             dataIndex: "size",
             filterType: "number",
-            width: 130,
+            width: narrow ? 92 : 130,
             render: (size, row) => (row.type === "folder" ? "-" : formatBytes(size)),
             sortDirections: ["ascend", "descend"],
             sorter: foldersFirst((a, b) => (a.size || 0) - (b.size || 0)),
@@ -115,7 +126,7 @@ function FilesTable() {
             title: "Date",
             dataIndex: "date",
             filterType: "date",
-            width: 170,
+            width: narrow ? 92 : 170,
             sortDirections: ["ascend", "descend"],
             sorter: foldersFirst((a, b) => (a.date || 0) - (b.date || 0)),
             render: formatDateFromTimestamp,
@@ -140,7 +151,7 @@ function FilesTable() {
                 </div>
             ),
         },
-    ];
+    ], [narrow]);
 
     function onRowClick(record, event, shown) {
         if (selectable && (isMobile || event.ctrlKey || event.metaKey || event.shiftKey)) {
@@ -241,6 +252,15 @@ function FilesTable() {
                     onDoubleClick: (e) => onRowDoubleClick(record, e),
                 })}
                 components={TABLE_COMPONENTS}
+                renderRows={isGrid ? (rows) => <FilesGrid
+                    rows={rows}
+                    loading={filesLoading}
+                    shownId={selectedFile?.id ?? null}
+                    selection={selection}
+                    selectable={selectable}
+                    onClick={onRowClick}
+                    onDoubleClick={onRowDoubleClick}
+                /> : undefined}
             />
         </div>
     );

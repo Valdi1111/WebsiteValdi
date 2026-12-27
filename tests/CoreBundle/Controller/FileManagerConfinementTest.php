@@ -3,7 +3,12 @@
 namespace App\Tests\CoreBundle\Controller;
 
 use App\CoreBundle\Controller\FileManagerTrait;
+use App\CoreBundle\Controller\OpenedFilesTrait;
+use App\CoreBundle\Repository\OpenedFileRepository;
 use App\CoreBundle\Service\FileManager\FileSearcher;
+use App\CoreBundle\Service\FileManager\ThumbnailMaker;
+use App\Tests\CoreBundle\TestImages;
+use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -72,12 +77,14 @@ class FileManagerConfinementTest extends WebTestCase
         $this->fs->dumpFile($this->root . '/dir/file.txt', 'in dir');
         $this->fs->mkdir([$this->root . '/dir/sub', $this->root . '/target']);
         $this->fs->dumpFile($this->root . '/note.txt', 'note');
+        $this->fs->rename(TestImages::image($this->root . '/dir/sub', 'png', 40, 20), $this->root . '/dir/sub/photo.png');
         $this->fs->dumpFile($this->outside . '/secret.txt', 'secret');
     }
 
     private function client(string $role = 'ROLE_ADMIN_VIDEOS'): KernelBrowser
     {
         $client = $this->createClientWithoutDatabase();
+        static::getContainer()->set(OpenedFileRepository::class, new InMemoryOpenedFileRepository());
         // The routes also need ROLE_USER, which every logged-in user has
         $this->logIn($client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', $role]));
 
@@ -99,6 +106,7 @@ class FileManagerConfinementTest extends WebTestCase
             'fmMeta' => ['method' => 'GET', 'route' => '/meta', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmDirect' => ['method' => 'GET', 'route' => '/direct', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmPreview' => ['method' => 'GET', 'route' => '/preview', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmThumbnail' => ['method' => 'GET', 'route' => '/thumbnail', 'values' => ['id' => '/dir/sub/photo.png'], 'kinds' => ['id' => 'path']],
             'fmTextGet' => ['method' => 'GET', 'route' => '/text', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmTextPost' => ['method' => 'POST', 'route' => '/text', 'values' => ['id' => '/note.txt', 'content' => 'new'], 'kinds' => ['id' => 'path']],
             'fmMakeFolder' => ['method' => 'POST', 'route' => '/make-folder', 'values' => ['id' => '/dir', 'name' => 'new'], 'kinds' => ['id' => 'path', 'name' => 'name']],
@@ -110,6 +118,20 @@ class FileManagerConfinementTest extends WebTestCase
             'fmDeleteFolder' => ['method' => 'POST', 'route' => '/delete-folder', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'entry']],
             'fmDeleteFile' => ['method' => 'POST', 'route' => '/delete-file', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'entry']],
             'fmUpload' => ['method' => 'POST', 'route' => '/upload', 'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt'], 'kinds' => ['id' => 'path', 'original_path' => 'upload']],
+            'fmUploadPart' => [
+                'method' => 'POST',
+                'route' => '/upload-part',
+                'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt', 'upload' => str_repeat('a', 32), 'offset' => '0', 'size' => '8'],
+                'kinds' => ['id' => 'path', 'original_path' => 'upload'],
+            ],
+            'fmUploadCancel' => ['method' => 'POST', 'route' => '/upload-cancel', 'values' => ['upload' => str_repeat('a', 32)], 'kinds' => []],
+            'fmPosition' => ['method' => 'GET', 'route' => '/position', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmPositions' => ['method' => 'GET', 'route' => '/positions', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
+            'fmSavePosition' => ['method' => 'POST', 'route' => '/position', 'values' => ['id' => '/note.txt', 'position' => '10', 'duration' => '60'], 'kinds' => ['id' => 'path']],
+            'fmRecent' => ['method' => 'GET', 'route' => '/recent', 'values' => [], 'kinds' => []],
+            'fmAddRecent' => ['method' => 'POST', 'route' => '/recent', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmRemoveRecent' => ['method' => 'POST', 'route' => '/recent/remove', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmClearRecent' => ['method' => 'POST', 'route' => '/recent/clear', 'values' => [], 'kinds' => []],
             // The icons of the bundle: it reads nothing of the folder
             'fmIcons' => ['method' => 'GET', 'route' => '/icons/small/file/none.svg', 'values' => [], 'kinds' => []],
         ];
@@ -122,10 +144,10 @@ class FileManagerConfinementTest extends WebTestCase
     {
         ['method' => $method, 'route' => $route] = self::actions()[$action];
         $url = self::url('videos.domain_name', '/api/files' . $route);
-        if ($action === 'fmUpload') {
+        if ($action === 'fmUpload' || $action === 'fmUploadPart') {
             $source = $this->tempDir . '/upload.txt';
             $this->fs->dumpFile($source, 'uploaded');
-            $client->request('POST', $url . '?' . http_build_query(['id' => $values['id']]), ['original_path' => $values['original_path']], ['file' => new UploadedFile($source, 'upload.txt', 'text/plain', null, true)]);
+            $client->request('POST', $url . '?' . http_build_query(['id' => $values['id']]), array_diff_key($values, ['id' => null]), ['file' => new UploadedFile($source, 'upload.txt', 'text/plain', null, true)]);
         } elseif ($method === 'POST') {
             $client->jsonRequest('POST', $url, $values);
         } else {
@@ -368,6 +390,7 @@ class FileManagerConfinementTest extends WebTestCase
                 'fmMakeFolder' => ['id' => '/', 'name' => $name],
                 'fmRenameFolder' => ['id' => '/dir', 'name' => $name],
                 'fmUpload' => ['id' => '/', 'original_path' => $name],
+                'fmUploadPart' => ['id' => '/', 'original_path' => $name, 'upload' => str_repeat('a', 32), 'offset' => '0', 'size' => '8'],
             ];
             if ($name !== 'note.txt') {
                 $requests['fmRenameFile'] = ['id' => '/note.txt', 'name' => $name];
@@ -406,6 +429,29 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertSame(400, $this->send($client, 'fmMakeFile', ['id' => '/', 'name' => "a\tb.txt"]));
         self::assertSame(400, $this->send($client, 'fmMakeFolder', ['id' => '/', 'name' => "a\nb"]));
         self::assertSame(400, $this->send($client, 'fmRenameFile', ['id' => '/note.txt', 'name' => "a\tb.txt"]));
+    }
+
+    public function testAnUploadThatDidNotArriveIsACleanError(): void
+    {
+        $client = $this->client();
+        $before = $this->snapshot();
+        $url = self::url('videos.domain_name', '/api/files/upload?id=/dir');
+        $max = UploadedFile::getMaxFilesize();
+
+        // Over upload_max_filesize: PHP keeps the other fields, and marks the file
+        $client->request('POST', $url, ['original_path' => 'new.txt'], ['file' => new UploadedFile($this->root . '/none', 'new.txt', null, UPLOAD_ERR_INI_SIZE, true)]);
+        self::assertSame(413, $client->getResponse()->getStatusCode());
+        self::assertSame(sprintf('The file is too large: %d MB at most.', $max / 1024 ** 2), self::jsonResponse($client)['detail']);
+
+        // Over post_max_size: PHP drops the whole body
+        $client->request('POST', $url, server: ['CONTENT_LENGTH' => (string) ($max + 1)]);
+        self::assertSame(413, $client->getResponse()->getStatusCode());
+
+        $client->request('POST', $url, ['original_path' => 'new.txt'], ['file' => new UploadedFile($this->root . '/none', 'new.txt', null, UPLOAD_ERR_PARTIAL, true)]);
+        self::assertSame(400, $client->getResponse()->getStatusCode());
+        self::assertSame('The file did not arrive whole: try again.', self::jsonResponse($client)['detail']);
+
+        self::assertSame($before, $this->snapshot());
     }
 
     public function testSearchIsPlainTextWhateverItsCase(): void
@@ -495,6 +541,36 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertSame(200, $this->send($client, 'fmSearch', ['id' => '/', 'q' => 'note']));
     }
 
+    public function testAThumbnailAndItsAbsenceStayInTheBrowser(): void
+    {
+        $client = $this->client('ROLE_USER_VIDEOS');
+        self::assertSame(200, $this->send($client, 'fmThumbnail', ['id' => '/dir/sub/photo.png']));
+        self::assertSame([40, 20, 'image/webp'], TestImages::describe((string) $client->getResponse()->getContent()));
+        self::assertSame('max-age=' . ThumbnailMaker::KEEP_SECONDS . ', private', $client->getResponse()->headers->get('Cache-Control'));
+
+        // A file that is not an image or a video: the page keeps its icon and does not ask again
+        self::assertSame(404, $this->send($client, 'fmThumbnail', ['id' => '/note.txt']));
+        self::assertSame('', $client->getResponse()->getContent());
+        self::assertSame('max-age=' . ThumbnailMaker::KEEP_FAILURE_SECONDS . ', private', $client->getResponse()->headers->get('Cache-Control'));
+    }
+
+    public function testAThumbnailDoesNotKeepTheSessionOpen(): void
+    {
+        $client = $this->client();
+        $requests = static::getContainer()->get('request_stack');
+        $sessionOpen = null;
+        $thumbnails = $this->createStub(ThumbnailMaker::class);
+        $thumbnails->method('get')->willReturnCallback(static function () use ($requests, &$sessionOpen): string {
+            $sessionOpen = $requests->getSession()->isStarted();
+
+            return 'webp bytes';
+        });
+        static::getContainer()->set(ThumbnailMaker::class, $thumbnails);
+
+        self::assertSame(200, $this->send($client, 'fmThumbnail', ['id' => '/dir/sub/photo.png']));
+        self::assertFalse($sessionOpen);
+    }
+
     public function testTheRootMayBeALink(): void
     {
         symlink($this->root, $this->tempDir . '/link');
@@ -507,13 +583,16 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertDirectoryExists($this->root . '/dir/new');
     }
 
+    /**
+     * OpenedFilesTrait writes no file: only the rows of the user who asks.
+     */
     public function testRegularUsersReadAndDoNotWrite(): void
     {
         $client = $this->client('ROLE_USER_VIDEOS');
         $before = $this->snapshot();
         foreach (self::actions() as $action => ['method' => $method, 'values' => $values]) {
             if ($action !== 'fmIcons') {
-                self::assertSame($method === 'GET' ? 200 : 403, $this->send($client, $action, $values), $action);
+                self::assertSame($method === 'GET' || method_exists(OpenedFilesTrait::class, $action) ? 200 : 403, $this->send($client, $action, $values), $action);
             }
         }
         self::assertSame($before, $this->snapshot());

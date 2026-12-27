@@ -77,7 +77,7 @@ export default function App({ libraries }) {
                                     }/>
                                 </Route>
                                 <Route path="/videos" element={
-                                    <VideoPlayer apiUrl={api.fmDirectUrl}/>
+                                    <VideoPlayer apiUrl={api.fmUrl()}/>
                                 }/>
                             </Routes>
                         </DetailDrawerProvider>

@@ -25,6 +25,11 @@ class ApiFilesController extends AbstractController
         return $this->baseFolder;
     }
 
+    protected function getFileManagerKey(): string
+    {
+        return 'videos';
+    }
+
     protected function getFileManagerWriteRole(): ?string
     {
         return 'ROLE_ADMIN_VIDEOS';

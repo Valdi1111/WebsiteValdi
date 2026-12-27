@@ -376,6 +376,7 @@ export default function AnimeRemoteLibrary() {
 | `onRow` | `(record, index, shownRows) => Object` | `undefined` | Ant Design `onRow` callback. `shownRows` are all the rows as the user sees them, filtered and sorted, of every page: what a shift+click needs to select from one row to another. |
 | `rowSelection` | `Object` | `undefined` | Ant Design `rowSelection`: a column of checkboxes (see [Selecting rows](#selecting-rows-rowselection-bottombar)). Nothing changes for a table without it. |
 | `bottomBar` | `ReactNode \| (shownRows) => ReactNode` | `null` | A strip under the rows. With `fillHeight` it stays in view at the bottom of the card, and in the document it comes before the rows, so the keyboard reaches it without going through them. It never moves the rows when it appears. |
+| `renderRows` | `(shownRows) => ReactNode` | `null` | Draws the rows in another way, for example as cards. The table keeps its toolbar and its header, which still sorts and filters, and what the function returns goes under it. With `fillHeight` it has to scroll by itself (`flex: 1; min-height: 0; overflow-y: auto`). The spinner, the empty state and the checkboxes are up to it, and there is no pagination. The example is the grid of the file manager (`components/file-manager/files/FilesGrid.jsx`). |
 
 ### Selecting rows (`rowSelection`, `bottomBar`)
 

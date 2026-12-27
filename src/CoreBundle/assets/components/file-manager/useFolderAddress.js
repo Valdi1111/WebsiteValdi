@@ -24,7 +24,7 @@ export const FROM_PAGE = { fromPage: true };
  *     query: ?string,
  *     inFolder: boolean,
  *     visit: string,
- *     openFolder: (id: string, options?: {replace?: boolean, fileName?: ?string}) => void,
+ *     openFolder: (id: string, options?: {replace?: boolean, fileName?: ?string, preview?: boolean}) => void,
  *     dropFile: () => void,
  *     search: (query: string, inFolder?: boolean) => void,
  *     moveSearch: (folderId: string) => void,
@@ -32,7 +32,8 @@ export const FROM_PAGE = { fromPage: true };
  *     addressOf: (folder: {id: string}, fileName?: ?string) => {pathname: string, search: string},
  *     linkTo: (entry: {id: string, title: string, type: string}) => string,
  * }} `fileName`: the file the address asks to show, `fromPage`: see FROM_PAGE; `query`: the text searched, null without
- *          a search, and `inFolder` whether only in the open folder; `visit`: changes at every entry of the history; `dropFile`: takes the file
+ *          a search, and `inFolder` whether only in the open folder; `visit`: changes at every entry of the history;
+ *          `openFolder`: with `preview` the file is shown as a link shows it, in the preview; `dropFile`: takes the file
  *          out of the address, in place; `addressOf`: of a folder, for a link of the page; `linkTo`: the absolute
  *          address of a file or a folder, to share. The functions are stable
  */
@@ -54,11 +55,11 @@ export default function useFolderAddress(address) {
         leaving.current = null;
     }, [location.key]);
 
-    const openFolder = React.useCallback((id, { replace = false, fileName: file = null } = {}) => {
+    const openFolder = React.useCallback((id, { replace = false, fileName: file = null, preview = false } = {}) => {
         const { navigate: go, address: page, folderId: open, query: searched, visit } = latest.current;
         if (id !== open || searched !== null || file !== null) {
             leaving.current = visit;
-            go(folderAddress(page, id, { fileName: file }), { replace, state: FROM_PAGE });
+            go(folderAddress(page, id, { fileName: file }), { replace, state: preview ? null : FROM_PAGE });
         }
     }, []);
 

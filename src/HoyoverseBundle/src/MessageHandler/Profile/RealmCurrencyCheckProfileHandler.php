@@ -3,6 +3,7 @@
 namespace App\HoyoverseBundle\MessageHandler\Profile;
 
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
+use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Message\Profile\RealmCurrencyCheckProfileMessage;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasRealmCurrencyInterface;
@@ -19,10 +20,18 @@ class RealmCurrencyCheckProfileHandler extends AbstractProfileTaskMessageHandler
 {
     private RealmCurrencyPresenter $realmCurrencyPresenter;
 
+    private ReminderGate $reminderGate;
+
     #[Required]
     public function setRealmCurrencyPresenter(RealmCurrencyPresenter $realmCurrencyPresenter): void
     {
         $this->realmCurrencyPresenter = $realmCurrencyPresenter;
+    }
+
+    #[Required]
+    public function setReminderGate(ReminderGate $reminderGate): void
+    {
+        $this->reminderGate = $reminderGate;
     }
 
     public function __invoke(RealmCurrencyCheckProfileMessage $message): void
@@ -41,7 +50,8 @@ class RealmCurrencyCheckProfileHandler extends AbstractProfileTaskMessageHandler
         }
 
         $realm = $gameService->getRealmData($accountData);
-        if (!$realm->isWithinThreshold($accountData)) {
+        $current = $realm->getCurrentCoin();
+        if (!$this->reminderGate->shouldNotify($accountData->getGameProfile(), ReminderGate::REALM_CURRENCY, $realm->isWithinThreshold($accountData), $current)) {
             return;
         }
 
@@ -53,5 +63,6 @@ class RealmCurrencyCheckProfileHandler extends AbstractProfileTaskMessageHandler
         );
 
         $this->sendNotificationToAccountData($accountData, $notification);
+        $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::REALM_CURRENCY, $current);
     }
 }

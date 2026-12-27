@@ -2,6 +2,7 @@
 
 namespace App\Tests\HoyoverseBundle\Command;
 
+use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Command\HoyoverseTaskCommand;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Batch\EndgamesReminderBatchMessage;
@@ -16,6 +17,7 @@ use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiImpact3rdService;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Console\Command\Command;
@@ -41,6 +43,8 @@ class HoyoverseTaskCommandTest extends KernelTestCase
     private array $dispatched = [];
 
     private PullOperationTracker $tracker;
+
+    private ReminderGate $reminderGate;
 
     private function createTester(): CommandTester
     {
@@ -72,14 +76,17 @@ class HoyoverseTaskCommandTest extends KernelTestCase
 
         $this->tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test');
 
-        return new CommandTester(new HoyoverseTaskCommand(
+        $command = new HoyoverseTaskCommand(
             $repository,
             $bus,
             $this->tracker,
             new ServiceLocator(array_map(static fn (object $game): \Closure => static fn (): object => $game, $games)),
             $container->getParameter('hoyoverse.tasks'),
             $container->getParameter('hoyoverse.timezones'),
-        ));
+        );
+        $command->setReminderGate($this->reminderGate = new ReminderGate(new ArrayAdapter()));
+
+        return new CommandTester($command);
     }
 
     private static function display(CommandTester $tester): string
@@ -179,5 +186,45 @@ class HoyoverseTaskCommandTest extends KernelTestCase
 
         self::assertSame(Command::FAILURE, $tester->execute(['task' => 'code_redeem', '--profile-id' => [(string) self::GENSHIN_PROFILE]]));
         self::assertSame([], $this->dispatched);
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function provideRepeatingReminders(): iterable
+    {
+        yield 'stamina' => [ReminderGate::STAMINA, self::GENSHIN_PROFILE];
+        yield 'expeditions' => [ReminderGate::EXPEDITION, self::GENSHIN_PROFILE];
+        yield 'realm currency' => [ReminderGate::REALM_CURRENCY, self::GENSHIN_PROFILE];
+        yield 'video store' => [ReminderGate::SHOP_STATUS, self::ZENLESS_PROFILE];
+    }
+
+    /**
+     * The names of the reminders are the names of their tasks: a run by hand finds the block to remove.
+     */
+    #[DataProvider('provideRepeatingReminders')]
+    public function testARunForAProfileNotifiesAlsoWhenTheReminderAlreadyDid(string $task, int $profileId): void
+    {
+        $tester = $this->createTester();
+        $profile = new HoyoverseGameProfile();
+        new \ReflectionProperty(HoyoverseGameProfile::class, 'id')->setValue($profile, $profileId);
+        $this->reminderGate->markNotified($profile, $task, 200);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'dailies_reminder', '--profile-id' => [(string) $profileId]]));
+        self::assertFalse($this->reminderGate->shouldNotify($profile, $task, true, 200), 'Another task leaves the block');
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => $task, '--profile-id' => [(string) $profileId]]));
+        self::assertTrue($this->reminderGate->shouldNotify($profile, $task, true, 200));
+    }
+
+    public function testARunForEveryProfileKeepsTheBlocks(): void
+    {
+        $tester = $this->createTester();
+        $profile = new HoyoverseGameProfile();
+        new \ReflectionProperty(HoyoverseGameProfile::class, 'id')->setValue($profile, self::GENSHIN_PROFILE);
+        $this->reminderGate->markNotified($profile, ReminderGate::STAMINA, 200);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'stamina']));
+        self::assertFalse($this->reminderGate->shouldNotify($profile, ReminderGate::STAMINA, true, 200));
     }
 }

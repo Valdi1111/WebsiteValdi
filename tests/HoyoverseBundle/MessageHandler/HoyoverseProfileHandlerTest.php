@@ -18,6 +18,7 @@ use App\GamesBundle\Presenter\WeekliesPresenter;
 use App\GamesBundle\Service\DurationFormatter;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
 use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Profile\DailiesReminderProfileMessage;
@@ -39,6 +40,7 @@ use App\Tests\HoyoverseBundle\CookieUtilsStubTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -105,6 +107,7 @@ class HoyoverseProfileHandlerTest extends TestCase
 
         $handler = new StaminaCheckProfileHandler($repo, $cookieUtils, $locator, new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
         $handler(new StaminaCheckProfileMessage(1));
     }
 
@@ -134,6 +137,7 @@ class HoyoverseProfileHandlerTest extends TestCase
 
         $handler = new StaminaCheckProfileHandler($repo, $cookieUtils, $locator, new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
         $handler(new StaminaCheckProfileMessage(1));
     }
 
@@ -156,6 +160,7 @@ class HoyoverseProfileHandlerTest extends TestCase
 
         $handler = new StaminaCheckProfileHandler($repo, $cookieUtils, $locator, new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
         $handler(new StaminaCheckProfileMessage(1));
     }
 

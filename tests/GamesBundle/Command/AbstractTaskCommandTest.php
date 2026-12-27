@@ -8,9 +8,11 @@ use App\GamesBundle\Message\RegionalTaskMessageInterface;
 use App\GamesBundle\Message\TaskMessageInterface;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Task\ManualTask;
+use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use Doctrine\Persistence\ObjectRepository;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Attribute\AsMessage;
@@ -115,6 +117,8 @@ class AbstractTaskCommandTest extends TestCase
                 return $this->bus;
             }
         };
+
+        $command->setReminderGate(new ReminderGate(new ArrayAdapter()));
 
         return new CommandTester($command);
     }

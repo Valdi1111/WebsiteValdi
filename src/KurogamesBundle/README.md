@@ -163,7 +163,7 @@ One batch handler per task (`MessageHandler/Batch`) picks the active profiles wi
 
 | Task | When | Profile setting | Notifies when |
 | :--- | :--- | :--- | :--- |
-| `stamina` | every 30 minutes | `stamina_check`, `stamina_threshold` | Waveplates at or above the threshold; threshold off (`-1`) = only when full. Repeats at each run while it holds |
+| `stamina` | every 30 minutes | `stamina_check`, `stamina_threshold` | Waveplates at or above the threshold; threshold off (`-1`) = only when full. One notification until the Waveplates go down (`ReminderGate`, see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)) |
 | `dailies_reminder` | 21:00 server time, per region | `dailies_check` | `Liveness < LivenessMaxCount` (daily reset at 04:00 server time) |
 | `weeklies_reminder` | Sunday 21:00 server time, per region | `weeklies_check` | `WeeklyInstCount > 0` (weekly reset on Monday 04:00 server time) |
 

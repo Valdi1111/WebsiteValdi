@@ -16,6 +16,7 @@ use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Presenter\WeekliesPresenter;
 use App\GamesBundle\Service\DurationFormatter;
+use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Profile\DailiesReminderProfileMessage;
@@ -46,6 +47,7 @@ use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
 use App\Tests\HoyoverseBundle\CookieUtilsStubTrait;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -116,6 +118,9 @@ class NotesReminderEmbedTest extends TestCase
             $handler instanceof RealmCurrencyCheckProfileHandler => $handler->setRealmCurrencyPresenter(new RealmCurrencyPresenter($embedFactory, new DurationFormatter())),
             $handler instanceof ShopStatusCheckProfileHandler => $handler->setShopStatusPresenter(new ShopStatusPresenter($embedFactory)),
         };
+        if (method_exists($handler, 'setReminderGate')) {
+            $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
+        }
 
         return $handler;
     }

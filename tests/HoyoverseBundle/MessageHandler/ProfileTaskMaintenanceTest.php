@@ -7,6 +7,7 @@ use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Service\DurationFormatter;
+use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\RetrieveDiaryDataException;
@@ -28,6 +29,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
@@ -85,6 +87,7 @@ class ProfileTaskMaintenanceTest extends TestCase
 
         $handler = new StaminaCheckProfileHandler($this->repository(), $this->parsingCookieUtils(), $this->locator($hsr), new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(new GameProfileEmbedFactory(new MockClock()), new DurationFormatter()));
+        $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
         $handler(new StaminaCheckProfileMessage(1));
     }
 

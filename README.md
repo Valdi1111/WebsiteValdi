@@ -74,7 +74,7 @@ Automation and tracking suite for **Genshin Impact**, **Honkai: Star Rail**, **Z
 - **Scheduled Automations (`Messenger` + `Scheduler`):**
   - **Auto Check-In** on HoYoLAB, with a midday missed check-in that claims a reward still unclaimed.
   - **Code Redemption:** automatic API redemption for *GI*, *HSR*, and *ZZZ* (plus manual notifications for *HI3* / *ToT*).
-  - **Real-Time Reminders:** Stamina (Resin / Trailblaze Power / Battery), Dailies, Weeklies, Expeditions/Assignments, Serenitea Pot, Video Store (*ZZZ*), and Endgame cycle alerts.
+  - **Real-Time Reminders:** Stamina (Resin / Trailblaze Power / Battery), Dailies, Weeklies, Expeditions/Assignments, Serenitea Pot, Video Store (*ZZZ*), and Endgame cycle alerts. Stamina, Expeditions, Serenitea Pot and Video Store notify once, until the player acts.
 - **Diary & Pulls Tracker:** monthly currency income sync (`HoyoverseDiaryEntry`) and full Gacha pull history tracking (1-click / scheduled via `stoken_v2` for *GI*/*ZZZ*, or via PowerShell script import for *GI*/*HSR*/*ZZZ*).
 
 ---
@@ -82,7 +82,7 @@ Automation and tracking suite for **Genshin Impact**, **Honkai: Star Rail**, **Z
 ### 5. [`GryphlineBundle`](src/GryphlineBundle) — Gryphline / SKPort Ecosystem
 Automation and tracking suite for **Arknights: Endfield** on Gryphline / SKPort ([full guide](src/GryphlineBundle/README.md)):
 - **Authentication & Request Signing:** direct email/password login (GeeTest v4) or `ACCOUNT_TOKEN`, 3-step OAuth token exchange, and `HMAC-SHA256` request signing (`SkportSignerService`).
-- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, and regional Dailies/Weeklies reminders.
+- **Automations & Reminders:** daily SKPort auto check-in, Stamina (Sanity) monitoring with configurable thresholds, regional Dailies/Weeklies reminders, and a notification when the SKPort session is lost and when it works again.
 - **Headhunting Pulls Tracker:** 1-click manual and scheduled nightly pull history synchronization via `u8_token` for Character and Weapon Headhunting banners.
 
 ---

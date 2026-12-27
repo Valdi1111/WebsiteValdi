@@ -2,6 +2,7 @@
 
 namespace App\Tests\GryphlineBundle\Command;
 
+use App\GamesBundle\Service\ReminderGate;
 use App\GryphlineBundle\Command\GryphlineTaskCommand;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
@@ -55,14 +56,17 @@ class GryphlineTaskCommandTest extends KernelTestCase
         $this->tracker = new PullOperationTracker(new ArrayAdapter(), $this->createStub(HubInterface::class), 'games.test');
         $endfield = $this->endfield = $container->get(ArknightsEndfieldService::class);
 
-        return new CommandTester(new GryphlineTaskCommand(
+        $command = new GryphlineTaskCommand(
             $repository,
             $bus,
             $this->tracker,
             new ServiceLocator([ArknightsEndfieldService::GAME_BIZ => static fn (): ArknightsEndfieldService => $endfield]),
             $container->getParameter('gryphline.tasks'),
             $container->getParameter('gryphline.timezones'),
-        ));
+        );
+        $command->setReminderGate(new ReminderGate(new ArrayAdapter()));
+
+        return new CommandTester($command);
     }
 
     public function testCheckInForAProfileQueuesItsProfileMessage(): void

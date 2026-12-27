@@ -4,6 +4,7 @@ namespace App\HoyoverseBundle\MessageHandler\Profile;
 
 use App\HoyoverseBundle\Message\Profile\ExpeditionsCheckProfileMessage;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
+use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasExpeditionsInterface;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
@@ -19,10 +20,18 @@ class ExpeditionsCheckProfileHandler extends AbstractProfileTaskMessageHandler
 {
     private ExpeditionsPresenter $expeditionsPresenter;
 
+    private ReminderGate $reminderGate;
+
     #[Required]
     public function setExpeditionsPresenter(ExpeditionsPresenter $expeditionsPresenter): void
     {
         $this->expeditionsPresenter = $expeditionsPresenter;
+    }
+
+    #[Required]
+    public function setReminderGate(ReminderGate $reminderGate): void
+    {
+        $this->reminderGate = $reminderGate;
     }
 
     public function __invoke(ExpeditionsCHeckProfileMessage $message): void
@@ -41,7 +50,9 @@ class ExpeditionsCheckProfileHandler extends AbstractProfileTaskMessageHandler
         }
 
         $expeditions = $gameService->getExpeditionsData($accountData);
-        if (!$expeditions->allDone()) {
+        // No expedition in the notes: none was sent out, or HoYoLAB does not report them
+        $amount = $expeditions->isEmpty() ? null : 1;
+        if (!$this->reminderGate->shouldNotify($accountData->getGameProfile(), ReminderGate::EXPEDITION, $expeditions->allDone(), $amount)) {
             return;
         }
 
@@ -53,5 +64,6 @@ class ExpeditionsCheckProfileHandler extends AbstractProfileTaskMessageHandler
         );
 
         $this->sendNotificationToAccountData($accountData, $notification);
+        $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::EXPEDITION, $amount);
     }
 }

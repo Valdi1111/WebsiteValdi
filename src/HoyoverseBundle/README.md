@@ -13,7 +13,7 @@ It supports direct credentials or cookie-based authentication, automatic session
 | **Auto Check-In & Missed Check-In** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Promo Codes (Auto Redeem API)** | ✅ (Automatic) | ✅ (Automatic) | ✅ (Automatic) | 🔔 (Manual notification) | 🔔 (Manual notification) |
 | **Stamina Reminder** | ✅ (Original Resin, max 200) | ✅ (Trailblaze Power, max 300) | ✅ (Battery Charge, max 300) | ❌ | ❌ |
-| **Dailies Reminder** | ✅ (Daily Tasks 4/4) | ✅ (Activity Points 500/500) | ✅ (Engagement, Scratch Card, Cafe) | ❌ | ❌ |
+| **Dailies Reminder** | ✅ (Daily Tasks 4/4, Adventurers' Guild reward) | ✅ (Activity Points 500/500) | ✅ (Engagement, Scratch Card, Cafe) | ❌ | ❌ |
 | **Weeklies Reminder** | ✅ (Resin Discounts 3/3) | ✅ (Echo of War 3/3, Sim. Universe) | ✅ (Bounty Commissions, Ridu Points) | ❌ | ❌ |
 | **Expeditions Reminder** | ✅ | ✅ (Assignments) | ❌ | ❌ | ❌ |
 | **Realm Currency Reminder** | ✅ (Serenitea Pot) | ❌ | ❌ | ❌ | ❌ |
@@ -153,25 +153,26 @@ Reminders are split into **Global Tasks** (run at fixed intervals regardless of 
 ### 5.1 Stamina Reminder (`StaminaCheckBatchMessage`)
 - **Schedule**: `*/30 * * * *` (every 30 minutes).
 - **Per-Profile Configuration**: `staminaCheck` toggle and customizable `staminaThreshold` (`-1` alerts only when reaching max cap: `200` on GI, `300` on HSR and ZZZ).
-- **No anti-spam**: every run notifies while the stamina is at or above the threshold (or full, with `-1`), so the reminder repeats every 30 minutes until the stamina is spent. The 5-minute notes cache only saves HoYoLAB calls.
+- **One notification until the stamina is spent** (`ReminderGate`, see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)): after a notification nothing more is sent while the stamina stays or grows. A check that finds it lower than the previous check, or below the threshold, arms the reminder again, and the next check that finds it within the threshold notifies. A change of the toggle or of the threshold arms it too. An unknown stamina (`-501000` answers) changes nothing.
 
 ### 5.2 Expeditions Reminder (`ExpeditionsCheckBatchMessage`)
 - **Schedule**: `*/30 * * * *` (every 30 minutes) — *Genshin Impact, Honkai: Star Rail*.
-- **Behavior**: when **all** dispatched expeditions/assignments are `Finished`, notifies with `🧭 Expeditions` (`4/4 completed`; the embed also shows `🕒 Completion Time` while some are still out, for other callers). No deduplication: every run notifies until the expeditions are dispatched again.
+- **Behavior**: when **all** dispatched expeditions/assignments are `Finished`, notifies with `🧭 Expeditions` (`4/4 completed`; the embed also shows `🕒 Completion Time` while some are still out, for other callers). One notification (`ReminderGate`, as in § 5.1): the reminder is armed again by a check that finds an expedition still out. An empty list (nothing dispatched, or not reported by HoYoLAB) changes nothing.
 
 ### 5.3 Realm Currency Reminder (`RealmCurrencyCheckBatchMessage`)
 - **Schedule**: `0 * * * *` (hourly) — *Genshin Impact (Serenitea Pot)*.
-- **Behavior**: same logic as Stamina Reminder; alerts when Teapot currency exceeds `realmCurrencyThreshold` (or reaches max cap when `-1`).
+- **Behavior**: same logic as Stamina Reminder, the single notification included; alerts when Teapot currency reaches `realmCurrencyThreshold` (or max cap when `-1`).
 
 ### 5.4 Shop Status Reminder (`ShopStatusCheckBatchMessage`)
 - **Schedule**: `0 * * * *` (hourly) — *Zenless Zone Zero*.
-- **Behavior**: monitors the Video Store status (`VhsSaleState`) and notifies when the store has finished selling (`SaleStateDone`), with `📼 Shop Status` (`Closed`, `Open` or `Finished`).
+- **Behavior**: monitors the Video Store status (`VhsSaleState`) and notifies when the store has finished selling (`SaleStateDone`), with `📼 Shop Status` (`Closed`, `Open` or `Finished`). One notification (`ReminderGate`, as in § 5.1): the reminder is armed again by a check that finds the store in another state.
 
 ### 5.5 Dailies & Weeklies Reminders (`DailiesReminderBatchMessage` / `WeekliesReminderBatchMessage`)
 - **Regional Schedule**:
   - **Dailies**: `0 21 * * *` (21:00 local server time for `SEA` / `EU` / `NA`).
   - **Weeklies**: `0 21 * * 0` (every Sunday at 21:00 local server time).
 - **Behavior**: checks all daily or weekly metrics for the game (e.g. 4/4 Commissions on GI, 500 Activity Points or Echo of War on HSR, Engagement/Scratch Card/Coff Cafe/Bounty Commissions on ZZZ) and sends a reminder **only if at least one activity is incomplete**.
+- **Genshin Impact guild reward**: with 4/4 commissions the daily reward of the Adventurers' Guild still has to be claimed by hand. HoYoLAB sends it as `is_extra_task_reward_received`: it is a line of its own (`Adventurers' Guild Reward`: `Claimed` or `Not claimed yet`) in the reminder, the status and the bot, and the dailies are complete only when it is claimed. When HoYoLAB does not send the field the line is missing and only the commissions count.
 
 ### 5.6 Endgames Reminder (`EndgamesReminderBatchMessage`)
 - **Regional Schedule**: `0 15 * * *` (15:00 local server time) — *Genshin Impact, Honkai: Star Rail, Zenless Zone Zero*.
@@ -224,11 +225,12 @@ The **Diary** feature archives and displays the detailed history of in-game curr
   - **Zenless Zone Zero** (*Inter-Knot Monthly Report*): `POLYCHROME` and `MASTER_TAPE`.
 - **Automatic Synchronization (`SyncDiaryBatchMessage`)**:
   - **Schedule**: `0 0 2 * *` (day 2 of every month at midnight).
-  - For all profiles with `syncDiary = true`, queues a full sync of both the **previous month** and the **current month**.
-- **Manual UI Synchronization**:
-  - From the **Diary** page, users can pick any of the last 3 months available on HoYoLAB and trigger an asynchronous import (`POST /api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/sync`).
+  - For all profiles with `syncDiary = true`, queues a full sync of the **previous month**, one page chain per currency. The current month is not synced: a profile that has just enabled it stays empty until the next run.
+- **No sync from the site**: the **Diary** page only shows the months already stored. `php bin/console hoyoverse:task sync_diary [--profile-id=ID]` runs the task by hand, also for the previous month only.
 - **Import Architecture (`SyncDiaryPageProfileHandler`)**:
-  - Downloads paginated logs (`page_size = 100`) per currency and persists each entry in `hoyoverse_diary_entry` (`action_id`, `action_name`, `amount`, `awarded_at`), automatically skipping duplicates already stored in the database.
+  - Downloads paginated logs (`page_size = 100`) per currency, one message per page, and persists each entry in `hoyoverse_diary_entry` (`action_id`, `action_name`, `amount`, `awarded_at`).
+  - The first page deletes the stored entries of that month and currency before the download, so a month can be synced again without duplicates.
+  - A page that fails after its retries stops the chain: the month stays empty or partial, and the Diary page does not say so. The failed message can be retried from `/admin/background-jobs`.
   - The frontend table supports filtering by currency, source/action, date range, and sorting.
 
 ---
@@ -269,13 +271,13 @@ For games implementing `HasStokenPullImportInterface` (**Genshin Impact** and **
 Because **Honkai: Star Rail** (`hkrpg_global`) does not allow generating a gacha `authkey` via `stoken_v2` (returns `retcode -106`), and as a fallback for accounts without `stoken_v2`, assisted PowerShell importing (`PowershellPullImportModal`) is available from the **`Import ▾`** dropdown on `PullsPage`:
 1. The user runs the one-liner shown in the modal inside Windows PowerShell:
    ```powershell
-   irm "https://games.<domain>/api/hoyoverse/pulls/script/powershell?game_biz=<game_biz>" | iex
+   irm "https://games.<domain>/api/hoyoverse/pulls/script/powershell?gameId=<game_id>" | iex
    ```
 2. `GET /api/hoyoverse/pulls/script/powershell` dynamically builds the `.ps1` script from the game's `PowershellPullConfig`:
    - Reads local game logs (`Player.log` / `output_log.txt` under `%USERPROFILE%\AppData\LocalLow\...`), locates `webCaches\...\Cache\Cache_Data\data_2`, extracts the latest `getGachaLog` URL containing `authkey=...`, and **copies it to the clipboard** (`Set-Clipboard`).
 3. The user pastes the URL into the modal and starts the import (`POST /api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-powershell`).
 4. The backend validates the URL and dispatches `SyncPullsPageProfileMessage` jobs onto `hoyoverse_pulls` for all game banners, including for **Honkai: Star Rail**:
-   - *Character Event Warp* (`11`, pity 90/10), *Light Cone Event Warp* (`12`, pity 80/10), *Collaboration Character Warp* (`21` on `getLdGachaLog`, pity 90/10), *Collaboration Light Cone Warp* (`22` on `getLdGachaLog`, pity 90/10), *Regular Warp* (`1`, pity 90/10), and *Departure Warp* (`2`, pity 50/10).
+   - *Character Event Warp* (`11`, pity 90/10), *Light Cone Event Warp* (`12`, pity 80/10), *Collaboration Character Warp* (`21` on `getLdGachaLog`, pity 90/10), *Collaboration Light Cone Warp* (`22` on `getLdGachaLog`, pity 80/10), *Regular Warp* (`1`, pity 90/10), and *Departure Warp* (`2`, pity 50/10).
 
 ### 7.4 Item Icons & Shared Catalog (`NanokaCatalogService` & `LiipImagine`)
 Character, weapon, Light Cone, W-Engine, and Bangboo thumbnails in cards (`PullsRecentBadge`) and detail tables (`PullItemThumbnail`) use the shared architecture documented in **[Pull Item Icons & Image Caching](../../docs/PULL_ITEM_ICONS.md)**:

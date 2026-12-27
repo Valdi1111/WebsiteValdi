@@ -11,6 +11,7 @@ use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Presenter\WeekliesPresenter;
 use App\GamesBundle\Service\DurationFormatter;
+use App\GamesBundle\Service\ReminderGate;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
@@ -37,6 +38,7 @@ use App\KurogamesBundle\Service\WutheringWavesService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Messenger\Envelope;
@@ -56,10 +58,13 @@ class KurogamesReminderHandlersTest extends TestCase
 
     private User $user;
 
+    private ReminderGate $reminderGate;
+
     protected function setUp(): void
     {
         $this->clock = new MockClock('2026-11-28 17:14:00', 'UTC');
         $this->user = new User();
+        $this->reminderGate = new ReminderGate(new ArrayAdapter());
     }
 
     private function profile(int $threshold = -1): KurogamesGameProfile
@@ -123,6 +128,9 @@ class KurogamesReminderHandlersTest extends TestCase
             DailiesReminderProfileHandler::class => $handler->setDailiesPresenter(new DailiesPresenter($embedFactory)),
             WeekliesReminderProfileHandler::class => $handler->setWeekliesPresenter(new WeekliesPresenter($embedFactory)),
         };
+        if ($handler instanceof StaminaCheckProfileHandler) {
+            $handler->setReminderGate($this->reminderGate);
+        }
 
         return $handler;
     }
@@ -320,5 +328,16 @@ class KurogamesReminderHandlersTest extends TestCase
 
         $this->expectException(KurogamesException::class);
         $handler(new WeekliesReminderProfileMessage(9));
+    }
+
+    public function testStaminaIsNotifiedOnceUntilItIsSpent(): void
+    {
+        $sent = [];
+        foreach ([200, 205, 240, 80, 200, 205] as $energy) {
+            $this->handler(StaminaCheckProfileHandler::class, $this->profile(200), $this->game(['Energy' => $energy, 'MaxEnergy' => 240]))(new StaminaCheckProfileMessage(9));
+            $sent[] = \count($this->sent);
+        }
+
+        $this->assertSame([1, 1, 1, 1, 2, 2], $sent);
     }
 }

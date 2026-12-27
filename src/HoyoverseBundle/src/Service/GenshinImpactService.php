@@ -35,7 +35,9 @@ use App\GamesBundle\Model\GameNotes\GameNotesMetricCheckType;
 use App\GamesBundle\Model\GameNotes\GameNotesProgressMetric;
 use App\HoyoverseBundle\Model\Notes\GameNotesRealm;
 use App\GamesBundle\Model\GameNotes\GameNotesStamina;
+use App\GamesBundle\Model\GameNotes\GameNotesStateMetric;
 use App\GamesBundle\Model\GameNotes\GameNotesWeeklies;
+use App\HoyoverseBundle\Model\Notes\GenshinImpactExtraTaskReward;
 use App\HoyoverseBundle\Model\Notes\GenshinImpactNotes;
 use App\GamesBundle\Model\Game\RuntimeAccountDataInterface;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
@@ -209,13 +211,25 @@ class GenshinImpactService extends GameService implements HasNotesInterface, Has
     public function getDailiesData(RuntimeAccountDataInterface $account): GameNotesDailies
     {
         $notes = $this->getNotes($account);
-        return new GameNotesDailies()
+        $dailies = new GameNotesDailies()
             ->addDaily(
                 new GameNotesProgressMetric()
                     ->setName("Daily Tasks")
                     ->setCurrentValue($notes->getFinishedTaskNum())
                     ->setMaxValue($notes->getTotalTaskNum())
             );
+
+        $rewardReceived = $notes->isExtraTaskRewardReceived();
+        if ($rewardReceived !== null) {
+            $dailies->addDaily(
+                new GameNotesStateMetric()
+                    ->setName("Adventurers' Guild Reward")
+                    ->setCurrentValue($rewardReceived ? GenshinImpactExtraTaskReward::CLAIMED : GenshinImpactExtraTaskReward::NOT_CLAIMED)
+                    ->setTargetValue(GenshinImpactExtraTaskReward::CLAIMED)
+            );
+        }
+
+        return $dailies;
     }
 
     public function getWeekliesData(RuntimeAccountDataInterface $account): GameNotesWeeklies

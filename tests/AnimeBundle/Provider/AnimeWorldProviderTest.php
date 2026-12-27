@@ -70,6 +70,17 @@ class AnimeWorldProviderTest extends TestCase
         self::assertSame(['ep3'], $resolved->getArrayCopy());
     }
 
+    public function testAnEpisodeWithoutAVideoYetDoesNotHideTheOthers(): void
+    {
+        [$provider] = $this->pageProvider(withoutVideo: 'ep3');
+
+        $episodes = $provider->scrapeEpisodes(new EpisodeDownloadRequest()->setUrl('https://www.animeworld.ac/play/show.ab12/ep1')->setAll(true));
+
+        self::assertSame(['Show_Ep_01_SUB_ITA.mp4', 'Show_Ep_02_SUB_ITA.mp4', null], array_map(static fn(ScrapedEpisode $e): ?string => $e->getFilename(), $episodes));
+        self::assertNull($episodes[0]->getLinkError());
+        self::assertStringContainsString('empty URL', (string) $episodes[2]->getLinkError());
+    }
+
     public function testTheEpisodesAreListedWithoutResolvingAnyLink(): void
     {
         [$provider, $resolved] = $this->pageProvider();
@@ -96,9 +107,11 @@ class AnimeWorldProviderTest extends TestCase
      * A provider on an anime page with three episodes (the first one active); the node service answers a file named
      * after the episode and records which episode tokens it resolved.
      *
+     * @param string|null $withoutVideo token of an episode whose player page has no video yet
+     *
      * @return array{0: AnimeWorldProvider, 1: \ArrayObject<int, string>}
      */
-    private function pageProvider(): array
+    private function pageProvider(?string $withoutVideo = null): array
     {
         $page = <<<'HTML'
             <html><body>
@@ -111,9 +124,12 @@ class AnimeWorldProviderTest extends TestCase
             </body></html>
             HTML;
         $resolved = new \ArrayObject();
-        $node = new MockHttpClient(static function (string $method, string $url) use ($resolved): JsonMockResponse {
+        $node = new MockHttpClient(static function (string $method, string $url) use ($resolved, $withoutVideo): JsonMockResponse {
             preg_match('/id(?:=|%3D)ep(\d+)/', $url, $matches);
             $resolved[] = 'ep' . $matches[1];
+            if ('ep' . $matches[1] === $withoutVideo) {
+                return new JsonMockResponse(['ok' => true, 'url' => null]);
+            }
 
             return new JsonMockResponse(['url' => sprintf('https://cdn.example/Show_Ep_%02d_SUB_ITA.mp4', $matches[1])]);
         });

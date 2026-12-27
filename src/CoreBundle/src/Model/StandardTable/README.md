@@ -52,7 +52,7 @@ The **Standard Table Backend Architecture** (`App\CoreBundle\Model\StandardTable
 
 ### `TableParameters` (Request DTO)
 
-`TableParameters` captures and validates pagination, sorting, and multi-condition filtering parameters sent by the frontend table. It uses Symfony Serializer attributes (`#[SerializedPath]`) to bind deep JSON-like query parameters automatically:
+`TableParameters` captures the pagination, sorting, and multi-condition filtering parameters sent by the frontend table, and validates the pagination. It uses Symfony Serializer attributes (`#[SerializedPath]`) to bind deep JSON-like query parameters automatically:
 
 ```php
 namespace App\CoreBundle\Model\StandardTable;
@@ -143,7 +143,7 @@ $config = new TableConfiguration(
 #### Content of `$row` in `rowTransformer`
 
 The `$row` array received by `callable(array $row, ?object $entity): array` is pre-populated as follows:
-1. **Root Entity Fields (`e.*`)**: Populated automatically via entity getters (`get*()`, `is*()`, `has*()`).
+1. **Root Entity Fields (`e.*`)**: With `hydrateObjects: true`, populated automatically via entity getters (`get*()`, `is*()`, `has*()`). Without it (the default), they come from the DQL query's scalar projections, and `$entity` is `null`.
 2. **Joined / Non-Root Scalar Fields (`alias.*`)**: Populated automatically from the DQL query's scalar projections (e.g. `dt.tracker`).
 3. **Custom Additions**: You only need to assign purely synthetic, aggregated, or deeply nested computed properties (e.g. `attempts_count`, `last_error`, or dictionary maps).
 
@@ -276,10 +276,13 @@ $config = new TableConfiguration(
         TableJoin::left(ListAnime::class, 'a', 'a.id = e.id AND a.tracker = e.tracker'),
     ],
     hydrateObjects: false,
+    queryModifier: fn(QueryBuilder $qb, string $alias) => $qb
+        ->andWhere("$alias.tracker = :tracker")
+        ->setParameter('tracker', $tracker),
 );
 ```
 
-Generated DQL:
+Generated DQL, for a request sorted by `id` in descending order:
 ```sql
 SELECT e.id AS id, e.folder AS folder, a.title AS title
 FROM App\AnimeBundle\Entity\SeasonFolder e
@@ -293,7 +296,7 @@ ORDER BY e.id DESC
 ### Path A: Full Entity Hydration with Doctrine 3.x Paginator
 
 * **Configuration**: `hydrateObjects: true`.
-* **Mechanism**: Selects the root entity and any aliases listed in `fetchJoins`. Uses Doctrine 3.x's `OffsetPaginator` with a `Window` object to correctly manage pagination across one-to-many joined collections without row duplication.
+* **Mechanism**: Selects the root entity and any aliases listed in `fetchJoins`. When `fetchJoins` is not empty, it uses Doctrine 3.x's `OffsetPaginator` with a `Window` object to correctly manage pagination across one-to-many joined collections without row duplication. Without `fetchJoins` it uses `setFirstResult()` and `setMaxResults()`, so a one-to-many join would give wrong pages.
 * **Property Extraction**: Properties are automatically read from the root entity using getters (`get*`, `is*`, `has*`) matching the `fieldMappings`.
 * **When to use**: When row display requires calling entity helper methods, accessing sub-collections, or inspecting relations (e.g., download attempts, security voters).
 
@@ -324,7 +327,7 @@ $config = new TableConfiguration(
 #### Hybrid Projections (Root Entities + Joined Scalars)
 
 When `hydrateObjects: true` is enabled, `TableRepositoryTrait` seamlessly supports mixed/hybrid projections:
-- **Root Fields (`e.property`)**: Hydrated as part of the entity object and read via reflection/getters into `$row`.
+- **Root Fields (`e.property`)**: Hydrated as part of the entity object and read into `$row` via its getters, or directly when the property is public.
 - **Joined Scalar Fields (`dt.tracker`)**: Automatically appended to the query via `addSelect('dt.tracker AS tracker')` and merged directly into `$row`.
 
 ```php
@@ -341,7 +344,7 @@ $config = new TableConfiguration(
         TableJoin::left(
             join: EpisodeDownloadTracker::class,
             alias: 'dt',
-            condition: 'dt.episodeDownload = e AND dt.default = true'
+            condition: 'dt.episodeDownload = e AND dt.isTrigger = true'
         ),
     ],
     hydrateObjects: true,
@@ -368,7 +371,7 @@ $config = new TableConfiguration(
 | `endsWith` | `text` | `LOWER(target) LIKE :p` | `%:value` |
 | `exact`, `eq` | `text`, `number` | `target = :p` | Exact raw scalar match |
 | `neq` | `text`, `number` | `target != :p` | Not equal raw scalar match |
-| `in` | `tags`, `choice` | `target IN (:p)` | Array of scalars (`['watching', 'completed']`) |
+| `in` | `tags`, or `filters` without a `filterType` | `target IN (:p)` | Array of scalars (`['watching', 'completed']`) |
 | `gt` | `number` | `target > :p` | Numeric comparison |
 | `gte` | `number` | `target >= :p` | Numeric comparison |
 | `lt` | `number` | `target < :p` | Numeric comparison |
@@ -378,8 +381,8 @@ $config = new TableConfiguration(
 | `dateRange` | `date` | `target >= :pFrom AND target <= :pTo` | Array of 2 date strings: `[start, end]` |
 | `fromDate` | `date` | `target >= :p` | Formats start of day: `'YYYY-MM-DD 00:00:00'` |
 | `toDate` | `date` | `target <= :p` | Formats end of day: `'YYYY-MM-DD 23:59:59'` |
-| `null`, `empty` | all | `target IS NULL OR target = ''` | No parameter required |
-| `notNull`, `notEmpty` | all | `target IS NOT NULL AND target != ''` | No parameter required |
+| `null`, `empty` | `text` (`empty`); the frontend never sends `null` | `target IS NULL OR target = ''` | No parameter required |
+| `notNull`, `notEmpty` | `text` (`notEmpty`); the frontend never sends `notNull` | `target IS NOT NULL AND target != ''` | No parameter required |
 
 ---
 
@@ -494,6 +497,7 @@ Use when rows require complex calculation from related entity collections.
 namespace App\AnimeBundle\Controller;
 
 use App\AnimeBundle\Entity\EpisodeDownload;
+use App\AnimeBundle\Entity\EpisodeDownloadTracker;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\CoreBundle\Model\StandardTable\TableConfiguration;
 use App\CoreBundle\Model\StandardTable\TableJoin;

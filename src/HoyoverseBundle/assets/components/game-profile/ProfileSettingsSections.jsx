@@ -49,8 +49,8 @@ export default function ProfileSettingsSections({ supports, hasAny, isProfileAct
         )}
         {supports("hoyolab_missed_check_in") && (
             <SettingRow
-                label="Missed Check-In Make-Up"
-                description="Automatically make up for missed check-ins using check-in cards"
+                label="Missed Check-In"
+                description="Check in again at 14:00 if the reward of the day is still unclaimed"
             >
                 <Form.Item name="hoyolab_missed_check_in" valuePropName="checked" noStyle>
                     <Switch disabled={!isProfileActive} />
@@ -153,7 +153,7 @@ export default function ProfileSettingsSections({ supports, hasAny, isProfileAct
         {hasAny("realm_currency_check", "realm_currency_threshold") && (
             <>
                 <Divider titlePlacement="start">
-                    <strong>Realm Currency (Serenita Pot)</strong>
+                    <strong>Realm Currency (Serenitea Pot)</strong>
                 </Divider>
                 {supports("realm_currency_check") && (
                     <SettingRow
@@ -187,7 +187,7 @@ export default function ProfileSettingsSections({ supports, hasAny, isProfileAct
                 {supports("shop_status_check") && (
                     <SettingRow
                         label="Shop Status Check"
-                        description="Check monthly reset status for Paimon's Bargains / in-game shop items"
+                        description="Check the Video Store periodically and send alert when it has finished selling the videos"
                     >
                         <Form.Item name="shop_status_check" valuePropName="checked" noStyle>
                             <Switch disabled={!isProfileActive} />

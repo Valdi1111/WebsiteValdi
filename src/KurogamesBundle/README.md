@@ -36,7 +36,7 @@ The analysis behind the bundle, with the facts verified against a live account, 
 
 | Interface | Namespace | Trait | Fields exposed by the normalizer | Feature |
 | :--- | :--- | :--- | :--- | :--- |
-| `GameInterface` | `KurogamesBundle` | — | — | Base contract: `getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `getLogger()`, and the region helpers `getRegions()`, `getServerId()`, `getRegionForServerId()`, `getRegionForUid()`, `getServerTimezone()` |
+| `GameInterface` | `KurogamesBundle` | — | `pulls_reminder`, `pulls_reminder_days` | Base contract: `getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `getLogger()`, and the region helpers `getRegions()`, `getServerId()`, `getRegionForServerId()`, `getRegionForUid()`, `getServerTimezone()` |
 | `HasNotesInterface` | `GamesBundle` | `NotesTrait` | — | Role data of the launcher `queryRole` (`WutheringWavesNotes`), cached 5 minutes |
 | `HasStaminaInterface` | `GamesBundle` | `NotesTrait` | `stamina_check`, `stamina_threshold` | Stamina reminder (Waveplates) |
 | `HasDailiesInterface` | `GamesBundle` | `NotesTrait` | `dailies_check` | Dailies reminder (daily activity) |

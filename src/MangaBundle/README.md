@@ -29,7 +29,7 @@
 - **Adding** a library starts its first scan (§3).
 - **Deleting** one, after a confirmation, removes its series from the site, with their covers, their corrections, their links (§7) and the progress of every user. The files stay as they are. While a scan of the library runs it is refused (`409`): the series that the scan adds are not in the confirmation.
 
-**Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also manages the libraries, scans, looks for new volumes, corrects the series and the parts, refreshes the list and corrects its links, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns them in `/admin/users`, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga libraries").
+**Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also manages the libraries, scans, looks for new volumes, corrects the series and the parts, refreshes the list and corrects its links, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns `ROLE_USER_MANGA` in `/admin/users`, and a super admin assigns `ROLE_ADMIN_MANGA` there, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga libraries").
 
 PHP-FPM and the worker of `core_async` must be able to read the folders of the libraries. The worker takes them from the database: a change of `MANGA_LIBRARY_ROOTS` needs no restart.
 
@@ -63,7 +63,7 @@ PHP-FPM and the worker of `core_async` must be able to read the folders of the l
 
 A folder without a number takes the one of the folder it is in (`Chapter 12/images`).
 
-**The order** (`PartOrder`): the volumes, then the chapters, each by number, then the parts without a number, by name. When the numbers start again in each folder (`Season 1/Chapter 1`, `Season 2/Chapter 1`), the folders come one after the other. When they start again in the same folder with each season (`S1 Ep. 1`, `[Season 2] Ep. 1`), the seasons come one after the other, and the numbers without a season are before them. An admin can give a part a fixed place in the list (`fixed_position`), and the others follow around it.
+**The order** (`PartOrder`): the volumes, then the chapters. In each of the two, the parts with a number come first, by number, then the ones without a number, by name. When the numbers start again in each folder (`Season 1/Chapter 1`, `Season 2/Chapter 1`), the folders come one after the other. When they start again in the same folder with each season (`S1 Ep. 1`, `[Season 2] Ep. 1`), the seasons come one after the other, and the numbers without a season are before them. An admin can give a part a fixed place in the list (`fixed_position`), and the others follow around it.
 
 ### Tables
 
@@ -94,7 +94,7 @@ The state of the last scan of each library is in the cache for one day (`ScanPro
 
 ## 4. API
 
-Every route is on `manga.<domain>` and answers JSON. Errors have a message for the user in `detail`: `404` for something that is not there, `422` for a file that cannot be read or a wrong value, `503` when the folder of the library is not there. `assets/components/BackendApi.js` has one function for each route.
+Every route is on `manga.<domain>` and answers JSON. Errors have a message for the user in `detail`: `404` for something that is not there, `422` for a file that cannot be read or a wrong value in a body, `400` for a wrong parameter of the list of the series, `503` when the folder of the library is not there. `assets/components/BackendApi.js` has one function for each route.
 
 What is in a library is below `/api/libraries/{library}` (`…` here), and a series or a part of another library is `404` there (`MangaLibraryListener`). The list of the trackers and the releases are about every library.
 
@@ -119,8 +119,8 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | | `…/files/*` | user, admin to write | The file manager on the folder of the library ([guide](../CoreBundle/src/Model/FileManager/README.md)) |
 | `GET` | `/api/list/{tracker}/table` | user | One page of the list of a tracker, `myanimelist` or `anilist`: `{rows, count, total_count}`, with the parameters of the [StandardTable](../CoreBundle/src/Model/StandardTable/README.md). A row is a `ListEntry` with `owned` (`Owned` or `null`). The filter `owned` takes `owned` and `not_owned` |
 | `GET` | `/api/list/{tracker}/{id}` | user | `ListEntryDetail`: `{entry: ListEntry, owned: Owned or null, manual}`. `manual`: an admin chose the link |
-| `GET` | `/api/list/{tracker}/{id}/targets` | admin | What the entry can be linked to: `{targets: [{id, title, place}]}`. For a light novel the shelves of every library of the books, for the others the series of every library. `place` is the name of the library, followed by the folder of a series when it is not the title (`Manga: Arifureta - I Heart Isekai`) |
-| `PUT` | `/api/list/{tracker}/{id}/link` | admin | Body `{target}`: the id of a shelf or of a series, `null` for "not owned". Answers `ListEntryDetail`. For a light novel, this and the previous route also need `ROLE_USER_BOOKS` |
+| `GET` | `/api/list/{tracker}/{id}/targets` | admin | What the entry can be linked to: `{targets: [{id, title, place}]}`. For a light novel or a novel the shelves of every library of the books, for the others the series of every library. `place` is the name of the library, followed by the folder of a series when it is not the title (`Manga: Arifureta - I Heart Isekai`) |
+| `PUT` | `/api/list/{tracker}/{id}/link` | admin | Body `{target}`: the id of a shelf or of a series, `null` for "not owned". Answers `ListEntryDetail`. For a light novel or a novel, this and the previous route also need `ROLE_USER_BOOKS` |
 | `POST` | `/api/list/link` | admin | Searches the links of every entry of the two trackers by title again (§7): `{linked, added}` |
 | `POST` | `/api/list/{tracker}/refresh` | admin | Queues the refresh of the list of a tracker (§7) |
 | `GET` | `/api/releases` | user | `{upcoming_volumes: [{title, date, series: {id, library_id, title}}]}`: the volumes to come of the series of every library, by date (§8) |
@@ -261,7 +261,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 
 **The bars** are over the pages, which have the whole window, so showing them moves nothing. They show when a part opens, until the first turn. At the top: back to the series, the parts before and after, full screen (it goes on in the next part), settings. At the bottom: the slider and "12 / 153"; the pages change when the slider is released.
 
-**After the last page** there is a button for the next part; another turn opens it too, except with the wheel. The parts replace each other in the history of the browser, so its back button leads to the series.
+**After the last page** there is a button for the next part; another turn opens it too, except with the wheel and in the vertical mode. The parts replace each other in the history of the browser, so its back button leads to the series.
 
 **Images** (`usePageLoader`). The page shown loads first, then the next 3 or 4, two at a time, and the ones just behind stay. The others lose their image, also while it is loading: a volume can be 250 MB. A page that cannot be loaded says so in its place, with "Try again". A phone (a screen less than 600 px wide) asks for the smaller pages (§5), also when they are zoomed.
 

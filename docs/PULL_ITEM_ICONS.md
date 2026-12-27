@@ -65,7 +65,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 | **`PullIconResolversCommand`** | `src/GamesBundle/src/Command/PullIconResolversCommand.php` | CLI diagnostic tool (`app:pulls:icon-resolvers`) to inspect the resolved icon and artwork URLs and test CDN responses. |
 
 ### Path Encoding Rules (`PullItemIconPathCodec`)
-- When `itemId` is present and matches `^[A-Za-z0-9_-]+$` (HSR, ZZZ, Endfield):
+- When `itemId` is present and matches `^[A-Za-z0-9_-]+$` (HSR, ZZZ, Endfield, Neverness to Everness, Wuthering Waves):
   - `{gameBiz}/id/{typeSlug}/{itemId}.webp` (e.g. `hkrpg_global/id/character/1001.webp`)
 - When `itemId` is empty (e.g. Genshin Impact HoYoverse gacha logs, which omit `item_id`) and `name` is present:
   - `{gameBiz}/name/{typeSlug}/{base64url(name)}.webp` (e.g. `hk4e_global/name/character/S2VxaW5n.webp`)
@@ -93,7 +93,7 @@ Click on a thumbnail (antd Image preview, downloads preview_url only when opened
 | Provider | Bundle | Supported Game Services (`priority`) | Strategy & Upstream CDN |
 | :--- | :--- | :--- | :--- |
 | **`NanokaIconResolver`** | `HoyoverseBundle` | `ZenlessZoneZeroService::class => 100`<br>`HonkaiStarRailService::class => 100`<br>`GenshinImpactService::class => 100` | **ZZZ**: `manifest.json` (`zzz.live`) + `zzz/{ver}/{character\|weapon\|bangboo}.json` (`IconRole*` → `IconRoleCircle*` for agents) → `https://static.nanoka.cc/assets/zzz/{icon}.webp`<br>**HSR**: `https://static.nanoka.cc/assets/hsr/avatarroundicon/{itemId}.webp` (characters) & `lightconemediumicon/{itemId}.webp` (light cones)<br>**Genshin**: `manifest.json` (`gi.live`) + `gi/{ver}/{character\|weapon}.json` normalized English name lookup → `https://static.nanoka.cc/assets/gi/{icon}.webp` |
-| **`AkeDataIconResolver`** | `GryphlineBundle` | `ArknightsEndfieldService::class => 100` | **Endfield**: `manifest.json` (`latest.tableCfgPath`) + `asset-sync-index.json` + `ItemTable.json` → `charremoteicon/icon_{charId}` (operators) and `itemicon/{iconId}` with `gachaweapon/` fallback (weapons) → `https://data.akedata.wiki/public/images/{matchedPath}` |
+| **`AkeDataIconResolver`** | `GryphlineBundle` | `ArknightsEndfieldService::class => 100` | **Endfield**: `manifest.json` (`tableCfgPath` of the version named in `latest`) + `asset-sync-index.json` + `ItemTable.json` → `charremoteicon/icon_{charId}` (operators) and `itemicon/{iconId}` with `gachaweapon/` fallback (weapons) → `https://data.akedata.wiki/public/images/{matchedPath}` |
 | **`NteAssetsIconResolver`** | `PerfectworldBundle` | `NevernessToEvernessService::class => 100` | **Neverness to Everness**: compact catalog built by `perfectworld:nte-catalog:update` from the Waifus-Grace/NTE_Assets tables (`ItemIcon.AssetPathName` → PNG path) → `https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/{sha}/{iconPath}` |
 | **`WwNanokaIconResolver`** | `KurogamesBundle` | `WutheringWavesService::class => 100` | **Wuthering Waves**: catalog built by `kurogames:ww-catalog:update` from the nanoka `ww/{version}/{character\|weapon}.json` lists (`WwCatalog`, items matched by game id = `resourceId` of the convene records). A game asset `/Game/Aki/UI/{path}.{object}` is served as `https://static.nanoka.cc/assets/ww/{path}.webp`. Resonators: the round head icon (`IconRoleHead256/T_IconRoleHead256_*` → `IconRoleHeadCircle256/T_IconRoleHeadCircle256_*`, 256 px); weapons: their `icon` (256 px). The resolver never calls the network: no catalog or an unknown item gives no image |
 

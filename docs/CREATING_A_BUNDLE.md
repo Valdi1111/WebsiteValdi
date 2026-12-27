@@ -32,10 +32,11 @@ src/ExampleBundle/
 │   ├── Security/         # [optional]
 │   └── Service/          # [optional]
 ├── templates/
-├── tests/
 ├── translations/
 └── ExampleBundle.php
 ```
+
+The tests go in `tests/ExampleBundle/`, in the root of the project (namespace `App\Tests\ExampleBundle`): `phpunit.xml.dist` runs only the `tests/` folder of the project.
 
 ---
 
@@ -144,18 +145,13 @@ The entity keeps seeing the plain value. The column is `LONGTEXT`, like `Types::
 ## 4. Application-Level Registration
 
 ### 4.1 `composer.json`
-Add the PSR-4 autoload entries under `autoload` and `autoload-dev`:
+Add the PSR-4 autoload entry under `autoload` (the `App\\Tests\\` entry of `autoload-dev` already covers `tests/ExampleBundle/`):
 
 ```json
 {
     "autoload": {
         "psr-4": {
             "App\\ExampleBundle\\": "src/ExampleBundle/src/"
-        }
-    },
-    "autoload-dev": {
-        "psr-4": {
-            "App\\ExampleBundle\\Tests\\": "src/ExampleBundle/tests/"
         }
     }
 }

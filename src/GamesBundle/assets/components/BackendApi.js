@@ -37,12 +37,12 @@ import axios from "axios";
 
 /**
  * Redemption codes of a game profile (Elementa Games). Codes are uppercased and trimmed by the backend.
- * The history lists every code redeemed by the role, also outside this site; `redeemed_at` is the
- * game server's own clock ("YYYY-MM-DD HH:MM:SS", no timezone) and must be shown as it is.
+ * The history lists every code redeemed by the role, also outside this site; `redeemed_at` is ISO 8601
+ * with the UTC+8 offset of the gift site, or null when its time cannot be read.
  *
  * @typedef {Object} GamesCodesAPI
  * @property {(accountId: string|number, gameProfileId: string|number, code: string) => Promise<axios.AxiosResponse<{ status: "redeemed"|"already_redeemed", code: string, message: string }>>} redeem
- * @property {(accountId: string|number, gameProfileId: string|number, page?: number) => Promise<axios.AxiosResponse<{ items: Array<{ id: string|number, code: string, redeemed_at: string }>, total: number, page: number, limit: number }>>} history
+ * @property {(accountId: string|number, gameProfileId: string|number, page?: number) => Promise<axios.AxiosResponse<{ items: Array<{ id: string|number, code: string, redeemed_at: string|null }>, total: number, page: number, limit: number }>>} history
  */
 
 /**

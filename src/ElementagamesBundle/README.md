@@ -10,7 +10,7 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 
 | Feature | Status | Details |
 | :--- | :---: | :--- |
-| **Email + password login** | ✅ | `login.elementagames.com/v3` web SDK (the one of the code redemption page and of the Elementa User Center); encrypted request envelope; the password is never stored |
+| **Email + password login** | ✅ | `login.elementagames.com/v3` web SDK (the one of the code redemption page and of the Elementa User Center); encrypted request envelope; the password is never stored with the account (it is kept only while a captcha is pending, encrypted) |
 | **Tencent captcha** | ✅ | Code `1030` with `verifierType = tianyuIntl`: the user solves the Tencent Captcha (international) in an iframe of the site, then the login is sent again with the ticket |
 | **One trusted device per account** | ✅ | A device id (`udid`) is generated once per account and reused by every call and re-login; Elementa lists it as "WebsiteValdi / Silver Palace Integration" among the account's trusted devices, and a re-login from it normally needs no captcha |
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Elementa `passportId`; a re-login must return the same passport |
@@ -80,7 +80,7 @@ Verified behaviour (live, December 2026):
 
 ### Flows
 
-1. `POST /accounts/login/start {email, password}` (or `/accounts/{id}/relogin/start`) picks the device id (the account's own for a re-login or for an email the user already added, else a new one) and logs in. Without captcha the account is created or updated and its profiles are synced.
+1. `POST /accounts/login/start {email, password}` (or `/accounts/{id}/relogin/start`) picks the device id (the account's own for a re-login with the email of the account, or for an email the user already added, else a new one) and logs in. Without captcha the account is created or updated and its profiles are synced.
 2. When the server answers `1030`, a login session is opened (`AuthSessionStore`, 10 minutes) holding the email, the **encrypted** password, the device id and the re-login target; the answer is `captcha_required` with `captcha = {provider: tencent, app_id}`.
 3. `GET /accounts/login/captcha-frame?login_session_id=…` serves the iframe page (`TencentCaptchaFrameRenderer`) that loads `TJNCaptcha-global.js` and posts `TCAPTCHA_READY` / `TCAPTCHA_SUCCESS {ticket, randstr}` / `TCAPTCHA_CLOSE` / `TCAPTCHA_ERROR` to the parent (same origin only); the parent posts `TCAPTCHA_OPEN` to show the widget again. The SPA side is `assets/components/account/TencentCaptchaFrame.jsx`, plugged into the shared `CaptchaStep` through its `FrameComponent` prop.
 4. `POST /accounts/login/captcha {login_session_id, captcha: {ticket, randstr}}` sends the login again with the ticket. A ticket the widget makes up when it could not run (`trerror_…`, `errcap_…`) is refused without calling Elementa. If the server asks for a captcha again, or Elementa cannot be reached, the same login session stays open; any other end of the login (success, wrong password, refusal, passport mismatch) deletes it at once, with its encrypted password.
@@ -140,7 +140,7 @@ The gacha is called **Revelation** in the game: Repertoire banners give characte
 
 ### Export format (silver-palace-exporter, `format_version` 2)
 
-Produced by [silver-palace-exporter](https://github.com/an2nin/silver-palace-exporter) (MIT), which reads the history pages the game opens. **No real file has been checked yet**: the importer and its test fixtures follow the exporter's description.
+Produced by [silver-palace-exporter](https://github.com/an2nin/silver-palace-exporter) (MIT), which reads the history pages the game opens. **No file made by silver-palace-exporter itself has been checked yet**: the importer and its test fixtures follow the exporter's description. The real files imported so far come from [our PowerShell script](#powershell-export-script), which writes the same format (first import on 2026-12-18).
 
 | Part | Content |
 | :--- | :--- |
@@ -271,7 +271,7 @@ Variant A (chosen with the user) downloads the pages **in the script, on the pla
 
 ### Endpoints (`ApiGameProfilePullsController`)
 
-Same paths and route names as the other providers (names `api_elementagames_game_profiles_pulls_*`), under `/accounts/{account}/gameProfiles/{gameProfile}/pulls`:
+Same paths and route names as the other providers (names `elementagames_api_elementagames_game_profiles_pulls_*`), under `/accounts/{account}/gameProfiles/{gameProfile}/pulls`:
 
 | Endpoint | Route name suffix | Notes |
 | :--- | :--- | :--- |
@@ -325,8 +325,8 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Script built on Windows and .NET built-ins only | Nothing to install (no Python, mitmproxy or executable), and the whole script can be read in the browser before it runs. The certificate is a 2-hour leaf, not a CA; the proxy setting is a PAC that sends only the gacha hosts to it. |
 | Identity `(pool id, date, position in the second)` | The game rows have no id and a 10-pull shares one date; positions counted from the newest record stay stable when the 6-month window cuts the oldest records of a second. |
 | The file wins over its own period, never beyond | A complete download is the server's full history for that period, so stored rows it lacks were wrong; outside the period, or for an incomplete or partly unreadable banner, nothing proves a stored row wrong. |
-| Banner kinds resolved at read time, pity values as data | The pool names and part of the pity rules are not verified: changing `SilverPalaceService::BANNER_KINDS`/`POOL_KINDS` fixes every stored pull at once, without a migration. |
-| Dedicated, simple stats calculator | Same contract and JSON shape as the other providers' calculators (the shared page and card work unchanged); no missing pulls, no catalog, no featured counter until the rules are confirmed. |
+| Banner kinds resolved at read time, pity values as data | The name of pool `4001` and part of the pity rules are not verified: changing `SilverPalaceService::BANNER_KINDS`/`POOL_KINDS` fixes every stored pull at once, without a migration. |
+| Dedicated, simple stats calculator | Same contract and JSON shape as the other providers' calculators (the shared page and card work unchanged); no missing pulls and no catalog. On a limited banner the 5★ pity is the count towards the featured item. |
 | Pull actions in their own controller | Like the code redemption page: the profile controller stays small, and the routes keep the names of the other providers. |
 
 ### Known limitations and open points
@@ -336,7 +336,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 - **One Elementa account on two site users**: each user gets its own device id, and the latest login wins, so the two sessions end each other; the keep-alive then reports "Session Expired" to one of them. Add an Elementa account to one site user only.
 - **Undocumented SDK**: constants live in `ElementaSdkClient` and `ElementaEnvelopeCipher` (server key, platform, header values) and may change with an SDK update. Automated account access may be against the game terms of service: the bundle limits itself to login, the weekly keep-alive and the on-demand role list for the user's own account.
 - **Captcha from another IP**: the production server egresses on the same public IP as development, so the captcha behaviour seen in development should apply.
-- **Pull export format**: implemented from the exporter's description, without a real file. To confirm on the first real export: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time: the player's clock on a Europe role, unlike the UTC+8 code history), and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
+- **Pull export format**: implemented from the exporter's description. The real files imported so far come from our PowerShell script. To confirm on the first file of silver-palace-exporter itself: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time: the player's clock on a Europe role, unlike the UTC+8 code history), and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
 - **Pity rules**: the shape of the soft pity rise, Debut's soft pity and the 4★ guarantee still open, the soft pity not shown on the pulls page; a new pool id for a later rotation would restart its count (see [§3](#banners-and-pity-rules)); keyword matching of banner names (pool ids other than the five known ones) is English only.
 - **History window**: the game keeps about 6 months; export at least every few months (the pulls import reminder tells after 30 days, or the ones chosen in the profile).
 

@@ -19,6 +19,11 @@
 - ⚙️ **[Backend Standard Table Guide](../src/CoreBundle/src/Model/StandardTable/README.md)**  
   Backend DQL and Doctrine 3.x architecture (`TableRepositoryTrait`, `TableConfiguration`, `TableJoin`), execution paths (scalar projection Path B vs entity hydration Path A with `OffsetPaginator`), N+1 mitigation, composite primary key counting, and query parameter bindings.
 
+## Core File Manager
+
+- **[File Manager Guide](../src/CoreBundle/src/Model/FileManager/README.md)**\
+  The file manager shared by the anime, books, manga and videos sites: its routes, the paths and names it accepts, links, search, thumbnails, uploads in parts, the playback positions and recent files of each user, and the errors.
+
 ## Core Encrypted Columns
 
 - 🔐 **[Encrypted Columns Guide](../src/CoreBundle/src/Service/Encryption/README.md)**\

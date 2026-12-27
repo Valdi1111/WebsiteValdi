@@ -76,8 +76,8 @@ The `valueType` prop automatically injects preconfigured cell formatters if no c
 
 | `valueType` | Input Types | Formatting Behavior |
 | --- | --- | --- |
-| `'datetime'` | ISO 8601 string, Unix timestamp | Formatted using `formatDateTimeFromIso(val)` (e.g., `2026-10-10 21:46:23`). Renders `"-"` if empty. |
-| `'date'` | ISO 8601 string, Unix timestamp | Formatted using `formatDateFromIso(val)` (e.g., `2026-10-10`). Renders `"-"` if empty. |
+| `'datetime'` | ISO 8601 string | Formatted using `formatDateTimeFromIso(val)`, in the Italian locale (e.g., `10 ott 2026, 21:46`). Renders `"-"` if empty. For a Unix timestamp use a custom `render` with `formatDateTimeFromTimestamp`. |
+| `'date'` | ISO 8601 string | Formatted using `formatDateFromIso(val)`, in the Italian locale (e.g., `10 ott 2026`). Renders `"-"` if empty. For a Unix timestamp use a custom `render` with `formatDateFromTimestamp`. |
 | `'tags'` | String, array of strings, JSON array | Renders values as Ant Design `<Tag>` components. Normalizes inputs, maps labels and colors against `tagCatalog` / `tagColorMap`, and renders inside an auto-wrapping `<Space>`. |
 | `undefined` | Primitive scalar | Renders the raw value directly, with automatic search highlighting if text search is active. |
 
@@ -142,7 +142,7 @@ const STATUS_CATALOG = {
         text: "Watching",              // Human-readable label
         color: "processing",           // AntD preset or hex color (#1677ff, green, cyan)
         icon: <SyncOutlined spin />,   // Optional AntD icon component
-        variant: "filled",             // Optional AntD 6 variant: 'outlined' | 'filled'
+        variant: "filled",             // Optional AntD 6 variant: 'outlined' | 'filled' | 'solid'
     },
     completed: {
         text: "Completed",
@@ -160,9 +160,9 @@ const STATUS_CATALOG = {
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `tagColor` | `string` | Applies a uniform Ant Design preset or hex color to all tags in the column (e.g. `tagColor: "cyan"`). |
-| `tagRandomColor` | `boolean` | When `true`, automatically assigns a deterministic color hashed from the tag's string value. |
-| `variant` / `tagVariant` | `'outlined' \| 'filled'` | Global tag variant applied to tags in this column. |
+| `tagColor` | `string` | Ant Design preset or hex color of the tags that have no color in the catalog (e.g. `tagColor: "cyan"`). |
+| `tagRandomColor` | `boolean` | When `true`, a tag without a color in the catalog and without `tagColor` gets a deterministic color hashed from its string value. |
+| `variant` / `tagVariant` | `'outlined' \| 'filled' \| 'solid'` | Global tag variant applied to tags in this column. |
 
 ---
 
@@ -315,18 +315,17 @@ export default function AnimeRemoteLibrary() {
             tooltipDataIndex: "status_notes", // Displays tooltip if status_notes exists
         },
         {
-            title: "Synced At",
-            dataIndex: "synced_at",
-            width: 170,
-            valueType: "datetime",
+            title: "Score",
+            dataIndex: "score",
+            width: 110,
             sorter: true,
-            filterType: "date",
+            filterType: "number",
         },
     ];
 
     const handleSync = async () => {
         await api.withErrorHandling().listAnime().refresh(tracker);
-        message.success("Synchronized successfully");
+        message.success("Refreshing anime list cache..."); // the request only queues the refresh
     };
 
     return (
@@ -376,7 +375,7 @@ export default function AnimeRemoteLibrary() {
 | `onRow` | `(record, index, shownRows) => Object` | `undefined` | Ant Design `onRow` callback. `shownRows` are all the rows as the user sees them, filtered and sorted, of every page: what a shift+click needs to select from one row to another. |
 | `rowSelection` | `Object` | `undefined` | Ant Design `rowSelection`: a column of checkboxes (see [Selecting rows](#selecting-rows-rowselection-bottombar)). Nothing changes for a table without it. |
 | `bottomBar` | `ReactNode \| (shownRows) => ReactNode` | `null` | A strip under the rows. With `fillHeight` it stays in view at the bottom of the card, and in the document it comes before the rows, so the keyboard reaches it without going through them. It never moves the rows when it appears. |
-| `renderRows` | `(shownRows) => ReactNode` | `null` | Draws the rows in another way, for example as cards. The table keeps its toolbar and its header, which still sorts and filters, and what the function returns goes under it. With `fillHeight` it has to scroll by itself (`flex: 1; min-height: 0; overflow-y: auto`). The spinner, the empty state and the checkboxes are up to it, and there is no pagination. The example is the grid of the file manager (`components/file-manager/files/FilesGrid.jsx`). |
+| `renderRows` | `(shownRows) => ReactNode` | `null` | Draws the rows in another way, for example as cards. The table keeps its toolbar and its header, which still sorts and filters, and what the function returns goes under it. With `fillHeight` it has to scroll by itself (`flex: 1; min-height: 0; overflow-y: auto`). The spinner, the empty state and the checkboxes are up to it. There are no page buttons, so pass `pagination={false}`: otherwise the function gets only the rows of the first page (10 by default). The example is the grid of the file manager (`components/file-manager/files/FilesGrid.jsx`). |
 
 ### Selecting rows (`rowSelection`, `bottomBar`)
 
@@ -414,6 +413,7 @@ const remove = () => run({
     },
 });
 
+// The page also renders {dialog}, anywhere: it holds the confirmation and the progress
 <LocalTable
     dataSource={files}
     rowSelection={{ selectedRowKeys: [...selection.keys], onChange: selection.replace }}

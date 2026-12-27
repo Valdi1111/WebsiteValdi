@@ -121,4 +121,4 @@ The suite needs no database and no extra variables: the `test` environment runs 
           volumes:
               - /path/to/media:/path/to/media:ro
   ```
-- Not part of this environment: `node-services` (the AnimeBundle calls `http://localhost:3003`, which inside `php-fpm` is not the host), `yt-dlp`, `ffmpeg`, Messenger workers and the scheduler. For a worker, run `php bin/console messenger:consume <transport>` in the `php-fpm` container.
+- Not part of this environment: `node-services` (the application calls `http://127.0.0.1:3003`, which inside `php-fpm` is not the host: the AnimeWorld downloads and the shareable pulls card do not work), `yt-dlp`, `ffmpeg`, Messenger workers and the scheduler. For a worker, run `php bin/console messenger:consume <transport>` in the `php-fpm` container.

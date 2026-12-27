@@ -8,11 +8,11 @@ import React from "react";
  */
 export default function ProfileSettingsSections({ supports, hasAny, isProfileActive, profile }) {
     return <>
-        {/* SKPort Check-In & Promo Codes */}
+        {/* SKPort Check-In */}
         {hasAny("skport_check_in", "skport_missed_check_in") && (
             <>
                 <Divider titlePlacement="start">
-                    <strong>SKPort Check-In & Promo Codes</strong>
+                    <strong>SKPort Check-In</strong>
                 </Divider>
                 {supports("skport_check_in") && (
                     <SettingRow
@@ -26,8 +26,8 @@ export default function ProfileSettingsSections({ supports, hasAny, isProfileAct
                 )}
                 {supports("skport_missed_check_in") && (
                     <SettingRow
-                        label="Missed Check-In Make-Up"
-                        description="Automatically make up for missed check-ins using check-in cards"
+                        label="Missed Check-In"
+                        description="Check in again at 14:00 if the reward of the day is still unclaimed"
                     >
                         <Form.Item name="skport_missed_check_in" valuePropName="checked" noStyle>
                             <Switch disabled={!isProfileActive} />

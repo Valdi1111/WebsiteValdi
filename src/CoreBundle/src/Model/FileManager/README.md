@@ -46,7 +46,7 @@ Every `POST` first checks the write role (`403`), except the ones of `/position`
 
 Every path and name sent by the client goes through `FileManagerRoot`, the one place that turns it into a path inside the root. An action never joins a request value to the folder by itself.
 
-- **Paths** (`id`, `to`): relative to the root, in any of the forms the pages use (`/`, empty, `/a/b`, `/a/b/`, `a/b`). They always become `/a/b`, the form of the ids in the answers. `400` for a `.` or `..` segment, a `\` or a NUL byte. Only whole segments count: `I see.. Dragon summoning.epub` is a normal name.
+- **Paths** (`id`, `to`): relative to the root, in any of the forms the pages use (`/`, empty, `/a/b`, `/a/b/`, `a/b`). They always become `/a/b`, the form of the `key` of the entries in the answers. The `id` is the same for a file, and ends with a slash for a folder (`/a/b/`). `400` for a `.` or `..` segment, a `\` or a NUL byte. Only whole segments count: `I see.. Dragon summoning.epub` is a normal name.
 - **Names** (`name`): one segment, not blank, neither `.` nor `..`; `400` otherwise. `original_path` may have sub-folders, under the rules of the paths.
 - **Control and invisible characters** (Unicode category C: a tab, a zero-width joiner) are not supported by Flysystem: a file with one in its name is listed, but every route that opens, changes or creates it answers `400`.
 - **The root** can be listed and written into, but not renamed, moved, copied or deleted (`400`).
@@ -187,7 +187,7 @@ A root folder that does not exist (typically an unmounted disk) answers `503` on
 
 ## Errors
 
-`FileManagerException` (`400`, `404`, `409`, `413`, `503`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination, a name already in use, whatever uses it (a file, a folder or a link), or an upload that cannot go on: no free space, or its first parts are gone.
+`FileManagerException` (`400`, `404`, `409`, `413`, `503`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination, a name already in use, whatever uses it (a file, a folder or a link), or an upload that cannot go on: a folder the server cannot write in, no free space, or its first parts are gone.
 
 ## Cost of a listing
 
@@ -204,6 +204,7 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the five controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
 | `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads; free space |
+| `tests/CoreBundle/Service/FileManager/FileMetadataReaderTest` | The metadata of images, videos and audios (with a script in place of `ffprobe`), broken files, `ffprobe` missing or too slow, the answers of `/info` and `/meta` |
 | `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on every page of a file manager, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |

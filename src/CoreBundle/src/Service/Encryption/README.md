@@ -25,7 +25,7 @@ use App\CoreBundle\Doctrine\EncryptedTextType;
 private ?string $apiToken = null;
 ```
 
-- The SQL declaration is the one of `Types::TEXT` (`LONGTEXT` on MySQL): a column that is already `TEXT` needs no migration. Any other column (e.g. `VARCHAR(255)`) needs one to become `LONGTEXT`, since encrypted values are longer (example: `migrations/Version20261121183000.php`).
+- The SQL declaration is the one of `Types::TEXT` (`LONGTEXT` on MySQL): a column that is already `TEXT` needs no migration. Any other column (e.g. `VARCHAR(255)`) needs one to become `LONGTEXT`, since encrypted values are longer (example: `src/Migrations/Version20261121183000.php`).
 - The entity always sees the plain value; nothing else changes in the code.
 - The same value encrypts differently each time: an encrypted column cannot be used in `WHERE`, indexes, unique constraints or deduplication. Keep a plain identifier next to it for lookups.
 - `core:database:encrypt` finds the new column by itself from the Doctrine metadata.
@@ -81,6 +81,7 @@ php bin/console core:database:encrypt --decrypt   # way back: decrypts them (bef
 **Not covered** (stored in plain text, or protected by other means):
 - `authkey` (HoYoverse) and `u8Token` (Gryphline) in the payload of `SyncPullsPageProfileMessage`, stored in the Messenger table while queued;
 - the multi-step login cache (`GamesBundle` `AuthSessionStore`: the temporary password is encrypted with a key derived from `kernel.secret`, the rest of the session data is not);
+- the Convene History URL of a Wuthering Waves import, whose `record_id` is a short-lived credential: it is in the cache in plain text while the import runs, for one hour at most;
 - identifiers and device ids (e.g. `account_uid`, `pw_uid`, `device_id`, `ndid`, `email` of the game accounts);
 - backups and database dumps taken while the values were in plain text, and the SQL query log of debug environments.
 

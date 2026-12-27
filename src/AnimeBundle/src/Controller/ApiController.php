@@ -5,7 +5,6 @@ namespace App\AnimeBundle\Controller;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Entity\EpisodeDownloadTracker;
 use App\AnimeBundle\Entity\ListAnime;
-use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Entity\SeasonFolder;
 use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ReorganizationConflictException;
@@ -44,7 +43,6 @@ use App\AnimeBundle\Model\EpisodeDownloadResult;
 use App\AnimeBundle\Model\EpisodeDownloadState;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\ListAnimeRepository;
-use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeSettings;
@@ -425,64 +423,7 @@ class ApiController extends AbstractController
         MessageBusInterface $bus
     ): Response
     {
-        $bus->dispatch(new RunCommandMessage("anime:cache-refresh anime --tracker $tracker"), [new TransportNamesStamp('core_async')]);
-        return $this->json(['ok' => true]);
-    }
-
-    #[Route('/{tracker}/list-manga/table', name: 'tracker_list_manga_table', methods: ['GET'])]
-    public function apiListMangaTable(
-        string              $tracker,
-        ListMangaRepository $listRepo,
-        #[MapQueryString]
-        TableParameters     $params
-    ): Response
-    {
-        $config = new TableConfiguration(
-            rootEntityClass: ListManga::class,
-            rootAlias: 'e',
-            fieldMappings: [
-                'id' => 'e.id',
-                'tracker' => 'e.tracker',
-                'title' => 'e.title',
-                'title_en' => 'e.titleEn',
-                'num_volumes' => 'e.numVolumes',
-                'num_chapters' => 'e.numChapters',
-                'num_volumes_read' => 'e.numVolumesRead',
-                'num_chapters_read' => 'e.numChaptersRead',
-                'score' => 'e.score',
-                'status' => 'e.status',
-                'media_type' => 'e.mediaType',
-                'nsfw' => 'e.nsfw',
-            ],
-            queryModifier: fn($qb, $alias) => $qb
-                ->andWhere("$alias.tracker = :fixedTracker")
-                ->setParameter('fixedTracker', $tracker),
-        );
-
-        return $this->json([
-            'rows' => $listRepo->getTableRows($params, $config),
-            'count' => $listRepo->getTableCount($params, $config),
-            'total_count' => $listRepo->getTableUnfilteredCount($config),
-        ]);
-    }
-
-    #[Route('/{tracker}/list-manga/{id}', name: 'tracker_list_manga_id', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function apiListMangaId(
-        #[MapEntity(mapping: ['id' => 'id', 'tracker' => 'tracker'], message: "Manga not found.")]
-        ListManga $manga
-    ): Response
-    {
-        return $this->json($manga);
-    }
-
-    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
-    #[Route('/{tracker}/list-manga/refresh', name: 'tracker_list_manga_refresh', methods: ['POST'])]
-    public function apiListMangaRefresh(
-        string              $tracker,
-        MessageBusInterface $bus
-    ): Response
-    {
-        $bus->dispatch(new RunCommandMessage("anime:cache-refresh manga --tracker $tracker"), [new TransportNamesStamp('core_async')]);
+        $bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker"), [new TransportNamesStamp('core_async')]);
         return $this->json(['ok' => true]);
     }
 
@@ -752,21 +693,6 @@ class ApiController extends AbstractController
         }
 
         return $this->json($t->fetchAnimeTitle($id));
-    }
-
-    #[Route('/{tracker}/manga-title/{id}', name: 'tracker_manga_title', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function apiMangaTitle(
-        string           $tracker,
-        int              $id,
-        AnimeTrackerLocator $trackerLocator
-    ): Response {
-        try {
-            $t = $trackerLocator->get($tracker);
-        } catch (UnsupportedTrackerException $e) {
-            throw $this->createNotFoundException("Tracker '$tracker' not found.");
-        }
-
-        return $this->json($t->fetchMangaTitle($id));
     }
 
     /**

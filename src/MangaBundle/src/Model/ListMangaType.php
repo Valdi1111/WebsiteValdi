@@ -1,6 +1,6 @@
 <?php
 
-namespace App\AnimeBundle\Model;
+namespace App\MangaBundle\Model;
 
 enum ListMangaType: string
 {
@@ -13,4 +13,12 @@ enum ListMangaType: string
     case manhwa = 'manhwa';
     case manhua = 'manhua';
     case oel = 'oel';
+
+    /**
+     * Whether the books hold it, not the manga library.
+     */
+    public function isNovel(): bool
+    {
+        return $this === self::light_novel || $this === self::novel;
+    }
 }

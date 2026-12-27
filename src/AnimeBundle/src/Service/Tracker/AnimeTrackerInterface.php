@@ -3,7 +3,6 @@
 namespace App\AnimeBundle\Service\Tracker;
 
 use App\AnimeBundle\Entity\ListAnime;
-use App\AnimeBundle\Entity\ListManga;
 use App\AnimeBundle\Exception\CacheRefreshException;
 use App\AnimeBundle\Exception\TrackerApiException;
 use App\AnimeBundle\Model\Tracker\TrackerAnimeEntry;
@@ -22,11 +21,6 @@ interface AnimeTrackerInterface
     public function existsInAnimeCache(int $id): bool;
 
     /**
-     * Check if a series ID is tracked in this tracker's manga cache
-     */
-    public function existsInMangaCache(int $id): bool;
-
-    /**
      * Refresh anime cache from the remote provider
      *
      * @return ListAnime[]
@@ -35,16 +29,21 @@ interface AnimeTrackerInterface
     public function refreshAnimeCache(): array;
 
     /**
-     * Refresh manga cache from the remote provider
+     * Replaces the cached list of a type with the one of the user on the tracker, in one transaction. The bundle that
+     * keeps the list gives its classes: the anime one is here (refreshAnimeCache()), the manga one in MangaBundle.
      *
-     * @return ListManga[]
+     * @template T of object
+     *
+     * @param 'anime'|'manga' $type
+     * @param class-string    $denormalizeClass an entry as the tracker answers it, with the #[Map] to its entity
+     * @param class-string<T> $class            the entity, which has a tracker
+     * @param string[]        $fields           what to ask of each entry, for the trackers that need it (MyAnimeList)
+     * @return T[]
      * @throws CacheRefreshException
      */
-    public function refreshMangaCache(): array;
+    public function refreshCache(string $type, string $denormalizeClass, string $class, array $fields = []): array;
 
     public function getAnimeUrl(int $id): string;
-
-    public function getMangaUrl(int $id): string;
 
     public function fetchAnimeTitle(int $id): TrackerMediaTitle;
 
@@ -54,6 +53,4 @@ interface AnimeTrackerInterface
      * @throws TrackerApiException
      */
     public function fetchAnimeEntry(int $id): TrackerAnimeEntry;
-
-    public function fetchMangaTitle(int $id): TrackerMediaTitle;
 }

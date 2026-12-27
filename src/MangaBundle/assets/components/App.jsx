@@ -1,3 +1,4 @@
+import { TrackerProvider } from "@AnimeBundle/components/TrackerContext";
 import FileManager from "@CoreBundle/components/file-manager/FileManager";
 import MainLayout from "@MangaBundle/components/MainLayout";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
@@ -6,6 +7,7 @@ import createBackendApi from "@MangaBundle/components/BackendApi";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 import { API_URL, ROOT_URL } from "@MangaBundle/constants";
 import Library from "@MangaBundle/pages/Library";
+import ListPage from "@MangaBundle/pages/ListPage";
 import ReaderPage from "@MangaBundle/pages/ReaderPage";
 import SeriesPage from "@MangaBundle/pages/SeriesPage";
 import { paths } from "@MangaBundle/utils/paths";
@@ -32,6 +34,13 @@ export default function App() {
                     </MainLayout>
                 }/>
                 <Route path={paths.part(':partId')} element={<ReaderPage/>}/>
+                <Route path={paths.list} element={
+                    <MainLayout>
+                        <TrackerProvider>
+                            <ListPage/>
+                        </TrackerProvider>
+                    </MainLayout>
+                }/>
                 {/* Below it the folder, which the file manager reads */}
                 <Route path={`${paths.files}/*`} element={
                     <MainLayout>

@@ -3,9 +3,11 @@
 namespace App\Tests\MangaBundle\Controller;
 
 use App\CoreBundle\Controller\OpenedFilesTrait;
+use App\MangaBundle\Entity\ListManga;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartType;
+use App\MangaBundle\Repository\ListMangaRepository;
 use App\MangaBundle\Service\MangaFolder;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use App\Tests\MangaBundle\MangaFixture;
@@ -28,7 +30,7 @@ class MangaRoutesTest extends WebTestCase
     /** The writes of a reader: their own progress. Any other one is for the admins */
     private const array USER_WRITES = ['manga_api_parts_id_progress', 'manga_api_parts_mark'];
     /** Read by the admins only */
-    private const array ADMIN_READS = ['manga_api_scan_get'];
+    private const array ADMIN_READS = ['manga_api_scan_get', 'manga_api_list_id_targets'];
 
     private MangaFixture $fixture;
 
@@ -216,6 +218,7 @@ class MangaRoutesTest extends WebTestCase
     {
         return strtr($route->getPath(), [
             '{series}' => '5', '{part}' => '11', '{page}' => '1', '{type}' => 'read', '{name}' => 'a', '{size}' => 'a', '{skin}' => 'a',
+            '{tracker}' => 'anilist', '{id}' => '7',
         ]);
     }
 
@@ -228,6 +231,9 @@ class MangaRoutesTest extends WebTestCase
         $this->roles = ['ROLE_USER_MANGA' => $user, 'ROLE_ADMIN_MANGA' => self::role('ROLE_ADMIN_MANGA', 'Admin manga', 'MangaBundle', $user)];
         $client = $this->createClientWithoutDatabase();
         static::getContainer()->set(MangaFolder::class, new MangaFolder($folder ?? $this->fixture->root));
+        $listRepository = $this->createStub(ListMangaRepository::class);
+        $listRepository->method('findOneBy')->willReturnCallback(static fn (array $criteria): ?ListManga => $criteria === ['id' => '7', 'tracker' => 'anilist'] ? new ListManga()->setId(7)->setTracker('anilist')->setTitle('A') : null);
+        static::getContainer()->set(ListMangaRepository::class, $listRepository);
         $this->logIn($client, $this->createUser($roles));
         // At each request: Doctrine is reset before
         static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, static function (RequestEvent $event): void {

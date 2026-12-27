@@ -1,11 +1,11 @@
 <?php
 
-namespace App\AnimeBundle\Entity;
+namespace App\MangaBundle\Entity;
 
-use App\AnimeBundle\Model\ListMangaStatus;
-use App\AnimeBundle\Model\ListMangaType;
 use App\AnimeBundle\Model\Nsfw;
-use App\AnimeBundle\Repository\ListMangaRepository;
+use App\MangaBundle\Model\ListMangaStatus;
+use App\MangaBundle\Model\ListMangaType;
+use App\MangaBundle\Repository\ListMangaRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Index(name: 'IDX_tracker', columns: ['tracker'])]

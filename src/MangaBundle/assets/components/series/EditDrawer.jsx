@@ -7,12 +7,12 @@ import React from "react";
 const FORM_NAME = 'manga_edit';
 
 /**
- * A drawer that corrects what the scan has read, like "Edit shelf" of the books: the path, read-only, and the fields in
- * `children`. When the save fails its reason is above the form, which stays as it was.
+ * A drawer that corrects what the site found by itself, like "Edit shelf" of the books: the path, read-only, and the
+ * fields in `children`. When the save fails its reason is above the form, which stays as it was.
  *
  * @param {Object} props
  * @param {string} props.title
- * @param {string} props.path
+ * @param {string} [props.path]
  * @param {boolean} props.open
  * @param {Object} props.initialValues
  * @param {(values: Object) => Promise<{data: Object}>} props.save
@@ -71,9 +71,9 @@ export default function EditDrawer({ title, path, open, initialValues, save, onS
             onFinish={onFinish}
             onValuesChange={() => setError(null)}
         >
-            <Form.Item label="Path" extra="The files are never moved or renamed from here.">
+            {path !== undefined && <Form.Item label="Path" extra="The files are never moved or renamed from here.">
                 <Input disabled value={path}/>
-            </Form.Item>
+            </Form.Item>}
             {children}
         </Form>
     </Drawer>;

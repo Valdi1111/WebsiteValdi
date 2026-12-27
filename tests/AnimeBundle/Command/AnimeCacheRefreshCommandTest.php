@@ -5,7 +5,6 @@ namespace App\Tests\AnimeBundle\Command;
 use App\AnimeBundle\Command\AnimeCacheRefreshCommand;
 use App\AnimeBundle\Exception\CacheRefreshException;
 use App\AnimeBundle\Repository\ListAnimeRepository;
-use App\AnimeBundle\Repository\ListMangaRepository;
 use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\Tracker\AniListTracker;
@@ -64,7 +63,7 @@ class AnimeCacheRefreshCommandTest extends TestCase
         }
 
         $tester = new CommandTester(new AnimeCacheRefreshCommand(new AnimeTrackerLocator(new ServiceLocator($trackers)), $settings));
-        $tester->execute(['type' => 'anime', ...$options]);
+        $tester->execute($options);
 
         $tester->assertCommandIsSuccessful();
         self::assertSame($expected, $this->refreshed);
@@ -76,10 +75,10 @@ class AnimeCacheRefreshCommandTest extends TestCase
         $settings->method('trackerUser')->willReturnCallback(static fn(string $tracker): string => "user of $tracker");
 
         $this->tracker(MyAnimeListTracker::class, $settings)->refreshAnimeCache();
-        $this->tracker(AniListTracker::class, $settings)->refreshMangaCache();
+        $this->tracker(AniListTracker::class, $settings)->refreshAnimeCache();
 
         self::assertStringContainsString('/v2/users/user%20of%20myanimelist/animelist?', $this->requests[0]);
-        self::assertStringContainsString('"variables":{"userName":"user of anilist","type":"MANGA"}', $this->requests[1]);
+        self::assertStringContainsString('"variables":{"userName":"user of anilist","type":"ANIME"}', $this->requests[1]);
     }
 
     public function testWithoutAUserNameNoRequestIsMade(): void
@@ -111,6 +110,6 @@ class AnimeCacheRefreshCommandTest extends TestCase
         $denormalizer->method('denormalize')->willReturn([]);
 
         return new $class(new NullLogger(), $entityManager, $this->createStub(ListAnimeRepository::class),
-            $this->createStub(ListMangaRepository::class), $client, $denormalizer, $this->createStub(ObjectMapperInterface::class), $settings);
+            $client, $denormalizer, $this->createStub(ObjectMapperInterface::class), $settings);
     }
 }

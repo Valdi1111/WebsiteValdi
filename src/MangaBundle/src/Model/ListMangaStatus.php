@@ -1,6 +1,6 @@
 <?php
 
-namespace App\AnimeBundle\Model;
+namespace App\MangaBundle\Model;
 
 enum ListMangaStatus: string
 {

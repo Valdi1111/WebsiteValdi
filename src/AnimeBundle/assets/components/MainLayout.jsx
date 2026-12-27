@@ -88,24 +88,18 @@ export default function MainLayout({ libraries, children }) {
             },
             {
                 key: 5,
-                label: <Link to="/list-manga">List Manga</Link>,
-                pathname_regex: /^\/list-manga$/,
-                icon: <UnorderedListOutlined/>
-            },
-            {
-                key: 6,
                 label: <Link to={`/files/${SERIES_LIBRARY}`}>{hasFilms ? "Series Files" : "Files"}</Link>,
                 pathname_regex: /^\/files\/series(\/|$)/,
                 icon: hasFilms ? <PlaySquareOutlined/> : <FolderOpenOutlined/>
             },
             hasFilms && {
-                key: 7,
+                key: 6,
                 label: <Link to={`/files/${FILMS_LIBRARY}`}>Film Files</Link>,
                 pathname_regex: /^\/files\/films(\/|$)/,
                 icon: <VideoCameraOutlined/>
             },
             isAdmin && {
-                key: 8,
+                key: 7,
                 label: <Link to="/settings">Settings</Link>,
                 pathname_regex: /^\/settings$/,
                 icon: <SettingOutlined/>

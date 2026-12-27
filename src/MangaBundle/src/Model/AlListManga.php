@@ -1,8 +1,9 @@
 <?php
 
-namespace App\AnimeBundle\Model;
+namespace App\MangaBundle\Model;
 
-use App\AnimeBundle\Entity\ListManga;
+use App\AnimeBundle\Model\Nsfw;
+use App\MangaBundle\Entity\ListManga;
 use Symfony\Component\ObjectMapper\Attribute\Map;
 
 #[Map(target: ListManga::class)]

@@ -6,7 +6,6 @@ import SeasonFoldersTable from "@AnimeBundle/components/season-folders/SeasonFol
 import LibraryCheckPage from "@AnimeBundle/components/library-check/LibraryCheckPage";
 import FilesPage from "@AnimeBundle/components/files/FilesPage";
 import ListAnimeTable from "@AnimeBundle/components/list-anime/ListAnimeTable";
-import ListMangaTable from "@AnimeBundle/components/list-manga/ListMangaTable";
 import SettingsPage from "@AnimeBundle/components/settings/SettingsPage";
 import MainLayout from "@AnimeBundle/components/MainLayout";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
@@ -70,7 +69,6 @@ export default function App({ libraries }) {
                                         </AnimeAdminOnly>
                                     }/>
                                     <Route path="/list-anime" element={<ListAnimeTable/>}/>
-                                    <Route path="/list-manga" element={<ListMangaTable/>}/>
                                     {/* Below the library comes the folder, which the file manager reads */}
                                     <Route path="/files/:library?/*" element={<FilesPage/>}/>
                                     <Route path="/settings" element={

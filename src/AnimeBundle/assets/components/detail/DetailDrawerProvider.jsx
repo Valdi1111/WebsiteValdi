@@ -2,7 +2,6 @@ import { DetailDrawerContext, DetailHostContext } from "@AnimeBundle/components/
 import DownloadAddDrawer from "@AnimeBundle/components/downloads/DownloadAddDrawer";
 import DownloadDetail from "@AnimeBundle/components/downloads/DownloadDetail";
 import ListAnimeDetail from "@AnimeBundle/components/list-anime/ListAnimeDetail";
-import ListMangaDetail from "@AnimeBundle/components/list-manga/ListMangaDetail";
 import SeasonFolderDeleteModal from "@AnimeBundle/components/season-folders/SeasonFolderDeleteModal";
 import SeasonFolderDetail from "@AnimeBundle/components/season-folders/SeasonFolderDetail";
 import { useSeasonFolderDialog } from "@AnimeBundle/components/season-folders/SeasonFolderShortcut";
@@ -29,8 +28,6 @@ function DetailContent({ entry }) {
             return <SeasonFolderDetail tracker={entry.tracker} id={entry.id} />;
         case "list_anime":
             return <ListAnimeDetail tracker={entry.tracker} id={entry.id} />;
-        case "list_manga":
-            return <ListMangaDetail tracker={entry.tracker} id={entry.id} />;
         default:
             return <Result status="warning" title={`Unknown detail "${entry.type}"`} />;
     }

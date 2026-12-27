@@ -27,17 +27,6 @@ abstract readonly class AbstractAnimeTracker implements AnimeTrackerInterface
         );
     }
 
-    public function fetchMangaTitle(int $id): TrackerMediaTitle
-    {
-        $url = $this->getMangaUrl($id);
-
-        return new TrackerMediaTitle(
-            id: $id,
-            url: $url,
-            title: $this->scrapeOgTitle($url)
-        );
-    }
-
     protected function scrapeOgTitle(string $url): ?string
     {
         try {

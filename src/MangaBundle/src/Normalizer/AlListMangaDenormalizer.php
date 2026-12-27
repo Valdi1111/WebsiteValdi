@@ -1,11 +1,11 @@
 <?php
 
-namespace App\AnimeBundle\Normalizer;
+namespace App\MangaBundle\Normalizer;
 
-use App\AnimeBundle\Model\AlListManga;
-use App\AnimeBundle\Model\ListMangaStatus;
-use App\AnimeBundle\Model\ListMangaType;
 use App\AnimeBundle\Model\Nsfw;
+use App\MangaBundle\Model\AlListManga;
+use App\MangaBundle\Model\ListMangaStatus;
+use App\MangaBundle\Model\ListMangaType;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 class AlListMangaDenormalizer implements DenormalizerInterface

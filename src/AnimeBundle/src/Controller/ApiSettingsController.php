@@ -103,8 +103,9 @@ class ApiSettingsController extends AbstractController
             && ($after['tracker_users'][$tracker] !== $before['tracker_users'][$tracker]
                 || ($tracker === $after['main_tracker'] && $tracker !== $before['main_tracker']))));
         foreach ($refreshed as $tracker) {
-            foreach (['anime', 'manga'] as $type) {
-                $bus->dispatch(new RunCommandMessage("anime:cache-refresh $type --tracker $tracker"), [new TransportNamesStamp('core_async')]);
+            // The manga list is in MangaBundle, which depends on this bundle: only the name of its command is known here
+            foreach (['anime:cache-refresh', 'manga:list:refresh'] as $command) {
+                $bus->dispatch(new RunCommandMessage("$command --tracker $tracker"), [new TransportNamesStamp('core_async')]);
             }
         }
 

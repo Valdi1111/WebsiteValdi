@@ -8,8 +8,8 @@ import {
 import React from "react";
 
 /**
- * Catalogs of the cached manga list (tags & filters), shared by the List Manga table and the manga details. The nsfw
- * catalog and the media type tag color are the anime ones (listAnimeCatalogs).
+ * Catalogs of the cached manga list (tags & filters), shared by the list and its details. The nsfw catalog and the media
+ * type tag color are the anime ones (listAnimeCatalogs).
  */
 
 /**
@@ -22,6 +22,21 @@ export const MANGA_STATUS_CATALOG = {
     dropped: { text: "Dropped", color: "error", icon: <CloseCircleOutlined /> },
     plan_to_read: { text: "Plan To Read", color: "default", icon: <ClockCircleOutlined /> },
 };
+
+/**
+ * Values of the filter on what the user owns
+ */
+export const OWNED_FILTER_CATALOG = {
+    owned: { text: "Owned", color: "success" },
+    not_owned: { text: "Not owned" },
+};
+
+/**
+ * Whether the books hold an entry of this type, not the manga library
+ *
+ * @param {string} mediaType
+ */
+export const isNovel = mediaType => mediaType === "light_novel" || mediaType === "novel";
 
 /**
  * Catalog for manga media types

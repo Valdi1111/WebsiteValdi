@@ -1,8 +1,8 @@
 <?php
 
-namespace App\AnimeBundle\Repository;
+namespace App\MangaBundle\Repository;
 
-use App\AnimeBundle\Entity\ListManga;
+use App\MangaBundle\Entity\ListManga;
 use App\CoreBundle\Model\StandardTable\TableRepositoryInterface;
 use App\CoreBundle\Model\StandardTable\TableRepositoryTrait;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;

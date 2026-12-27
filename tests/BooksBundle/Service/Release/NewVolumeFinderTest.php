@@ -111,6 +111,12 @@ class NewVolumeFinderTest extends TestCase
         ], $volumes['upcoming']);
     }
 
+    public function testTheTitleOfTheSeriesInTheOneOfAVolume(): void
+    {
+        $this->assertSame('Overlord, ', NewVolumeFinder::titleBeforeNumber('Overlord, Vol. 5: The Men of the Kingdom Part 2'));
+        $this->assertNull(NewVolumeFinder::titleBeforeNumber('Rascal Does Not Dream of Bunny Girl Senpai'));
+    }
+
     /**
      * @param list<string|array{string, int}> $releases
      * @param list<array{?string, string}> $books

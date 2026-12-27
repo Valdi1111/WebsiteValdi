@@ -2,6 +2,7 @@
 
 namespace App\MangaBundle\Command;
 
+use App\MangaBundle\Service\ListLinker;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\MangaScanner;
 use App\MangaBundle\Service\ScanProgress;
@@ -22,6 +23,7 @@ class MangaScanCommand extends Command
         private readonly MangaFolder  $folder,
         private readonly MangaScanner $scanner,
         private readonly ScanProgress $progress,
+        private readonly ListLinker   $linker,
     ) {
         parent::__construct();
     }
@@ -49,6 +51,8 @@ class MangaScanCommand extends Command
 
             return Command::FAILURE;
         }
+        // The new series may be in the list of the trackers
+        $this->linker->link();
         $io->success(sprintf(
             '%d series: %d part(s) added, %d updated, %d missing, %d error(s).',
             $scan['processed'],

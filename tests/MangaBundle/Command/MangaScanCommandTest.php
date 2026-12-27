@@ -3,6 +3,7 @@
 namespace App\Tests\MangaBundle\Command;
 
 use App\MangaBundle\Command\MangaScanCommand;
+use App\MangaBundle\Service\ListLinker;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\MangaScanner;
 use App\MangaBundle\Service\ScanProgress;
@@ -19,6 +20,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 class MangaScanCommandTest extends TestCase
 {
     private ScanProgress $progress;
+    private int $linked = 0;
 
     protected function setUp(): void
     {
@@ -32,6 +34,7 @@ class MangaScanCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
         $this->assertStringContainsString('Broken file.', $tester->getDisplay());
         $this->assertStringContainsString('3 series: 2 part(s) added, 1 updated, 4 missing, 1 error(s).', $tester->getDisplay());
+        $this->assertSame(1, $this->linked, 'A new series may be in the list');
     }
 
     public function testAFolderThatCannotBeReached(): void
@@ -40,6 +43,7 @@ class MangaScanCommandTest extends TestCase
 
         $this->assertSame(Command::FAILURE, $tester->execute([]));
         $this->assertStringContainsString('The manga folder cannot be reached.', $tester->getDisplay());
+        $this->assertSame(0, $this->linked);
     }
 
     public function testASiteWithoutManga(): void
@@ -87,6 +91,13 @@ class MangaScanCommandTest extends TestCase
         $scanner = $this->createStub(MangaScanner::class);
         $scanner->method('scan')->willReturn($result + ['id' => 'a', 'status' => 'completed', 'total' => 3, 'processed' => 3, 'added' => 2, 'updated' => 1, 'missing' => 4, 'errors' => [], 'error' => null]);
 
-        return new CommandTester(new MangaScanCommand(new MangaFolder($folder), $scanner, $this->progress));
+        $linker = $this->createStub(ListLinker::class);
+        $linker->method('link')->willReturnCallback(function (): array {
+            ++$this->linked;
+
+            return ['linked' => 0, 'added' => 0];
+        });
+
+        return new CommandTester(new MangaScanCommand(new MangaFolder($folder), $scanner, $this->progress, $linker));
     }
 }

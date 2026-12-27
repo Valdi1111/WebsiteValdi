@@ -3,10 +3,12 @@
 namespace App\Tests\MangaBundle\Repository;
 
 use App\CoreBundle\Entity\User;
+use App\MangaBundle\Entity\ListLink;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\Api\SeriesListQuery;
 use App\MangaBundle\Model\SeriesListSort;
+use App\MangaBundle\Repository\ListLinkRepository;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\Tests\CoreBundle\Doctrine\RepositoryDqlTrait;
@@ -54,6 +56,15 @@ class MangaRepositoriesTest extends KernelTestCase
     public function testTheFirstParts(): void
     {
         new PartRepository($this->recordingRegistry(Part::class))->findFirst([1, 2]);
+
+        $this->assertCompiles();
+    }
+
+    public function testWhatTheEntriesAreLinkedTo(): void
+    {
+        $repository = new ListLinkRepository($this->recordingRegistry(ListLink::class));
+        $repository->findTargets('anilist');
+        $repository->findTargets('anilist', 105398);
 
         $this->assertCompiles();
     }

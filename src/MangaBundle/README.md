@@ -1,8 +1,9 @@
 # Manga Bundle (`MangaBundle`): Guide
 
-`MangaBundle` serves `manga.<domain>`: the library of the manga and the manhwa stored in one folder of the server. The files are read as they are. The site never moves, renames or converts them.
+`MangaBundle` serves `manga.<domain>`:
 
-The lists of MyAnimeList and AniList (manga included) are still in [`AnimeBundle`](../AnimeBundle/README.md).
+- the library of the manga and the manhwa stored in one folder of the server. The files are read as they are. The site never moves, renames or converts them;
+- the manga and light novel list of the user on MyAnimeList and AniList, with what the user owns of it (§7).
 
 1. [Configuration](#1-configuration)
 2. [What is on the disk](#2-what-is-on-the-disk)
@@ -10,8 +11,9 @@ The lists of MyAnimeList and AniList (manga included) are still in [`AnimeBundle
 4. [API](#4-api)
 5. [Pages and covers](#5-pages-and-covers)
 6. [Pages of the site](#6-pages-of-the-site)
-7. [Limits](#7-limits)
-8. [Tests](#8-tests)
+7. [The list of the trackers](#7-the-list-of-the-trackers)
+8. [Limits](#8-limits)
+9. [Tests](#9-tests)
 
 ## 1. Configuration
 
@@ -20,7 +22,7 @@ The lists of MyAnimeList and AniList (manga included) are still in [`AnimeBundle
 | `MANGA_BASE_FOLDER` | `.env.local` | The manga folder, as an absolute path. Empty (the default): the site says that it is not configured, and the nightly scan does nothing |
 | `manga.domain_name` | `config/packages/manga.yaml` | Host of every route of the bundle |
 
-**Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also scans, corrects the series and the parts, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns them in `/admin/users`, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga folder").
+**Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also scans, corrects the series and the parts, refreshes the list and corrects its links, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns them in `/admin/users`, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga folder").
 
 PHP-FPM and the worker of `core_async` must be able to read the folder. The worker keeps the environment it started with: restart it after a change of `MANGA_BASE_FOLDER`.
 
@@ -97,6 +99,12 @@ Every route is on `manga.<domain>` and answers JSON. Errors have a message for t
 | `PUT` | `/api/parts/mark-read`, `/api/parts/mark-unread` | user | Body `{parts: [ids]}`. Unread deletes the progress |
 | `GET` | `/api/scan` | admin | `{scan: Scan or null}` |
 | `POST` | `/api/scan` | admin | Queues a scan, `202` with `{scan}`: the one that is already waiting or running, if any. The page asks `GET /api/scan` again while the status is `queued` or `running` |
+| `GET` | `/api/list/{tracker}/table` | user | One page of the list of a tracker, `myanimelist` or `anilist`: `{rows, count, total_count}`, with the parameters of the [StandardTable](../CoreBundle/src/Model/StandardTable/README.md). A row is a `ListEntry` with `owned` (`Owned` or `null`). The filter `owned` takes `owned` and `not_owned` |
+| `GET` | `/api/list/{tracker}/{id}` | user | `ListEntryDetail`: `{entry: ListEntry, owned: Owned or null, manual}`. `manual`: an admin chose the link |
+| `GET` | `/api/list/{tracker}/{id}/targets` | admin | What the entry can be linked to: `{targets: [{id, title, place}]}`. For a light novel the shelves of every library, with the name of the library in `place`; for the others the series, with their folder when it is not the title |
+| `PUT` | `/api/list/{tracker}/{id}/link` | admin | Body `{target}`: the id of a shelf or of a series, `null` for "not owned". Answers `ListEntryDetail`. For a light novel, this and the previous route also need `ROLE_USER_BOOKS` |
+| `POST` | `/api/list/link` | admin | Searches the links of every entry of the two trackers by title again (§7): `{linked, added}` |
+| `POST` | `/api/list/{tracker}/refresh` | admin | Queues the refresh of the list of a tracker (§7) |
 | | `/api/files/*` | user, admin to write | The file manager on the manga folder ([guide](../CoreBundle/src/Model/FileManager/README.md)) |
 
 **`Series`**
@@ -112,7 +120,7 @@ Every route is on `manga.<domain>` and answers JSON. Errors have a message for t
 - `cover_url`: the first page of the first part that can be read, `null` without one. The list has the small image, the detail the big one.
 - `continue` (`Continue` or `null`): in the list, `null` also for a series the user has not begun.
 
-**`SeriesDetail`**: a `Series` with `parts` (`[Part]`, in their order).
+**`SeriesDetail`**: a `Series` with `parts` (`[Part]`, in their order) and `list_entry`, its `ListEntry` in the list of the trackers, or `null` (§7).
 
 **`Continue`**: `{part_id, label, page}`, where the button "Continue" leads: the part read last at its page, or the next one that is not finished, then the ones before it that are not. The first part when nothing was read, `null` when every part that can be read is finished.
 
@@ -140,6 +148,20 @@ Every route is on `manga.<domain>` and answers JSON. Errors have a message for t
 
 **`Scan`**: `{id, status, total, processed, added, updated, missing, errors, error}`. `status` is `queued`, `running`, `completed` or `failed` (with the reason in `error`). `total` and `processed` count the series, the next three the parts. `errors` is `[{series, part, error}]`: `series` is the name of the folder, `part` is `null` when the whole series could not be read.
 
+**`ListEntry`**
+```json
+{
+  "id": 105398, "tracker": "anilist", "title": "Na Honjaman Level Up", "title_en": "Solo Leveling", "nsfw": "white",
+  "media_type": "manhwa", "num_volumes": 0, "num_chapters": 179, "status": "reading",
+  "num_volumes_read": 3, "num_chapters_read": 110, "score": 9
+}
+```
+- `media_type`: `manga`, `manhwa`, `manhua`, `one_shot`, `doujinshi`, `oel`, `light_novel`, `novel`, `unknown`.
+- `status`: `reading`, `completed`, `on_hold`, `dropped`, `plan_to_read`.
+- `num_volumes`, `num_chapters`: 0 when the tracker does not know them. `score`: from 1 to 10, `null` without one.
+
+**`Owned`**: `{kind, id, title, volumes, chapters, url}`. `kind` is `series` or `shelf`, and the books of a shelf are its `volumes`. `url` is the address of the shelf on the site of the books, `null` for a series. Without `ROLE_USER_BOOKS` a shelf has only its number of volumes: `id`, `title` and `url` are `null`.
+
 ## 5. Pages and covers
 
 **The image of a page** is copied from the archive or the folder to the browser without being changed or kept in memory. Only a phone asks for a smaller one.
@@ -165,6 +187,7 @@ The React app is `assets/app.js` (Encore entry `manga`), with its pages in `asse
 | `/` | The library (§6.1) |
 | `/series/:id` | A series (§6.2) |
 | `/parts/:id` | The reader (§6.3) |
+| `/list` | The list of the trackers (§7) |
 | `/files/*` | The file manager on the manga folder, read-only for who is not an admin |
 
 Some of the code comes from the BooksBundle, so that the two libraries look and behave the same: the grid and its toolbar, the look of the cards (`BookCard.css`), what the keys, the wheel and the fingers ask for (`utils/pageTurns.js`) and the full screen button. A change there changes both sites.
@@ -178,7 +201,7 @@ Some of the code comes from the BooksBundle, so that the two libraries look and 
 
 ### 6.2 A series
 
-- **At the top:** the progress, and the button that goes on reading: "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left.
+- **At the top:** the progress; how far the user is on the tracker, when an entry of the list is linked to the series (§7): the status, the chapters read (the volumes, for a series that has only volumes here, and the other of the two when only that one is recorded on the tracker) and the score, with the link to the tracker; and the button that goes on reading: "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left.
 - **The volumes and the chapters**, in their order, with the page reached or the number of pages. The name of the sub-folder is under it, since the numbers can start again in each one. When two parts of the same folder have the same label (`S1 Ep. 1`, `S2 Ep. 1`), the name of the file is there too. A part that cannot be read says why, and does not open.
 - **Read and unread:** from the menu of a part, or for several together with "Select" (as with the books: shift+click selects up to a part). Both clear the place saved.
 - **"Edit"** (admins): the title and the reading mode of the series; the kind, the number and the place of a part. The scan keeps these corrections (§3).
@@ -216,7 +239,24 @@ Some of the code comes from the BooksBundle, so that the two libraries look and 
 
 **The place** (`useSavedProgress`) is saved 800 ms after the last change, and at once when the part or the page is left (a request with `keepalive`). In the vertical mode it is the page at the top of the window, with how much of it is above the window; the page shown in the bar is the one in the middle. A part is finished once its last page was shown; in the vertical mode, its end. A finished part opens again from its start.
 
-## 7. Limits
+## 7. The list of the trackers
+
+The page "List" shows what the user reads, read or wants to read on **MyAnimeList** and **AniList**, light novels included. The site never writes to a tracker.
+
+- **Table** `manga_list`, entity `ListManga`: one row for each entry, by `tracker` and `id`, the id on the tracker. It has the two titles, the type, the status, the volumes and the chapters (all and read), the score and the NSFW flag.
+- **The refresh** is `manga:list:refresh [--tracker myanimelist|anilist|main|all]`, on `core_async`. It replaces the list of a tracker in one transaction, so the old list stays when the tracker does not answer. It runs:
+  - every night at midnight for the main tracker (`--tracker=main`);
+  - when an admin asks, with "Sync", for the tracker of the page;
+  - when the Settings page of the anime gets another user name or main tracker. That page only knows the name of the command.
+- **From AnimeBundle** come the trackers with their HTTP clients (`AnimeTrackerInterface::refreshCache()`), the user names and the main tracker ([guide](../AnimeBundle/README.md), sections 3 and 11). AnimeBundle does not depend on this bundle. What the refresh does is in `anime-cache.log`.
+- **The links** (table `manga_list_link`, entity `ListLink`): what the user owns of an entry. A light novel or a novel is linked to a shelf of [`BooksBundle`](../BooksBundle/README.md), in any library, the other types to a series of the manga library. The key is the tracker and the id of the entry, because the rows of the list are deleted at each refresh. A link goes away with its shelf.
+  - **By title** (`ListLinker`): after each refresh of a list, after each scan, and with "Find owned". It compares the main and the English title of the entry with the title and the folder of the series, or with the name and the folder of the shelf and the title of its series on RanobeDB (the one before the number in its first volume, so the shelf "Arifureta" is "Arifureta: From Commonplace to World's Strongest"). Letter case, accents and punctuation do not count (`RanobeDbClient::normalize()`), except a `+`: `Citrus+` is not `Citrus`.
+  - **Only a certain match counts.** The whole title must be the same. An entry that matches two series, or two entries of the same tracker that match one series, stay without a link. A link found before goes away when the titles do not match any more.
+  - **By hand:** "Edit link" in the detail of an entry chooses the series or the shelf, or none. The search never changes this choice. Several entries can be linked to one shelf by hand, since AniList has an entry for each part of some novels.
+- **The entry of a series** (`ListEntryView::ofSeries()`): the one of the main tracker, or the one of the other tracker when only that one is linked. With more than one linked by hand, the one with the lowest id.
+- **In the page** (`ListPage`): the tracker is chosen in the toolbar and kept in the browser. A row opens the detail of the entry in a drawer (`ListMangaDetail`), with the link to the tracker. "Chapters Read" is "110 / 179", or "110 / ?" when the tracker does not know the total. "Volumes Read", the English title and the NSFW flag are hidden until the column settings show them. "Owned" ("12 volumes", "40 chapters") opens the series, or the shelf for who has `ROLE_USER_BOOKS`. Its filter has "Owned" and "Not owned": with the type "Light Novel" it shows the light novels that are not in the library.
+
+## 8. Limits
 
 - **Formats:** `.cbr`, `.rar`, `.7z` and `.pdf` are not read, and the scan says nothing of them.
 - **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for a manga: an admin sets the series to `vertical`.
@@ -228,7 +268,7 @@ Some of the code comes from the BooksBundle, so that the two libraries look and 
 - **Two pages side by side** start from the second page. A volume with one more page before the first pair (a colour page) shows the wrong pages together until its first wide page.
 - **Very long strips:** ImageMagick refuses an image higher than the limit of its `policy.xml` (`identify -list resource`, `32KP` on the development machine). Such a first page has no cover. The reader shows it: the browser gets the original image.
 
-## 8. Tests
+## 9. Tests
 
 `tests/MangaBundle` works on real archives and folders made in a temporary folder (`MangaFixture`), with the tables in memory (`MangaDatabaseTrait`).
 
@@ -241,6 +281,9 @@ Some of the code comes from the BooksBundle, so that the two libraries look and 
 | `Service/PageSizeReaderTest`, `MangaCoverLoaderTest`, `SeriesViewTest` | The sizes and their time limit, the covers and their shape, where a user goes on reading |
 | `Controller/MangaRoutesTest` | Over HTTP: every route refused without the role, the routes of the admins refused to a user, the image of a page with its type and cache headers, what is not served, the site without a folder |
 | `Controller/ApiPartsControllerTest`, `ApiScanControllerTest` | What the reader gets, the progress, the corrections, one scan queued at a time |
+| `Command/MangaListRefreshCommandTest` | What is kept of each entry of the two trackers, which trackers are read, its schedule |
+| `Service/ListLinkerTest`, `ListEntryViewTest` | Which titles are the same, no doubtful match, the choices of the admins; the shelves and the role of the books, the entry of a series |
+| `Controller/ApiListControllerTest` | The rows and the entries with what is owned, the filter, the choice of a link, the refresh of one tracker |
 | `Command/MangaScanCommandTest`, `Repository/MangaRepositoriesTest` | The output and the exit code of the command, its schedule; the queries compile |
 
 The pages have no automatic tests: the site has no JavaScript test runner.

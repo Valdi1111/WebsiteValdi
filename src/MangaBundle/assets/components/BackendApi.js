@@ -21,6 +21,14 @@ import axios from "axios";
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {() => Promise<axios.AxiosResponse<any>>} getScan {scan: ?Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startScan {scan: Scan} (manga admins)
+ * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} getListTable {rows, count, total_count}
+ * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getListEntry ListEntryDetail
+ * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getLinkTargets
+ *           {targets: {id, title, place: ?string}[]}: what the entry can be linked to (manga admins)
+ * @property {(tracker: string, id: string|number, target: ?number) => Promise<axios.AxiosResponse<any>>} setListLink
+ *           ListEntryDetail; null: the user owns none (manga admins)
+ * @property {() => Promise<axios.AxiosResponse<any>>} findOwned {linked, added}: searches every entry by title (manga admins)
+ * @property {(tracker: string) => Promise<axios.AxiosResponse<any>>} refreshList (manga admins)
  * @property {() => string} fmUrl
  */
 
@@ -52,6 +60,13 @@ export default function (apiUrl, { message }) {
 
     api.getScan = () => axiosInstance.get(`/scan`);
     api.startScan = () => axiosInstance.post(`/scan`);
+
+    api.getListTable = (tracker, params) => axiosInstance.get(`/list/${tracker}/table`, { params });
+    api.getListEntry = (tracker, id) => axiosInstance.get(`/list/${tracker}/${id}`);
+    api.getLinkTargets = (tracker, id) => axiosInstance.get(`/list/${tracker}/${id}/targets`);
+    api.setListLink = (tracker, id, target) => axiosInstance.put(`/list/${tracker}/${id}/link`, { target });
+    api.findOwned = () => axiosInstance.post(`/list/link`);
+    api.refreshList = (tracker) => axiosInstance.post(`/list/${tracker}/refresh`);
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/files` });
 

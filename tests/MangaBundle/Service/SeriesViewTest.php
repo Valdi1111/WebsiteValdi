@@ -8,6 +8,7 @@ use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Service\CoverUrlGenerator;
+use App\MangaBundle\Service\ListEntryView;
 use App\MangaBundle\Service\SeriesView;
 use App\Tests\MangaBundle\MangaDatabaseTrait;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -118,6 +119,6 @@ class SeriesViewTest extends TestCase
     {
         $cacheManager = $this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover']);
 
-        return new SeriesView($this->seriesRepository([1 => $statistics]), $this->partRepository(), $this->progressRepository(), new CoverUrlGenerator($cacheManager));
+        return new SeriesView($this->seriesRepository([1 => $statistics]), $this->partRepository(), $this->progressRepository(), new CoverUrlGenerator($cacheManager), $this->createStub(ListEntryView::class));
     }
 }

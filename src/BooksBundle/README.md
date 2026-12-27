@@ -24,7 +24,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Next volume** | At the end of a book the reader offers the next one of the shelf (§5.10) |
 | **Progress** | Per user: CFI, location, fraction, last read. Saved 800 ms after each page turn and when the page is hidden |
 | **Missing files** | A book whose `.epub` is gone, or whose library folder cannot be reached (a disk not mounted), says so in the reader and in the detail drawer; admins look for all of them with **Check files** (§4.9) |
-| **Bookmarks and notes** | Per user and CFI-based: bookmarks with a ribbon in the page, highlights in five colours with an optional comment |
+| **Bookmarks and notes** | Per user and CFI-based: bookmarks with a ribbon in the page, highlights in five colours with an optional comment. The **Notes** page has the ones of every book of the library, searched, filtered by colour and exported as Markdown (§4.6) |
 | **Search and TOC** | Full-text search with matches outlined in the page; table of contents as a tree |
 | **EPUB editor** | Admins edit the files inside a book on the server, like Sigil: a working copy of the `.epub`, files read and written with their ETag, a preview with the reader theme that follows the cursor (§6.7), files added, deleted, renamed or moved with their references (§6.10), reformat and an English spell check (§6.14, §6.15), "Save" rebuilds the `.epub` (first entry `mimetype`, a `.bak` of the book as it was) and reads its metadata again (§6) |
 | **File manager** | `…/files`: the CoreBundle file manager on the library folder (this is where EPUB files are uploaded) |
@@ -40,7 +40,8 @@ Every page is below its library, `/libraries/{library}` (`…` here):
 | `…/all` | `pages/LibraryAll.jsx` | Every book of the library, searched, filtered and sorted; the ones read most recently first by default (§4.6) |
 | `…/shelves` | `pages/LibraryShelves.jsx` | The shelves index, "Not in shelves" first (§4.6) |
 | `…/shelves/{shelf}` | `pages/LibraryShelf.jsx` | One shelf, its books in one section per sub-folder; `none` for the books in no shelf, by folder (§4.6) |
-| `…/books/{book}` | `pages/BookId.jsx` | The reader (§5) |
+| `…/notes` | `pages/LibraryNotes.jsx` | The highlights and notes of the user in every book of the library (§4.6) |
+| `…/books/{book}` | `pages/BookId.jsx` | The reader (§5), at the saved position; with `?note={note}` at that note (§5.7) |
 | `…/books/{book}/edit` | `pages/BookEdit.jsx` | The EPUB editor, books admins only (§6.6) |
 | `…/files`, `…/files/{folder path}` | `pages/LibraryFiles.jsx` (CoreBundle `FileManager`) | File manager of the library, on that folder; `?file=` shows a file of it (§7) |
 | anything else | `NotFoundComponent` | "Back Home" to `/` |
@@ -54,7 +55,7 @@ The addresses without a library, from before there were several, redirect (`comp
 
 The addresses of the pages are built in one place, `components/libraries/libraryPaths.js`; the components get the ones of their library from `useLibrary()`.
 
-The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Files**, the library selector (§4.1), and an avatar menu with Profile, Users (only `ROLE_ADMIN`), **Manage libraries** (books admins), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The reader uses `BookLayout`, a full-height page without navbar.
+The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Notes**, **Files** (without their icons on a phone, where the names would not fit), the library selector (§4.1), and an avatar menu with Profile, Users (only `ROLE_ADMIN`), **Manage libraries** (books admins), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The reader uses `BookLayout`, a full-height page without navbar.
 
 The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from the roles of `GET /api/me`, inherited ones included): **Add books**, **Edit EPUB**, **Recreate** and **Delete** of a book (card menu and detail drawer; Edit EPUB also in the reader's header), **Add shelf**, **Create shelf**, **Edit** and **Delete** of a shelf, **Manage libraries**, and write actions in the file manager (§7). The server checks the role on every action anyway.
 
@@ -126,7 +127,7 @@ A library is a folder of the server with a name; its books, its shelves and its 
 **In the site** (`components/libraries/`):
 
 - `LibraryRoute` gives the pages below `/libraries/{library}` their library (`useLibrary()`) and an API client that works on it. The pages are keyed by the library: switching mounts them afresh, so no filter, open drawer or folder of the old library stays. The list of the libraries is loaded once (`LibrariesProvider`); a first request that failed is sent again when the page changes, when the browser is back online and when the tab is shown again. An id that is not a number or does not exist shows "This library does not exist" with a link to one that does; without any library, "There are no libraries yet", with **Add a library** for the admins.
-- **Selector** (`LibrarySelector`), in the navbar when there is more than one library: each with its number of books, read again when the menu opens. It leads to the same page of the other library: All books, Shelves (also from the page of a shelf) or Files, without the search and the filters. On a phone it is an icon next to the avatar.
+- **Selector** (`LibrarySelector`), in the navbar when there is more than one library: each with its number of books, read again when the menu opens. It leads to the same page of the other library: All books, Shelves (also from the page of a shelf), Notes or Files, without the search and the filters. On a phone it is an icon next to the avatar.
 - **Manage libraries** (`ManageLibrariesDrawer`), for the admins, from the avatar menu and the selector. It shows each library with its folder, its counts and a "Folder not found" tag when its disk is not there, with **Open**, **Rename** (in place) and **Delete** (disabled while it has books or shelves). The **folder** of a new library (`LibraryFolderInput`) is a text field with the folders of the server below it, one level at a time: choosing one fills the field and shows the folders inside it, typing narrows the list down, a `/` opens a folder. The first level comes with the drawer, the others from `GET /libraries/folders` when they are needed. The folders of the libraries and what is inside them are left out; one that contains a library is marked, since it is only a step towards the others in it. The name follows the folder until it is typed by hand. When `BOOKS_LIBRARY_ROOTS` lists no folder, the form is replaced by how to set it. Deleting the library shown leads to another one.
 
 ### 4.2 Registering books
@@ -309,6 +310,14 @@ Marking a book read no longer happens by tapping its percentage: it is a menu en
 - A shelf that does not exist (or was deleted) shows a "Shelf not found" page with a way back.
 - The page listens to the Mercure topic of its shelf, or of "Not in shelves", and reloads on `book:*` updates.
 - Books cannot be moved between shelves from the UI: membership follows the path (§4.3).
+
+**Notes** (`pages/LibraryNotes.jsx`, `useNoteList`): the highlights and notes of the user in every book of the library, for every user.
+
+- One section per book, with its cover, title and authors as a link to the reader: the book with the newest note first, its notes in reading order. Each note is a card with its colour, the highlighted text (six lines, whole during a search), the comment, the chapter and the date. A click opens the reader at the note (`…/books/{book}?note={note}`, §5.7).
+- The search (every word must be in the highlighted text or in the comment) and the colour are applied by the server and kept in the URL (`?q=&color=`).
+- The notes load 50 at a time with the infinite scroll of the book grids (`InfiniteList`); a page can end in the middle of a book, which goes on with the next one.
+- **Export** downloads what the search and the colour show, also the notes not loaded yet, as one Markdown file (`Notes.md`): a heading for each book, its authors, the chapter when it changes, each highlight as a quote and the comment below it. Characters that Markdown would read as its own are escaped, so `<Skill>` stays in the text.
+- The order is worked out in PHP (`BookNoteList`), from the ids and the CFIs of the notes that match: the database cannot compare CFIs. Only the notes of the page are then read. With 6,000 notes a page takes about 0.1-0.2 s and the export less than a second on dev (2026-12-26).
 
 ### 4.7 Refreshing the metadata (`books:metadata:refresh`)
 
@@ -573,6 +582,8 @@ On the backend every bookmark and note belongs to one user: the list routes retu
 Every foliate `relocate` event updates the chapter, the location (`current/total`), the CFI and the anchor of the first visible character (§5.9). Once loading is over, each change is saved (only a location that foliate reported for the open book, never the one read from the server: a book that did not open leaves the saved position, its anchor and `last_read` as they are) **800 ms** later with `PUT …/books/{id}/position` `{position: CFI, current, total, fraction, update, text, prefix, section_href}`; pending changes are also flushed on unmount and on `pagehide` (a `fetch` with `keepalive`). The backend creates the user's `BookProgress` when missing and moves `last_read` (which orders "All books") only when `update` is true. The position is read once when the book opens (§5.9: if its text moved the reader goes where the text is now, and if it is gone, or the CFI no longer resolves, to the saved fraction); there is no live sync between devices. "Mark read" and "Mark unread" clear the position and its anchor and leave `last_read` alone. Keys, wheel, taps and swipes do nothing until the book has shown its first page: they would leave the saved position before it is reached, and the place they lead to would be saved over it.
 
 The books read to the end whose fraction had stopped a little before 1 were set to 1 by a migration (2026-12-27).
+
+An address with `?note={note}` (the Notes page, §4.6) opens the book at that note instead, where its text is now, or at the start of its section when the text is lost (§5.9). The saved position stays as it is until the reader moves from there (a page turn, a scroll or a jump; not another size of the window or another setting, which only lay the same place out again), "Back to page N" (§5.4) goes back to it, and the address loses the parameter, so that a reload opens the saved position.
 
 ### 5.8 Images
 
@@ -1200,6 +1211,8 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 | `PUT`/`DELETE` | `/books/{book}/bookmarks/{bookmark}` | user | Change the label of an own bookmark (empty clears it), move it or complete its anchor (`BookmarkUpdateInput`, null fields unchanged) / delete it |
 | `GET`/`POST` | `/books/{book}/notes` | user | List / add the user's notes (`NoteInput`, with the anchor) |
 | `PUT`/`DELETE` | `/books/{book}/notes/{note}` | user | Edit own note: comment, colour, or new CFI and anchor (`NoteUpdateInput`, null fields unchanged) / delete it |
+| `GET` | `/notes?limit&offset&q&color` | user | The user's notes in every book of the library, by book (`NoteListQuery`, §4.6): `{groups: [{book: {id, title, creator, cover_url}, notes}], notes_count, total_count}`; `400` for a value it refuses |
+| `GET` | `/notes/export?q&color` | user | The same notes, all of them, as a Markdown file (§4.6) |
 | `GET` | `/shelves` | user | The shelves index with counts, progress and covers, plus "not in shelves" (§4.3), and `upcoming_volumes: [{title, date, shelf: {id, name}}]` (§4.10) |
 | `GET` | `/shelves/preview?path` | admin | What a shelf on the folder would hold, nothing changed: `{path, name, name_available, books, unregistered_count}`; `400`, `404`, `409`, `422` as the creation (§4.3) |
 | `POST` | `/shelves` | admin | Create `{path, name}` and attach the books under it; `400`, `404`, `409`, `422` (§4.3) |
@@ -1271,6 +1284,7 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Controller/ApiBooksFileStatusTest` | "Check files" (the missing ids, none when the library folder is gone or empty, admins only, the route not taken for a book), `file_status` of a single book in the reader's and the drawer's routes, the cover's `404` and `503` with their message |
 | `Entity/BookMetadataTest` | `modified` stored in UTC, `publication` serialized as `Y-m-d` |
 | `Controller/ApiBooksAnnotationsControllerTest` | Bookmarks, notes and position with their anchors (§5.9): add, move, the label of a bookmark, ownership checks, `update: false`, mark read/unread clearing the anchor, a book never opened marked as read or unread |
+| `Service/BookNoteListTest`, `Service/BookNoteMarkdownTest`, `Controller/ApiNotesControllerTest` | The notes of every book (§4.6): the order of the books and of the notes from their CFIs, pages that cut a book, the counts; the Markdown with its quotes, comments, chapters and escaped characters; both routes over HTTP without a database, the values they refuse and the role |
 | `Model/Api/AnnotationInputValidationTest` | The five DTOs of bookmarks, notes and position: boundaries, colours, fractions, lengths |
 | `Entity/TextAnchorTest` | Anchor fields and their serialization (`section_href`, no `section_index`), snake_case input |
 | `Repository/BookProgressRepositoryTest`, `BookNoteRepositoryTest`, `BookBookmarkRepositoryTest` | The progress lookup's and the note and bookmark lists' DQL compile against the mapping |

@@ -11,7 +11,7 @@ import ImageViewModal from "@BooksBundle/components/books/modals/ImageViewModal.
 import { useThemes } from "@CoreBundle/components/theme/ThemeContext";
 import { useBookSettings } from "@BooksBundle/components/books/BookSettingsContext";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import React from "react";
 // import "@BooksBundle/styles/iframe.css";
 import {
@@ -33,7 +33,7 @@ import {
     drawBookmarkMarker, collapseRangeToFirstChar, getParagraphStartRange, joinLineRects
 } from "@BooksBundle/utils/bookOverlayer.js";
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
-import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
+import { checkAnnotations, locateNote, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
 import { chapterFiles, timeLeft as timeLeftAt } from "@BooksBundle/utils/bookChapters.js";
 import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
 import { BookRenderers } from "@BooksBundle/utils/bookRenderers.js";
@@ -207,6 +207,12 @@ export default function BookId() {
     apiRef.current = api;
 
     const { bookId } = useParams();
+    // ?note=: the note to open the book at, in place of the saved position
+    const [searchParams, setSearchParams] = useSearchParams();
+    const wantedNoteRef = React.useRef(null);
+    wantedNoteRef.current = searchParams.get('note');
+    // The book still shows that note, in any layout: the saved position is not replaced until the reader moves
+    const atNoteRef = React.useRef(false);
 
     // Track currently active section documents rendered by Foliate
     const activeDocsRef = React.useRef(new Set());
@@ -890,6 +896,7 @@ export default function BookId() {
         setOpenError(null);
         setJumpOrigin(null);
         placeRef.current = null;
+        atNoteRef.current = false;
         let active = true;
         annotationsReadyRef.current = false;
         // What could not be saved for another book is not a position of this one
@@ -1424,6 +1431,7 @@ export default function BookId() {
                     const returning = returningRef.current?.renderer === foliateView.renderer;
                     if (moved || (reason === 'navigation' && !returning)) {
                         placeRef.current = null;
+                        atNoteRef.current = false;
                     }
                     if (reason === 'scrolling') {
                         // In the middle of a movement, which counts once it is over
@@ -1478,6 +1486,11 @@ export default function BookId() {
                     console.error("Could not check the saved position against the book:", e);
                     target = res.data.book_progress?.position ? { cfi: res.data.book_progress.position } : { fraction: 0 };
                 }
+                const savedCfi = target.cfi;
+                const wantedNote = notesRes?.data?.find(note => String(note.id) === wantedNoteRef.current);
+                if (wantedNote) {
+                    target = { cfi: await locateNote(foliateView, wantedNote) };
+                }
                 // A section the server did not send looks like one without the text: the book would open near the saved
                 // position, and save that place over it
                 if (rangeReader.failure) {
@@ -1510,6 +1523,14 @@ export default function BookId() {
                 }
                 if (!foliateView.lastLocation) {
                     throw rangeReader.failure ?? new Error("None of its pages can be displayed.");
+                }
+
+                if (wantedNote) {
+                    atNoteRef.current = true;
+                    turnsSinceJumpRef.current = 0;
+                    setJumpOrigin(savedCfi ? { position: savedCfi, page: res.data.book_progress.current + 1 } : null);
+                    // Loading the page again goes to the saved position
+                    setSearchParams({}, { replace: true });
                 }
 
                 repairAnnotations();
@@ -1666,7 +1687,7 @@ export default function BookId() {
     React.useEffect(() => {
         // Only a location reported by the open book: saving the one read from the server back would clear its text
         // anchor and count as a reading, even when the book did not open
-        if (!location.position || location.displayedBook !== bookId || loading) {
+        if (!location.position || location.displayedBook !== bookId || loading || atNoteRef.current) {
             return;
         }
 

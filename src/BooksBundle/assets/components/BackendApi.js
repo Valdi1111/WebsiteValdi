@@ -34,6 +34,15 @@ import axios from "axios";
  */
 
 /**
+ * The notes of the user in every book of the library; the ones of one book are in BooksAPI. The params are {q, color}.
+ *
+ * @typedef {Object} NotesAPI
+ * @property {(params: {q?: string, color?: string, limit: number, offset: number}) => Promise<axios.AxiosResponse<any>>} get
+ *           {groups: [{book: {id, title, creator, cover_url}, notes}], notes_count, total_count}
+ * @property {(params: {q?: string, color?: string}) => string} exportUrl the Markdown file
+ */
+
+/**
  * @typedef {Object} BooksAPI
  * @property {(params: {limit: number, offset: number, q?: string, sort?: string, order?: string, status?: string, shelf?: string}) => Promise<axios.AxiosResponse<any>>} getAll
  *           one page of the library, searched, filtered and sorted on the server: {books, books_count, total_count}
@@ -85,6 +94,7 @@ import axios from "axios";
  * @property {() => string} [fmUrl]
  * @property {() => LibrariesAPI} [libraries]
  * @property {() => ShelvesAPI} [shelves]
+ * @property {() => NotesAPI} [notes]
  * @property {() => BooksAPI} [books]
  * @property {() => EditorAPI} [editor]
  *
@@ -126,6 +136,10 @@ export default function (apiUrl, libraryId, { message }) {
     api._shelves.edit = async (id, name, ranobedbId) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}`, { name, ranobedb_id: ranobedbId });
     api._shelves.checkReleases = async () => axiosInstance.post(`/libraries/${libraryId}/shelves/check-releases`);
     api._shelves.delete = async (id) => axiosInstance.delete(`/libraries/${libraryId}/shelves/${id}`);
+
+    api._notes = {};
+    api._notes.get = async (params) => axiosInstance.get(`/libraries/${libraryId}/notes`, { params });
+    api._notes.exportUrl = (params) => axiosInstance.getUri({ url: `/libraries/${libraryId}/notes/export`, params });
 
     api._books = {};
     api._books.getAll = async (params) => axiosInstance.get(`/libraries/${libraryId}/books/all`, { params });
@@ -187,6 +201,7 @@ export default function (apiUrl, libraryId, { message }) {
         ...api,
         libraries: () => api._libraries,
         shelves: () => api._shelves,
+        notes: () => api._notes,
         books: () => api._books,
         editor: () => api._editor,
         withErrorHandling: () => createProxy(

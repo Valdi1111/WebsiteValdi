@@ -1,10 +1,11 @@
-import { BookOutlined, FolderOpenOutlined, GroupOutlined } from "@ant-design/icons";
+import { BookOutlined, FolderOpenOutlined, GroupOutlined, HighlightOutlined } from "@ant-design/icons";
 import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import LibrarySelector from "@BooksBundle/components/libraries/LibrarySelector";
 import useManageLibrariesItem from "@BooksBundle/components/libraries/useManageLibrariesItem";
 import BookAddDrawer from "@BooksBundle/components/library/add/BookAddDrawer";
 import { BookAddContext } from "@BooksBundle/components/library/BookAddContext";
 import BookDetailProvider from "@BooksBundle/components/library/detail/BookDetailProvider";
+import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import { Link, useLocation } from "react-router";
 import React from "react";
@@ -27,6 +28,12 @@ const navbarItems = paths => [
         icon: <GroupOutlined/>
     },
     {
+        key: 3,
+        label: <Link to={paths.notes}>Notes</Link>,
+        pathname_regex: /^\/libraries\/\d+\/notes$/,
+        icon: <HighlightOutlined/>
+    },
+    {
         key: 4,
         label: <Link to={paths.files}>Files</Link>,
         // With the open folder after it
@@ -36,12 +43,14 @@ const navbarItems = paths => [
 ];
 
 /**
- * Layout of the pages of a library: the navbar (All books, Shelves, Files) with the library selector, the book detail
+ * Layout of the pages of a library: the navbar (All books, Shelves, Notes, Files) with the library selector, the book detail
  * drawer and the "Add books" drawer, which the pages open from their toolbar (useBookAdd).
  */
 export default function MainLayout({ children }) {
     const { paths } = useLibrary();
-    const items = React.useMemo(() => navbarItems(paths), [paths]);
+    const isMobile = useIsMobile();
+    // On a phone the names fit side by side only without their icons
+    const items = React.useMemo(() => navbarItems(paths).map(({ icon, ...item }) => isMobile ? item : { ...item, icon }), [paths, isMobile]);
     const manageItem = useManageLibrariesItem();
     // {folder} while the "Add books" drawer is open (folder null for the whole library), null when closed
     const [addTarget, setAddTarget] = React.useState(null);

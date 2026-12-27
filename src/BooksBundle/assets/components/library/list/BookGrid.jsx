@@ -36,20 +36,20 @@ function scrollParent(element) {
 }
 
 /**
- * A grid of cards with infinite scroll: when its end comes within 600 px of the visible area (an
- * IntersectionObserver on a marker after the cards, rooted on the page's own scrolling element), the next page is
+ * A list with infinite scroll: when its end comes within 600 px of the visible area (an
+ * IntersectionObserver on a marker after the items, rooted on the page's own scrolling element), the next page is
  * loaded. A
- * "Load more" button stays below the grid; after a failed page it is the only way on (`stalled`), so an error does
+ * "Load more" button stays below the list; after a failed page it is the only way on (`stalled`), so an error does
  * not repeat by itself.
  *
- * @param {React.ReactNode} children the cards
- * @param {number} itemCount how many cards are shown
+ * @param {React.ReactNode} children the items
+ * @param {number} itemCount how many items are shown
  * @param {boolean} hasMore
  * @param {boolean} loadingMore
  * @param {boolean} [stalled] the last page failed: no automatic loading
  * @param {() => void} loadMore
  */
-export default function BookGrid({ children, itemCount, hasMore, loadingMore, stalled = false, loadMore }) {
+export function InfiniteList({ children, itemCount, hasMore, loadingMore, stalled = false, loadMore }) {
     const marker = React.useRef(null);
     const autoLoad = hasMore && !stalled && !loadingMore;
     // The callback of the observer must see the latest state
@@ -84,10 +84,21 @@ export default function BookGrid({ children, itemCount, hasMore, loadingMore, st
     }, [autoLoad, itemCount, loadMore]);
 
     return <>
-        <CardGrid>{children}</CardGrid>
+        {children}
         <div ref={marker} style={{ height: 1 }}/>
         {(hasMore || loadingMore) && <Flex justify="center" style={{ padding: 16 }}>
             {loadingMore ? <Spin/> : <Button onClick={loadMore}>{stalled ? 'Try again' : 'Load more'}</Button>}
         </Flex>}
     </>;
+}
+
+/**
+ * A grid of cards with infinite scroll (InfiniteList, which has the other props).
+ *
+ * @param {React.ReactNode} children the cards
+ */
+export default function BookGrid({ children, ...list }) {
+    return <InfiniteList {...list}>
+        <CardGrid>{children}</CardGrid>
+    </InfiniteList>;
 }

@@ -7,6 +7,7 @@ use App\CoreBundle\Flysystem\SharedFolderAdapter;
 use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\FileSearcher;
+use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use League\Flysystem\Config;
 use League\Flysystem\CorruptedPathDetected;
 use League\Flysystem\Filesystem;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\HttpKernel\EventListener\AbstractSessionListener;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -136,6 +138,17 @@ trait FileManagerTrait
     {
         if ($this->root()->isTaken($path)) {
             throw FileManagerException::conflict('This name is already in use!');
+        }
+    }
+
+    /**
+     * For an action that takes time. The session is locked while a request uses it (PdoSessionHandler): the other
+     * requests of the user would wait for its end.
+     */
+    private static function closeSession(Request $req): void
+    {
+        if ($req->hasSession() && $req->getSession()->isStarted()) {
+            $req->getSession()->save();
         }
     }
 
@@ -275,11 +288,7 @@ trait FileManagerTrait
     public function fmSearch(Request $req, FileSearcher $searcher): Response
     {
         $path = $this->root()->folder($req->query->getString('id'));
-        // The session is locked while a request uses it (PdoSessionHandler): the other requests of the user would wait
-        // for the end of the search
-        if ($req->hasSession() && $req->getSession()->isStarted()) {
-            $req->getSession()->save();
-        }
+        self::closeSession($req);
 
         $result = $searcher->search($this->root(), $path, $req->query->getString('q'));
         $entries = [];
@@ -403,6 +412,29 @@ trait FileManagerTrait
             new File($this->root()->absolute($path)),
             disposition: ResponseHeaderBag::DISPOSITION_INLINE
         );
+    }
+
+    /**
+     * The thumbnail of an image or a video, a 404 without a body when it has none. The page adds the size and the time of
+     * the file to the address (`v`), so the browser keeps the answer and does not ask again.
+     */
+    #[IsGranted('ROLE_USER', null, 'Access Denied.')]
+    #[Route('/thumbnail', name: 'thumbnail', methods: ['GET'])]
+    public function fmThumbnail(Request $req, ThumbnailMaker $thumbnails): Response
+    {
+        $path = $this->root()->path($req->query->getString('id'));
+        $this->checkFileOrException($path);
+        self::closeSession($req);
+        $thumbnail = $thumbnails->get($this->root()->absolute($path), self::getFileType(Path::getExtension($path)));
+
+        $response = $thumbnail === null
+            ? new Response(status: Response::HTTP_NOT_FOUND)
+            : new Response($thumbnail, headers: ['Content-Type' => 'image/webp']);
+        $response->setPrivate()->setMaxAge($thumbnail === null ? ThumbnailMaker::KEEP_FAILURE_SECONDS : ThumbnailMaker::KEEP_SECONDS);
+        // Symfony makes every answer that used the session expire at once
+        $response->headers->set(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER, 'true');
+
+        return $response;
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]

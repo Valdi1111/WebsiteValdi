@@ -7,6 +7,9 @@ import useProcessedColumns from "@CoreBundle/components/standard-table/useProces
 
 const { useBreakpoint } = Grid;
 
+// With renderRows the table is only its header
+const HEADER_ONLY = { body: { wrapper: () => null } };
+
 /**
  * Base presentational table component.
  * Encapsulates Ant Design Table, toolbar actions, filter ribbon, column visibility,
@@ -46,6 +49,8 @@ export default function BaseTable({
                                       size = "middle",
                                       // Strip under the rows (the actions on the selected ones); see the README
                                       bottomBar = null,
+                                      // Draws the rows in another way, under the header of the table; see the README
+                                      renderRows = null,
                                   }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
@@ -194,7 +199,13 @@ export default function BaseTable({
             <div
                 style={
                     fillHeight
-                        ? { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden" }
+                        ? {
+                            flex: 1,
+                            minHeight: 0,
+                            ...(renderRows
+                                ? { display: "flex", flexDirection: "column" }
+                                : { overflowY: "auto", overflowX: "hidden" }),
+                        }
                         : {}
                 }
             >
@@ -202,9 +213,9 @@ export default function BaseTable({
                     size={size}
                     columns={processedColumns}
                     rowKey={rowKey}
-                    dataSource={dataSource}
+                    dataSource={renderRows ? [] : dataSource}
                     pagination={
-                        pagination === false
+                        pagination === false || renderRows
                             ? false
                             : {
                                 ...pagination,
@@ -224,16 +235,17 @@ export default function BaseTable({
                                 },
                             }
                     }
-                    loading={loading}
+                    loading={!renderRows && loading}
                     onChange={onChange}
-                    scroll={scroll}
-                    sticky={sticky}
+                    scroll={renderRows ? undefined : scroll}
+                    sticky={!renderRows && sticky}
                     onRow={onRow}
-                    rowSelection={rowSelection}
-                    components={components}
+                    rowSelection={renderRows ? undefined : rowSelection}
+                    components={renderRows ? HEADER_ONLY : components}
                     rowClassName={rowClassName}
                     style={styles.tableStyle}
                 />
+                {renderRows?.(dataSource)}
             </div>
 
             {!fillHeight && bottomBar && <div style={{ paddingTop: 8 }}>{bottomBar}</div>}

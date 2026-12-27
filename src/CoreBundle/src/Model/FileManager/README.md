@@ -21,6 +21,7 @@ A controller that uses the trait implements two methods: `getBaseFolder()` and `
 | `GET` | `/info` | | Free and total space of the disk, features |
 | `GET` | `/meta` | `id` | Metadata of an image, video or audio file (`FileMetadataReader`) |
 | `GET` | `/direct`, `/preview` | `id`, `download` (`/direct`) | The file itself (`Range` requests, `X-Accel-Redirect` behind Caddy) |
+| `GET` | `/thumbnail` | `id`, `v` (size and time of the file, only to have a new address when it changes) | The thumbnail of an image or a video as WebP, a `404` without a body when it has none (see [Grid](#as-a-list-or-as-a-grid)) |
 | `GET` | `/text` | `id` | The content of a text file |
 | `GET` | `/icons/…` | | The icons of the file types |
 | `POST` | `/text` | `id`, `content` | Write a text file |
@@ -63,6 +64,23 @@ The open folder of a file manager is the one in the address of its page, and is 
 
 `address.js` writes and reads the addresses. It reads the raw path, not the parameters of react-router, which turn a `%2F` written in a name into a `/`.
 
+## As a list or as a grid
+
+The button next to the path changes between the list and a grid of cards with thumbnails. The choice is kept per browser (`files.view` in `localStorage`, `files/useFilesView.js`), the same for every file manager of a site.
+
+- **The same table** (`files/FilesTable.jsx`): in the grid it draws its rows as cards (`files/FilesGrid.jsx`, with `renderRows` of the [standard table](../../../assets/components/standard-table/README.md)) under its own header, which sorts and filters as in the list. Folders first, then files. Clicks, ctrl and shift, "Select" on a phone, double click, the menu, the preview, the file of a link and the bar under the rows are the code of the list. Changing the view keeps the sorting, the filters and the selection.
+- **A card** has the thumbnail of an image or a video, or the icon of the others, the name, and the size of a file or the date of a folder. A drawing (`.svg`) is shown by the browser itself. The results of a search have the thumbnails too while the grid is on.
+- **Long folders**: menus, checkboxes and thumbnails are only on the cards near the view, the others have their name. A folder of 2,000 photos opens in 2 s with the assets of the development, where the list takes 12 s.
+- **Requests** (`files/thumbnailQueue.js`): the page asks for three thumbnails at a time, and forgets the ones that left the view before their turn. The browser keeps each one, and also a `404`, by the size and the time of the file.
+
+`Service/FileManager/ThumbnailMaker` makes them, 320 px on the longest side:
+
+- **When**: at the first request, then from the cache pool `core.file_thumbnails.cache` (`var/share`, 90 days), by path, size and modification time. The deploy removes the ones that expired (`cache:pool:prune`).
+- **Images**: Imagick, with the orientation of a photo and the first frame of an animation. JPEG, PNG, GIF, WebP, AVIF and TIFF, by the content of the file and not by its name. Nothing can stop Imagick while it reads, so an image over 32 megapixels has no thumbnail (200 for a JPEG, which is reduced while it is read).
+- **Videos**: the key frame at a fifth of the length, with `ffprobe` and `ffmpeg`, 15 seconds each at most.
+- **Two at a time**, whoever asks (a lock). The other requests wait up to 20 seconds, then answer `503` and the card keeps its icon until the next view. The session is closed before the work, as in a search.
+- **No thumbnail** (a broken file, a format that is not read, too large, too slow, `ffmpeg` missing): the icon. The failure is remembered for a day, in the cache and in the browser.
+
 ## Search
 
 `GET /search` (`Service/FileManager/FileSearcher`) finds files and folders by **name**, for who can read the file manager.
@@ -88,7 +106,7 @@ In the page (`search/`):
 
 There is no route for many entries: the page sends one request per entry to the routes above, so each keeps its own rules, checks and answer. Only who may write sees any of it (`readOnly` hides the checkboxes too).
 
-- **Selection** (`files/FilesTable.jsx`, `useSelection`): checkboxes, ctrl+click and shift+click on a computer, where a plain click still opens the preview; on a phone "Select" in the header of the table shows the checkboxes, and until it is over a tap on a row selects it instead of opening it. The selection survives sorting, filters, the preview and a reload, and ends when another folder is opened. Rows hidden by a filter stay selected: the bar says how many they are.
+- **Selection** (`files/FilesTable.jsx`, `useSelection`), in the list and in the grid: checkboxes, ctrl+click and shift+click on a computer, where a plain click still opens the preview; on a phone "Select" in the header of the table shows the checkboxes, and until it is over a tap on a row selects it instead of opening it. The selection survives sorting, filters, the preview and a reload, and ends when another folder is opened. Rows hidden by a filter stay selected: the bar says how many they are.
 - **Actions** (`files/useFileActions.jsx`): `remove`, `copy`, `cut` and `paste` work on a list of entries, wherever it comes from. The menu of a row passes its own row (always only that one), the bar under the table the selected rows.
   - **Delete** counts files and folders apart in its confirmation, and says that a folder goes with everything inside it. Two requests at a time: the libraries are on a hard disk.
   - **Copy and cut** take files only, as `/copy` and `/move` do. The folders of the selection are left out and named in a message; with folders alone the two actions are disabled.
@@ -129,8 +147,9 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | Test | Covers |
 | :--- | :--- |
 | `tests/CoreBundle/Model/FileManager/FileManagerRootTest` | Accepted and refused paths and names, links, a root that is a link, a missing root |
-| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, uploads that did not arrive, search (also with the session closed), roles |
+| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, uploads that did not arrive, search and thumbnails (also with the session closed), roles |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the four controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
+| `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on the four pages, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |

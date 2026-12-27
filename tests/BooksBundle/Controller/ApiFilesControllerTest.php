@@ -9,6 +9,7 @@ use App\BooksBundle\Controller\ApiFilesController as BooksApiFilesController;
 use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
+use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -282,6 +283,7 @@ class ApiFilesControllerTest extends TestCase
             'fmMeta' => [$read, new FileMetadataReader()],
             'fmDirect' => [$read],
             'fmPreview' => [$read],
+            'fmThumbnail' => [$read, $this->createStub(ThumbnailMaker::class)],
             'fmTextGet' => [$read],
         ];
         foreach (self::nonGetRouteActions($controllerClass) as $action) {

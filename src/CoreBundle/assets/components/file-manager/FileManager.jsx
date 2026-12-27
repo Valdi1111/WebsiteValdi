@@ -6,6 +6,7 @@ import FilePreview from "@CoreBundle/components/file-manager/preview/FilePreview
 import FoldersTree from "@CoreBundle/components/file-manager/folders/FoldersTree";
 import { clipboardAfterChange } from "@CoreBundle/components/file-manager/files/clipboard";
 import FilesTable from "@CoreBundle/components/file-manager/files/FilesTable";
+import useFilesView from "@CoreBundle/components/file-manager/files/useFilesView";
 import FileManagerToolbar from "@CoreBundle/components/file-manager/FileManagerToolbar";
 import SearchResults from "@CoreBundle/components/file-manager/search/SearchResults";
 import useFileSearch from "@CoreBundle/components/file-manager/search/useFileSearch";
@@ -53,6 +54,7 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     const [clipboard, setClipboard] = React.useState(null);
     const [treeDrawerOpen, setTreeDrawerOpen] = React.useState(false);
     const [showTree, setShowTree] = React.useState(true); // Controls desktop directory tree collapse state
+    const [view, setView] = useFilesView();
     // Widths of the side panels of the desktop splitter, kept while they are hidden. Always percentages: antd limits the
     // sizes only while dragging, so with px widths a narrower window would leave no room for the files table
     const [treeSize, setTreeSize] = React.useState("20%");
@@ -296,6 +298,7 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         treeDrawerOpen, setTreeDrawerOpen,
         showTree, setShowTree,
         showPreview, setShowPreview,
+        view, setView,
         isMobile,
         readOnly,
         api,

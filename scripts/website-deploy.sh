@@ -92,6 +92,8 @@ php bin/console cache:pool:clear core.security_hierarchy.cache --env=prod
 echo "7) Warmup cache"
 # Warmup production cache directly (stale cache was already cleared in step 4)
 php bin/console cache:warmup --env=prod
+# The pools under var/share keep what expired (the thumbnails of the file managers) until it is removed here
+php bin/console cache:pool:prune --quiet --env=prod || echo " - [WARNING] The expired cache entries were not all removed." >&2
 
 echo "8) Start the workers with the new code"
 # The workers of the long jobs, still running: each one exits after its job and Supervisor starts it again

@@ -29,6 +29,7 @@ export default function LocalTable({
                                        sticky,
                                        size = "middle",
                                        bottomBar = null,
+                                       renderRows = null,
                                    }) {
     const isPaginationEnabled = initialPagination !== false;
 
@@ -198,6 +199,7 @@ export default function LocalTable({
             sticky={sticky}
             size={size}
             bottomBar={typeof bottomBar === "function" ? bottomBar(sortedData) : bottomBar}
+            renderRows={renderRows}
         />
     );
 }

@@ -1,0 +1,86 @@
+.fm-grid-box {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.fm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 8px 0 0;
+    list-style: none;
+}
+
+.fm-grid > li {
+    min-width: 0;
+}
+
+.fm-card {
+    position: relative;
+    height: 100%;
+    padding: 6px;
+    border: 1px solid var(--fm-card-border);
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.fm-card:hover {
+    border-color: var(--fm-card-active);
+}
+
+.fm-card.is-shown,
+.fm-card.is-selected {
+    background: var(--fm-selected-bg);
+    border-color: var(--fm-card-active);
+}
+
+.fm-card-picture {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--fm-card-picture);
+}
+
+/* Two lines, also for a short name: the cards of a row are as high as the others while their content is missing */
+.fm-card-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    height: 2.7em;
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.fm-card-info {
+    height: 24px;
+    padding-inline-end: 28px;
+    overflow: hidden;
+    color: var(--fm-card-info);
+    font-size: 12px;
+    line-height: 24px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fm-card-checkbox {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+}
+
+.fm-card-menu {
+    position: absolute;
+    right: 4px;
+    bottom: 6px;
+}

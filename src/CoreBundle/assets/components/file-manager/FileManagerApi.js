@@ -21,6 +21,8 @@ import axios from "axios";
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirect
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirectHead
  * @property {(id: string|number, download?: boolean) => string} fmDirectUrl
+ * @property {(file: {id: string, size: number, date: number}) => string} fmThumbnailUrl of an image or a video, as the
+ *           server lists it: a file that changes has a new address, so the browser can keep the picture
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmMakeFile
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmMakeFolder
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDeleteFile
@@ -58,6 +60,7 @@ export default function (apiUrl, { message }) {
     api.fmDirect = async (id, download = false) => axiosInstance.get(`/direct`, { params: { id, download } });
     api.fmDirectHead = async (id, download = false) => axiosInstance.head(`/direct`, { params: { id, download } });
     api.fmDirectUrl = (id, download = false) => axiosInstance.getUri({ url: `/direct`, params: { id, download } });
+    api.fmThumbnailUrl = ({ id, size, date }) => axiosInstance.getUri({ url: `/thumbnail`, params: { id, v: `${date}-${size}` } });
     api.fmMakeFile = async (id, name) => axiosInstance.post(`/make-file`, { id, name });
     api.fmMakeFolder = async (id, name) => axiosInstance.post(`/make-folder`, { id, name });
     api.fmDeleteFile = async (id) => axiosInstance.post(`/delete-file`, { id });

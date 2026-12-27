@@ -4,6 +4,8 @@ namespace App\Tests\CoreBundle\Controller;
 
 use App\CoreBundle\Controller\FileManagerTrait;
 use App\CoreBundle\Service\FileManager\FileSearcher;
+use App\CoreBundle\Service\FileManager\ThumbnailMaker;
+use App\Tests\CoreBundle\TestImages;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -72,6 +74,7 @@ class FileManagerConfinementTest extends WebTestCase
         $this->fs->dumpFile($this->root . '/dir/file.txt', 'in dir');
         $this->fs->mkdir([$this->root . '/dir/sub', $this->root . '/target']);
         $this->fs->dumpFile($this->root . '/note.txt', 'note');
+        $this->fs->rename(TestImages::image($this->root . '/dir/sub', 'png', 40, 20), $this->root . '/dir/sub/photo.png');
         $this->fs->dumpFile($this->outside . '/secret.txt', 'secret');
     }
 
@@ -99,6 +102,7 @@ class FileManagerConfinementTest extends WebTestCase
             'fmMeta' => ['method' => 'GET', 'route' => '/meta', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmDirect' => ['method' => 'GET', 'route' => '/direct', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmPreview' => ['method' => 'GET', 'route' => '/preview', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
+            'fmThumbnail' => ['method' => 'GET', 'route' => '/thumbnail', 'values' => ['id' => '/dir/sub/photo.png'], 'kinds' => ['id' => 'path']],
             'fmTextGet' => ['method' => 'GET', 'route' => '/text', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmTextPost' => ['method' => 'POST', 'route' => '/text', 'values' => ['id' => '/note.txt', 'content' => 'new'], 'kinds' => ['id' => 'path']],
             'fmMakeFolder' => ['method' => 'POST', 'route' => '/make-folder', 'values' => ['id' => '/dir', 'name' => 'new'], 'kinds' => ['id' => 'path', 'name' => 'name']],
@@ -516,6 +520,36 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertNotContains(true, $clock->sessionOpen);
         // Still logged in afterwards
         self::assertSame(200, $this->send($client, 'fmSearch', ['id' => '/', 'q' => 'note']));
+    }
+
+    public function testAThumbnailAndItsAbsenceStayInTheBrowser(): void
+    {
+        $client = $this->client('ROLE_USER_VIDEOS');
+        self::assertSame(200, $this->send($client, 'fmThumbnail', ['id' => '/dir/sub/photo.png']));
+        self::assertSame([40, 20, 'image/webp'], TestImages::describe((string) $client->getResponse()->getContent()));
+        self::assertSame('max-age=' . ThumbnailMaker::KEEP_SECONDS . ', private', $client->getResponse()->headers->get('Cache-Control'));
+
+        // A file that is not an image or a video: the page keeps its icon and does not ask again
+        self::assertSame(404, $this->send($client, 'fmThumbnail', ['id' => '/note.txt']));
+        self::assertSame('', $client->getResponse()->getContent());
+        self::assertSame('max-age=' . ThumbnailMaker::KEEP_FAILURE_SECONDS . ', private', $client->getResponse()->headers->get('Cache-Control'));
+    }
+
+    public function testAThumbnailDoesNotKeepTheSessionOpen(): void
+    {
+        $client = $this->client();
+        $requests = static::getContainer()->get('request_stack');
+        $sessionOpen = null;
+        $thumbnails = $this->createStub(ThumbnailMaker::class);
+        $thumbnails->method('get')->willReturnCallback(static function () use ($requests, &$sessionOpen): string {
+            $sessionOpen = $requests->getSession()->isStarted();
+
+            return 'webp bytes';
+        });
+        static::getContainer()->set(ThumbnailMaker::class, $thumbnails);
+
+        self::assertSame(200, $this->send($client, 'fmThumbnail', ['id' => '/dir/sub/photo.png']));
+        self::assertFalse($sessionOpen);
     }
 
     public function testTheRootMayBeALink(): void

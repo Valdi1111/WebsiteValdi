@@ -1,6 +1,7 @@
 import { folderFromId, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import EntryIcon from "@CoreBundle/components/file-manager/files/EntryIcon";
+import EntryThumbnail from "@CoreBundle/components/file-manager/files/EntryThumbnail";
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
 import { FROM_PAGE } from "@CoreBundle/components/file-manager/useFolderAddress";
 import { withoutAccents } from "@CoreBundle/components/file-manager/search/searchText";
@@ -14,7 +15,8 @@ import { Link } from "react-router";
 /**
  * A file or a folder found by the search: its icon, its name, the folder it is in (a link that opens it, with the file
  * highlighted), size and date, and the menu of a table row. A right click opens the menu too. The words searched are
- * marked in the name and in the folder, since the folders above count too.
+ * marked in the name and in the folder, since the folders above count too. When the files are shown as a grid, an image or
+ * a video has its thumbnail in place of the icon.
  *
  * @param {import("@CoreBundle/components/file-manager/files/useFileActions").FileEntry} entry
  * @param {string[]} words the words searched
@@ -26,7 +28,7 @@ import { Link } from "react-router";
  * @param {(event: Object) => void} onDoubleClick
  */
 export default function SearchResultCard({ entry, words, shown, selectable, selected, onSelect, onClick, onDoubleClick }) {
-    const { addressOf } = useFileManager();
+    const { addressOf, view } = useFileManager();
     const { token } = antdTheme.useToken();
 
     const isFolder = entry.type === 'folder';
@@ -55,7 +57,9 @@ export default function SearchResultCard({ entry, words, shown, selectable, sele
                 onChange={onSelect}
                 aria-label={`Select ${entry.title}`}
             />}
-            <EntryIcon entry={entry} size={28}/>
+            {view === 'grid'
+                ? <div className="fm-result-picture"><EntryThumbnail entry={entry} size={28}/></div>
+                : <EntryIcon entry={entry} size={28}/>}
             <div className="fm-result-text">
                 <button type="button" className="fm-result-name" title={entry.title}>
                     {marked(entry.title)}

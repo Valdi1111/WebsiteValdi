@@ -39,6 +39,8 @@ import React from "react";
  * @property {(data: boolean | ((prev: boolean) => boolean)) => void} [setShowTree]
  * @property {boolean} [showPreview]
  * @property {(data: boolean) => void} [setShowPreview]
+ * @property {"list"|"grid"} [view] how the files are shown (useFilesView)
+ * @property {(view: "list"|"grid") => void} [setView]
  * @property {boolean} [readOnly]
  * @property {(action: import("@CoreBundle/components/selection/useBulkAction").BulkAction) => void} [runBulkAction] the
  *           dialog of an action on many files (useFileActions)

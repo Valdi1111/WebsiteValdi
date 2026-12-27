@@ -22,12 +22,12 @@
     visibility: hidden;
 }
 
-/* "Back to page N" is above the footer, so it stays on the screen */
+/* "Back to page N" and the next volume are above the footer, so they stay on the screen */
 #book-footer.book-bar-hidden {
     transform: translateY(100%);
 }
 
-#book-footer.book-bar-hidden > :not(#book-jump-back) {
+#book-footer.book-bar-hidden > :not(#book-over-footer) {
     visibility: hidden;
 }
 

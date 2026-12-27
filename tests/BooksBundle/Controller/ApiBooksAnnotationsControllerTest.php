@@ -333,6 +333,28 @@ class ApiBooksAnnotationsControllerTest extends TestCase
         ], self::bookmarkState($bookmark));
     }
 
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function labels(): iterable
+    {
+        yield 'another text' => ['The duel', 'The duel'];
+        yield 'an empty text clears it' => ['', null];
+    }
+
+    #[DataProvider('labels')]
+    public function testEditingTheLabelOfABookmarkKeepsEverythingElse(string $label, ?string $saved): void
+    {
+        $bookmark = $this->bookmark();
+        $expected = array_replace(self::bookmarkState($bookmark), ['label' => $saved]);
+
+        $response = $this->controller()->apiBooksIdBookmarksEdit(new BookmarkUpdateInput(label: $label), $this->user, $this->book, $bookmark);
+
+        $this->assertSame($expected, self::bookmarkState($bookmark));
+        $this->assertSame(1, $this->flushes);
+        $this->assertAnswersWith($bookmark, 'book:bookmark', $response);
+    }
+
     public function testEditingABookmarkWithNothingChangesNothing(): void
     {
         $bookmark = $this->bookmark();
@@ -370,6 +392,7 @@ class ApiBooksAnnotationsControllerTest extends TestCase
                 prefix: 'new prefix',
                 suffix: 'new suffix',
                 sectionHref: 'OEBPS/Text/chapter5.xhtml',
+                label: 'New label',
             ), $this->user, $this->book, $bookmark);
             $this->fail('The bookmark must not be edited.');
         } catch (AccessDeniedException) {

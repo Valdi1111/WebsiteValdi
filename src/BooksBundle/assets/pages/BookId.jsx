@@ -5,6 +5,7 @@ import BookContext from "@BooksBundle/components/books/BookContext";
 import useMediaQuery from "@BooksBundle/components/books/useMediaQuery";
 import BookOpenError, { openErrorKind } from "@BooksBundle/components/books/BookOpenError";
 import SelectionFloatingMenu from "@BooksBundle/components/books/SelectionFloatingMenu";
+import BookmarkModal from "@BooksBundle/components/books/modals/BookmarkModal.jsx";
 import NoteModal from "@BooksBundle/components/books/modals/NoteModal.jsx";
 import ImageViewModal from "@BooksBundle/components/books/modals/ImageViewModal.jsx";
 import { useThemes } from "@CoreBundle/components/theme/ThemeContext";
@@ -33,7 +34,7 @@ import {
 } from "@BooksBundle/utils/bookOverlayer.js";
 import { buildBookThemeCss, injectStylesheetToDoc } from "@BooksBundle/utils/bookThemeCss.js";
 import { checkAnnotations, locatePosition, quotePoint, quoteRange, rangeMatches } from "@BooksBundle/utils/textAnchor.js";
-import { chapterFiles } from "@BooksBundle/utils/bookChapters.js";
+import { chapterFiles, timeLeft as timeLeftAt } from "@BooksBundle/utils/bookChapters.js";
 import { goToFraction, goToPage } from "@BooksBundle/utils/bookPages.js";
 import { BookRenderers } from "@BooksBundle/utils/bookRenderers.js";
 import {
@@ -76,7 +77,7 @@ export default function BookId() {
     const { token: { colorBgElevated, colorText, colorLink, colorLinkHover, colorPrimary } } = antdTheme.useToken();
     const [contentsDrawerOpen, setContentsDrawerOpen] = React.useState(false);
     const [settingsDrawerOpen, setSettingsDrawerOpen] = React.useState(false);
-    const { message, modal } = App.useApp();
+    const { message } = App.useApp();
     const { settings, setSetting } = useBookSettings();
     const [theme, setTheme] = useThemes();
 
@@ -127,6 +128,8 @@ export default function BookId() {
     const [rtl, setRtl] = React.useState(false);
     const [chapter, setChapter] = React.useState(null);
     const [section, setSection] = React.useState(null);
+    // Minutes left in the chapter and in the book (utils/bookChapters.js)
+    const [timeLeft, setTimeLeft] = React.useState(null);
     const chapterRef = React.useRef(null);
     chapterRef.current = chapter;
 
@@ -172,7 +175,8 @@ export default function BookId() {
     // Bookmarks and notes are drawn only once checked against the book (see repairAnnotations)
     const annotationsReadyRef = React.useRef(false);
 
-    // CFIs of the search matches outlined in the book
+    // The search matches outlined in the book: {cfi, index}. index (their file) only for the search in a chapter:
+    // foliate keeps the matches of its last search, and that one makes a search for each file
     const matchesRef = React.useRef([]);
 
     // Note creation / editing modal state
@@ -186,6 +190,9 @@ export default function BookId() {
         chapter: '',
         anchor: null
     });
+
+    // Bookmark editing modal state
+    const [bookmarkModal, setBookmarkModal] = React.useState({ open: false, id: null, label: '' });
 
     // Image modal
     const [imageModal, setImageModal] = React.useState({ open: false, src: '', alt: '' });
@@ -345,12 +352,30 @@ export default function BookId() {
                     renderBookmarkAnnotation(target, true);
                 }
                 setBookmarks(prevList => prevList.filter(item => item.id !== bookmarkId));
+                setBookmarkModal(prev => ({ ...prev, open: false }));
                 message.success("Bookmark deleted");
             });
     }, [bookId, message, renderBookmarkAnnotation]);
 
-    const deleteBookmarkRef = React.useRef(deleteBookmark);
-    deleteBookmarkRef.current = deleteBookmark;
+    const openBookmarkModal = React.useCallback(({ id, label }) => {
+        setBookmarkModal({ open: true, id, label: label ?? '' });
+    }, []);
+
+    /**
+     * Save the label of a bookmark from the modal
+     */
+    const saveBookmarkModal = React.useCallback(() => {
+        apiRef.current
+            .withErrorHandling()
+            .books()
+            .editBookmark(bookId, bookmarkModal.id, { label: bookmarkModal.label.trim() })
+            .then(res => {
+                console.debug("Bookmark updated:", res.data);
+                setBookmarks(prevList => prevList.map(b => b.id === res.data.id ? { ...b, label: res.data.label } : b));
+                setBookmarkModal(prev => ({ ...prev, open: false }));
+                message.success("Bookmark updated");
+            });
+    }, [bookId, bookmarkModal, message]);
 
     /**
      * Create a 1-tap quick highlight directly from the floating selection toolbar
@@ -461,7 +486,8 @@ export default function BookId() {
             });
     }, [bookId, renderNoteAnnotation, message]);
 
-    // Where the reader was before a jump with the slider or to a page: {position, page}, for "Back to page N"
+    // Where the reader was before a jump (the slider, a page, the contents, a link...): {position, page}, for "Back to
+    // page N"
     const [jumpOrigin, setJumpOrigin] = React.useState(null);
     const turnsSinceJumpRef = React.useRef(0);
 
@@ -482,7 +508,7 @@ export default function BookId() {
     const returningRef = React.useRef(null);
     // The jump in progress, {ended: Promise}, which wins over the place held
     const navigationRef = React.useRef(null);
-    // goTo() of foliate's view: view.goTo() goes through navigate(), also for the links foliate follows by itself
+    // goTo() of foliate's view: view.goTo() goes through navigate()
     const viewGoToRef = React.useRef(null);
 
     /**
@@ -542,7 +568,7 @@ export default function BookId() {
     const jump = React.useCallback(async (go) => {
         const view = renditionRef.current;
         const { position, current } = locationRef.current;
-        if (!view || !position) {
+        if (!view) {
             return;
         }
         clearActiveSelections();
@@ -554,10 +580,18 @@ export default function BookId() {
         const reached = view.lastLocation?.cfi;
         turnsSinceJumpRef.current = 0;
         setJumpOrigin(origin => {
-            const from = origin ?? { position, page: current + 1 };
-            return !reached || reached === from.position ? null : from;
+            const from = origin ?? (position ? { position, page: current + 1 } : null);
+            return !from || !reached || reached === from.position ? null : from;
         });
     }, [clearActiveSelections, navigate]);
+
+    /**
+     * Goes to a place of the book: an entry of the contents, a CFI, a link
+     * @param {string} target
+     */
+    const navigateTo = React.useCallback(target => jump(() => viewGoToRef.current?.(target)), [jump]);
+    const navigateToRef = React.useRef(navigateTo);
+    navigateToRef.current = navigateTo;
 
     const seekToFraction = React.useCallback(fraction => jump(view => goToFraction(view, fraction)), [jump]);
     const seekToPage = React.useCallback(page => jump(view => goToPage(view, page)), [jump]);
@@ -654,7 +688,7 @@ export default function BookId() {
 
     // Something is open over the book, which then does not listen to the keys and the taps
     const coveredRef = React.useRef(false);
-    coveredRef.current = contentsDrawerOpen || settingsDrawerOpen || noteModal.open || imageModal.open;
+    coveredRef.current = contentsDrawerOpen || settingsDrawerOpen || noteModal.open || bookmarkModal.open || imageModal.open;
 
     /**
      * The keys of the reader, from the page and from the sections of the book
@@ -719,6 +753,7 @@ export default function BookId() {
         } else {
             setChapter(null);
         }
+        setTimeLeft(timeLeftAt(renditionRef.current, detail));
 
         // update section
         const totalSections = book.current.sections ? book.current.sections.length : 1;
@@ -1096,6 +1131,12 @@ export default function BookId() {
                     });
                 });
 
+                // A link of the book to another place of it, which foliate would follow by itself
+                foliateView.addEventListener('link', e => {
+                    e.preventDefault();
+                    navigateToRef.current(e.detail.href);
+                });
+
                 // Handle drawing highlights and bookmark icons on Foliate Overlayer
                 foliateView.addEventListener('draw-annotation', (e) => {
                     const { draw, annotation, range, doc } = e.detail;
@@ -1114,14 +1155,7 @@ export default function BookId() {
                                     b => b.id === annotation.id || b.cfi === annotation.value
                                 );
                                 if (existingBookmark) {
-                                    modal.confirm({
-                                        title: 'Bookmark',
-                                        content: existingBookmark.label || existingBookmark.chapter || 'Saved bookmark',
-                                        okText: 'Remove Bookmark',
-                                        okButtonProps: { danger: true },
-                                        cancelText: 'Close',
-                                        onOk: () => deleteBookmarkRef.current(existingBookmark.id)
-                                    });
+                                    openBookmarkModal(existingBookmark);
                                 }
                             }
                         });
@@ -1808,17 +1842,6 @@ export default function BookId() {
         return results;
     }, [chapter, clearSearchHighlights]);
 
-    /**
-     * Navigate to location
-     * @param href {string} book location
-     */
-    const navigateTo = React.useCallback((href) => {
-        if (!renditionRef.current) {
-            return;
-        }
-        renditionRef.current.goTo(href).then(() => console.debug("Navigate", href));
-    }, []);
-
     const barsClass = !barsOver ? '' : barsShown || loading ? 'book-bar-over' : 'book-bar-over book-bar-hidden';
 
     if (openError) {
@@ -1834,6 +1857,7 @@ export default function BookId() {
             navigation, setNavigation,
             chapter, setChapter,
             section, setSection,
+            timeLeft,
             location, setLocation,
             navigateTo, search,
             ready: !loading, rtl,
@@ -1843,7 +1867,7 @@ export default function BookId() {
             jumpOrigin, jumpBack, dismissJumpBack,
             contentsDrawerOpen, setContentsDrawerOpen,
             settingsDrawerOpen, setSettingsDrawerOpen,
-            bookmarks, addBookmark, deleteBookmark,
+            bookmarks, addBookmark, deleteBookmark, openBookmarkModal,
             bookmarkPickMode, setBookmarkPickMode,
             notes: notesInReadingOrder, deleteNote, setNoteModal,
         }}>
@@ -1883,6 +1907,13 @@ export default function BookId() {
                 src={imageModal.src}
                 alt={imageModal.alt}
                 onClose={() => setImageModal({ open: false, src: '', alt: '' })}
+            />
+
+            <BookmarkModal
+                bookmarkModal={bookmarkModal}
+                setBookmarkModal={setBookmarkModal}
+                onSave={saveBookmarkModal}
+                onDelete={deleteBookmark}
             />
 
             <NoteModal

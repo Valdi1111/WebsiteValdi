@@ -3,6 +3,7 @@ import { SETTING_DEFAULTS } from "@BooksBundle/components/books/BookConstants";
 import { loadSettings, parseSetting } from "@BooksBundle/components/books/bookSettings";
 import { Layout } from "antd";
 import React from "react";
+import { useParams } from "react-router";
 
 export default function BookLayout({ children }) {
     // Read synchronously so the first render already has typed values, on the first visit and on later ones alike
@@ -22,8 +23,18 @@ export default function BookLayout({ children }) {
         setSettings(current => ({ ...current, [key]: parsed }));
     }, []);
 
+    // The other pages have no button to leave the full screen (BookFullscreen)
+    React.useEffect(() => () => {
+        if (document.fullscreenElement) {
+            document.exitFullscreen().catch(e => console.debug("Could not leave the full screen:", e));
+        }
+    }, []);
+
+    // Another book, the next volume, starts a reader of its own, on the same screen and with the same settings
+    const { bookId } = useParams();
+
     return <BookSettingsContext value={{ settings, setSetting }}>
-        <Layout className="viewport-height" style={{ position: 'relative', overflow: 'hidden' }}>
+        <Layout key={bookId} className="viewport-height" style={{ position: 'relative', overflow: 'hidden' }}>
             {children}
         </Layout>
     </BookSettingsContext>;

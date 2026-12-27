@@ -44,9 +44,30 @@
 }
 
 #book-footer-chapter {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 12px;
     flex: 1 1 0;
     min-width: 0;
     text-align: center;
+}
+
+#book-time-left {
+    flex-shrink: 0;
+    font-size: 12px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+#book-time-left-total {
+    display: none;
+}
+
+@media (min-width: 1200px) {
+    #book-footer:not(.one-column) #book-time-left-total {
+        display: inline;
+    }
 }
 
 /* One column, or the continuous scroll: as wide as the text (BookFooter.jsx gives the width) */
@@ -57,31 +78,48 @@
 
     #book-footer.one-column #book-footer-chapter {
         flex: 0 1 auto;
-        max-width: 35%;
+        max-width: 50%;
         text-align: right;
     }
 }
 
 /* Over the blank margin at the bottom of the page */
-#book-jump-back {
+#book-over-footer {
     position: absolute;
     bottom: calc(100% + 8px);
     left: 0;
     right: 0;
     z-index: 1;
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
+    gap: 8px;
     pointer-events: none;
 }
 
-#book-jump-back > * {
+#book-over-footer > * {
+    max-width: calc(100% - 20px);
     pointer-events: auto;
+}
+
+/* Two lines on a phone: the number of the volume is at the end of the title */
+#book-next-volume .ant-btn {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+}
+
+.book-next-volume-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
 }
 
 @media (max-width: 768px) {
     #book-footer.ant-layout-footer {
         flex-wrap: wrap;
-        row-gap: 4px;
+        gap: 4px;
         padding-top: 6px;
     }
 
@@ -96,10 +134,17 @@
     }
 
     #book-footer-location {
-        flex-grow: 1;
+        flex-shrink: 0;
     }
 
-    #book-footer-chapter {
+    #book-time-left {
+        flex-shrink: 1;
+        overflow: hidden;
+        font-size: 11px;
+        text-overflow: ellipsis;
+    }
+
+    #book-chapter {
         display: none;
     }
 }

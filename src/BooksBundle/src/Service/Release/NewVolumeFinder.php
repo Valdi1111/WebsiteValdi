@@ -37,8 +37,7 @@ class NewVolumeFinder
         foreach ($books as $book) {
             $title = (string) $book['title'];
             $titles[RanobeDbClient::normalize($title)] = true;
-            // The title first: it names the part too, while file names count in many ways
-            $number = self::number($title) ?? self::number(pathinfo($book['url'], PATHINFO_FILENAME));
+            $number = self::numberOf($title, $book['url']);
             if ($number !== null && ($last === null || $number > $last)) {
                 $last = $number;
             }
@@ -58,6 +57,28 @@ class NewVolumeFinder
         }
 
         return $new;
+    }
+
+    /**
+     * The number of a book. The title first: it names the part too, while file names count in many ways.
+     *
+     * @return array{int, float}|null as number()
+     */
+    public static function numberOf(string $title, string $url): ?array
+    {
+        return self::number($title) ?? self::number(pathinfo($url, PATHINFO_FILENAME));
+    }
+
+    /**
+     * The path of a book up to the volume number of its file name: "/Saga/Saga - " for "/Saga/Saga - LN 03.epub"
+     *
+     * @return ?string null when the file name has no number
+     */
+    public static function pathBeforeNumber(string $url): ?string
+    {
+        $parts = preg_split(self::VOLUME, pathinfo($url, PATHINFO_FILENAME), 2);
+
+        return count($parts) === 2 ? dirname($url) . '/' . $parts[0] : null;
     }
 
     /**

@@ -6,6 +6,9 @@
  * @typedef {{index: number, fragment: ?string}} Place a file of the book, and the id of an element in it if any
  */
 
+/** As foliate's view.js, which counts the time by the bytes of the files */
+const BYTES_PER_MINUTE = 1600;
+
 /** The entries of the contents in reading order, each with its level */
 const flatten = (items, level = 0) => (items ?? []).flatMap(item => [{ item, level }, ...flatten(item.subitems, level + 1)]);
 
@@ -75,4 +78,41 @@ export function chapterFiles(view, chapter) {
         });
     }
     return files;
+}
+
+/**
+ * The minutes left in the chapter and in the book. foliate gives the ones of the file and of the book.
+ *
+ * @param {object} view the foliate-view, with its book open
+ * @param {object} location its lastLocation
+ * @returns {?{chapter: ?number, book: number}} chapter: null outside the contents. All null for a book with fixed
+ *     pages, which most often are pictures
+ */
+export function timeLeft(view, { time, section, tocItem, range }) {
+    if (!time || view.isFixedLayout) {
+        return null;
+    }
+    const places = tocItem && chapterPlaces(view, tocItem);
+    if (!places) {
+        return { chapter: null, book: time.total };
+    }
+    const { sections } = view.book;
+    const minutes = ({ linear, size }) => (linear !== 'no' && size > 0 ? size / BYTES_PER_MINUTE : 0);
+    const end = places.end?.index ?? sections.length;
+    let chapter = time.section;
+    if (end === section.current && range) {
+        const doc = range.startContainer.ownerDocument;
+        const next = elementAt(view, doc, places.end);
+        if (next) {
+            // The rest of the file is of the next chapters, measured by its characters
+            const before = doc.createRange();
+            before.setStart(doc.body, 0);
+            before.setEndBefore(next);
+            chapter -= minutes(sections[end]) * (1 - before.toString().length / (doc.body.textContent.length || 1));
+        }
+    }
+    sections.slice(section.current + 1, end).forEach(file => {
+        chapter += minutes(file);
+    });
+    return { chapter: Math.max(0, chapter), book: time.total };
 }

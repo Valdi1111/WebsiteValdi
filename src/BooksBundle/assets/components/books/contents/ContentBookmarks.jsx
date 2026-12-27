@@ -1,5 +1,5 @@
 import { Button, Empty, Flex, List, Popconfirm, Tag, Tooltip, Typography } from "antd";
-import { AimOutlined, DeleteOutlined, EnvironmentOutlined, PlusOutlined } from "@ant-design/icons";
+import { AimOutlined, DeleteOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined } from "@ant-design/icons";
 import BookContext from "@BooksBundle/components/books/BookContext";
 import AnchorLostTag, { jumpTarget } from "@BooksBundle/components/books/contents/AnchorLostTag";
 import React from "react";
@@ -9,6 +9,7 @@ export default function ContentBookmarks() {
         bookmarks,
         addBookmark,
         deleteBookmark,
+        openBookmarkModal,
          setBookmarkPickMode,
         navigateTo,
         setContentsDrawerOpen
@@ -68,6 +69,17 @@ export default function ContentBookmarks() {
                             style={{ cursor: 'pointer' }}
                             onClick={() => handleJump(item)}
                             actions={[
+                                <Button
+                                    key="edit"
+                                    type="text"
+                                    size="small"
+                                    icon={<EditOutlined />}
+                                    aria-label="Edit"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        openBookmarkModal(item);
+                                    }}
+                                />,
                                 <Popconfirm
                                     key="delete"
                                     title="Delete this bookmark?"

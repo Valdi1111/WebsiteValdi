@@ -31,6 +31,7 @@ use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\Editor\BookEditor;
+use App\BooksBundle\Service\NextBookFinder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -343,6 +344,18 @@ class ApiBooksController extends AbstractController
     }
 
     /**
+     * The next volume, which the reader offers at the end of the book: a book as in the lists, or null (NextBookFinder).
+     */
+    #[Route('/books/{book}/next', name: 'books_id_next', requirements: ['book' => '\d+'], methods: ['GET'])]
+    public function apiBooksIdNext(#[MapEntity(message: "Book not found.")] Book $book, NextBookFinder $finder): Response
+    {
+        return $this->json($finder->find($book), context: [
+            BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
+            'groups' => ['book:list']
+        ]);
+    }
+
+    /**
      * "Recreate": reads the metadata and the cover of the book from its file again.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
@@ -510,7 +523,7 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * The reader moves a bookmark whose text it found elsewhere, or completes its anchor.
+     * The user changes the label; the reader moves a bookmark whose text it found elsewhere, or completes its anchor.
      */
     #[Route('/books/{book}/bookmarks/{bookmark}', name: 'books_id_bookmarks_edit', requirements: ['book' => '\d+', 'bookmark' => '\d+'], methods: ['PUT'])]
     public function apiBooksIdBookmarksEdit(
@@ -540,6 +553,9 @@ class ApiBooksController extends AbstractController
         }
         if ($input->sectionHref !== null) {
             $bookmark->setSectionHref($input->sectionHref);
+        }
+        if ($input->label !== null) {
+            $bookmark->setLabel($input->label === '' ? null : $input->label);
         }
         $this->entityManager->flush();
 

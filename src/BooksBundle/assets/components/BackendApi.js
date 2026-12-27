@@ -49,6 +49,7 @@ import axios from "axios";
  * @property {(id: string|number) => string} updatePositionUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getMetadata with file_status: available, missing or library_unavailable
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId with file_status
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getNext the next volume, a book as in getAll(), or null
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
  * @property {(url: string) => Promise<axios.AxiosResponse<any>>} create
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} recreate
@@ -140,6 +141,7 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.updatePositionUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/position` });
     api._books.getMetadata = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/metadata`);
     api._books.getId = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}`);
+    api._books.getNext = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/next`);
     api._books.delete = async (id) => axiosInstance.delete(`/libraries/${libraryId}/books/${id}`);
 
     // Bookmarks endpoints

@@ -1,7 +1,9 @@
 import BookLocation from "@BooksBundle/components/books/displays/BookLocation";
 import BookChapter from "@BooksBundle/components/books/displays/BookChapter";
 import BookJumpBack from "@BooksBundle/components/books/displays/BookJumpBack";
+import BookNextVolume from "@BooksBundle/components/books/displays/BookNextVolume";
 import BookSlider from "@BooksBundle/components/books/displays/BookSlider";
+import BookTimeLeft from "@BooksBundle/components/books/displays/BookTimeLeft";
 import { useBook } from "@BooksBundle/components/books/BookContext";
 import { DownOutlined, LeftOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
 import { Button, Layout, theme as antdTheme } from "antd";
@@ -10,11 +12,12 @@ import "./BookBars.css";
 import "./BookFooter.css";
 
 /**
- * The reader's footer: the page turns at the two ends, the page and percentage ("Go to page" on click), the slider and
- * the chapter. It follows the text above it: with two columns it is in two halves, the slider in the left one and the
- * chapter in the right one; with one column it is as wide as the text, and the slider takes the room it finds. In the
- * continuous scroll the arrows go up and down. On small screens the slider has a row of its own and the chapter is
- * hidden (BookFooter.css).
+ * The reader's footer: the page turns at the two ends, the page and percentage ("Go to page" on click), the slider, the
+ * chapter and the reading time left. It follows the text above it: with two columns it is in two halves, the slider in
+ * the left one and the chapter in the right one; with one column it is as wide as the text, and the slider takes the
+ * room it finds. In the continuous scroll the arrows go up and down. On small screens the slider has a row of its own
+ * and the chapter is hidden (BookFooter.css). Above it, when there is something to offer: "Back to page N" and, at the
+ * end of the book, the next volume.
  */
 export default function BookFooter() {
     const { token: { colorBgContainer, colorBorderSecondary } } = antdTheme.useToken();
@@ -46,7 +49,10 @@ export default function BookFooter() {
             '--book-text-width': `${pageLayout?.textWidth ?? 0}px`,
         }}
     >
-        <BookJumpBack/>
+        <div id="book-over-footer">
+            <BookJumpBack/>
+            <BookNextVolume/>
+        </div>
         {button(before)}
         <div id="book-footer-progress">
             <div id="book-footer-location">
@@ -58,6 +64,7 @@ export default function BookFooter() {
         </div>
         <div id="book-footer-chapter">
             <BookChapter/>
+            <BookTimeLeft/>
         </div>
         {button(after)}
     </Layout.Footer>;

@@ -19,7 +19,9 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Bionic reading** | The first letters of each word in bold (light, medium or strong), in the pages shown only: the `.epub`, the positions, the bookmarks and the notes do not depend on it (§5.3) |
 | **Several books at once** | Select books on All books or on a shelf to mark them as read or unread, and for the admins to recreate or delete them, with the progress and what failed; "Select missing" after **Check files** (§4.6) |
 | **Reading modes** | Automatic (one or two columns, by the room there is), single column, two columns, continuous scroll through the whole book; pages turn with the keys, the wheel, a trackpad, a swipe or a tap on the edges (§5.3, §5.4) |
-| **Page slider and "Go to page"** | A slider in the footer scrolls through the book, a click on "12 of 345 · 3%" asks for a page, and "Back to page N" returns to where the reader was (§5.4) |
+| **Page slider and "Go to page"** | A slider in the footer scrolls through the book, a click on "12 of 345 · 3%" asks for a page, and "Back to page N" returns to where the reader was, also after a link, an entry of the contents or a search result (§5.4) |
+| **Reading time left** | In the chapter and in the book, in the footer (§5.4) |
+| **Next volume** | At the end of a book the reader offers the next one of the shelf (§5.10) |
 | **Progress** | Per user: CFI, location, fraction, last read. Saved 800 ms after each page turn and when the page is hidden |
 | **Missing files** | A book whose `.epub` is gone, or whose library folder cannot be reached (a disk not mounted), says so in the reader and in the detail drawer; admins look for all of them with **Check files** (§4.9) |
 | **Bookmarks and notes** | Per user and CFI-based: bookmarks with a ribbon in the page, highlights in five colours with an optional comment |
@@ -509,14 +511,16 @@ Tried in headless Chromium, Firefox and WebKit on five books, following a line o
 
 ### 5.4 Navigation
 
-- Footer: the page turns at the two ends, `{current} of {total} · {percentage}`, the slider, the current chapter. It follows the columns really shown: with two it is in two halves, the slider in the left one and the chapter in the right one; with one it is as wide as the text, and the slider takes the free space. In the continuous scroll the arrows point up and down. Under 768 px the slider has a row of its own above the rest, and the chapter is hidden. Header: contents button, book title, "Edit EPUB" for the admins, full screen button, settings button. No button back to the library.
+- Footer: the page turns at the two ends, `{current} of {total} · {percentage}`, the slider, the current chapter and the reading time left. It follows the columns really shown: with two it is in two halves, the slider in the left one and the chapter in the right one; with one it is as wide as the text, and the slider takes the free space. In the continuous scroll the arrows point up and down. Under 768 px the slider has a row of its own above the rest, and the chapter is hidden (the time stays). Header: contents button, book title, "Edit EPUB" for the admins, full screen button, settings button. No button back to the library.
 - **On a touch screen** (`pointer: coarse`: phones and tablets) the header and the footer are hidden while reading: a tap in the middle (or a click there, with a mouse on a tablet) shows them, another one or a page turn hides them. They are over the text (`BookBars.css`), which has the whole window, so nothing moves. They also show while the book is loading. "Back to page N" stays.
-- **Full screen** (`BookFullscreen.jsx`): the button takes away the bars of the browser too, and the whole page goes full screen, since the drawers and the dialogs are outside of the reader. Browsers allow it only after a click, so it cannot start by itself, and leaving the reader ends it. The button is not there where the browser cannot do it, as on an iPhone.
+- **Full screen** (`BookFullscreen.jsx`): the button takes away the bars of the browser too, and the whole page goes full screen, since the drawers and the dialogs are outside of the reader. Browsers allow it only after a click, so it cannot start by itself; leaving the reader ends it, going to the next volume does not. The button is not there where the browser cannot do it, as on an iPhone.
 - **Page numbers** are foliate locations: 1 location = 1500 bytes of the sections in the reading order, whatever the font and the window. The number shown is the one of the start of the screen, so with large screens some numbers never show, and with small ones several screens share a number. The percentage is where the screen ends (100% on the last one).
+- **The end of the book** is fraction 1 exactly, which is what makes a book "Read". foliate adds up floats, and on the last page can give 0.9999999999999998 or 1.0000000000000002, which the server refuses: `updatePage()` in `BookId.jsx`, where every fraction passes (the saved position, the bookmarks, the slider), takes anything from 0.999999 as 1. The continuous scroll counts the last pixel as reached (the browser rounds the scroll offset, and up to 0.000007 of a book was left).
+- **Reading time left** (`displays/BookTimeLeft.jsx`): "12 min left in chapter", and the one of the book next to it when the window has two columns and at least 1200 px, else in the tooltip; nothing on the last page. foliate gives the minutes of the file and of the book with every position, in the pages and in the continuous scroll: 1600 bytes of the files a minute, markup included, whatever the reader's pace. The ones of the chapter are worked out from them (`timeLeft()` in `utils/bookChapters.js`): plus the other files of the chapter, minus the part of the file that is of the next chapters, by its characters. Before the first entry of the contents only the book has a time, and a book with fixed pages has none.
 - **Chapters** (`utils/bookChapters.js`): a chapter goes from its entry of the contents to the next entry of the same or of a higher level, so "Part 1" has its chapters in it. Many novels have several files for a chapter (the text is cut around each illustration), some have several chapters in a file. An entry without a link (the title of a part) starts with the first entry inside it.
 - **Slider** (`displays/BookSlider.jsx`): follows the page turns; while it is dragged a tooltip shows the percentage, and the book jumps when it is released. During a drag the book ignores the pointer, since its iframe would keep the mouse events for itself.
 - **Go to page**: a click on the page number opens a small popover with a number field (Enter or **Go**). The jump (`utils/bookPages.js`) does not use foliate's `goToFraction()`, which can land a screen or more away: it chooses the screen once the section is laid out and the number of its screens is known, so the page shown is the one typed whenever a screen starts in that page, else the screen that contains its start (a lower number). In the continuous scroll the page typed is at the top of the window, except in the last window of the book. After the jump the paginated layouts keep to the text of the screen, so another font size or window does not move it away (a screen with nothing on it is kept by its place in the section).
-- **Back to page N** (`displays/BookJumpBack.jsx`): after a jump with the slider or to a page, a small button above the footer returns to the exact position left (its CFI), since the new one is saved by itself. After several jumps it is still the page the first one left. It goes away once used, dismissed, or after three page turns.
+- **Back to page N** (`displays/BookJumpBack.jsx`): after a jump (the slider, a page number, Home and End, an entry of the contents, a search result, a note, a bookmark, a link inside the book such as a footnote), a small button above the footer returns to the exact position left (its CFI), since the new one is saved by itself. After several jumps it is still the page the first one left. It goes away once used, dismissed, or after three page turns.
 - **Right-to-left books** (`page-progression-direction="rtl"`): the next page is on the left, so the left button, the ← key and a tap on the left edge go forward, and the slider goes from right to left. A swipe moves the text itself, so it follows the direction of the text; in fixed-layout books a swipe to the right goes forward.
 - **Turning pages** (`utils/pageTurns.js`): a turn lasts 300 ms (foliate's animation, none with `prefers-reduced-motion`). What is asked meanwhile waits, up to five turns, and follows without animation.
 
@@ -544,7 +548,7 @@ The left header button opens a drawer with four tabs:
 | :--- | :--- |
 | **TOC** | Tree of `book.toc`, expanded; a click goes to the entry and closes the drawer. Each time it is shown the current chapter is highlighted and in the middle of the list, with the entries around it unfolded; what else the reader has folded stays folded |
 | **Notes** | Colour dot, chapter, quoted text, comment and date; click to jump, edit (opens the note modal) or delete |
-| **Bookmarks** | **Pick Paragraph** (enters pick mode), **Current View** (bookmarks the current location); the list shows label, percentage, chapter and date; click to jump, delete with a confirmation |
+| **Bookmarks** | **Pick Paragraph** (enters pick mode), **Current View** (bookmarks the current location); the list shows label, percentage, chapter and date; click to jump, edit the label or delete (with a confirmation) |
 | **Search** | Full-text search over the whole book, or only in the **Current chapter** as the contents have it (§5.4; before the first entry, the file shown), results with chapter and highlighted excerpt; a click jumps to the match; the matches are outlined in the page. In a chapter foliate searches one file at a time, with a filter that leaves out the text of the other chapters |
 
 ### 5.6 Bookmarks and notes
@@ -555,7 +559,7 @@ The left header button opens a drawer with four tabs:
 2. **Pick Paragraph** mode (a banner asks to tap a paragraph) or **Alt+click** at any time on a `p`, `li`, `h1`–`h6` or `blockquote`: the CFI of the paragraph's first visible character, label = its first 65 characters.
 3. **Bookmark Exact Selection** in the selection menu.
 
-Each bookmark is drawn as a red ribbon next to its first character (`utils/bookOverlayer.js`); clicking the ribbon offers **Remove Bookmark**.
+Each bookmark is drawn as a red ribbon next to its first character (`utils/bookOverlayer.js`); clicking the ribbon opens the bookmark modal (`modals/BookmarkModal.jsx`), as the edit button of the list does: the label, **Save** (`PUT …/bookmarks/{id}` with `{label}`; an empty label shows the chapter instead) and **Delete**.
 
 **Selection menu**: selecting text (mouse or touch) shows a floating toolbar with five colour swatches (yellow, green, blue, pink, orange: one tap creates a highlight without comment), **Add Note** (opens the note modal), **Bookmark Exact Selection**, **Copy**, **Translate** (Google Translate to Italian in a new tab) and close.
 
@@ -593,6 +597,19 @@ When the book opens, `utils/textAnchor.js` checks each one against the documents
 Text is compared without any whitespace and in Unicode NFC, so reformatting the XHTML (line breaks, indentation, non-breaking spaces) changes nothing; a change to the words themselves makes the anchor lost.
 
 Rows saved before anchors existed get theirs the first time they are found in place. Bookmarks without text but with a `«…»` label (Pick Paragraph, selection) are searched by the text of their label. Measured with a test harness on a real book (2026-12-12): unchanged book, paragraphs inserted before, whitespace reformatted, spine reordered and text rewritten all gave the expected result, in a few milliseconds; on a second book with a 459,000-character section, a point anchor takes under 1 ms. There is no JavaScript test runner in the project: these checks are not part of the suite.
+
+### 5.10 The next volume
+
+On the last page of a book (§5.4) a button above the footer, **Next: {title}**, opens the next volume (`displays/BookNextVolume.jsx`), and nothing shows when there is none. The reader asks `GET …/books/{book}/next` the first time the end is reached; the answer is a book as in the lists, or `null`.
+
+`NextBookFinder` looks among the books of the same group of the shelf page: the shelf, and in it the first folder below the shelf (`BookFolderGrouper`). For a book in no shelf, its first-level folder; the books right in the folder of the library are not a series, and have no next one.
+
+- By number: the lowest one above the number of the book. The number is the one of the new volumes (§4.10, part and volume, from the title, else from the file name), else the series index of the metadata. Gaps are allowed ("Vol. 8", then "Vol. 15" when the shelf has nothing between them).
+- The books whose file names differ only from the number on are a series, and go by the number in the file name: the title of "Monogatari - LN 04" is "Monogatari - Volume 03", and it still comes after "Monogatari - LN 03". File names that start again from 1 in each part of the title are one series per part.
+- A folder can hold two series. A series that has the number of the book too is not the one of the book: "Bonus Story - LN 02" is not followed by "An Explosion - LN 03" when there is an "An Explosion - LN 02". In "Volume 03", "_Volume 4", "vol.07" no number comes twice, so they are one series, by number.
+- A book without a number, and the last volume, are followed by the next book by file name, in natural order: "LN EX" after "LN 05". But a volume never follows the last one that way.
+
+The new book starts a reader of its own (`BookLayout` is keyed by the book): nothing of the old one stays, but for the settings and the full screen.
 
 ---
 
@@ -1134,6 +1151,8 @@ Found by reading the code (2026-12-11, updated on 2026-12-12 for the server-side
 **Frontend**
 
 - In a file with several chapters, the last one that starts on the screen is the current one, also when most of the screen is of the one before.
+- The time left in a chapter that ends in the middle of another file does not count that part until the reader gets to that file.
+- In a book with vertical lines in the continuous scroll, and in one with fixed pages shown in pairs, the last screen does not give fraction 1 (foliate tells where it starts, or its first page): the book stays "Reading" and no next volume is offered.
 - Range reader: the cache is FIFO although its comment says LRU; a `200` answer is accepted as a chunk; the top-level object has no `arrayBuffer()` (latent issue for small zips with a comment).
 - A bookmark and a highlight on the exact same selection share the overlay key, so one hides the other.
 - Anchors (§5.9) find text that moved, not text that changed: a fixed typo inside a highlight makes it lost. A Current View bookmark on a page without text (an illustration) has no text to check.
@@ -1168,15 +1187,16 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 | `GET` | `/books/file-status` | admin | "Check files": `{library_available, missing: [ids]}`, the registered books whose file is missing; none when the library cannot be reached (§4.9) |
 | `POST` | `/books` | admin | Register a book `{url}`: the server reads its metadata and cover (§4.2). `400` bad path, `404` missing file, `409` already registered, `422` invalid body or unreadable EPUB, `503` library unreachable |
 | `GET` | `/books/{book}` | user | Book with metadata (cover URL `books_cover`), progress and `file_status` (§4.9) |
+| `GET` | `/books/{book}/next` | user | The next volume (§5.10): a book as in the lists, or `null` |
 | `PUT` | `/books/{book}` | admin | "Recreate": read metadata and cover from the file again, no body. `400`/`404`/`422`/`503` from the file as for `POST` |
 | `DELETE` | `/books/{book}` | admin | Unregister (file kept) |
 | `GET` | `/books/{book}/metadata` | user | All metadata fields, with creators, series and cover URL `books_cover`, and `file_status` (§4.9) |
 | `GET` | `/books/{book}/cover` | user | Original cover image, real MIME type, `nosniff` (§4.5); `404` or `503` without the file (§4.9) |
 | `GET`/`HEAD` | `/books/{book}/book.epub`, `/books/{book}/epub` | user | The file, with `Range` support (§5.1); `404` for a missing file, `503` library unreachable (§4.9) |
-| `PUT` | `/books/{book}/mark-read`, `/mark-unread` | user | Fraction 1 / 0, position and its anchor cleared. `mark-unread` creates nothing for a book never opened, which would show as read just now |
+| `PUT` | `/books/{book}/mark-read`, `/mark-unread` | user | Fraction 1 / 0, position and its anchor cleared, `last_read` left alone: a book never opened and marked as read has none, and `mark-unread` creates nothing for it |
 | `PUT` | `/books/{book}/position` | user | Save progress `{position, current, total, fraction, update, text, prefix, section_href}` (`PositionInput`) |
 | `GET`/`POST` | `/books/{book}/bookmarks` | user | List / add the user's bookmarks (`BookmarkInput`, with the anchor) |
-| `PUT`/`DELETE` | `/books/{book}/bookmarks/{bookmark}` | user | Move own bookmark or complete its anchor (`BookmarkUpdateInput`, null fields unchanged) / delete it |
+| `PUT`/`DELETE` | `/books/{book}/bookmarks/{bookmark}` | user | Change the label of an own bookmark (empty clears it), move it or complete its anchor (`BookmarkUpdateInput`, null fields unchanged) / delete it |
 | `GET`/`POST` | `/books/{book}/notes` | user | List / add the user's notes (`NoteInput`, with the anchor) |
 | `PUT`/`DELETE` | `/books/{book}/notes/{note}` | user | Edit own note: comment, colour, or new CFI and anchor (`NoteUpdateInput`, null fields unchanged) / delete it |
 | `GET` | `/shelves` | user | The shelves index with counts, progress and covers, plus "not in shelves" (§4.3) |
@@ -1249,12 +1269,13 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Controller/ApiBooksAddControllerTest` | "Add book" (400, 404, 409, 422, 503, success with the shelf of the library), "Recreate", the file routes and the library check, `BookAddInput` validation. The actions are called directly: a `WebTestCase` would need a database for `#[MapEntity]` |
 | `Controller/ApiBooksFileStatusTest` | "Check files" (the missing ids, none when the library folder is gone or empty, admins only, the route not taken for a book), `file_status` of a single book in the reader's and the drawer's routes, the cover's `404` and `503` with their message |
 | `Entity/BookMetadataTest` | `modified` stored in UTC, `publication` serialized as `Y-m-d` |
-| `Controller/ApiBooksAnnotationsControllerTest` | Bookmarks, notes and position with their anchors (§5.9): add, move, ownership checks, `update: false`, mark read/unread clearing the anchor, a book never opened marked as unread |
+| `Controller/ApiBooksAnnotationsControllerTest` | Bookmarks, notes and position with their anchors (§5.9): add, move, the label of a bookmark, ownership checks, `update: false`, mark read/unread clearing the anchor, a book never opened marked as read or unread |
 | `Model/Api/AnnotationInputValidationTest` | The five DTOs of bookmarks, notes and position: boundaries, colours, fractions, lengths |
 | `Entity/TextAnchorTest` | Anchor fields and their serialization (`section_href`, no `section_index`), snake_case input |
 | `Repository/BookProgressRepositoryTest`, `BookNoteRepositoryTest`, `BookBookmarkRepositoryTest` | The progress lookup's and the note and bookmark lists' DQL compile against the mapping |
 | `Repository/BookRepositoryTest` | The "All books" query for every sort and direction, with every status, shelf and search filter: the three queries (page, filtered count, library count), the ORDER BY with the id tie-break, the user in the join condition and never in the WHERE (also in the compiled SQL), the bound parameters, escaped `%` / `_` / `\` in the search, the 8-word cap, no Doctrine deprecation; the books below a folder (wildcards escaped, exact prefix, metadata and shelf in the same query); the shelf, "not in shelves", shelf-statistics, books-with-a-cover and file-paths queries compile. The repository keeps string literals out of its DQL, since compiling one would need a database connection |
 | `Model/Api/BookListQueryTest` | `BookListQuery` validation (limits, order, shelf id or `none`, no trailing line break), `terms()`, `direction()`, `isFiltered()`; binding through the real `RequestPayloadValueResolver` with the attribute of the controller: defaults on an empty query string, strings to ints and enums, `400` for invalid values |
+| `Service/NextBookFinderTest`, `Controller/ApiBooksNextTest` | The next volume (§5.10): numbers from the title, the file name or the metadata, half volumes, gaps, two editions, titles that count in another way than the file names, two series in a folder, books without number, sub-folders, books in no shelf; the answer of the route |
 | `Service/BookFolderGrouperTest` | Groups of a shelf and of the library root: root group first, natural order, no empty group, deeper paths, books outside the base folder |
 | `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one, folder counts, empty shelves, order kept, the count of new volumes; `BookCoverUrlGenerator` |
 | `Service/Release/NewVolumeFinderTest`, `Service/Release/RanobeDbClientTest`, `Service/Release/ReleaseCheckerTest`, `Command/BooksReleasesCheckCommandTest` | The new volumes (§4.10): parts, half volumes, series without numbers, short stories, dates to come or not fully known; the series found by name or not, the volumes kept, the second between two requests; a check with a failing series, an unreachable site, a shelf deleted meanwhile, and its progress in the cache and on the topic; the command for every library or one, and its exit codes |

@@ -68,6 +68,8 @@ class AnnotationInputValidationTest extends KernelTestCase
         yield 'bookmark update: complete' => [new BookmarkUpdateInput(self::CFI, 0.5, 'after', 'before', 'further', 'OEBPS/Text/chapter5.xhtml')];
         yield 'bookmark update: boundaries' => [new BookmarkUpdateInput($cfi, 1.0, $short, $short, $short, $short)];
         yield 'bookmark update: start of the book' => [new BookmarkUpdateInput(fraction: 0.0)];
+        yield 'bookmark update: label' => [new BookmarkUpdateInput(label: $short)];
+        yield 'bookmark update: label cleared' => [new BookmarkUpdateInput(label: '')];
 
         yield 'note: cfi alone' => [new NoteInput(cfi: self::CFI)];
         yield 'note: complete' => [new NoteInput(self::CFI, 'highlighted', 'A comment', '#4caf50', 'Chapter 3', 'before', 'after', 'OEBPS/Text/chapter3.xhtml')];
@@ -141,6 +143,7 @@ class AnnotationInputValidationTest extends KernelTestCase
         yield 'bookmark: long suffix' => [new BookmarkInput(cfi: self::CFI, suffix: $short), ['suffix']];
         yield 'bookmark: long section href' => [new BookmarkInput(cfi: self::CFI, sectionHref: $short), ['sectionHref']];
 
+        yield 'bookmark update: long label' => [new BookmarkUpdateInput(label: $short), ['label']];
         yield 'bookmark update: long cfi' => [new BookmarkUpdateInput(cfi: $cfi), ['cfi']];
         yield 'bookmark update: long text' => [new BookmarkUpdateInput(text: $short), ['text']];
         yield 'bookmark update: long prefix' => [new BookmarkUpdateInput(prefix: $short), ['prefix']];

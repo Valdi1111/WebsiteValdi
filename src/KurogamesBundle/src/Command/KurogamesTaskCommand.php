@@ -101,8 +101,8 @@ class KurogamesTaskCommand extends AbstractTaskCommand
                 'Rebuild the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners)',
             ),
             'pulls_reminder' => new ManualTask(
-                'Pulls import reminder: notifies when the pulls were last imported 30 days ago or more',
-                note: 'Batch only; skips the profiles without a recorded import. Repeated every 30 days',
+                'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',
+                note: 'Batch only; skips the profiles without a recorded import. Repeated after the same days',
             ),
         ];
     }

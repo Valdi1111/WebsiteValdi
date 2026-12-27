@@ -99,6 +99,28 @@ class PullsReminderTest extends KernelTestCase
         self::assertSame(['2026-12-31', '2027-01-30'], $remindedOn);
     }
 
+    public function testAProfileChoosesItsDays(): void
+    {
+        $weekly = $this->profile('2026-12-19 21:00:00')->setPullsReminderDays(7);
+        $this->notifier->remind([$weekly, $this->profile('2026-11-26 21:00:00')->setPullsReminderDays(60)]);
+
+        self::assertCount(1, $this->sent);
+        self::assertStringContainsString('last imported 7 days ago', (string) $this->sent[0]->getDescription());
+
+        $this->clock->modify('+6 days');
+        $this->notifier->remind([$weekly]);
+        self::assertCount(1, $this->sent);
+
+        $this->clock->modify('+1 day');
+        $this->notifier->remind([$weekly]);
+        self::assertCount(2, $this->sent, 'The same days between two reminders');
+    }
+
+    public function testTheDaysStayBetween1And180(): void
+    {
+        self::assertSame([1, 180, 45], array_map(static fn (int $days): int => (new HoyoverseGameProfile())->setPullsReminderDays($days)->getPullsReminderDays(), [0, 999, 45]));
+    }
+
     public function testANewImportStartsAgainTheCount(): void
     {
         $this->notifier->remind([$this->profile('2026-11-27 10:00:00', '2026-10-15 18:00:00')]);

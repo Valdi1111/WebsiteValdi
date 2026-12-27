@@ -28,7 +28,7 @@ final class KurogamesProfileSettings
             new ProfileSetting('dailies', 'Dailies reminder', ProfileSettingKind::Reminder, HasDailiesInterface::class, 'dailiesCheck'),
             new ProfileSetting('weeklies', 'Weeklies reminder', ProfileSettingKind::Reminder, HasWeekliesInterface::class, 'weekliesCheck'),
             // Every game of the provider has a pull tracker
-            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, GameInterface::class, 'pullsReminder'),
+            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, GameInterface::class, 'pullsReminder', 'pullsReminderDays', thresholdUnit: 'days'),
         ];
     }
 }

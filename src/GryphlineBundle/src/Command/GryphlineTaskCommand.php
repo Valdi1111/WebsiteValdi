@@ -120,8 +120,8 @@ class GryphlineTaskCommand extends AbstractTaskCommand
                 \sprintf('Per profile: tracked like the "Sync" button, banners %d s apart', self::PULLS_BANNER_STAGGER_SECONDS),
             ),
             'pulls_reminder' => new ManualTask(
-                'Pulls import reminder: notifies when the pulls were last imported 30 days ago or more',
-                note: 'Batch only; skips the profiles with the automatic sync on, and those without a recorded import. Repeated every 30 days',
+                'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',
+                note: 'Batch only; skips the profiles with the automatic sync on, and those without a recorded import. Repeated after the same days',
             ),
             'catalog_update' => new ManualTask(
                 'Rebuild the Endfield operator and weapon catalog from AkeData',

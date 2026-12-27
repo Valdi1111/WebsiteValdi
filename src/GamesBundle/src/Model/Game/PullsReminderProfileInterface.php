@@ -7,6 +7,8 @@ namespace App\GamesBundle\Model\Game;
  */
 interface PullsReminderProfileInterface extends GameProfileInterface
 {
+    public function getPullsReminderDays(): int;
+
     public function getPullsReminderSentAt(): ?\DateTimeImmutable;
 
     public function setPullsReminderSentAt(?\DateTimeImmutable $pullsReminderSentAt): static;

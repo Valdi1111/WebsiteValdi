@@ -19,7 +19,7 @@ final class PerfectworldProfileSettings
     public static function all(): array
     {
         return [
-            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasPullTrackerInterface::class, 'pullsReminder'),
+            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasPullTrackerInterface::class, 'pullsReminder', 'pullsReminderDays', thresholdUnit: 'days'),
         ];
     }
 }

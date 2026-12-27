@@ -15,9 +15,6 @@ use Psr\Log\LoggerInterface;
  */
 class PullsReminderNotifier
 {
-    /** Days without an import before the first reminder, and between two reminders */
-    public const int REMINDER_DAYS = 30;
-
     public function __construct(
         private readonly GameProfileEmbedFactory $embedFactory,
         private readonly UnifiedNotificationService $notificationService,
@@ -27,9 +24,9 @@ class PullsReminderNotifier
     }
 
     /**
-     * Notifies the profiles whose last import and last reminder are both REMINDER_DAYS old. Skipped: a profile without
-     * a recorded import (its age is unknown), and one that no notification can reach, which gets its reminder at the
-     * first run after the player picks a platform and links its account.
+     * Notifies the profiles whose last import and last reminder are both as old as the days they have chosen. Skipped: a
+     * profile without a recorded import (its age is unknown), and one that no notification can reach, which gets its
+     * reminder at the first run after the player picks a platform and links its account.
      *
      * @param iterable<PullsReminderProfileInterface> $profiles active, with the reminder on and without automatic sync
      */
@@ -47,7 +44,7 @@ class PullsReminderNotifier
             if ($importedAt === null || $user === null || !self::isReachable($user, $profile->getNotificationPlatforms())) {
                 continue;
             }
-            if ($daysSince(max($importedAt, $profile->getPullsReminderSentAt() ?? $importedAt)) < self::REMINDER_DAYS) {
+            if ($daysSince(max($importedAt, $profile->getPullsReminderSentAt() ?? $importedAt)) < $profile->getPullsReminderDays()) {
                 continue;
             }
 

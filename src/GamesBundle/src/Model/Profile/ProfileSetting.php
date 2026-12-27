@@ -13,8 +13,9 @@ namespace App\GamesBundle\Model\Profile;
 final readonly class ProfileSetting
 {
     /**
-     * @param class-string $capability  interface the game service must implement
-     * @param list<string> $extraFields other fields of the same feature (endgamesSettings, sub-options...)
+     * @param class-string $capability    interface the game service must implement
+     * @param list<string> $extraFields   other fields of the same feature (endgamesSettings, sub-options...)
+     * @param string|null  $thresholdUnit shown after the threshold in the chat ("days"), null for an amount of the game
      */
     public function __construct(
         public string $key,
@@ -24,6 +25,7 @@ final readonly class ProfileSetting
         public string $field,
         public ?string $thresholdField = null,
         public array $extraFields = [],
+        public ?string $thresholdUnit = null,
     ) {
     }
 

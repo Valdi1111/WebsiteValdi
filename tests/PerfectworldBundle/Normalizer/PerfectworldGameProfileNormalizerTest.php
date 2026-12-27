@@ -87,6 +87,6 @@ class PerfectworldGameProfileNormalizerTest extends TestCase
             AbstractNormalizer::OBJECT_TO_POPULATE => $profile,
         ]);
 
-        $this->assertSame(['active', 'notificationPlatforms', 'pullsReminder'], $contexts[0][AbstractNormalizer::ATTRIBUTES]);
+        $this->assertSame(['active', 'notificationPlatforms', 'pullsReminder', 'pullsReminderDays'], $contexts[0][AbstractNormalizer::ATTRIBUTES]);
     }
 }

@@ -90,6 +90,7 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertFalse($data['supports_pull_sync']);
         self::assertNull($data['last_pulls_import_at']);
         self::assertTrue($data['pulls_reminder']);
+        self::assertSame(30, $data['pulls_reminder_days']);
         self::assertSame(['discord'], $data['notification_platforms']);
         self::assertArrayNotHasKey('pulls_reminder_sent_at', $data);
         self::assertArrayNotHasKey('account', $data);
@@ -105,6 +106,7 @@ class ElementagamesSerializationTest extends KernelTestCase
             'game_uid' => '1',
             'level' => 99,
             'pulls_reminder' => false,
+            'pulls_reminder_days' => 45,
             'notification_platforms' => ['telegram'],
             'last_pulls_import_at' => '2026-12-01T10:00:00+01:00',
         ], ElementagamesGameProfile::class, 'json', [AbstractNormalizer::OBJECT_TO_POPULATE => $profile]);
@@ -114,6 +116,7 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertSame('978000123456', $profile->getGameUid());
         self::assertSame(34, $profile->getLevel());
         self::assertFalse($profile->isPullsReminder());
+        self::assertSame(45, $profile->getPullsReminderDays());
         self::assertSame(['telegram'], $profile->getNotificationPlatforms());
         self::assertNull($profile->getLastPullsImportAt());
     }

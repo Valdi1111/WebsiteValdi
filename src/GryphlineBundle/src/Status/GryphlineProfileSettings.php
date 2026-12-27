@@ -29,7 +29,7 @@ final class GryphlineProfileSettings
             new ProfileSetting('dailies', 'Dailies reminder', ProfileSettingKind::Reminder, HasDailiesInterface::class, 'dailiesCheck'),
             new ProfileSetting('weeklies', 'Weeklies reminder', ProfileSettingKind::Reminder, HasWeekliesInterface::class, 'weekliesCheck'),
             new ProfileSetting('sync_pulls', 'Pulls sync', ProfileSettingKind::Sync, HasAutoPullImportInterface::class, 'syncPulls'),
-            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasAutoPullImportInterface::class, 'pullsReminder'),
+            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, HasAutoPullImportInterface::class, 'pullsReminder', 'pullsReminderDays', thresholdUnit: 'days'),
         ];
     }
 }

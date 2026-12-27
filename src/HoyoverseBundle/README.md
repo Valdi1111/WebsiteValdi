@@ -274,7 +274,7 @@ The table `hoyoverse_diary_month` (`HoyoverseDiaryMonth`) has one row per profil
 
 The **Pulls Tracker** stores full Gacha banner history in the `hoyoverse_pull` table (`HoyoversePull`), calculates pity statistics (`5★`/`S-Rank` and `4★`/`A-Rank`), renders monthly distribution charts (`PullsMonthlyChart`), and provides per-banner breakdowns (`PullsBannerCard` / `PullsBannerDetail`).
 
-Pity and banner statistics come from `Service/Pull/HoyoversePullStatsCalculator`, a pure service (same contract as `PerfectworldPullStatsCalculator`): `HoyoversePullRepository` only runs the queries, and the overview/list actions compose `groupRowsByBanner()` (gacha types missing from the config become dynamic 90/10 groups), `compute()` and `filterAndPaginate()`.
+Pity and banner statistics come from `Service/Pull/HoyoversePullStatsCalculator`, a pure service (same contract as `PerfectworldPullStatsCalculator`): `HoyoversePullRepository` only runs the queries, and the overview/list actions compose `groupRowsByBanner()` (gacha types missing from the config become dynamic 90/10 groups), `findBanner()` (the group of a key and its rows, dynamic groups included; also used by the share card), `compute()` and `filterAndPaginate()`. The manual pulls do not accept a dynamic group (`allow_manual: false`).
 
 ### 7.1 Architecture, DTOs, Async Queue (`hoyoverse_pulls`) & Locking
 - **Interfaces & Traits**:
@@ -458,7 +458,7 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/history?currency=` | Last 12 months stored for a currency: totals by source, pull equivalent and pulls made |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/entries` | Paginated list of Diary entries |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets the site's Mercure cookie and returns `available_backup_importers`, `mercure_topic` (null: poll), and `active_operation` |
-| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons (`pool` keeps those of one entry of `pools`); the first banner without `banner`, 400 for an unknown one |
 | `GET` | `/api/hoyoverse/gameProfiles/{gameProfile}/pulls/export?banner=` | CSV file of the pulls, server time; endpoint of GamesBundle ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/sync` | Queues automatic pull sync via `stoken_v2` (returns `operation`) |
 | `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-powershell` | Validates a PowerShell-extracted Gacha URL and queues import on `hoyoverse_pulls` (returns `operation`) |

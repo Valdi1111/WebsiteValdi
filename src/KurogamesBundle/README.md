@@ -452,7 +452,7 @@ Paths are under `/api/kurogames` on `games.<domain>`; `{account}` and `{gameProf
 | `POST` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/import-backup` | Validates a backup file and queues its import (`202` / `400` / `409` / `503`) |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/operations/{operationId}` | Latest snapshot of a pull operation (polling fallback) |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Banner summaries, monthly timeline, importers; sets the site's Mercure cookie and returns `mercure_topic` (null: poll) |
-| `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls of a banner (`banner`, `rarities`, `search`, `page`, `limit`; `rarities=0` lists the unknown pulls) |
+| `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls of a banner (`banner`, `rarities`, `search`, `pool`, `page`, `limit`; `rarities=0` lists the unknown pulls, `pool` keeps those of one entry of `pools`); the first banner without `banner`, 400 for an unknown one |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/card` | Shareable PNG of the pulls (`banner`, `all`, `player`) |
 | `GET` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual/suggestions` | 5★ items a manual S of the banner can be (`banner`), with icons |
 | `POST` | `/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual` | Adds a manual S (`201 {success, pull_id}`) |

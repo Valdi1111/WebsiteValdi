@@ -276,7 +276,7 @@ Same paths and route names as the other providers (names `elementagames_api_elem
 | Endpoint | Route name suffix | Notes |
 | :--- | :--- | :--- |
 | `GET …/pulls/overview` | `pulls_overview` | Known banners and every stored pool, monthly timeline, importer metadata, Mercure topic, running import |
-| `GET …/pulls?banner=&rarities=&search=&page=&limit=` | `pulls_list` | Rows of one banner (pool id), newest first; an unknown banner falls back to the first one |
+| `GET …/pulls?banner=&rarities=&search=&page=&limit=` | `pulls_list` | Rows of one banner (pool id), newest first; the first banner without `banner`, 400 for an unknown one |
 | `POST …/pulls/import-backup` | `pulls_import_backup` | `importer` + one `file`; checked (format, role, server) before it is queued (202), 409 while an import runs |
 | `GET …/pulls/operations/{operationId}` | `pulls_operation_status` | Status of an import of this profile (`operationId` is a UUID; anything else is a 404) |
 | `GET …/pulls/card` | `pulls_card` | Shareable card (`ElementagamesPullCardBuilder`, also used by the chat `/pulls`, whose banner list holds the configured banners and every pool with stored pulls) |

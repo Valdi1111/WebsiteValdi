@@ -205,7 +205,7 @@ php bin/console hoyoverse:hsr-catalog:update
 php bin/console hoyoverse:zzz-catalog:update
 ```
 
-The Endfield and NTE catalogs also read the irminsul.gg banner schedule (banner dates, Endfield rate-up items): after deploying that change, rebuild both once instead of waiting for their weekly task:
+The Endfield and NTE catalogs also read the irminsul.gg banner schedule (banner dates, Endfield rate-up items), and the Endfield one holds the paths of the item images: after deploying either change, rebuild both once instead of waiting for their weekly task:
 
 ```bash
 php bin/console gryphline:ake-catalog:update

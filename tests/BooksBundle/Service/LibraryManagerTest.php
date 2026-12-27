@@ -3,13 +3,13 @@
 namespace App\Tests\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Library;
-use App\BooksBundle\Exception\InvalidLibraryFolderException;
-use App\BooksBundle\Exception\LibraryConflictException;
-use App\BooksBundle\Model\LibraryFolder;
 use App\BooksBundle\Model\LibrarySummary;
 use App\BooksBundle\Repository\LibraryRepository;
 use App\BooksBundle\Service\LibraryManager;
 use App\BooksBundle\Service\LibraryRoots;
+use App\CoreBundle\Exception\InvalidLibraryFolderException;
+use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Model\Library\LibraryFolder;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\DBAL\Driver\Exception as DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;

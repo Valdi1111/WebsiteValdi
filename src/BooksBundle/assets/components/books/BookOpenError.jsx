@@ -1,5 +1,5 @@
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { FileRequestError } from "@BooksBundle/utils/httpRangeReader";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { Button, Flex, Result, Typography, theme as antdTheme } from "antd";
 import React from "react";
 import { useNavigate } from "react-router";

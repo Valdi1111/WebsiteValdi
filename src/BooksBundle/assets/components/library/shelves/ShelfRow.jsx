@@ -1,4 +1,4 @@
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { FolderOpenOutlined, InboxOutlined } from "@ant-design/icons";
 import { Flex, Progress, Tag, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";

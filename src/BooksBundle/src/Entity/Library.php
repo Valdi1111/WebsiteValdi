@@ -3,6 +3,7 @@
 namespace App\BooksBundle\Entity;
 
 use App\CoreBundle\Flysystem\SharedFolderAdapter;
+use App\CoreBundle\Model\Library\LibraryInterface;
 use App\BooksBundle\Repository\LibraryRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -18,7 +19,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\UniqueConstraint(name: 'IDX_base_path', columns: ['base_path'])]
 #[ORM\Table(name: 'book_library')]
 #[ORM\Entity(repositoryClass: LibraryRepository::class)]
-class Library
+class Library implements LibraryInterface
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]

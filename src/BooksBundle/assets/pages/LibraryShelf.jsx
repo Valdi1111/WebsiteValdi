@@ -1,5 +1,4 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
@@ -11,6 +10,7 @@ import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDraw
 import ShelfEditDrawer from "@BooksBundle/components/library/shelves/ShelfEditDrawer";
 import ShelfNewVolumes, { ShelfNextVolume } from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import {

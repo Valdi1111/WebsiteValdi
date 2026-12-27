@@ -1,4 +1,4 @@
-import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import { useLibraries } from "@CoreBundle/components/libraries/LibrariesContext";
 import { AutoComplete, Flex, Typography } from "antd";
 import React from "react";
 
@@ -46,7 +46,7 @@ function parse(text) {
  * @param {{path: string, contains_library: boolean}[]} folders their first level
  */
 export default function LibraryFolderInput({ value = '', onChange, roots, folders, ...props }) {
-    const api = useBackendApi();
+    const { api } = useLibraries();
     const [open, setOpen] = React.useState(false);
     // The folders right inside each folder asked for, by its path; none for one the server refuses. A request that got
     // no answer (the network, a disk that wakes up) leaves nothing, and is sent again when the text changes or the
@@ -85,7 +85,7 @@ export default function LibraryFolderInput({ value = '', onChange, roots, folder
             const asked = requested.current;
             missing.split('\n').filter(path => !asked.has(path)).forEach(path => {
                 asked.add(path);
-                api.libraries().folders(path)
+                api.folders(path)
                     .then(res => res.data.folders, err => {
                         const status = err.response?.status ?? 0;
                         if (status >= 400 && status < 500) {

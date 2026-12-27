@@ -1,9 +1,9 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import { useBookDetail } from "@BooksBundle/components/library/detail/BookDetailContext";
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import {
     CheckOutlined,
     DeleteOutlined,

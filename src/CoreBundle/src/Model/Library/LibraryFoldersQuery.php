@@ -1,11 +1,12 @@
 <?php
 
-namespace App\BooksBundle\Model\Api;
+namespace App\CoreBundle\Model\Library;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Query string of GET /libraries/folders: a folder of the server ("/media/disk"), with the constraints of LibraryInput.
+ * Query string of GET /api/libraries/folders: a folder of the server ("/media/disk"), with the constraints of
+ * LibraryInput.
  */
 readonly class LibraryFoldersQuery
 {

@@ -1,8 +1,7 @@
-import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import LibraryFolderInput from "@BooksBundle/components/libraries/LibraryFolderInput";
-import { useLibraries } from "@BooksBundle/components/libraries/LibrariesContext";
-import { libraryPaths, parseId } from "@BooksBundle/components/libraries/libraryPaths";
-import { errorDetail } from "@CoreBundle/api-utils";
+import LibraryFolderInput from "@CoreBundle/components/libraries/LibraryFolderInput";
+import { useLibraries } from "@CoreBundle/components/libraries/LibrariesContext";
+import { parseId } from "@CoreBundle/components/libraries/libraryAddress";
+import { errorDetail, withLoadingMessage } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Divider, Drawer, Empty, Flex, Form, Input, Popconfirm, Skeleton, Space, Tag, Tooltip, Typography } from "antd";
@@ -11,24 +10,24 @@ import { matchPath, useLocation, useNavigate } from "react-router";
 
 const { Paragraph, Text, Title } = Typography;
 
-const plural = (count, one, many) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
-
 /**
- * One library of the drawer: its name (renamed in place), its folder, its counts, and Open, Rename and Delete. Delete
- * works only on an empty library, as on the server.
+ * One library of the drawer: its name (renamed in place), its folder, its counts, and Open, Rename and Delete. The site
+ * tells when Delete does not work (LibrariesSite.deletion).
  *
- * @param {import("@BooksBundle/components/libraries/LibrariesContext").LibrarySummary} library
+ * @param {import("@CoreBundle/components/libraries/LibrariesContext").LibrarySummary} library
  * @param {boolean} unavailable its folder is not there now
  * @param {boolean} current it is the one of the page
  * @param {() => void} onOpen
  * @param {(name: string) => Promise<void>} onRename
  * @param {() => Promise<void>} onDelete
+ * @param {() => void} onDeleteOpen the confirmation of Delete is shown
  */
-function LibraryItem({ library, unavailable, current, onOpen, onRename, onDelete }) {
+function LibraryItem({ library, unavailable, current, onOpen, onRename, onDelete, onDeleteOpen }) {
+    const { site } = useLibraries();
     // The name being typed, null when it is not being renamed
     const [name, setName] = React.useState(null);
     const [saving, setSaving] = React.useState(false);
-    const hasContent = library.books_count > 0 || library.shelves_count > 0;
+    const { disabledReason, description } = site.deletion(library);
 
     const save = () => {
         const typed = name.trim();
@@ -76,22 +75,22 @@ function LibraryItem({ library, unavailable, current, onOpen, onRename, onDelete
             </Space.Compact>}
         <Text type="secondary" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{library.base_path}</Text>
         <Flex align="center" justify="space-between" gap={8} wrap>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-                {plural(library.books_count, 'book', 'books')}, {plural(library.shelves_count, 'shelf', 'shelves')}
-            </Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>{site.describe(library)}</Text>
             <Space size={4}>
                 {!current && <Button size="small" onClick={onOpen}>Open</Button>}
                 <Button size="small" icon={<EditOutlined/>} disabled={name !== null} onClick={() => setName(library.name)}>Rename</Button>
-                <Tooltip title={hasContent ? 'Only a library without books and shelves can be deleted' : null}>
+                <Tooltip title={disabledReason}>
                     <Popconfirm
                         title={`Delete "${library.name}"?`}
-                        description="Its folder and its files stay as they are."
+                        description={description}
                         okText="Delete"
                         okButtonProps={{ danger: true }}
+                        // What it says may be old: a library can fill itself
+                        onOpenChange={open => open && onDeleteOpen()}
                         // The toast says why it failed
                         onConfirm={() => onDelete().catch(() => {})}
                     >
-                        <Button size="small" danger icon={<DeleteOutlined/>} disabled={hasContent}>Delete</Button>
+                        <Button size="small" danger icon={<DeleteOutlined/>} disabled={disabledReason !== null}>Delete</Button>
                     </Popconfirm>
                 </Tooltip>
             </Space>
@@ -107,6 +106,7 @@ function LibraryItem({ library, unavailable, current, onOpen, onRename, onDelete
  * @param {(name: string, folder: string) => Promise<void>} onAdd
  */
 function AddLibrary({ overview, onAdd }) {
+    const { site } = useLibraries();
     const [form] = Form.useForm();
     const [adding, setAdding] = React.useState(false);
     const [error, setError] = React.useState(null);
@@ -116,7 +116,7 @@ function AddLibrary({ overview, onAdd }) {
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        title={<>Not used from <Text code>BOOKS_LIBRARY_ROOTS</Text>: {overview.ignored_roots.join(', ')}</>}
+        title={<>Not used from <Text code>{site.rootsVariable}</Text>: {overview.ignored_roots.join(', ')}</>}
         description={'Only absolute paths count, and not "/", which would open the whole server.'}
     />;
 
@@ -133,7 +133,7 @@ function AddLibrary({ overview, onAdd }) {
                         become one. To switch it on, write the folders that hold your libraries, separated by commas,
                         in <Text code>.env.local</Text> on the server:
                     </Paragraph>
-                    <Text code>BOOKS_LIBRARY_ROOTS="/some/path,/another/path"</Text>
+                    <Text code>{`${site.rootsVariable}="/some/path,/another/path"`}</Text>
                 </>}
             />
         </>;
@@ -189,7 +189,7 @@ function AddLibrary({ overview, onAdd }) {
 }
 
 /**
- * "Manage libraries" (books admins, from the avatar menu and the library selector): a drawer with the libraries, to
+ * "Manage libraries" (admins, from the avatar menu and the library selector): a drawer with the libraries, to
  * open, rename or delete, and the form of a new one. It reads GET /api/libraries/manage at each opening and after each
  * change. Files are never touched, only the table of the libraries.
  *
@@ -197,8 +197,7 @@ function AddLibrary({ overview, onAdd }) {
  * @param {() => void} onClose
  */
 export default function ManageLibrariesDrawer({ open, onClose }) {
-    const api = useBackendApi();
-    const { reload } = useLibraries();
+    const { site, api, reload } = useLibraries();
     const { message } = App.useApp();
     const navigate = useNavigate();
     const { pathname } = useLocation();
@@ -211,7 +210,7 @@ export default function ManageLibrariesDrawer({ open, onClose }) {
 
     const load = React.useCallback(() => {
         setError(null);
-        return api.libraries().manage().then(res => setOverview(res.data), err => setError(errorDetail(err)));
+        return api.manage().then(res => setOverview(res.data), err => setError(errorDetail(err)));
     }, [api]);
 
     React.useEffect(() => {
@@ -220,15 +219,15 @@ export default function ManageLibrariesDrawer({ open, onClose }) {
         }
     }, [open, load]);
 
-    const toast = (loadingContent, successContent) => api.withLoadingMessage({ key: 'library-manage', loadingContent, successContent }).libraries();
+    const withToast = (request, loadingContent, successContent) => withLoadingMessage(request, message, { key: 'library-manage', loadingContent, successContent });
 
-    const add = (name, folder) => api.libraries().add(name, folder).then(() => {
+    const add = (name, folder) => api.add(name, folder).then(() => {
         message.success('Library added');
         return Promise.all([load(), reload()]);
     });
-    const rename = (id, name) => toast('Renaming library...', 'Library renamed').rename(id, name)
+    const rename = (id, name) => withToast(() => api.rename(id, name), 'Renaming library...', 'Library renamed')
         .then(() => Promise.all([load(), reload()]));
-    const remove = id => toast('Deleting library...', 'Library deleted').delete(id)
+    const remove = id => withToast(() => api.delete(id), 'Deleting library...', 'Library deleted')
         .then(() => Promise.all([load(), reload()]))
         // The page of a library that is gone: to another one, or to the page without libraries
         .then(() => id === currentId && navigate('/'));
@@ -257,10 +256,11 @@ export default function ManageLibrariesDrawer({ open, onClose }) {
                         current={library.id === currentId}
                         onOpen={() => {
                             onClose();
-                            navigate(libraryPaths(library.id).all);
+                            navigate(site.paths(library.id).home);
                         }}
                         onRename={name => rename(library.id, name)}
                         onDelete={() => remove(library.id)}
+                        onDeleteOpen={load}
                     />
                 </React.Fragment>)}
             <Divider/>

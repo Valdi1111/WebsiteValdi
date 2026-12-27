@@ -1,4 +1,4 @@
-import useManageLibrariesItem from "@BooksBundle/components/libraries/useManageLibrariesItem";
+import useManageLibrariesItem from "@CoreBundle/components/libraries/useManageLibrariesItem";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import React from "react";
 

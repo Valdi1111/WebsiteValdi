@@ -3,108 +3,27 @@
 namespace App\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Library;
-use App\BooksBundle\Exception\InvalidLibraryFolderException;
-use App\BooksBundle\Exception\LibraryConflictException;
-use App\BooksBundle\Model\LibraryFolder;
-use App\BooksBundle\Model\LibraryOverview;
-use App\BooksBundle\Model\LibrarySummary;
 use App\BooksBundle\Repository\LibraryRepository;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Service\Library\AbstractLibraryManager;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Lock\LockFactory;
 
 /**
- * Adds, renames and deletes the libraries ("Manage libraries", books admins). Only the database changes: no folder or
- * file is ever created, moved or deleted here.
+ * Adds, renames and deletes the libraries of the books ("Manage libraries", books admins).
  *
- * Two libraries never share a folder, not even one inside the other: the same file would be two books, and the file
- * manager of one would change the files of the other.
+ * @extends AbstractLibraryManager<Library>
  */
-class LibraryManager
+class LibraryManager extends AbstractLibraryManager
 {
-    /** Length of the columns */
-    private const int MAX_LENGTH = 255;
-
     public function __construct(
-        private readonly EntityManagerInterface $entityManager,
-        private readonly LibraryRepository      $libraries,
-        private readonly LibraryRoots           $roots,
-        private readonly LockFactory            $lockFactory,
+        EntityManagerInterface             $entityManager,
+        private readonly LibraryRepository $libraries,
+        LibraryRoots                       $roots,
+        LockFactory                        $lockFactory,
     ) {
-    }
-
-    /**
-     * The libraries, which of them have no folder now, and the folders that can be added.
-     */
-    public function overview(): LibraryOverview
-    {
-        $libraries = $this->libraries->findSummaries();
-
-        return new LibraryOverview(
-            libraries: $libraries,
-            unavailable: array_column(array_filter($libraries, static fn (LibrarySummary $library): bool => !is_dir($library->basePath)), 'id'),
-            roots: $this->roots->roots(),
-            ignoredRoots: $this->roots->ignored(),
-            folders: $this->offered($this->roots->folders(), $libraries),
-        );
-    }
-
-    /**
-     * The folders right inside another one, to go down to the one of a new library level by level.
-     *
-     * @return list<LibraryFolder>
-     *
-     * @throws InvalidLibraryFolderException for a folder that is not below the allowed ones, or cannot be read
-     */
-    public function foldersIn(string $folder): array
-    {
-        return $this->offered($this->roots->foldersIn($folder), $this->libraries->findSummaries());
-    }
-
-    /**
-     * Adds a library on an existing folder, stored with its links resolved.
-     *
-     * @throws InvalidLibraryFolderException for a folder that cannot be a library (LibraryRoots::resolve())
-     * @throws LibraryConflictException      when another library has the name, or the folder, or one above or below it
-     */
-    public function create(string $name, string $folder): Library
-    {
-        $folder = $this->roots->resolve($folder);
-        if (mb_strlen($folder) > self::MAX_LENGTH) {
-            throw new InvalidLibraryFolderException('The path of this folder is too long.');
-        }
-        $name = trim($name);
-
-        // The unique indexes do not see a folder inside another one: only one library is added at a time
-        $lock = $this->lockFactory->createLock('books.libraries');
-        $lock->acquire(true);
-        try {
-            $this->assertNameIsFree($name);
-            $overlap = $this->overlap($folder, $this->libraries->findSummaries());
-            if ($overlap !== null) {
-                throw new LibraryConflictException($overlap);
-            }
-            $library = new Library()->setName($name)->setBasePath($folder);
-            $this->entityManager->persist($library);
-            $this->flush();
-        } finally {
-            $lock->release();
-        }
-
-        return $library;
-    }
-
-    /**
-     * @throws LibraryConflictException when another library has the name
-     */
-    public function rename(Library $library, string $name): void
-    {
-        $name = trim($name);
-        $this->assertNameIsFree($name, $library);
-        $library->setName($name);
-        $this->flush();
+        parent::__construct($entityManager, $roots, $lockFactory);
     }
 
     /**
@@ -138,84 +57,23 @@ class LibraryManager
         }
     }
 
-    /**
-     * @param ?Library $except the library being renamed, which may keep its name
-     */
-    private function assertNameIsFree(string $name, ?Library $except = null): void
+    protected function summaries(): array
     {
-        $existing = $this->libraries->findOneBy(['name' => $name]);
-        if ($existing !== null && $existing !== $except) {
-            throw new LibraryConflictException('Another library already has this name.');
-        }
+        return $this->libraries->findSummaries();
     }
 
-    /**
-     * The folders that can be added or lead to one that can: not the folder of a library, nor the ones inside it.
-     *
-     * @param list<string>         $folders   links resolved
-     * @param list<LibrarySummary> $libraries
-     *
-     * @return list<LibraryFolder>
-     */
-    private function offered(array $folders, array $libraries): array
+    protected function findByName(string $name): ?Library
     {
-        $taken = array_map(self::folderOf(...), $libraries);
-        $offered = [];
-        foreach ($folders as $folder) {
-            if (!array_any($taken, static fn (string $library): bool => Path::isBasePath($library, $folder))) {
-                $offered[] = new LibraryFolder(
-                    $folder,
-                    containsLibrary: array_any($taken, static fn (string $library): bool => Path::isBasePath($folder, $library)),
-                );
-            }
-        }
-
-        return $offered;
+        return $this->libraries->findOneBy(['name' => $name]);
     }
 
-    /**
-     * The folder of a library with its links resolved; as it is stored when its disk is not mounted.
-     */
-    private static function folderOf(LibrarySummary $library): string
+    protected function build(string $name, string $folder): Library
     {
-        $folder = Path::canonicalize($library->basePath);
-
-        return realpath($folder) ?: $folder;
+        return new Library()->setName($name)->setBasePath($folder);
     }
 
-    /**
-     * Why a folder (links resolved) cannot be added next to the libraries; null when it can.
-     *
-     * @param list<LibrarySummary> $libraries
-     */
-    private function overlap(string $folder, array $libraries): ?string
+    protected function lockName(): string
     {
-        foreach ($libraries as $library) {
-            $other = self::folderOf($library);
-            if ($folder === $other) {
-                return sprintf('This folder is already the library "%s".', $library->name);
-            }
-            if (Path::isBasePath($other, $folder)) {
-                return sprintf('This folder is inside the library "%s".', $library->name);
-            }
-            if (Path::isBasePath($folder, $other)) {
-                return sprintf('This folder contains the library "%s".', $library->name);
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * The unique indexes have the last word: they also refuse what the checks cannot see, a name saved a moment ago or
-     * a folder whose path differs only in letter case or accents.
-     */
-    private function flush(): void
-    {
-        try {
-            $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException $e) {
-            throw new LibraryConflictException('Another library already has this name, or the same folder.', previous: $e);
-        }
+        return 'books.libraries';
     }
 }

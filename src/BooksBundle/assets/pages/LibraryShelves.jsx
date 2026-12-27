@@ -1,5 +1,4 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
@@ -9,6 +8,7 @@ import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
 import useReleaseCheck, { isActive, RELEASE_CHECK_ACTION, RELEASE_CHECK_REFRESH } from "@BooksBundle/components/library/shelves/useReleaseCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { CalendarOutlined, PlusOutlined, SyncOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Flex, Select, Spin, Tooltip } from "antd";
 import { useNavigate, useSearchParams } from "react-router";

@@ -2,19 +2,14 @@
 
 namespace App\BooksBundle\Model;
 
+use App\CoreBundle\Model\Library\LibrarySummaryInterface;
 use Symfony\Component\Serializer\Attribute\Groups;
 
 /**
  * A library as the pages see it (GET /api/libraries): never the entity, whose getters reach the disk and every shelf.
- * The folder on the server is in a group of its own, which only the answers to the books admins ask for.
  */
-readonly class LibrarySummary
+readonly class LibrarySummary implements LibrarySummaryInterface
 {
-    /** What every reader gets */
-    public const string GROUP = 'library:list';
-    /** The folder too: only for ROLE_ADMIN_BOOKS */
-    public const string ADMIN_GROUP = 'library:admin';
-
     public function __construct(
         #[Groups([self::GROUP])]
         public int    $id,

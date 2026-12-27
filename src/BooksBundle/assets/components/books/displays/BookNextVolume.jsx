@@ -1,6 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBook } from "@BooksBundle/components/books/BookContext";
-import { useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { RightOutlined } from "@ant-design/icons";
 import { Button } from "antd";
 import React from "react";

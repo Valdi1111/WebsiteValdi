@@ -1,11 +1,12 @@
 <?php
 
-namespace App\BooksBundle\Model\Api;
+namespace App\CoreBundle\Model\Library;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of POST /api/libraries: the name and the absolute folder of the new library (LibraryManager checks the folder).
+ * Body of POST /api/libraries: the name and the absolute folder of the new library (AbstractLibraryManager checks the
+ * folder).
  */
 readonly class LibraryInput
 {

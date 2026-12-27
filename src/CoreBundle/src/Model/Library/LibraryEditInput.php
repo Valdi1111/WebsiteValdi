@@ -1,12 +1,12 @@
 <?php
 
-namespace App\BooksBundle\Model\Api;
+namespace App\CoreBundle\Model\Library;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/libraries/{library}: the new name (the folder of a library never changes: the paths of its books
- * are relative to it).
+ * Body of PUT /api/libraries/{library}: the new name (the folder of a library never changes: the paths of what it
+ * holds are relative to it).
  */
 readonly class LibraryEditInput
 {

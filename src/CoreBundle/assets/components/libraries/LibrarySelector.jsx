@@ -1,23 +1,21 @@
-import { useLibraries, useLibrary } from "@BooksBundle/components/libraries/LibrariesContext";
-import { samePageIn } from "@BooksBundle/components/libraries/libraryPaths";
-import useManageLibrariesItem from "@BooksBundle/components/libraries/useManageLibrariesItem";
-import { useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
+import { useLibraries, useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
+import useManageLibrariesItem from "@CoreBundle/components/libraries/useManageLibrariesItem";
 import { DatabaseOutlined, DownOutlined } from "@ant-design/icons";
-import { Button, Dropdown, Typography } from "antd";
+import { Button, Dropdown, Grid, Typography } from "antd";
 import React from "react";
 import { useLocation, useNavigate } from "react-router";
 
 /**
  * The library selector of the navbar, shown when there is more than one library. It leads to the same page of the
- * other library (samePageIn()), and reads the list again when it opens, for the counts and the libraries added
- * meanwhile. Phones have room for its icon only, next to the three pages of the navbar.
+ * other library (LibrariesSite.samePageIn), and reads the list again when it opens, for the counts and the libraries
+ * added meanwhile. Phones have room for its icon only, next to the pages of the navbar.
  */
 export default function LibrarySelector() {
-    const { libraries, reload } = useLibraries();
+    const { site, libraries, reload } = useLibraries();
     const { libraryId } = useLibrary();
     const { pathname } = useLocation();
     const navigate = useNavigate();
-    const isMobile = useIsMobile();
+    const isMobile = Grid.useBreakpoint().sm === false;
     const manageItem = useManageLibrariesItem();
 
     if (!libraries || libraries.length < 2) {
@@ -39,8 +37,8 @@ export default function LibrarySelector() {
                 ...libraries.map(library => ({
                     key: `library-${library.id}`,
                     label: <span>{library.name}</span>,
-                    extra: library.books_count.toLocaleString(),
-                    onClick: () => library.id !== libraryId && navigate(samePageIn(pathname, library.id)),
+                    extra: site.count(library).toLocaleString(),
+                    onClick: () => library.id !== libraryId && navigate(site.samePageIn(pathname, library.id)),
                 })),
                 ...(manageItem.length > 0 ? [{ type: 'divider' }, ...manageItem] : []),
             ],

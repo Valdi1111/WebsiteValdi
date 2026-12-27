@@ -25,7 +25,7 @@ use Symfony\Component\Messenger\Message\RedispatchMessage;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 
 /**
- * The weekly catalog update runs on the perfectworld schedule and transport, like the other providers' tasks.
+ * The daily catalog update runs on the perfectworld schedule and transport, like the other providers' tasks.
  * A broken datamine throws for the transport retry, a datamine of another region ends the run quietly.
  */
 class NteCatalogScheduleTest extends TestCase
@@ -36,7 +36,7 @@ class NteCatalogScheduleTest extends TestCase
     {
         $schedule = (new ScheduleProvider(new ParameterBag([
             'perfectworld.tasks' => [
-                'catalog_update' => ['enabled' => true, 'message_class' => NteCatalogUpdateMessage::class, 'cron' => '0 6 * * 1', 'regional' => false, 'jitter' => null],
+                'catalog_update' => ['enabled' => true, 'message_class' => NteCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false, 'jitter' => null],
             ],
             'perfectworld.timezones' => [],
         ])))->getSchedule();

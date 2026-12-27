@@ -19,9 +19,10 @@ kurogames:
         # Renews the accounts whose access token expires within 24 hours (the auto token rotates at each renewal)
         token_refresh:
             cron: '0 3 * * *'
-        # Weekly rebuild of the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners)
+        # Daily rebuild of the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners): the images of the
+        # items that come with a game patch are only known through it
         catalog_update:
-            cron: '0 6 * * 1'
+            cron: '0 6 * * *'
         # Reminder to import the pulls, for the profiles that do not sync by themselves
         pulls_reminder:
             cron: '0 18 * * *'

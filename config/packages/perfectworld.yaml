@@ -1,8 +1,9 @@
 perfectworld:
     tasks:
-        # Weekly rebuild of the NTE item catalog from NTE_Assets (new items after game patches)
+        # Daily rebuild of the NTE item catalog from NTE_Assets: the images of the items that come with a game patch are
+        # only known through it
         catalog_update:
-            cron: '0 6 * * 1'
+            cron: '0 6 * * *'
         # Reminder to import the pulls, for the profiles that do not sync by themselves
         pulls_reminder:
             cron: '0 18 * * *'

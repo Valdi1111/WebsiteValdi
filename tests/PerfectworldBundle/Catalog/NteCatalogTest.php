@@ -257,7 +257,7 @@ class NteCatalogTest extends TestCase
         $reader = new NteCatalog($pool);
         $this->assertFalse($reader->isLoaded());
 
-        // Another process (the weekly command) saves a catalog into the shared pool
+        // Another process (the daily command) saves a catalog into the shared pool
         $writer = new NteCatalog($pool);
         $writer->save(self::CATALOG);
         $this->assertSame('Blackbird', $writer->find('1042')['name']);

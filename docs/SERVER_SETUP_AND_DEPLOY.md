@@ -193,9 +193,11 @@ sudo supervisorctl start website-valdi:website-node-services
 curl -s http://127.0.0.1:3003/health   # startedAt: the Unix time of the start just made
 ```
 
-After the first deploy also run `php bin/console perfectworld:nte-catalog:update` once to build the NTE item catalog (then refreshed weekly by the `perfectworld` schedule).
+After the first deploy also run `php bin/console perfectworld:nte-catalog:update` once to build the NTE item catalog (then refreshed daily by the `perfectworld` schedule).
 
-The Kuro Games provider (Wuthering Waves, see the [KurogamesBundle guide](../src/KurogamesBundle/README.md#deployment)) needs the same steps after the deploy of the release that adds it: `sudo scripts/setup-supervisor.sh` for its `kurogames` and `kurogames_pulls` queues and its `kurogames` schedule (while no worker reads `kurogames_pulls`, a pasted convene link expires in the queue), then `php bin/console kurogames:ww-catalog:update` once to build the Wuthering Waves catalog (items and images from nanoka, banners from irminsul.gg; refreshed weekly by the `kurogames` schedule). Its tables and roles come with the migrations; grant `ROLE_USER_KUROGAMES` to the users who need the tab (the deploy script already clears `core.security_hierarchy.cache`).
+The Kuro Games provider (Wuthering Waves, see the [KurogamesBundle guide](../src/KurogamesBundle/README.md#deployment)) needs the same steps after the deploy of the release that adds it: `sudo scripts/setup-supervisor.sh` for its `kurogames` and `kurogames_pulls` queues and its `kurogames` schedule (while no worker reads `kurogames_pulls`, a pasted convene link expires in the queue), then `php bin/console kurogames:ww-catalog:update` once to build the Wuthering Waves catalog (items and images from nanoka, banners from irminsul.gg; refreshed daily by the `kurogames` schedule). Its tables and roles come with the migrations; grant `ROLE_USER_KUROGAMES` to the users who need the tab (the deploy script already clears `core.security_hierarchy.cache`).
+
+The Silver Palace item catalog (icons and artworks of the pulls, from sp.everness.info) is built once with `php bin/console elementagames:sp-catalog:update`, then refreshed daily by the `elementagames` schedule. Until then the pulls show initials. `php bin/console app:pulls:warmup-icons --game=sp` then generates the images of the stored pulls ahead of time ([details](PULL_ITEM_ICONS.md#6-diagnostics--cache-management)).
 
 The HoYoverse banner catalogs (rate-up flags and banner phases, from irminsul.gg) are built the same way, once, then refreshed weekly by the `hoyoverse` schedule:
 
@@ -205,7 +207,7 @@ php bin/console hoyoverse:hsr-catalog:update
 php bin/console hoyoverse:zzz-catalog:update
 ```
 
-The Endfield and NTE catalogs also read the irminsul.gg banner schedule (banner dates, Endfield rate-up items), and the Endfield one holds the paths of the item images: after deploying either change, rebuild both once instead of waiting for their scheduled task (daily for Endfield, weekly for NTE):
+The Endfield and NTE catalogs also read the irminsul.gg banner schedule (banner dates, Endfield rate-up items), and the Endfield one holds the paths of the item images: after deploying either change, rebuild both once instead of waiting for their daily task:
 
 ```bash
 php bin/console gryphline:ake-catalog:update

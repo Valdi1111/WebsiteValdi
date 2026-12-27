@@ -16,6 +16,7 @@ use App\ElementagamesBundle\Service\Pull\PullOperationTracker;
 use App\ElementagamesBundle\Service\Pull\SilverPalacePullStatsCalculator;
 use App\ElementagamesBundle\Service\SilverPalaceService;
 use App\GamesBundle\Model\Pull\PullOrigin;
+use App\GamesBundle\Service\PullItemIconUrlBuilder;
 use App\Tests\CoreBundle\Mercure\MercureCookieDoubleTrait;
 use App\Tests\ElementagamesBundle\Fixtures\SilverPalaceExportFixture as Fixture;
 use Doctrine\ORM\EntityManagerInterface;
@@ -293,6 +294,20 @@ class ApiGameProfilePullsControllerTest extends TestCase
         return $repository;
     }
 
+    /**
+     * The icon pipeline looks the item up by its name: the game rows have no item id.
+     */
+    private function createIconUrlBuilder(): PullItemIconUrlBuilder
+    {
+        $iconUrlBuilder = $this->createStub(PullItemIconUrlBuilder::class);
+        $iconUrlBuilder->method('enrichPullRows')->willReturnCallback(static fn (string|object $gameService, array $rows): array => array_map(
+            static fn (array $row): array => $row + ['icon_url' => '/icons/' . $row['name'] . '.webp'],
+            $rows,
+        ));
+
+        return $iconUrlBuilder;
+    }
+
     public function testTheOverviewListsTheKnownAndTheStoredBanners(): void
     {
         [, $account, $profile] = self::createOwner();
@@ -307,6 +322,7 @@ class ApiGameProfilePullsControllerTest extends TestCase
             new PullBackupImporterManager([self::importer()]),
             $this->tracker,
             $this->mercureCookie('https://games.test/elementagames/users/1/pulls/progress'),
+            $this->createIconUrlBuilder(),
         );
         $data = json_decode((string) $response->getContent(), true);
 
@@ -323,6 +339,9 @@ class ApiGameProfilePullsControllerTest extends TestCase
         self::assertFalse($data['available_backup_importers'][0]['multiple'], 'The modal sends one "file"');
         self::assertNull($data['active_operation']);
         self::assertTrue($data['banners'][2]['recent_s_pulls'][0]['is_up']);
+        self::assertSame('/icons/Featured.webp', $data['banners'][2]['recent_s_pulls'][0]['icon_url']);
+        self::assertSame('/icons/Featured.webp', $data['banners'][2]['oldest_s']['icon_url']);
+        self::assertNull($data['banners'][1]['oldest_s']);
     }
 
     public function testTheListPagesTheRowsOfOneBanner(): void
@@ -330,21 +349,23 @@ class ApiGameProfilePullsControllerTest extends TestCase
         [, $account, $profile] = self::createOwner();
         $controller = $this->createController();
 
-        $response = $controller->apiGameProfilePullsList(new Request(['banner' => '2001', 'rarities' => '5,4', 'limit' => '5']), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator());
+        $response = $controller->apiGameProfilePullsList(new Request(['banner' => '2001', 'rarities' => '5,4', 'limit' => '5']), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator(), $this->createIconUrlBuilder());
         $data = json_decode((string) $response->getContent(), true);
 
         self::assertSame('2001', $data['banner']['key']);
         self::assertSame(2, $data['total']);
         self::assertSame(['Purple', 'Featured'], array_column($data['items'], 'name'));
         self::assertSame([false, true], array_column($data['items'], 'is_up'));
+        self::assertSame(['/icons/Purple.webp', '/icons/Featured.webp'], array_column($data['items'], 'icon_url'));
+        self::assertSame('/icons/Featured.webp', $data['banner']['recent_s_pulls'][0]['icon_url']);
         self::assertSame('Revelations', $data['banner']['pull_label']);
 
         // The first banner without a key
-        $first = json_decode((string) $controller->apiGameProfilePullsList(new Request(), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator())->getContent(), true);
+        $first = json_decode((string) $controller->apiGameProfilePullsList(new Request(), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator(), $this->createIconUrlBuilder())->getContent(), true);
         self::assertSame('1001', $first['banner']['key']);
         self::assertSame(['Sylvie', 'Blue'], array_column($first['items'], 'name'));
 
         $this->expectExceptionObject(new BadRequestHttpException('Unknown banner "nope".'));
-        $controller->apiGameProfilePullsList(new Request(['banner' => 'nope']), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator());
+        $controller->apiGameProfilePullsList(new Request(['banner' => 'nope']), $account, $profile, $this->createRepository(), new SilverPalacePullStatsCalculator(), $this->createIconUrlBuilder());
     }
 }

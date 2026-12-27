@@ -9,7 +9,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Manual catalog update; the weekly update runs as the "catalog_update" task of the perfectworld schedule.
+ * Manual catalog update; the daily update runs as the "catalog_update" task of the perfectworld schedule.
  */
 #[AsCommand(name: 'perfectworld:nte-catalog:update', description: 'Rebuild the Neverness to Everness item catalog from NTE_Assets and backfill stored pulls')]
 class NteCatalogUpdateCommand extends Command

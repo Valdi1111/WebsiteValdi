@@ -22,8 +22,9 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)); the time zone is the one of the server, see "Server timezones" in [§5](#5-design-notes) |
 | **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of the profiles: their settings hold its switch and the notification platforms, and nothing is sent until the player picks a platform and links its account |
 | **PowerShell export script** | ✅ | Self-hosted script that reads the history while the game opens it and writes the same file on the player's PC (no token leaves it); run on Windows 11 / Windows PowerShell 5.1 against the live game |
+| **Item icons and artworks** | ✅ | Characters and Motives, from the sp.everness.info catalog refreshed daily; found by English name (see [Item catalog and images](#item-catalog-and-images-servicecatalog-spevernessiconresolver)) |
 | Automatic code redemption | — | No code source for Silver Palace yet |
-| Missing pulls, item icons | — | No manual pulls (`supports_manual_pulls` false); no open item catalog: names and rarity only |
+| Missing pulls, banner rotations | — | No manual pulls (`supports_manual_pulls` false); no source for the dates and the featured items of each banner |
 | Check-in, stamina, notes, pull sync | — | No web API exists; the gacha history page needs a link signed by the game |
 
 ### Game service
@@ -185,7 +186,24 @@ Implementation (`Service/Pull/SilverPalacePullStatsCalculator`, same JSON shape 
 - the 5★ pity is the number of pulls since the last 5★ of the banner group, or, on a limited banner, since its last featured 5★ (level 4): a 5★ of level 3 leaves it running, a 5★ of unknown rate-up resets it. No level 3 has been seen on a limited banner yet;
 - the pity of a 5★ is that count when it came; the average 5★ pity is taken over the 5★ that reset it (on a limited banner, the featured ones);
 - `is_up`: true for levels 2 and 4; false for levels 1 and 3 only in a banner with a featured item (a lost rate-up), null elsewhere, so a standard banner never shows "0/N UP" on the card;
-- items have no id and no icon: the page and the card show their initials.
+- items have no id (`item_id` is null): their images are found by name.
+
+### Item catalog and images (`Service/Catalog`, `SpEvernessIconResolver`)
+
+`SpCatalog` is the read side of one cache item (`sp_catalog_v1` in `elementagames.sp_catalog.cache`, no expiry): the name, type, icon and artwork of each character and Motive, by game id. It is never built on demand: until the first `php bin/console elementagames:sp-catalog:update` the pages show initials. The daily `catalog_update` task then keeps it up to date (`SpCatalogUpdater`): the images of the items that come with a game patch are only known through it.
+
+- **Source**: the GraphQL API of [sp.everness.info](https://sp.everness.info), a fan database read from the game files. One request (`SpCatalogBuilder`, client `elementagames.everness.client`) gives every item. The site states no reuse licence and says nothing about the use of its API.
+- **Images**: a game asset `/Game/{path}` is served as `https://api.everness.info/sp/{path}.webp`; the catalog stores `{path}`, so no other host is ever read. The files go through the shared pipeline of [`PULL_ITEM_ICONS.md`](../../docs/PULL_ITEM_ICONS.md).
+
+  | Item | Icon (256×256) | Artwork |
+  | :--- | :--- | :--- |
+  | Character | `CharacterHead/icon_character_head_{id}` | `GachaResultCharacter/T_CharacterPortrait_{id}` (2048×2048) |
+  | Motive | `CharacterWeapon/T_Icon_CharacterWeapon_{id}` | `Bg/T_Icon_CharacterWeapon_BG_{id}` (2560×1280) |
+
+- **Match by name**: the game rows have no item id. The catalog holds the English names, so the items of an export in another language keep their initials.
+- **Aliases** (`SpCatalog::ALIASES`): Cinderella takes her real name, Ashley, during the story. The source shows that name, and hid it (`<TextMask MaskID="1">`) before 2026-12-27, while the pull records say Cinderella. A later character with two names needs a line there.
+- **Shared name**: two Motives are called "The Lucidity Mystery" (`12041002`, `12041003`), one for each look of the protagonist. The pull record cannot tell them apart: the first one is shown.
+- **Failed update**: an unreadable answer or an empty list keeps the previous catalog. The command exits with a failure; the scheduled task throws, so Messenger retries it. Items missing from an answer are kept.
 
 ### Import (`SilverPalaceHistoryExportImporter`, `PullBackupImportService`)
 
@@ -297,8 +315,8 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Tables | `elementagames_account`, `elementagames_game_profile` (migration `Version20261218154519`), `elementagames_pull` (pull tracker, migration `Version20261218164952`) |
 | Messenger | transports `elementagames` (scheduled tasks) and `elementagames_pulls` (pull imports) |
 | Scheduler | schedule `elementagames` (`ScheduleProvider`, tasks from `config/packages/elementagames.yaml`) |
-| Cache pools | `elementagames.auth_session.cache` (10 min), `elementagames.pull_import_status.cache` (1 h) |
-| HTTP clients | inline SDK and gift clients (no logger) |
+| Cache pools | `elementagames.auth_session.cache` (10 min), `elementagames.pull_import_status.cache` (1 h), `elementagames.sp_catalog.cache` (no expiry) |
+| HTTP clients | inline SDK and gift clients (no logger); `elementagames.everness.client` (item catalog) |
 | Logs | channels `elementagames` (`var/log/elementagames.log` in prod) and `elementagames.sp` (`var/log/elementagames-silver-palace.log`) |
 
 ### Deployment
@@ -306,6 +324,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 1. Run the migrations, then `bin/console cache:pool:clear core.security_hierarchy.cache` (done by `website-deploy.sh`) and grant `ROLE_USER_ELEMENTAGAMES` to the users who need the tab.
 2. Supervisor: the `games` and `games-pulls` workers read the `elementagames` and `elementagames_pulls` queues, and the `all` scheduler runs the `elementagames` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without an `elementagames_pulls` consumer an import stays queued and blocks new imports of the profile for one hour (in development: `bin/console messenger:consume elementagames_pulls -vv`).
 3. `bin/console elementagames:task session_keep_alive` queues the keep-alive by hand (`--list` shows the schedule, `--sync` runs it in the command).
+4. Run `php bin/console elementagames:sp-catalog:update` once to build the item catalog; the daily `catalog_update` task (06:00) keeps it up to date afterwards. `php bin/console app:pulls:warmup-icons --game=sp` generates the images of the stored pulls ahead of time.
 
 ---
 
@@ -326,7 +345,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 | Identity `(pool id, date, position in the second)` | The game rows have no id and a 10-pull shares one date; positions counted from the newest record stay stable when the 6-month window cuts the oldest records of a second. |
 | The file wins over its own period, never beyond | A complete download is the server's full history for that period, so stored rows it lacks were wrong; outside the period, or for an incomplete or partly unreadable banner, nothing proves a stored row wrong. |
 | Banner kinds resolved at read time, pity values as data | The name of pool `4001` and part of the pity rules are not verified: changing `SilverPalaceService::BANNER_KINDS`/`POOL_KINDS` fixes every stored pull at once, without a migration. |
-| Dedicated, simple stats calculator | Same contract and JSON shape as the other providers' calculators (the shared page and card work unchanged); no missing pulls and no catalog. On a limited banner the 5★ pity is the count towards the featured item. |
+| Dedicated, simple stats calculator | Same contract and JSON shape as the other providers' calculators (the shared page and card work unchanged); no missing pulls. On a limited banner the 5★ pity is the count towards the featured item. |
 | Pull actions in their own controller | Like the code redemption page: the profile controller stays small, and the routes keep the names of the other providers. |
 
 ### Known limitations and open points
@@ -343,10 +362,11 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 ### Possible future work
 
 - Missing pulls (manual 5★, declared pity) through the shared `ManualPullGuard`/`PullGapPlanner`, as the other providers.
-- Item icons, if an open catalog of Silver Palace items appears.
+- Dates and featured items of each banner, if irminsul.gg (the source of the other games) adds Silver Palace.
+- Item images for the exports in other languages: the API of sp.everness.info has the names in 12 languages.
 
 ---
 
 ## 6. Testing
 
-`tests/ElementagamesBundle/`: PowerShell export script (served template and its placeholders; static checks of the template: C# 5 syntax and balance, public members used by PowerShell, cleanup in the `finally` with Ctrl+C read as a key, state file guard, console close handler, SAN check, 403 for other tunnels, no `exit`, ASCII, token kept internal), pull tracker (importer: format detection including the script's exporter name, role/server checks, positions in a 10-pull, newest-first order, unreadable records and dates, `unknown` pool; import service against an in-memory pull table: idempotent re-import, merge rule, oldest second, incomplete and partly unreadable banners; stats calculator and banner kinds; endpoints, handler and card builder, with `Fixtures/SilverPalaceExportFixture` written from the exporter's description), envelope cipher and SDK client against a `MockHttpClient` playing the server with its own key pair (payloads, headers, error codes), auth flows (captcha session, device id reuse, passport mismatch, fallback tickets), profile sync, gift client (payloads, `-19`, `-3`, refusals, outages, history rows) and redemption service/endpoints, keep-alive service and handler (outage, refusal, re-login during the call, notifications on transitions), status provider, normalizer, captcha frame, commands. Shared wiring is covered in `tests/GamesBundle/` (routes, owner voter and routes, encrypted columns, task commands, profile providers and slugs, wall-clock pull dates, pull operation tracker, card action and chat card builder).
+`tests/ElementagamesBundle/`: PowerShell export script (served template and its placeholders; static checks of the template: C# 5 syntax and balance, public members used by PowerShell, cleanup in the `finally` with Ctrl+C read as a key, state file guard, console close handler, SAN check, 403 for other tunnels, no `exit`, ASCII, token kept internal), pull tracker (importer: format detection including the script's exporter name, role/server checks, positions in a 10-pull, newest-first order, unreadable records and dates, `unknown` pool; import service against an in-memory pull table: idempotent re-import, merge rule, oldest second, incomplete and partly unreadable banners; stats calculator and banner kinds; endpoints, handler and card builder, with `Fixtures/SilverPalaceExportFixture` written from the exporter's description), item catalog (`Fixtures/SpCatalogFixture`: update, unusable answers, images by name, daily task), envelope cipher and SDK client against a `MockHttpClient` playing the server with its own key pair (payloads, headers, error codes), auth flows (captcha session, device id reuse, passport mismatch, fallback tickets), profile sync, gift client (payloads, `-19`, `-3`, refusals, outages, history rows) and redemption service/endpoints, keep-alive service and handler (outage, refusal, re-login during the call, notifications on transitions), status provider, normalizer, captcha frame, commands. Shared wiring is covered in `tests/GamesBundle/` (routes, owner voter and routes, encrypted columns, task commands, profile providers and slugs, wall-clock pull dates, pull operation tracker, card action and chat card builder).

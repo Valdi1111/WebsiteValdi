@@ -73,7 +73,8 @@ function requestOf(values, prefill) {
         // The server ignores it with a choice of episodes
         all: !chosen && values?.all === true,
         filter: values?.filter !== false,
-        // Not an automatic download: the list statuses of the Settings page do not matter
+        // Not an automatic download: the list statuses of the Settings page do not matter, and a cancelled or deleted
+        // episode is queued again
         manual: true,
         episode_urls: chosen ? prefill.episodeUrls : undefined,
     };

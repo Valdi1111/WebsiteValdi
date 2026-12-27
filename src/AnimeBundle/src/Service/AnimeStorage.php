@@ -43,6 +43,8 @@ class AnimeStorage
         return $this->filesystems[$library->value] ??= new Filesystem(new SharedFolderAdapter(
             $root,
             new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775),
+            // A link in a folder must not make the listing of its partial files fail
+            linkHandling: SharedFolderAdapter::SKIP_LINKS,
         ));
     }
 }

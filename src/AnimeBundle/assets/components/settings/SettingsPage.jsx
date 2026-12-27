@@ -118,7 +118,7 @@ export default function SettingsPage() {
                                 <Form.Item
                                     name="main_provider"
                                     label="Main provider"
-                                    extra="Where a series without downloads starts from. A series that has some follows its own provider."
+                                    extra="The only site where new episodes are looked for and downloaded automatically. When you change it, every series continues from the new site, and the episodes you have are not downloaded again."
                                     style={{ marginBottom: 0 }}
                                 >
                                     <Segmented options={PROVIDER_OPTIONS}/>

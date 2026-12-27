@@ -15,6 +15,7 @@ import {
     MinusCircleOutlined,
     ReloadOutlined,
     SearchOutlined,
+    StopOutlined,
 } from "@ant-design/icons";
 import { Alert, App, Button, Input, Space, Table, Tag, Tooltip, Typography } from "antd";
 import React from "react";
@@ -44,6 +45,12 @@ const MISSING_REASON_CATALOG = {
         color: "error",
         icon: <CloseCircleOutlined />,
         description: "Its download failed, or still waits for the link: Retry tries again now.",
+    },
+    cancelled: {
+        text: "Cancelled",
+        color: "default",
+        icon: <StopOutlined />,
+        description: "Its download was cancelled: only Retry starts it again.",
     },
     file_missing: {
         text: "File missing",
@@ -313,7 +320,7 @@ function DownloadMissing({ tracker, id, folder, count, returnTo, onStale }) {
  *
  * - Never downloaded: "Download missing" (admins, only the ones of this anime: each anime has its own page). Not while
  *   the library cannot be read: an episode added by hand, without download, would be downloaded again.
- * - Failed: "Retry"; file missing: "Redownload" (admins). They have a download already, so a new request is not their
+ * - Failed or cancelled: "Retry"; file missing: "Redownload" (admins). They have a download already, so a new request is not their
  *   way: both use the retry of that download, after a confirmation.
  * - In progress, or removed on purpose: listed, not counted.
  *
@@ -433,7 +440,7 @@ export default function MissingEpisodes({ tracker, id, title, folder = null, sha
             key: "action",
             width: 130,
             align: "right",
-            render: (_, row) => ["failed", "file_missing"].includes(row.reason) && (
+            render: (_, row) => ["failed", "cancelled", "file_missing"].includes(row.reason) && (
                 <Button
                     size="small"
                     icon={<ReloadOutlined />}
@@ -442,7 +449,7 @@ export default function MissingEpisodes({ tracker, id, title, folder = null, sha
                         onRetry(row);
                     }}
                 >
-                    {row.reason === "failed" ? "Retry" : "Redownload"}
+                    {row.reason === "file_missing" ? "Redownload" : "Retry"}
                 </Button>
             ),
         },

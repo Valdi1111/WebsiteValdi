@@ -18,11 +18,13 @@ import React from "react";
  * @typedef {Object} DetailDrawerState what the pages and the details share
  * @property {(target: DetailTarget) => void} openDetail opens a detail: from a page it starts a new drawer, from
  *           inside a detail it replaces the shown one and keeps it on the stack ("Back" returns to it)
+ * @property {(target: DetailTarget) => void} removeDetail takes what does not exist any more out of the drawer: the
+ *           previous detail shows again, or the drawer closes when it was the only one
  * @property {number} libraryVersion bumped after a season folder was created, edited or deleted and after a recovery
  *           (files and records moved): tables, banners and open details reload when it changes
  * @property {() => void} notifyLibraryChanged bumps libraryVersion
- * @property {number} downloadsVersion bumped when a download changed (retry, provider switch, "Add download" from a
- *           detail) without any file moving. The views that depend on the downloads listen to it: the "Add download"
+ * @property {number} downloadsVersion bumped when a download changed (retry, provider switch, cancellation, deletion,
+ *           "Add download" from a detail) without any file moving. The views that depend on the downloads listen to it: the "Add download"
  *           preview (out of date), the season folder and anime details, and their tables (missing episodes). A table never
  *           remounts on it, so it keeps its page and filters
  * @property {() => void} notifyDownloadsChanged bumps downloadsVersion

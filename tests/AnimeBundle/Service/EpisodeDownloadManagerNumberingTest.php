@@ -25,7 +25,6 @@ use App\AnimeBundle\Service\Provider\AnimeProviderInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
@@ -159,11 +158,11 @@ class EpisodeDownloadManagerNumberingTest extends TestCase
             episodeCalculator: new EpisodeNumberCalculator(),
             releaseRepository: $this->createStub(EpisodeReleaseRepository::class),
             downloadRepository: $this->createStub(EpisodeDownloadRepository::class),
-            animeStorage: new AnimeStorage(new LibraryRoots(sys_get_temp_dir())),
+            // No folder of these tests exists there
+            animeStorage: new AnimeStorage(new LibraryRoots(sys_get_temp_dir(), sys_get_temp_dir())),
             guard: new AnimeLibraryGuard(new LockFactory(new InMemoryStore())),
             retryPolicy: new DownloadRetryPolicy(),
             settings: $this->createStub(AnimeSettings::class),
-            cache: new ArrayAdapter(),
             automaticFilter: $this->createStub(AutomaticDownloadFilter::class),
             logger: new NullLogger(),
         );

@@ -55,14 +55,6 @@ readonly class AnimeUnityProvider extends AbstractAnimeProvider
     }
 
     /**
-     * @inheritDoc
-     */
-    public function fetchTrackers(string $pagePath): array
-    {
-        return $this->trackersOf($this->fetchPageData($pagePath)['anime']);
-    }
-
-    /**
      * Extract download url and file name from the embed page
      *
      * @param string $embedUrl

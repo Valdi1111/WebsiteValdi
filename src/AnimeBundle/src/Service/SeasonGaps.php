@@ -414,6 +414,7 @@ readonly class SeasonGaps
             // The mark stays on a failed redownload: the episode is still gone on purpose
             $record->removedAt !== null => MissingReason::removed,
             $record->state->isError() => MissingReason::failed,
+            $record->state === EpisodeDownloadState::cancelled => MissingReason::cancelled,
             default => MissingReason::file_missing,
         };
     }

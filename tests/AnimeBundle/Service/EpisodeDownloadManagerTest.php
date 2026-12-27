@@ -33,17 +33,20 @@ use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeFolderResolver;
 use App\AnimeBundle\Service\AnimeProviderLocator;
 use App\AnimeBundle\Service\AnimeSettings;
+use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\AutomaticDownloadFilter;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
+use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Service\Provider\AnimeProviderInterface;
 use App\AnimeBundle\Service\Tracker\AnimeTrackerInterface;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Download creation, duplicates, provider rule, republications, retries and provider switch (plan D9–D11, D21, D24).
@@ -60,15 +63,15 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
     /** @var list<string> page URLs already in anime_episode_release */
     private array $released = [];
     private string $mainProvider = 'animeworld';
-    /** @var array<int, EpisodeDownload> the download that gives the provider of a series, by MyAnimeList id */
-    private array $latestAccepted = [];
-    /** @var list<int> MyAnimeList ids that are not in the cached list */
-    private array $notListed = [];
     /** @var list<string> trackers whose cached list has every anime */
     private array $listedOn = ['myanimelist'];
     /** Status of every anime in the cached lists */
     private ListAnimeStatus $listStatus = ListAnimeStatus::watching;
     private string $mainTracker = 'myanimelist';
+    /** @var array<string, array<string, string>> anime page => episodes whose download was deleted, by episode page */
+    private array $deletedEpisodes = [];
+    /** @var array<string, list<string>> provider => episodes of the series whose accepted download was deleted */
+    private array $deletedOfSeries = [];
 
     protected function setUp(): void
     {
@@ -729,10 +732,11 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         self::assertNotNull($refused->getAcceptedAt());
         self::assertSame($refused->getLastAttempt()->getId(), $this->dispatched[0]['attemptId']);
 
-        // From now on the series follows animeunity: a new animeworld episode is refused
+        // From now on the series follows animeunity: a new animeworld episode added by hand is refused
         $this->series = [$old, $refused];
-        $results = $this->process([$this->scraped('3', provider: 'animeworld')]);
-        self::assertSame(EpisodeDownloadOutcome::rejected_provider, $results[0]->getOutcome());
+        self::assertSame(EpisodeDownloadOutcome::rejected_provider, $this->process([$this->scraped('3')], manual: true)[0]->getOutcome());
+        // The next episode that animeworld, the main provider, publishes brings the series back
+        self::assertSame(EpisodeDownloadOutcome::created, $this->process([$this->scraped('3')])[0]->getOutcome());
     }
 
     public function testSwitchProviderRetiresAFailedDownloadOfTheOldProvider(): void
@@ -762,6 +766,259 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $this->manager($refused)->switchProvider($refused);
     }
 
+    public function testAQueuedDownloadIsCancelled(): void
+    {
+        $download = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::created);
+
+        $result = $this->manager($download)->cancelDownload($download);
+
+        self::assertSame(EpisodeDownloadOutcome::cancelled, $result->getOutcome());
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getState());
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getLastAttempt()->getState(), 'its message does nothing');
+        self::assertNotNull($download->getLastAttempt()->getCompleted());
+    }
+
+    public function testCancellingADownloadThatWaitsForARetryStopsTheRetry(): void
+    {
+        $download = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::error_downloading);
+        $retry = $this->addStoredAttempt($download, EpisodeDownloadState::created, retryIndex: 1)->setScheduledAt(new \DateTime('+5 minutes'));
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part');
+
+        $this->manager($download)->cancelDownload($download);
+
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getState());
+        self::assertSame(EpisodeDownloadState::cancelled, $retry->getState());
+        self::assertCount(2, $download->getAttempts());
+        self::assertNull($this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part'));
+    }
+
+    public function testARunningDownloadIsLeftToItsWorkerAndCannotBeRetriedUntilItStops(): void
+    {
+        $download = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::downloading);
+        $download->getLastAttempt()->setWorker('host:1');
+        $this->series = [$download];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part');
+        $lock = $this->holdDownloadLock($download->getId());
+        $manager = $this->manager($download);
+
+        $manager->cancelDownload($download);
+
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getState());
+        self::assertSame(EpisodeDownloadState::cancelled, $download->getLastAttempt()->getState());
+        self::assertNull($download->getLastAttempt()->getCompleted(), 'the worker has not stopped yet');
+        self::assertNotNull($this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part'), 'yt-dlp still writes it');
+        self::assertTrue($this->guard->run(fn() => $manager->isRunning($download)));
+        self::assertSame(EpisodeDownloadOutcome::in_progress, $this->process([$this->scraped('3')])[0]->getOutcome());
+        try {
+            $manager->retryDownload($download);
+            self::fail('Two yt-dlp would write the same file');
+        } catch (DownloadActionException $e) {
+            self::assertStringContainsString('still being stopped', $e->getMessage());
+        }
+
+        // The worker has stopped yt-dlp
+        $lock->release();
+        self::assertSame(EpisodeDownloadOutcome::retried, $manager->retryDownload($download)->getOutcome());
+        self::assertSame(EpisodeDownloadState::created, $download->getState());
+        self::assertSame([['attemptId' => $download->getLastAttempt()->getId(), 'delayMs' => null]], $this->dispatched);
+    }
+
+    public function testCancellingAnInterruptedDownloadKeepsAFinishedFile(): void
+    {
+        $download = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::downloading);
+        $download->getLastAttempt()->setWorker('host:1');
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4');
+
+        self::assertSame(EpisodeDownloadOutcome::already_downloaded, $this->manager($download)->cancelDownload($download)->getOutcome());
+        self::assertSame(EpisodeDownloadState::completed, $download->getState());
+    }
+
+    /**
+     * The worker postpones a download of a disk that is not mounted: an admin can cancel it, its partial files stay.
+     */
+    #[TestWith([EpisodeDownloadState::created])]
+    #[TestWith([EpisodeDownloadState::downloading])]
+    public function testADownloadOfAMissingFilmsLibraryIsCancelled(EpisodeDownloadState $state): void
+    {
+        $this->filmsLibrary();
+        new Filesystem()->remove($this->filmDir);
+        $download = $this->storedDownload(self::MAL_ID, '1', $state)->setLibrary(Library::films);
+        $download->getLastAttempt()->setWorker('host:1');
+
+        self::assertSame(EpisodeDownloadOutcome::cancelled, $this->manager($download)->cancelDownload($download)->getOutcome());
+        self::assertSame([EpisodeDownloadState::cancelled, EpisodeDownloadState::cancelled], [$download->getState(), $download->getLastAttempt()->getState()]);
+        self::assertSame(1, $this->flushes);
+    }
+
+    #[TestWith([EpisodeDownloadState::completed])]
+    #[TestWith([EpisodeDownloadState::error_downloading])]
+    #[TestWith([EpisodeDownloadState::cancelled])]
+    #[TestWith([EpisodeDownloadState::rejected_provider])]
+    public function testThereIsNothingToCancel(EpisodeDownloadState $state): void
+    {
+        $download = $this->storedDownload(self::MAL_ID, '3', $state);
+
+        $this->expectException(DownloadActionException::class);
+        $this->manager($download)->cancelDownload($download);
+    }
+
+    public function testThePartialFilesOfAnotherRunningDownloadWithTheSameFileStay(): void
+    {
+        $running = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::downloading);
+        $running->getLastAttempt()->setWorker('host:1');
+        $this->holdDownloadLock($running->getId());
+        $queued = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::created);
+        $this->series = [$running, $queued];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part', 'of the other one');
+
+        $this->manager($queued)->cancelDownload($queued);
+
+        self::assertSame('of the other one', $this->readFile('/Show/Stagione 1', 'Show_Ep_03_SUB_ITA.mp4.part'));
+    }
+
+    public function testACancelledDownloadGivesWayToTheNewProviderAndIsRetriedWhenItIsAskedAgain(): void
+    {
+        $cancelled = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::cancelled);
+        $this->series = [$cancelled];
+        self::assertSame(EpisodeDownloadOutcome::retried, $this->process([$this->scraped('3')], manual: true)[0]->getOutcome());
+
+        $cancelled = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::cancelled);
+        $refused = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::rejected_provider, provider: 'animeunity', file: 'Show_Ep_03_ITA.mp4');
+        $this->series = [$cancelled, $refused];
+        self::assertSame([$cancelled], $this->manager($refused)->switchProvider($refused)->getRetired());
+    }
+
+    public function testTheHomeCheckDoesNotStartACancelledDownloadAgain(): void
+    {
+        $cancelled = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::cancelled, episodeUrl: '/play/show.abc/old');
+        $this->series = [$cancelled];
+        $this->provider = $this->home(['/play/show.abc/republished' => $this->scraped('03', url: '/play/show.abc/republished')]);
+
+        $results = $this->manager($cancelled)->checkNewEpisodes();
+
+        self::assertSame(EpisodeDownloadOutcome::cancelled, $results[0]->getOutcome());
+        self::assertSame(EpisodeDownloadState::cancelled, $cancelled->getState());
+        self::assertSame('/play/show.abc/republished', $cancelled->getEpisodeUrl(), 'a later "Retry" uses the newest page');
+        self::assertSame([], $this->dispatched);
+    }
+
+    #[TestWith([EpisodeDownloadState::cancelled, false, EpisodeDownloadOutcome::cancelled])]
+    #[TestWith([EpisodeDownloadState::error_downloading, true, EpisodeDownloadOutcome::already_downloaded])]
+    public function testTheCheckOfTheNewProviderDoesNotReplaceADownloadThatAnAdminStopped(EpisodeDownloadState $state, bool $removed, EpisodeDownloadOutcome $outcome): void
+    {
+        $page = '/anime/1-show/20';
+        $stopped = $this->storedDownload(self::MAL_ID, '2', $state)->setRemovedAt($removed ? new \DateTime() : null);
+        $switched = $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::completed, provider: 'animeunity', episodeUrl: '/anime/1-show/30')->setAcceptedAt(new \DateTime());
+        // Comes first: it must not be retired before the stopped one is seen
+        $failed = $this->storedDownload(self::MAL_ID, '2', EpisodeDownloadState::error_downloading, episodeUrl: '/play/show-2.def/ep2');
+        $this->series = [$failed, $stopped, $switched];
+        $this->mainProvider = 'animeunity';
+        $this->provider = $this->home([$page => $this->scraped('2', provider: 'animeunity', url: $page)]);
+
+        $results = $this->manager()->checkNewEpisodes();
+
+        self::assertSame([[$outcome, $stopped->getId()]], array_map(static fn($r) => [$r->getOutcome(), $r->getDownload()->getId()], $results));
+        self::assertSame([$state, EpisodeDownloadState::error_downloading], [$stopped->getState(), $failed->getState()], 'nothing is retired');
+        self::assertSame([[], []], [$this->persistedDownloads(), $this->dispatched]);
+        self::assertSame([$page], $this->releases());
+
+        $byHand = $this->process([$this->scraped('2', provider: 'animeunity', url: $page)], manual: true)[0];
+        self::assertSame(EpisodeDownloadOutcome::created, $byHand->getOutcome());
+        self::assertSame([$failed->getId(), $stopped->getId()], array_map(static fn(EpisodeDownload $d) => $d->getId(), $byHand->getRetired()));
+    }
+
+    public function testACancelledDubbedDownloadDoesNotStopTheSubtitledEpisodeOfTheNewProvider(): void
+    {
+        $dubbed = $this->storedDownload(self::MAL_ID, '2', EpisodeDownloadState::cancelled, provider: 'animeunity', episodeUrl: '/anime/1-show/21', file: 'Show_Ep_02_ITA.mp4');
+        $this->series = [$dubbed, $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::completed)->setAcceptedAt(new \DateTime())];
+
+        self::assertSame(EpisodeDownloadOutcome::created, $this->process([$this->scraped('2')])[0]->getOutcome());
+    }
+
+    public function testTheHomeCheckDoesNotDownloadADeletedEpisodeAgain(): void
+    {
+        $this->deletedEpisodes = ['/play/show.abc' => ['/play/show.abc/ep3' => '3']];
+        $this->provider = $this->home([
+            '/play/show.abc/republished' => $this->scraped('03', url: '/play/show.abc/republished'),
+            '/play/show.abc/next' => $this->scraped('4', url: '/play/show.abc/next'),
+            '/play/show2.def/first' => $this->scraped('3', url: '/play/show2.def/first', file: 'Show2_Ep_03_SUB_ITA.mp4'),
+        ]);
+
+        $results = $this->manager()->checkNewEpisodes();
+
+        self::assertSame(['4', '3'], array_map(static fn($r) => $r->getProviderEpisode(), $results), 'the next episode and the one of another page are queued');
+        self::assertCount(3, array_filter($this->persisted, static fn($e) => $e instanceof EpisodeRelease), 'none of the pages is checked again');
+
+        // By hand it is downloaded, and then it is a download like the others
+        self::assertSame(EpisodeDownloadOutcome::created, $this->process([$this->scraped('3')], manual: true)[0]->getOutcome());
+    }
+
+    public function testDeletingTheDubbedEpisodeDoesNotStopTheSubtitledOne(): void
+    {
+        $this->deletedEpisodes = ['/anime/1-show' => ['/anime/1-show/30' => '3']];
+
+        $results = $this->process([
+            $this->scraped('3', provider: 'animeunity', url: '/anime/1-show/31')->setOtherLanguageUrls(['/anime/1-show/30']),
+        ]);
+
+        self::assertSame([EpisodeDownloadOutcome::created], array_map(static fn($r) => $r->getOutcome(), $results));
+    }
+
+    public function testAnEpisodeDeletedWithAProviderIsNotDownloadedFromAnotherOne(): void
+    {
+        $this->deletedOfSeries = ['animeunity' => ['3']];
+        $dubbed = $this->scraped('3', url: '/play/show-ita.def/ep3', file: 'Show_Ep_03_ITA.mp4');
+
+        $results = $this->process([$this->scraped('03'), $this->scraped('4'), $dubbed]);
+        self::assertSame(['4', '3'], array_map(static fn($r) => $r->getProviderEpisode(), $results), 'the next episode and the dubbed one are queued');
+
+        // The numbering of a provider may restart on another anime page: only findDeletedEpisodes() decides for the same one
+        self::assertCount(1, $this->process([$this->scraped('3', provider: 'animeunity', url: '/anime/1-show/30')]));
+
+        // By hand it is downloaded, and then it is a download like the others: this one failed before the series switched
+        self::assertCount(1, $this->process([$this->scraped('3')], manual: true));
+        $this->series = [
+            $this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::error_downloading, provider: 'animeunity', episodeUrl: '/anime/1-show/30'),
+            $this->storedDownload(self::MAL_ID, '4', EpisodeDownloadState::completed)->setAcceptedAt(new \DateTime()),
+        ];
+        self::assertSame([EpisodeDownloadOutcome::created], array_map(static fn($r) => $r->getOutcome(), $this->process([$this->scraped('3')])));
+    }
+
+    /**
+     * The external program that listens to the AnimeWorld socket uses the API: its requests are not manual.
+     */
+    public function testAnAutomaticRequestDoesNotStartACancelledOrDeletedDownloadAgain(): void
+    {
+        $this->series = [$this->storedDownload(self::MAL_ID, '3', EpisodeDownloadState::cancelled)];
+        $this->deletedEpisodes = ['/play/show.abc' => ['/play/show.abc/ep4' => '4']];
+
+        $results = $this->process([$this->scraped('3'), $this->scraped('4'), $this->scraped('5')]);
+
+        self::assertSame([['3', EpisodeDownloadOutcome::cancelled], ['5', EpisodeDownloadOutcome::created]], array_map(
+            static fn($r) => [$r->getProviderEpisode(), $r->getOutcome()],
+            $results,
+        ));
+        self::assertCount(1, $this->dispatched);
+    }
+
+    /**
+     * yt-dlp keeps a file that already has its name, so the file of another part would become this one.
+     */
+    public function testAPartDoesNotTakeTheFileLeftByADeletedPart(): void
+    {
+        $this->filmsLibrary();
+        $this->season = new SeasonFolder()->setId(self::MAL_ID)->setTracker('myanimelist')->setLibrary(Library::films)->setFolder('/Film (2021)')->setParts(true);
+        $first = $this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::completed, folder: '/Film (2021)', file: 'Show_SUB_ITA_part1.mp4')->setLibrary(Library::films);
+        $this->series = [$first];
+
+        self::assertSame('Show_SUB_ITA_part2.mp4', $this->process([$this->scraped('3')])[0]->getDownload()->getFile());
+
+        // The record of part 2 was deleted, its file stayed
+        new Filesystem()->dumpFile($this->filmDir . '/Film (2021)/Show_SUB_ITA_part2.mp4', 'part 2');
+
+        self::assertSame('Show_Ep_03_SUB_ITA.mp4', $this->process([$this->scraped('3')])[0]->getDownload()->getFile());
+    }
+
     public function testCheckNewEpisodesWaitsForAPendingRecovery(): void
     {
         $operations = $this->createStub(SeasonFolderOperationRepository::class);
@@ -773,7 +1030,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $provider->method('fetchLatestEpisodeUrls')->willThrowException(new \LogicException('The home must not be read'));
         $this->provider = $provider;
 
-        self::assertSame([], $this->manager()->checkNewEpisodes('animeworld'));
+        self::assertSame([], $this->manager()->checkNewEpisodes());
     }
 
     public function testCheckNewEpisodesRecordsHandledPagesOnly(): void
@@ -796,66 +1053,62 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $this->provider = $provider;
         $this->released = ['/play/show.abc/old'];
 
-        $results = $this->manager()->checkNewEpisodes('animeworld');
+        $results = $this->manager()->checkNewEpisodes();
 
         self::assertSame([EpisodeDownloadOutcome::created, EpisodeDownloadOutcome::in_progress], array_map(fn($r) => $r->getOutcome(), $results));
         // The running episode and the unreachable page come back at the next run
         self::assertSame(['/play/show.abc/new4'], $this->releases());
     }
 
-    public function testACheckOfAnotherProviderOnlyHandlesTheSeriesThatFollowIt(): void
-    {
-        $anime = ['/anime/1-followed/10' => self::MAL_ID, '/anime/2-of-the-main-provider/20' => 2, '/anime/3-without-downloads/30' => 3, '/anime/4-not-in-the-lists/40' => 4];
-        $this->notListed = [4];
-        $this->latestAccepted = [
-            self::MAL_ID => new EpisodeDownload()->setProvider('animeunity'),
-            2 => new EpisodeDownload()->setProvider('animeworld'),
-        ];
-        $pagesRead = [];
-        $provider = $this->createStub(AnimeProviderInterface::class);
-        $provider->method('getWebsiteUrl')->willReturn('https://animeunity.cv');
-        $provider->method('fetchLatestEpisodeUrls')->willReturn(array_keys($anime));
-        $provider->method('fetchTrackers')->willReturnCallback(static function (string $path) use ($anime, &$pagesRead): array {
-            $pagesRead[] = $path;
-
-            return [TrackerIdentifier::fromMyAnimeList($anime[$path])];
-        });
-        $provider->method('scrapeEpisodes')->willReturnCallback(fn(EpisodeDownloadRequest $request): array => [
-            $this->scraped('3', provider: 'animeunity', url: $request->getUrlPath(), file: basename($request->getUrlPath()) . '.mp4')
-                ->setTrackers([TrackerIdentifier::fromMyAnimeList($anime[$request->getUrlPath()])]),
-        ]);
-        $this->provider = $provider;
-        $manager = $this->manager();
-
-        $results = $manager->checkNewEpisodes('animeunity');
-
-        self::assertSame([EpisodeDownloadOutcome::created], array_map(fn($r) => $r->getOutcome(), $results));
-        self::assertSame(['/anime/1-followed/10'], array_map(fn(EpisodeDownload $d) => $d->getEpisodeUrl(), $this->persistedDownloads()), 'no refusal is recorded either');
-        self::assertSame(['/anime/1-followed/10'], $this->releases());
-        self::assertSame(array_keys($anime), $pagesRead);
-
-        // The series switched to this provider: its episode is taken at the next run. The pages are not read again
-        $this->released = $this->releases();
-        $this->latestAccepted[2] = new EpisodeDownload()->setProvider('animeunity');
-        $results = $manager->checkNewEpisodes('animeunity');
-
-        self::assertSame(['/anime/2-of-the-main-provider/20'], array_map(fn($r) => $r->getDownload()->getEpisodeUrl(), $results));
-        self::assertCount(count($anime), $pagesRead);
-    }
-
-    public function testTheMainProviderTakesASeriesWithoutDownloads(): void
+    /**
+     * The series was downloaded from AnimeWorld, then AnimeUnity became the main provider.
+     */
+    public function testTheCheckContinuesASeriesFromTheNewMainProviderWithoutDownloadingItAgain(): void
     {
         $this->mainProvider = 'animeunity';
-        $provider = $this->createMock(AnimeProviderInterface::class);
-        $provider->method('getWebsiteUrl')->willReturn('https://animeunity.cv');
-        $provider->method('fetchLatestEpisodeUrls')->willReturn(['/anime/3-without-downloads/30']);
-        $provider->method('scrapeEpisodes')->willReturn([$this->scraped('1', provider: 'animeunity', url: '/anime/3-without-downloads/30')]);
-        $provider->expects(self::never())->method('fetchTrackers');
-        $this->provider = $provider;
+        $downloaded = $this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::completed);
+        $queued = $this->storedDownload(self::MAL_ID, '2', EpisodeDownloadState::created);
+        $this->series = [$downloaded, $queued];
+        $this->writeFile('/Show/Stagione 1', 'Show_Ep_01_SUB_ITA.mp4');
+        $pages = ['/anime/1-show/10' => '1', '/anime/1-show/20' => '2', '/anime/1-show/30' => '3'];
+        $this->provider = $this->home(array_combine(array_keys($pages), array_map(
+            fn(string $number, string $page): ScrapedEpisode => $this->scraped($number, provider: 'animeunity', url: $page),
+            $pages,
+            array_keys($pages),
+        )));
 
-        $results = $this->manager()->checkNewEpisodes('animeunity');
+        $results = $this->manager()->checkNewEpisodes();
 
-        self::assertSame([EpisodeDownloadOutcome::created], array_map(fn($r) => $r->getOutcome(), $results));
+        self::assertSame(
+            [EpisodeDownloadOutcome::already_downloaded, EpisodeDownloadOutcome::already_queued, EpisodeDownloadOutcome::created],
+            array_map(static fn($r) => $r->getOutcome(), $results),
+        );
+        self::assertSame(['/anime/1-show/30'], array_map(static fn(EpisodeDownload $d) => $d->getEpisodeUrl(), $this->persistedDownloads()));
+        self::assertCount(1, $this->dispatched);
+        self::assertSame(array_keys($pages), $this->releases());
+        self::assertSame(['animeunity'], array_values(array_unique(array_map(
+            static fn(EpisodeRelease $r) => $r->getProvider(),
+            array_filter($this->persisted, static fn($e) => $e instanceof EpisodeRelease),
+        ))));
+    }
+
+    /**
+     * The external program sends the pages of AnimeWorld, also when another provider is the main one.
+     */
+    public function testAnAutomaticRequestIsForTheMainProviderOnly(): void
+    {
+        $this->mainProvider = 'animeunity';
+        $this->series = [$this->storedDownload(self::MAL_ID, '1', EpisodeDownloadState::completed)];
+        $request = $this->request()->setFilter(true);
+        try {
+            $this->manager()->processDownloadRequest($request, $this->provider([$this->scraped('2')]));
+            self::fail('Not even for a series that was downloaded from animeworld');
+        } catch (AutomaticDownloadRefusedException $e) {
+            self::assertStringContainsString('animeworld is not the main provider (animeunity)', $e->getMessage());
+            self::assertSame([[], []], [$this->persisted, $this->dispatched]);
+        }
+
+        self::assertSame(EpisodeDownloadOutcome::created, $this->manager()->processDownloadRequest($request->setManual(true), $this->provider([$this->scraped('2')]))[0]->getOutcome(), 'by hand');
     }
 
     /**
@@ -950,7 +1203,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $provider->method('scrapeEpisodes')->willReturn([$this->scraped('4', url: '/play/show.abc/new4')]);
         $this->provider = $provider;
 
-        self::assertSame([], $this->manager()->checkNewEpisodes('animeworld'));
+        self::assertSame([], $this->manager()->checkNewEpisodes());
 
         self::assertSame([], $this->dispatched);
         self::assertCount(1, $this->persisted);
@@ -962,11 +1215,18 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
      * @param list<EpisodeDownload> $fileOwners
      * @return list<EpisodeDownloadResult>
      */
-    private function process(array $scraped, array $fileOwners = [], int $delay = 0): array
+    private function process(array $scraped, array $fileOwners = [], int $delay = 0, bool $manual = false): array
     {
         $this->dispatched = [];
 
-        return $this->manager(...$this->series)->processDownloadRequest($this->request($delay), $this->provider($scraped, $fileOwners));
+        return $this->manager(...$this->series)->processDownloadRequest($this->request($delay)->setManual($manual), $this->provider($scraped, $fileOwners));
+    }
+
+    private function filmsLibrary(): void
+    {
+        $this->filmDir = dirname($this->libraryDir) . '/films';
+        new Filesystem()->mkdir($this->filmDir);
+        $this->storage = new AnimeStorage(new LibraryRoots($this->libraryDir, $this->filmDir));
     }
 
     /**
@@ -993,6 +1253,21 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         return $provider;
     }
 
+    /**
+     * A provider whose home lists these pages, each with one episode.
+     *
+     * @param array<string, ScrapedEpisode> $pages
+     */
+    private function home(array $pages): AnimeProviderInterface
+    {
+        $provider = $this->createStub(AnimeProviderInterface::class);
+        $provider->method('getWebsiteUrl')->willReturn('https://www.animeworld.ac');
+        $provider->method('fetchLatestEpisodeUrls')->willReturn(array_keys($pages));
+        $provider->method('scrapeEpisodes')->willReturnCallback(static fn(EpisodeDownloadRequest $request): array => [$pages[$request->getUrlPath()]]);
+
+        return $provider;
+    }
+
     /** @var list<EpisodeDownload> */
     private array $fileOwners = [];
 
@@ -1008,8 +1283,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         ));
         $downloads->method('findSeriesDownloads')->willReturnCallback($ofSeries);
         $downloads->method('findLatestAccepted')->willReturnCallback(
-            fn(string $tracker, int $id): ?EpisodeDownload => $this->latestAccepted[$id]
-                ?? array_find($ofSeries($tracker), static fn(EpisodeDownload $d) => !$d->getState()->isRejected()),
+            static fn(string $tracker): ?EpisodeDownload => array_find($ofSeries($tracker), static fn(EpisodeDownload $d) => !$d->getState()->isRejected()),
         );
         $downloads->method('findByProviderAndEpisodeUrl')->willReturn([]);
         $downloads->method('findByFolderAndFile')->willReturnCallback(fn(Library $library, string $folder, string $file) => array_values(array_filter(
@@ -1026,6 +1300,10 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
 
         $releases = $this->createStub(EpisodeReleaseRepository::class);
         $releases->method('findOneBy')->willReturnCallback(fn(array $criteria) => in_array($criteria['episodeUrl'], $this->released, true) ? new EpisodeRelease() : null);
+        $releases->method('findDeletedEpisodes')->willReturnCallback(fn(string $provider, string $animePage): array => $this->deletedEpisodes[$animePage] ?? []);
+        $releases->method('findDeletedWithOtherProviders')->willReturnCallback(
+            fn(string $provider, TrackerIdentifier $series): array => $series->same(TrackerIdentifier::fromMyAnimeList(self::MAL_ID)) ? array_merge(...array_values(array_diff_key($this->deletedOfSeries, [$provider => true]))) : [],
+        );
 
         $providers = $this->provider !== null ? ['animeworld' => fn() => $this->provider, 'animeunity' => fn() => $this->provider] : [];
 
@@ -1033,7 +1311,7 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
         $trackers = [];
         foreach (['myanimelist', 'anilist'] as $name) {
             $tracker = $this->createStub(AnimeTrackerInterface::class);
-            $tracker->method('existsInAnimeCache')->willReturnCallback(fn(int $id): bool => in_array($name, $this->listedOn, true) && !in_array($id, $this->notListed, true));
+            $tracker->method('existsInAnimeCache')->willReturnCallback(fn(): bool => in_array($name, $this->listedOn, true));
             $trackers[$name] = static fn() => $tracker;
         }
         $list = $this->createStub(ListAnimeRepository::class);
@@ -1055,7 +1333,6 @@ class EpisodeDownloadManagerTest extends AnimeDownloadTestCase
             guard: $this->guard,
             retryPolicy: new DownloadRetryPolicy(),
             settings: $settings,
-            cache: new ArrayAdapter(),
             automaticFilter: new AutomaticDownloadFilter($settings, $list),
             logger: new NullLogger(),
         );

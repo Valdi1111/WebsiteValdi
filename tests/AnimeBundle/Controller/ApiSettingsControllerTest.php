@@ -43,7 +43,7 @@ class ApiSettingsControllerTest extends WebTestCase
         self::assertStringStartsWith('https://', $configuration['providers']['animeworld']['url']);
         self::assertSame(['series', 'temp', 'films'], array_keys($configuration['folders']));
         self::assertSame(['download_delays' => [300, 900, 2700], 'link_delay' => 3600, 'link_retries' => 24], $configuration['retries']);
-        self::assertContains(['anime:check-new-episodes animeworld', '*/5 * * * *'], array_map(static fn(array $task): array => [$task['task'], $task['trigger']], $configuration['schedule']));
+        self::assertContains(['anime:check-new-episodes', '*/5 * * * *'], array_map(static fn(array $task): array => [$task['task'], $task['trigger']], $configuration['schedule']));
         self::assertSame([], array_filter($configuration['schedule'], static fn(array $task): bool => !str_starts_with($task['task'], 'anime:')));
     }
 

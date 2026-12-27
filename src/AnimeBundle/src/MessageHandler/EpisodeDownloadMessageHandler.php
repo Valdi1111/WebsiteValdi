@@ -33,8 +33,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * 1. Outside the guard: renew the download link when the attempt is a retry (network).
  * 2. Under the guard: re-read everything, check that the attempt is still the latest one and that the download
  *    may start, take the download lock and mark it "downloading".
- * 3. Outside the guard: run yt-dlp, holding only the download lock (yt-dlp inherits it).
- * 4. Under the guard: record the result (and the next automatic retry), then release the download lock.
+ * 3. Outside the guard: run yt-dlp, holding only the download lock (yt-dlp inherits it). When the attempt is cancelled
+ *    meanwhile (EpisodeDownloadManager::cancelDownload(), another process), yt-dlp is stopped within a few seconds.
+ * 4. Under the guard: record the result (and the next automatic retry), or delete the partial files of a cancelled
+ *    attempt, then release the download lock.
  *
  * Live downloads (see the bundle README): the yt-dlp progress is published during step 3, at most once per second
  * (DownloadEventPublisher::publishProgress()), and logged at the same pace. A download that gives up (no automatic
@@ -87,6 +89,10 @@ class EpisodeDownloadMessageHandler
             $this->logger->info("Skipping attempt #$attemptId of download #{$download->getId()}: a newer attempt exists");
             return;
         }
+        if ($attempt->getState() === EpisodeDownloadState::cancelled) {
+            $this->logger->info("Skipping attempt #$attemptId of download #{$download->getId()}: it was cancelled");
+            return;
+        }
 
         $link = null;
         $linkError = null;
@@ -117,7 +123,7 @@ class EpisodeDownloadMessageHandler
         // 3. Download, holding only the download lock
         $error = null;
         try {
-            $this->downloader->download($download, $this->progressLogger((int) $download->getId()), $outputFile);
+            $this->downloader->download($download, $this->progressLogger((int) $download->getId()), $outputFile, fn(): bool => $this->isCancelled($attemptId));
         } catch (\Throwable $e) {
             $error = $e;
         }
@@ -161,6 +167,7 @@ class EpisodeDownloadMessageHandler
 
         switch ($download->getState()) {
             case EpisodeDownloadState::completed:
+            case EpisodeDownloadState::cancelled:
             case EpisodeDownloadState::rejected_provider:
             case EpisodeDownloadState::rejected_collision:
                 return null;
@@ -259,6 +266,15 @@ class EpisodeDownloadMessageHandler
             return;
         }
 
+        // Cancelled while it ran: the state is saved already, and it is not a failure (no retry, no notification)
+        if ($error !== null && $attempt->getState() === EpisodeDownloadState::cancelled) {
+            $this->manager->discardPartials($download);
+            $attempt->setCompleted(new \DateTime());
+            $this->entityManager->flush();
+            $this->logger->info("Stopped the cancelled download #{$download->getId()} (attempt #$attemptId)");
+            return;
+        }
+
         if ($error !== null) {
             $this->recordFailure($download, $attempt, EpisodeDownloadState::error_downloading, $error);
             return;
@@ -323,6 +339,18 @@ class EpisodeDownloadMessageHandler
         return $download->getAttempts()->first() !== $attempt
             || $download->getDownloadUrl() === null
             || $download->getState() === EpisodeDownloadState::downloading;
+    }
+
+    /**
+     * Asked while yt-dlp runs. Never throws: a database that does not answer must not stop the download.
+     */
+    private function isCancelled(int $attemptId): bool
+    {
+        try {
+            return $this->attemptRepository->isCancelled($attemptId);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

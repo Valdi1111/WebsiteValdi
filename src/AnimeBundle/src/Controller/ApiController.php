@@ -11,6 +11,7 @@ use App\AnimeBundle\Entity\SeasonFolderOperation;
 use App\AnimeBundle\Exception\ReorganizationConflictException;
 use App\AnimeBundle\Exception\ReorganizationFailedException;
 use App\AnimeBundle\Exception\LibraryFixConflictException;
+use App\AnimeBundle\Model\Api\DownloadDeleteInput;
 use App\AnimeBundle\Model\Api\LibraryRelinkInput;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Model\Api\LibraryRemovedInput;
@@ -48,10 +49,13 @@ use App\AnimeBundle\Repository\SeasonFolderRepository;
 use App\AnimeBundle\Service\AnimeLibraryGuard;
 use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\Library\AnimeLibraryChecker;
+use App\AnimeBundle\Service\Library\DownloadDeleter;
 use App\AnimeBundle\Service\Library\LibraryRelinker;
 use App\AnimeBundle\Service\Library\LibraryRemovedMarks;
 use App\AnimeBundle\Service\Library\DownloadFileStatus;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
+use App\AnimeBundle\Service\Tracker\AniListTracker;
+use App\AnimeBundle\Service\Tracker\MyAnimeListTracker;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\CoreBundle\Model\StandardTable\TableConfiguration;
 use App\CoreBundle\Model\StandardTable\TableJoin;
@@ -490,6 +494,16 @@ class ApiController extends AbstractController
         TableParameters           $params
     ): Response
     {
+        // The latest first, also when the user clears the sorting
+        if ($params->getSorterField() === null) {
+            $params->setSorterField('id')->setSorterOrder('descend');
+        }
+        // The tracker names as values: MySQL refuses to compare the two columns when their tables have different
+        // collations, which depends on when each database was created
+        $sameTracker = implode(' OR ', array_map(
+            static fn(string $tracker): string => "(dt.tracker = '$tracker' AND l.tracker = '$tracker')",
+            [MyAnimeListTracker::TRACKER_NAME, AniListTracker::TRACKER_NAME],
+        ));
         $config = new TableConfiguration(
             rootEntityClass: EpisodeDownload::class,
             rootAlias: 'e',
@@ -498,6 +512,8 @@ class ApiController extends AbstractController
                 'provider' => 'e.provider',
                 'tracker' => 'dt.tracker',
                 'tracker_id' => 'dt.trackerId',
+                // Of the cached list: null when the anime is no longer in it
+                'title' => 'l.title',
                 'episode_url' => 'e.episodeUrl',
                 'library' => 'e.library',
                 'folder' => 'e.folder',
@@ -516,6 +532,7 @@ class ApiController extends AbstractController
                     alias: 'dt',
                     condition: 'dt.episodeDownload = e AND dt.isTrigger = true'
                 ),
+                TableJoin::left(join: ListAnime::class, alias: 'l', condition: "l.id = dt.trackerId AND ($sameTracker)"),
             ],
             fetchJoins: ['a', 'trackers'],
             hydrateObjects: true,
@@ -553,7 +570,8 @@ class ApiController extends AbstractController
      * row per episode of the page (see resultPayload()), and the chosen "episode_urls" the page does not have. The
      * "Add download" drawer previews first, then saves the chosen episodes (see the README, "Add download"). It sends
      * "manual": true: without it the request is an automatic download, of the external program that listens to the
-     * AnimeWorld socket, and only the anime chosen in the Settings page are accepted.
+     * AnimeWorld socket: only the anime chosen in the Settings page are accepted, and an episode that an admin cancelled
+     * or deleted is not queued again.
      */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/downloads', name: 'downloads_add', methods: ['POST'])]
@@ -768,6 +786,47 @@ class ApiController extends AbstractController
         }
 
         return $this->json($this->resultPayload($result));
+    }
+
+    /**
+     * Stop a download that is queued, waiting for an automatic retry or running: answers {outcome, message, download}; 409
+     * when there is nothing to stop. The worker of a running one stops within a few seconds.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/downloads/{download}/cancel', name: 'downloads_id_cancel', requirements: ['download' => '\d+'], methods: ['POST'])]
+    public function apiDownloadsIdCancel(
+        #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
+        EpisodeDownloadManager                                       $downloadManager
+    ): Response
+    {
+        try {
+            $result = $downloadManager->cancelDownload($download, wait: false);
+        } catch (DownloadActionException|AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        }
+
+        return $this->json($this->resultPayload($result));
+    }
+
+    /**
+     * Delete the record of a download that is not running, and its file when "delete_file" is true; 409 with the reason
+     * when it cannot. A POST: some proxies drop the body of a DELETE.
+     */
+    #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
+    #[Route('/downloads/{download}/delete', name: 'downloads_id_delete', requirements: ['download' => '\d+'], methods: ['POST'])]
+    public function apiDownloadsIdDelete(
+        #[MapEntity(message: "Download not found.")] EpisodeDownload $download,
+        #[MapRequestPayload] DownloadDeleteInput                     $input,
+        DownloadDeleter                                              $deleter
+    ): Response
+    {
+        try {
+            $deleter->delete($download, $input->deleteFile);
+        } catch (DownloadActionException|AnimeLibraryBusyException $e) {
+            throw AnimeUserFacingException::conflict($e->getMessage(), $e);
+        }
+
+        return $this->json(['ok' => true]);
     }
 
     /**

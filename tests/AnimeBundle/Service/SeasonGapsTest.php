@@ -233,6 +233,16 @@ class SeasonGapsTest extends AnimeDownloadTestCase
         self::assertSame([[MissingReason::failed, $failed], [MissingReason::in_progress, $queued]], array_map(static fn($row): array => [$row->reason, $row->downloadId], $rows));
     }
 
+    public function testACancelledDownloadLeavesAHoleAndSaysWhy(): void
+    {
+        $season = $this->season(1);
+        $this->downloaded(1, 1, 3);
+        $this->record(1, '2', EpisodeDownloadState::cancelled);
+
+        self::assertSame([['2', 'cancelled', 1]], $this->rows($this->gaps()->forSeason($season)));
+        self::assertSame([2], $this->gaps()->forTracker('myanimelist')[1]->holes());
+    }
+
     public function testAFailedRedownloadKeepsTheOldFile(): void
     {
         $season = $this->season(1);

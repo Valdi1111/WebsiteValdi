@@ -32,17 +32,6 @@ interface AnimeProviderInterface
     public function fetchLatestEpisodeUrls(): array;
 
     /**
-     * The tracker ids of the anime of an episode page: one page read, no download link resolved.
-     *
-     * @param string $pagePath path of an episode page of the anime, as stored in EpisodeDownload::getEpisodeUrl()
-     * @return list<TrackerIdentifier>
-     * @throws SiteUnavailableException when the anime page cannot be reached
-     * @throws ProviderFetchException when the anime page answers with an error
-     * @throws ScrapeParsingException when the anime page cannot be parsed
-     */
-    public function fetchTrackers(string $pagePath): array;
-
-    /**
      * The episodes of an anime page, with their number and URL, no download link resolved: one page read, or a few for a
      * long series. A page without episodes gives an empty list.
      *

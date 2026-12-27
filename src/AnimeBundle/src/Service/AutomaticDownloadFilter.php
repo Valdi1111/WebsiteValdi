@@ -32,7 +32,7 @@ readonly class AutomaticDownloadFilter
         }
 
         if (!in_array($status, $this->settings->downloadStatuses($tracker), true)) {
-            throw new AutomaticDownloadRefusedException($tracker, $status);
+            throw AutomaticDownloadRefusedException::status($tracker, $status);
         }
     }
 }

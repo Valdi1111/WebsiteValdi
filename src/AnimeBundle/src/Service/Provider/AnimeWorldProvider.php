@@ -135,14 +135,6 @@ readonly class AnimeWorldProvider extends AbstractAnimeProvider
     }
 
     /**
-     * @inheritDoc
-     */
-    public function fetchTrackers(string $pagePath): array
-    {
-        return $this->trackersOf($this->fetchPage($pagePath));
-    }
-
-    /**
      * @return list<TrackerIdentifier>
      */
     private function trackersOf(Crawler $page): array

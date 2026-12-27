@@ -32,7 +32,7 @@ class AnimeSettings
         return $this->repository->get()->getMainTracker();
     }
 
-    /** The provider a series without downloads starts from */
+    /** The only provider that automatic downloads come from */
     public function mainProvider(): string
     {
         return $this->repository->get()->getMainProvider();

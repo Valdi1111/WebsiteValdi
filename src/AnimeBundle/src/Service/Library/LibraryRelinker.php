@@ -261,7 +261,7 @@ class LibraryRelinker
         }
 
         $state = $download->getState();
-        $eligible = $state === EpisodeDownloadState::completed || $state === EpisodeDownloadState::created || $state?->isError();
+        $eligible = in_array($state, [EpisodeDownloadState::completed, EpisodeDownloadState::created, EpisodeDownloadState::cancelled], true) || $state?->isError();
         if (!$eligible) {
             $row->errors[] = new LibraryFixIssue('state', $state === EpisodeDownloadState::downloading
                 ? 'It is being downloaded, or its download was interrupted: use "Retry" in the download detail.'

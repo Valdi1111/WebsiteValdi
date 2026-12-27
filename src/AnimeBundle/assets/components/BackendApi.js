@@ -76,6 +76,10 @@ import axios from "axios";
  *           negative episode, 409 library busy, 422 invalid body, 502 provider page unreadable
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} retry
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} switchProvider
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} cancel
+ *           stops a queued, waiting or running download (its worker within a few seconds); 409 when there is nothing to stop
+ * @property {(id: string|number, deleteFile: boolean) => Promise<axios.AxiosResponse<{ok: true}>>} delete
+ *           deletes the record of a download that is not running, and its file when asked; 409 with the reason
  * @property {() => Promise<axios.AxiosResponse<DownloadsLive>>} live
  *           how many downloads run right now (GET /downloads/live, every reader of the downloads): the counter of the
  *           menu (DownloadsLiveProvider)
@@ -251,7 +255,7 @@ import axios from "axios";
  * @typedef {Object} MissingEpisodesRow consecutive episodes that are not available for the same reason
  * @property {string} episodes "8", or "11-16"
  * @property {number} count
- * @property {'never_downloaded'|'failed'|'file_missing'|'in_progress'|'removed'|'not_out'} reason not_out: after
+ * @property {'never_downloaded'|'failed'|'cancelled'|'file_missing'|'in_progress'|'removed'|'not_out'} reason not_out: after
  *           the last episode known to be out, and the list does not say that the anime has finished airing
  * @property {boolean} hole whether they count as missing (not in progress, removed on purpose or perhaps not out)
  * @property {?number} anime_id the anime they belong to when more share the folder (by its download, else by the
@@ -635,6 +639,9 @@ export default function (apiUrl, { message }) {
     api._downloads.add = async (data) => axiosInstance.post(`/downloads`, data);
     api._downloads.retry = async (id) => axiosInstance.post(`/downloads/${id}/retry`);
     api._downloads.switchProvider = async (id) => axiosInstance.post(`/downloads/${id}/switch-provider`);
+    api._downloads.cancel = async (id) => axiosInstance.post(`/downloads/${id}/cancel`);
+    // A POST: some proxies drop the body of a DELETE
+    api._downloads.delete = async (id, deleteFile) => axiosInstance.post(`/downloads/${id}/delete`, { delete_file: deleteFile });
     api._downloads.live = async () => axiosInstance.get(`/downloads/live`);
 
     api._listAnime = {};

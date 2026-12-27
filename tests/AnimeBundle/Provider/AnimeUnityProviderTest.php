@@ -135,14 +135,6 @@ class AnimeUnityProviderTest extends TestCase
         $this->provider([], '<html><body>For sale</body></html>')->fetchLatestEpisodeUrls();
     }
 
-    public function testTheTrackersTakeOnePageOnly(): void
-    {
-        $trackers = $this->provider([self::SITE . self::PAGE => self::fixture('anime.html')])->fetchTrackers(self::PAGE);
-
-        self::assertSame([['myanimelist', 61987], ['anilist', 195516]], array_map(static fn(TrackerIdentifier $t): array => [$t->getTracker(), $t->getTrackerId()], $trackers));
-        self::assertSame([self::SITE . self::PAGE], $this->requested);
-    }
-
     public function testAnAnimeWithoutEpisodesIsAnEmptyList(): void
     {
         $provider = $this->provider([self::SITE . '/anime/1-show' => self::page(null, [], ['start' => 0, 'tab_size' => 120, 'total' => 0, 'offset' => 0])]);

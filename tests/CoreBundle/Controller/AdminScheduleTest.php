@@ -29,7 +29,7 @@ class AdminScheduleTest extends WebTestCase
     use WithoutDatabaseClientTrait;
 
     /** Command line of the task that runs every five minutes, as the scheduler builds it */
-    private const string CHECK_NEW_EPISODES = "'anime:check-new-episodes' animeworld";
+    private const string CHECK_NEW_EPISODES = 'anime:check-new-episodes';
 
     protected function setUp(): void
     {

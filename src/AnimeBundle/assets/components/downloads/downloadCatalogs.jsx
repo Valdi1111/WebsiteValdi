@@ -5,6 +5,7 @@ import {
     DeleteOutlined,
     DisconnectOutlined,
     HourglassOutlined,
+    MinusCircleOutlined,
     StopOutlined,
     SyncOutlined
 } from "@ant-design/icons";
@@ -20,6 +21,8 @@ export const DOWNLOAD_STATE_CATALOG = {
     // No download link on the episode page yet: an automatic retry looks for it hourly for 24 h
     error_starting: { text: "Waiting for Link", color: "warning", icon: <HourglassOutlined /> },
     error_downloading: { text: "Error Downloading", color: "error", icon: <CloseCircleOutlined /> },
+    // Stopped by an admin: only "Retry" starts it again
+    cancelled: { text: "Cancelled", color: "default", icon: <MinusCircleOutlined /> },
     // The series follows another provider: "Switch provider and download" accepts it
     rejected_provider: { text: "Rejected (Provider)", color: "magenta", icon: <StopOutlined /> },
     // The file name belongs to another download
@@ -88,7 +91,7 @@ export const TRACKER_TAG_CATALOG = {
 };
 
 /**
- * What a download request, a retry or a provider switch did to one episode (the "outcome" of each result): "type" is
+ * What a download request, a retry, a provider switch or a cancellation did to one episode (the "outcome" of each result): "type" is
  * the message type of describeDownloadResult; "color" and "description" make the tag (and its tooltip) of the rows of
  * the "Add download" drawer, where a preview shows what the download would do
  */
@@ -109,7 +112,7 @@ export const DOWNLOAD_OUTCOME_CATALOG = {
         text: "Queued again",
         type: "success",
         color: "geekblue",
-        description: "The existing download (failed, interrupted, queued with an older page, or with its file missing) is queued again.",
+        description: "The existing download (failed, cancelled, interrupted, queued with an older page, or with its file missing) is queued again.",
     },
     redownload: {
         text: "Downloading again (file replaced)",
@@ -134,6 +137,12 @@ export const DOWNLOAD_OUTCOME_CATALOG = {
         type: "info",
         color: "cyan",
         description: "A worker is downloading it right now: nothing to do.",
+    },
+    cancelled: {
+        text: "Cancelled",
+        type: "success",
+        color: "default",
+        description: "The download was stopped: only \"Retry\" starts it again.",
     },
     rejected_provider: {
         text: "Rejected (other provider)",

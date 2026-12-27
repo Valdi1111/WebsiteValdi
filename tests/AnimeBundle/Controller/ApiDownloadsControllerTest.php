@@ -8,6 +8,7 @@ use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Entity\EpisodeDownload;
 use App\AnimeBundle\Exception\AnimeLibraryBusyException;
 use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
+use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
 use App\AnimeBundle\Model\EpisodeDownloadOutcome;
@@ -18,13 +19,20 @@ use App\AnimeBundle\Model\ListAnimeStatus;
 use App\AnimeBundle\Model\ScrapedEpisode;
 use App\AnimeBundle\Service\AnimeStorage;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
+use App\AnimeBundle\Service\Library\DownloadDeleter;
+use App\CoreBundle\Model\StandardTable\TableConfiguration;
+use App\CoreBundle\Model\StandardTable\TableParameters;
+use App\CoreBundle\Model\StandardTable\TableRepositoryTrait;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
+use Doctrine\ORM\Query\AST\SelectStatement;
+use Doctrine\ORM\Query\Parser;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * Download API through the whole stack: the {results, missing} payload of "Add download" and its choice of episodes,
- * and the user-facing status and message of each error.
+ * the title of the downloads table, and the user-facing status and message of each error.
  */
 class ApiDownloadsControllerTest extends WebTestCase
 {
@@ -167,7 +175,7 @@ class ApiDownloadsControllerTest extends WebTestCase
     {
         yield 'library busy' => [new AnimeLibraryBusyException(), 409, 'Another operation on the anime library is running'];
         yield 'negative episode' => [new InvalidEpisodeNumberException('5', -12), 400, 'would have a negative number'];
-        yield 'status not chosen' => [new AutomaticDownloadRefusedException('myanimelist', ListAnimeStatus::dropped), 400, 'has the status "dropped"'];
+        yield 'status not chosen' => [AutomaticDownloadRefusedException::status('myanimelist', ListAnimeStatus::dropped), 400, 'has the status "dropped"'];
         yield 'provider down' => [new SiteUnavailableException('[animeworld] Site is currently unavailable (HTTP 503)'), 502, 'The provider page could not be read'];
     }
 
@@ -215,6 +223,119 @@ class ApiDownloadsControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(['running' => null], self::jsonResponse($client));
+    }
+
+    public function testCancelAnswersTheOutcomeAndTheReasonOfARefusal(): void
+    {
+        $client = $this->client();
+        $this->storedDownload();
+        $this->manager->method('cancelDownload')->willReturnOnConsecutiveCalls(
+            new EpisodeDownloadResult(EpisodeDownloadOutcome::cancelled, new EpisodeDownload()->setState(EpisodeDownloadState::cancelled)),
+            $this->throwException(new DownloadActionException('There is nothing to cancel.')),
+        );
+
+        $this->post($client, '/api/downloads/5/cancel');
+        self::assertResponseIsSuccessful();
+        self::assertSame('cancelled', self::jsonResponse($client)['outcome']);
+        self::assertSame('cancelled', self::jsonResponse($client)['download']['state']);
+
+        $this->post($client, '/api/downloads/5/cancel');
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('There is nothing to cancel.', self::jsonResponse($client)['detail']);
+    }
+
+    public function testDeleteKeepsTheFileUnlessAsked(): void
+    {
+        $client = $this->client();
+        $download = $this->storedDownload();
+        $calls = [];
+        $deleter = $this->createStub(DownloadDeleter::class);
+        $deleter->method('delete')->willReturnCallback(static function (EpisodeDownload $deleted, bool $deleteFile) use (&$calls, $download): void {
+            $calls[] = $deleteFile;
+            self::assertSame($download, $deleted);
+            if (count($calls) === 3) {
+                throw new AnimeLibraryBusyException();
+            }
+        });
+        static::getContainer()->set(DownloadDeleter::class, $deleter);
+
+        $this->post($client, '/api/downloads/5/delete', []);
+        self::assertResponseIsSuccessful();
+        $this->post($client, '/api/downloads/5/delete', ['delete_file' => true]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([false, true], $calls);
+
+        $this->post($client, '/api/downloads/5/delete', []);
+        self::assertResponseStatusCodeSame(409);
+    }
+
+    #[TestWith(['cancel'])]
+    #[TestWith(['delete'])]
+    public function testOnlyAdminsCancelAndDelete(string $action): void
+    {
+        $client = $this->client(['ROLE_USER_ANIME']);
+        $this->storedDownload();
+
+        $this->post($client, "/api/downloads/5/$action", []);
+
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    /**
+     * The table joins the cached list of the trigger tracker, filters on its title, and shows the latest downloads first.
+     */
+    public function testTheTableReadsTheTitleFromTheListOfTheTriggerTracker(): void
+    {
+        $client = $this->client(['ROLE_USER_ANIME']);
+        $asked = null;
+        $downloads = $this->createStub(EpisodeDownloadRepository::class);
+        $downloads->method('getTableRows')->willReturnCallback(static function (TableParameters $params, TableConfiguration $config) use (&$asked): array {
+            $asked = [$params, $config];
+
+            return [];
+        });
+        static::getContainer()->set(EpisodeDownloadRepository::class, $downloads);
+
+        $client->request('GET', self::url('anime.domain_name', '/api/downloads/table?filters[title][0][operator]=like&filters[title][0][value]=frieren'));
+
+        self::assertResponseIsSuccessful();
+        [$params, $config] = $asked;
+        self::assertSame(['id', 'descend'], [$params->getSorterField(), $params->getSorterOrder()]);
+
+        // The joins and the filter of the table, in a query that Doctrine reads with the real mappings
+        $entityManager = static::getContainer()->get('doctrine')->getManager();
+        $query = $entityManager->createQueryBuilder()->select('e')->from(EpisodeDownload::class, 'e');
+        $table = new class {
+            use TableRepositoryTrait {
+                applyConfiguredJoins as public;
+                applyConfiguredFilters as public;
+            }
+        };
+        $table->applyConfiguredJoins($query, $config);
+        $table->applyConfiguredFilters($query, $params, $config);
+        $dql = $query->getDQL();
+        self::assertStringContainsString('LOWER(l.title) LIKE', $dql);
+        // Never one tracker column against the other: the collations of the two tables may differ
+        self::assertStringContainsString("l.id = dt.trackerId AND ((dt.tracker = 'myanimelist' AND l.tracker = 'myanimelist') OR (dt.tracker = 'anilist' AND l.tracker = 'anilist'))", $dql);
+        self::assertInstanceOf(SelectStatement::class, new Parser($entityManager->createQuery($dql))->getAST());
+    }
+
+    /**
+     * The download every id of a URL finds
+     */
+    private function storedDownload(): EpisodeDownload
+    {
+        $download = new EpisodeDownload()->setState(EpisodeDownloadState::created);
+        $downloads = $this->createStub(EpisodeDownloadRepository::class);
+        $downloads->method('find')->willReturn($download);
+        static::getContainer()->set(EpisodeDownloadRepository::class, $downloads);
+
+        return $download;
+    }
+
+    private function post(KernelBrowser $client, string $path, array $body = []): void
+    {
+        $client->request('POST', self::url('anime.domain_name', $path), server: ['CONTENT_TYPE' => 'application/json'], content: json_encode($body, JSON_FORCE_OBJECT));
     }
 
     /**

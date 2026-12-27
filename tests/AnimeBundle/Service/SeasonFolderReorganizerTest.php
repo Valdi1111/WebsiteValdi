@@ -40,7 +40,6 @@ use App\AnimeBundle\Service\Reorganization\SeasonFolderReorganizer;
 use App\Tests\AnimeBundle\AnimeDownloadTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
@@ -1317,7 +1316,6 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
             guard: $guard,
             retryPolicy: new DownloadRetryPolicy(),
             settings: $this->createStub(AnimeSettings::class),
-            cache: new ArrayAdapter(),
             automaticFilter: $this->createStub(AutomaticDownloadFilter::class),
             logger: new NullLogger(),
         );

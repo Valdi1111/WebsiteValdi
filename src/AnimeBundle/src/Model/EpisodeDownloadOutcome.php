@@ -3,7 +3,7 @@
 namespace App\AnimeBundle\Model;
 
 /**
- * What a download request, a retry or a provider switch did to one episode.
+ * What a download request, a retry, a provider switch or a cancellation did to one episode.
  */
 enum EpisodeDownloadOutcome: string
 {
@@ -28,6 +28,9 @@ enum EpisodeDownloadOutcome: string
     /** A worker is downloading it right now: nothing done */
     case in_progress = 'in_progress';
 
+    /** Stopped by an admin: its worker stops, no retry follows */
+    case cancelled = 'cancelled';
+
     /** Refused: the series follows another provider */
     case rejected_provider = 'rejected_provider';
 
@@ -36,12 +39,12 @@ enum EpisodeDownloadOutcome: string
 
     /**
      * Whether a row of the "Add download" preview with this outcome can be chosen for the download: not when nothing
-     * would happen (already queued, already downloaded, downloading now). A refused one can: saving it records the
+     * would happen (already queued, already downloaded, downloading now; no preview answers "cancelled"). A refused one can: saving it records the
      * refusal, which "Switch provider and download" then starts from.
      */
     public function isSelectable(): bool
     {
-        return !in_array($this, [self::already_queued, self::already_downloaded, self::in_progress], true);
+        return !in_array($this, [self::already_queued, self::already_downloaded, self::in_progress, self::cancelled], true);
     }
 
     /**
@@ -73,6 +76,7 @@ enum EpisodeDownloadOutcome: string
             self::already_queued => 'Already queued',
             self::already_downloaded => 'Already downloaded',
             self::in_progress => 'Downloading right now',
+            self::cancelled => 'Cancelled',
             self::rejected_provider => 'Refused (other provider)',
             self::rejected_collision => 'Refused (file name taken)',
         };

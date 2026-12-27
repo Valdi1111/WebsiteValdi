@@ -11,6 +11,7 @@ use App\AnimeBundle\Exception\AutomaticDownloadRefusedException;
 use App\AnimeBundle\Exception\CacheAnimeNotFoundException;
 use App\AnimeBundle\Exception\DownloadActionException;
 use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
+use App\AnimeBundle\Exception\LibraryUnavailableException;
 use App\AnimeBundle\Exception\ProviderFetchException;
 use App\AnimeBundle\Exception\ScrapeParsingException;
 use App\AnimeBundle\Exception\SiteUnavailableException;
@@ -31,11 +32,9 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
-use Symfony\Contracts\Cache\CacheInterface;
-use Symfony\Contracts\Cache\ItemInterface;
 
 /**
- * Creates, retries and switches episode downloads (see the bundle README, "Download pipeline").
+ * Creates, retries, cancels and switches episode downloads (see the bundle README, "Download pipeline").
  *
  * Scraping (network) always happens outside the library guard; every decision that reads or changes downloads,
  * season folders or file names happens inside it, on data read fresh from the database.
@@ -47,17 +46,20 @@ class EpisodeDownloadManager
     /** Prefix of the temporary file used when a completed download is downloaded again */
     public const string REDOWNLOAD_PREFIX = '.redownload-';
 
+    /** A cancelled download whose worker has not stopped yt-dlp yet */
+    public const string STILL_STOPPING = 'The download was cancelled and is still being stopped: try again in a few seconds.';
+
     /** How long a run started before the download lock existed is considered running (see isRunning()) */
     public const int LEGACY_RUN_SECONDS = 1800;
-
-    /** How long the tracker ids of an anime page are kept (see followsProvider()) */
-    private const int PAGE_TRACKERS_SECONDS = 86400;
 
     /** Downloads created in the current guarded batch, not flushed yet, by series key */
     private array $batch = [];
 
     /** The current batch is not saved (dry run): nothing is deleted on disk either */
     private bool $dryRun = false;
+
+    /** Nobody asked for the current batch (!EpisodeDownloadRequest::isManual()): a cancelled or deleted download is not queued again */
+    private bool $automatic = false;
 
     /** @var list<EpisodeDownload> downloads retired by the episode being processed (see processScraped()) */
     private array $retiredByEpisode = [];
@@ -75,7 +77,6 @@ class EpisodeDownloadManager
         private readonly AnimeLibraryGuard         $guard,
         private readonly DownloadRetryPolicy       $retryPolicy,
         private readonly AnimeSettings             $settings,
-        private readonly CacheInterface            $cache,
         private readonly AutomaticDownloadFilter   $automaticFilter,
         #[Target('anime.episode_downloader')]
         private readonly LoggerInterface           $logger,
@@ -88,7 +89,8 @@ class EpisodeDownloadManager
      * @param bool $wait wait for the library guard as long as needed (workers, commands); false for web requests
      * @return list<EpisodeDownloadResult>
      * @throws CacheAnimeNotFoundException when filtering and the anime is not in any cached list
-     * @throws AutomaticDownloadRefusedException when filtering an automatic request (see AutomaticDownloadFilter)
+     * @throws AutomaticDownloadRefusedException when filtering an automatic request (see AutomaticDownloadFilter and
+     *         checkMainProvider())
      * @throws InvalidEpisodeNumberException when the season offset makes an episode negative
      * @throws \App\AnimeBundle\Exception\AnimeLibraryBusyException when !$wait and the guard stays busy
      */
@@ -103,19 +105,16 @@ class EpisodeDownloadManager
     }
 
     /**
-     * Check the provider home for new episodes and queue them (scheduled every 5 minutes for each provider).
-     *
-     * The main provider handles every series. The others only the series that follow them: the entries of the other series
-     * are ignored, with no download and no refusal.
+     * Check the home of the main provider for new episodes and queue them (scheduled every 5 minutes).
      *
      * A home entry is recorded in anime_episode_release (and never checked again) once handled. It is NOT recorded, so the
-     * next run checks it again, when it is ignored, when its page cannot be read or when the same episode is being
-     * downloaded right now.
+     * next run checks it again, when its page cannot be read or when the same episode is being downloaded right now.
      *
      * @return list<EpisodeDownloadResult>
      */
-    public function checkNewEpisodes(string $providerName): array
+    public function checkNewEpisodes(): array
     {
+        $providerName = $this->settings->mainProvider();
         $provider = $this->providerLocator->get($providerName);
 
         // While a season folder operation waits for its recovery nothing can be recorded: do not scrape for nothing
@@ -145,9 +144,6 @@ class EpisodeDownloadManager
             $downloadReq = new EpisodeDownloadRequest()->setUrl($provider->getWebsiteUrl() . $urlPath);
 
             try {
-                if ($providerName !== $this->settings->mainProvider() && !$this->followsProvider($providerName, $provider, $urlPath)) {
-                    continue;
-                }
                 $scraped = $provider->scrapeEpisodes($downloadReq);
             } catch (SiteUnavailableException|ProviderFetchException|ScrapeParsingException $e) {
                 // Not recorded as released: the next run tries this page again
@@ -197,33 +193,6 @@ class EpisodeDownloadManager
     }
 
     /**
-     * Whether the series of an episode page follows the provider: it is in the lists, and its latest accepted download is
-     * of this provider.
-     *
-     * The home does not give the tracker ids, only the anime page does: they are cached, so an anime whose episodes are
-     * ignored costs one page a day and not one every 5 minutes.
-     */
-    private function followsProvider(string $providerName, AnimeProviderInterface $provider, string $urlPath): bool
-    {
-        $trackers = $this->cache->get(
-            'anime.page_trackers.' . hash('xxh128', $providerName . $this->animePage($urlPath)),
-            static function (ItemInterface $item) use ($provider, $urlPath): array {
-                $item->expiresAfter(self::PAGE_TRACKERS_SECONDS);
-
-                return $provider->fetchTrackers($urlPath);
-            },
-        );
-
-        try {
-            $trigger = $this->chooseTrigger($this->trackerLocator->ensureAnimeInList(new ScrapedEpisode()->setTrackers($trackers)));
-        } catch (CacheAnimeNotFoundException) {
-            return false;
-        }
-
-        return $this->downloadRepository->findLatestAccepted($trigger->getTracker(), $trigger->getTrackerId())?->getProvider() === $providerName;
-    }
-
-    /**
      * Manual retry. A completed download whose file exists is downloaded again and replaced at the end.
      *
      * @param bool $wait see processDownloadRequest()
@@ -235,6 +204,9 @@ class EpisodeDownloadManager
             $this->entityManager->refresh($download);
             $state = $download->getState();
 
+            if ($state === EpisodeDownloadState::cancelled && $this->isRunning($download)) {
+                throw new DownloadActionException(self::STILL_STOPPING);
+            }
             if ($state?->isRejected()) {
                 throw new DownloadActionException($state === EpisodeDownloadState::rejected_provider
                     ? 'This download was refused because the series follows another provider: use "Switch provider and download".'
@@ -269,6 +241,54 @@ class EpisodeDownloadManager
     }
 
     /**
+     * Stop a download that is queued, waiting for an automatic retry, running or interrupted. Its latest attempt becomes
+     * "cancelled" too, so the message of that attempt does nothing when it arrives.
+     *
+     * The worker that runs it is another process: it sees the state (EpisodeDownloadMessageHandler), stops yt-dlp and
+     * deletes the partial files. The download lock stays held until then, so isRunning() stays true.
+     *
+     * @param bool $wait see processDownloadRequest()
+     * @throws DownloadActionException when there is nothing to cancel
+     */
+    public function cancelDownload(EpisodeDownload $download, bool $wait = true): EpisodeDownloadResult
+    {
+        $operation = function () use ($download): EpisodeDownloadResult {
+            $this->entityManager->refresh($download);
+            $state = $download->getState();
+            $attempt = $download->getLastAttempt();
+            $waitsForRetry = $state?->isError() && $attempt?->getState() === EpisodeDownloadState::created;
+            if ($state !== EpisodeDownloadState::created && $state !== EpisodeDownloadState::downloading && !$waitsForRetry) {
+                throw new DownloadActionException('The download is not queued nor running: there is nothing to cancel.');
+            }
+
+            $running = $this->isRunning($download);
+            // A download of the films library waits for as long as its disk is not mounted: it can be cancelled without it
+            $reachable = $this->isLibraryReachable($download);
+            // Interrupted, but its file is complete (as in retryDownload())
+            if ($state === EpisodeDownloadState::downloading && !$running && $reachable && !$download->hasCompletedAttempt() && $this->isFinishedOnDisk($download)) {
+                $this->markCompleted($download);
+                $this->entityManager->flush();
+                return new EpisodeDownloadResult(EpisodeDownloadOutcome::already_downloaded, $download, 'The interrupted download had already finished.');
+            }
+
+            $download->setState(EpisodeDownloadState::cancelled);
+            $attempt?->setState(EpisodeDownloadState::cancelled);
+            if (!$running) {
+                $attempt?->setCompleted(new \DateTime());
+            }
+            $this->entityManager->flush();
+            if (!$running && $reachable) {
+                $this->discardPartials($download);
+            }
+            $this->logger->info('Cancelled download #{id}', ['id' => $download->getId(), 'running' => $running]);
+
+            return new EpisodeDownloadResult(EpisodeDownloadOutcome::cancelled, $download);
+        };
+
+        return $wait ? $this->guard->run($operation) : $this->guard->runOrFail($operation);
+    }
+
+    /**
      * Accept a download refused because its series followed another provider: from now on the series follows
      * the provider of this download (the most recently accepted one).
      *
@@ -294,7 +314,7 @@ class EpisodeDownloadManager
             $toRetire = [];
             foreach ($this->downloadRepository->findSeriesDownloads($trigger->getTracker(), $trigger->getTrackerId()) as $other) {
                 if ($other === $download || $other->getState()?->isRejected()
-                    || !$this->sameEpisodeNumbers($other, $download->getOriginalEpisode(), $pageNumbers)) {
+                    || !$this->sameEpisodeNumbers($other->getOriginalEpisode(), $download->getOriginalEpisode(), $pageNumbers)) {
                     continue;
                 }
                 // A failed or interrupted download of the old provider gives way to this one
@@ -308,6 +328,8 @@ class EpisodeDownloadManager
                     match ($other->getState()) {
                         EpisodeDownloadState::completed => 'downloaded',
                         EpisodeDownloadState::downloading => 'being downloaded',
+                        // Not retired above: its worker is still stopping, or the file of an older download is on disk
+                        EpisodeDownloadState::cancelled => $this->fileExists($other) ? 'downloaded' : 'being downloaded',
                         default => 'queued',
                     },
                     $other->getProvider(),
@@ -355,8 +377,11 @@ class EpisodeDownloadManager
 
         if ($numbering->getFile() !== null) {
             $owner = $this->findFileOwner($library, $folder, $numbering->getFile(), $download);
-            if ($owner !== null && $part !== null && $this->isOfSeries($owner, $trigger)) {
-                // An earlier part arriving after a later one: its part name is still the later part's. It keeps its
+            if ($part !== null && ($owner === null
+                ? $this->animeStorage->of($library)->fileExists(Path::join($folder, $numbering->getFile()))
+                : $this->isOfSeries($owner, $trigger))) {
+                // An earlier part arriving after a later one: its part name is still the later part's. Or a file without
+                // record has that name (a part whose record was deleted): yt-dlp would keep it as this part. It keeps its
                 // provider name; applying the season folder again renumbers every part (its preview shows it)
                 $numbering = $this->episodeCalculator->compute($download->getOriginalEpisode(), $originalFile, 0);
                 $owner = $numbering->getFile() === null ? null : $this->findFileOwner($library, $folder, $numbering->getFile(), $download);
@@ -501,26 +526,35 @@ class EpisodeDownloadManager
     }
 
     /**
-     * Delete the partial files of a download (not running). Used when its page changes: resuming a partial file of
-     * another page would splice two different files. Must be called holding the guard.
+     * Delete the partial files of a download (not running), with the fragments of a fragmented one and the description
+     * (".info.json") that the yt-dlp wrapper removes only at the end of a run. Used when its page changes (resuming a
+     * partial file of another page would splice two different files), when it is cancelled and when its record is deleted.
+     * The files named after its file stay when another download with the same file is running: they are the ones it
+     * writes. Must be called holding the guard.
      */
     public function discardPartials(EpisodeDownload $download): void
     {
         if ($this->dryRun || $download->getFolder() === null || $download->getFile() === null) {
             return;
         }
-        foreach ($this->partialNames($download) as $name) {
-            $path = Path::join($download->getFolder(), $name);
-            $storage = $this->animeStorage->of($download->getLibrary());
-            if ($storage->fileExists($path)) {
-                $storage->delete($path);
-                $this->logger->info("Deleted partial file {path} of download #{id}", ['path' => $path, 'id' => $download->getId()]);
+        // The names of partialNames(), and what yt-dlp writes after them (".part-Frag<N>")
+        $prefixes = [self::REDOWNLOAD_PREFIX . $download->getId() . '-'];
+        $sameFile = $this->downloadRepository->findByFolderAndFile($download->getLibrary(), $download->getFolder(), $download->getFile());
+        if (!array_any($sameFile, fn(EpisodeDownload $other): bool => $other !== $download && $this->isRunning($other))) {
+            array_push($prefixes, $download->getFile() . '.part', $download->getFile() . '.ytdl', pathinfo($download->getFile(), \PATHINFO_FILENAME) . '.info.json');
+        }
+        $storage = $this->animeStorage->of($download->getLibrary());
+        foreach ($storage->listContents($download->getFolder())->toArray() as $entry) {
+            if ($entry->isFile() && array_any($prefixes, static fn(string $prefix): bool => str_starts_with(basename($entry->path()), $prefix))) {
+                $storage->delete($entry->path());
+                $this->logger->info("Deleted partial file {path} of download #{id}", ['path' => '/' . $entry->path(), 'id' => $download->getId()]);
             }
         }
     }
 
     /**
-     * Whether a "downloading" download is really running. Must be called holding the guard.
+     * Whether a "downloading" download is really running, or a "cancelled" one is still being stopped. Must be called
+     * holding the guard.
      *
      * Running = some process holds its download lock. An attempt with no worker was started by a worker older than the
      * download lock (the run in progress during the deploy that introduced it): it counts as running for
@@ -528,11 +562,15 @@ class EpisodeDownloadManager
      */
     public function isRunning(EpisodeDownload $download): bool
     {
-        if ($download->getState() !== EpisodeDownloadState::downloading) {
+        $state = $download->getState();
+        if ($state !== EpisodeDownloadState::downloading && $state !== EpisodeDownloadState::cancelled) {
             return false;
         }
         if ($this->guard->isDownloadRunning($download->getId())) {
             return true;
+        }
+        if ($state === EpisodeDownloadState::cancelled) {
+            return false;
         }
 
         $attempt = $download->getLastAttempt();
@@ -550,6 +588,17 @@ class EpisodeDownloadManager
         }
 
         return $this->animeStorage->of($download->getLibrary())->fileExists(Path::join($download->getFolder(), $download->getFile()));
+    }
+
+    private function isLibraryReachable(EpisodeDownload $download): bool
+    {
+        try {
+            $this->animeStorage->of($download->getLibrary());
+        } catch (LibraryUnavailableException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -577,6 +626,7 @@ class EpisodeDownloadManager
     {
         $this->batch = [];
         $this->dryRun = !$downloadReq->isSave();
+        $this->automatic = !$downloadReq->isManual();
         $results = [];
         $toDispatch = [];
         $noSeasonFolderByAnime = [];
@@ -593,8 +643,13 @@ class EpisodeDownloadManager
                 $trigger = $downloadReq->isFilter()
                     ? $this->chooseTrigger($this->trackerLocator->ensureAnimeInList($dto))
                     : $dto->getFirstTracker();
-                if ($downloadReq->isFilter() && !$downloadReq->isManual()) {
+                if ($this->automatic && $this->wasDeleted($dto, $trigger)) {
+                    $this->logger->info('Skipping {url}: an admin deleted its download', ['url' => $dto->getEpisodeUrl()]);
+                    continue;
+                }
+                if ($this->automatic && $downloadReq->isFilter()) {
                     $this->automaticFilter->check($dto);
+                    $this->checkMainProvider((string) $dto->getProvider());
                 }
 
                 $this->retiredByEpisode = [];
@@ -620,6 +675,7 @@ class EpisodeDownloadManager
         } finally {
             $this->batch = [];
             $this->dryRun = false;
+            $this->automatic = false;
             $this->retiredByEpisode = [];
         }
 
@@ -628,6 +684,20 @@ class EpisodeDownloadManager
         }
 
         return $results;
+    }
+
+    /**
+     * Automatic downloads come from the main provider only: the external program sends the pages of its site also when
+     * another provider is the main one.
+     *
+     * @throws AutomaticDownloadRefusedException
+     */
+    private function checkMainProvider(string $providerName): void
+    {
+        $mainProvider = $this->settings->mainProvider();
+        if ($providerName !== $mainProvider) {
+            throw AutomaticDownloadRefusedException::provider($providerName, $mainProvider);
+        }
     }
 
     /**
@@ -658,9 +728,11 @@ class EpisodeDownloadManager
         $seriesDownloads = $this->seriesDownloads($dto, $trigger);
         $accepted = array_values(array_filter($seriesDownloads, static fn(EpisodeDownload $d) => !$d->getState()?->isRejected()));
 
-        // 1. One provider per series: the provider of the most recently accepted download
+        // 1. One provider per series: the provider of the most recently accepted download. An automatic download moves the
+        // series to the main provider, or a series that follows another one would get no new episodes
         $seriesProvider = $this->seriesProvider($accepted);
-        if ($seriesProvider !== null && $seriesProvider !== $dto->getProvider()) {
+        $moves = $this->automatic && $dto->getProvider() === $this->settings->mainProvider();
+        if ($seriesProvider !== null && $seriesProvider !== $dto->getProvider() && !$moves) {
             $this->logger->warning('Episode {episode} of {url} refused: the series follows {provider}', [
                 'episode' => $dto->getEpisodeNumber(),
                 'url' => $dto->getEpisodeUrl(),
@@ -674,30 +746,26 @@ class EpisodeDownloadManager
             )), null];
         }
 
-        // 2. The same episode of the same provider is never recorded twice: retry the existing download.
-        // Same provider episode number is not enough: a provider may split a series on two anime pages whose numbering restarts
-        // (part 2, episode 1), so the anime page or the provider file name must match too. An anime page of AnimeUnity has
-        // both the subtitled and the dubbed episode: they are different files.
+        // 2. The same episode of the same provider is never recorded twice: retry the existing download
         $pageNumbers = $this->episodeCalculator->parseEpisodes($dto->getEpisodeNumber());
-        foreach ($accepted as $existing) {
-            $same = $trigger === null
-                ? $existing->getEpisodeUrl() === $dto->getEpisodeUrl()
-                : $existing->getProvider() === $dto->getProvider()
-                    && $this->sameEpisodeNumbers($existing, $dto->getEpisodeNumber(), $pageNumbers)
-                    && (($this->animePage($existing->getEpisodeUrl()) === $this->animePage($dto->getEpisodeUrl())
-                            && !$this->isOtherLanguage($existing, $dto))
-                        || ($dto->getFilename() !== null && $existing->getOriginalFile() === $dto->getFilename()));
-            if ($same) {
-                return $this->processExisting($existing, $dto, $trigger);
-            }
+        $existing = $this->findSameEpisode($accepted, $dto, $trigger);
+        if ($existing !== null) {
+            return $this->processExisting($existing, $dto, $trigger);
         }
 
         // 3. The series switched provider: the episode may exist with the provider it left
         if ($trigger !== null) {
-            foreach ($accepted as $existing) {
-                if ($existing->getProvider() === $dto->getProvider() || !$this->sameEpisodeNumbers($existing, $dto->getEpisodeNumber(), $pageNumbers)) {
-                    continue;
+            $ofTheOldProvider = $this->ofOtherProviders($accepted, $dto, $pageNumbers);
+            if ($this->automatic) {
+                // What an admin stopped is not replaced. Before the loop below: it retires the other downloads of the episode
+                foreach ($ofTheOldProvider as $existing) {
+                    $stopped = $this->isOtherLanguage($existing, $dto) ? null : $this->stoppedOnPurpose($existing);
+                    if ($stopped !== null) {
+                        return [$stopped, null];
+                    }
                 }
+            }
+            foreach ($ofTheOldProvider as $existing) {
                 if ($this->isRetirable($existing)) {
                     // Failed or interrupted with the old provider: this one takes its place
                     $this->retire($existing, $dto->getProvider());
@@ -706,6 +774,8 @@ class EpisodeDownloadManager
                 $outcome = match (true) {
                     $existing->getState() === EpisodeDownloadState::downloading => EpisodeDownloadOutcome::in_progress,
                     $existing->getState() === EpisodeDownloadState::completed, $this->fileExists($existing) => EpisodeDownloadOutcome::already_downloaded,
+                    // Its worker is still stopping (otherwise it is retired above)
+                    $existing->getState() === EpisodeDownloadState::cancelled => EpisodeDownloadOutcome::in_progress,
                     default => EpisodeDownloadOutcome::already_queued,
                 };
                 return [new EpisodeDownloadResult($outcome, $existing, sprintf('Already handled with %s (download #%d).', $existing->getProvider(), $existing->getId())), null];
@@ -715,7 +785,7 @@ class EpisodeDownloadManager
             foreach ($seriesDownloads as $existing) {
                 if ($existing->getState() === EpisodeDownloadState::rejected_provider
                     && $existing->getProvider() === $dto->getProvider()
-                    && $this->sameEpisodeNumbers($existing, $dto->getEpisodeNumber(), $pageNumbers)) {
+                    && $this->sameEpisodeNumbers($existing->getOriginalEpisode(), $dto->getEpisodeNumber(), $pageNumbers)) {
                     return $this->accept($existing, $dto, $trigger, $seriesDownloads);
                 }
             }
@@ -723,6 +793,71 @@ class EpisodeDownloadManager
 
         // 5. New download
         return $this->create($dto, $trigger, $seriesDownloads);
+    }
+
+    /**
+     * The accepted download that already is the scraped episode, of the same provider.
+     *
+     * Same provider episode number is not enough: a provider may split a series on two anime pages whose numbering restarts
+     * (part 2, episode 1), so the anime page or the provider file name must match too. An anime page of AnimeUnity has both
+     * the subtitled and the dubbed episode: they are different files.
+     *
+     * @param EpisodeDownload[] $accepted
+     */
+    private function findSameEpisode(array $accepted, ScrapedEpisode $dto, ?TrackerIdentifier $trigger): ?EpisodeDownload
+    {
+        $pageNumbers = $this->episodeCalculator->parseEpisodes($dto->getEpisodeNumber());
+
+        return array_find($accepted, fn(EpisodeDownload $existing): bool => $trigger === null
+            ? $existing->getEpisodeUrl() === $dto->getEpisodeUrl()
+            : $existing->getProvider() === $dto->getProvider()
+                && $this->sameEpisodeNumbers($existing->getOriginalEpisode(), $dto->getEpisodeNumber(), $pageNumbers)
+                && (($this->animePage($existing->getEpisodeUrl()) === $this->animePage($dto->getEpisodeUrl())
+                        && !$this->isOtherLanguage($existing, $dto))
+                    || ($dto->getFilename() !== null && $existing->getOriginalFile() === $dto->getFilename())));
+    }
+
+    /**
+     * Whether an admin deleted the download of this episode (DownloadDeleter) and nobody added it again since, with any
+     * provider. The page of the episode is not enough: a republished episode has a new one. With the same provider the anime
+     * page must match (see findSameEpisode()), with another one the series. The same episode in another language is another
+     * download.
+     */
+    private function wasDeleted(ScrapedEpisode $dto, ?TrackerIdentifier $trigger): bool
+    {
+        $accepted = array_filter($this->seriesDownloads($dto, $trigger), static fn(EpisodeDownload $d): bool => !$d->getState()?->isRejected());
+        $pageNumbers = $this->episodeCalculator->parseEpisodes($dto->getEpisodeNumber());
+        if ($this->findSameEpisode($accepted, $dto, $trigger) !== null
+            || array_any($this->ofOtherProviders($accepted, $dto, $pageNumbers), fn(EpisodeDownload $d): bool => !$this->isOtherLanguage($d, $dto))) {
+            return false;
+        }
+        $provider = (string) $dto->getProvider();
+        if (array_any(
+            $this->releaseRepository->findDeletedEpisodes($provider, $this->animePage($dto->getEpisodeUrl())),
+            fn(string $deleted, string $url): bool => $this->sameEpisodeNumbers($deleted, $dto->getEpisodeNumber(), $pageNumbers)
+                && !in_array($url, $dto->getOtherLanguageUrls(), true),
+        )) {
+            return true;
+        }
+
+        // A dubbed download is deleted for its provider only (DownloadDeleter)
+        return $trigger !== null && !self::isDubbed($dto->getFilename()) && array_any(
+            $this->releaseRepository->findDeletedWithOtherProviders($provider, $trigger),
+            fn(string $deleted): bool => $this->sameEpisodeNumbers($deleted, $dto->getEpisodeNumber(), $pageNumbers),
+        );
+    }
+
+    /**
+     * The downloads of the scraped episode made with another provider, in any language.
+     *
+     * @param EpisodeDownload[] $accepted
+     * @param list<int|float> $pageNumbers see sameEpisodeNumbers()
+     * @return EpisodeDownload[]
+     */
+    private function ofOtherProviders(array $accepted, ScrapedEpisode $dto, array $pageNumbers): array
+    {
+        return array_filter($accepted, fn(EpisodeDownload $d): bool => $d->getProvider() !== $dto->getProvider()
+            && $this->sameEpisodeNumbers($d->getOriginalEpisode(), $dto->getEpisodeNumber(), $pageNumbers));
     }
 
     /**
@@ -749,7 +884,7 @@ class EpisodeDownloadManager
 
     /**
      * Whether a download of the provider a series left can give way to the new provider: failed, waiting for its
-     * link, or interrupted (not running).
+     * link, cancelled, or interrupted (not running).
      */
     private function isRetirable(EpisodeDownload $download): bool
     {
@@ -759,7 +894,7 @@ class EpisodeDownloadManager
         }
 
         return $download->getState()?->isError()
-            || ($download->getState() === EpisodeDownloadState::downloading && !$this->isRunning($download));
+            || (in_array($download->getState(), [EpisodeDownloadState::downloading, EpisodeDownloadState::cancelled], true) && !$this->isRunning($download));
     }
 
     /**
@@ -803,7 +938,35 @@ class EpisodeDownloadManager
         $file = $existing->getOriginalFile();
         $otherFile = $dto->getFilename();
 
-        return $file !== null && $otherFile !== null && str_contains($file, '_SUB_') !== str_contains($otherFile, '_SUB_');
+        return $file !== null && $otherFile !== null && self::isDubbed($file) !== self::isDubbed($otherFile);
+    }
+
+    /**
+     * Whether a provider file is the one of the dubbed episode; false when its name is unknown.
+     */
+    public static function isDubbed(?string $originalFile): bool
+    {
+        return $originalFile !== null && !str_contains($originalFile, '_SUB_');
+    }
+
+    /**
+     * The answer for a download that must not be queued again because an admin stopped it, null for the others: a cancelled
+     * one when nobody asks for the episode now, and one marked as removed in the library check (its file is gone on purpose).
+     */
+    private function stoppedOnPurpose(EpisodeDownload $download): ?EpisodeDownloadResult
+    {
+        $state = $download->getState();
+        if ($this->automatic && $state === EpisodeDownloadState::cancelled && !$this->isRunning($download)) {
+            return new EpisodeDownloadResult(EpisodeDownloadOutcome::cancelled, $download);
+        }
+        // Not while a redownload is queued or running (created, downloading), nor when its file is back on disk (a stale
+        // mark): the normal rules apply
+        if ($download->getRemovedAt() !== null && !$this->fileExists($download)
+            && ($state === EpisodeDownloadState::completed || $state === EpisodeDownloadState::cancelled || $state?->isError())) {
+            return new EpisodeDownloadResult(EpisodeDownloadOutcome::already_downloaded, $download, 'Marked as removed in the library check: use "Redownload" there to download it again.');
+        }
+
+        return null;
     }
 
     /**
@@ -815,11 +978,9 @@ class EpisodeDownloadManager
     {
         $samePage = $existing->getEpisodeUrl() === $dto->getEpisodeUrl();
 
-        // Marked as removed in the library check (its file is gone on purpose): the same episode arriving again only
-        // refreshes its page, so that a later "Redownload" uses the newest one. Not while a redownload is queued or
-        // running (created, downloading), nor when its file is back on disk (a stale mark): the normal rules apply.
-        if ($existing->getRemovedAt() !== null && !$this->fileExists($existing)
-            && ($existing->getState() === EpisodeDownloadState::completed || $existing->getState()?->isError())) {
+        // The same episode arriving again only refreshes the page, so that a later "Retry" or "Redownload" uses the newest one
+        $stopped = $this->stoppedOnPurpose($existing);
+        if ($stopped !== null) {
             if (!$samePage) {
                 $this->discardPartials($existing);
             }
@@ -828,15 +989,16 @@ class EpisodeDownloadManager
                 $existing->setDownloadUrl($dto->getDownloadUrl());
             }
 
-            return [new EpisodeDownloadResult(EpisodeDownloadOutcome::already_downloaded, $existing, 'Marked as removed in the library check: use "Redownload" there to download it again.'), null];
+            return [$stopped, null];
         }
 
         switch ($existing->getState()) {
             case EpisodeDownloadState::downloading:
+            case EpisodeDownloadState::cancelled:
                 if ($this->isRunning($existing)) {
                     return [new EpisodeDownloadResult(EpisodeDownloadOutcome::in_progress, $existing), null];
                 }
-                $outcome = EpisodeDownloadOutcome::retried; // interrupted
+                $outcome = EpisodeDownloadOutcome::retried; // interrupted, or cancelled and asked again
                 break;
             case EpisodeDownloadState::created:
                 if ($samePage) {
@@ -1041,13 +1203,13 @@ class EpisodeDownloadManager
      *
      * @param list<int|float> $pageNumbers parsed $originalEpisode
      */
-    private function sameEpisodeNumbers(EpisodeDownload $download, ?string $originalEpisode, array $pageNumbers): bool
+    private function sameEpisodeNumbers(?string $episode, ?string $originalEpisode, array $pageNumbers): bool
     {
         if ($pageNumbers === []) {
-            return trim((string) $download->getOriginalEpisode()) === trim((string) $originalEpisode);
+            return trim((string) $episode) === trim((string) $originalEpisode);
         }
 
-        return $this->episodeCalculator->parseEpisodes($download->getOriginalEpisode()) == $pageNumbers;
+        return $this->episodeCalculator->parseEpisodes($episode) == $pageNumbers;
     }
 
     /**

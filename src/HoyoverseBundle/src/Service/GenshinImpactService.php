@@ -5,7 +5,6 @@ namespace App\HoyoverseBundle\Service;
 use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
-use App\HoyoverseBundle\Model\Diary\GenshinImpactDiaryInfo;
 use App\HoyoverseBundle\Model\Diary\GenshinImpactDiaryItem;
 use App\HoyoverseBundle\Model\Game\AutoCodeRedemptionTrait;
 use App\GamesBundle\Model\Game\GachaBannerConfig;
@@ -48,7 +47,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * @implements HasNotesInterface<GenshinImpactNotes>
- * @implements HasDiaryInterface<GenshinImpactDiaryInfo, GenshinImpactDiaryItem>
+ * @implements HasDiaryInterface<GenshinImpactDiaryItem>
  */
 #[AsAlias(GameInterface::class, target: self::TYPE)]
 #[AutoconfigureTag(name: 'hoyoverse.game.id', attributes: ['key' => self::GAME_ID])]
@@ -153,11 +152,6 @@ class GenshinImpactService extends GameService implements HasNotesInterface, Has
         return "https://sg-hk4e-api.hoyolab.com/event/ysledgeros/month_detail";
     }
 
-    public function getDiaryInfoClass(): string
-    {
-        return GenshinImpactDiaryInfo::class;
-    }
-
     public function getDiaryItemClass(): string
     {
         return GenshinImpactDiaryItem::class;
@@ -171,6 +165,11 @@ class GenshinImpactService extends GameService implements HasNotesInterface, Has
     public function getDiaryCurrencies(): array
     {
         return [GameDiaryCurrency::PRIMOGEM, GameDiaryCurrency::MORA];
+    }
+
+    protected function readDiaryTotal(array $monthData, GameDiaryCurrency $currency): mixed
+    {
+        return $monthData[$currency === GameDiaryCurrency::PRIMOGEM ? 'current_primogems' : 'current_mora'] ?? null;
     }
 
     public function getUrlFetchRedeemableCodes(): string

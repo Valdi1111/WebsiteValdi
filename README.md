@@ -75,7 +75,7 @@ Automation and tracking suite for **Genshin Impact**, **Honkai: Star Rail**, **Z
   - **Auto Check-In** on HoYoLAB, with a midday missed check-in that claims a reward still unclaimed.
   - **Code Redemption:** automatic API redemption for *GI*, *HSR*, and *ZZZ* (plus manual notifications for *HI3* / *ToT*).
   - **Real-Time Reminders:** Stamina (Resin / Trailblaze Power / Battery), Dailies, Weeklies, Expeditions/Assignments, Serenitea Pot, Video Store (*ZZZ*), and Endgame cycle alerts. Stamina, Expeditions, Serenitea Pot and Video Store notify once, until the player acts.
-- **Diary & Pulls Tracker:** monthly currency income sync (`HoyoverseDiaryEntry`) and full Gacha pull history tracking (1-click / scheduled via `stoken_v2` for *GI*/*ZZZ*, or via PowerShell script import for *GI*/*HSR*/*ZZZ*).
+- **Diary & Pulls Tracker:** history of the monthly currency income (`HoyoverseDiaryEntry`), synced every night or from the Diary page, checked against the total of HoYoLAB (`HoyoverseDiaryMonth`) and charted over the last 12 months, and full Gacha pull history tracking (1-click / scheduled via `stoken_v2` for *GI*/*ZZZ*, or via PowerShell script import for *GI*/*HSR*/*ZZZ*).
 
 ---
 

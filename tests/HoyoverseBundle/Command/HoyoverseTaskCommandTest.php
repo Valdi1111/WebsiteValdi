@@ -4,7 +4,9 @@ namespace App\Tests\HoyoverseBundle\Command;
 
 use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Command\HoyoverseTaskCommand;
+use App\HoyoverseBundle\Entity\HoyoverseDiaryMonth;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\HoyoverseBundle\Exception\RetrieveDiaryDataException;
 use App\HoyoverseBundle\Message\Batch\EndgamesReminderBatchMessage;
 use App\HoyoverseBundle\Message\Batch\GiCatalogUpdateMessage;
 use App\HoyoverseBundle\Message\Batch\HsrCatalogUpdateMessage;
@@ -12,19 +14,29 @@ use App\HoyoverseBundle\Message\Batch\ZzzCatalogUpdateMessage;
 use App\HoyoverseBundle\Message\Profile\RealmCurrencyCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncDiaryPageProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage;
+use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
+use App\HoyoverseBundle\Repository\HoyoverseDiaryEntryRepository;
+use App\HoyoverseBundle\Repository\HoyoverseDiaryMonthRepository;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
+use App\HoyoverseBundle\Service\Diary\DiaryMonthSync;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\HoyoverseBundle\Service\HonkaiImpact3rdService;
+use App\HoyoverseBundle\Service\Pull\HoyoverseServerTimezoneResolver;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\SentStamp;
@@ -38,6 +50,7 @@ class HoyoverseTaskCommandTest extends KernelTestCase
     private const int GENSHIN_PROFILE = 1;
     private const int ZENLESS_PROFILE = 2;
     private const int HONKAI_IMPACT_PROFILE = 3;
+    private const string NOW = '2026-12-01 03:00:00 +01:00';
 
     /** @var list<Envelope> */
     private array $dispatched = [];
@@ -46,7 +59,10 @@ class HoyoverseTaskCommandTest extends KernelTestCase
 
     private ReminderGate $reminderGate;
 
-    private function createTester(): CommandTester
+    /** Fails every dispatch, as a handler run with --sync */
+    private ?\Throwable $dispatchError = null;
+
+    private function createTester(?HoyoverseDiaryMonthRepository $monthRepository = null): CommandTester
     {
         self::bootKernel();
         $container = static::getContainer();
@@ -70,6 +86,9 @@ class HoyoverseTaskCommandTest extends KernelTestCase
         $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps = []): Envelope {
             $envelope = Envelope::wrap($message, $stamps);
             $this->dispatched[] = $envelope;
+            if ($this->dispatchError !== null) {
+                throw new HandlerFailedException($envelope, [$this->dispatchError]);
+            }
 
             return $envelope->with(new SentStamp('App\\Transport\\TestSender', 'hoyoverse'));
         });
@@ -80,6 +99,7 @@ class HoyoverseTaskCommandTest extends KernelTestCase
             $repository,
             $bus,
             $this->tracker,
+            $this->createDiaryMonthSync($monthRepository ?? $this->createStub(HoyoverseDiaryMonthRepository::class)),
             new ServiceLocator(array_map(static fn (object $game): \Closure => static fn (): object => $game, $games)),
             $container->getParameter('hoyoverse.tasks'),
             $container->getParameter('hoyoverse.timezones'),
@@ -87,6 +107,18 @@ class HoyoverseTaskCommandTest extends KernelTestCase
         $command->setReminderGate($this->reminderGate = new ReminderGate(new ArrayAdapter()));
 
         return new CommandTester($command);
+    }
+
+    private function createDiaryMonthSync(HoyoverseDiaryMonthRepository $monthRepository): DiaryMonthSync
+    {
+        return new DiaryMonthSync(
+            $this->createStub(EntityManagerInterface::class),
+            $monthRepository,
+            $this->createStub(HoyoverseDiaryEntryRepository::class),
+            new HoyoverseServerTimezoneResolver(),
+            new LockFactory(new InMemoryStore()),
+            new MockClock(self::NOW),
+        );
     }
 
     private static function display(CommandTester $tester): string
@@ -103,7 +135,7 @@ class HoyoverseTaskCommandTest extends KernelTestCase
         $message = $this->dispatched[0]->getMessage();
         self::assertInstanceOf(RealmCurrencyCheckProfileMessage::class, $message);
         self::assertSame(self::GENSHIN_PROFILE, $message->getGameProfileId());
-        self::assertStringContainsString('Skipped, the task does not apply to their game: #2 (Zenless Zone Zero).', self::display($tester));
+        self::assertStringContainsString('Skipped, the task does not apply to their game or is already running: #2 (Zenless Zone Zero).', self::display($tester));
     }
 
     public function testEndgamesReminderQueuesOneBatchPerConfiguredRegion(): void
@@ -120,23 +152,55 @@ class HoyoverseTaskCommandTest extends KernelTestCase
         self::assertSame(['SEA', 'EU', 'NA'], $regions);
     }
 
-    public function testDiarySyncOfAProfileQueuesLastMonthPerCurrency(): void
+    public function testDiarySyncOfAProfileQueuesTheLastFinishedMonthPerCurrency(): void
     {
         $tester = $this->createTester();
 
         self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'sync_diary', '--profile-id' => [(string) self::ZENLESS_PROFILE]]));
 
-        $lastMonth = new \DateTimeImmutable('first day of last month')->format('Y-m');
         $delays = [];
         foreach ($this->dispatched as $envelope) {
             $message = $envelope->getMessage();
             self::assertInstanceOf(SyncDiaryPageProfileMessage::class, $message);
             self::assertSame(self::ZENLESS_PROFILE, $message->getGameProfileId());
-            self::assertSame($lastMonth, $message->getPeriod());
+            self::assertSame(['2026-10', '202610'], [$message->getPeriod(), $message->getMonth()], 'The entries of November may still come');
             self::assertSame(1, $message->getPage());
             $delays[] = $envelope->last(DelayStamp::class)?->getDelay() ?? 0;
         }
         self::assertSame([0, 45000], $delays);
+    }
+
+    public function testADiaryMonthWhosePageFailsWithSyncIsNotLeftRunning(): void
+    {
+        $failed = [];
+        $monthRepository = $this->createStub(HoyoverseDiaryMonthRepository::class);
+        $monthRepository->method('markFailed')->willReturnCallback(static function (int $profileId, GameDiaryCurrency $currency, string $period, int $page, string $error) use (&$failed): void {
+            $failed[] = [$profileId, $currency, $period, $page, $error];
+        });
+        $tester = $this->createTester($monthRepository);
+        $this->dispatchError = new RetrieveDiaryDataException('API returned error retcode [10307]: ');
+
+        self::assertSame(Command::FAILURE, $tester->execute(['task' => 'sync_diary', '--profile-id' => [(string) self::ZENLESS_PROFILE], '--sync' => true]));
+        self::assertSame([
+            [self::ZENLESS_PROFILE, GameDiaryCurrency::POLYCHROME, '2026-10', 1, 'API returned error retcode [10307]'],
+            [self::ZENLESS_PROFILE, GameDiaryCurrency::MASTER_TAPE, '2026-10', 1, 'API returned error retcode [10307]'],
+        ], $failed);
+    }
+
+    public function testADiaryMonthAlreadyRunningIsNotQueuedAgain(): void
+    {
+        $monthRepository = $this->createStub(HoyoverseDiaryMonthRepository::class);
+        $monthRepository->method('findMonth')->willReturnCallback(static function (HoyoverseGameProfile $profile, GameDiaryCurrency $currency, string $period): HoyoverseDiaryMonth {
+            $month = new HoyoverseDiaryMonth($profile, $currency, $period);
+            $month->start(new \DateTimeImmutable(self::NOW));
+
+            return $month;
+        });
+        $tester = $this->createTester($monthRepository);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'sync_diary', '--profile-id' => [(string) self::ZENLESS_PROFILE]]));
+        self::assertSame([], $this->dispatched);
+        self::assertStringContainsString('Skipped, the task does not apply to their game or is already running: #2 (Zenless Zone Zero).', self::display($tester));
     }
 
     public function testPullsSyncOfAProfileStartsAnSTokenOperationAndStaggersTheBanners(): void
@@ -160,7 +224,7 @@ class HoyoverseTaskCommandTest extends KernelTestCase
         }
         self::assertNotEmpty($delays);
         self::assertSame(range(0, (\count($delays) - 1) * 15000, 15000), $delays);
-        self::assertStringContainsString('Skipped, the task does not apply to their game: #3 (Honkai Impact 3rd).', self::display($tester));
+        self::assertStringContainsString('Skipped, the task does not apply to their game or is already running: #3 (Honkai Impact 3rd).', self::display($tester));
     }
 
     public function testCatalogUpdatesQueueTheirScheduleMessageAndRefuseProfiles(): void

@@ -280,7 +280,7 @@ class AbstractTaskCommandTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'first_only', '--profile-id' => ['1', '2']]));
         self::assertSame([1], array_map(static fn (array $call): int => $call['message']->profileId, $this->dispatched));
-        self::assertStringContainsString('Skipped, the task does not apply to their game: #2 (Genshin Impact).', self::display($tester));
+        self::assertStringContainsString('Skipped, the task does not apply to their game or is already running: #2 (Genshin Impact).', self::display($tester));
 
         $this->dispatched = [];
         self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'first_only', '--profile-id' => ['2']]));

@@ -40,6 +40,10 @@ class HoyoverseDiaryEntry
     #[ORM\Column(length: 128, nullable: true)]
     private ?string $actionName = null;
 
+    /** Downloaded by a sync that is not over yet: only the entries that are not staged are shown (see DiaryMonthSync) */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $staged = false;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -120,6 +124,17 @@ class HoyoverseDiaryEntry
     public function setActionName(?string $actionName): HoyoverseDiaryEntry
     {
         $this->actionName = $actionName;
+        return $this;
+    }
+
+    public function isStaged(): bool
+    {
+        return $this->staged;
+    }
+
+    public function setStaged(bool $staged): HoyoverseDiaryEntry
+    {
+        $this->staged = $staged;
         return $this;
     }
 }

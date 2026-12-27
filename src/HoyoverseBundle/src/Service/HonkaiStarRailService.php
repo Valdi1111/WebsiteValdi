@@ -5,7 +5,6 @@ namespace App\HoyoverseBundle\Service;
 use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
-use App\HoyoverseBundle\Model\Diary\HonkaiStarRailDiaryInfo;
 use App\HoyoverseBundle\Model\Diary\HonkaiStarRailDiaryItem;
 use App\HoyoverseBundle\Model\Game\AutoCodeRedemptionTrait;
 use App\GamesBundle\Model\Game\GachaBannerConfig;
@@ -43,7 +42,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * @implements HasNotesInterface<HonkaiStarRailNotes>
- * @implements HasDiaryInterface<HonkaiStarRailDiaryInfo, HonkaiStarRailDiaryItem>
+ * @implements HasDiaryInterface<HonkaiStarRailDiaryItem>
  */
 #[AsAlias(GameInterface::class, target: self::TYPE)]
 #[AutoconfigureTag(name: 'hoyoverse.game.id', attributes: ['key' => self::GAME_ID])]
@@ -148,11 +147,6 @@ class HonkaiStarRailService extends GameService implements HasNotesInterface, Ha
         return "https://sg-public-api.hoyolab.com/event/srledger/month_detail";
     }
 
-    public function getDiaryInfoClass(): string
-    {
-        return HonkaiStarRailDiaryInfo::class;
-    }
-
     public function getDiaryItemClass(): string
     {
         return HonkaiStarRailDiaryItem::class;
@@ -166,6 +160,11 @@ class HonkaiStarRailService extends GameService implements HasNotesInterface, Ha
     public function getDiaryCurrencies(): array
     {
         return [GameDiaryCurrency::STELLAR_JADE, GameDiaryCurrency::STAR_RAIL_PASS];
+    }
+
+    protected function readDiaryTotal(array $monthData, GameDiaryCurrency $currency): mixed
+    {
+        return $monthData[$currency === GameDiaryCurrency::STELLAR_JADE ? 'current_hcoin' : 'current_rails_pass'] ?? null;
     }
 
     public function getUrlFetchRedeemableCodes(): string

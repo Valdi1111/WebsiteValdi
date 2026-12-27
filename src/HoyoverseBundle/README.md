@@ -148,7 +148,7 @@ Reminders are split into **Global Tasks** (run at fixed intervals regardless of 
 
 **Notes cache**: `NotesTrait::getNotes()` keeps the raw `dailyNote` payload of each game profile in `hoyoverse.notes.cache` for 5 minutes, so the stamina, expeditions, realm, shop, dailies and weeklies checks of one profile share one HoYoLAB call (see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)). Errors and `-501000` answers are not cached; `getNotes($account, fresh: true)` bypasses the cache and stores the new answer. The notes carry the fetch time of their entry, and the getters turn the relative times of the payload (stamina, realm currency, expeditions) into instants, so the embeds show the time left when they are sent, not when the notes were fetched.
 
-**Game maintenance**: during a version-update maintenance (seen on Genshin Impact, Wednesday 06:00 UTC+8) HoYoLAB answers with `retcode 10307` and an empty message (`HoyolabException::MAINTENANCE_RETCODES`; genshin.py calls it an internal database error, so the meaning is observed, not documented). `AbstractProfileTaskMessageHandler` then logs a warning and ends the task: no Messenger retry, no failed message, no notification, and the next scheduled run asks again. The request itself still logs its error line. The code redemption sends no failure notification for it either, and the next batch run queues the code again. The daily and missed check-ins and the diary and pulls page syncs opt out (`skipsDuringMaintenance()` returns `false`): a skipped run would lose the reward of the day, leave the month empty or end the banner halfway, so they keep the retries and the failed transport. Site and chat reads of the notes do not go through these handlers and are unchanged.
+**Game maintenance**: during a version-update maintenance (seen on Genshin Impact, Wednesday 06:00 UTC+8) HoYoLAB answers with `retcode 10307` and an empty message (`HoyolabException::MAINTENANCE_RETCODES`; genshin.py calls it an internal database error, so the meaning is observed, not documented). `AbstractProfileTaskMessageHandler` then logs a warning and ends the task: no Messenger retry, no failed message, no notification, and the next scheduled run asks again. The request itself still logs its error line. The code redemption sends no failure notification for it either, and the next batch run queues the code again. The daily and missed check-ins and the diary and pulls page syncs opt out (`skipsDuringMaintenance()` returns `false`): a skipped run would lose the reward of the day, or stop the sync of the month or of the banner halfway, so they keep the retries and the failed transport. Site and chat reads of the notes do not go through these handlers and are unchanged.
 
 ### 5.1 Stamina Reminder (`StaminaCheckBatchMessage`)
 - **Schedule**: `*/30 * * * *` (every 30 minutes).
@@ -218,20 +218,55 @@ Reminders are split into **Global Tasks** (run at fixed intervals regardless of 
 
 ## 6. Diary Synchronization (Monthly Currencies)
 
-The **Diary** feature archives and displays the detailed history of in-game currency income (which HoYoLAB only retains for the last 3 months):
-- **Tracked Currencies**:
+The **Diary** stores the detailed history of the currency income of a profile, which HoYoLAB keeps only for 3 months (the current one and the two before it). A sync downloads one currency of one month, page by page, and its entries are shown only when every page has arrived.
+
+- **Tracked currencies** (`GameDiaryCurrency`), two per game:
   - **Genshin Impact** (*Traveler's Diary*): `PRIMOGEM` and `MORA`.
   - **Honkai: Star Rail** (*Trailblaze Monthly Calendar*): `STELLAR_JADE` and `STAR_RAIL_PASS`.
   - **Zenless Zone Zero** (*Inter-Knot Monthly Report*): `POLYCHROME` and `MASTER_TAPE`.
-- **Automatic Synchronization (`SyncDiaryBatchMessage`)**:
-  - **Schedule**: `0 0 2 * *` (day 2 of every month at midnight).
-  - For all profiles with `syncDiary = true`, queues a full sync of the **previous month**, one page chain per currency. The current month is not synced: a profile that has just enabled it stays empty until the next run.
-- **No sync from the site**: the **Diary** page only shows the months already stored. `php bin/console hoyoverse:task sync_diary [--profile-id=ID]` runs the task by hand, also for the previous month only.
-- **Import Architecture (`SyncDiaryPageProfileHandler`)**:
-  - Downloads paginated logs (`page_size = 100`) per currency, one message per page, and persists each entry in `hoyoverse_diary_entry` (`action_id`, `action_name`, `amount`, `awarded_at`).
-  - The first page deletes the stored entries of that month and currency before the download, so a month can be synced again without duplicates.
-  - A page that fails after its retries stops the chain: the month stays empty or partial, and the Diary page does not say so. The failed message can be retried from `/admin/background-jobs`.
-  - The frontend table supports filtering by currency, source/action, date range, and sorting.
+
+### 6.1 State of a Month
+The table `hoyoverse_diary_month` (`HoyoverseDiaryMonth`) has one row per profile, month and currency: status of the last sync, next page to download, when it started and when it changed, the reason of a failure, and the total of HoYoLAB that the last download was compared with.
+
+| Status | Meaning |
+| :--- | :--- |
+| `running` | The pages are being downloaded. Without a new page for one hour (lost message, no worker) it counts as `failed` |
+| `failed` | A page, or the total asked with the last one, failed after the retries of Messenger. `error` has the reason |
+| `complete` | Every page arrived after the end of the month, and the entries add up to the total of HoYoLAB |
+| `in_progress` | Every page arrived, but the month was not over yet: never complete |
+| `mismatch` | Every page arrived, but the entries do not add up to the total of HoYoLAB. `error` has both numbers |
+
+- `complete` (the column) is about the entries shown, not about the last sync: a complete month stays so while it is synced again, and also when that sync fails or does not add up, because its entries stay.
+- A month is over 12 hours after its end on the server of the profile (`HoyoverseServerTimezoneResolver`), because HoYoLAB may add the last entries late.
+- The months stored before this table existed count as complete. They have no dates and no total.
+
+### 6.2 Download of a Month
+`DiaryMonthSync` decides when a sync starts and stores its pages. `SyncDiaryPageProfileHandler` downloads them, one `SyncDiaryPageProfileMessage` per page, on the `hoyoverse_diary` transport.
+
+1. **Start**: refused while the same month and currency is running. The state goes to `running`, page 1.
+2. **Pages**: `month_detail` with `page_size = 100`, 1.5 to 2.5 seconds apart. The entries of a page go into `hoyoverse_diary_entry` as `staged`, in the same transaction that moves the state to the next page. The site reads only the entries that are not staged, so it shows the old ones until the end.
+3. **Last page** (fewer than 100 entries): for a month that is over, its total is read from `month_info` and compared with the staged entries. Then one transaction deletes the old entries, shows the staged ones and sets the final status. When the staged entries do not add up and the old month is complete, the staged entries are the ones deleted.
+
+- **Nothing is stored twice**: a message does something only when its page is the next one of the state. A page saved without its next message (the queue was down) is not downloaded again: the retry only sends that message. When two workers get the same page, the second one fails on the version of the row and its entries are rolled back.
+- **After a failure** the old entries stay on the site, and the next sync continues from the page that failed. It starts again from page 1 when the failed sync had begun before the end of the month, because new entries move the pages. The failed message can also be tried again from `/admin/background-jobs`, unless the month was synced meanwhile: then it does nothing.
+- **Unexpected answers**: a page without its `list` fails, it is not taken for the end of the month.
+- **Check of the total** (`getDiaryTotal()`): `month_data.current_primogems` / `current_mora` for Genshin Impact, `month_data.current_hcoin` / `current_rails_pass` for Star Rail, `month_data.list[].count` by `data_type` (`PolychromesData`, `MatserTapeData`) for Zenless Zone Zero. HoYoLAB does not document this endpoint: on 2026-12-26 a real account confirmed these names, and that the total is the exact sum of the entries, for the six currencies. When the request fails or the total is not there, the last page fails: no month is complete without this check.
+
+### 6.3 Daily Task
+- **Schedule** (`sync_diary`, `SyncDiaryBatchMessage`): `0 0 * * *`, every day at midnight.
+- For each profile with `syncDiary = true`, it starts the months that are over, still on HoYoLAB and not complete, the oldest first. So last month is downloaded once it is over, a month that failed is taken again every day until HoYoLAB drops it, and a profile that has just enabled the sync gets the two months before the current one on the next night. With every month complete, it sends no request.
+- **Pace**: the currencies of the same game start 45 seconds apart, across the profiles. A month that does not add up is downloaded three times at most, once a day: after that, only by hand.
+- `php bin/console hoyoverse:task sync_diary` runs the task by hand. With `--profile-id=ID` it downloads the last month that is over for that profile, also when it is complete. With `--sync` a page that fails is not tried again: the month is `failed` at once.
+
+### 6.4 Diary Page
+- **Months on HoYoLAB** (`DiaryMonths`): the three months that HoYoLAB has, with the state of each currency and a **Sync** button per month (`POST .../diary/sync`), whatever the *Sync Diary Logs* setting. It is there also when the profile has no data yet. A month that is already running is refused with `409`, a month out of the three with `400`.
+- **Current month**: it can be synced too, and stays *Partial*: its entries are those until that sync. The daily task downloads the whole month once it is over.
+- **Progress**: while a month is being synced, the page reads the state every 3 seconds and shows the page being downloaded. When the sync ends, the entries shown are read again.
+- A month that is not complete has a notice above its data, with the reason.
+- **By month** (`DiaryHistory`, `DiaryHistoryBuilder`): the last 12 months stored for the chosen currency. The bars are divided by source: the five largest ones of the period have their own color, the others are together in *Other*. The months that are not complete have a `*` under their bar and a tag in the table.
+  - **Pull Equivalent**: how many pulls the currency of the month pays, 160 for one pull with Primogems, Stellar Jades and Polychromes, 1 with the passes and the tapes (`GameDiaryCurrency::getPullPrice()`). Mora has none.
+  - **Pulls Made**: the pulls of the month stored by the [Pulls Tracker](#7-pulls-synchronization--importing), on every banner. It does not count the pulls that were not synced or imported.
+- The ledger can be filtered by source and by day.
 
 ---
 
@@ -412,8 +447,10 @@ The gacha logs say neither which banner (phase) a pull belongs to nor whether an
 | `GET` | `/api/hoyoverse/accounts/login/geetest-frame` | Renders the isolated iframe for the GeeTest v3/v4 widget |
 | `GET` | `/api/hoyoverse/accounts` / `POST /api/hoyoverse/accounts` | Lists accounts or adds/updates an account via Cookie String |
 | `POST` | `/api/hoyoverse/accounts/{id}/sync` | Syncs game profiles (`HoyoverseGameProfile`) from the HoYoLAB account |
-| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/meta` | Metadata, currencies, and available months for the Diary |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/meta` | Metadata, currencies and stored months of the Diary, the months that HoYoLAB has (`available_periods`) and the state of their syncs (`months`) |
+| `POST` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/sync` | Queues the sync of a month (`{"period": "2026-12"}`) on `hoyoverse_diary` (`202`; `400` for a month that HoYoLAB does not have, `409` while it is already running) |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/summary` | Monthly totals and action breakdown for the Diary |
+| `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/history?currency=` | Last 12 months stored for a currency: totals by source, pull equivalent and pulls made |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/diary/entries` | Paginated list of Diary entries |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets the site's Mercure cookie and returns `available_backup_importers`, `mercure_topic` (null: poll), and `active_operation` |
 | `GET` | `/api/hoyoverse/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons |

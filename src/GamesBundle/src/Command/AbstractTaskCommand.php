@@ -88,6 +88,13 @@ abstract class AbstractTaskCommand extends Command
 
     abstract protected function getMessageBus(): MessageBusInterface;
 
+    /**
+     * Called for a message that could not be queued, or whose handler failed with --sync: no worker sees this failure.
+     */
+    protected function onDispatchFailed(object $message, \Throwable $exception): void
+    {
+    }
+
     protected function configure(): void
     {
         $provider = $this->getProviderName();
@@ -225,7 +232,7 @@ abstract class AbstractTaskCommand extends Command
             }
 
             if ($skipped !== []) {
-                $io->warning(\sprintf('Skipped, the task does not apply to their game: %s.', implode(', ', $skipped)));
+                $io->warning(\sprintf('Skipped, the task does not apply to their game or is already running: %s.', implode(', ', $skipped)));
             }
         }
 
@@ -486,6 +493,7 @@ abstract class AbstractTaskCommand extends Command
             } catch (\Throwable $e) {
                 $errors[] = \sprintf('%s (%s): %s', $name, $target, self::describeError($e));
                 $rows[] = [$name, $target, '<error>failed</error>'];
+                $this->onDispatchFailed(Envelope::wrap($message)->getMessage(), $e);
                 continue;
             }
 

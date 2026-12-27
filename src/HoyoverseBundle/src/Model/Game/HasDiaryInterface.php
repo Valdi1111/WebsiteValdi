@@ -4,12 +4,10 @@ namespace App\HoyoverseBundle\Model\Game;
 
 use App\HoyoverseBundle\Entity\HoyoverseDiaryEntry;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
-use App\HoyoverseBundle\Model\Diary\GameDiaryInfoInterface;
 use App\HoyoverseBundle\Model\Diary\GameDiaryItemInterface;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
 
 /**
- * @template N of GameDiaryInfoInterface
  * @template T of GameDiaryItemInterface
  */
 interface HasDiaryInterface
@@ -17,11 +15,6 @@ interface HasDiaryInterface
     public function getUrlDiaryInfo(): string;
 
     public function getUrlDiaryDetail(): string;
-
-    /**
-     * @return class-string<N>
-     */
-    public function getDiaryInfoClass(): string;
 
     /**
      * @return class-string<T>
@@ -36,9 +29,9 @@ interface HasDiaryInterface
     public function getDiaryCurrencies(): array;
 
     /**
-     * @return N
+     * What HoYoLAB says was earned in the month.
      */
-    public function getDiaryInfo(RuntimeAccountData $account, string $month): GameDiaryInfoInterface;
+    public function getDiaryTotal(RuntimeAccountData $account, GameDiaryCurrency $currency, string $month): int;
 
     /**
      * @return array<T>

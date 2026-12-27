@@ -9,6 +9,8 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
+ * The queries read only the entries that are not staged, those of the last sync that got every page of its month.
+ *
  * @extends ServiceEntityRepository<HoyoverseDiaryEntry>
  */
 class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
@@ -27,6 +29,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
         $rows = $this->createQueryBuilder('e')
             ->select('DISTINCT e.period')
             ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = false')
             ->setParameter('profile', $profile)
             ->orderBy('e.period', \SortDirection::Descending)
             ->getQuery()
@@ -43,6 +46,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
         return (int) $this->createQueryBuilder('e')
             ->select('COALESCE(SUM(e.amount), 0)')
             ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = false')
             ->andWhere('e.period = :period')
             ->andWhere('e.currency = :currency')
             ->setParameter('profile', $profile)
@@ -62,6 +66,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('e')
             ->select('COALESCE(NULLIF(e.actionName, \'\'), \'Other\') as actionName, SUM(e.amount) as total')
             ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = false')
             ->andWhere('e.period = :period')
             ->andWhere('e.currency = :currency')
             ->setParameter('profile', $profile)
@@ -83,6 +88,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('e')
             ->select('e.recordedAt, e.amount')
             ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = false')
             ->andWhere('e.period = :period')
             ->andWhere('e.currency = :currency')
             ->setParameter('profile', $profile)
@@ -109,6 +115,7 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
     ): array {
         $qb = $this->createQueryBuilder('e')
             ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = false')
             ->andWhere('e.period = :period')
             ->andWhere('e.currency = :currency')
             ->setParameter('profile', $profile)
@@ -145,4 +152,93 @@ class HoyoverseDiaryEntryRepository extends ServiceEntityRepository
         ];
     }
 
+    /**
+     * Total of each source in the last months stored for a currency.
+     *
+     * @return list<array{period: string, actionName: string, total: int|string}> oldest month first
+     */
+    public function findMonthlySources(HoyoverseGameProfile $profile, GameDiaryCurrency $currency, int $months): array
+    {
+        $periods = $this->createQueryBuilder('e')
+            ->select('DISTINCT e.period')
+            ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = false')
+            ->andWhere('e.currency = :currency')
+            ->setParameter('profile', $profile)
+            ->setParameter('currency', $currency->value)
+            ->orderBy('e.period', \SortDirection::Descending)
+            ->setMaxResults($months)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $this->createQueryBuilder('e')
+            ->select('e.period, COALESCE(NULLIF(e.actionName, \'\'), \'Other\') as actionName, SUM(e.amount) as total')
+            ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = false')
+            ->andWhere('e.currency = :currency')
+            ->andWhere('e.period IN (:periods)')
+            ->setParameter('profile', $profile)
+            ->setParameter('currency', $currency->value)
+            ->setParameter('periods', $periods)
+            ->groupBy('e.period, actionName')
+            ->orderBy('e.period', \SortDirection::Ascending)
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    public function sumStaged(HoyoverseGameProfile $profile, GameDiaryCurrency $currency, string $period): int
+    {
+        return (int) $this->createQueryBuilder('e')
+            ->select('SUM(e.amount)')
+            ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = true')
+            ->andWhere('e.currency = :currency')
+            ->andWhere('e.period = :period')
+            ->setParameter('profile', $profile)
+            ->setParameter('currency', $currency->value)
+            ->setParameter('period', $period)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    public function deleteStaged(HoyoverseGameProfile $profile, GameDiaryCurrency $currency, string $period): void
+    {
+        $this->deleteMonth($profile, $currency, $period, true);
+    }
+
+    /**
+     * The staged entries of the month take the place of the ones shown until now. To run in a transaction.
+     */
+    public function publishStaged(HoyoverseGameProfile $profile, GameDiaryCurrency $currency, string $period): void
+    {
+        $this->deleteMonth($profile, $currency, $period, false);
+
+        $this->getEntityManager()->createQueryBuilder()
+            ->update(HoyoverseDiaryEntry::class, 'e')
+            ->set('e.staged', 'false')
+            ->where('e.gameProfile = :profile')
+            ->andWhere('e.currency = :currency')
+            ->andWhere('e.period = :period')
+            ->setParameter('profile', $profile)
+            ->setParameter('currency', $currency->value)
+            ->setParameter('period', $period)
+            ->getQuery()
+            ->execute();
+    }
+
+    private function deleteMonth(HoyoverseGameProfile $profile, GameDiaryCurrency $currency, string $period, bool $staged): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->delete(HoyoverseDiaryEntry::class, 'e')
+            ->where('e.gameProfile = :profile')
+            ->andWhere('e.staged = :staged')
+            ->andWhere('e.currency = :currency')
+            ->andWhere('e.period = :period')
+            ->setParameter('profile', $profile)
+            ->setParameter('staged', $staged)
+            ->setParameter('currency', $currency->value)
+            ->setParameter('period', $period)
+            ->getQuery()
+            ->execute();
+    }
 }

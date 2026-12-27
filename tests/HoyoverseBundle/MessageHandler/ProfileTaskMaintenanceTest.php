@@ -9,6 +9,7 @@ use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Service\DurationFormatter;
 use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
+use App\HoyoverseBundle\Entity\HoyoverseDiaryMonth;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\RetrieveDiaryDataException;
 use App\HoyoverseBundle\Exception\RetrieveNotesDataException;
@@ -22,10 +23,11 @@ use App\HoyoverseBundle\MessageHandler\Profile\HoyolabMissedCheckInProfileHandle
 use App\HoyoverseBundle\MessageHandler\Profile\StaminaCheckProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\SyncDiaryPageProfileHandler;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
+use App\HoyoverseBundle\Repository\HoyoverseDiaryMonthRepository;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
+use App\HoyoverseBundle\Service\Diary\DiaryMonthSync;
 use App\HoyoverseBundle\Service\HonkaiStarRailService;
 use App\Tests\HoyoverseBundle\CookieUtilsStubTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -151,12 +153,14 @@ class ProfileTaskMaintenanceTest extends TestCase
             new NullLogger(),
             $this->createStub(UnifiedNotificationService::class),
         );
-        $handler->setEntityManager($this->createStub(EntityManagerInterface::class));
+        $monthRepository = $this->createStub(HoyoverseDiaryMonthRepository::class);
+        $monthRepository->method('findMonth')->willReturn(new HoyoverseDiaryMonth(self::profile(), GameDiaryCurrency::STELLAR_JADE, '2026-11'));
+        $handler->setMonthRepository($monthRepository);
+        $handler->setMonthSync($this->createStub(DiaryMonthSync::class));
         $handler->setBus($this->createStub(MessageBusInterface::class));
 
         $this->expectException(RetrieveDiaryDataException::class);
 
-        // Page 2: the purge of page 1 needs a real entity manager, and the opt-out does not depend on the page
-        $handler(new SyncDiaryPageProfileMessage(1, GameDiaryCurrency::STELLAR_JADE, '2026-11', '2026-11', 2));
+        $handler(new SyncDiaryPageProfileMessage(1, GameDiaryCurrency::STELLAR_JADE, '202611', '2026-11', 1));
     }
 }

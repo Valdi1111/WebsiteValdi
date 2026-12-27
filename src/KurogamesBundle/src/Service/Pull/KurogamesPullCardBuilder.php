@@ -5,6 +5,7 @@ namespace App\KurogamesBundle\Service\Pull;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Pull\Card\PullCard;
 use App\GamesBundle\Model\Pull\Card\PullCardBuilderInterface;
+use App\GamesBundle\Model\Pull\PullExport;
 use App\GamesBundle\Service\Pull\Card\PullCardSectionFactory;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Repository\KurogamesPullRepository;
@@ -105,5 +106,33 @@ class KurogamesPullCardBuilder implements PullCardBuilderInterface
             playerName: $showPlayer ? $profile->getNickname() : null,
             playerUid: $showPlayer ? $profile->getGameUid() : null,
         );
+    }
+
+    public function buildExport(GameProfileInterface $profile, ?string $bannerKey = null): PullExport
+    {
+        if (!$profile instanceof KurogamesGameProfile || !$this->supports($profile)) {
+            throw new \InvalidArgumentException('This game profile does not support pull tracking.');
+        }
+
+        return new PullExport(
+            $this->gameService->getGameName(),
+            $profile->getGameUid(),
+            WwConveneBanners::getRarityConfig(),
+            WwConveneBanners::findServerTimezone($this->gameService, $profile),
+            $this->readBanners($profile, $bannerKey),
+        );
+    }
+
+    /**
+     * @return \Generator<string, list<array<string, mixed>>, void>
+     */
+    private function readBanners(KurogamesGameProfile $profile, ?string $bannerKey): \Generator
+    {
+        $timezone = WwConveneBanners::findServerTimezone($this->gameService, $profile);
+        foreach (WwConveneBanners::getBannerGroups() as $key => $bannerGroup) {
+            if (null === $bannerKey || (string) $key === $bannerKey) {
+                yield $bannerGroup['name'] => $this->statsCalculator->compute($this->pullRepository->findBannerRows($profile, (int) $key), $bannerGroup, $timezone)['items'];
+            }
+        }
     }
 }

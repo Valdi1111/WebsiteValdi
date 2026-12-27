@@ -65,3 +65,6 @@ hoyoverse:
             cron: '0 21 * * 0'
         endgames_reminder:
             cron: '0 15 * * *'
+        # Reminder to import the pulls, for the profiles that do not sync by themselves
+        pulls_reminder:
+            cron: '0 18 * * *'

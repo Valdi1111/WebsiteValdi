@@ -417,4 +417,19 @@ class GryphlinePullCardBuilderTest extends TestCase
 
         $this->createBuilder($this->createStub(GryphlinePullRepository::class))->buildCard($this->createProfile('other'));
     }
+
+    public function testTheExportReadsEveryRowInUtc(): void
+    {
+        $pullRepo = $this->createStub(GryphlinePullRepository::class);
+        $pullRepo->method('findProfileRows')->willReturn($this->bannerRows('E_CharacterGachaPoolType_Standard', 2, 'Operator', poolName: 'Basic Headhunting'));
+        $builder = $this->createBuilder($pullRepo);
+
+        $export = $builder->buildExport($this->createProfile());
+        $rows = array_merge(...array_values(iterator_to_array($export->banners)));
+
+        $this->assertSame('UTC', $export->timezone?->getName());
+        $this->assertSame(['Supply Crate', 'Operator 1', 'Supply Crate', 'Operator 2'], array_column($rows, 'name'));
+        $this->assertSame(['101', '102', '103', '104'], array_column($rows, 'seq_id'));
+        $this->assertFalse($builder->buildExport($this->createProfile(), 'nope')->banners->valid());
+    }
 }

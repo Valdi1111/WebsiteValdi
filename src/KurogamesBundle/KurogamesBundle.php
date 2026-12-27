@@ -5,6 +5,7 @@ namespace App\KurogamesBundle;
 use App\GamesBundle\DependencyInjection\GameTasksConfiguration;
 use App\KurogamesBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\KurogamesBundle\Message\Batch\DailiesReminderBatchMessage;
+use App\KurogamesBundle\Message\Batch\PullsReminderBatchMessage;
 use App\KurogamesBundle\Message\Batch\StaminaCheckBatchMessage;
 use App\KurogamesBundle\Message\Batch\TokenRefreshBatchMessage;
 use App\KurogamesBundle\Message\Batch\WeekliesReminderBatchMessage;
@@ -80,6 +81,7 @@ class KurogamesBundle extends AbstractBundle
         GameTasksConfiguration::addTaskNode($tasksNode, 'code_redeem', CodeRedeemBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'token_refresh', TokenRefreshBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'catalog_update', WwCatalogUpdateMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
 
         // 2. Regional tasks (regional = true)
         GameTasksConfiguration::addTaskNode($tasksNode, 'dailies_reminder', DailiesReminderBatchMessage::class, regional: true);

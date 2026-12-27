@@ -35,6 +35,11 @@ class PullOperationTracker extends AbstractPullOperationTracker
         }
     }
 
+    protected function getProfileRepository(): ?HoyoverseGameProfileRepository
+    {
+        return $this->profileRepository;
+    }
+
     protected function getProviderKey(): string
     {
         return 'hoyoverse';

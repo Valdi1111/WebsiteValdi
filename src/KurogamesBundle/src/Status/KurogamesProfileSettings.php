@@ -7,6 +7,7 @@ use App\GamesBundle\Model\Game\HasStaminaInterface;
 use App\GamesBundle\Model\Game\HasWeekliesInterface;
 use App\GamesBundle\Model\Profile\ProfileSetting;
 use App\GamesBundle\Model\Profile\ProfileSettingKind;
+use App\KurogamesBundle\Model\Game\GameInterface;
 use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 
 /**
@@ -26,6 +27,8 @@ final class KurogamesProfileSettings
             new ProfileSetting('stamina', 'Stamina reminder', ProfileSettingKind::Reminder, HasStaminaInterface::class, 'staminaCheck', 'staminaThreshold'),
             new ProfileSetting('dailies', 'Dailies reminder', ProfileSettingKind::Reminder, HasDailiesInterface::class, 'dailiesCheck'),
             new ProfileSetting('weeklies', 'Weeklies reminder', ProfileSettingKind::Reminder, HasWeekliesInterface::class, 'weekliesCheck'),
+            // Every game of the provider has a pull tracker
+            new ProfileSetting('pulls_reminder', 'Pulls import reminder', ProfileSettingKind::Reminder, GameInterface::class, 'pullsReminder'),
         ];
     }
 }

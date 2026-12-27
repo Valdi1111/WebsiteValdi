@@ -13,7 +13,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * Accounts and profiles through the serializer of the container, as the API sends them: the session secrets never
- * leave the site and a settings update only changes "active".
+ * leave the site and a settings update only changes "active" and the pulls import reminder with its platforms.
  */
 class ElementagamesSerializationTest extends KernelTestCase
 {
@@ -76,7 +76,7 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertCount(1, $data['game_profiles']);
     }
 
-    public function testTheProfileJsonHasAnImportOnlyPullTrackerAndNoNotificationSetting(): void
+    public function testTheProfileJsonHasAnImportOnlyPullTrackerAndItsReminder(): void
     {
         $data = static::getContainer()->get(NormalizerInterface::class)->normalize(self::createAccount()->getGameProfiles()->first(), 'json');
 
@@ -88,11 +88,14 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertTrue($data['supports_pulls']);
         self::assertFalse($data['supports_manual_pulls']);
         self::assertFalse($data['supports_pull_sync']);
-        self::assertArrayNotHasKey('notification_platforms', $data);
+        self::assertNull($data['last_pulls_import_at']);
+        self::assertTrue($data['pulls_reminder']);
+        self::assertSame(['discord'], $data['notification_platforms']);
+        self::assertArrayNotHasKey('pulls_reminder_sent_at', $data);
         self::assertArrayNotHasKey('account', $data);
     }
 
-    public function testASettingsUpdateOnlyChangesActive(): void
+    public function testASettingsUpdateOnlyChangesActiveAndTheReminder(): void
     {
         $profile = self::createProfile();
 
@@ -101,14 +104,17 @@ class ElementagamesSerializationTest extends KernelTestCase
             'nickname' => 'Hacked',
             'game_uid' => '1',
             'level' => 99,
-            'notification_platforms' => [],
-            'notificationPlatforms' => [],
+            'pulls_reminder' => false,
+            'notification_platforms' => ['telegram'],
+            'last_pulls_import_at' => '2026-12-01T10:00:00+01:00',
         ], ElementagamesGameProfile::class, 'json', [AbstractNormalizer::OBJECT_TO_POPULATE => $profile]);
 
         self::assertFalse($profile->isActive());
         self::assertSame('Silverette', $profile->getNickname());
         self::assertSame('978000123456', $profile->getGameUid());
         self::assertSame(34, $profile->getLevel());
-        self::assertSame(['discord'], $profile->getNotificationPlatforms());
+        self::assertFalse($profile->isPullsReminder());
+        self::assertSame(['telegram'], $profile->getNotificationPlatforms());
+        self::assertNull($profile->getLastPullsImportAt());
     }
 }

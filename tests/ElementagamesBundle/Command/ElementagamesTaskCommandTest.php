@@ -13,8 +13,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\SentStamp;
 
 /**
- * elementagames:task with the real schedule parameters and a recording bus: the session keep-alive is its only task
- * (the shared flow is in AbstractTaskCommandTest).
+ * elementagames:task with the real schedule parameters and a recording bus (the shared flow is in
+ * AbstractTaskCommandTest).
  */
 class ElementagamesTaskCommandTest extends KernelTestCase
 {
@@ -41,13 +41,13 @@ class ElementagamesTaskCommandTest extends KernelTestCase
         ));
     }
 
-    public function testTheWeeklyKeepAliveIsTheOnlyScheduledTask(): void
+    public function testTheKeepAliveRunsWeekly(): void
     {
         self::bootKernel();
         $tasks = static::getContainer()->getParameter('elementagames.tasks');
 
         self::assertIsArray($tasks);
-        self::assertSame(['session_keep_alive'], array_keys($tasks));
+        self::assertSame(['session_keep_alive', 'pulls_reminder'], array_keys($tasks));
         self::assertSame(SessionKeepAliveMessage::class, $tasks['session_keep_alive']['message_class']);
         self::assertTrue($tasks['session_keep_alive']['enabled']);
         self::assertFalse($tasks['session_keep_alive']['regional']);

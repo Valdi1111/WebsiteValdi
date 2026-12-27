@@ -16,17 +16,20 @@ use App\HoyoverseBundle\Model\Game\HasExpeditionsInterface;
 use App\HoyoverseBundle\Model\Game\HasHilichurlInterface;
 use App\HoyoverseBundle\Model\Game\HasHoyolabCheckInInterface;
 use App\HoyoverseBundle\Model\Game\HasMimoInterface;
+use App\HoyoverseBundle\Model\Game\HasPullTrackerInterface;
 use App\HoyoverseBundle\Model\Game\HasRealmCurrencyInterface;
 use App\HoyoverseBundle\Model\Game\HasShopStatusInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
 use App\HoyoverseBundle\Status\HoyoverseProfileSettings;
+use App\KurogamesBundle\Model\Game\GameInterface;
 use App\KurogamesBundle\Model\Game\HasCodeNotificationsInterface;
 use App\KurogamesBundle\Status\KurogamesProfileSettings;
 use PHPUnit\Framework\TestCase;
 
 /**
  * The settings of each provider are the single definition of what the profile normalizers expose and accept: the map
- * derived from them must stay the CONDITIONAL_SETTINGS the normalizers held before, fields and order included.
+ * derived from them must stay the CONDITIONAL_SETTINGS the normalizers held before, fields and order included, plus the
+ * settings added since (pullsReminder).
  */
 class ProfileSettingsSchemaTest extends TestCase
 {
@@ -46,6 +49,7 @@ class ProfileSettingsSchemaTest extends TestCase
             HasEndgamesInterface::class => ['endgamesCheck', 'endgamesSettings'],
             HasDiaryInterface::class => ['syncDiary'],
             HasStokenPullImportInterface::class => ['syncPulls'],
+            HasPullTrackerInterface::class => ['pullsReminder'],
         ], ProfileSetting::fieldsByCapability(HoyoverseProfileSettings::all()));
     }
 
@@ -56,7 +60,7 @@ class ProfileSettingsSchemaTest extends TestCase
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],
-            HasAutoPullImportInterface::class => ['syncPulls'],
+            HasAutoPullImportInterface::class => ['syncPulls', 'pullsReminder'],
         ], ProfileSetting::fieldsByCapability(GryphlineProfileSettings::all()));
     }
 
@@ -67,6 +71,7 @@ class ProfileSettingsSchemaTest extends TestCase
             HasStaminaInterface::class => ['staminaCheck', 'staminaThreshold'],
             HasDailiesInterface::class => ['dailiesCheck'],
             HasWeekliesInterface::class => ['weekliesCheck'],
+            GameInterface::class => ['pullsReminder'],
         ], ProfileSetting::fieldsByCapability(KurogamesProfileSettings::all()));
     }
 
@@ -83,7 +88,7 @@ class ProfileSettingsSchemaTest extends TestCase
         };
 
         $keys = $keysOf(KurogamesProfileSettings::all());
-        $this->assertSame(['code_redeem', 'stamina', 'dailies', 'weeklies'], $keys);
+        $this->assertSame(['code_redeem', 'stamina', 'dailies', 'weeklies', 'pulls_reminder'], $keys);
         $this->assertSame(array_unique($keys), $keys);
         // No check-in for the global accounts of Kuro
         $this->assertNotContains('check_in', $keys);

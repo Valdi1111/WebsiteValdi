@@ -84,7 +84,7 @@ class ElementagamesGameProfileNormalizerTest extends TestCase
         self::assertSame('Etc/GMT-1', $result['timezone']);
     }
 
-    public function testOnlyActiveIsWritable(): void
+    public function testActiveAndTheReminderAreWritable(): void
     {
         $contexts = [];
         $profile = (new ElementagamesGameProfile())->setGameId(SilverPalaceService::GAME_ID);
@@ -93,7 +93,7 @@ class ElementagamesGameProfileNormalizerTest extends TestCase
             AbstractNormalizer::OBJECT_TO_POPULATE => $profile,
         ]);
 
-        self::assertSame(['active'], $contexts[0][AbstractNormalizer::ATTRIBUTES], 'notificationPlatforms is hidden for this provider');
+        self::assertSame(['active', 'notificationPlatforms', 'pullsReminder'], $contexts[0][AbstractNormalizer::ATTRIBUTES]);
     }
 
     public function testOnlyElementaProfilesAreSupported(): void

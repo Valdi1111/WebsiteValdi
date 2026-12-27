@@ -9,6 +9,7 @@ use App\ElementagamesBundle\Repository\ElementagamesPullRepository;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Pull\Card\PullCard;
 use App\GamesBundle\Model\Pull\Card\PullCardBuilderInterface;
+use App\GamesBundle\Model\Pull\PullExport;
 use App\GamesBundle\Service\Pull\Card\PullCardSectionFactory;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
@@ -117,6 +118,40 @@ class ElementagamesPullCardBuilder implements PullCardBuilderInterface
             playerName: $showPlayer ? $profile->getNickname() : null,
             playerUid: $showPlayer ? $profile->getGameUid() : null,
         );
+    }
+
+    public function buildExport(GameProfileInterface $profile, ?string $bannerKey = null): PullExport
+    {
+        $gameService = $profile instanceof ElementagamesGameProfile ? $this->findGameService($profile) : null;
+        if ($gameService === null) {
+            throw new \InvalidArgumentException('This game profile does not support pull tracking.');
+        }
+
+        return new PullExport(
+            $gameService->getGameName(),
+            $profile->getGameUid(),
+            $gameService->getRarityConfig(),
+            // The timezone of the server: the exported files say none (see "Server timezones" in the bundle README)
+            $profile->getRegion() !== null ? new \DateTimeZone($gameService->getTimezoneForRegion($profile->getRegion())) : null,
+            $this->readBanners($profile, $gameService, $bannerKey),
+        );
+    }
+
+    /**
+     * @return \Generator<string, list<array<string, mixed>>, void>
+     */
+    private function readBanners(ElementagamesGameProfile $profile, GameInterface&HasPullTrackerInterface $gameService, ?string $bannerKey): \Generator
+    {
+        foreach ($gameService->getBannerGroups($this->pullRepository->findPoolNames($profile)) as $key => $bannerGroup) {
+            if ($bannerKey === null || (string) $key === $bannerKey) {
+                yield $bannerGroup['name'] => $this->statsCalculator->compute(
+                    $this->pullRepository->findBannerRows($profile, $bannerGroup['key']),
+                    $bannerGroup,
+                    $gameService->getRarityConfig(),
+                    $gameService->getBannerPullLabels($bannerGroup['key']),
+                )['items'];
+            }
+        }
     }
 
     private function findGameService(ElementagamesGameProfile $profile): (GameInterface&HasPullTrackerInterface)|null

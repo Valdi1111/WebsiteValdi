@@ -15,7 +15,9 @@ It supports Perfect World Games account login (email + one-time code, or a token
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Perfect World account `uid`; re-login (email or token) must return the same account |
 | **Profile sync** | ✅ | Role list: UID, nickname, level, server/region, avatar |
 | **Pull tracker (manual import)** | ✅ | Up to 3 nte-exporter files at once (one per banner) with live per-banner Mercure progress |
+| **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is 30 days old, then every 30 days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of this provider: the profile settings hold its switch and the notification platforms, and nothing is sent until the player picks a platform and links its account |
 | **Missing pulls** | ✅ | Add an S missing from the history or declare the real pity of an S; unknown "filler" pulls make the pity add up |
+| **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)); the time zone is the one of the server, see "Timestamp timezone" in [§5](#5-design-notes) |
 | **Item catalog & icons** | ✅ | Names, ranks, types and icons from the [Waifus-Grace/NTE_Assets](https://github.com/Waifus-Grace/NTE_Assets) datamine, refreshed weekly |
 | Check-in, stamina, codes, pull sync | — | No global web API exists for NTE |
 
@@ -219,7 +221,7 @@ Shared feature (design and rules in [GamesBundle § 4.1](../GamesBundle/README.m
 - Featured S guarantee counter of the Arc program ("Arcs since the last featured Arc", out of 80): `is_up` now gives what it needs.
 - Mystery Box exports (finite prize pool, no pity).
 - A second import format (e.g. Anong0u0 `nte-gacha-export` 2.1): a new `PullBackupImporterInterface` implementation is enough.
-- Token expiry and periodic export reminders through profile notifications.
+- Token expiry reminder through profile notifications.
 - Password and direct Google/Steam/PlayStation login; the CN version (Tajiduo app API).
 
 ---

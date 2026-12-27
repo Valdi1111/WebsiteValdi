@@ -85,7 +85,7 @@ class ElementagamesProfileProviderTest extends TestCase
 
         self::assertSame('elementagames', $provider->getKey());
         self::assertSame(ElementagamesGameProfile::class, $provider->getProfileClass());
-        self::assertSame([], $provider->getSettings());
+        self::assertSame(['pulls_reminder'], array_column($provider->getSettings(), 'key'));
     }
 
     public function testSilverPalaceIsDescribedWithItsSlugAndAliases(): void

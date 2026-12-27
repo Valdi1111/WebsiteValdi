@@ -20,12 +20,14 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | **Dailies reminder** | ✅ | Daily activity (`100`), 21:00 server time (§ 3.2) |
 | **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 21:00 server time (§ 3.2) |
 | **Redeem code notification** | ✅ | Notification only (codes are redeemed in game), once per code and profile (§ 3.3) |
+| **Pulls import reminder** | ✅ | When the last import is 30 days old, then every 30 days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)) |
 | **Pull tracker: convene history URL** | ✅ | PC only: a PowerShell script finds the link in the game log, the user pastes it, the 13 banner types are imported in the background (§ 4.3, § 4.4) |
 | **Pull tracker: backup import** | ✅ | wuwatracker.com export, also for the pulls older than the six months the game keeps (§ 4.5) |
 | **Pity, statistics, rate-up, banner phases** | ✅ | `KurogamesPullStatsCalculator` with the catalog (§ 4.6) |
 | **Missing pulls** | ✅ | Manual 5★ and declared pity (§ 4.7) |
 | **Catalog, icons and splash arts** | ✅ | nanoka (items, images) and irminsul.gg (banners, rate-ups), rebuilt weekly (§ 4.8) |
 | **Pulls share card** | ✅ | `GET .../pulls/card` and the `/pulls` chat command (§ 4.9) |
+| **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)) |
 | Check-in, endgame progress, automatic pull sync | — | No data for global accounts: the record id of the convene history only exists once the player opens it in game |
 
 ### 1.1 Game service
@@ -193,8 +195,8 @@ Task `token_refresh`, daily at 03:00. Access tokens last 72 hours and reads rene
 ### 3.5 Status layer and `kurogames:task`
 
 - `Status/KurogamesProfileProvider`: slug `ww` (aliases `wuwa`, `wuthering-waves`); sections `stamina`, `dailies`, `weeklies` (`/status`, `/stamina`, `/dailies`, `/weeklies` and the status drawer); account health from `token_refresh_failed`. Building a context makes no API call.
-- `Status/KurogamesProfileSettings`: `code_redeem`, `stamina`, `dailies`, `weeklies`, the keys of the same features on the other providers. The profile normalizer derives its conditional settings from it.
-- `php bin/console kurogames:task [<task>] [--profile-id=…] [--region=…] [--sync] [--list]`: `stamina`, `dailies_reminder`, `weeklies_reminder` and `code_redeem` also run for given profiles; `token_refresh` (per account) and `catalog_update` only as a batch (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
+- `Status/KurogamesProfileSettings`: `code_redeem`, `stamina`, `dailies`, `weeklies`, `pulls_reminder`, the keys of the same features on the other providers. The profile normalizer derives its conditional settings from it.
+- `php bin/console kurogames:task [<task>] [--profile-id=…] [--region=…] [--sync] [--list]`: `stamina`, `dailies_reminder`, `weeklies_reminder` and `code_redeem` also run for given profiles; `token_refresh` (per account), `catalog_update` and `pulls_reminder` only as a batch (shared flow: [`AbstractTaskCommand`](../GamesBundle/README.md#1-backend)).
 - Settings UI: `ProfileSettingsSections` (code notification, Waveplates alert and threshold `-1`–`240`, dailies and weeklies checks), inside the shared settings drawer.
 
 ---
@@ -416,6 +418,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
 | `token_refresh` | `0 3 * * *` | global | Renews the accounts whose access token expires within 24 hours |
 | `catalog_update` | `0 6 * * 1` | global | Rebuilds the catalog from nanoka and irminsul.gg |
+| `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for 30 days |
 
 The same file sets the timezone of each region (`kurogames.timezones`, defaults in § 1.1).
 

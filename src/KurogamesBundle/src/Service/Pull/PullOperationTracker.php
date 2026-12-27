@@ -118,6 +118,11 @@ class PullOperationTracker extends AbstractPullOperationTracker
         }
     }
 
+    protected function getProfileRepository(): ?KurogamesGameProfileRepository
+    {
+        return $this->profileRepository;
+    }
+
     protected function getProviderKey(): string
     {
         return 'kurogames';

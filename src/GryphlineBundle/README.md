@@ -145,6 +145,7 @@ Using `u8_token`, the async worker `SyncPullsPageProfileHandler` (on the dedicat
 - **Execution Modes**:
   - **Nightly Auto Sync (`SyncPullsBatchMessage`)**: runs daily at `01:00` (`0 1 * * *`) for all profiles with `syncPulls = true` enabled in `GameProfileSettingsDrawer`.
   - **Manual UI Sync**: click **Sync Pulls** on `PullsPage`.
+  - **Pulls Import Reminder** (daily `pulls_reminder` task, setting `pullsReminder`): notifies the profiles with the automatic sync off when the last import is 30 days old ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)).
 - **Concurrency Protection (`symfony/lock`)**: every pull write operation (manual sync, nightly sync, or future backup import) acquires an exclusive per-profile lock (`gryphline_profile_pulls_{profileId}`, configured in `config/packages/lock.yaml`). On contention, Messenger workers re-queue the message with a `DelayStamp` without overlapping or losing data.
 
 ### 5.3 Item Icons & Image Caching (`LiipImagine`)
@@ -222,6 +223,7 @@ The API window only covers the last months, so the oldest S pulls are missing an
 | `POST` | `/api/gryphline/accounts/{id}/sync` | Syncs game profiles (`GryphlineGameProfile`) via SKPort |
 | `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/overview` | Pity/banner overview; sets the site's Mercure cookie and returns `available_backup_importers`, `mercure_topic` (null: poll), and `active_operation` |
 | `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls` | Paginated pulls for a banner with pity calculation and item icons (`rarities=0` lists the unknown pulls) |
+| `GET` | `/api/gryphline/gameProfiles/{gameProfile}/pulls/export?banner=` | CSV file of the pulls, UTC; endpoint of GamesBundle ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)) |
 | `GET` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual/suggestions?banner=` | 6★ items a manual S of the banner can be (Endfield catalog + recorded pulls), with icons |
 | `POST` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/manual` | Adds a manual S (`201 {success, pull_id}`; `409` while the profile is locked, `422` on a rule violation) |
 | `PATCH` | `/api/gryphline/accounts/{account}/gameProfiles/{gameProfile}/pulls/{pull}/declared-pity` | Declares (or clears, with `null`) the real pity of an S |

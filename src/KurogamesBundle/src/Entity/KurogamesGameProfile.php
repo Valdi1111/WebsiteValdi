@@ -2,7 +2,8 @@
 
 namespace App\KurogamesBundle\Entity;
 
-use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Model\Game\PullsImportTrait;
+use App\GamesBundle\Model\Game\PullsReminderProfileInterface;
 use App\KurogamesBundle\KurogamesBundle;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -22,8 +23,10 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\Index(name: 'FK_kurogames_game_profile_kurogames_account', columns: ['kurogames_account_id'])]
 #[ORM\Table(name: 'kurogames_game_profile')]
 #[ORM\Entity(repositoryClass: KurogamesGameProfileRepository::class)]
-class KurogamesGameProfile implements GameProfileInterface
+class KurogamesGameProfile implements PullsReminderProfileInterface
 {
+    use PullsImportTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

@@ -5,6 +5,7 @@ namespace App\HoyoverseBundle\Service\Pull;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Pull\Card\PullCard;
 use App\GamesBundle\Model\Pull\Card\PullCardBuilderInterface;
+use App\GamesBundle\Model\Pull\PullExport;
 use App\GamesBundle\Service\Pull\Card\PullCardSectionFactory;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Model\Game\GameInterface;
@@ -117,6 +118,37 @@ class HoyoversePullCardBuilder implements PullCardBuilderInterface
             playerName: $showPlayer ? $profile->getNickname() : null,
             playerUid: $showPlayer ? $profile->getGameUid() : null,
         );
+    }
+
+    public function buildExport(GameProfileInterface $profile, ?string $bannerKey = null): PullExport
+    {
+        $gameService = $profile instanceof HoyoverseGameProfile ? $this->findGameService($profile) : null;
+        if ($gameService === null) {
+            throw new \InvalidArgumentException('This game profile does not support pull tracking.');
+        }
+
+        return new PullExport(
+            $gameService->getGameName(),
+            $profile->getGameUid(),
+            $gameService->getRarityConfig(),
+            $this->timezoneResolver->getServerTimezoneForProfile($profile),
+            $this->readBanners($profile, $gameService, $bannerKey),
+        );
+    }
+
+    /**
+     * @return \Generator<string, list<array<string, mixed>>, void>
+     */
+    private function readBanners(HoyoverseGameProfile $profile, GameInterface&HasPullTrackerInterface $gameService, ?string $bannerKey): \Generator
+    {
+        $now = $this->timezoneResolver->getServerWallClockNow($profile);
+        $rateUp = $this->rateUpLookups->forProfile($profile);
+        $groupedRows = $this->statsCalculator->groupRowsByBanner($this->pullRepo->findProfileRows($profile), $gameService->getGachaConfig()->getBannerGroups());
+        foreach ($groupedRows as ['group' => $bannerGroup, 'rows' => $rows]) {
+            if ($bannerKey === null || (string) $bannerGroup['key'] === $bannerKey) {
+                yield $bannerGroup['name'] => $this->statsCalculator->compute($rows, $bannerGroup, $gameService->getRarityConfig(), $now, $rateUp)['items'];
+            }
+        }
     }
 
     /**

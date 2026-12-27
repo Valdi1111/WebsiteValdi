@@ -4,6 +4,7 @@ namespace App\GryphlineBundle;
 
 use App\GamesBundle\DependencyInjection\GameTasksConfiguration;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
+use App\GryphlineBundle\Message\Batch\PullsReminderBatchMessage;
 use App\GryphlineBundle\Message\Batch\AkeCatalogUpdateMessage;
 use App\GryphlineBundle\Message\Batch\SkportCheckInBatchMessage;
 use App\GryphlineBundle\Message\Batch\SkportMissedCheckInBatchMessage;
@@ -62,6 +63,7 @@ class GryphlineBundle extends AbstractBundle
         GameTasksConfiguration::addTaskNode($tasksNode, 'skport_missed_check_in', SkportMissedCheckInBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'stamina', StaminaCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_pulls', SyncPullsBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'catalog_update', AkeCatalogUpdateMessage::class);
 
         // 2. Regional tasks (regional = true)

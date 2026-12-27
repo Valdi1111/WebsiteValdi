@@ -3,10 +3,11 @@
 namespace App\GamesBundle\Model\Pull\Card;
 
 use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Model\Pull\PullExport;
 
 /**
  * Builds the shareable pulls card of the profiles of one provider (tag games.pull_card_builder, see GamesBundle), for
- * the callers that only know a GameProfileInterface: the chat command /pulls.
+ * the callers that only know a GameProfileInterface: the chat command /pulls. Its other output is the CSV export.
  */
 interface PullCardBuilderInterface
 {
@@ -38,4 +39,13 @@ interface PullCardBuilderInterface
      * @throws \InvalidArgumentException when the profile is not supported or the banner is unknown
      */
     public function buildCard(GameProfileInterface $profile, ?string $bannerKey = null, bool $showAll = false, bool $showPlayer = false): PullCard;
+
+    /**
+     * Every row of the pulls page, for PullCsvExporter.
+     *
+     * @param ?string $bannerKey the banner to export, null for all of them
+     *
+     * @throws \InvalidArgumentException when the profile is not supported
+     */
+    public function buildExport(GameProfileInterface $profile, ?string $bannerKey = null): PullExport;
 }

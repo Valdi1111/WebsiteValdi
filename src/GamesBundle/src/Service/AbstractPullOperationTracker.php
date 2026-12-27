@@ -5,6 +5,8 @@ namespace App\GamesBundle\Service;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
 use App\GamesBundle\Model\Pull\PullOperationKind;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityRepository;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mercure\HubInterface;
@@ -60,6 +62,43 @@ abstract class AbstractPullOperationTracker
     protected function getProfileOwnerId(int $profileId): ?int
     {
         return null;
+    }
+
+    /**
+     * Repository of the game profiles of the provider (entities with PullsImportTrait), where the date of the last
+     * import is stored; null stores nothing.
+     */
+    protected function getProfileRepository(): ?EntityRepository
+    {
+        return null;
+    }
+
+    /**
+     * Stores on the profile that its pulls have just been imported. Called by every operation that ends well, also when
+     * it brought nothing new; an import that runs without an operation (console commands) calls it itself.
+     *
+     * An UPDATE instead of a flush: the entity manager may hold the changes of an import that failed. Never throws, like
+     * getProfileOwnerId().
+     */
+    public function recordImport(int $profileId, bool $automatic = false): void
+    {
+        try {
+            $this->getProfileRepository()?->createQueryBuilder('p')
+                ->update()
+                ->set('p.lastPullsImportAt', ':importedAt')
+                ->set('p.lastPullsImportAutomatic', ':automatic')
+                ->where('p.id = :id')
+                ->setParameter('importedAt', new \DateTimeImmutable(), Types::DATETIME_IMMUTABLE)
+                ->setParameter('automatic', $automatic, Types::BOOLEAN)
+                ->setParameter('id', $profileId)
+                ->getQuery()
+                ->execute();
+        } catch (\Throwable $e) {
+            $this->logger?->warning('The date of the last pulls import could not be stored', [
+                'profile_id' => $profileId,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -522,6 +561,12 @@ abstract class AbstractPullOperationTracker
     {
         $operationId = (string) $operation['id'];
         $profileId = (int) $operation['profile_id'];
+
+        // Before publishing: the page reads the profile again as soon as it is told that the operation is over.
+        // The official S-rank history does not count: it brings the S only, the other pulls are still to be imported
+        if ($operation['status'] === 'completed' && $operation['kind'] !== PullOperationKind::S_RANK_HISTORY_IMPORT->value) {
+            $this->recordImport($profileId, $operation['kind'] === PullOperationKind::SCHEDULED_SYNC->value);
+        }
 
         $opItem = $this->cachePool->getItem(self::KEY_OPERATION_PREFIX . $operationId);
         $opItem->set($operation);

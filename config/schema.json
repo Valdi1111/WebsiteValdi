@@ -2355,6 +2355,40 @@
                                     "regional": false,
                                     "jitter": null
                                 }
+                            },
+                            "pulls_reminder": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\ElementagamesBundle\\Message\\Batch\\PullsReminderBatchMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "jitter": {
+                                        "$ref": "#/$defs/types/integer_null",
+                                        "minimum": 0,
+                                        "default": null
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\ElementagamesBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                    "cron": null,
+                                    "regional": false,
+                                    "jitter": null
+                                }
                             }
                         },
                         "additionalProperties": false,
@@ -2362,6 +2396,13 @@
                             "session_keep_alive": {
                                 "enabled": true,
                                 "message_class": "App\\ElementagamesBundle\\Message\\Batch\\SessionKeepAliveMessage",
+                                "cron": null,
+                                "regional": false,
+                                "jitter": null
+                            },
+                            "pulls_reminder": {
+                                "enabled": true,
+                                "message_class": "App\\ElementagamesBundle\\Message\\Batch\\PullsReminderBatchMessage",
                                 "cron": null,
                                 "regional": false,
                                 "jitter": null
@@ -3667,6 +3708,40 @@
                                     "jitter": null
                                 }
                             },
+                            "pulls_reminder": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\GryphlineBundle\\Message\\Batch\\PullsReminderBatchMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "jitter": {
+                                        "$ref": "#/$defs/types/integer_null",
+                                        "minimum": 0,
+                                        "default": null
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\GryphlineBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                    "cron": null,
+                                    "regional": false,
+                                    "jitter": null
+                                }
+                            },
                             "catalog_update": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -3796,6 +3871,13 @@
                             "sync_pulls": {
                                 "enabled": true,
                                 "message_class": "App\\GryphlineBundle\\Message\\Batch\\SyncPullsBatchMessage",
+                                "cron": null,
+                                "regional": false,
+                                "jitter": null
+                            },
+                            "pulls_reminder": {
+                                "enabled": true,
+                                "message_class": "App\\GryphlineBundle\\Message\\Batch\\PullsReminderBatchMessage",
                                 "cron": null,
                                 "regional": false,
                                 "jitter": null
@@ -4466,6 +4548,40 @@
                                     "jitter": null
                                 }
                             },
+                            "pulls_reminder": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\HoyoverseBundle\\Message\\Batch\\PullsReminderBatchMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "jitter": {
+                                        "$ref": "#/$defs/types/integer_null",
+                                        "minimum": 0,
+                                        "default": null
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\HoyoverseBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                    "cron": null,
+                                    "regional": false,
+                                    "jitter": null
+                                }
+                            },
                             "update_cookie": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -4780,6 +4896,13 @@
                             "sync_pulls": {
                                 "enabled": true,
                                 "message_class": "App\\HoyoverseBundle\\Message\\Batch\\SyncPullsBatchMessage",
+                                "cron": null,
+                                "regional": false,
+                                "jitter": null
+                            },
+                            "pulls_reminder": {
+                                "enabled": true,
+                                "message_class": "App\\HoyoverseBundle\\Message\\Batch\\PullsReminderBatchMessage",
                                 "cron": null,
                                 "regional": false,
                                 "jitter": null
@@ -5942,6 +6065,40 @@
                                     "jitter": null
                                 }
                             },
+                            "pulls_reminder": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\KurogamesBundle\\Message\\Batch\\PullsReminderBatchMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "jitter": {
+                                        "$ref": "#/$defs/types/integer_null",
+                                        "minimum": 0,
+                                        "default": null
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\KurogamesBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                    "cron": null,
+                                    "regional": false,
+                                    "jitter": null
+                                }
+                            },
                             "dailies_reminder": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
@@ -6037,6 +6194,13 @@
                             "catalog_update": {
                                 "enabled": true,
                                 "message_class": "App\\KurogamesBundle\\Message\\Batch\\WwCatalogUpdateMessage",
+                                "cron": null,
+                                "regional": false,
+                                "jitter": null
+                            },
+                            "pulls_reminder": {
+                                "enabled": true,
+                                "message_class": "App\\KurogamesBundle\\Message\\Batch\\PullsReminderBatchMessage",
                                 "cron": null,
                                 "regional": false,
                                 "jitter": null
@@ -9256,6 +9420,40 @@
                                     "regional": false,
                                     "jitter": null
                                 }
+                            },
+                            "pulls_reminder": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true
+                                    },
+                                    "message_class": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": "App\\PerfectworldBundle\\Message\\Batch\\PullsReminderBatchMessage"
+                                    },
+                                    "cron": {
+                                        "$ref": "#/$defs/types/string_null",
+                                        "default": null
+                                    },
+                                    "regional": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "jitter": {
+                                        "$ref": "#/$defs/types/integer_null",
+                                        "minimum": 0,
+                                        "default": null
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "message_class": "App\\PerfectworldBundle\\Message\\Batch\\PullsReminderBatchMessage",
+                                    "cron": null,
+                                    "regional": false,
+                                    "jitter": null
+                                }
                             }
                         },
                         "additionalProperties": false,
@@ -9263,6 +9461,13 @@
                             "catalog_update": {
                                 "enabled": true,
                                 "message_class": "App\\PerfectworldBundle\\Message\\Batch\\NteCatalogUpdateMessage",
+                                "cron": null,
+                                "regional": false,
+                                "jitter": null
+                            },
+                            "pulls_reminder": {
+                                "enabled": true,
+                                "message_class": "App\\PerfectworldBundle\\Message\\Batch\\PullsReminderBatchMessage",
                                 "cron": null,
                                 "regional": false,
                                 "jitter": null

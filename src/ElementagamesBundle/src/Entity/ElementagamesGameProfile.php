@@ -4,7 +4,8 @@ namespace App\ElementagamesBundle\Entity;
 
 use App\ElementagamesBundle\Repository\ElementagamesGameProfileRepository;
 use App\GamesBundle\Model\Game\GameAccountInterface;
-use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Model\Game\PullsImportTrait;
+use App\GamesBundle\Model\Game\PullsReminderProfileInterface;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -18,8 +19,10 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\UniqueConstraint(name: 'IDX_elementagames_game_profile_account_game_uid', columns: ['elementagames_account_id', 'game_uid'])]
 #[ORM\Table(name: 'elementagames_game_profile')]
 #[ORM\Entity(repositoryClass: ElementagamesGameProfileRepository::class)]
-class ElementagamesGameProfile implements GameProfileInterface
+class ElementagamesGameProfile implements PullsReminderProfileInterface
 {
+    use PullsImportTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -75,10 +78,6 @@ class ElementagamesGameProfile implements GameProfileInterface
     #[ORM\Column(length: 250, nullable: true)]
     private ?string $iconUrl = null;
 
-    /**
-     * Not used yet (no notifications for this provider): hidden from the API.
-     */
-    #[Ignore]
     #[ORM\Column]
     private array $notificationPlatforms = [];
 

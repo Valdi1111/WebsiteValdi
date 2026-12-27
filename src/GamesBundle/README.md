@@ -25,11 +25,13 @@ Design decisions are summarized in [§4](#4-design-notes).
 | **Task messages** | `Message/{TaskMessageInterface, RegionalTaskMessageInterface, ProfileTaskMessageInterface, FeatureFlagMessageInterface}` |
 | **Task configuration** | `DependencyInjection/GameTasksConfiguration` (`addTaskNode()`, `registerTaskParameters()`), `Scheduler/AbstractTaskScheduleProvider` |
 | **Pull tracking** | `Service/AbstractPullOperationTracker` (cache + private Mercure updates; backup imports may report per-banner progress in `banners`; `startSRankHistoryImport()` tracks the S-rank history import per banner), `Model/Pull/{PullImportProgress, PullImportSummary}` (optional `updated` and `banners`), `Exception/PullProfileLockedException` |
+| **Last pulls import and reminder** | `Model/Game/PullsImportTrait` (columns of the five profile entities), `GameProfileInterface::getLastPullsImportAt()`, `AbstractPullOperationTracker::recordImport()`, `Model/Game/PullsReminderProfileInterface`, `Service/Pull/PullsReminderNotifier`, and one `PullsReminderBatchMessage` + `PullsReminderBatchHandler` per provider (`pulls_reminder` task). See [§4.3](#43-last-pulls-import-and-reminder) |
 | **Missing pulls** | `Model/Pull/{PullOrigin, PullTimelineEntry}`, `Model/Pull/Manual/*` (`ManualPull` constants, `SWindow`, `FillerPlan`, `FillerSlot`, request DTOs `CreateManualPullRequest`/`DeclarePityRequest`), `Service/Pull/PullGapPlanner` (pure: merges, filler slots, window info), `Service/Pull/ManualPullGuard` (validation), `Exception/ManualPullViolationException`, `EventSubscriber/PullApiExceptionSubscriber` (422 `{detail, code}` / 409 `profile_locked` on `/api/`), `Model/Game/HasManualPullsInterface`. See [§4.1](#41-missing-pulls-manual-s-and-declared-pity) |
 | **Official S-rank history** | `Model/Game/HasSRankHistoryImportInterface`, `Model/Pull/SRankHistory/*` (readonly DTOs: `SRankHistory`, `SRankHistoryBanner`, `SRankHistoryRecord`, and the `SRankHistoryBannerPlan` / `SRankHistoryRowUpdate` of the reconciler), `Service/Pull/SRankHistoryReconciler` (pure: checks, alignment, simulation), `ManualPull::OFFICIAL_ID_PREFIX`. See [§4.2](#42-official-s-rank-history-import) |
 | **Banner schedules (irminsul.gg)** | `Service/Irminsul/IrminsulClient` (`fetch(game, file)` on `api.irminsul.gg/v2/{game}/{file}.json`, client `games.irminsul.client`; a failed request or an empty / invalid file throws `IrminsulException`), `IrminsulTimeRules` (how a game writes its times: `hoyoverse(<second-half start>)`, `endfield()`, `nte()`, `wuthering()`), `IrminsulPhaseNormalizer` (phases with `{at, offset}` limits, rewritten per the rules; a phase ending before its start gets the next year once, and is dropped with a warning when still invalid or longer than 120 days; `toInstant()`). The catalogs that use them live in the provider bundles |
 | **Pull item icons** | `Service/PullItemIcon*`, `Service/PullItemPreviewBinaryLoader` (filler rows are skipped), `Command/PullIconResolversCommand`, Liip filters `games_pull_item_icon` (thumbnail) and `games_pull_item_preview` (full artwork, trimmed by CoreBundle's `trim` filter) (see [`PULL_ITEM_ICONS.md`](../../docs/PULL_ITEM_ICONS.md)) |
 | **Pull share card** | The shareable image of the pulls (#59): `Model/Pull/Card/*` (`PullCard`, `PullCardSection`, `PullCardItem`, `PullCardImage`, `PullCardQuery`, `PullCardBuilderInterface`, implemented by one builder per provider and tagged `games.pull_card_builder`), `Service/Pull/Card/*` (`PullCardSectionFactory` over the summaries of the stats calculators, `PullCardIconInliner` from the Liip cache, `PullCardRenderer`: Twig `templates/pulls/card.html.twig` with the embedded Ubuntu font of `resources/fonts/ubuntu`, screenshotted by node-services `POST /render/png`, PNG for the site and WebP for the chat; `PullCardLimiter` (`games_pull_card`); `PullCardBuilderRegistry`). Served by `GET .../pulls/card` of each provider and by `/pulls` |
+| **Pull CSV export** | `Controller/ApiPullsExportController`: `GET /api/{provider}/gameProfiles/{id}/pulls/export[?banner=<key>]`, one controller for every provider with the checks of `ApiProfileStatusController` (404 for a profile of another user, 400 for an unknown banner). `Service/Pull/PullCsvExporter` writes the file, `PullCardBuilderInterface::buildExport()` → `Model/Pull/PullExport` gives it the rows of each banner. See [§4.4](#44-csv-export) |
 | **Game profiles command** | `Command/AbstractFetchGameProfilesCommand`, base of `<key>:fetch-game-profiles [<accountId>]`: fetches the profiles of one account, or of every account without an id, and prints the profiles of each account; a failing account does not stop the others and makes the exit code 1. Providers supply the account repository, the fetch call and optional `getExtraColumns()` |
 | **Profile status command** | `Command/GamesStatusCommand`, `games:status <user id or email> [--game=<slug>] [--ref=<provider>:<id> ...] [--section=<key> ...] [--fresh] [--full] [-v]`: the live data of the active profiles of a user, read by `GameProfileStatusCollector` and laid out as the chat commands will (`ProfileSummaryPresenter`, or each section in full with `--full`). It calls the game APIs through the notes cache unless `--fresh`; `-v` prints the errors, which the embeds never show; the exit code is 1 when a profile or a section could not be read |
 | **Chat commands** | Game commands of the chat bot (CoreBundle chat framework): `/status` (compact view, `ProfileSummaryPresenter`), `/stamina`, `/dailies`, `/weeklies`, `/endgames` (full view of one section per profile, `Chat/Command/AbstractSectionChatCommand`) and `/profiles` (database only: settings, endgame targets, notifications, account health, `Presenter/ProfileOverviewPresenter`), all on `Chat/Command/AbstractProfileChatCommand` (role `ROLE_USER_GAMES`, options `game` and `profile` with autocomplete). `Chat/ChatProfileSelector` resolves the options through the registry (slug or alias; reference, UID or nickname, an ambiguous nickname refused with the candidates) into a canonical `Model/Chat/ChatProfileSelection`, and suggests games and profiles (database only, an unreadable profile kept). Answers are paged by `ChatPaginator` (CoreBundle); `Chat/Action/GamesChatAction` (`games:<command>:<page>:<refresh>:<slug>:<provider>:<id>`) serves ◀ ▶ and 🔄 Refresh, rechecking every part on each press and counting a Refresh against `ProfileStatusRefreshLimiter::consumeAll()` before it is queued. `/pulls` (`Chat/Command/PullsChatCommand`, public on Discord) answers with the pulls card of exactly one profile as a WebP image (`ChatReply::image()`), with the options `game`, `profile`, `banner` (key or name), `all` and `player`. Descriptions in `translations/chat.it.yaml` |
@@ -128,6 +130,8 @@ export default {
 
 Shared components are driven by the fields the backend exposes for each profile (`"field" in profile`) and by common capability flags: `supports_pulls` (pull tracker available), `supports_pull_sync` (server-side automatic sync), `supports_manual_pulls` (missing pulls: correct pity / add earlier S).
 
+Every profile also has `last_pulls_import_at` (date and time with its offset, `null` when no import has been recorded) and `last_pulls_import_automatic` (whether it was the scheduled sync). `pulls/LastPullsImport` shows them on the profile card and on the pulls page. The shared settings drawer shows the `pulls_reminder` switch for every profile that has the field.
+
 Optional fields understood by the shared pulls pages:
 
 | Field | Where | Effect |
@@ -155,7 +159,7 @@ Optional fields understood by the shared pulls pages:
 1. Create the provider bundle (see [`CREATING_A_BUNDLE.md`](../../docs/CREATING_A_BUNDLE.md)) depending on `GamesBundle` models and interfaces.
 2. Routing: `host: '%games.domain_name%'`, `prefix: /api/<key>`, controllers protected by the provider role.
 3. Tasks (only if the provider has scheduled automations): define them with `GameTasksConfiguration` in the bundle `configure()`/`loadExtension()` and add a `ScheduleProvider` extending `AbstractTaskScheduleProvider` with `#[AsSchedule('<key>')]`.
-4. Pull tracking: extend `AbstractPullOperationTracker` returning `<key>` from `getProviderKey()`.
+4. Pull tracking: extend `AbstractPullOperationTracker` returning `<key>` from `getProviderKey()` and the profile repository from `getProfileRepository()`; implement `PullCardBuilderInterface` (share card and CSV export); use `PullsImportTrait` in the profile entity and add the `pulls_reminder` task (see [§4.3](#43-last-pulls-import-and-reminder)).
 5. Roles: data migration adding `ROLE_ADMIN_<KEY>` and `ROLE_USER_<KEY>` with `ROLE_ADMIN_<KEY> → ROLE_USER_<KEY> → ROLE_USER_GAMES` in the role hierarchy, then `cache:pool:clear core.security_hierarchy.cache`.
 6. Register the provider in `config/packages/games.yaml`, its descriptor in `assets/providers.js`, and the `@<Key>Bundle` alias in `webpack.config.js` and `phpstorm.config.js`.
 7. Game profiles command: extend `AbstractFetchGameProfilesCommand` with `#[AsCommand('<key>:fetch-game-profiles')]`, returning the account repository and calling the provider sync in `fetchGameProfiles()`.
@@ -249,6 +253,43 @@ Some games publish the whole history of the S pulls of each banner, older than t
 | More pulls than **both** the stored rows and the official total is a conflict | Stored pulls pushed after an S (two sources one hour apart) leave its window short: the S still lands on its pull number, but made-up pulls replace them before it and the moved ones are counted again after it. More pulls than the official total alone is fine (pulls made since the history was updated); a history that lags while the stored history is incomplete is refused too, safely, until it is updated. |
 | Other totals that differ are warnings | Pulls made after the last sync, or missing after the last S, legitimately differ from the official totals. |
 | Fillers out of line are realigned even when no S changes (`SRankHistoryBannerPlan::$realignNeeded`) | A banner left unaligned (e.g. a sync that stopped before its last page) gets its realign and the pull number check; an aligned banner with nothing to change is not written at all. |
+
+### 4.3 Last pulls import and reminder
+
+**Date.** Each profile stores when its pulls were last imported and whether the scheduled sync did it. `AbstractPullOperationTracker` writes both when an operation ends as `completed`, before it tells the page: nightly sync, **Sync Pulls** button, PowerShell or history link, backup or export file. The console imports that run without an operation (`hoyoverse:import-pulls`, `gryphline:import-pulls`) call `recordImport()` themselves.
+
+- An import that brings nothing new counts: the history was read.
+- A sync where only some banners failed counts, because the page shows it as completed (with warnings).
+- The official S-rank history (§ 4.2) does not count: it brings the S only, so the other pulls still have to be imported.
+- The date was not stored before migration `Version20261227090000`: older profiles show "Last import: unknown" until their next import.
+- The date is written with an `UPDATE`, not with a flush, because the entity manager may still hold the changes of a failed import. An error is logged and never breaks the import.
+
+**Reminder.** The games delete the old history after about six months. The daily `pulls_reminder` task of each provider (18:00, `config/packages/<provider>.yaml`) sends one notification when the last import is 30 days old, then one every 30 days until the next import (`PullsReminderNotifier::REMINDER_DAYS`, counted in calendar days).
+
+- Only active profiles with the "Pulls Import Reminder" switch on (`pulls_reminder`, on by default) and a recorded import.
+- Never a profile whose automatic sync is on. Honkai: Star Rail, Neverness to Everness, Silver Palace and Wuthering Waves have no automatic sync.
+- A profile is skipped and not marked as reminded when it has no notification platforms, or when the player linked none of them on the profile page of the site. It gets the reminder at the first run that can reach the player.
+- `pulls_reminder_sent_at` holds the last reminder. It is saved after each notification, so a failed one is sent by the next run.
+
+### 4.4 CSV export
+
+The **Share or export** menu of the pulls page downloads the pulls of the open banner, or of all of them. It is one menu, with the shareable image, so that the buttons of the page stay on one row on a phone.
+
+The columns are the same for every provider, with the values of the pulls page (they come from the same stats calculators). The rows go from the oldest to the newest, one banner after the other.
+
+| Column | Content |
+| :--- | :--- |
+| `Date`, `Time zone` | Stored date and time, and its offset (`UTC+01:00`): the server time, or UTC for Endfield. For Neverness to Everness and Silver Palace the offset is the one of the server, because their files say none (see their READMEs). Empty when the server is unknown |
+| `Banner` | Name in the "Banner" column of the page, with the rerun number of Endfield (`Winter Hunt #2`) |
+| `Pull` | Number of the pull in its banner; empty for a row that is not a pull (Points Gift, dossiers...) |
+| `Item`, `Type`, `Rarity`, `Pity` | As on the page. `Type` and `Rarity` are empty for an unknown pull and for a gift that is not an item (Endfield dossiers) |
+| `Rate-up` | `yes`, `no`, or empty when it is not known |
+| `Origin` | `recorded`, `manual` (added by hand), `official` (official S-rank history) or `filler` (unknown pull, with an estimated date) |
+| `Pull ID` | Id given by the game, for HoYoverse and Endfield; empty for the other games and for the rows without one (backup files, manual pulls, fillers) |
+
+- The file is sent one banner at a time (`StreamedResponse`), in UTF-8 with a BOM, which Excel needs to read the accents.
+- A value that starts like a formula gets a `'` in front (`csv_escape_formulas` of the Symfony CSV encoder).
+- Excel keeps 15 digits of a number: to read the 19-digit ids of HoYoverse, import the `Pull ID` column as text.
 
 ### Not shared on purpose
 

@@ -19,6 +19,8 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Code redemption** | ✅ | Manual, per profile, from the "Redeem Codes" page; a code already redeemed is reported, not an error |
 | **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in the viewer's local time |
 | **Pull tracker (file import)** | ✅ | One silver-palace-exporter file per role holds every banner; live per-banner Mercure progress; shareable pulls card (site and chat `/pulls`) |
+| **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)); the time zone is the one of the server, see "Server timezones" in [§5](#5-design-notes) |
+| **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is 30 days old, then every 30 days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of the profiles: their settings hold its switch and the notification platforms, and nothing is sent until the player picks a platform and links its account |
 | **PowerShell export script** | ✅ | Self-hosted script that reads the history while the game opens it and writes the same file on the player's PC (no token leaves it); run on Windows 11 / Windows PowerShell 5.1 against the live game |
 | Automatic code redemption | — | No code source for Silver Palace yet |
 | Missing pulls, item icons | — | No manual pulls (`supports_manual_pulls` false); no open item catalog: names and rarity only |
@@ -336,7 +338,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 - **Captcha from another IP**: the production server egresses on the same public IP as development, so the captcha behaviour seen in development should apply.
 - **Pull export format**: implemented from the exporter's description, without a real file. To confirm on the first real export: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time: the player's clock on a Europe role, unlike the UTC+8 code history), and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
 - **Pity rules**: the shape of the soft pity rise, Debut's soft pity and the 4★ guarantee still open, the soft pity not shown on the pulls page; a new pool id for a later rotation would restart its count (see [§3](#banners-and-pity-rules)); keyword matching of banner names (pool ids other than the five known ones) is English only.
-- **History window**: the game keeps about 6 months; export at least every few months.
+- **History window**: the game keeps about 6 months; export at least every few months (the pulls import reminder tells after 30 days).
 
 ### Possible future work
 

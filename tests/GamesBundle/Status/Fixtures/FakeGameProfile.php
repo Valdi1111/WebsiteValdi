@@ -111,6 +111,11 @@ class FakeGameProfile implements GameProfileInterface
         return $this;
     }
 
+    public function getLastPullsImportAt(): ?\DateTimeImmutable
+    {
+        return null;
+    }
+
     public function getNotificationPlatforms(): array
     {
         return [];

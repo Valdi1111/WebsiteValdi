@@ -5,6 +5,7 @@ namespace App\GryphlineBundle\Service\Pull;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Pull\Card\PullCard;
 use App\GamesBundle\Model\Pull\Card\PullCardBuilderInterface;
+use App\GamesBundle\Model\Pull\PullExport;
 use App\GamesBundle\Service\Pull\Card\PullCardSectionFactory;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Model\Game\GameInterface;
@@ -113,6 +114,35 @@ class GryphlinePullCardBuilder implements PullCardBuilderInterface
             playerName: $showPlayer ? $profile->getNickname() : null,
             playerUid: $showPlayer ? $profile->getGameUid() : null,
         );
+    }
+
+    public function buildExport(GameProfileInterface $profile, ?string $bannerKey = null): PullExport
+    {
+        $gameService = $profile instanceof GryphlineGameProfile ? $this->findGameService($profile) : null;
+        if ($gameService === null) {
+            throw new \InvalidArgumentException('This game profile does not support pull tracking.');
+        }
+
+        return new PullExport(
+            $gameService->getGameName(),
+            $profile->getGameUid(),
+            $gameService->getRarityConfig(),
+            new \DateTimeZone(GryphlinePullStatsCalculator::WALL_CLOCK_TIMEZONE),
+            $this->readBanners($profile, $gameService, $bannerKey),
+        );
+    }
+
+    /**
+     * @return \Generator<string, list<array<string, mixed>>, void>
+     */
+    private function readBanners(GryphlineGameProfile $profile, GameInterface&HasAutoPullImportInterface $gameService, ?string $bannerKey): \Generator
+    {
+        $groupedRows = $this->statsCalculator->groupRowsByBanner($this->pullRepo->findProfileRows($profile), $gameService->getGachaConfig()->getBannerGroups('categories'));
+        foreach ($groupedRows as ['group' => $bannerGroup, 'rows' => $rows]) {
+            if ($bannerKey === null || (string) $bannerGroup['key'] === $bannerKey) {
+                yield $bannerGroup['name'] => $this->statsCalculator->compute($rows, $bannerGroup, $gameService->getRarityConfig())['items'];
+            }
+        }
     }
 
     /**

@@ -165,6 +165,10 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
                 $this->createPullsSyncMessages(...),
                 \sprintf('GI, ZZZ; per profile: tracked like the "Sync" button, banners %d s apart', self::PULLS_BANNER_STAGGER_SECONDS),
             ),
+            'pulls_reminder' => new ManualTask(
+                'Pulls import reminder: notifies when the pulls were last imported 30 days ago or more',
+                note: 'Batch only; skips the profiles with the automatic sync on, and those without a recorded import. Repeated every 30 days',
+            ),
             'update_cookie' => new ManualTask(
                 'Renew the cookies of every account with an stoken_v2',
                 note: 'Per account: batch only',

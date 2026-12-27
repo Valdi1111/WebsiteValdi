@@ -65,12 +65,9 @@ class ElementagamesProfileProvider extends AbstractGameProfileProvider
         return self::activeInOrder($profiles);
     }
 
-    /**
-     * No per-profile automation yet.
-     */
     public function getSettings(): array
     {
-        return [];
+        return ElementagamesProfileSettings::all();
     }
 
     /**

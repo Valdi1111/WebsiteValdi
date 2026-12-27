@@ -1,5 +1,6 @@
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import GameProfileAvatar from "@GamesBundle/components/game-profile/GameProfileAvatar";
+import LastPullsImport from "@GamesBundle/components/pulls/LastPullsImport";
 import {
     SettingOutlined,
     LinkOutlined,
@@ -95,6 +96,13 @@ export default function GameProfileCard({ profile, account, onOpenSettings, onOp
                         <Text type="secondary" style={{ fontSize: 12 }}>
                             UID: {profile.game_uid} | {profile.region_name || profile.region || profile.server_id}
                         </Text>
+                        {profile.supports_pulls && (
+                            <div>
+                                <Text type="secondary" style={{ fontSize: 12 }}>
+                                    <LastPullsImport profile={profile} />
+                                </Text>
+                            </div>
+                        )}
                         <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 4 }}>
                             {!profile.active ? (
                                 <Tag color="default">All Automations Suspended</Tag>

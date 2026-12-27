@@ -29,6 +29,7 @@ import axios from "axios";
  * @property {(accountId: string|number, gameProfileId: string|number, pullId: string|number) => Promise<axios.AxiosResponse<any>>} deleteManualPull
  * @property {(accountId: string|number, gameProfileId: string|number) => Promise<axios.AxiosResponse<any>>} importSRankHistory
  * @property {(accountId: string|number, gameProfileId: string|number, params: { banner?: string, all?: boolean, player?: boolean }) => Promise<axios.AxiosResponse<Blob>>} getPullsCard
+ * @property {(gameProfileId: string|number, bannerKey?: string) => string} getPullsExportUrl URL of the CSV file (download link)
  */
 
 /**
@@ -158,6 +159,10 @@ export default function (apiUrl, { message }) {
                 }
                 throw err;
             });
+
+    // Not nested under the account, like getStatus. Without a banner: all of them
+    api._gameProfiles.getPullsExportUrl = (gameProfileId, bannerKey) =>
+        `${apiUrl}/gameProfiles/${gameProfileId}/pulls/export${bannerKey ? `?banner=${encodeURIComponent(bannerKey)}` : ""}`;
 
     // Manual pulls (missing history): add an earlier S, declare the real pity of an S, delete a manual S
     api._gameProfiles.getManualPullSuggestions = async (accountId, gameProfileId, bannerKey) =>

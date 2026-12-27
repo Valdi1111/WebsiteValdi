@@ -3,7 +3,8 @@
 namespace App\PerfectworldBundle\Entity;
 
 use App\GamesBundle\Model\Game\GameAccountInterface;
-use App\GamesBundle\Model\Game\GameProfileInterface;
+use App\GamesBundle\Model\Game\PullsImportTrait;
+use App\GamesBundle\Model\Game\PullsReminderProfileInterface;
 use App\PerfectworldBundle\Repository\PerfectworldGameProfileRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -20,8 +21,10 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\UniqueConstraint(name: 'IDX_perfectworld_game_profile_account_game_uid', columns: ['perfectworld_account_id', 'game_uid'])]
 #[ORM\Table(name: 'perfectworld_game_profile')]
 #[ORM\Entity(repositoryClass: PerfectworldGameProfileRepository::class)]
-class PerfectworldGameProfile implements GameProfileInterface
+class PerfectworldGameProfile implements PullsReminderProfileInterface
 {
+    use PullsImportTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -77,10 +80,6 @@ class PerfectworldGameProfile implements GameProfileInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $firstLoginAt = null;
 
-    /**
-     * Not used yet (no notifications for this provider): hidden from the API.
-     */
-    #[Ignore]
     #[ORM\Column]
     private array $notificationPlatforms = [];
 

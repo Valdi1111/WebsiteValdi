@@ -72,7 +72,7 @@ class PerfectworldProfileProvider extends AbstractGameProfileProvider
      */
     public function getSettings(): array
     {
-        return [];
+        return PerfectworldProfileSettings::all();
     }
 
     public function getAccountHealth(GameAccountInterface $account): AccountHealth

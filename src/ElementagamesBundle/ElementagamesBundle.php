@@ -2,6 +2,7 @@
 
 namespace App\ElementagamesBundle;
 
+use App\ElementagamesBundle\Message\Batch\PullsReminderBatchMessage;
 use App\ElementagamesBundle\Message\Batch\SessionKeepAliveMessage;
 use App\GamesBundle\DependencyInjection\GameTasksConfiguration;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -42,6 +43,7 @@ class ElementagamesBundle extends AbstractBundle
                     ->children();
 
         GameTasksConfiguration::addTaskNode($tasksNode, 'session_keep_alive', SessionKeepAliveMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);
 
         $tasksNode->end()->end();
     }

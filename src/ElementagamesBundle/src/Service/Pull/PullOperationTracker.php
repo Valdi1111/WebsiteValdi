@@ -39,6 +39,11 @@ class PullOperationTracker extends AbstractPullOperationTracker
         }
     }
 
+    protected function getProfileRepository(): ?ElementagamesGameProfileRepository
+    {
+        return $this->profileRepository;
+    }
+
     protected function getProviderKey(): string
     {
         return 'elementagames';

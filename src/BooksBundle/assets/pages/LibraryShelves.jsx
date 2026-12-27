@@ -156,7 +156,12 @@ export default function LibraryShelves() {
             onClose={() => setAddOpen(false)}
             onAdded={shelf => navigate(paths.shelf(shelf.id))}
         />
-        <UpcomingVolumesDrawer open={upcomingOpen} onClose={() => setUpcomingOpen(false)} volumes={data?.upcoming_volumes ?? []}/>
+        <UpcomingVolumesDrawer
+            open={upcomingOpen}
+            onClose={() => setUpcomingOpen(false)}
+            volumes={data?.upcoming_volumes ?? []}
+            linkOf={({ shelf }) => ({ to: paths.shelf(shelf.id), name: shelf.name })}
+        />
         <BooksToolbar
             title="Shelves"
             count={data && <CountTag

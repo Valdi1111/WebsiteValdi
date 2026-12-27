@@ -21,7 +21,7 @@ The project is a modular **Symfony 8.2** application with a **React 19 + Ant Des
 
 ### Subdomain Routing
 With `DOMAIN_NAME=valdi.ovh` (or a local development domain), Caddy routes traffic to the Symfony application across the subdomains listed in `SUBDOMAINS`:
-- `anime.<domain>` — Anime & Manga tracker + episode downloader
+- `anime.<domain>` — Anime tracker + episode downloader
 - `books.<domain>` — E-Book library & EPUB reader
 - `games.<domain>` — Game automation and tracking (one tab per provider: HoYoverse / HoYoLAB, Gryphline / SKPort, Perfect World / NTE, Elementa Games / Silver Palace, Kuro Games / Wuthering Waves), see [`GamesBundle`](../src/GamesBundle/README.md)
 - `manga.<domain>`: Manga and manhwa library & reader

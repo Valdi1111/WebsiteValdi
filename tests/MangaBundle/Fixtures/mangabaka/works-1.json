@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "data": [
+    {"series_id": 377, "count_type": "main", "release_date": "2013-11-05", "sequence_string": "1", "sequence_numeric": 1, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Box Set Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2009-12-01", "sequence_string": "1", "sequence_numeric": 1, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Omnibus Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2010-01-05", "sequence_string": "2", "sequence_numeric": 2, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Omnibus Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2003-09-02", "sequence_string": "1", "sequence_numeric": 1, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2010-11-02", "sequence_string": "1", "sequence_numeric": 1, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "digital"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2003-12-16", "sequence_string": "2", "sequence_numeric": 2, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 377, "count_type": "main", "release_date": "2010-11-02", "sequence_string": "2", "sequence_numeric": 2, "collections": [{"language": {"iso": "en"}, "publisher": {"name": "SHONEN JUMP"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "digital"}]}
+  ],
+  "pagination": {"count": 270, "next": "https://api.mangabaka.org/v1/series/377/works?limit=50&page=2", "previous": null, "page": 1, "limit": 50}
+}

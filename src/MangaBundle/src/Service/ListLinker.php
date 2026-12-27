@@ -40,9 +40,12 @@ class ListLinker
      */
     public function link(): array
     {
-        $links = $taken = [];
+        $links = $before = $taken = [];
         foreach ($this->linkRepository->findAll() as $link) {
             $links[self::key($link)] = $link;
+            if ($link->getSeries() !== null) {
+                $before[] = [$link, $link->getSeries()];
+            }
             $target = $link->getSeries() ?? $link->getShelf();
             if ($link->isManual() && $target !== null) {
                 $taken[self::targetKey($link, $target)] = true;
@@ -82,10 +85,11 @@ class ListLinker
         }
         foreach (array_diff_key($links, $kept) as $key => $link) {
             if (!$link->isManual()) {
-                $this->entityManager->remove($link);
+                $this->entityManager->remove($link->setTarget(null));
                 unset($links[$key]);
             }
         }
+        self::forgetReleases($before);
         $this->entityManager->flush();
 
         return [
@@ -105,8 +109,32 @@ class ListLinker
         if ($link === null) {
             $this->entityManager->persist($link = new ListLink($entry));
         }
+        $old = $link->getSeries();
+        if ($old !== $target) {
+            // The volumes read for the two series may come from the entry that was wrong
+            $old?->forgetReleases();
+            if ($target instanceof Series && $this->linkRepository->count(['series' => $target, 'tracker' => $entry->getTracker()]) > 0) {
+                $target->forgetReleases();
+            }
+        }
         $link->setTarget($target)->setManual(true);
         $this->entityManager->flush();
+    }
+
+    /**
+     * For the series that lost a link: their volumes may be the ones of another manga. With the same link as before on
+     * the other tracker it is still the same one.
+     *
+     * @param list<array{ListLink, Series}> $before the links before the search, with the series they had
+     */
+    private static function forgetReleases(array $before): void
+    {
+        foreach ($before as [$link, $series]) {
+            $stays = static fn (array $other): bool => $other[1] === $series && $other[0]->getSeries() === $series && $other[0]->getTracker() !== $link->getTracker();
+            if ($link->getSeries() !== $series && !array_any($before, $stays)) {
+                $series->forgetReleases();
+            }
+        }
     }
 
     /**

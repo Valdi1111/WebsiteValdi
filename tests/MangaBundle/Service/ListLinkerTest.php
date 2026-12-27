@@ -186,6 +186,81 @@ class ListLinkerTest extends TestCase
         $this->assertNotSame($citrus, $this->links['anilist 1']->getSeries());
     }
 
+    public function testTheReleasesOfASeriesGoAwayWithItsLink(): void
+    {
+        $entry = $this->addEntry(1, 'Citrus');
+        $citrus = $this->addSeries('Citrus');
+        $other = $this->addSeries('Other');
+        $this->link();
+        $read = new \DateTimeImmutable();
+        $citrus->setReleases(7, [['number' => 1.0, 'date' => '2020-01-01']], $read);
+
+        $this->link();
+        $this->assertSame($read, $citrus->getReleasesChecked(), 'The link is the same');
+
+        $this->linker()->choose($entry, $other);
+        $this->assertSame([null, null, null], [$citrus->getMangabakaId(), $citrus->getReleases(), $citrus->getReleasesChecked()], 'They may be the ones of another manga');
+
+        $this->links = [];
+        $this->link();
+        $citrus->setReleases(7, [], $read)->setTitle('Renamed');
+        $this->series = [$other];
+        $this->link();
+        $this->assertNull($citrus->getReleasesChecked());
+    }
+
+    public function testTheReleasesStayWithTheLinkOfTheOtherTracker(): void
+    {
+        $this->addEntry(1, 'Citrus', tracker: 'myanimelist');
+        $citrus = $this->addSeries('Citrus');
+        $this->link();
+        $read = new \DateTimeImmutable();
+        $citrus->setReleases(7, [['number' => 1.0, 'date' => '2020-01-01']], $read);
+
+        $second = $this->addEntry(2, 'Citrus');
+        $this->link();
+        $this->assertCount(2, $this->links);
+        $this->assertSame($read, $citrus->getReleasesChecked(), 'The first refresh of the other tracker');
+
+        array_pop($this->entries);
+        $this->link();
+        $this->assertCount(1, $this->links);
+        $this->assertSame($read, $citrus->getReleasesChecked(), 'Its entry left the list');
+
+        $this->linker()->choose($second, $citrus);
+        $this->assertSame($read, $citrus->getReleasesChecked(), 'Linked by hand');
+
+        $this->linker()->choose($second, null);
+        $this->assertNull($citrus->getReleasesChecked(), 'An admin says that it was wrong: they may come from it');
+
+        $citrus->setReleases(7, [['number' => 1.0, 'date' => '2020-01-01']], $read);
+        $this->entries = [];
+        $this->link();
+        $this->assertNull($citrus->getReleasesChecked(), 'The last link');
+    }
+
+    public function testTheReleasesGoAwayWhenAnAdminLinksAnotherEntryOfTheSameTracker(): void
+    {
+        $this->addEntry(1, 'Citrus');
+        $other = $this->addEntry(2, 'Citrus Comic Anthology');
+        $citrus = $this->addSeries('Citrus');
+        $this->link();
+        $citrus->setReleases(7, [], $read = new \DateTimeImmutable());
+
+        $this->linker()->choose($other, $citrus);
+        $this->assertNull($citrus->getReleasesChecked());
+
+        // Read again before the search removes the link of the first entry
+        $citrus->setReleases(7, [], $read);
+        $this->link();
+        $this->assertSame(['anilist 2'], array_keys($this->links));
+        $this->assertNull($citrus->getReleasesChecked());
+
+        $citrus->setReleases(8, [], $read);
+        $this->link();
+        $this->assertSame($read, $citrus->getReleasesChecked());
+    }
+
     private function addEntry(int $id, string $title, string $titleEn = '', ListMangaType $type = ListMangaType::manga, string $tracker = 'anilist'): ListManga
     {
         return $this->entries[] = new ListManga()->setId($id)->setTracker($tracker)->setTitle($title)->setTitleEn($titleEn)->setMediaType($type);
@@ -235,6 +310,10 @@ class ListLinkerTest extends TestCase
         });
         $linkRepository = $this->createStub(ListLinkRepository::class);
         $linkRepository->method('findAll')->willReturnCallback(fn (): array => array_values($this->links));
+        $linkRepository->method('count')->willReturnCallback(fn (array $criteria): int => count(array_filter(
+            $this->links,
+            static fn (ListLink $link): bool => $link->getSeries() === $criteria['series'] && $link->getTracker() === $criteria['tracker'],
+        )));
         $linkRepository->method('findByEntry')->willReturnCallback(fn (ListManga $entry): ?ListLink => $this->links[$entry->getTracker() . ' ' . $entry->getId()] ?? null);
         $listRepository = $this->createStub(ListMangaRepository::class);
         $listRepository->method('findAll')->willReturnCallback(fn (): array => $this->entries);

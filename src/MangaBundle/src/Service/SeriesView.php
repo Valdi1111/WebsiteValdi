@@ -9,6 +9,7 @@ use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\ProgressRepository;
 use App\MangaBundle\Repository\SeriesRepository;
+use App\MangaBundle\Service\Release\NewVolumeFinder;
 
 /**
  * The series and the parts as the API answers them, with the progress of one user.
@@ -21,6 +22,7 @@ class SeriesView
         private readonly ProgressRepository $progressRepository,
         private readonly CoverUrlGenerator  $coverUrlGenerator,
         private readonly ListEntryView      $listEntryView,
+        private readonly NewVolumeFinder    $newVolumeFinder,
     ) {
     }
 
@@ -34,8 +36,9 @@ class SeriesView
         $ids = array_map(static fn (Series $item): int => (int) $item->getId(), $series);
         $statistics = $this->seriesRepository->statistics($user, $ids);
         $first = $this->partRepository->findFirst($ids);
+        $lastVolumes = $this->seriesRepository->lastVolumes($ids);
 
-        return array_map(function (Series $item) use ($statistics, $first, $filter): array {
+        return array_map(function (Series $item) use ($statistics, $first, $lastVolumes, $filter): array {
             $id = $item->getId();
             $counts = $statistics[$id] ?? null;
             $lastRead = $counts['lastRead'] ?? null;
@@ -54,12 +57,14 @@ class SeriesView
                 'chapters_count' => (int) ($counts['parts'] ?? 0) - (int) ($counts['volumes'] ?? 0),
                 'finished_count' => (int) ($counts['finished'] ?? 0),
                 'last_read' => $lastRead === null ? null : new \DateTimeImmutable($lastRead),
+                'new_volumes_count' => count($this->newVolumeFinder->find($item->getReleases(), $lastVolumes[$id] ?? null)['new']),
             ];
         }, $series);
     }
 
     /**
-     * One series: its summary, its parts in their order, the part to go on with, and its entry in the list of the trackers.
+     * One series: its summary, its parts in their order, the part to go on with, its entry in the list of the
+     * trackers, and the volumes that came out.
      *
      * @return array<string, mixed>
      */
@@ -71,8 +76,53 @@ class SeriesView
         return $this->summaries($user, [$series], CoverUrlGenerator::FILTER_COVER)[0] + [
             'continue' => $this->toContinue($parts, $progress),
             'list_entry' => $this->listEntryView->ofSeries($series),
+            'releases' => $this->releases($series),
             'parts' => array_map(fn (Part $part): array => $this->part($part, $progress[$part->getId()] ?? null), $parts),
         ];
+    }
+
+    /**
+     * What is known of the volumes in English: the last one, which tells how old the data are, and the ones that follow
+     * the last volume of the library. Null for a series without numbered volumes, or never looked for.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function releases(Series $series): ?array
+    {
+        $last = $this->seriesRepository->lastVolumes([(int) $series->getId()])[$series->getId()] ?? null;
+        if ($last === null || $series->getReleasesChecked() === null) {
+            return null;
+        }
+        $releases = $series->getReleases() ?? [];
+        $volumes = $this->newVolumeFinder->find($releases, $last);
+
+        return [
+            'mangabaka_id' => $series->getMangabakaId(),
+            'checked' => $series->getReleasesChecked(),
+            'last_volume' => $releases === [] ? null : NewVolumeFinder::volume(array_last($releases)),
+            'new_volumes' => $volumes['new'],
+            'upcoming_volumes' => $volumes['upcoming'],
+        ];
+    }
+
+    /**
+     * The volumes to come of every series, by date.
+     *
+     * @return list<array{title: string, date: string, series: array{id: int, title: string}}>
+     */
+    public function upcomingVolumes(): array
+    {
+        $series = $this->seriesRepository->findBy(['missing' => false]);
+        $lastVolumes = $this->seriesRepository->lastVolumes(array_map(static fn (Series $item): int => (int) $item->getId(), $series));
+        $upcoming = [];
+        foreach ($series as $item) {
+            foreach ($this->newVolumeFinder->find($item->getReleases(), $lastVolumes[$item->getId()] ?? null)['upcoming'] as $volume) {
+                $upcoming[] = $volume + ['series' => ['id' => (int) $item->getId(), 'title' => $item->getTitle()]];
+            }
+        }
+        usort($upcoming, static fn (array $a, array $b): int => $a['date'] <=> $b['date']);
+
+        return $upcoming;
     }
 
     /**

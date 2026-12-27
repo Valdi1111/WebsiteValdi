@@ -21,6 +21,9 @@ import axios from "axios";
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {() => Promise<axios.AxiosResponse<any>>} getScan {scan: ?Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startScan {scan: Scan} (manga admins)
+ * @property {() => Promise<axios.AxiosResponse<any>>} getUpcomingVolumes {upcoming_volumes: {title, date, series: {id, title}}[]}
+ * @property {() => Promise<axios.AxiosResponse<any>>} getReleaseCheck {check: ?ReleaseCheck} (manga admins)
+ * @property {() => Promise<axios.AxiosResponse<any>>} startReleaseCheck {check: ReleaseCheck} (manga admins)
  * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} getListTable {rows, count, total_count}
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getListEntry ListEntryDetail
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getLinkTargets
@@ -60,6 +63,10 @@ export default function (apiUrl, { message }) {
 
     api.getScan = () => axiosInstance.get(`/scan`);
     api.startScan = () => axiosInstance.post(`/scan`);
+
+    api.getUpcomingVolumes = () => axiosInstance.get(`/releases`);
+    api.getReleaseCheck = () => axiosInstance.get(`/releases/check`);
+    api.startReleaseCheck = () => axiosInstance.post(`/releases/check`);
 
     api.getListTable = (tracker, params) => axiosInstance.get(`/list/${tracker}/table`, { params });
     api.getListEntry = (tracker, id) => axiosInstance.get(`/list/${tracker}/${id}`);

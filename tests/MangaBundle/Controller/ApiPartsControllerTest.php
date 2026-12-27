@@ -16,12 +16,14 @@ use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\ListEntryView;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\PageSizeReader;
+use App\MangaBundle\Service\Release\NewVolumeFinder;
 use App\MangaBundle\Service\SeriesView;
 use App\Tests\MangaBundle\MangaDatabaseTrait;
 use App\Tests\MangaBundle\MangaFixture;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -133,7 +135,7 @@ class ApiPartsControllerTest extends KernelTestCase
             $this->partRepository(),
             $this->progressRepository(),
             new MangaFolder($this->fixture->root),
-            new SeriesView($this->seriesRepository(), $this->partRepository(), $this->progressRepository(), $covers, $this->createStub(ListEntryView::class)),
+            new SeriesView($this->seriesRepository(), $this->partRepository(), $this->progressRepository(), $covers, $this->createStub(ListEntryView::class), new NewVolumeFinder(new MockClock())),
         );
         $container = new Container();
         $container->set('serializer', static::getContainer()->get('serializer'));

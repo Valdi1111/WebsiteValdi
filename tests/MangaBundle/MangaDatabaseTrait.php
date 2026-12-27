@@ -6,6 +6,7 @@ use App\CoreBundle\Entity\User;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
+use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\ProgressRepository;
 use App\MangaBundle\Repository\SeriesRepository;
@@ -61,6 +62,17 @@ trait MangaDatabaseTrait
         $repository = $this->createStub(SeriesRepository::class);
         $repository->method('find')->willReturnCallback(fn (int $id): ?Series => $this->series[$id] ?? null);
         $repository->method('statistics')->willReturn($statistics);
+        $repository->method('lastVolumes')->willReturnCallback(function (array $ids): array {
+            $last = [];
+            foreach ($this->parts as $part) {
+                $id = $part->getSeries()->getId();
+                if (in_array($id, $ids, true) && !$part->isMissing() && $part->getKind() === PartKind::Volume && $part->getNumber() !== null) {
+                    $last[$id] = max($last[$id] ?? 0, $part->getNumber());
+                }
+            }
+
+            return $last;
+        });
         $repository->method('findOneBy')->willReturnCallback(fn (array $criteria): ?Series => array_find($this->series, static fn (Series $series): bool => $series->getPath() === $criteria['path']));
         $repository->method('findBy')->willReturnCallback(fn (array $criteria): array => array_values(array_filter($this->series, static fn (Series $series): bool => $series->isMissing() === $criteria['missing'])));
 

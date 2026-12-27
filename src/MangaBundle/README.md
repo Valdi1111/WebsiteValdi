@@ -3,7 +3,8 @@
 `MangaBundle` serves `manga.<domain>`:
 
 - the library of the manga and the manhwa stored in one folder of the server. The files are read as they are. The site never moves, renames or converts them;
-- the manga and light novel list of the user on MyAnimeList and AniList, with what the user owns of it (§7).
+- the manga and light novel list of the user on MyAnimeList and AniList, with what the user owns of it (§7);
+- the new and the upcoming volumes of the series (§8).
 
 1. [Configuration](#1-configuration)
 2. [What is on the disk](#2-what-is-on-the-disk)
@@ -12,8 +13,9 @@
 5. [Pages and covers](#5-pages-and-covers)
 6. [Pages of the site](#6-pages-of-the-site)
 7. [The list of the trackers](#7-the-list-of-the-trackers)
-8. [Limits](#8-limits)
-9. [Tests](#9-tests)
+8. [New and upcoming volumes](#8-new-and-upcoming-volumes)
+9. [Limits](#9-limits)
+10. [Tests](#10-tests)
 
 ## 1. Configuration
 
@@ -22,7 +24,7 @@
 | `MANGA_BASE_FOLDER` | `.env.local` | The manga folder, as an absolute path. Empty (the default): the site says that it is not configured, and the nightly scan does nothing |
 | `manga.domain_name` | `config/packages/manga.yaml` | Host of every route of the bundle |
 
-**Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also scans, corrects the series and the parts, refreshes the list and corrects its links, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns them in `/admin/users`, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga folder").
+**Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also scans, looks for new volumes, corrects the series and the parts, refreshes the list and corrects its links, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns them in `/admin/users`, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga folder").
 
 PHP-FPM and the worker of `core_async` must be able to read the folder. The worker keeps the environment it started with: restart it after a change of `MANGA_BASE_FOLDER`.
 
@@ -62,7 +64,7 @@ A folder without a number takes the one of the folder it is in (`Chapter 12/imag
 
 | Table | Entity | Content |
 | :--- | :--- | :--- |
-| `manga_series` | `Series` | `path` (the name of the folder, unique), `title` (at first the name of the folder), `reading_mode`, `missing`, `created`, `updated` (when a new part was found) |
+| `manga_series` | `Series` | `path` (the name of the folder, unique), `title` (at first the name of the folder), `reading_mode`, `missing`, `created`, `updated` (when a new part was found), `mangabaka_id`, `releases` and `releases_checked` (§8) |
 | `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes), `fixed_position`, `page_count`, `size`, `modified`, `error`, `missing`, `created` |
 | `manga_progress` | `Progress` | For a user and a part: `page` (from 1), `page_offset` (how much of the page is above the screen, from 0 to 1, for the vertical mode), `finished`, `last_read`. No row: never opened |
 
@@ -105,6 +107,9 @@ Every route is on `manga.<domain>` and answers JSON. Errors have a message for t
 | `PUT` | `/api/list/{tracker}/{id}/link` | admin | Body `{target}`: the id of a shelf or of a series, `null` for "not owned". Answers `ListEntryDetail`. For a light novel, this and the previous route also need `ROLE_USER_BOOKS` |
 | `POST` | `/api/list/link` | admin | Searches the links of every entry of the two trackers by title again (§7): `{linked, added}` |
 | `POST` | `/api/list/{tracker}/refresh` | admin | Queues the refresh of the list of a tracker (§7) |
+| `GET` | `/api/releases` | user | `{upcoming_volumes: [{title, date, series: {id, title}}]}`: the volumes to come of every series, by date (§8) |
+| `GET` | `/api/releases/check` | admin | `{check: ReleaseCheck or null}` |
+| `POST` | `/api/releases/check` | admin | Queues a check for new volumes of every series, `202` with `{check}`: the one that is already waiting or running, if any |
 | | `/api/files/*` | user, admin to write | The file manager on the manga folder ([guide](../CoreBundle/src/Model/FileManager/README.md)) |
 
 **`Series`**
@@ -113,14 +118,14 @@ Every route is on `manga.<domain>` and answers JSON. Errors have a message for t
   "id": 4, "title": "Arifureta", "path": "Arifureta - I Heart Isekai", "reading_mode": "auto", "missing": false,
   "created": "2026-12-26T22:58:03+01:00", "updated": "2026-12-26T22:58:03+01:00", "last_read": null,
   "cover_url": "https://…", "parts_count": 3, "volumes_count": 3, "chapters_count": 0, "finished_count": 0,
-  "continue": null
+  "new_volumes_count": 1, "continue": null
 }
 ```
 - `reading_mode`: `auto`, `rtl` (right to left), `ltr` (left to right), `vertical`.
 - `cover_url`: the first page of the first part that can be read, `null` without one. The list has the small image, the detail the big one.
 - `continue` (`Continue` or `null`): in the list, `null` also for a series the user has not begun.
 
-**`SeriesDetail`**: a `Series` with `parts` (`[Part]`, in their order) and `list_entry`, its `ListEntry` in the list of the trackers, or `null` (§7).
+**`SeriesDetail`**: a `Series` with `parts` (`[Part]`, in their order) and `list_entry`, its `ListEntry` in the list of the trackers, or `null` (§7), and `releases` (§8): `{mangabaka_id, checked, last_volume, new_volumes, upcoming_volumes}`. A volume is `{title: "Volume 15", date: "2026-12-08"}`. `last_volume` is the last one MangaBaka knows, `null` when it has no data. `releases` is `null` for a series without numbered volumes, or that was never looked for.
 
 **`Continue`**: `{part_id, label, page}`, where the button "Continue" leads: the part read last at its page, or the next one that is not finished, then the ones before it that are not. The first part when nothing was read, `null` when every part that can be read is finished.
 
@@ -147,6 +152,8 @@ Every route is on `manga.<domain>` and answers JSON. Errors have a message for t
 `page_count` is here the number of images on the disk now, which may be newer than the last scan.
 
 **`Scan`**: `{id, status, total, processed, added, updated, missing, errors, error}`. `status` is `queued`, `running`, `completed` or `failed` (with the reason in `error`). `total` and `processed` count the series, the next three the parts. `errors` is `[{series, part, error}]`: `series` is the name of the folder, `part` is `null` when the whole series could not be read.
+
+**`ReleaseCheck`**: `{id, status, total, processed, unlinked, errors, error}`, as `Scan`. `unlinked` and `errors` are `[{id, title}]`: the series without an entry of the list, and the ones MangaBaka gave an error for.
 
 **`ListEntry`**
 ```json
@@ -194,14 +201,16 @@ Some of the code comes from the BooksBundle, so that the two libraries look and 
 
 ### 6.1 The library
 
-- **The cards** (`SeriesCard`): the cover, the title, and "12 / 40 chapters" (volumes, or parts when the series has both). The cover leads to the series. "Continue", for a series the user has begun, opens the reader where the user left it. A series that is read has a check.
+- **The cards** (`SeriesCard`): the cover, the title, and "12 / 40 chapters" (volumes, or parts when the series has both). The cover leads to the series. "Continue", for a series the user has begun, opens the reader where the user left it. A series that is read has a check, and one with new volumes says "2 new" (§8).
 - **Search and sort** are done by the server and kept in the address (`?q=&sort=&order=`). The next series load while the page scrolls. The slider changes the size of the covers, for this browser.
 - **"Scan"** (admins) starts a scan, and a banner follows it (`useScan` asks its state every 2 seconds) with what was added, changed and missing, and the files that cannot be read. The list is loaded again while the scan goes on. A scan that runs at night shows too, when an admin opens the page meanwhile.
+- **"Upcoming"** lists the volumes to come of every series, and **"Check new volumes"** (admins) looks for them (§8). A banner follows it as it does for a scan, with the series that have no entry of the list.
 - **Empty:** the page says whether the folder is not configured, there is no series yet, or nothing matches the search.
 
 ### 6.2 A series
 
-- **At the top:** the progress; how far the user is on the tracker, when an entry of the list is linked to the series (§7): the status, the chapters read (the volumes, for a series that has only volumes here, and the other of the two when only that one is recorded on the tracker) and the score, with the link to the tracker; and the button that goes on reading: "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left.
+- **At the top:** the progress; how far the user is on the tracker, when an entry of the list is linked to the series (§7): the status, the chapters read (the volumes, for a series that has only volumes here, and the other of the two when only that one is recorded on the tracker) and the score, with the link to the tracker; the last volume known in English (§8); and the button that goes on reading: "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left.
+- **Next to the title:** "2 new" and "Next: 16 Mar 2027, Volume 17", as on the shelves of the books. Each opens the list of its volumes (§8).
 - **The volumes and the chapters**, in their order, with the page reached or the number of pages. The name of the sub-folder is under it, since the numbers can start again in each one. When two parts of the same folder have the same label (`S1 Ep. 1`, `S2 Ep. 1`), the name of the file is there too. A part that cannot be read says why, and does not open.
 - **Read and unread:** from the menu of a part, or for several together with "Select" (as with the books: shift+click selects up to a part). Both clear the place saved.
 - **"Edit"** (admins): the title and the reading mode of the series; the kind, the number and the place of a part. The scan keeps these corrections (§3).
@@ -256,7 +265,36 @@ The page "List" shows what the user reads, read or wants to read on **MyAnimeLis
 - **The entry of a series** (`ListEntryView::ofSeries()`): the one of the main tracker, or the one of the other tracker when only that one is linked. With more than one linked by hand, the one with the lowest id.
 - **In the page** (`ListPage`): the tracker is chosen in the toolbar and kept in the browser. A row opens the detail of the entry in a drawer (`ListMangaDetail`), with the link to the tracker. "Chapters Read" is "110 / 179", or "110 / ?" when the tracker does not know the total. "Volumes Read", the English title and the NSFW flag are hidden until the column settings show them. "Owned" ("12 volumes", "40 chapters") opens the series, or the shelf for who has `ROLE_USER_BOOKS`. Its filter has "Owned" and "Not owned": with the type "Light Novel" it shows the light novels that are not in the library.
 
-## 8. Limits
+## 8. New and upcoming volumes
+
+A series tells how many volumes came out in English after the last one it has, and which ones are to come, as the shelves of [`BooksBundle`](../BooksBundle/README.md) do. It works for the series that have numbered volumes and a linked entry of the list (§7). A series that has only chapters is left out.
+
+**The source** is [MangaBaka](https://mangabaka.org) (`MangaBakaClient`), a public API without a key. Its data are under CC BY-NC-SA 4.0: personal use, with a visible credit. The credit is the link to the series on its page.
+
+- **The series** comes from the id of the entry on the tracker (`/v1/source/anilist/{id}`, `/v1/source/my-anime-list/{id}`). When MangaBaka does not know the entry of one tracker, the one of the other is tried. The search by title is not used, because its first result can be another series.
+- **The volumes** (`/v1/series/{id}/works`, 50 rows a page) are the ones of the standard edition in English. The paper and the digital volume are two rows: the first date counts. A volume without a date is left out.
+- **Requests:** MangaBaka allows 180 a minute. The ones of a check are a second apart, and most series need two. After a `429` the client waits as long as `Retry-After` says (`retry_failed`).
+
+**The check** (`ReleaseChecker`) is `php bin/console manga:releases:check`, for every series, on the `core_async` worker:
+
+- **every night** at 05:30, after the scan;
+- **by hand** with "Check new volumes" (admins).
+
+The series read longest ago come first, so a check that stops halfway leaves the others for the next one. 100 series take about 4 minutes, and the other tasks of the worker wait.
+
+Its state is in the cache for one day (`ReleaseCheckProgress`).
+
+- **The old data stay** when MangaBaka gives an error, when its answer has another shape (the endpoint of the volumes is in beta), and when a series that had volumes has none any more. The series is then in `errors`, and the next night tries again.
+- **When MangaBaka cannot be reached**, or still answers `429`, the check fails and asks nothing more.
+- **When a series loses a link** its volumes are forgotten, because they may be the ones of another manga. The next check reads them again. The volumes are also forgotten when an admin links a second entry of the same tracker to the series. They stay when the series gets the entry of the other tracker, and when the search by title removes one link and the link of the other tracker is the same as before.
+
+**What is new** (`NewVolumeFinder`) is worked out at each request from the releases and the volumes of the series, so a scan that finds a volume updates it at once, and an upcoming volume becomes a new one on its date without a check. New are the volumes after the **highest** one of the library, until today. A volume missing in the middle is not reported. The ones with a date after today are upcoming.
+
+**How late it can be.** A volume that MangaBaka knew before its date is new on that day. One that MangaBaka adds later, or with a changed date, can take up to 7 days more: its CDN keeps an answer that long (`cdn-cache-control: max-age=604800`, read on 2026-12-27), and "Check new volumes" gets the same answer.
+
+**How complete it is.** The volumes of the large publishers were all there when it was checked on 2026-12-26 (Frieren, Solo Leveling, One Piece). Some publishers are not: the titles of Square Enix stop at volume 10, and the ones of Dark Horse and most webtoons have no volume. Nothing in the answer says so. For this reason the page of a series always shows the last volume MangaBaka knows, with its date and the day it was read, and says "No data on the volumes in English" when there is none, never that the series is up to date.
+
+## 9. Limits
 
 - **Formats:** `.cbr`, `.rar`, `.7z` and `.pdf` are not read, and the scan says nothing of them.
 - **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for a manga: an admin sets the series to `vertical`.
@@ -268,7 +306,7 @@ The page "List" shows what the user reads, read or wants to read on **MyAnimeLis
 - **Two pages side by side** start from the second page. A volume with one more page before the first pair (a colour page) shows the wrong pages together until its first wide page.
 - **Very long strips:** ImageMagick refuses an image higher than the limit of its `policy.xml` (`identify -list resource`, `32KP` on the development machine). Such a first page has no cover. The reader shows it: the browser gets the original image.
 
-## 9. Tests
+## 10. Tests
 
 `tests/MangaBundle` works on real archives and folders made in a temporary folder (`MangaFixture`), with the tables in memory (`MangaDatabaseTrait`).
 
@@ -278,12 +316,14 @@ The page "List" shows what the user reads, read or wants to read on **MyAnimeLis
 | `Model/NaturalOrderTest`, `PartOrderTest`, `ReadingModeTest` | The natural order, the order of the parts with the seasons and the fixed places, the automatic mode |
 | `Model/Pages/*` | The pages of an archive and of a folder: what is left out, entries that point outside, links, passwords, broken files; the page of a phone |
 | `Service/MangaScannerTest` | The scan: what is a series and a part, unchanged files not opened again, new, missing and found again, errors, corrections kept, a disk that is not mounted |
-| `Service/PageSizeReaderTest`, `MangaCoverLoaderTest`, `SeriesViewTest` | The sizes and their time limit, the covers and their shape, where a user goes on reading |
+| `Service/PageSizeReaderTest`, `MangaCoverLoaderTest`, `SeriesViewTest` | The sizes and their time limit, the covers and their shape, where a user goes on reading and the releases of a series |
 | `Controller/MangaRoutesTest` | Over HTTP: every route refused without the role, the routes of the admins refused to a user, the image of a page with its type and cache headers, what is not served, the site without a folder |
 | `Controller/ApiPartsControllerTest`, `ApiScanControllerTest` | What the reader gets, the progress, the corrections, one scan queued at a time |
 | `Command/MangaListRefreshCommandTest` | What is kept of each entry of the two trackers, which trackers are read, its schedule |
 | `Service/ListLinkerTest`, `ListEntryViewTest` | Which titles are the same, no doubtful match, the choices of the admins; the shelves and the role of the books, the entry of a series |
 | `Controller/ApiListControllerTest` | The rows and the entries with what is owned, the filter, the choice of a link, the refresh of one tracker |
+| `Service/Release/*` | What is read from the answers of MangaBaka (reduced from real ones) and which answers are errors, what is new and what is to come, a check from the queue to its end |
+| `Controller/ApiReleasesControllerTest`, `Command/MangaReleasesCheckCommandTest` | The volumes to come, one check queued at a time; the output, the exit code and the schedule of the command |
 | `Command/MangaScanCommandTest`, `Repository/MangaRepositoriesTest` | The output and the exit code of the command, its schedule; the queries compile |
 
 The pages have no automatic tests: the site has no JavaScript test runner.

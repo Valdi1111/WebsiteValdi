@@ -53,6 +53,17 @@ class MangaRepositoriesTest extends KernelTestCase
         $this->assertCompiles();
     }
 
+    public function testTheSeriesWithVolumes(): void
+    {
+        $repository = new SeriesRepository($this->recordingRegistry(Series::class));
+        $repository->findIdsWithVolumes();
+        $repository->lastVolumes([1, 2]);
+
+        $this->assertCount(2, $this->recordedDql);
+        $this->assertCompiles();
+        $this->assertStringEndsWith('ORDER BY s.releasesChecked ASC, s.title ASC', $this->recordedDql[0], 'The ones read longest ago first');
+    }
+
     public function testTheFirstParts(): void
     {
         new PartRepository($this->recordingRegistry(Part::class))->findFirst([1, 2]);

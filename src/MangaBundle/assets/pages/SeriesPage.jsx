@@ -15,6 +15,7 @@ import Page from "@MangaBundle/components/Page";
 import PartCard from "@MangaBundle/components/series/PartCard";
 import PartEditDrawer from "@MangaBundle/components/series/PartEditDrawer";
 import SeriesEditDrawer from "@MangaBundle/components/series/SeriesEditDrawer";
+import { LastKnownVolume, SeriesNewVolumes, SeriesNextVolume } from "@MangaBundle/components/series/SeriesReleases";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 import { paths } from "@MangaBundle/utils/paths";
 import { seriesProgress } from "@MangaBundle/utils/progress";
@@ -62,7 +63,7 @@ function TrackerProgress({ series: { list_entry: entry, chapters_count: chapters
 }
 
 /**
- * The cover, the progress, here and on the tracker, and the button that goes on reading
+ * The cover, the progress, here and on the tracker, the last volume that is known, and the button that goes on reading
  */
 function SeriesSummary({ series }) {
     const isMobile = useIsMobile();
@@ -82,6 +83,7 @@ function SeriesSummary({ series }) {
             />
             {series.last_read && <Typography.Text type="secondary">Last read on {formatDateFromIso(series.last_read)}</Typography.Text>}
             {series.list_entry && <TrackerProgress series={series}/>}
+            {series.releases && <LastKnownVolume releases={series.releases}/>}
             {action && <Link to={paths.part(action.partId)} style={{ marginTop: 8, maxWidth: '100%' }}>
                 <Button type="primary" size="large" icon={<ReadOutlined/>}>{action.label}</Button>
             </Link>}
@@ -93,6 +95,8 @@ function SeriesSummary({ series }) {
 /**
  * A series (`/series/:seriesId`): where to go on reading, and its volumes and chapters in their order.
  *
+ * - The volumes that came out after the last one of the library are next to the title, and so is the first one to come,
+ *   which on a phone goes below it.
  * - "Select" (every user) selects several parts, to mark them as read or as unread together.
  * - Admins get "Edit" on the series (title, reading mode) and on each part (kind, number, place).
  */
@@ -233,6 +237,10 @@ export default function SeriesPage() {
                 <Button type="text" icon={<ArrowLeftOutlined/>} onClick={() => navigate(paths.library)} aria-label="Back to the library"/>
             </Tooltip>}
             title={series?.title ?? 'Series'}
+            count={series?.releases && <>
+                <SeriesNewVolumes releases={series.releases}/>
+                {!isMobile && <SeriesNextVolume releases={series.releases}/>}
+            </>}
             subtitle={series && series.path !== series.title ? series.path : null}
             actions={series && <>
                 <Button
@@ -250,7 +258,10 @@ export default function SeriesPage() {
                 </Button>}
                 {!isMobile && <CardSizeSlider/>}
             </>}
-        />
+        >
+            {/* No room next to the title */}
+            {isMobile && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
+        </BooksToolbar>
         {content}
     </Page>;
 }

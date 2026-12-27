@@ -30,7 +30,7 @@ class MangaRoutesTest extends WebTestCase
     /** The writes of a reader: their own progress. Any other one is for the admins */
     private const array USER_WRITES = ['manga_api_parts_id_progress', 'manga_api_parts_mark'];
     /** Read by the admins only */
-    private const array ADMIN_READS = ['manga_api_scan_get', 'manga_api_list_id_targets'];
+    private const array ADMIN_READS = ['manga_api_scan_get', 'manga_api_list_id_targets', 'manga_api_releases_check'];
 
     private MangaFixture $fixture;
 

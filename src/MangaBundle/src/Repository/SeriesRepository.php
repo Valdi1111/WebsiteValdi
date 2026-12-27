@@ -77,6 +77,52 @@ class SeriesRepository extends ServiceEntityRepository
     }
 
     /**
+     * The series with numbered volumes, without the missing ones. The ones whose releases were read longest ago come
+     * first: a check that stops halfway leaves the others for the next one.
+     *
+     * @return list<int>
+     */
+    public function findIdsWithVolumes(): array
+    {
+        $qb = $this->createQueryBuilder('s')
+            ->select('s.id')
+            ->andWhere('s.missing = :missing')
+            ->andWhere(sprintf('EXISTS (SELECT p.id FROM %s p WHERE p.series = s AND p.missing = :missing AND p.kind = :volume AND p.number IS NOT NULL)', Part::class))
+            ->setParameter('missing', false)
+            ->setParameter('volume', PartKind::Volume)
+            ->addOrderBy('s.releasesChecked', \SortDirection::Ascending)
+            ->addOrderBy('s.title', \SortDirection::Ascending);
+
+        return array_column($qb->getQuery()->getArrayResult(), 'id');
+    }
+
+    /**
+     * The highest number of the volumes of each series, by the id of the series.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, float>
+     */
+    public function lastVolumes(array $ids): array
+    {
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('IDENTITY(p.series) AS series', 'MAX(p.number) AS last')
+            ->from(Part::class, 'p')
+            ->andWhere('p.series IN (:series)')
+            ->andWhere('p.missing = :missing')
+            ->andWhere('p.kind = :volume')
+            ->andWhere('p.number IS NOT NULL')
+            ->groupBy('p.series')
+            ->setParameter('series', $ids)
+            ->setParameter('missing', false)
+            ->setParameter('volume', PartKind::Volume)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(floatval(...), array_column($rows, 'last', 'series'));
+    }
+
+    /**
      * How many parts each series has, and how many the user read, by the id of the series.
      *
      * @param list<int> $ids

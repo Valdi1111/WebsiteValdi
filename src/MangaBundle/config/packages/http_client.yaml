@@ -1,0 +1,7 @@
+http_client:
+    scoped_clients:
+        manga.mangabaka.client:
+            base_uri: 'https://api.mangabaka.org'
+            timeout: 15
+            # After a 429 it waits as long as Retry-After says
+            retry_failed: true

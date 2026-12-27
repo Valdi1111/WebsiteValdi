@@ -42,6 +42,22 @@ class Series
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, options: ['default' => new CurrentTimestamp()])]
     private \DateTimeImmutable $updated;
 
+    /** The series on MangaBaka, null when it has none for the entries of the list linked to this one */
+    #[ORM\Column(name: 'mangabaka_id', nullable: true)]
+    private ?int $mangabakaId = null;
+
+    /**
+     * Its volumes in English, also the announced ones, as MangaBakaClient::getVolumes() reads them. Empty without one
+     *
+     * @var list<array{number: float, date: string}>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $releases = null;
+
+    /** When they were read, null when they never were */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $releasesChecked = null;
+
     public function __construct(string $path)
     {
         $this->path = $path;
@@ -109,6 +125,48 @@ class Series
     public function setUpdated(\DateTimeImmutable $updated): static
     {
         $this->updated = $updated;
+
+        return $this;
+    }
+
+    public function getMangabakaId(): ?int
+    {
+        return $this->mangabakaId;
+    }
+
+    /**
+     * @return list<array{number: float, date: string}>|null
+     */
+    public function getReleases(): ?array
+    {
+        return $this->releases;
+    }
+
+    public function getReleasesChecked(): ?\DateTimeImmutable
+    {
+        return $this->releasesChecked;
+    }
+
+    /**
+     * @param list<array{number: float, date: string}> $releases
+     */
+    public function setReleases(?int $mangabakaId, array $releases, \DateTimeImmutable $checked): static
+    {
+        $this->mangabakaId = $mangabakaId;
+        $this->releases = $releases;
+        $this->releasesChecked = $checked;
+
+        return $this;
+    }
+
+    /**
+     * For a series that lost a link: they may be the ones of another manga.
+     */
+    public function forgetReleases(): static
+    {
+        $this->mangabakaId = null;
+        $this->releases = null;
+        $this->releasesChecked = null;
 
         return $this;
     }

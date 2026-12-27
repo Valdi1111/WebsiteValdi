@@ -2,14 +2,18 @@ import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar, { CountTag, useIsMobile } from "@BooksBundle/components/library/list/BooksToolbar";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
+import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
+import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
+import ReleaseCheckBanner from "@MangaBundle/components/library/ReleaseCheckBanner";
 import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
-import useScan, { isScanActive } from "@MangaBundle/components/library/useScan";
+import { isActive, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
 import Page from "@MangaBundle/components/Page";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { SortAscendingOutlined, SortDescendingOutlined, SyncOutlined } from "@ant-design/icons";
-import { Alert, Button, Empty, Flex, Select, Spin, Tooltip } from "antd";
+import { paths } from "@MangaBundle/utils/paths";
+import { CalendarOutlined, FileSearchOutlined, SortAscendingOutlined, SortDescendingOutlined, SyncOutlined } from "@ant-design/icons";
+import { Alert, Button, Empty, Flex, Select, Spin, Tooltip, Typography } from "antd";
 import { useSearchParams } from "react-router";
 import React from "react";
 
@@ -24,7 +28,8 @@ const SORTS = [
  * The library (`/`): every series in a grid of cards loaded page by page. The search, the sort and its direction are
  * applied by the server and kept in the URL (?q=&sort=&order=). The default order is the series read most recently first.
  *
- * Admins get "Scan". The list is loaded again while a scan runs, each time its state says that it went on.
+ * "Upcoming" lists the volumes to come of every series. Admins get "Scan", and "Check new volumes" of the series. The list
+ * is loaded again while a scan runs, each time its state says that it went on, and at the end of a check.
  */
 export default function Library() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -36,8 +41,18 @@ export default function Library() {
     const isMobile = useIsMobile();
     const isAdmin = useIsMangaAdmin();
     const list = useSeriesList({ q, sort: sort.value, order });
-    const { scan, last, start, dismiss } = useScan(isAdmin);
-    const scanning = isScanActive(scan);
+    const { shown: scan, last, start, dismiss } = useScan(isAdmin);
+    const scanning = isActive(scan);
+    const { shown: check, start: startCheck, dismiss: dismissCheck } = useReleaseCheck(isAdmin);
+    const checking = isActive(check);
+
+    const api = useBackendApi();
+    const [upcoming, setUpcoming] = React.useState([]);
+    const [upcomingOpen, setUpcomingOpen] = React.useState(false);
+    const showUpcoming = () => api.withErrorHandling().getUpcomingVolumes().then(({ data }) => {
+        setUpcoming(data.upcoming_volumes);
+        setUpcomingOpen(true);
+    }, () => {});
 
     const reload = React.useRef(null);
     reload.current = list.reload;
@@ -46,6 +61,11 @@ export default function Library() {
             reload.current();
         }
     }, [scan?.id, scan?.status, scan?.processed]);
+    React.useEffect(() => {
+        if (check && !checking) {
+            reload.current();
+        }
+    }, [check?.id, checking]);
 
     const setParams = React.useCallback(changes => setSearchParams(previous => {
         const next = new URLSearchParams(previous);
@@ -91,12 +111,33 @@ export default function Library() {
 
     return <Page>
         <title>Manga</title>
+        <UpcomingVolumesDrawer
+            open={upcomingOpen}
+            onClose={() => setUpcomingOpen(false)}
+            volumes={upcoming}
+            linkOf={({ series }) => ({ to: paths.series(series.id), name: series.title })}
+            note={<Typography.Text type="secondary">
+                Dates from <a href="https://mangabaka.org" target="_blank" rel="noreferrer">MangaBaka</a>
+            </Typography.Text>}
+        />
         <BooksToolbar
             title="Library"
             count={list.totalCount > 0 && <CountTag total={list.totalCount} filtered={q ? list.seriesCount : null} compact={isMobile} noun="series"/>}
-            actions={isAdmin && list.configured && <Tooltip title="Looks for new and changed files in the manga folder">
-                {scanButton({ children: isMobile ? null : 'Scan' })}
-            </Tooltip>}
+            actions={list.configured && <>
+                <Button icon={<CalendarOutlined/>} disabled={list.totalCount === 0} onClick={showUpcoming} aria-label="Upcoming">
+                    {isMobile ? null : 'Upcoming'}
+                </Button>
+                {isAdmin && <>
+                    <Tooltip title="Looks for the volumes of each series that came out after the last one of the library">
+                        <Button icon={<FileSearchOutlined/>} disabled={list.totalCount === 0 || checking} onClick={startCheck} aria-label="Check new volumes">
+                            {isMobile ? null : 'Check new volumes'}
+                        </Button>
+                    </Tooltip>
+                    <Tooltip title="Looks for new and changed files in the manga folder">
+                        {scanButton({ children: isMobile ? null : 'Scan' })}
+                    </Tooltip>
+                </>}
+            </>}
         >
             {list.configured && <>
                 <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
@@ -121,6 +162,7 @@ export default function Library() {
             </>}
         </BooksToolbar>
         {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}
+        {check && <ReleaseCheckBanner check={check} onDismiss={dismissCheck}/>}
         {content}
     </Page>;
 }

@@ -1,0 +1,86 @@
+<?php
+
+namespace App\MangaBundle\Service;
+
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * The state of the last run of an operation of the worker, kept in the cache for the page that asked for it.
+ *
+ * @template T of array{id: string, status: 'queued'|'running'|'completed'|'failed'}
+ */
+abstract class OperationProgress
+{
+    protected const string KEY = '';
+
+    private const int TTL = 86400;
+    /** A run that stops without a word (a worker killed) is forgotten: a running one is saved again after each series */
+    private const int RUNNING_TTL = 600;
+
+    public function __construct(
+        #[Target('manga.scan.cache')]
+        private readonly CacheItemPoolInterface $cache,
+    ) {
+    }
+
+    /**
+     * What a run says before it starts, besides its id and its status.
+     *
+     * @return array<string, mixed>
+     */
+    abstract protected function blank(): array;
+
+    /**
+     * @return T|null
+     */
+    public function get(): ?array
+    {
+        return $this->cache->getItem(static::KEY)->get();
+    }
+
+    /**
+     * Whether a run is waiting or going on.
+     */
+    public function isActive(): bool
+    {
+        return in_array($this->get()['status'] ?? null, ['queued', 'running'], true);
+    }
+
+    /**
+     * @return T
+     */
+    public function queue(): array
+    {
+        return $this->save(['id' => Uuid::v4()->toRfc4122(), 'status' => 'queued'] + $this->blank());
+    }
+
+    /**
+     * The run that was waiting, or a new one for a run nobody queued (at night).
+     *
+     * @return T
+     */
+    public function start(): array
+    {
+        $run = $this->get();
+        if (($run['status'] ?? null) !== 'queued') {
+            $run = $this->queue();
+        }
+
+        return $this->save(['status' => 'running'] + $run);
+    }
+
+    /**
+     * @param T $run
+     *
+     * @return T
+     */
+    public function save(array $run): array
+    {
+        $item = $this->cache->getItem(static::KEY);
+        $this->cache->save($item->set($run)->expiresAfter($run['status'] === 'running' ? self::RUNNING_TTL : self::TTL));
+
+        return $run;
+    }
+}

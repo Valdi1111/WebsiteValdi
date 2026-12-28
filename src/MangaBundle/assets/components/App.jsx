@@ -1,15 +1,16 @@
 import LibrariesProvider from "@CoreBundle/components/libraries/LibrariesProvider";
 import LibraryRoute from "@CoreBundle/components/libraries/LibraryRoute";
 import { UnknownAddress } from "@CoreBundle/components/libraries/redirects";
-import MainLayout from "@MangaBundle/components/MainLayout";
+import MainLayout, { HomeLayout } from "@MangaBundle/components/MainLayout";
 import NotFoundComponent from "@CoreBundle/components/NotFoundComponent";
 import BackendApiContext from "@MangaBundle/components/BackendApiContext";
 import createBackendApi from "@MangaBundle/components/BackendApi";
 import LibraryApi from "@MangaBundle/components/libraries/LibraryApi";
-import { FilesRedirect, HomeRedirect, PartRedirect, SeriesRedirect } from "@MangaBundle/components/libraries/redirects";
+import { FilesRedirect, LastLibraryRedirect, PartRedirect, SeriesRedirect } from "@MangaBundle/components/libraries/redirects";
 import { site } from "@MangaBundle/components/libraries/site";
 import { API_URL, ROOT_URL } from "@MangaBundle/constants";
 import FilesPage from "@MangaBundle/pages/FilesPage";
+import Home from "@MangaBundle/pages/Home";
 import Library from "@MangaBundle/pages/Library";
 import ReaderPage from "@MangaBundle/pages/ReaderPage";
 import SeriesPage from "@MangaBundle/pages/SeriesPage";
@@ -18,8 +19,8 @@ import { App as AntdApp } from "antd";
 import React from "react";
 
 /**
- * Every page is below its library (utils/paths.js); the addresses without one redirect. Outside LibraryRoute the API
- * client has no library: only the libraries and the releases can be used.
+ * Every page but the home page is below its library (utils/paths.js); the other addresses without one redirect. Outside
+ * LibraryRoute the API client has no library: only the libraries, the dashboard and the releases can be used.
  */
 export default function App() {
     const app = AntdApp.useApp();
@@ -53,8 +54,13 @@ export default function App() {
                             </MainLayout>
                         }/>
                     </Route>
-                    {/* The addresses without a library: bookmarks */}
-                    <Route path="/" element={<HomeRedirect/>}/>
+                    <Route path="/" element={
+                        <HomeLayout>
+                            <Home/>
+                        </HomeLayout>
+                    }/>
+                    {/* The addresses without a library: the navbar of the home page, bookmarks */}
+                    <Route path="/library" element={<LastLibraryRedirect/>}/>
                     <Route path="/files/*" element={<FilesRedirect/>}/>
                     <Route path="/series/:seriesId" element={<SeriesRedirect/>}/>
                     <Route path="/parts/:partId" element={<PartRedirect/>}/>

@@ -86,6 +86,8 @@ import axios from "axios";
 
 /**
  * @typedef {Object} BooksBundleAPI
+ * @property {() => Promise<axios.AxiosResponse<any>>} [getDashboard] {continue, libraries: {id, name, items}[]}, over
+ *           every library
  * @property {() => string} [fmUrl]
  * @property {() => LibrariesAPI} [libraries]
  * @property {() => ShelvesAPI} [shelves]
@@ -99,7 +101,7 @@ import axios from "axios";
 
 /**
  * @param {string} apiUrl
- * @param {?number} libraryId the library of every call but libraries(); null outside the pages of a library
+ * @param {?number} libraryId the library of every call but libraries() and getDashboard(); null outside the pages of a library
  * @param {{message: Object}} app
  * @returns {BooksBundleAPI}
  */
@@ -110,6 +112,8 @@ export default function (apiUrl, libraryId, { message }) {
     });
 
     const api = {};
+
+    api.getDashboard = async () => axiosInstance.get('/dashboard');
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/libraries/${libraryId}/files` });
 

@@ -1,7 +1,9 @@
-import { BookOutlined, FolderOpenOutlined, GroupOutlined, HighlightOutlined } from "@ant-design/icons";
+import { BookOutlined, FolderOpenOutlined, GroupOutlined, HighlightOutlined, HomeOutlined } from "@ant-design/icons";
+import { LAST_LIBRARY_PATHS } from "@BooksBundle/components/libraries/libraryPaths";
 import BookAddDrawer from "@BooksBundle/components/library/add/BookAddDrawer";
 import { BookAddContext } from "@BooksBundle/components/library/BookAddContext";
 import BookDetailProvider from "@BooksBundle/components/library/detail/BookDetailProvider";
+import DashboardLayout from "@CoreBundle/components/dashboard/DashboardLayout";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
@@ -11,9 +13,15 @@ import { Link, useLocation } from "react-router";
 import React from "react";
 
 /**
- * @param {import("@BooksBundle/components/libraries/libraryPaths").LibraryPaths} paths
+ * @param {{all: string, shelves: string, notes: string, files: string}} paths
  */
 const navbarItems = paths => [
+    {
+        key: 0,
+        label: <Link to="/">Home</Link>,
+        pathname_regex: /^\/$/,
+        icon: <HomeOutlined/>
+    },
     {
         key: 1,
         label: <Link to={paths.all}>All books</Link>,
@@ -43,14 +51,36 @@ const navbarItems = paths => [
 ];
 
 /**
- * Layout of the pages of a library: the navbar (All books, Shelves, Notes, Files) with the library selector, the book detail
+ * On a phone the names fit side by side only without their icons, closer to each other, and with Home as an icon.
+ *
+ * @param {{all: string, shelves: string, notes: string, files: string}} paths with a stable reference
+ */
+function useNavbarItems(paths) {
+    const isMobile = useIsMobile();
+    return React.useMemo(() => {
+        const items = navbarItems(paths);
+        if (!isMobile) {
+            return items;
+        }
+        const [home, ...others] = items.map(({ icon, ...item }) => ({ ...item, style: { paddingInline: 6 } }));
+        return [{ ...home, label: <Link to="/" aria-label="Home"><HomeOutlined/></Link> }, ...others];
+    }, [paths, isMobile]);
+}
+
+/**
+ * Layout of the home page, which is in no library: the navbar leads to the library shown last.
+ */
+export function HomeLayout({ children }) {
+    return <DashboardLayout navbarItems={useNavbarItems(LAST_LIBRARY_PATHS)}>{children}</DashboardLayout>;
+}
+
+/**
+ * Layout of the pages of a library: the navbar (Home, All books, Shelves, Notes, Files) with the library selector, the book detail
  * drawer and the "Add books" drawer, which the pages open from their toolbar (useBookAdd).
  */
 export default function MainLayout({ children }) {
     const { paths } = useLibrary();
-    const isMobile = useIsMobile();
-    // On a phone the names fit side by side only without their icons
-    const items = React.useMemo(() => navbarItems(paths).map(({ icon, ...item }) => isMobile ? item : { ...item, icon }), [paths, isMobile]);
+    const items = useNavbarItems(paths);
     const manageItem = useManageLibrariesItem();
     // {folder} while the "Add books" drawer is open (folder null for the whole library), null when closed
     const [addTarget, setAddTarget] = React.useState(null);

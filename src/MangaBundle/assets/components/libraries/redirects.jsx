@@ -5,11 +5,11 @@ import React from "react";
 import { useLocation, useParams } from "react-router";
 
 /**
- * The addresses without a library, from before there were several
+ * The addresses without a library: the ones from before there were several, and "/library", for the home page
  */
 
-/** / */
-export function HomeRedirect() {
+/** /library */
+export function LastLibraryRedirect() {
     return <LibraryRedirect to={paths => paths.library}/>;
 }
 

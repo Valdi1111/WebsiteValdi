@@ -53,7 +53,7 @@ One library is added at a time (`symfony/lock`), since the unique indexes do not
 
 ## 3. What a bundle gives: the pages
 
-The components are in `assets/components/libraries/`. Every page of a library is below `/libraries/:libraryId`:
+The components are in `assets/components/libraries/`. Every page of a library is below `/libraries/:libraryId`, and the home page is over all of them:
 
 ```jsx
 <LibrariesProvider site={site} api={api.libraries}>
@@ -61,7 +61,8 @@ The components are in `assets/components/libraries/`. Every page of a library is
         <Route path="/libraries/:libraryId" element={<LibraryRoute Api={LibraryApi}/>}>
             {/* the pages of a library */}
         </Route>
-        <Route path="/" element={<LibraryRedirect to={paths => paths.home}/>}/>
+        <Route path="/" element={<HomeLayout><Home/></HomeLayout>}/>
+        <Route path="/library" element={<LibraryRedirect to={paths => paths.home}/>}/>
         <Route path="*" element={<UnknownAddress/>}/>
     </Routes>
 </LibrariesProvider>
@@ -74,11 +75,12 @@ The components are in `assets/components/libraries/`. Every page of a library is
 What the user gets:
 
 - **The pages of a library** (`LibraryRoute`) have their library in the address, and `useLibrary()` gives it to them with its addresses. They are keyed by the library: switching mounts them afresh, so no filter, open drawer or folder of the old library stays. For an id that is not in the list, the list is read again first, because the library may be a new one. If it is not there, or is not a number, the page says "This library does not exist", with a link to one that does.
+- **The home page** (`components/dashboard/`) is outside `LibraryRoute`: `useLibrary()` does not work there. `DashboardLayout` has the navbar without the selector, and the "no libraries yet" page. `DashboardPage` loads the rows and shows them, and `DashboardRow` is a row with its arrows. A site gives the request, the width of the cards, and how to draw an item.
 - **The list of the libraries** is loaded once (`LibrariesProvider`). A first request that failed is sent again when the page changes, when the browser is back online and when the tab is shown again. Without any library a page says "There are no libraries yet", with **Add a library** for the admins.
 - **The selector** (`LibrarySelector`) is in the navbar when there is more than one library: each with its count, read again when the menu opens. It leads to the same page of the other library, without the search and the filters. On a phone it is an icon next to the avatar.
 - **Manage libraries** (`ManageLibrariesDrawer`), for the admins, is in the avatar menu (`useManageLibrariesItem()`) and in the selector. It shows each library with its folder, its counts and a "Folder not found" tag when the folder is not there, with **Open**, **Rename** (in place) and **Delete**. The counts are read again when the confirmation of **Delete** opens. Deleting the library shown leads to another one. When the variable lists no folder, the form of a new library is replaced by how to set it.
 - **The folder of a new library** (`LibraryFolderInput`) is a text field with the folders below the roots, one level at a time: choosing one fills the field and shows the folders inside it, typing narrows the list down, a `/` opens a folder. A root itself is not in the list, but it can be typed. The folders of the libraries and what is inside them are left out. A folder that contains a library is marked, since it is only a step towards the others in it. The name follows the folder until it is typed by hand.
-- **The addresses without a library** redirect. `LibraryRedirect` leads to the library shown last in this browser (localStorage), or to the one with the lowest id, and `ItemRedirect` to the library of an item, which the server tells. The search and the filters go along.
+- **The addresses without a library** redirect. The navbar of the home page uses them. `LibraryRedirect` leads to the library shown last in this browser (localStorage), or to the one with the lowest id, and `ItemRedirect` to the library of an item, which the server tells. The search and the filters go along.
 
 ## 4. Tests
 
@@ -86,5 +88,6 @@ What the user gets:
 | :--- | :--- |
 | `tests/CoreBundle/Service/Library/LibraryRootsTest` | The folders accepted and refused (nested, trailing slash, `..`, missing, a file, unreadable, a link inside and out of the roots, a root that is a link), the folders offered level by level |
 | `tests/BooksBundle/Service/LibraryManagerTest` | `AbstractLibraryManager`, through the manager of the books |
+| `tests/CoreBundle/assets/dashboardRow.test.js` (`npm test`) | Where the arrows of a row of the home page scroll to, and its ends |
 
-The tests of each bundle cover its variable, its `delete()` and its routes. The pages have no automatic tests: the project has no JavaScript test runner.
+The tests of each bundle cover its variable, its `delete()` and its routes. The components have no automatic tests.

@@ -24,6 +24,9 @@ export default function PageBody({ children, footer, padding = 24, ref }) {
             minWidth: 0,
             minHeight: 0,
             boxSizing: 'border-box',
+            // What is placed out of the flow in the content scrolls with it: else the document would be as long as the
+            // content, with a scrollbar of its own next to this one
+            position: 'relative',
             overflowY: 'auto',
             padding: gap,
         }}

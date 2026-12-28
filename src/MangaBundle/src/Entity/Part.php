@@ -2,6 +2,8 @@
 
 namespace App\MangaBundle\Entity;
 
+use App\MangaBundle\Model\DiskState;
+use App\MangaBundle\Model\Pages\ArchivePages;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Repository\PartRepository;
@@ -45,7 +47,7 @@ class Part
     #[ORM\Column(nullable: true)]
     private ?float $number = null;
 
-    /** The place in the series, from 1 without holes, given by PartOrder. It means nothing for a missing part */
+    /** The place in the series, from 1 without holes, given by PartOrder: the missing parts are last. It means nothing for an ignored one */
     #[ORM\Column(options: ['default' => 0])]
     private int $position = 0;
 
@@ -68,9 +70,16 @@ class Part
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $error = null;
 
-    /** The last scan did not find it. The row stays, with the progress of the users, for when it comes back */
-    #[ORM\Column(options: ['default' => false])]
-    private bool $missing = false;
+    #[ORM\Column(length: 20, enumType: DiskState::class, options: ['default' => DiskState::Present])]
+    private DiskState $state = DiskState::Present;
+
+    /**
+     * The fields an admin corrected, which nothing changes by itself. Null for none
+     *
+     * @var list<string>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $lockedFields = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, options: ['default' => new CurrentTimestamp()])]
     private \DateTimeImmutable $created;
@@ -93,9 +102,27 @@ class Part
         return $this->series;
     }
 
+    public function setSeries(Series $series): static
+    {
+        $this->series = $series;
+
+        return $this;
+    }
+
     public function getPath(): string
     {
         return $this->path;
+    }
+
+    /**
+     * The part goes on with another file or folder.
+     */
+    public function relink(string $path, PartType $type): static
+    {
+        $this->path = $path;
+        $this->type = $type;
+
+        return $this;
     }
 
     /**
@@ -212,14 +239,50 @@ class Part
         return $this;
     }
 
-    public function isMissing(): bool
+    public function getState(): DiskState
     {
-        return $this->missing;
+        return $this->state;
     }
 
-    public function setMissing(bool $missing): static
+    public function setState(DiskState $state): static
     {
-        $this->missing = $missing;
+        $this->state = $state;
+
+        return $this;
+    }
+
+    public function isPresent(): bool
+    {
+        return $this->state === DiskState::Present;
+    }
+
+    /**
+     * A .cbr that is really a RAR archive: it can be read once it is a .cbz.
+     */
+    public function isConvertible(): bool
+    {
+        return $this->isPresent() && $this->error === ArchivePages::RAR;
+    }
+
+    public function isLocked(string $field): bool
+    {
+        return in_array($field, $this->lockedFields ?? [], true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getLockedFields(): array
+    {
+        return $this->lockedFields ?? [];
+    }
+
+    /**
+     * @param array<string> $fields all of them: the others are unlocked
+     */
+    public function setLockedFields(array $fields): static
+    {
+        $this->lockedFields = array_values(array_unique($fields)) ?: null;
 
         return $this;
     }

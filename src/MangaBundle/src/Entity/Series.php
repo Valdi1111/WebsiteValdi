@@ -2,6 +2,8 @@
 
 namespace App\MangaBundle\Entity;
 
+use App\MangaBundle\Model\DiskState;
+use App\MangaBundle\Model\PlainNumber;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\SeriesRepository;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
@@ -22,10 +24,9 @@ class Series
     #[ORM\Column]
     private ?int $id = null;
 
-    /** Null only for a series stored before the libraries, until the scan of the one that holds its folder */
     #[ORM\ManyToOne(targetEntity: Library::class)]
-    #[ORM\JoinColumn(name: 'library_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
-    private ?Library $library;
+    #[ORM\JoinColumn(name: 'library_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
+    private Library $library;
 
     /** The name of the folder, compared byte by byte as the disk does: the default collation ignores case and accents */
     #[ORM\Column(length: 255, options: ['collation' => 'utf8mb4_bin'])]
@@ -37,9 +38,12 @@ class Series
     #[ORM\Column(length: 20, enumType: ReadingMode::class, options: ['default' => ReadingMode::Automatic])]
     private ReadingMode $readingMode = ReadingMode::Automatic;
 
-    /** The last scan did not find the folder */
-    #[ORM\Column(options: ['default' => false])]
-    private bool $missing = false;
+    /** Null: as the library */
+    #[ORM\Column(length: 20, nullable: true, enumType: PlainNumber::class)]
+    private ?PlainNumber $plainNumber = null;
+
+    #[ORM\Column(length: 20, enumType: DiskState::class, options: ['default' => DiskState::Present])]
+    private DiskState $state = DiskState::Present;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, options: ['default' => new CurrentTimestamp()])]
     private \DateTimeImmutable $created;
@@ -78,19 +82,23 @@ class Series
         return $this->id;
     }
 
-    public function getLibrary(): ?Library
+    public function getLibrary(): Library
     {
         return $this->library;
     }
 
     public function getLibraryId(): ?int
     {
-        return $this->library?->getId();
+        return $this->library->getId();
     }
 
-    public function setLibrary(Library $library): static
+    /**
+     * The series goes on with another folder, which may be in another library.
+     */
+    public function relink(Library $library, string $path): static
     {
         $this->library = $library;
+        $this->path = $path;
 
         return $this;
     }
@@ -124,16 +132,46 @@ class Series
         return $this;
     }
 
-    public function isMissing(): bool
+    /**
+     * The mode of the series, or of its library when it has none.
+     */
+    public function resolveReadingMode(): ReadingMode
     {
-        return $this->missing;
+        return $this->readingMode === ReadingMode::Automatic ? $this->library->getReadingMode() : $this->readingMode;
     }
 
-    public function setMissing(bool $missing): static
+    public function getPlainNumber(): ?PlainNumber
     {
-        $this->missing = $missing;
+        return $this->plainNumber;
+    }
+
+    public function setPlainNumber(?PlainNumber $plainNumber): static
+    {
+        $this->plainNumber = $plainNumber;
 
         return $this;
+    }
+
+    public function resolvePlainNumber(): PlainNumber
+    {
+        return $this->plainNumber ?? $this->library->getPlainNumber();
+    }
+
+    public function getState(): DiskState
+    {
+        return $this->state;
+    }
+
+    public function setState(DiskState $state): static
+    {
+        $this->state = $state;
+
+        return $this;
+    }
+
+    public function isPresent(): bool
+    {
+        return $this->state === DiskState::Present;
     }
 
     public function getCreated(): \DateTimeImmutable
@@ -156,6 +194,20 @@ class Series
     public function getMangabakaId(): ?int
     {
         return $this->mangabakaId;
+    }
+
+    /**
+     * Another match drops the releases: they are the volumes of the old one.
+     */
+    public function setMangabakaId(?int $id): static
+    {
+        if ($id !== $this->mangabakaId) {
+            $this->mangabakaId = $id;
+            $this->releases = null;
+            $this->releasesChecked = null;
+        }
+
+        return $this;
     }
 
     /**

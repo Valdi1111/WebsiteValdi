@@ -151,9 +151,6 @@ class ApiLibrariesControllerTest extends WebTestCase
         foreach (['/api/series/5/library', '/api/parts/11/library'] as $path) {
             $this->assertSame(['library_id' => 3], $this->json('ROLE_USER_MANGA', 'GET', $path));
         }
-        foreach (['/api/series/6/library', '/api/parts/12/library'] as $path) {
-            $this->assertSame('It is in no library.', $this->json('ROLE_USER_MANGA', 'GET', $path, status: Response::HTTP_NOT_FOUND)['detail']);
-        }
     }
 
     private static function setRoots(string $roots): void
@@ -177,7 +174,7 @@ class ApiLibrariesControllerTest extends WebTestCase
     }
 
     /**
-     * Series 5 and part 11 are in library 3, series 6 and part 12 in none.
+     * Series 5 and part 11 are in library 3.
      */
     private function client(string $role): KernelBrowser
     {
@@ -185,14 +182,10 @@ class ApiLibrariesControllerTest extends WebTestCase
         $client = $this->createClientWithoutDatabase();
         $library = MangaFixture::library(3, $this->fixture->root . '/Manga');
         $series = new Series($library, 'A');
-        $before = new Series($library, 'B');
-        new \ReflectionProperty($before, 'library')->setValue($before, null);
         foreach ([
             [$library, 3],
             [$series, 5],
-            [$before, 6],
             [new Part($series, 'Chapter 1.zip', PartType::Archive), 11],
-            [new Part($before, 'Chapter 1.zip', PartType::Archive), 12],
         ] as [$entity, $id]) {
             new \ReflectionProperty($entity, 'id')->setValue($entity, $id);
             static::getContainer()->get('doctrine')->getManager()->getUnitOfWork()->registerManaged($entity, ['id' => $id], []);

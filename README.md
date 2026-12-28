@@ -19,7 +19,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login & profiles (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
 | *(`games.<domain>` → Elementa Games tab)* | [`ElementagamesBundle`](src/ElementagamesBundle) | Elementa Games account login & profiles (Silver Palace), weekly session keep-alive, code redemption & redemption history, pull tracker (silver-palace-exporter imports) |
 | *(`games.<domain>` → Kuro Games tab)* | [`KurogamesBundle`](src/KurogamesBundle) | Kuro Games account login, reminders & code notifications (Wuthering Waves) with a Convene Tracker fed by the history URL and wuwatracker imports |
-| `manga.<domain>` | [`MangaBundle`](src/MangaBundle) | Manga and manhwa libraries: volumes and chapters from `.cbz`, `.zip` and folders of images, and new volumes |
+| `manga.<domain>` | [`MangaBundle`](src/MangaBundle) | Manga and manhwa libraries: reader for the volumes and the chapters in `.cbz`, `.zip` and folders of images, metadata and new volumes from MangaBaka |
 | `videos.<domain>` | [`VideosBundle`](src/VideosBundle) | Personal video archive with web file manager (list or grid with thumbnails, uploads of any size) & in-browser streaming player |
 | `mercure.<domain>` | **Caddy + Mercure** | Real-time SSE hub pushing live updates to React clients |
 
@@ -122,13 +122,16 @@ Lightweight application for browsing and streaming videos stored in `VIDEOS_BASE
 ---
 
 ### 10. [`MangaBundle`](src/MangaBundle): Manga & Manhwa Library
-Libraries of manga, each on a folder of the server with one folder per series ([guide](src/MangaBundle/README.md)). The files are read as they are, never converted or moved:
+Libraries of manga, each on a folder of the server with one folder per series ([guide](src/MangaBundle/README.md)). The files are read as they are, and change only when an admin asks:
+- **Home page:** the series the user is reading, and what was added last to each library.
 - **Libraries:** one shown at a time with a selector, and managed by the admins in a drawer, below the folders of `MANGA_LIBRARY_ROOTS`.
-- **Series and parts:** a volume or a chapter is a `.cbz` or `.zip` file, or a folder with one image per page. The kind, the number and the order come from the names, and the admins can correct them.
+- **Series and parts:** a volume or a chapter is a `.cbz` or `.zip` file, or a folder with one image per page. The kind, the number and the order come from the names, and the admins can correct them. A `.cbr` file is converted to `.cbz` when an admin asks (it needs the program `unrar`).
 - **Scan:** `manga:scan` finds the new, changed and deleted parts every night, or when an admin asks. It opens only what changed, and reports a broken archive on its part.
+- **Missing and ignored:** what is gone from the disk stays on the pages, marked as missing, until an admin deletes it or relinks it to its new file or folder, which keeps the progress of every user. A `.mangaignore` file, with the rules of a `.gitignore`, hides series and parts.
+- **Metadata:** description, authors, genres, status and covers from [MangaBaka](https://mangabaka.org). A new series is matched by itself when the title leaves no doubt, else by an admin. A field that an admin changes is locked, and a refresh keeps it.
 - **Reading:** reader for `.cbz`, `.zip` and folders of images: right to left, left to right (one page, or two side by side in a wide window) or continuous vertical for the manhwa, proposed from the shape of the pages and changeable for each series. The place is saved for each user. A phone gets smaller pages.
-- **New volumes:** the volumes that came out in English after the last one of a series, and the ones to come, from [MangaBaka](https://mangabaka.org) (`manga:releases:check`, every night).
-- `ROLE_USER_MANGA` reads; the libraries, the scan, the corrections and the write actions of the file manager need `ROLE_ADMIN_MANGA`.
+- **New volumes:** the volumes that came out in English after the last one of a series, and the ones to come, from MangaBaka too (`manga:releases:check`, every night).
+- `ROLE_USER_MANGA` reads; the libraries, the scan, the corrections, the metadata and all that changes the files need `ROLE_ADMIN_MANGA`.
 
 ---
 

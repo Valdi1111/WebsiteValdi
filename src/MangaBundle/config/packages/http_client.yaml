@@ -3,5 +3,5 @@ http_client:
         manga.mangabaka.client:
             base_uri: 'https://api.mangabaka.org'
             timeout: 15
-            # After a 429 it waits as long as Retry-After says
+            # After a 429 it waits as long as Retry-After says. MangaBakaClient turns the retries off for a page
             retry_failed: true

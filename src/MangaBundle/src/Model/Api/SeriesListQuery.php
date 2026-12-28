@@ -2,6 +2,7 @@
 
 namespace App\MangaBundle\Model\Api;
 
+use App\MangaBundle\Model\SeriesListFilter;
 use App\MangaBundle\Model\SeriesListSort;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -12,20 +13,22 @@ readonly class SeriesListQuery
 {
     public function __construct(
         #[Assert\Range(min: 1, max: 100)]
-        public int            $limit = 20,
+        public int               $limit = 20,
 
         #[Assert\PositiveOrZero]
-        public int            $offset = 0,
+        public int               $offset = 0,
 
         /** Words searched in the title and in the name of the folder; each one must be in one of them */
         #[Assert\Length(max: 255)]
-        public ?string        $q = null,
+        public ?string           $q = null,
 
-        public SeriesListSort $sort = SeriesListSort::Recent,
+        public SeriesListSort    $sort = SeriesListSort::Recent,
 
         /** `asc` or `desc`; the natural direction of the sort when missing */
         #[Assert\Choice(choices: ['asc', 'desc'])]
-        public ?string        $order = null,
+        public ?string           $order = null,
+
+        public ?SeriesListFilter $filter = null,
     ) {
     }
 

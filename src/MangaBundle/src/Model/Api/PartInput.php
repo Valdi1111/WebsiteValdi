@@ -10,6 +10,12 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 readonly class PartInput
 {
+    public const array LOCKS = ['kind', 'number'];
+
+    /**
+     * @param list<string>|null $locked the fields that stay locked, of LOCKS: the others are of the metadata, and stay as
+     *                                  they are. Null locks the ones that change
+     */
     public function __construct(
         public PartKind $kind,
 
@@ -20,6 +26,9 @@ readonly class PartInput
         /** Its place in the series, from 1; null for the automatic order */
         #[Assert\Positive]
         public ?int     $fixedPosition = null,
+
+        #[Assert\All(new Assert\Type('string'))]
+        public ?array   $locked = null,
     ) {
     }
 }

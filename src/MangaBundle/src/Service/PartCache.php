@@ -7,8 +7,12 @@ use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
- * What the site makes of the parts and keeps by their id: the covers and the sizes of the pages (PageSizeReader).
- * Nothing of it expires, so it is removed with its part, and made again when the part changes.
+ * What the site keeps of the parts and of the series outside the database. Nothing of it expires.
+ *
+ * - What it makes of the file of a part: the cover from the first page, and the sizes of the pages (PageSizeReader).
+ *   forget() removes it when the file changes, and it is made again.
+ * - The covers that MangaBaka gave or an admin sent (CoverStore). Nothing makes them again: only remove() and
+ *   removeSeries() take them away, when the part or the series is deleted.
  */
 class PartCache
 {
@@ -16,10 +20,13 @@ class PartCache
         private readonly CacheManager           $cacheManager,
         #[Target('manga.page_sizes.cache')]
         private readonly CacheItemPoolInterface $pageSizes,
+        private readonly CoverStore             $covers,
     ) {
     }
 
     /**
+     * The files of these parts changed.
+     *
      * @param list<int> $ids of the parts
      */
     public function forget(array $ids): void
@@ -31,5 +38,30 @@ class PartCache
         $keys = array_map(strval(...), $ids);
         $this->cacheManager->remove($keys, CoverUrlGenerator::FILTERS);
         $this->pageSizes->deleteItems($keys);
+    }
+
+    /**
+     * These parts are deleted.
+     *
+     * @param list<int> $ids of the parts
+     */
+    public function remove(array $ids): void
+    {
+        $this->forget($ids);
+        foreach ($ids as $id) {
+            $this->covers->clean('parts/' . $id);
+        }
+    }
+
+    /**
+     * These series are deleted. Their parts need remove().
+     *
+     * @param list<int> $ids of the series
+     */
+    public function removeSeries(array $ids): void
+    {
+        foreach ($ids as $id) {
+            $this->covers->clean('series/' . $id);
+        }
     }
 }

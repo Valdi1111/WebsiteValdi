@@ -7,11 +7,14 @@ use App\MangaBundle\Model\MangaFile;
 use App\MangaBundle\Model\NaturalOrder;
 
 /**
- * The images of a .cbz or .zip file, inner folders included, by their path in natural order. Opening it reads only the
+ * The images of a .cbz or .zip file, or of a .cbr that is really one of these, inner folders included, by their path in natural order. Opening it reads only the
  * directory at the end of the file. An entry is read by its index and never written to the disk, whatever its path.
  */
 final readonly class ArchivePages implements PartPages
 {
+    /** Why a real .cbr cannot be read: Part::isConvertible() knows it by this */
+    public const string RAR = 'It is a RAR archive: convert it to CBZ to read it.';
+
     /**
      * @param list<array{index: int, name: string, size: int, crc: int}> $pages
      */
@@ -35,7 +38,7 @@ final readonly class ArchivePages implements PartPages
         }
         $zip = new \ZipArchive();
         if ($zip->open($file, \ZipArchive::RDONLY) !== true) {
-            throw MangaException::unreadable('The file is not a readable zip archive.');
+            throw MangaException::unreadable(self::isRar($file) ? self::RAR : 'The file is not a readable zip archive.');
         }
 
         $pages = [];
@@ -61,6 +64,32 @@ final readonly class ArchivePages implements PartPages
             dechex($stat['mtime']) . '-' . dechex($stat['size']),
             $documents,
         );
+    }
+
+    /**
+     * Only for a .cbr: the .cbz that the conversion makes of any other name could be the file itself.
+     */
+    private static function isRar(string $file): bool
+    {
+        return str_ends_with(strtolower($file), '.cbr') && @file_get_contents($file, length: 6) === "Rar!\x1A\x07";
+    }
+
+    /**
+     * Whether an archive is a part, for a scan: a .cbz or a .cbr always is, and a .zip unless it has no images, or holds
+     * books or other archives. One that cannot be opened is a part with an error.
+     */
+    public static function isPart(string $file): bool
+    {
+        if (!str_ends_with(strtolower($file), '.zip')) {
+            return true;
+        }
+        try {
+            $pages = self::read($file);
+        } catch (MangaException) {
+            return true;
+        }
+
+        return $pages->count() > 0 && !$pages->hasDocuments();
     }
 
     /**

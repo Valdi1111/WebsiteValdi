@@ -5,12 +5,14 @@ namespace App\Tests\MangaBundle\Service;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartType;
+use App\MangaBundle\Service\CoverStore;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\MangaCoverLoader;
 use App\MangaBundle\Service\MangaFolder;
 use App\Tests\MangaBundle\MangaDatabaseTrait;
 use App\Tests\MangaBundle\MangaFixture;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Liip\ImagineBundle\Imagine\Filter\FilterManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -58,16 +60,23 @@ class MangaCoverLoaderTest extends KernelTestCase
         }
     }
 
-    public function testAPartInNoLibrary(): void
+    public function testAStoredCover(): void
     {
-        $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
-        $id = $this->createPart('Chapter 1.zip');
-        $series = $this->parts[$id]->getSeries();
-        new \ReflectionProperty($series, 'library')->setValue($series, null);
+        $store = $this->store();
+        $store->write('series/5/0123456789abcdef', $image = MangaFixture::image('cover', 40, 60));
 
-        $this->expectException(NotLoadableException::class);
+        $cover = $this->loader()->find('series/5/0123456789abcdef');
+        $this->assertSame([$image, 'image/jpeg', 'jpg'], [$cover->getContent(), $cover->getMimeType(), $cover->getFormat()]);
 
-        $this->loader()->find($id);
+        $this->fixture->file('secret.jpg', $image);
+        foreach (['series/6/0123456789abcdef', 'series/5/0123456789abcdee', 'series/5', 'series/5/../../secret.jpg', '12/0123456789abcdef', ''] as $path) {
+            try {
+                $this->loader()->find($path);
+                $this->fail($path);
+            } catch (NotLoadableException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     /**
@@ -100,7 +109,12 @@ class MangaCoverLoaderTest extends KernelTestCase
 
     private function loader(): MangaCoverLoader
     {
-        return new MangaCoverLoader($this->partRepository(), new MangaFolder());
+        return new MangaCoverLoader($this->partRepository(), new MangaFolder(), $this->store());
+    }
+
+    private function store(): CoverStore
+    {
+        return new CoverStore($this->fixture->root . '/covers', $this->createStub(CacheManager::class));
     }
 
     private function createPart(string $path): int

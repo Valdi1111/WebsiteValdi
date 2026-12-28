@@ -5,11 +5,14 @@ namespace App\Tests\MangaBundle\Repository;
 use App\CoreBundle\Entity\User;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
+use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\Api\SeriesListQuery;
+use App\MangaBundle\Model\SeriesListFilter;
 use App\MangaBundle\Model\SeriesListSort;
 use App\MangaBundle\Repository\LibraryRepository;
 use App\MangaBundle\Repository\PartRepository;
+use App\MangaBundle\Repository\ProgressRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\Tests\CoreBundle\Doctrine\RepositoryDqlTrait;
 use App\Tests\MangaBundle\MangaFixture;
@@ -32,6 +35,9 @@ class MangaRepositoriesTest extends KernelTestCase
             yield $sort->value => [new SeriesListQuery(q: 'heart 100%', sort: $sort)];
             yield $sort->value . ', the other way' => [new SeriesListQuery(sort: $sort, order: $sort->defaultDirection() === \SortDirection::Ascending ? 'desc' : 'asc')];
         }
+        foreach (SeriesListFilter::cases() as $filter) {
+            yield $filter->value => [new SeriesListQuery(filter: $filter)];
+        }
     }
 
     #[DataProvider('queries')]
@@ -39,15 +45,36 @@ class MangaRepositoriesTest extends KernelTestCase
     {
         new SeriesRepository($this->recordingRegistry(Series::class))->search(MangaFixture::library(), new User(), $query);
 
-        $this->assertCount(3, $this->recordedDql, 'The page, the count of the series that match, the count of all');
+        $this->assertCount(4, $this->recordedDql, 'The page, the count of the series that match, the count of all, the count of the missing ones');
         $this->assertCompiles();
         foreach ($this->recordedDql as $dql) {
             $this->assertStringContainsString('s.library = :library', $dql);
+            $this->assertStringContainsString('s.state <> :ignored', $dql);
         }
         $this->assertSame($query->q === null ? 0 : 2, substr_count($this->recordedDql[1], 's.title LIKE'), 'One condition for each word');
         // The collation of the path tells upper and lower case apart
         $this->assertSame($query->q === null ? 0 : 2, substr_count($this->recordedDql[1], 'LOWER(s.path) LIKE LOWER('));
         $this->assertStringNotContainsString('LIKE', $this->recordedDql[2]);
+        $this->assertStringNotContainsString('EXISTS', $this->recordedDql[2]);
+        $this->assertStringContainsString('s.state = :missing OR EXISTS', $this->recordedDql[3]);
+        $this->assertStringNotContainsString('LIKE', $this->recordedDql[3], 'Whatever is searched');
+        $this->assertStringNotContainsString(':present', $query->filter === null ? implode($this->recordedDql) : '', 'The missing series are in the list and in its counts');
+    }
+
+    public function testTheFiltersOfTheListAreAboutOneUser(): void
+    {
+        foreach ([[SeriesListFilter::Unread, 0], [SeriesListFilter::Reading, 1], [SeriesListFilter::Read, 1]] as [$filter, $left]) {
+            $this->recordedDql = [];
+            new SeriesRepository($this->recordingRegistry(Series::class))->search(MangaFixture::library(), new User(), new SeriesListQuery(sort: SeriesListSort::Title, filter: $filter));
+
+            foreach (array_slice($this->recordedDql, 0, 2) as $dql) {
+                $this->assertStringContainsString('s.state = :present', $dql, 'A series that is gone is neither read nor unread');
+                $this->assertStringContainsString('bpr.user = :user', $dql);
+                $this->assertSame($left, substr_count($dql, 'lpr.user = :user AND lpr.finished = :finished'));
+            }
+            $this->assertSame($filter === SeriesListFilter::Unread, str_contains($this->recordedDql[0], 'NOT EXISTS (SELECT bp.id'));
+            $this->assertSame($filter === SeriesListFilter::Read, str_contains($this->recordedDql[0], 'NOT EXISTS (SELECT lp.id'));
+        }
     }
 
     public function testTheStatistics(): void
@@ -66,7 +93,6 @@ class MangaRepositoriesTest extends KernelTestCase
         $this->assertCount(2, $this->recordedDql);
         $this->assertCompiles();
         $this->assertStringEndsWith('ORDER BY s.releasesChecked ASC, s.title ASC', $this->recordedDql[0], 'The ones read longest ago first');
-        $this->assertStringContainsString('s.library IS NOT NULL', $this->recordedDql[0], 'Not the ones stored before the libraries');
     }
 
     public function testTheSeriesOfEveryLibrary(): void
@@ -74,8 +100,8 @@ class MangaRepositoriesTest extends KernelTestCase
         new SeriesRepository($this->recordingRegistry(Series::class))->findInLibraries();
 
         $this->assertCompiles();
-        $this->assertStringContainsString('INNER JOIN s.library l', $this->recordedDql[0], 'Not the ones stored before the libraries');
-        $this->assertStringContainsString('s.missing = :missing', $this->recordedDql[0]);
+        $this->assertStringContainsString('INNER JOIN s.library l', $this->recordedDql[0], 'The library is read with them');
+        $this->assertStringContainsString('s.state = :present', $this->recordedDql[0]);
     }
 
     public function testTheLibraries(): void
@@ -83,7 +109,7 @@ class MangaRepositoriesTest extends KernelTestCase
         $this->assertSame([], new LibraryRepository($this->recordingRegistry(Library::class))->findSummaries());
 
         $this->assertCount(1, $this->recordedDql, 'With the counts');
-        $this->assertStringContainsString('s.missing = :missing', $this->recordedDql[0]);
+        $this->assertStringContainsString('s.state = :present', $this->recordedDql[0]);
         $this->assertCompiles();
     }
 
@@ -92,12 +118,38 @@ class MangaRepositoriesTest extends KernelTestCase
         $repository = new PartRepository($this->recordingRegistry(Part::class));
         $repository->findInLibrary(MangaFixture::library(), [1, 2]);
         $repository->findIdsByLibrary(MangaFixture::library());
+        $series = new SeriesRepository($this->recordingRegistry(Series::class));
+        $series->findInLibrary(MangaFixture::library(), [1, 2]);
+        $series->findIdsByLibrary(MangaFixture::library());
 
-        $this->assertCount(2, $this->recordedDql);
+        $this->assertCount(4, $this->recordedDql);
         $this->assertCompiles();
         foreach ($this->recordedDql as $dql) {
             $this->assertStringContainsString('s.library = :library', $dql);
         }
+        $this->assertSame([true, false, true, false], array_map(static fn (string $dql): bool => str_contains($dql, '.state <> :ignored'), $this->recordedDql), 'What an admin chooses, and everything');
+    }
+
+    public function testWhatARemovalTakes(): void
+    {
+        $this->assertSame(['parts' => 0, 'missing' => 0, 'size' => 0], new PartRepository($this->recordingRegistry(Part::class))->measure([1], [2]));
+        $this->assertSame(0, new ProgressRepository($this->recordingRegistry(Progress::class))->countUsers([1], [2]));
+        new ProgressRepository($this->recordingRegistry(Progress::class))->findRead([]);
+
+        $this->assertStringNotContainsString('user', array_last($this->recordedDql), 'Of any user');
+        $this->assertCount(3, $this->recordedDql);
+        $this->assertCompiles();
+        array_pop($this->recordedDql);
+        foreach ($this->recordedDql as $dql) {
+            $this->assertStringContainsString('p.series IN (:series) OR p.id IN (:parts)', $dql);
+        }
+    }
+
+    public function testThePartsToRelinkWith(): void
+    {
+        $this->assertSame([], new PartRepository($this->recordingRegistry(Part::class))->findPresentKeys());
+
+        $this->assertCompiles();
     }
 
     public function testTheFirstParts(): void
@@ -107,6 +159,8 @@ class MangaRepositoriesTest extends KernelTestCase
         $repository->findWithCover();
 
         $this->assertCompiles();
+        $this->assertStringNotContainsString('MIN(', $this->recordedDql[0], 'Slow on a series with hundreds of parts');
+        $this->assertStringContainsString('p.state = :present', $this->recordedDql[1], 'A cover cannot be made from a file that is gone');
     }
 
     private function assertCompiles(): void

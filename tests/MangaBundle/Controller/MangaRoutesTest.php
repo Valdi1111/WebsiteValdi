@@ -26,9 +26,13 @@ class MangaRoutesTest extends WebTestCase
     use WithoutDatabaseClientTrait;
 
     /** The writes of a reader: their own progress. Any other one is for the admins */
-    private const array USER_WRITES = ['manga_api_libraries_id_parts_id_progress', 'manga_api_libraries_id_parts_mark'];
+    private const array USER_WRITES = ['manga_api_libraries_id_parts_id_progress', 'manga_api_libraries_id_parts_mark', 'manga_api_libraries_id_series_mark'];
     /** Read by the admins only */
-    private const array ADMIN_READS = ['manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_scan_get', 'manga_api_releases_check'];
+    private const array ADMIN_READS = [
+        'manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_scan_get', 'manga_api_releases_check', 'manga_api_libraries_id_convert_get',
+        'manga_api_libraries_id_ignored', 'manga_api_libraries_id_series_id_ignored', 'manga_api_libraries_id_series_id_relink_candidates',
+        'manga_api_metadata_search', 'manga_api_libraries_id_metadata_refresh_get', 'manga_api_libraries_id_series_id_covers', 'manga_api_libraries_id_parts_id_covers',
+    ];
 
     private MangaFixture $fixture;
 
@@ -185,11 +189,72 @@ class MangaRoutesTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>, string}> method, path, body, message
+     */
+    public static function wrongBodies(): iterable
+    {
+        yield 'an unknown kind' => ['PUT', '/parts', ['parts' => [11], 'kind' => 'book'], 'kind'];
+        yield 'no part' => ['PUT', '/parts', ['parts' => [], 'kind' => 'volume'], 'parts'];
+        yield 'an unknown reading mode' => ['PUT', '/series', ['series' => [5], 'reading_mode' => 'down'], 'reading_mode'];
+        yield 'an unknown setting' => ['PUT', '/settings', ['reading_mode' => 'auto', 'plain_number' => 'page'], 'plain_number'];
+        yield 'a setting that is not there' => ['PUT', '/settings', ['reading_mode' => 'auto'], 'plain_number'];
+        yield 'ids that are not numbers' => ['POST', '/remove', ['series' => ['a'], 'files' => true], 'series'];
+        yield 'a path that is not a text' => ['POST', '/restore', ['paths' => [['a']]], 'paths'];
+        yield 'nothing to restore' => ['POST', '/restore', [], 'paths'];
+        yield 'no target' => ['POST', '/parts/13/relink', [], 'target'];
+        yield 'nothing to convert' => ['POST', '/convert', ['parts' => []], 'parts'];
+        yield 'no series' => ['PUT', '/series/mark-read', ['series' => []], 'series'];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[DataProvider('wrongBodies')]
+    public function testAWrongBodyIsRefused(string $method, string $path, array $body, string $field): void
+    {
+        $client = $this->client(['ROLE_ADMIN_MANGA']);
+
+        $client->jsonRequest($method, self::url('manga.domain_name', '/api/libraries/3' . $path), $body);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertStringContainsStringIgnoringCase(str_replace('_', '', $field), str_replace('_', '', self::jsonResponse($client)['detail']));
+    }
+
+    public function testAWrongFilterOfTheList(): void
+    {
+        $client = $this->client(['ROLE_USER_MANGA']);
+
+        $client->request('GET', self::url('manga.domain_name', '/api/libraries/3/series?filter=lost'));
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+    }
+
+    public function testTheSettingsOfALibraryAndWhatIsIgnored(): void
+    {
+        $client = $this->client(['ROLE_ADMIN_MANGA']);
+        $this->fixture->file('A/.mangaignore', "/Chapter\\ 2\n");
+
+        $answers = [];
+        foreach (['/settings', '/ignored', '/series/5/ignored', '/convert'] as $path) {
+            $client->request('GET', self::url('manga.domain_name', "/api/libraries/3$path"));
+            self::assertResponseIsSuccessful();
+            $answers[] = self::jsonResponse($client);
+        }
+
+        $this->assertSame([
+            ['reading_mode' => 'auto', 'plain_number' => 'auto'],
+            ['items' => []],
+            ['items' => [['path' => 'A/Chapter 2', 'name' => 'Chapter 2', 'rule' => '/Chapter\ 2', 'file' => 'A/.mangaignore']]],
+            ['conversion' => null],
+        ], $answers);
+    }
+
     public function testALibraryWhoseFolderIsNotThere(): void
     {
         $client = $this->client(['ROLE_ADMIN_MANGA']);
 
-        foreach (['/parts/21/pages/1' => 'GET', '/scan' => 'POST', '/files/files' => 'GET'] as $path => $method) {
+        foreach (['/parts/21/pages/1' => 'GET', '/scan' => 'POST', '/ignored' => 'GET', '/files/files' => 'GET'] as $path => $method) {
             $client->request($method, self::url('manga.domain_name', "/api/libraries/4$path"));
 
             $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $client->getResponse()->getStatusCode(), $path);

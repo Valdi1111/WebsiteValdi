@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "data": [
+    {"series_id": 3397, "count_type": "main", "release_date": "2021-03-02", "sequence_string": "1", "sequence_numeric": 1, "identifiers": [{"id": "9781975319434", "name": "isbn"}], "description": {"desc": "Known as the Weakest Hunter of All Mankind, E-rank hunter Ji", "source": "Ize Press"}, "collections": [{"language": {"iso": "en"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 3397, "count_type": "main", "release_date": "2021-03-02", "sequence_string": "1", "sequence_numeric": 1, "identifiers": [{"id": "9781975319441", "name": "isbn"}], "description": {"desc": "Known as the Weakest Hunter of All Mankind, E-rank hunter Ji", "source": "Ize Press"}, "collections": [{"language": {"iso": "en"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "digital"}]},
+    {"series_id": 3397, "count_type": "main", "release_date": "2018-03-04", "sequence_string": "1", "sequence_numeric": 1, "identifiers": null, "description": {"desc": null, "source": null}, "collections": [{"language": {"iso": "ko"}, "edition": {"name": "Standard Edition"}, "type": "chapter", "medium": "digital"}]},
+    {"series_id": 3397, "count_type": "main", "release_date": "2021-07-20", "sequence_string": "2", "sequence_numeric": 2, "identifiers": [{"id": "9781975319458", "name": "isbn"}], "description": {"desc": "Ever since he woke up in the hospital, Jinwoo’s been thrown ", "source": "Ize Press"}, "collections": [{"language": {"iso": "en"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "paperback"}]},
+    {"series_id": 3397, "count_type": "main", "release_date": "2021-07-20", "sequence_string": "2", "sequence_numeric": 2, "identifiers": [{"id": "9781975319465", "name": "isbn"}], "description": {"desc": "Ever since he woke up in the hospital, Jinwoo’s been thrown ", "source": "Ize Press"}, "collections": [{"language": {"iso": "en"}, "edition": {"name": "Standard Edition"}, "type": "volume", "medium": "digital"}]},
+    {"series_id": 3397, "count_type": "main", "release_date": "2018-03-04", "sequence_string": "2", "sequence_numeric": 2, "identifiers": null, "description": {"desc": null, "source": null}, "collections": [{"language": {"iso": "ko"}, "edition": {"name": "Standard Edition"}, "type": "chapter", "medium": "digital"}]}
+  ],
+  "pagination": {"count": 33, "next": null, "previous": null, "page": 1, "limit": 50}
+}

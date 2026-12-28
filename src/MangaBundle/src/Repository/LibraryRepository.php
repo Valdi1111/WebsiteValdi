@@ -4,6 +4,7 @@ namespace App\MangaBundle\Repository;
 
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Series;
+use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\LibrarySummary;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -32,8 +33,8 @@ class LibraryRepository extends ServiceEntityRepository
     {
         $rows = $this->createQueryBuilder('l')
             ->select('l.id', 'l.name', 'l.basePath')
-            ->addSelect(sprintf('(SELECT COUNT(s.id) FROM %s s WHERE s.library = l AND s.missing = :missing) AS seriesCount', Series::class))
-            ->setParameter('missing', false)
+            ->addSelect(sprintf('(SELECT COUNT(s.id) FROM %s s WHERE s.library = l AND s.state = :present) AS seriesCount', Series::class))
+            ->setParameter('present', DiskState::Present)
             ->addOrderBy('l.name', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();

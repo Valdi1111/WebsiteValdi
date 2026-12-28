@@ -8,7 +8,9 @@ use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\Api\SeriesListQuery;
+use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
+use App\MangaBundle\Model\SeriesListFilter;
 use App\MangaBundle\Model\SeriesListSort;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query\Expr\Join;
@@ -31,23 +33,27 @@ class SeriesRepository extends ServiceEntityRepository
     }
 
     /**
-     * One page of the list of a library, without the missing series.
+     * One page of the list of a library, without the ignored series.
      *
-     * @return array{series: Series[], series_count: int, total_count: int} `series_count` counts the series that
-     *         match, `total_count` all of them
+     * @return array{series: Series[], series_count: int, total_count: int, missing_count: int} `series_count` counts the
+     *         series that match, `total_count` all of them, `missing_count` the ones of SeriesListFilter::Missing. The
+     *         missing series are in the list, so they are counted here
      */
     public function search(Library $library, User $user, SeriesListQuery $query): array
     {
         $all = $this->createQueryBuilder('s')
             ->andWhere('s.library = :library')
-            ->andWhere('s.missing = :missing')
+            ->andWhere('s.state <> :ignored')
             ->setParameter('library', $library)
-            ->setParameter('missing', false);
+            ->setParameter('ignored', DiskState::Ignored);
         $filtered = clone $all;
         foreach ($query->terms() as $i => $term) {
             // The collation of the path tells upper and lower case apart
             $filtered->andWhere("(s.title LIKE :term$i OR LOWER(s.path) LIKE LOWER(:term$i))")
                 ->setParameter("term$i", '%' . addcslashes($term, '%_\\') . '%');
+        }
+        if ($query->filter !== null) {
+            self::filter($filtered, $query->filter, $user);
         }
 
         $page = (clone $filtered)
@@ -55,8 +61,9 @@ class SeriesRepository extends ServiceEntityRepository
             ->setMaxResults($query->limit);
         $direction = $query->direction();
         match ($query->sort) {
+            // The missing parts count too: a series that is gone keeps its place in the list
             SeriesListSort::Recent => $page
-                ->leftJoin(Part::class, 'p', Join::ON, 'p.series = s AND p.missing = :missing')
+                ->leftJoin(Part::class, 'p', Join::ON, 'p.series = s AND p.state <> :ignored')
                 ->leftJoin(Progress::class, 'pr', Join::ON, 'pr.part = p AND pr.user = :user')
                 ->addSelect('COALESCE(MAX(pr.lastRead), s.created) AS HIDDEN sortRecent')
                 ->setParameter('user', $user)
@@ -66,17 +73,76 @@ class SeriesRepository extends ServiceEntityRepository
             SeriesListSort::Title => $page->addOrderBy('s.title', $direction),
         };
         $page->addOrderBy('s.id', $direction);
+        $missing = clone $all;
+        self::filter($missing, SeriesListFilter::Missing, $user);
 
         return [
             'series' => $page->getQuery()->getResult(),
             'series_count' => $this->countSeries($filtered),
             'total_count' => $this->countSeries($all),
+            'missing_count' => $this->countSeries($missing),
         ];
+    }
+
+    private static function filter(QueryBuilder $qb, SeriesListFilter $filter, User $user): void
+    {
+        if ($filter === SeriesListFilter::Missing) {
+            $qb->andWhere(sprintf('(s.state = :missing OR EXISTS (SELECT mp.id FROM %s mp WHERE mp.series = s AND mp.state = :missing))', Part::class))
+                ->setParameter('missing', DiskState::Missing);
+
+            return;
+        }
+
+        $begun = sprintf('EXISTS (SELECT bp.id FROM %s bp INNER JOIN %s bpr ON bpr.part = bp AND bpr.user = :user WHERE bp.series = s AND bp.state = :present)', Part::class, Progress::class);
+        $left = sprintf('EXISTS (SELECT lp.id FROM %s lp LEFT JOIN %s lpr ON lpr.part = lp AND lpr.user = :user AND lpr.finished = :finished WHERE lp.series = s AND lp.state = :present AND lpr.part IS NULL)', Part::class, Progress::class);
+        $qb->andWhere('s.state = :present')
+            ->andWhere($filter === SeriesListFilter::Unread ? 'NOT ' . $begun : $begun)
+            ->setParameter('present', DiskState::Present)
+            ->setParameter('user', $user);
+        if ($filter !== SeriesListFilter::Unread) {
+            $qb->andWhere($filter === SeriesListFilter::Reading ? $left : 'NOT ' . $left)
+                ->setParameter('finished', true);
+        }
     }
 
     private function countSeries(QueryBuilder $qb): int
     {
         return (int) (clone $qb)->select('COUNT(s.id)')->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Every series of a library, also the missing and the ignored ones.
+     *
+     * @return list<int>
+     */
+    public function findIdsByLibrary(Library $library): array
+    {
+        return $this->createQueryBuilder('s')
+            ->select('s.id')
+            ->andWhere('s.library = :library')
+            ->setParameter('library', $library)
+            ->getQuery()
+            ->getSingleColumnResult();
+    }
+
+    /**
+     * The ones of these series that are in a library, without the ignored ones.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<Series>
+     */
+    public function findInLibrary(Library $library, array $ids): array
+    {
+        return $this->createQueryBuilder('s')
+            ->andWhere('s.id IN (:ids)')
+            ->andWhere('s.library = :library')
+            ->andWhere('s.state <> :ignored')
+            ->setParameter('ids', $ids)
+            ->setParameter('library', $library)
+            ->setParameter('ignored', DiskState::Ignored)
+            ->getQuery()
+            ->getResult();
     }
 
     /**
@@ -89,8 +155,8 @@ class SeriesRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('s')
             ->addSelect('l')
             ->innerJoin('s.library', 'l')
-            ->andWhere('s.missing = :missing')
-            ->setParameter('missing', false)
+            ->andWhere('s.state = :present')
+            ->setParameter('present', DiskState::Present)
             ->addOrderBy('s.title', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
@@ -106,10 +172,9 @@ class SeriesRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('s')
             ->select('s.id')
-            ->andWhere('s.library IS NOT NULL')
-            ->andWhere('s.missing = :missing')
-            ->andWhere(sprintf('EXISTS (SELECT p.id FROM %s p WHERE p.series = s AND p.missing = :missing AND p.kind = :volume AND p.number IS NOT NULL)', Part::class))
-            ->setParameter('missing', false)
+            ->andWhere('s.state = :present')
+            ->andWhere(sprintf('EXISTS (SELECT p.id FROM %s p WHERE p.series = s AND p.state = :present AND p.kind = :volume AND p.number IS NOT NULL)', Part::class))
+            ->setParameter('present', DiskState::Present)
             ->setParameter('volume', PartKind::Volume)
             ->addOrderBy('s.releasesChecked', \SortDirection::Ascending)
             ->addOrderBy('s.title', \SortDirection::Ascending);
@@ -130,12 +195,12 @@ class SeriesRepository extends ServiceEntityRepository
             ->select('IDENTITY(p.series) AS series', 'MAX(p.number) AS last')
             ->from(Part::class, 'p')
             ->andWhere('p.series IN (:series)')
-            ->andWhere('p.missing = :missing')
+            ->andWhere('p.state = :present')
             ->andWhere('p.kind = :volume')
             ->andWhere('p.number IS NOT NULL')
             ->groupBy('p.series')
             ->setParameter('series', $ids)
-            ->setParameter('missing', false)
+            ->setParameter('present', DiskState::Present)
             ->setParameter('volume', PartKind::Volume)
             ->getQuery()
             ->getArrayResult();
@@ -144,35 +209,76 @@ class SeriesRepository extends ServiceEntityRepository
     }
 
     /**
-     * How many parts each series has, and how many the user read, by the id of the series.
+     * How many parts each series has, and how many the user read, by the id of the series. The missing parts are only in
+     * `missing`, and in `lastRead`: the user did read them.
      *
      * @param list<int> $ids
      *
-     * @return array<int, array{series: int, parts: int, volumes: int, finished: int, lastRead: ?string}>
+     * @return array<int, array{series: int, parts: int, volumes: int, finished: int, missing: int, lastRead: ?string}>
      */
     public function statistics(User $user, array $ids): array
     {
         $rows = $this->getEntityManager()->createQueryBuilder()
             ->select(
                 'IDENTITY(p.series) AS series',
-                'COUNT(p.id) AS parts',
-                'SUM(CASE WHEN p.kind = :volume THEN 1 ELSE 0 END) AS volumes',
-                'SUM(CASE WHEN pr.finished = :finished THEN 1 ELSE 0 END) AS finished',
+                'SUM(CASE WHEN p.state = :present THEN 1 ELSE 0 END) AS parts',
+                'SUM(CASE WHEN p.state = :present AND p.kind = :volume THEN 1 ELSE 0 END) AS volumes',
+                'SUM(CASE WHEN p.state = :present AND pr.finished = :finished THEN 1 ELSE 0 END) AS finished',
+                'SUM(CASE WHEN p.state = :missing THEN 1 ELSE 0 END) AS missing',
                 'MAX(pr.lastRead) AS lastRead',
             )
             ->from(Part::class, 'p')
             ->leftJoin(Progress::class, 'pr', Join::ON, 'pr.part = p AND pr.user = :user')
             ->andWhere('p.series IN (:series)')
-            ->andWhere('p.missing = :missing')
+            ->andWhere('p.state <> :ignored')
             ->groupBy('p.series')
             ->setParameter('volume', PartKind::Volume)
             ->setParameter('finished', true)
-            ->setParameter('missing', false)
+            ->setParameter('present', DiskState::Present)
+            ->setParameter('missing', DiskState::Missing)
+            ->setParameter('ignored', DiskState::Ignored)
             ->setParameter('user', $user)
             ->setParameter('series', $ids)
             ->getQuery()
             ->getArrayResult();
 
         return array_column($rows, null, 'series');
+    }
+
+    /**
+     * The series the user has begun, in every library, that still have a part to read: the ones read last first.
+     *
+     * @return list<int>
+     */
+    public function findIdsToContinue(User $user, int $limit): array
+    {
+        $left = $this->getEntityManager()->createQueryBuilder()
+            ->select('o.id')
+            ->from(Part::class, 'o')
+            ->leftJoin(Progress::class, 'op', Join::ON, 'op.part = o AND op.user = :user AND op.finished = :finished')
+            ->andWhere('o.series = s')
+            ->andWhere('o.state = :present')
+            ->andWhere('o.error IS NULL')
+            ->andWhere('op.part IS NULL');
+
+        $rows = $this->createQueryBuilder('s')
+            ->select('s.id')
+            ->addSelect('MAX(pr.lastRead) AS HIDDEN lastRead')
+            ->innerJoin(Part::class, 'p', Join::ON, 'p.series = s AND p.state = :present')
+            ->innerJoin(Progress::class, 'pr', Join::ON, 'pr.part = p AND pr.user = :user')
+            ->andWhere('s.state = :present')
+            ->groupBy('s.id')
+            // Not in WHERE, where it would be worked out for each part the user read
+            ->having(sprintf('EXISTS (%s)', $left->getDQL()))
+            ->setParameter('user', $user)
+            ->setParameter('present', DiskState::Present)
+            ->setParameter('finished', true)
+            ->addOrderBy('lastRead', \SortDirection::Descending)
+            ->addOrderBy('s.id', \SortDirection::Descending)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_column($rows, 'id');
     }
 }

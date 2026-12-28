@@ -12,7 +12,8 @@ use Liip\ImagineBundle\Model\Binary;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
- * LiipImagine binary loader of the covers: the "path" it receives is the id of a part, whose first page is the cover.
+ * LiipImagine binary loader of the covers. The "path" it receives is the id of a part, whose first page is the cover, or
+ * the path of a cover in CoverStore ("series/5/{version}").
  */
 #[AutoconfigureTag('liip_imagine.binary.loader', attributes: ['loader' => 'manga.cover_loader'])]
 class MangaCoverLoader implements LoaderInterface
@@ -26,11 +27,19 @@ class MangaCoverLoader implements LoaderInterface
     public function __construct(
         private readonly PartRepository $partRepository,
         private readonly MangaFolder    $folder,
+        private readonly CoverStore     $covers,
     ) {
     }
 
     public function find($path): BinaryInterface
     {
+        $path = (string) $path;
+        if (!ctype_digit($path)) {
+            // A JPEG (CoverImage)
+            $content = $this->covers->read($path) ?? throw new NotLoadableException(sprintf('Cover not resolvable, "%s" not found', $path));
+
+            return new Binary(self::shrink($content), 'image/jpeg', 'jpg');
+        }
         $part = $this->partRepository->find((int) $path);
         if ($part === null) {
             throw new NotLoadableException(sprintf('Cover not resolvable, part "%s" not found', $path));

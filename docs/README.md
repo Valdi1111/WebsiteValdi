@@ -8,6 +8,9 @@
 - 🐳 **[Docker Development Setup](DOCKER_DEV_SETUP.md)**  
   Optional local environment (Caddy + Mercure, PHP 8.5-FPM, MySQL, Webpack): hosts entry, local CA, `.env.local`, build, migrations, first user, tests.
 
+- **[Release Notes](RELEASE_NOTES.md)**\
+  How to write the notes of a GitHub release: the site shows them to its users in "What's new", and hides the parts about the server.
+
 - 🧩 **[Creating a New Bundle](CREATING_A_BUNDLE.md)**  
   Standard bundle directory layout, `AbstractBundle` class, multi-domain routing, PSR-4 autoloading, Webpack Encore, and Caddy subdomain setup.
 

@@ -3,3 +3,4 @@ twig:
         mercure_hub_url: '%env(MERCURE_PUBLIC_URL)%'
         # Name of the site in the emails (@Core/email/layout.html.twig)
         site_domain: '%domain_name%'
+        app_version: '%core.app_version%'

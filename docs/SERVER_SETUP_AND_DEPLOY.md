@@ -292,7 +292,7 @@ nano /var/www/website-valdi-deploy/website-deploy.env   # APP_DIR, BACKUP_SCRIPT
     - The workers of the long jobs (type `messenger-download`) are left running: a stop would wait for the running download or EPUBCheck run, up to 30 minutes.
     - `node-services` is restarted at step 11.
     - If the deploy fails before step 7, the workers stay stopped, and the script prints the command that starts them.
-3. **Pull latest code:** `git fetch origin` and `git reset --hard origin/$GIT_BRANCH` (`main` by default).
+3. **Pull latest code:** `git fetch origin` and `git reset --hard origin/$GIT_BRANCH` (`main` by default). The fetch also brings the tag of the release: it is the version that the site shows in "What's new", read when steps 5 and 6 build the container.
 4. **Purge stale Symfony cache:** `rm -rf var/cache/prod var/cache/dev` before running Composer to prevent `ClassNotFound` errors when bundles, namespaces, or packages are updated or removed.
 5. **PHP dependencies & migrations:** `composer install --no-dev --optimize-autoloader --no-interaction` and `php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration`, followed by `php bin/console cache:pool:clear core.security_hierarchy.cache`: the database role hierarchy is cached in an application pool under `var/share/`, which step 4 does not remove.
 6. **Warmup cache:** `php bin/console cache:warmup --env=prod`. Then `php bin/console cache:pool:prune` removes what expired in the cache pools under `var/share/`, such as the old thumbnails of the file managers; a failure only prints a warning.

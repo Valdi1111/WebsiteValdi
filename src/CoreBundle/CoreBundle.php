@@ -4,6 +4,7 @@ namespace App\CoreBundle;
 
 use App\CoreBundle\Attribute\AsChatAction;
 use App\CoreBundle\Attribute\AsChatCommand;
+use App\CoreBundle\DependencyInjection\AppVersion;
 use App\CoreBundle\DependencyInjection\RedeliverTimeoutsPass;
 use App\CoreBundle\Doctrine\EncryptedTextType;
 use App\CoreBundle\Model\Chat\ChatReplySenderInterface;
@@ -68,6 +69,7 @@ class CoreBundle extends AbstractBundle
         $container->registerForAutoconfiguration(ChatReplySenderInterface::class)->addTag(ChatReplySenderInterface::TAG);
 
         $configurator->parameters()->set('core.database_encryption_key', $config['database_encryption_key']);
+        $configurator->parameters()->set('core.app_version', AppVersion::read($container->getParameter('kernel.project_dir')));
     }
 
     public function configure(DefinitionConfigurator $definition): void

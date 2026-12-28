@@ -4,6 +4,7 @@ namespace App\Tests\MangaBundle\Model;
 
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
+use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartName;
 use App\MangaBundle\Model\PartOrder;
@@ -50,6 +51,35 @@ class PartOrderTest extends TestCase
 
         $this->assertSame(['Cover', 'Extras', 'Chapter 1', 'Chapter 2', 'Chapter 3', 'Omake'], self::pathsOf($ordered));
         $this->assertSame([1, 2, 3, 4, 5, 6], array_map(static fn (Part $part): int => $part->getPosition(), $ordered));
+    }
+
+    public function testTheMissingPartsAreLast(): void
+    {
+        $parts = self::parts(['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4', 'Chapter 5']);
+        $parts[1]->setState(DiskState::Missing);
+        $parts[0]->setState(DiskState::Missing)->setFixedPosition(1);
+        $parts[2]->setState(DiskState::Ignored);
+        $parts[4]->setFixedPosition(1);
+
+        $ordered = PartOrder::apply($parts);
+
+        $this->assertSame(['Chapter 5', 'Chapter 4', 'Chapter 1', 'Chapter 2'], self::pathsOf($ordered), 'In the automatic order, without the ignored ones');
+        $this->assertSame([1, 2, 3, 4], array_map(static fn (Part $part): int => $part->getPosition(), $ordered));
+    }
+
+    public function testTheMissingPartsAreShownWhereTheyWere(): void
+    {
+        $parts = self::parts(['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4', 'Chapter 5']);
+        foreach ($parts as $id => $part) {
+            new \ReflectionProperty($part, 'id')->setValue($part, $id + 1);
+        }
+        foreach ([0, 2, 3] as $index) {
+            $parts[$index]->setState(DiskState::Missing);
+        }
+        $this->assertSame(['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4', 'Chapter 5'], self::pathsOf(PartOrder::withMissingInPlace(PartOrder::apply($parts))));
+
+        $parts[4]->setFixedPosition(1);
+        $this->assertSame(['Chapter 1', 'Chapter 5', 'Chapter 2', 'Chapter 3', 'Chapter 4'], self::pathsOf(PartOrder::withMissingInPlace(PartOrder::apply($parts))), 'After the part that was before them');
     }
 
     /**

@@ -5,7 +5,7 @@ namespace App\MangaBundle\Model\Api;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/libraries/{library}/parts/mark-read and mark-unread.
+ * Body of PUT /api/libraries/{library}/parts/mark-read and mark-unread, and of POST /api/libraries/{library}/convert.
  */
 readonly class PartsInput
 {

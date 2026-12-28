@@ -52,7 +52,7 @@
 ## Manga Bundle
 
 - **[Manga Bundle Guide](../src/MangaBundle/README.md)**  
-  `MangaBundle`: the libraries, how the series, the volumes and the chapters are found on the disk (`.cbz`, `.zip` and folders of images), the numbers read from the names, the order and its corrections, the nightly scan, the API of the libraries and of the reader, and the new volumes.
+  `MangaBundle`: the libraries, how the series, the volumes and the chapters are found on the disk (`.cbz`, `.zip` and folders of images), the numbers read from the names, the order and its corrections, the nightly scan, what is missing or ignored (`.mangaignore`), the relink of files that changed, the conversion of `.cbr`, the API of the libraries and of the reader, the metadata and the covers from MangaBaka, the home page, and the new volumes.
 
 ## Game Integration Bundles
 

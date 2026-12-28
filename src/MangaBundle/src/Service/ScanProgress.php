@@ -2,6 +2,7 @@
 
 namespace App\MangaBundle\Service;
 
+use App\CoreBundle\Exception\LibraryConflictException;
 use App\MangaBundle\Entity\Library;
 
 /**
@@ -19,6 +20,18 @@ class ScanProgress extends OperationProgress
         $progress->key = 'scan.' . $library->getId();
 
         return $progress;
+    }
+
+    /**
+     * For what changes the files or the rows of a library: a scan would undo it, or work on half of it.
+     *
+     * @throws LibraryConflictException while a scan of the library is waiting or running
+     */
+    public function assertNoScan(Library $library): void
+    {
+        if ($this->of($library)->isActive()) {
+            throw new LibraryConflictException('A scan of this library is running: try again when it is over.');
+        }
     }
 
     protected function blank(): array

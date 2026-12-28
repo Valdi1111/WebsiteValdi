@@ -80,6 +80,32 @@ class Progress
     }
 
     /**
+     * The same place as in another part, which this one replaces.
+     */
+    public function copyFrom(self $other): static
+    {
+        $this->page = $other->page;
+        $this->pageOffset = $other->pageOffset;
+        $this->finished = $other->finished;
+        $this->lastRead = $other->lastRead;
+
+        return $this;
+    }
+
+    /**
+     * A place after the last page becomes the last page.
+     */
+    public function limitTo(int $pages): static
+    {
+        if ($pages > 0 && $this->page > $pages) {
+            $this->page = $pages;
+            $this->pageOffset = 0;
+        }
+
+        return $this;
+    }
+
+    /**
      * The user is at a page now.
      */
     public function read(int $page, bool $finished = false, float $pageOffset = 0): static

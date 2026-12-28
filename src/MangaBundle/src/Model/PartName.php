@@ -2,6 +2,8 @@
 
 namespace App\MangaBundle\Model;
 
+use App\MangaBundle\Entity\Part;
+
 /**
  * What the name of a file or a folder says of a part: whether it is a volume or a chapter, and its number.
  *
@@ -55,6 +57,19 @@ final readonly class PartName
         $count = (int) preg_match_all('/' . self::PLAIN . '/iu', $name, $matches);
 
         return new self(null, $count > 0 ? (float) $matches[1][$count - 1] : null);
+    }
+
+    /**
+     * What the name of a part says, or the one of the folder it is in when it holds the pages ("Chapter 12/images").
+     */
+    public static function of(Part $part): self
+    {
+        $series = $part->getSeries()->getPath();
+        $name = self::read($part->getName(), $series);
+
+        return $part->getType() === PartType::Folder && $name->number === null && $part->getFolder() !== ''
+            ? self::read(basename($part->getFolder()), $series)
+            : $name;
     }
 
     /**

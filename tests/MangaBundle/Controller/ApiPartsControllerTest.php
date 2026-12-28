@@ -9,13 +9,18 @@ use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Exception\MangaException;
 use App\MangaBundle\Model\Api\PartInput;
+use App\MangaBundle\Model\Api\PartsBulkInput;
 use App\MangaBundle\Model\Api\PartsInput;
 use App\MangaBundle\Model\Api\ProgressInput;
+use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
+use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\PartType;
+use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\PageSizeReader;
+use App\MangaBundle\Service\ReadingMarks;
 use App\MangaBundle\Service\Release\NewVolumeFinder;
 use App\MangaBundle\Service\SeriesView;
 use App\Tests\MangaBundle\MangaDatabaseTrait;
@@ -75,6 +80,24 @@ class ApiPartsControllerTest extends KernelTestCase
         $first = $this->json($this->controller()->get($this->user, $this->parts[2], new PageSizeReader(new ArrayAdapter())));
         $this->assertNull($first['previous']);
         $this->assertNull($first['progress']);
+    }
+
+    public function testTheReaderSkipsWhatIsMissing(): void
+    {
+        $this->parts[2]->setState(DiskState::Missing);
+        $this->parts[4]->setContent(2, 100, 1)->setState(DiskState::Missing);
+        PartOrder::apply($this->parts);
+        $this->library()->setReadingMode(ReadingMode::LeftToRight);
+
+        $part = $this->json($this->controller()->get($this->user, $this->parts[3], new PageSizeReader(new ArrayAdapter())));
+
+        $this->assertSame([null, ['id' => 5, 'label' => 'Chapter 4']], [$part['previous'], $part['next']]);
+        $this->assertSame('ltr', $part['series']['reading_mode'], 'The one of the library');
+        $this->assertSame(['present', false, []], [$part['state'], $part['convertible'], $part['locked']]);
+
+        $this->series[1]->setReadingMode(ReadingMode::Vertical);
+        $part = $this->json($this->controller()->get($this->user, $this->parts[5], new PageSizeReader(new ArrayAdapter())));
+        $this->assertSame([null, 'vertical'], [$part['next'], $part['series']['reading_mode']], 'The missing ones are after it in the list');
     }
 
     public function testAPartWithoutImagesIsNotOpened(): void
@@ -141,6 +164,33 @@ class ApiPartsControllerTest extends KernelTestCase
         $this->assertNull($series['parts'][3]['number']);
     }
 
+    public function testACorrectionIsLocked(): void
+    {
+        $part = $this->parts[2]->setLockedFields(['description']);
+        $edit = fn (PartInput $input): array => $this->json($this->controller()->edit($this->user, $part, $input))['parts'];
+
+        $this->assertSame(['description'], $edit(new PartInput(PartKind::Chapter, 1))[0]['locked'], 'Nothing changed');
+        $this->assertSame(['description', 'number'], $edit(new PartInput(PartKind::Chapter, 1.5))[0]['locked']);
+        $edit(new PartInput(PartKind::Volume, 1.5));
+        $this->assertSame(['description', 'kind', 'number'], $part->getLockedFields(), 'The one that was locked stays');
+
+        $edit(new PartInput(PartKind::Chapter, 7, locked: ['kind', 'pages', 'cover']));
+        $this->assertSame(['description', 'kind'], $part->getLockedFields(), 'What the form says, for its own fields only');
+        $edit(new PartInput(PartKind::Chapter, 7, locked: []));
+        $this->assertSame(['description'], $part->getLockedFields());
+    }
+
+    public function testTheSameKindForSeveral(): void
+    {
+        $this->save($series = new Series($this->library(2), 'B'));
+        $this->save($other = new Part($series, 'Chapter 1.zip', PartType::Archive));
+
+        $this->assertSame(['parts' => [3, 5]], $this->json($this->controller()->editSeveral(new PartsBulkInput(PartKind::Volume, [3, 5, $other->getId(), 99]))));
+
+        $this->assertSame([3 => 1, 5 => 2, 2 => 3, 4 => 4], array_map(static fn (Part $part): int => $part->getPosition(), array_replace([3 => null, 5 => null, 2 => null, 4 => null], array_intersect_key($this->parts, [2 => 0, 3 => 0, 4 => 0, 5 => 0]))), 'The volumes are first');
+        $this->assertSame([['kind'], [], PartKind::Chapter], [$this->parts[3]->getLockedFields(), $this->parts[2]->getLockedFields(), $other->getKind()]);
+    }
+
     private function controller(): ApiPartsController
     {
         $covers = new CoverUrlGenerator($this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover']));
@@ -149,7 +199,8 @@ class ApiPartsControllerTest extends KernelTestCase
             $this->partRepository(),
             $this->progressRepository(),
             new MangaFolder(),
-            new SeriesView($this->seriesRepository(), $this->partRepository(), $this->progressRepository(), $covers, new NewVolumeFinder(new MockClock())),
+            new SeriesView($this->seriesRepository(), $this->partRepository(), $this->progressRepository(), $this->metadataView($covers), new NewVolumeFinder(new MockClock())),
+            new ReadingMarks($this->progressRepository(), $this->entityManager()),
         );
         $container = new Container();
         $container->set('serializer', static::getContainer()->get('serializer'));

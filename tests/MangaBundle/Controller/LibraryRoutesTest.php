@@ -5,6 +5,7 @@ namespace App\Tests\MangaBundle\Controller;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
+use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartType;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use App\Tests\MangaBundle\MangaFixture;
@@ -17,8 +18,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Route;
 
 /**
- * Every route under /api/libraries/{library}, read from the router: the series or the part of another library is "not
- * found" (MangaLibraryListener), also on the routes added after this test. As the LibraryRoutesTest of the books:
+ * Every route under /api/libraries/{library}, read from the router: the series or the part of another library, or an
+ * ignored one, is "not found" (MangaLibraryListener), also on the routes added after this test. As the LibraryRoutesTest of the books:
  *
  * - The listener looks at the entities the action receives: an action with {series} or {part} in its route must take
  *   them as entities, not as ids.
@@ -57,8 +58,8 @@ class LibraryRoutesTest extends WebTestCase
             $this->assertSame(Response::HTTP_NO_CONTENT, $client->getResponse()->getStatusCode(), "$name: its own library");
 
             $message = str_contains($route->getPath(), '{part}') ? 'Part not found.' : 'Series not found.';
-            // Series 6 and part 12 were stored before the libraries
-            foreach (['another library' => strtr($path, ['{library}' => '4']), 'no library' => strtr($route->getPath(), ['{library}' => '3', '{series}' => '6', '{part}' => '12', '{page}' => '1'])] as $case => $wrong) {
+            // Series 6 and part 12 are in library 3 too, and ignored
+            foreach (['another library' => strtr($path, ['{library}' => '4']), 'ignored' => strtr($route->getPath(), ['{library}' => '3', '{series}' => '6', '{part}' => '12', '{page}' => '1'])] as $case => $wrong) {
                 $client->jsonRequest($method, self::url('manga.domain_name', $wrong));
                 $this->assertSame(Response::HTTP_NOT_FOUND, $client->getResponse()->getStatusCode(), "$name: $case");
                 $this->assertStringContainsString($message, (string) $client->getResponse()->getContent(), $name);
@@ -106,7 +107,7 @@ class LibraryRoutesTest extends WebTestCase
     }
 
     /**
-     * Library 3 has the series 5 and the part 11, library 4 nothing.
+     * Library 3 has the series 5 and the part 11, and the series 6 and the part 12, which are ignored. Library 4 has nothing.
      */
     private function client(string $role): KernelBrowser
     {
@@ -123,15 +124,14 @@ class LibraryRoutesTest extends WebTestCase
             }
             $library = MangaFixture::library(3);
             $series = new Series($library, 'A');
-            $before = new Series($library, 'B');
-            new \ReflectionProperty($before, 'library')->setValue($before, null);
+            $ignored = new Series($library, 'B')->setState(DiskState::Ignored);
             foreach ([
                 [$library, 3],
                 [MangaFixture::library(4), 4],
                 [$series, 5],
-                [$before, 6],
+                [$ignored, 6],
                 [new Part($series, 'Chapter 1.zip', PartType::Archive), 11],
-                [new Part($before, 'Chapter 1.zip', PartType::Archive), 12],
+                [new Part($series, 'Chapter 2.zip', PartType::Archive)->setState(DiskState::Ignored), 12],
             ] as [$entity, $id]) {
                 new \ReflectionProperty($entity, 'id')->setValue($entity, $id);
                 static::getContainer()->get('doctrine')->getManager()->getUnitOfWork()->registerManaged($entity, ['id' => $id], []);

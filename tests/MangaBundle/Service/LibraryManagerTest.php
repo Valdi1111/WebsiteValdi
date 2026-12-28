@@ -6,6 +6,8 @@ use App\CoreBundle\Exception\LibraryConflictException;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Repository\LibraryRepository;
 use App\MangaBundle\Repository\PartRepository;
+use App\MangaBundle\Repository\SeriesRepository;
+use App\MangaBundle\Service\CoverStore;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\LibraryManager;
 use App\MangaBundle\Service\LibraryRoots;
@@ -58,11 +60,20 @@ class LibraryManagerTest extends TestCase
         foreach (['11', '13'] as $part) {
             $this->pageSizes->save($this->pageSizes->getItem($part)->set('sizes'));
         }
+        foreach (['parts/12', 'parts/13', 'series/5', 'series/6'] as $cover) {
+            $this->fixture->file("covers/$cover/0123456789abcdef", 'image');
+        }
         $library = MangaFixture::library(folder: $this->fixture->root . '/Manga');
 
-        $this->manager([11, 12])->delete($library);
+        $this->manager([11, 12], [5])->delete($library);
 
-        $this->assertSame([['covers', ['11', '12'], CoverUrlGenerator::FILTERS], ['remove', $library], 'flush'], $this->calls);
+        $this->assertSame(['11', '12'], $this->calls[0][1]);
+        $this->assertSame(['parts/11', 'parts/12', 'series/5'], array_map(static fn (array $call): string => $call[1][0], array_slice($this->calls, 1, 3)), 'The covers that are not a first page');
+        foreach (array_slice($this->calls, 0, 4) as $call) {
+            $this->assertSame(['covers', CoverUrlGenerator::FILTERS], [$call[0], $call[2]]);
+        }
+        $this->assertSame([['remove', $library], 'flush'], array_slice($this->calls, 4));
+        $this->assertSame(['parts/13', 'series/6'], array_map(fn (string $folder): string => substr($folder, strlen($this->fixture->root . '/covers/')), glob($this->fixture->root . '/covers/*/*')), 'The ones an admin chose, never the ones of another library');
         $this->assertSame([false, true], [$this->pageSizes->hasItem('11'), $this->pageSizes->hasItem('13')]);
         $this->assertFileExists($this->fixture->root . '/Manga/A/Chapter 1.zip');
     }
@@ -81,7 +92,7 @@ class LibraryManagerTest extends TestCase
 
         try {
             $this->manager([11])->delete($library);
-            $this->fail('The series that join it now are not in the confirmation');
+            $this->fail('The series that it adds are not in the confirmation');
         } catch (LibraryConflictException $e) {
             $this->assertSame('A scan of this library is running: delete it when the scan is over.', $e->getMessage());
         }
@@ -89,9 +100,10 @@ class LibraryManagerTest extends TestCase
     }
 
     /**
-     * @param list<int> $parts the ids of the parts of the library
+     * @param list<int> $parts  the ids of the parts of the library
+     * @param list<int> $series the ids of its series
      */
-    private function manager(array $parts): LibraryManager
+    private function manager(array $parts, array $series = []): LibraryManager
     {
         $entityManager = $this->createStub(EntityManagerInterface::class);
         foreach (['persist', 'remove'] as $method) {
@@ -110,8 +122,9 @@ class LibraryManagerTest extends TestCase
         return new LibraryManager(
             $entityManager,
             $this->createStub(LibraryRepository::class),
+            $this->createConfiguredStub(SeriesRepository::class, ['findIdsByLibrary' => $series]),
             $this->createConfiguredStub(PartRepository::class, ['findIdsByLibrary' => $parts]),
-            new PartCache($cacheManager, $this->pageSizes),
+            new PartCache($cacheManager, $this->pageSizes, new CoverStore($this->fixture->root . '/covers', $cacheManager)),
             $this->scanProgress,
             new LibraryRoots([$this->fixture->root]),
             new LockFactory(new InMemoryStore()),

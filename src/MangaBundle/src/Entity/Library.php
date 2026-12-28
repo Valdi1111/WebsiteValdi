@@ -3,6 +3,8 @@
 namespace App\MangaBundle\Entity;
 
 use App\CoreBundle\Model\Library\LibraryInterface;
+use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\LibraryRepository;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\DBAL\Types\Types;
@@ -27,6 +29,14 @@ class Library implements LibraryInterface
 
     #[ORM\Column(length: 255)]
     private string $basePath;
+
+    /** Of its series that have none of their own */
+    #[ORM\Column(length: 20, enumType: ReadingMode::class, options: ['default' => ReadingMode::Automatic])]
+    private ReadingMode $readingMode = ReadingMode::Automatic;
+
+    /** Of its series that have none of their own */
+    #[ORM\Column(length: 20, enumType: PlainNumber::class, options: ['default' => PlainNumber::Automatic])]
+    private PlainNumber $plainNumber = PlainNumber::Automatic;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, options: ['default' => new CurrentTimestamp()])]
     private \DateTimeImmutable $created;
@@ -58,6 +68,30 @@ class Library implements LibraryInterface
     public function getBasePath(): string
     {
         return $this->basePath;
+    }
+
+    public function getReadingMode(): ReadingMode
+    {
+        return $this->readingMode;
+    }
+
+    public function setReadingMode(ReadingMode $readingMode): static
+    {
+        $this->readingMode = $readingMode;
+
+        return $this;
+    }
+
+    public function getPlainNumber(): PlainNumber
+    {
+        return $this->plainNumber;
+    }
+
+    public function setPlainNumber(PlainNumber $plainNumber): static
+    {
+        $this->plainNumber = $plainNumber;
+
+        return $this;
     }
 
     public function getCreated(): \DateTimeImmutable

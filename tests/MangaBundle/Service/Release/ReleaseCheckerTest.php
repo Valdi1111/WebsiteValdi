@@ -16,6 +16,7 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * A check of the series of the libraries: the ones not matched with MangaBaka or with an error listed, what they had kept
@@ -166,6 +167,6 @@ class ReleaseCheckerTest extends TestCase
             return array_shift($answers) ?? $this->fail('A request more than expected');
         }, 'https://api.mangabaka.org');
 
-        return new ReleaseChecker($seriesRepository, new MangaBakaClient($httpClient, new MockClock()), $this->progress, $this->createStub(EntityManagerInterface::class), $this->clock);
+        return new ReleaseChecker($seriesRepository, new MangaBakaClient($httpClient, new MockClock(), new RequestStack()), $this->progress, $this->createStub(EntityManagerInterface::class), $this->clock);
     }
 }

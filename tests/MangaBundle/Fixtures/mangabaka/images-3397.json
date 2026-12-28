@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "data": [
+    {"id": 58617, "series_id": 3397, "index": "1", "index_numeric": 1, "type": "volume", "language": "en", "note": null, "image": {"url_template": "https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9pbWFnZXMubWFuZ2FiYWthLmRldi9iL2UvMC9lL2QvNy8xL2MvYjM2YS80ZmNiLzgyNzYvM2ZkOThmY2M5YTIy.{format}"}},
+    {"id": 132, "series_id": 3397, "index": "1", "index_numeric": 1, "type": "volume", "language": "ko", "note": "Web Cover", "image": {"url_template": "https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9pbWFnZXMubWFuZ2FiYWthLmRldi85L2QvZi9kLzUvOS9jLzYvZjAzMi80NTUyL2I5MWYvODY2ODZjOWU3YzhiLmpwZw.{format}"}},
+    {"id": 58618, "series_id": 3397, "index": "2", "index_numeric": 2, "type": "volume", "language": "en", "note": null, "image": {"url_template": "https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9pbWFnZXMubWFuZ2FiYWthLmRldi81LzQvYi84L2YvNy8xLzYvMWMwMy80OWExLzhmM2QvMDc3YTkyN2Y0YTc3.{format}"}},
+    {"id": 133, "series_id": 3397, "index": "2", "index_numeric": 2, "type": "volume", "language": "ko", "note": "Web Cover", "image": {"url_template": "https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9pbWFnZXMubWFuZ2FiYWthLmRldi81L2QvOS85L2EvNS9hL2EvOTIxMi80ZDBkL2JkNzgvYThhOGI5NDM0Y2JkLmpwZw.{format}"}}
+  ],
+  "pagination": {"count": 19, "next": null, "previous": null, "page": 1, "limit": 50}
+}

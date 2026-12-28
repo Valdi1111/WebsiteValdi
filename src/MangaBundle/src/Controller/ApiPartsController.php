@@ -5,9 +5,9 @@ namespace App\MangaBundle\Controller;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use App\MangaBundle\Entity\Part;
-use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Exception\MangaException;
 use App\MangaBundle\Model\Api\PartInput;
+use App\MangaBundle\Model\Api\PartsBulkInput;
 use App\MangaBundle\Model\Api\PartsInput;
 use App\MangaBundle\Model\Api\ProgressInput;
 use App\MangaBundle\Model\Pages\SmallPage;
@@ -18,6 +18,7 @@ use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\ProgressRepository;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\PageSizeReader;
+use App\MangaBundle\Service\ReadingMarks;
 use App\MangaBundle\Service\SeriesView;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -50,6 +51,7 @@ class ApiPartsController extends AbstractController
         private readonly ProgressRepository     $progressRepository,
         private readonly MangaFolder            $folder,
         private readonly SeriesView             $view,
+        private readonly ReadingMarks           $marks,
     ) {
     }
 
@@ -71,7 +73,7 @@ class ApiPartsController extends AbstractController
         $series = $part->getSeries();
         $previous = $next = null;
         foreach ($this->partRepository->findBySeries($series) as $other) {
-            if ($other->getError() !== null) {
+            if (!$other->isPresent() || $other->getError() !== null) {
                 continue;
             }
             if ($other->getPosition() < $part->getPosition()) {
@@ -88,7 +90,7 @@ class ApiPartsController extends AbstractController
             'version' => $pages->getVersion(),
             'pages' => $sizes,
             'automatic_mode' => ReadingMode::fromPages($sizes),
-            'series' => ['id' => $series->getId(), 'title' => $series->getTitle(), 'reading_mode' => $series->getReadingMode()],
+            'series' => ['id' => $series->getId(), 'title' => $series->getTitle(), 'reading_mode' => $series->resolveReadingMode()],
             'previous' => $link($previous),
             'next' => $link($next),
         ]);
@@ -157,12 +159,41 @@ class ApiPartsController extends AbstractController
         #[MapEntity(message: 'Part not found.')] Part $part,
         #[MapRequestPayload] PartInput                $input,
     ): Response {
-        $part->setKind($input->kind)->setNumber($input->number)->setFixedPosition($input->fixedPosition);
+        $locked = $input->locked ?? array_keys(array_filter([
+            'kind' => $part->isLocked('kind') || $part->getKind() !== $input->kind,
+            'number' => $part->isLocked('number') || $part->getNumber() !== $input->number,
+        ]));
+        $part->setKind($input->kind)
+            ->setNumber($input->number)
+            ->setFixedPosition($input->fixedPosition)
+            // The locks of the other fields are not in this form
+            ->setLockedFields([...array_diff($part->getLockedFields(), PartInput::LOCKS), ...array_intersect(PartInput::LOCKS, $locked)]);
         // The places of the others change too
         PartOrder::apply($this->partRepository->findBySeries($part->getSeries()));
         $this->entityManager->flush();
 
         return $this->json($this->view->detail($user, $part->getSeries()));
+    }
+
+    /**
+     * Gives several parts the same kind, and locks it: the setting of the library does not change it any more.
+     */
+    #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
+    #[Route('', name: 'edit', methods: ['PUT'])]
+    public function editSeveral(#[MapRequestPayload] PartsBulkInput $input): Response
+    {
+        $parts = $this->partRepository->findInLibrary($this->library, $input->parts);
+        $series = [];
+        foreach ($parts as $part) {
+            $part->setKind($input->kind)->setLockedFields([...$part->getLockedFields(), 'kind']);
+            $series[$part->getSeries()->getId()] = $part->getSeries();
+        }
+        foreach ($series as $item) {
+            PartOrder::apply($this->partRepository->findBySeries($item));
+        }
+        $this->entityManager->flush();
+
+        return $this->json(['parts' => array_map(static fn (Part $part): ?int => $part->getId(), $parts)]);
     }
 
     #[Route('/{part}/progress', name: 'id_progress', requirements: ['part' => '\d+'], methods: ['PUT'])]
@@ -171,7 +202,7 @@ class ApiPartsController extends AbstractController
         #[MapEntity(message: 'Part not found.')] Part $part,
         #[MapRequestPayload] ProgressInput            $input,
     ): Response {
-        $this->progressOf($user, $part, $this->progressRepository->findByParts($user, [$part]))->read($input->page, $input->finished, $input->offset);
+        $this->marks->of($user, $part)->read($input->page, $input->finished, $input->offset);
         $this->entityManager->flush();
 
         return $this->json(['id' => $part->getId()]);
@@ -184,30 +215,9 @@ class ApiPartsController extends AbstractController
     public function mark(#[CurrentUser] User $user, #[MapRequestPayload] PartsInput $input, string $type): Response
     {
         $parts = $this->partRepository->findInLibrary($this->library, $input->parts);
-        $progress = $this->progressRepository->findByParts($user, $parts);
-        if ($type === 'unread') {
-            array_walk($progress, $this->entityManager->remove(...));
-        } else {
-            foreach ($parts as $part) {
-                $this->progressOf($user, $part, $progress)->read(1, true);
-            }
-        }
+        $this->marks->mark($user, $parts, $type === 'read');
         $this->entityManager->flush();
 
         return $this->json(['parts' => array_map(static fn (Part $part): ?int => $part->getId(), $parts)]);
-    }
-
-    /**
-     * @param array<int, Progress> $progress
-     */
-    private function progressOf(User $user, Part $part, array $progress): Progress
-    {
-        $row = $progress[$part->getId()] ?? null;
-        if ($row === null) {
-            $row = new Progress($part, $user);
-            $this->entityManager->persist($row);
-        }
-
-        return $row;
     }
 }

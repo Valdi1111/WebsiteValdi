@@ -8,7 +8,6 @@ use App\CoreBundle\Model\Library\LibraryInput;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
-use App\MangaBundle\Exception\MangaException;
 use App\MangaBundle\Model\LibrarySummary;
 use App\MangaBundle\Repository\LibraryRepository;
 use App\MangaBundle\Service\LibraryManager;
@@ -113,7 +112,7 @@ class ApiLibrariesController extends AbstractController
     #[Route('/series/{series}/library', name: 'series_id_library', requirements: ['series' => '\d+'], methods: ['GET'])]
     public function ofSeries(#[MapEntity(message: 'Series not found.')] Series $series): Response
     {
-        return $this->json(['library_id' => $series->getLibraryId() ?? throw MangaException::notFound('It is in no library.')]);
+        return $this->json(['library_id' => $series->getLibraryId()]);
     }
 
     /**

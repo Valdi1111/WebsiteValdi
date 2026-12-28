@@ -6,6 +6,7 @@ use App\CoreBundle\Entity\User;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
+use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\ProgressRepository;
 use App\MangaBundle\Repository\SeriesRepository;
@@ -20,7 +21,7 @@ class SeriesView
         private readonly SeriesRepository   $seriesRepository,
         private readonly PartRepository     $partRepository,
         private readonly ProgressRepository $progressRepository,
-        private readonly CoverUrlGenerator  $coverUrlGenerator,
+        private readonly MetadataView       $metadataView,
         private readonly NewVolumeFinder    $newVolumeFinder,
     ) {
     }
@@ -36,8 +37,9 @@ class SeriesView
         $statistics = $this->seriesRepository->statistics($user, $ids);
         $first = $this->partRepository->findFirst($ids);
         $lastVolumes = $this->seriesRepository->lastVolumes($ids);
+        $metadata = $this->metadataView->series($series, $first, $filter);
 
-        return array_map(function (Series $item) use ($statistics, $first, $lastVolumes, $filter): array {
+        return array_map(function (Series $item) use ($statistics, $lastVolumes, $metadata): array {
             $id = $item->getId();
             $counts = $statistics[$id] ?? null;
             $lastRead = $counts['lastRead'] ?? null;
@@ -47,17 +49,18 @@ class SeriesView
                 'title' => $item->getTitle(),
                 'path' => $item->getPath(),
                 'reading_mode' => $item->getReadingMode(),
-                'missing' => $item->isMissing(),
+                'state' => $item->getState(),
+                // Of a series that is gone, every part is
+                'missing_count' => $item->isPresent() ? (int) ($counts['missing'] ?? 0) : 0,
                 'created' => $item->getCreated(),
                 'updated' => $item->getUpdated(),
-                'cover_url' => isset($first[$id]) ? $this->coverUrlGenerator->url($first[$id], $filter) : null,
                 'parts_count' => (int) ($counts['parts'] ?? 0),
                 'volumes_count' => (int) ($counts['volumes'] ?? 0),
                 'chapters_count' => (int) ($counts['parts'] ?? 0) - (int) ($counts['volumes'] ?? 0),
                 'finished_count' => (int) ($counts['finished'] ?? 0),
                 'last_read' => $lastRead === null ? null : new \DateTimeImmutable($lastRead),
                 'new_volumes_count' => count($this->newVolumeFinder->find($item->getReleases(), $lastVolumes[$id] ?? null)['new']),
-            ];
+            ] + $metadata[$id];
         }, $series);
     }
 
@@ -70,11 +73,15 @@ class SeriesView
     {
         $parts = $this->partRepository->findBySeries($series);
         $progress = $this->progressRepository->findByParts($user, $parts);
+        $metadata = $this->metadataView->parts($parts);
 
-        return $this->summaries($user, [$series], CoverUrlGenerator::FILTER_COVER)[0] + [
+        return $this->summaries($user, [$series], CoverUrlGenerator::FILTER_COVER)[0] + $this->metadataView->detail($series) + [
+            'library_reading_mode' => $series->getLibrary()->getReadingMode(),
+            'plain_number' => $series->getPlainNumber(),
+            'library_plain_number' => $series->getLibrary()->getPlainNumber(),
             'continue' => $this->toContinue($parts, $progress),
             'releases' => $this->releases($series),
-            'parts' => array_map(fn (Part $part): array => $this->part($part, $progress[$part->getId()] ?? null), $parts),
+            'parts' => array_map(fn (Part $part): array => $this->part($part, $progress[$part->getId()] ?? null, $metadata[$part->getId()]), PartOrder::withMissingInPlace($parts)),
         ];
     }
 
@@ -136,15 +143,20 @@ class SeriesView
                 return $summary + ['continue' => null];
             }
             $parts = $this->partRepository->findBySeries($item);
+            $progress = $this->progressRepository->findByParts($user, $parts);
+            // The user may have read only parts that are gone
+            $begun = array_any($parts, static fn (Part $part): bool => $part->isPresent() && isset($progress[$part->getId()]));
 
-            return $summary + ['continue' => $this->toContinue($parts, $this->progressRepository->findByParts($user, $parts))];
+            return $summary + ['continue' => $begun ? $this->toContinue($parts, $progress) : null];
         }, $series, $this->summaries($user, $series));
     }
 
     /**
+     * @param array<string, mixed>|null $metadata of the part, from MetadataView::parts(); null reads them
+     *
      * @return array<string, mixed>
      */
-    public function part(Part $part, ?Progress $progress): array
+    public function part(Part $part, ?Progress $progress, ?array $metadata = null): array
     {
         return [
             'id' => $part->getId(),
@@ -153,6 +165,7 @@ class SeriesView
             'name' => $part->getName(),
             'folder' => $part->getFolder(),
             'type' => $part->getType(),
+            'state' => $part->getState(),
             'kind' => $part->getKind(),
             'number' => $part->getNumber(),
             'label' => $part->getLabel(),
@@ -161,20 +174,20 @@ class SeriesView
             'page_count' => $part->getPageCount(),
             'size' => $part->getSize(),
             'error' => $part->getError(),
+            'convertible' => $part->isConvertible(),
             'created' => $part->getCreated(),
-            'cover_url' => $this->coverUrlGenerator->url($part, CoverUrlGenerator::FILTER_THUMB),
             'progress' => $progress === null ? null : [
                 'page' => $progress->getPage(),
                 'offset' => $progress->getPageOffset(),
                 'finished' => $progress->isFinished(),
                 'last_read' => $progress->getLastRead(),
             ],
-        ];
+        ] + ($metadata ?? $this->metadataView->parts([$part])[$part->getId()]);
     }
 
     /**
      * Where to go on reading: the part read last, or the next one to read when it is finished, then the ones before it
-     * that are left. The first part when nothing was read, null when everything is.
+     * that are left. The first part when nothing was read, null when everything is. The missing parts are left out.
      *
      * @param list<Part>           $parts    in their order
      * @param array<int, Progress> $progress by the id of the part
@@ -183,6 +196,8 @@ class SeriesView
      */
     private function toContinue(array $parts, array $progress): ?array
     {
+        $parts = array_values(array_filter($parts, static fn (Part $part): bool => $part->isPresent()));
+        $progress = array_intersect_key($progress, array_flip(array_map(static fn (Part $part): int => (int) $part->getId(), $parts)));
         $last = null;
         foreach ($progress as $row) {
             if ($last === null || $row->getLastRead() > $last->getLastRead()) {

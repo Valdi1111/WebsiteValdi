@@ -1,8 +1,13 @@
 cache:
     pools:
-        # State of the last scan of each library and of the last check for new volumes (OperationProgress)
+        # State of the last scan and of the last refresh of the metadata of each library, and of the last check for new
+        # volumes (OperationProgress)
         manga.scan.cache:
             adapter: cache.adapter.filesystem
         # Width and height of the pages of each part (PageSizeReader)
         manga.page_sizes.cache:
             adapter: cache.adapter.filesystem
+        # The covers MangaBaka has for a series, while an admin chooses one (CoverManager)
+        manga.covers.cache:
+            adapter: cache.adapter.filesystem
+            default_lifetime: 3600

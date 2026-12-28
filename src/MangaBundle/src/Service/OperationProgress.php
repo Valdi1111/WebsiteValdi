@@ -18,7 +18,7 @@ abstract class OperationProgress
 
     private const int TTL = 86400;
     /** A run that stops without a word (a worker killed) is forgotten: a running one is saved again after each series */
-    private const int RUNNING_TTL = 600;
+    protected const int RUNNING_TTL = 600;
 
     public function __construct(
         #[Target('manga.scan.cache')]
@@ -80,7 +80,7 @@ abstract class OperationProgress
     public function save(array $run): array
     {
         $item = $this->cache->getItem($this->key);
-        $this->cache->save($item->set($run)->expiresAfter($run['status'] === 'running' ? self::RUNNING_TTL : self::TTL));
+        $this->cache->save($item->set($run)->expiresAfter($run['status'] === 'running' ? static::RUNNING_TTL : self::TTL));
 
         return $run;
     }

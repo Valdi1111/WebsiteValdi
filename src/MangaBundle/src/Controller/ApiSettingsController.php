@@ -50,7 +50,7 @@ class ApiSettingsController extends AbstractController
         }
         $entityManager->flush();
         if ($isOtherContent) {
-            $refreshStarter->startNew($this->library, again: true);
+            $refreshStarter->startAgain($this->library);
         }
 
         return $this->get();

@@ -153,7 +153,7 @@ class MetadataRefresherTest extends TestCase
         $this->seriesMetadataRepository()->findOrNew($this->series[5])->setMatch(false, $this->clock->now());
         $this->seriesMetadataRepository()->findOrNew($this->series[6])->setMatch(true, $this->clock->now());
 
-        $this->starter()->startNew($this->library, again: true);
+        $this->starter()->startAgain($this->library);
         $run = $this->refresher()->run($this->library);
 
         $this->assertSame([3397, null], [$this->series[5]->getMangabakaId(), $this->series[6]->getMangabakaId()]);
@@ -267,14 +267,17 @@ class MetadataRefresherTest extends TestCase
     {
         $repository = $this->seriesMetadataRepository();
         $repository->method('findSeriesIds')->willReturnCallback(fn (Library $library, ?array $ids): array => array_values(array_filter(array_keys($this->series), static fn (int $id): bool => $ids === null || in_array($id, $ids, true))));
-        $repository->method('findUntriedSeriesIds')->willReturnCallback(fn (Library $library, bool $again = false): array => array_values(array_filter(
+        $repository->method('findUntriedSeriesIds')->willReturnCallback(fn (): array => array_values(array_filter(
             array_keys($this->series),
-            function (int $id) use ($again): bool {
-                $metadata = $this->seriesMetadata[$id] ?? null;
-
-                return $this->series[$id]->getMangabakaId() === null && ($again ? $metadata?->isMatchManual() !== true : $metadata?->getMatchTried() === null);
-            },
+            fn (int $id): bool => $this->series[$id]->getMangabakaId() === null && ($this->seriesMetadata[$id] ?? null)?->getMatchTried() === null,
         )));
+        $repository->method('forgetTries')->willReturnCallback(function (): void {
+            foreach ($this->seriesMetadata as $id => $metadata) {
+                if ($this->series[$id]->getMangabakaId() === null && !$metadata->isMatchManual()) {
+                    unset($this->seriesMetadata[$id]);
+                }
+            }
+        });
 
         return new MetadataRefreshStarter($this->progress, $repository, $this->partRepository(), $this->bus());
     }

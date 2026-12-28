@@ -104,13 +104,27 @@ class SeriesMetadataRepository extends ServiceEntityRepository
     }
 
     /**
+     * The series of a library that the automatic match did not find count as never looked for. Not the ones whose match
+     * an admin removed.
+     */
+    public function forgetTries(Library $library): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->update(SeriesMetadata::class, 'm')
+            ->set('m.matchTried', 'NULL')
+            ->andWhere('m.matchManual = false')
+            ->andWhere(sprintf('m.series IN (SELECT s.id FROM %s s WHERE s.library = :library AND s.mangabakaId IS NULL)', Series::class))
+            ->setParameter('library', $library->getId())
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
      * The series of a library that are on the disk and have no match, and that the automatic one never looked for.
-     *
-     * @param bool $again also the ones it did not find; not the ones whose match an admin removed
      *
      * @return list<int>
      */
-    public function findUntriedSeriesIds(Library $library, bool $again = false): array
+    public function findUntriedSeriesIds(Library $library): array
     {
         return $this->getEntityManager()->createQueryBuilder()
             ->select('s.id')
@@ -119,7 +133,7 @@ class SeriesMetadataRepository extends ServiceEntityRepository
             ->andWhere('s.library = :library')
             ->andWhere('s.state = :state')
             ->andWhere('s.mangabakaId IS NULL')
-            ->andWhere($again ? 'm.series IS NULL OR m.matchManual = false' : 'm.matchTried IS NULL')
+            ->andWhere('m.matchTried IS NULL')
             ->setParameter('library', $library->getId())
             ->setParameter('state', DiskState::Present)
             ->addOrderBy('s.title', \SortDirection::Ascending)

@@ -89,7 +89,7 @@ class ApiSeriesControllerTest extends TestCase
         $controller->setLibrary($this->library());
 
         $starter = $this->createMock(MetadataRefreshStarter::class);
-        $starter->expects($this->once())->method('startNew')->with($this->library(), true);
+        $starter->expects($this->once())->method('startAgain')->with($this->library());
         $edit = fn (SettingsInput $input): array => self::json($controller->edit($input, new PlainNumberUpdater($this->seriesRepository(), $this->partRepository()), $starter, $this->entityManager()));
 
         $answer = $edit(new SettingsInput(LibraryContent::Manhwa, ReadingMode::Strip, ReadingDirection::LeftToRight, PlainNumber::Chapter));

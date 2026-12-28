@@ -10,15 +10,15 @@ import PagedView from "@MangaBundle/components/reader/PagedView";
 import PartEnd from "@MangaBundle/components/reader/PartEnd";
 import { ReaderFooter, ReaderHeader } from "@MangaBundle/components/reader/ReaderBars";
 import ReaderPanel, { PANEL_WIDTH } from "@MangaBundle/components/reader/ReaderPanel";
-import ReaderSettings, { SettingsFields, VERTICAL_WIDTH } from "@MangaBundle/components/reader/ReaderSettings";
+import ReaderSettings, { SettingsFields } from "@MangaBundle/components/reader/ReaderSettings";
 import useNextPart from "@MangaBundle/components/reader/useNextPart";
+import useReaderSettings from "@MangaBundle/components/reader/useReaderSettings";
 import useSavedProgress from "@MangaBundle/components/reader/useSavedProgress";
 import useZoomed from "@MangaBundle/components/reader/useZoomed";
 import VerticalView from "@MangaBundle/components/reader/VerticalView";
 import { knownSizes, toSpreads } from "@MangaBundle/utils/pageLayout";
 import { checkPart, toReading, topOf } from "@MangaBundle/utils/place";
 import { isNearEnd } from "@MangaBundle/utils/preload";
-import { AUTOMATIC, READING_MODE_LABELS, RIGHT_TO_LEFT, VERTICAL } from "@MangaBundle/utils/readingModes";
 import { createDoubleTap } from "@MangaBundle/utils/taps";
 import usePreference from "@MangaBundle/utils/usePreference";
 import { Button, Flex, Layout, Result, Spin } from "antd";
@@ -41,15 +41,13 @@ const CHECK_PAUSES = [3000, 6000, 12000];
 const isSameShape = (a, b) => Math.abs(a.width * b.height / (a.height * b.width) - 1) < 0.001;
 
 const toBoolean = stored => stored === 'true';
-const toMode = stored => (stored in READING_MODE_LABELS ? stored : null);
-const toWidth = stored => (stored >= VERTICAL_WIDTH.min && stored <= VERTICAL_WIDTH.max ? Number(stored) : null);
 
 /**
  * The reader of a volume or a chapter (`/libraries/:libraryId/parts/:partId`): one page at a time, two side by side, or
  * the continuous scroll (README §6.4).
  *
  * - A phone has two bars over the pages, a desktop a panel on the right, over the pages or next to them (pinned), and a
- *   line of blocks at the bottom. The bars and the panel show when a part opens, until the first turn; then a tap in the
+ *   line of blocks at the bottom or on a side. The bars and the panel show when a part opens, until the first turn; then a tap in the
  *   middle shows and hides them.
  * - The place is saved while reading (useSavedProgress), with the part as finished once its last page is shown.
  * - The next part is asked for near the end (useNextPart), and opens without waiting.
@@ -83,16 +81,10 @@ export default function ReaderPage() {
     const [pinned, setPinned] = usePreference('manga.panelPinned', false, toBoolean);
     const panelRoom = withPanel && pinned ? PANEL_WIDTH : 0;
 
-    const [choice, setChoice] = usePreference(`manga.readingMode.${series?.id}`, AUTOMATIC, toMode);
-    const [fitWidth, setFitWidth] = usePreference('manga.fitWidth', false, toBoolean);
-    const [twoPages, setTwoPages] = usePreference('manga.twoPages', true, toBoolean);
-    const [verticalWidth, setVerticalWidth] = usePreference('manga.verticalWidth', VERTICAL_WIDTH.default, toWidth);
-    const automaticMode = !series || series.reading_mode === AUTOMATIC ? proposedMode : series.reading_mode;
-    const mode = choice === AUTOMATIC ? automaticMode : choice;
-    const vertical = mode === VERTICAL;
-    const rtl = mode === RIGHT_TO_LEFT;
+    const settings = useReaderSettings(series, proposedMode);
+    const { vertical, rtl, bar } = settings;
 
-    const double = useMediaQuery(`(orientation: landscape) and (min-width: ${TWO_PAGES_WIDTH + panelRoom}px)`) && twoPages;
+    const double = useMediaQuery(`(orientation: landscape) and (min-width: ${TWO_PAGES_WIDTH + panelRoom}px)`) && settings.twoPages;
     const spreads = React.useMemo(() => toSpreads(sizes, double), [sizes, double]);
     const blocks = React.useMemo(() => (vertical ? sizes.map((_, key) => [key + 1]) : spreads), [vertical, sizes, spreads]);
     const zoomed = useZoomed();
@@ -216,7 +208,7 @@ export default function ReaderPage() {
             {...(vertical ? {
                 start: { ...place.at, page: Math.min(place.at.page, count) },
                 onPlace: setPlace,
-                width: verticalWidth,
+                width: settings.stripWidth,
                 // The panel opens from the middle only
                 onSide: withPanel ? () => {} : toggleBars,
             } : {
@@ -224,30 +216,17 @@ export default function ReaderPage() {
                 page: place.page,
                 onPage: setPage,
                 rtl,
-                fitWidth,
+                fit: settings.fit,
                 onEnd: () => part.next && navigate(paths.part(part.next.id), { replace: true }),
             })}
         />;
     }
 
-    const settings = series && <SettingsFields
-        choice={choice}
-        mode={mode}
-        automaticMode={automaticMode}
-        setChoice={setChoice}
-        fitWidth={fitWidth}
-        setFitWidth={setFitWidth}
-        twoPages={twoPages}
-        setTwoPages={setTwoPages}
-        verticalWidth={verticalWidth}
-        setVerticalWidth={setVerticalWidth}
-    />;
-
     return <Layout className="viewport-height" style={{ position: 'relative', overflow: 'hidden' }}>
         <title>{part ? `${part.label} - ${part.series.title}` : 'Manga'}</title>
-        <div className="manga-pages" style={{ right: panelRoom }}>
+        <div className="manga-pages" style={{ right: panelRoom }} data-bar={withPanel ? bar.position : undefined}>
             {content}
-            {part && withPanel && <PageBlocks key={part.id} blocks={blocks} shown={shown} count={count} rtl={rtl} goTo={goTo}/>}
+            {part && withPanel && <PageBlocks key={part.id} blocks={blocks} shown={shown} count={count} rtl={rtl} goTo={goTo} {...bar}/>}
         </div>
         {withPanel
             ? <ReaderPanel
@@ -272,13 +251,13 @@ export default function ReaderPage() {
                 onStart={toStart}
                 act={act}
                 goTo={goTo}
-                settings={settings}
+                settings={series && <SettingsFields settings={settings} withBar/>}
             />
             : <>
                 <ReaderHeader
                     part={part}
                     hidden={Boolean(part) && !barsShown}
-                    settings={part && <ReaderSettings>{settings}</ReaderSettings>}
+                    settings={part && <ReaderSettings><SettingsFields settings={settings}/></ReaderSettings>}
                 />
                 {part && <ReaderFooter
                     part={part}

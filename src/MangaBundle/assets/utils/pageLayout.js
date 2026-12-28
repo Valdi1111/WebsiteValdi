@@ -2,8 +2,8 @@
  * @typedef {{width: ?number, height: ?number}} PageSize pixels of an image, null when they are not known yet
  */
 
-/** The shape of a page nothing is known of */
-const COMMON_SIZE = { width: 2, height: 3 };
+/** The size of a page nothing is known of */
+const COMMON_SIZE = { width: 1200, height: 1800 };
 
 /**
  * The size of every page. One that is not known yet is taken for another one of the same part.
@@ -39,17 +39,33 @@ export function toSpreads(sizes, twoPages) {
 }
 
 /**
- * The size on the screen of the pages of a spread: all as high, and as large as the window allows.
+ * What the pages are never larger than.
+ *
+ * @typedef {Object} ImageFit
+ * @property {boolean} width the width of the window, for the two pages of a pair together
+ * @property {boolean} height its height
+ * @property {?number} maxWidth pixels of each page, null without a limit
+ * @property {?number} maxHeight
+ */
+
+/**
+ * The size on the screen of the pages of a spread: all as high, and as large as the image is, within the limits.
  *
  * @param {{width: number, height: number}[]} pages
  * @param {{width: number, height: number}} area
- * @param {boolean} fitWidth as wide as the window, also when they are higher than it
+ * @param {ImageFit} fit
  * @returns {{width: number, height: number}[]}
  */
-export function fitSpread(pages, area, fitWidth) {
-    const ratio = pages.reduce((sum, page) => sum + page.width / page.height, 0);
-    const height = fitWidth ? area.width / ratio : Math.min(area.height, area.width / ratio);
-    return pages.map(page => ({ width: height * page.width / page.height, height }));
+export function fitSpread(pages, area, fit) {
+    const ratios = pages.map(page => page.width / page.height);
+    const height = Math.min(
+        Math.max(...pages.map(page => page.height)),
+        fit.width ? area.width / ratios.reduce((sum, ratio) => sum + ratio, 0) : Infinity,
+        fit.height ? area.height : Infinity,
+        (fit.maxWidth ?? Infinity) / Math.max(...ratios),
+        fit.maxHeight ?? Infinity,
+    );
+    return ratios.map(ratio => ({ width: height * ratio, height }));
 }
 
 /**

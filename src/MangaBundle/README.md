@@ -410,16 +410,30 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 
 ### 6.4 The reader
 
-**Reading mode.** The user chooses it in the settings, for this series and this browser (`manga.readingMode.<id>` in localStorage). Without a choice it is the one of the series, else the one of the library, and when both are `auto` the one the server proposes (§5).
+**How the pages show** (`useReaderSettings`). Every choice is kept in localStorage, for this browser.
 
-| Mode | How it reads |
-| :--- | :--- |
-| Right to left, Left to right (`PagedView`) | One page at a time, or two side by side in a window wider than tall, when the pages have 1000 px or more. The cover stays alone, and so does a page wider than tall. A switch goes back to one page. The page fits the height of the window, or its width: then it is scrolled first, and turned at its end |
-| Vertical (`VerticalView`) | The pages one under the other without gaps, scrolled by the browser. As wide as the window, up to a width chosen in the settings (800 px) |
+| Setting | Choices | For |
+| :--- | :--- | :--- |
+| Pages | "Single" and "Double" (`PagedView`), "Long strip" (`VerticalView`) | The strip or the pages: this series (`manga.display.<id>`). One page or two: all of them (`manga.twoPages`) |
+| Direction | Left to right, right to left | This series (`manga.direction.<id>`) |
+| Width | The most the strip is wide, 800 px at first | All (`manga.verticalWidth`) |
+| Image fit | What a page is never larger than, see below | All (`manga.fit.*`) |
+| Progress bar, on a desktop | "Normal", "Lightbar", "Hidden"; at the bottom, on the left or on the right | All (`manga.bar.*`) |
+
+- **Without a choice** the strip and the direction come from the reading mode of the series, else from the one of the library, and when both are `auto` from the one the server proposes (§5). A link goes back to it. A choice that is the same as the automatic one is not kept.
+- **Two pages side by side** need a window wider than tall, with 1000 px or more for them. The cover stays alone, and so does a page wider than tall.
+- **In the strip** the direction is only the one of the progress bar and of the buttons for the parts.
+
+**Image fit** (`fitSpread`). A page has the size of its image, and is never made larger. Four limits can make it smaller, each on its own:
+
+- **Contain to width, Contain to height** (on at first): the page, or the two of a pair together, stays within the window that way. Without one of them it is scrolled that way.
+- **Max width, Max height** (off at first): the pixels of each page, from 200 to 2000.
+
+A page higher than the window is scrolled first, and turned at its end. On a phone a page wider than the window is moved with the finger, so a swipe does not turn it: a tap on a side does.
 
 **Turning the pages**
 
-| | Pages | Vertical |
+| | Pages | Long strip |
 | :--- | :--- | :--- |
 | Left and right arrows | The page on that side | Almost a screen back or on |
 | Up and down arrows | Previous or next page; scroll a page higher than the window | Scroll |
@@ -446,7 +460,15 @@ A tap in the middle has its effect at once. The second one of a double tap shows
 - The list of the parts comes from the series, the first time the panel is shown, and is asked again when the selector is opened after an error. It leaves out the ones that cannot be read. Parts with the same label have their folder next to it, or their name when they are in the same folder.
 - A click on a field of the panel does not leave the focus there, nor does Escape in a selector: the arrows and the space bar go on turning the pages. A field reached with the Tab key keeps it.
 
-A line of blocks at the bottom of the pages (`PageBlocks`) shows the progress: one block for each page, or for the two side by side. Under the pointer it grows, with the page on the screen and the number of pages at its ends, and shows the page of the block. A click goes there.
+**The progress bar** of a desktop (`PageBlocks`) is a line of blocks, one for each page, or for the two side by side. At the bottom it follows the direction, on a side it goes from the top down. With the pointer on it, it shows the page of the block, and a click goes there.
+
+| Style | How it shows |
+| :--- | :--- |
+| Normal | A thin line, filled up to the page on the screen, which is brighter. Under the pointer it grows, with the page on the screen and the number of pages at its ends |
+| Lightbar | A thin line with only the page on the screen, and the block under the pointer. It does not grow |
+| Hidden | Nothing, until the pointer is less than 72 px from its side: then it is the normal one, grown. "Show the page number" leaves "12 / 153" there meanwhile |
+
+The pointer is followed on the whole area of the pages (`isAtBar`), and not with `:hover`: a click above a bar that is not there still turns the page.
 
 **"Back to the start"** is a round button at the bottom right. It shows with the bars or the panel, and not at the start.
 

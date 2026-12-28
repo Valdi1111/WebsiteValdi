@@ -5,8 +5,10 @@ import { Field } from "@MangaBundle/components/reader/ReaderSettings";
 import useSeriesParts from "@MangaBundle/components/reader/useSeriesParts";
 import partOptions from "@MangaBundle/utils/partOptions";
 import {
+    BookOutlined,
     CloseOutlined,
     DownOutlined,
+    FileOutlined,
     LeftOutlined,
     PushpinFilled,
     PushpinOutlined,
@@ -150,14 +152,20 @@ export default function ReaderPanel({
                 />
             </Flex>
             {part && <>
-                <div>
-                    <Link to={paths.series(part.series.id)}>
-                        <Typography.Title level={5} style={{ margin: 0, color: 'inherit' }}>{part.series.title}</Typography.Title>
-                    </Link>
-                    <Typography.Text type="secondary">
-                        {part.id === partId ? part.label : parts?.find(({ id }) => id === partId)?.label ?? '…'}
-                    </Typography.Text>
-                </div>
+                <Flex vertical gap={8}>
+                    <Flex gap={10} align="baseline">
+                        <BookOutlined/>
+                        <Link to={paths.series(part.series.id)}>
+                            <Typography.Title level={5} style={{ margin: 0, color: 'inherit' }}>{part.series.title}</Typography.Title>
+                        </Link>
+                    </Flex>
+                    <Flex gap={10} align="baseline">
+                        <FileOutlined/>
+                        <Typography.Text>
+                            {part.id === partId ? part.label : parts?.find(({ id }) => id === partId)?.label ?? '…'}
+                        </Typography.Text>
+                    </Flex>
+                </Flex>
                 <PageSelector blocks={blocks} shown={shown} count={count} rtl={rtl} vertical={vertical} act={act} goTo={goTo}/>
                 <PartSelector part={part} partId={partId} parts={parts} loading={loading} load={load} rtl={rtl}/>
                 {settings}

@@ -82,37 +82,83 @@
     bottom: 48px;
 }
 
-/* Higher than the line it shows, to be reached with the pointer */
+/* The button would be over the progress bar */
+.manga-pages[data-bar="right"] + .manga-side > .manga-to-start.ant-btn {
+    right: calc(100% + 60px);
+}
+
+/* Larger than the line it shows, to be reached with the pointer (utils/pageBlocks.js has the same sizes) */
 .manga-blocks {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
     z-index: 1;
-    height: 14px;
+    display: flex;
+    gap: 10px;
+    box-sizing: border-box;
     cursor: pointer;
 }
 
-.manga-blocks:hover {
-    height: 44px;
-}
-
-.manga-blocks-bar {
-    position: absolute;
+.manga-blocks.is-bottom {
     left: 0;
     right: 0;
     bottom: 0;
+    align-items: flex-end;
+    height: 14px;
+    padding: 0 12px;
 }
 
-.manga-blocks-ends {
-    display: none;
-    justify-content: space-between;
-    padding: 4px 12px;
+.manga-blocks.is-left,
+.manga-blocks.is-right {
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    padding: 12px 0;
+}
+
+.manga-blocks.is-left {
+    left: 0;
+    align-items: flex-start;
+}
+
+.manga-blocks.is-right {
+    right: 0;
+    align-items: flex-end;
+}
+
+.manga-blocks.is-open {
+    align-items: center;
+}
+
+.manga-blocks.is-bottom.is-open {
+    height: 44px;
+}
+
+.manga-blocks.is-left.is-open,
+.manga-blocks.is-right.is-open {
+    width: 44px;
+}
+
+.manga-blocks.is-hidden {
+    visibility: hidden;
+}
+
+/* It keeps its room while it does not show: the blocks do not move when the bar opens */
+.manga-blocks-number {
+    flex-shrink: 0;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
+    text-align: center;
+    visibility: hidden;
 }
 
-.manga-blocks:hover .manga-blocks-ends {
-    display: flex;
+.manga-blocks.is-open > .manga-blocks-number {
+    visibility: visible;
+}
+
+.manga-blocks-track {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
 }
 
 .manga-blocks-line {
@@ -121,22 +167,79 @@
     transition: height 0.15s;
 }
 
-.manga-blocks:hover .manga-blocks-line {
+.manga-blocks.is-open .manga-blocks-line {
     height: 14px;
+    overflow: hidden;
+    border-radius: 7px;
+}
+
+.manga-blocks:not(.is-bottom) .manga-blocks-line {
+    width: 4px;
+    height: 100%;
+    transition: width 0.15s;
+}
+
+.manga-blocks.is-open:not(.is-bottom) .manga-blocks-line {
+    width: 14px;
 }
 
 .manga-blocks-line > * {
     flex: 1 1 0;
 }
 
-.manga-blocks-page {
+.manga-blocks-page,
+.manga-page-number {
     position: absolute;
-    bottom: calc(100% + 4px);
     padding: 2px 8px;
     border-radius: 6px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
+}
+
+.manga-blocks.is-bottom .manga-blocks-page {
+    bottom: calc(100% + 12px);
+    transform: translateX(-50%);
+}
+
+.manga-blocks.is-bottom.is-reversed .manga-blocks-page {
+    transform: translateX(50%);
+}
+
+.manga-blocks.is-left .manga-blocks-page {
+    left: calc(100% + 20px);
+    transform: translateY(-50%);
+}
+
+.manga-blocks.is-right .manga-blocks-page {
+    right: calc(100% + 20px);
+    transform: translateY(-50%);
+}
+
+.manga-page-number {
+    bottom: 8px;
+    z-index: 1;
+    font-size: 12px;
+    color: #fff;
+    background: rgb(0 0 0 / 55%);
+}
+
+.manga-page-number.is-bottom {
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.manga-page-number.is-left {
+    left: 8px;
+}
+
+.manga-page-number.is-right {
+    right: 8px;
+}
+
+/* Two bars at the same place */
+.manga-pages[data-bar="right"] .manga-vertical {
+    scrollbar-width: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -200,16 +303,21 @@
 .manga-panel {
     right: auto;
     width: 100%;
-    overflow-x: hidden;
     overscroll-behavior: contain;
     scrollbar-width: none;
 }
 
+/* Larger than the window when the pages do not fit in it: it is scrolled then, from its edge */
 .manga-spread {
     display: flex;
     align-items: center;
     justify-content: center;
+    min-width: 100%;
     min-height: 100%;
+}
+
+.manga-spread.is-pages {
+    width: max-content;
 }
 
 /* One pixel over the page next to it: on a screen whose pixels are not whole ones the background would show between

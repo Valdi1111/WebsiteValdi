@@ -13,8 +13,8 @@ const NOT_READ = 'rgb(128 128 128 / 45%)';
  *
  * - `normal`: filled up to the page on the screen, which is brighter. It grows under the pointer, with the page on the
  *   screen and the last one at its ends.
- * - `light`: filled in the same way, thinner, and it never grows. A light with the numbers of the pages goes up from the
- *   block of the page on the screen, and from the one under the pointer.
+ * - `light`: filled up to the same page, thinner, over a shadow, and it never grows. A light with the numbers of the
+ *   pages goes up from the block of the page on the screen, and from the one under the pointer.
  * - `hidden`: the normal one, there only while the pointer is near its side.
  *
  * @param {Object} props
@@ -70,8 +70,8 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
         if (index === current) {
             return { background: token.colorPrimary };
         }
-        if (withLights && index === pointed) {
-            return { background: '#fff' };
+        if (withLights) {
+            return { background: index === pointed ? '#fff' : index < current ? token.colorPrimary : 'rgb(255 255 255 / 45%)' };
         }
         return index < current ? { background: token.colorPrimary, opacity: 0.6 } : { background: NOT_READ };
     };

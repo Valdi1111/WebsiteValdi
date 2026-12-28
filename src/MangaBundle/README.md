@@ -465,7 +465,7 @@ A tap in the middle has its effect at once. The second one of a double tap shows
 | Style | How it shows |
 | :--- | :--- |
 | Normal | A thin line, filled up to the page on the screen, which is brighter. Under the pointer it grows, with the page on the screen and the number of pages at its ends |
-| Lightbar | A thinner line, filled in the same way, that does not grow. A light with the numbers of the pages goes up from the block of the page on the screen, and from the one under the pointer |
+| Lightbar | A thinner line over a shadow, filled up to the same page, that does not grow. A light with the numbers of the pages goes up from the block of the page on the screen, and from the one under the pointer |
 | Hidden | Nothing, until the pointer is less than 72 px from its side: then it is the normal one, grown. "Show the page number" leaves "12 / 153" there meanwhile |
 
 The pointer is followed on the whole area of the pages (`isAtBar`), and not with `:hover`: a click above a bar that is not there still turns the page.

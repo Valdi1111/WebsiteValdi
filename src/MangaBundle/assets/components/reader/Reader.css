@@ -207,9 +207,33 @@
     width: 32px;
 }
 
-/* From the line towards the pages, seen over a black page and over a white one */
+/* A shadow along the whole line, for the lights and the numbers to be seen over a white page */
+.manga-blocks.is-light::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+}
+
+.manga-blocks.is-light.is-bottom::before {
+    inset: auto 0 0;
+    height: 34px;
+    background: linear-gradient(to top, rgb(0 0 0 / 60%), transparent);
+}
+
+.manga-blocks.is-light.is-left::before {
+    inset: 0 auto 0 0;
+    width: 42px;
+    background: linear-gradient(to right, rgb(0 0 0 / 60%), transparent);
+}
+
+.manga-blocks.is-light.is-right::before {
+    inset: 0 0 0 auto;
+    width: 42px;
+    background: linear-gradient(to left, rgb(0 0 0 / 60%), transparent);
+}
+
 .manga-blocks-light {
-    --light: rgb(100 100 100 / 95%), rgb(95 95 95 / 75%) 55%, transparent;
+    --light: rgb(255 255 255 / 35%), transparent;
     position: absolute;
     display: flex;
     align-items: center;
@@ -217,7 +241,7 @@
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: #fff;
-    text-shadow: 0 0 3px rgb(0 0 0 / 80%);
+    text-shadow: 0 0 3px rgb(0 0 0 / 70%);
     pointer-events: none;
 }
 

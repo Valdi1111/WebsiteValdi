@@ -187,6 +187,61 @@
     flex: 1 1 0;
 }
 
+.manga-blocks.is-light {
+    padding: 0;
+}
+
+.manga-blocks.is-light.is-bottom .manga-blocks-line {
+    height: 2px;
+}
+
+.manga-blocks.is-light:not(.is-bottom) .manga-blocks-line {
+    width: 2px;
+}
+
+.manga-blocks.is-reached.is-bottom {
+    height: 32px;
+}
+
+.manga-blocks.is-reached:not(.is-bottom) {
+    width: 32px;
+}
+
+/* From the line towards the pages, seen over a black page and over a white one */
+.manga-blocks-light {
+    --light: rgb(100 100 100 / 95%), rgb(95 95 95 / 75%) 55%, transparent;
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    text-shadow: 0 0 3px rgb(0 0 0 / 80%);
+    pointer-events: none;
+}
+
+.manga-blocks.is-bottom .manga-blocks-light {
+    bottom: 2px;
+    height: 30px;
+    background: linear-gradient(to top, var(--light));
+}
+
+.manga-blocks.is-left .manga-blocks-light,
+.manga-blocks.is-right .manga-blocks-light {
+    width: 38px;
+}
+
+.manga-blocks.is-left .manga-blocks-light {
+    left: 2px;
+    background: linear-gradient(to right, var(--light));
+}
+
+.manga-blocks.is-right .manga-blocks-light {
+    right: 2px;
+    background: linear-gradient(to left, var(--light));
+}
+
 .manga-blocks-page,
 .manga-page-number {
     position: absolute;

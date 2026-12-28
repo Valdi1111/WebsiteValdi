@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOTTOM, blockAt, blockGap, HIDDEN, isAtBar, LEFT, LIGHT, NORMAL, RIGHT } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
+import { BOTTOM, blockAt, blockGap, HIDDEN, isAtBar, LEFT, LIGHT, lightOver, NORMAL, RIGHT } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
 import { fitSpread } from "../../../src/MangaBundle/assets/utils/pageLayout.js";
 import partOptions from "../../../src/MangaBundle/assets/utils/partOptions.js";
 import { firstPages, isNearEnd, isRecent } from "../../../src/MangaBundle/assets/utils/preload.js";
@@ -80,10 +80,19 @@ test("the pointer reaches the bar at its side, and leaves the one that is open f
 
     assert.deepEqual([790, 780].map(y => at(500, y, BOTTOM, NORMAL)), [true, false]);
     assert.deepEqual([780, 750].map(y => at(500, y, BOTTOM, NORMAL, true)), [true, false]);
-    // It never grows
-    assert.equal(at(500, 780, BOTTOM, LIGHT, true), false);
+    assert.deepEqual([775, 760].map(y => at(500, y, BOTTOM, LIGHT, true)), [true, false]);
     assert.deepEqual([735, 720].map(y => at(500, y, BOTTOM, HIDDEN)), [true, false]);
     assert.deepEqual([at(10, 100, LEFT, NORMAL), at(990, 100, LEFT, NORMAL), at(990, 100, RIGHT, NORMAL)], [true, false, true]);
+});
+
+test("a light is as long as its block, or as its numbers, and stays within the bar", () => {
+    assert.deepEqual(lightOver(2, 1000, 10, 40), { start: 200, length: 100 });
+    // Thin blocks: around the middle of the block, except at the two ends
+    assert.deepEqual([0, 50, 99].map(index => lightOver(index, 1000, 100, 40)), [
+        { start: 0, length: 40 },
+        { start: 485, length: 40 },
+        { start: 960, length: 40 },
+    ]);
 });
 
 test("the pages and the direction come from the mode of the series, until the user chooses them", () => {

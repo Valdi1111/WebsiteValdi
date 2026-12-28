@@ -1,4 +1,4 @@
-/** How the progress bar shows: a line that grows under the pointer, a line that only marks the page, or nothing */
+/** How the progress bar shows: a line that grows under the pointer, a line with a light over the page, or nothing */
 export const NORMAL = 'normal';
 export const LIGHT = 'light';
 export const HIDDEN = 'hidden';
@@ -9,8 +9,8 @@ export const RIGHT = 'right';
 
 /** Pixels from its side of the pages where the pointer reaches the bar, before it is open */
 const REACH = { [NORMAL]: 14, [LIGHT]: 14, [HIDDEN]: 72 };
-/** Pixels of the bar that is open (Reader.css) */
-const OPEN_SIZE = 44;
+/** Pixels of the bar the pointer is at, and of the lights (Reader.css) */
+const OPEN_SIZE = { [NORMAL]: 44, [LIGHT]: 32, [HIDDEN]: 44 };
 
 /** Pixels between two blocks, when they are large enough */
 const WIDEST_GAP = 3;
@@ -52,6 +52,21 @@ export function blockAt(x, width, count, rtl) {
  */
 export function isAtBar({ clientX, clientY }, area, position, style, reached) {
     const distances = { [LEFT]: clientX - area.left, [RIGHT]: area.right - clientX, [BOTTOM]: area.bottom - clientY };
-    const reach = reached && style !== LIGHT ? Math.max(OPEN_SIZE, REACH[style]) : REACH[style];
+    const reach = reached ? Math.max(OPEN_SIZE[style], REACH[style]) : REACH[style];
     return distances[position] <= reach;
+}
+
+/**
+ * The light over a block: as long as the block, or as its numbers need. It stays within the bar.
+ *
+ * @param {number} index of the block
+ * @param {number} width of the bar, or the height of one on a side (px)
+ * @param {number} count of the blocks
+ * @param {number} shortest pixels the numbers need
+ * @returns {{start: number, length: number}} pixels, from the first block
+ */
+export function lightOver(index, width, count, shortest) {
+    const length = Math.max(width / count, shortest);
+    const start = (index + 0.5) * width / count - length / 2;
+    return { start: Math.max(0, Math.min(start, width - length)), length };
 }

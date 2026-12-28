@@ -1,4 +1,4 @@
-import { BOTTOM, blockAt, blockGap, HIDDEN, isAtBar, LIGHT } from "@MangaBundle/utils/pageBlocks";
+import { BOTTOM, blockAt, blockGap, HIDDEN, isAtBar, LIGHT, lightOver } from "@MangaBundle/utils/pageBlocks";
 import useElementSize from "@MangaBundle/utils/useElementSize";
 import { theme as antdTheme } from "antd";
 import React from "react";
@@ -13,7 +13,8 @@ const NOT_READ = 'rgb(128 128 128 / 45%)';
  *
  * - `normal`: filled up to the page on the screen, which is brighter. It grows under the pointer, with the page on the
  *   screen and the last one at its ends.
- * - `light`: only the block of the page on the screen, and it never grows.
+ * - `light`: filled in the same way, thinner, and it never grows. A light with the numbers of the pages goes up from the
+ *   block of the page on the screen, and from the one under the pointer.
  * - `hidden`: the normal one, there only while the pointer is near its side.
  *
  * @param {Object} props
@@ -36,7 +37,8 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
 
     const onSide = position !== BOTTOM;
     const reversed = rtl && !onSide;
-    const open = pointed !== null && style !== LIGHT;
+    const withLights = style === LIGHT;
+    const open = pointed !== null && !withLights;
     const current = blocks.findIndex(([first]) => first === shown[0]);
     const length = (onSide ? size?.height : size?.width) ?? 0;
 
@@ -68,8 +70,8 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
         if (index === current) {
             return { background: token.colorPrimary };
         }
-        if (style === LIGHT) {
-            return { background: index === pointed ? token.colorPrimaryHover : NOT_READ };
+        if (withLights && index === pointed) {
+            return { background: '#fff' };
         }
         return index < current ? { background: token.colorPrimary, opacity: 0.6 } : { background: NOT_READ };
     };
@@ -78,15 +80,31 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
     const numberStyle = { minWidth: `${blocks.some(block => block.length > 1) ? digits * 2 + 1 : digits}ch` };
     const place = `${(pointed + 0.5) / blocks.length * 100}%`;
 
+    const lightOf = index => {
+        const shortest = blocks[index].length * (onSide ? 18 : digits * 8 + 8);
+        return { index, ...lightOver(index, length, blocks.length, shortest) };
+    };
+    const lights = [];
+    if (withLights && length > 0) {
+        if (blocks[pointed] && pointed !== current) {
+            lights.push(lightOf(pointed));
+        }
+        // Thin blocks next to each other: the one under the pointer hides it
+        const own = current < 0 ? null : lightOf(current);
+        if (own && !lights.some(({ start, length: size }) => start < own.start + own.length - 1 && own.start < start + size - 1)) {
+            lights.push(own);
+        }
+    }
+
     return <>
         <div
             ref={bar}
-            className={['manga-blocks', `is-${position}`, reversed && 'is-reversed', open && 'is-open', style === HIDDEN && !open && 'is-hidden'].filter(Boolean).join(' ')}
+            className={['manga-blocks', `is-${position}`, reversed && 'is-reversed', open && 'is-open', withLights && 'is-light', withLights && pointed !== null && 'is-reached', style === HIDDEN && !open && 'is-hidden'].filter(Boolean).join(' ')}
             style={{ flexDirection: onSide ? 'column' : reversed ? 'row-reverse' : 'row', background: open ? token.colorBgContainer : undefined, color: token.colorText }}
             aria-hidden="true"
             onClick={event => goTo(blocks[blockOf(event)][0])}
         >
-            <span className="manga-blocks-number" style={numberStyle}>{shown.join('-')}</span>
+            {!withLights && <span className="manga-blocks-number" style={numberStyle}>{shown.join('-')}</span>}
             <div className="manga-blocks-track">
                 <div
                     ref={line}
@@ -95,7 +113,14 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
                 >
                     {blocks.map(([first], index) => <div key={first} style={colorOf(index)}/>)}
                 </div>
-                {blocks[pointed] && <span
+                {lights.map(({ index, start, length: size }) => <span
+                    key={index}
+                    className="manga-blocks-light"
+                    style={onSide ? { top: start, height: size, flexDirection: 'column' } : { [reversed ? 'right' : 'left']: start, width: size, flexDirection: reversed ? 'row-reverse' : 'row' }}
+                >
+                    {blocks[index].map(page => <span key={page}>{page}</span>)}
+                </span>)}
+                {open && blocks[pointed] && <span
                     className="manga-blocks-page"
                     style={{
                         [onSide ? 'top' : reversed ? 'right' : 'left']: place,
@@ -106,7 +131,7 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
                     {blocks[pointed].join('-')}
                 </span>}
             </div>
-            <span className="manga-blocks-number" style={numberStyle}>{count}</span>
+            {!withLights && <span className="manga-blocks-number" style={numberStyle}>{count}</span>}
         </div>
         {style === HIDDEN && withNumber && !open && <span className={`manga-page-number is-${position}`}>{shown.join('-')} / {count}</span>}
     </>;

@@ -2,7 +2,6 @@
 
 namespace App\MangaBundle\Service;
 
-use App\MangaBundle\Command\MangaCoversWarmupCommand;
 use App\MangaBundle\Command\MetadataRefreshCommand;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Exception\MetadataException;
@@ -36,6 +35,7 @@ class MetadataRefresher
         private readonly MetadataMatcher          $matcher,
         private readonly MetadataUpdater          $updater,
         private readonly PartMetadataRefresher    $partRefresher,
+        private readonly CoverWarmup              $covers,
         private readonly EntityManagerInterface   $entityManager,
         private readonly MessageBusInterface      $bus,
         private readonly ClockInterface           $clock,
@@ -92,7 +92,7 @@ class MetadataRefresher
             });
             if ($isLastWithParts) {
                 // Their first pages were read again: without it the pages of the site would make the covers
-                MangaCoversWarmupCommand::queue($this->bus);
+                $this->covers->start();
             }
         }
 

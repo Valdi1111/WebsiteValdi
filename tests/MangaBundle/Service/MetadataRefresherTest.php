@@ -6,6 +6,7 @@ use App\MangaBundle\Command\MetadataRefreshCommand;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Repository\LibraryRepository;
+use App\MangaBundle\Service\CoverWarmup;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\MetadataMatcher;
 use App\MangaBundle\Service\MetadataRefresher;
@@ -101,7 +102,7 @@ class MetadataRefresherTest extends TestCase
         $this->assertSame([1.0, '2021-03-02'], [$this->parts[11]->getNumber(), $this->partMetadata[11]->getReleaseDate()]);
         $this->assertArrayNotHasKey(6, $this->seriesMetadata, 'Only its parts');
         $this->assertSame('Solo Leveling', $series->getTitle());
-        $this->assertSame(['manga:metadata:refresh 1', 'manga:covers:warmup --after=0'], $this->queued, 'The first pages are made again');
+        $this->assertSame(['manga:metadata:refresh 1', 'covers'], $this->queued, 'The first pages are made again');
     }
 
     public function testWhatIsAddedToARunThatGoesOn(): void
@@ -285,8 +286,12 @@ class MetadataRefresherTest extends TestCase
     private function refresher(): MetadataRefresher
     {
         $parts = new PartMetadataRefresher(new MangaFolder(), new PartFinder(), $this->partRepository(), $this->seriesMetadataRepository(), new PartCache($this->cacheManager(), new ArrayAdapter(), $this->coverStore()), $this->updater(), $this->metadataEntityManager());
+        $covers = $this->createStub(CoverWarmup::class);
+        $covers->method('start')->willReturnCallback(function (): void {
+            $this->queued[] = 'covers';
+        });
 
-        return new MetadataRefresher($this->progress, $this->seriesRepository(), $this->partRepository(), $this->seriesMetadataRepository(), new MetadataMatcher($this->client()), $this->updater(), $parts, $this->metadataEntityManager(), $this->bus(), $this->clock);
+        return new MetadataRefresher($this->progress, $this->seriesRepository(), $this->partRepository(), $this->seriesMetadataRepository(), new MetadataMatcher($this->client()), $this->updater(), $parts, $covers, $this->metadataEntityManager(), $this->bus(), $this->clock);
     }
 
     private function bus(): MessageBusInterface

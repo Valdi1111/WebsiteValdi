@@ -232,6 +232,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | | `…/files/*` | user, admin to write | The file manager on the folder of the library ([guide](../CoreBundle/src/Model/FileManager/README.md)) |
 | `GET` | `/api/releases` | user | `{upcoming_volumes: [{title, date, series: {id, library_id, title}}]}`: the volumes to come of the series of every library, by date (§8) |
 | `GET` | `/api/releases/check` | admin | `{check: ReleaseCheck or null}` |
+| `GET` | `/api/covers` | admin | `{covers: Covers or null}`: the covers that the worker makes, of every library |
 | `POST` | `/api/releases/check` | admin | Queues a check for new volumes of the series of every library, `202` with `{check}`: the one that is already waiting or running, if any |
 
 **The list of the series:**
@@ -304,6 +305,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 - **`Conversion`**: `{id, status, total, processed, errors, error}`. `total` and `processed` count the parts.
 - **`MetadataRefresh`**: `{id, status, total, processed, errors, unmatched, error}`. `total` and `processed` count the series, or the parts when only some parts were asked for. In `errors`, `series` is the title and `part` the path. `unmatched` is `[{id, title}]`: the series without a match at the end.
+- **`Covers`**: `{id, status, total, processed, errors, error}`. `total` counts the parts whose cover was missing, and `errors` is `[{id, series, part, error}]`. Between two runs of the worker the status is `queued`.
 - **`ReleaseCheck`**: `{id, status, total, processed, unlinked, errors, error}`. `unlinked` and `errors` are `[{id, library_id, title}]`: the series not matched with one of MangaBaka, and the ones MangaBaka gave an error for.
 
 ## 5. Pages and covers
@@ -334,7 +336,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 - **An image from outside** is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka, follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
 - **The URL** changes with the image: the size and the time of the file for a first page, the version in the path for a stored cover. It may answer an error (a first page that is not an image): the page needs an image to show then.
 - **What removes them** (`PartCache`): a file that changes loses the image of its first page and keeps a stored cover (`forget()`). A part or a series that is deleted loses both (`remove()`, `removeSeries()`).
-- **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `core_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. The images of a stored cover are made when it is stored. A cover that a page asks for before is made at that moment, and keeps a PHP-FPM process busy: with 5 of them, the covers of one new series made the reader wait (production, 2026-12-28).
+- **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `core_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the banner of the library (§6.2); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The images of a stored cover are made when it is stored. A cover that a page asks for before is made at that moment, and keeps a PHP-FPM process busy: with 5 of them, the covers of one new series made the reader wait (production, 2026-12-28).
 - **Speed:** `MangaCoverLoader` decodes a large JPEG at a smaller size: 80 to 125 ms for a cover instead of 250 to 380 ms on the development machine.
 
 ## 6. Pages of the site
@@ -375,7 +377,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 - **Missing on the disk:** the series stays, with a bin on a red cover. In its menu the admins have "Relink" (its folder was renamed or moved) and "Delete". A series that is there, with some parts missing, shows how many in red.
 - **Search, filter and sort** are done by the server and kept in the address (`?q=&filter=&sort=&order=`). The filters are not started, reading, read, and missing, which is there only when something is missing. The next series load while the page scrolls. The slider changes the size of the covers, for this browser.
 - **"Select"** works as with the books (shift+click selects up to a series; "Select all" takes the series loaded so far). Every user can mark as read and as unread. The admins also have reading mode, refresh metadata, ignore and delete.
-- **"Scan"** (admins) starts a scan of the library shown, and a banner follows it (`useScan` asks its state every 2 seconds) with what was added, changed and missing, and the files that cannot be read. The list is loaded again while the scan goes on. A scan that runs at night shows too, when an admin opens the page meanwhile. After its end the page looks for the refresh of the metadata that the scan starts by itself.
+- **"Scan"** (admins) starts a scan of the library shown, and a banner follows it (`useScan` asks its state every 2 seconds) with what was added, changed and missing, and the files that cannot be read. The list is loaded again while the scan goes on. A scan that runs at night shows too, when an admin opens the page meanwhile. After its end the page looks for the refresh of the metadata that the scan starts by itself. A second banner, "Covers", says how many of the missing covers are made, for every library.
 - **"Upcoming"** lists the volumes to come of every library (§8).
 - **The menu** next to them is for the admins (on a phone it also has "Scan" and "Upcoming"):
   - "Check new volumes" looks for them, for the series of every library (§8). Its banner lists the series that are not matched with one of MangaBaka.
@@ -584,7 +586,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Service/Relink/FormatChangeTest`, `SeriesRelinkerTest` | A part that changes format in every direction, both formats for a while, what is not guessed, a part and a series relinked by hand, the metadata and the covers of both rows, two users |
 | `Service/Relink/RelinkOrderTest` | The same with the real unit of work of Doctrine, on tables in memory with the unique keys (`MemoryDriver`): the order in which it writes and deletes |
 | `Service/Convert/*` | The conversion with a script in the place of `unrar`, and with the real one where it is installed: order, no compression, pages compared, what would be lost, modes that forbid to read, links, every error, no file written over, one part for each message |
-| `Command/MangaCoversWarmupCommandTest` | Which covers it makes, one that cannot be made, a long run that goes on in another one |
+| `Service/CoverWarmupTest` | Which covers it makes, how far it says it is, one that cannot be made, a long run that goes on in another one, a scan meanwhile |
 | `Service/PageSizeReaderTest`, `SeriesViewTest` | The sizes and their time limit; where a user goes on reading, what is missing, and the releases of a series |
 | `Service/DashboardTest`, `Repository/DashboardQueriesTest` | The rows of the home page: the same place as the page of the series, two users who do not see each other's progress, what was added together, the number of queries; the queries compile |
 | `Model/MetadataTitleTest`, `MetadataTextTest`, `MetadataSeriesTest`, `CoverImageTest` | Which titles are the same, the plain text, what is read from an answer (reduced from real ones), which images are refused |

@@ -3,13 +3,13 @@
 namespace App\MangaBundle\Command;
 
 use App\MangaBundle\Repository\LibraryRepository;
+use App\MangaBundle\Service\CoverWarmup;
 use App\MangaBundle\Service\MangaScanner;
 use App\MangaBundle\Service\MetadataRefreshStarter;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 /**
@@ -25,7 +25,7 @@ class MangaScanCommand extends Command
         private readonly LibraryRepository      $libraryRepository,
         private readonly MangaScanner           $scanner,
         private readonly MetadataRefreshStarter $metadata,
-        private readonly MessageBusInterface    $bus,
+        private readonly CoverWarmup            $covers,
     ) {
         parent::__construct();
     }
@@ -76,7 +76,7 @@ class MangaScanCommand extends Command
         }
 
         if ($completed > 0) {
-            MangaCoversWarmupCommand::queue($this->bus);
+            $this->covers->start();
         }
 
         return $completed === count($libraries) ? Command::SUCCESS : Command::FAILURE;

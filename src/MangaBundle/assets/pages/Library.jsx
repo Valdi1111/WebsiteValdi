@@ -12,10 +12,11 @@ import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
 import SeriesReadingDrawer from "@MangaBundle/components/library/SeriesReadingDrawer";
 import SeriesSelectionBar from "@MangaBundle/components/library/SeriesSelectionBar";
-import { isActive, useMetadataRefresh, useOperationChange, useRefreshAfterScan, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
+import { isActive, useCovers, useMetadataRefresh, useOperationChange, useRefreshAfterScan, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
 import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
+import OperationBanner from "@MangaBundle/components/shared/OperationBanner";
 import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
 import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
@@ -83,6 +84,7 @@ export default function Library() {
     const scanning = isActive(scan);
     const { shown: check, start: startCheck, dismiss: dismissCheck } = useReleaseCheck(isAdmin);
     const { shown: refresh, start: startRefresh, look: lookForRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
+    const { shown: covers, look: lookForCovers, dismiss: dismissCovers } = useCovers(isAdmin);
 
     // Stable, for the cards
     const latestReload = React.useRef(null);
@@ -92,6 +94,7 @@ export default function Library() {
     useOperationChange(refresh, reload);
     useOperationChange(check, reload, true);
     useRefreshAfterScan(last, lookForRefresh);
+    useRefreshAfterScan(last, lookForCovers);
 
     const api = useBackendApi();
     const [upcoming, setUpcoming] = React.useState([]);
@@ -293,6 +296,13 @@ export default function Library() {
         </BooksToolbar>
         {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}
         {refresh && <MetadataRefreshBanner refresh={refresh} onDismiss={dismissRefresh}/>}
+        {covers && <OperationBanner
+            operation={covers}
+            label="Covers"
+            running="Making the ones that are missing, of every library..."
+            noun="Done"
+            onDismiss={dismissCovers}
+        />}
         {check && <ReleaseCheckBanner check={check} onDismiss={dismissCheck}/>}
         {content}
     </PageBody>;

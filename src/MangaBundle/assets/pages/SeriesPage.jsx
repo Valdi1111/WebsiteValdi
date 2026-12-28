@@ -1,101 +1,92 @@
+import formatReleaseDate from "@BooksBundle/components/library/shelves/releaseDate";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
-import ItemCover from "@BooksBundle/components/library/item/ItemCover";
 import { errorDetail } from "@CoreBundle/api-utils";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
-import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import useSelection from "@CoreBundle/components/selection/useSelection";
-import { formatCount, formatDateFromIso } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import PageBody from "@CoreBundle/components/layout/PageBody";
+import { isActive, useConversion, useMetadataRefresh, useOperationChange } from "@MangaBundle/components/library/useOperation";
+import ConversionBanner from "@MangaBundle/components/series/ConversionBanner";
+import MatchDrawer from "@MangaBundle/components/series/MatchDrawer";
 import PartCard from "@MangaBundle/components/series/PartCard";
 import PartEditDrawer from "@MangaBundle/components/series/PartEditDrawer";
+import PartList from "@MangaBundle/components/series/PartList";
+import PartSelectionBar from "@MangaBundle/components/series/PartSelectionBar";
+import PartsToolbar, { COVERS, LIST } from "@MangaBundle/components/series/PartsToolbar";
 import SeriesEditDrawer from "@MangaBundle/components/series/SeriesEditDrawer";
-import { LastKnownVolume, SeriesNewVolumes, SeriesNextVolume } from "@MangaBundle/components/series/SeriesReleases";
+import SeriesHeader from "@MangaBundle/components/series/SeriesHeader";
+import { SeriesNewVolumes, SeriesNextVolume } from "@MangaBundle/components/series/SeriesReleases";
+import ChoiceDrawer from "@MangaBundle/components/shared/ChoiceDrawer";
+import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
+import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
+import RelinkDrawer from "@MangaBundle/components/shared/RelinkDrawer";
+import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
+import useIgnored from "@MangaBundle/components/shared/useIgnored";
+import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { seriesProgress } from "@MangaBundle/utils/progress";
-import { ArrowLeftOutlined, CheckOutlined, CheckSquareOutlined, EditOutlined, ReadOutlined, UndoOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Empty, Flex, Progress, Result, Spin, Tooltip, Typography } from "antd";
-import { Link, useNavigate, useParams } from "react-router";
+import { isMissing, relinkTargets } from "@MangaBundle/utils/parts";
+import { libraryPaths } from "@MangaBundle/utils/paths";
+import usePreference from "@MangaBundle/utils/usePreference";
+import {
+    ArrowLeftOutlined, CheckSquareOutlined, CloudDownloadOutlined, DeleteOutlined, EditOutlined, EyeInvisibleOutlined, LinkOutlined, MoreOutlined,
+} from "@ant-design/icons";
+import { Alert, App, Button, Dropdown, Empty, Flex, Result, Spin, Tooltip } from "antd";
+import { useNavigate, useParams } from "react-router";
 import React from "react";
 
-/**
- * Where the main button of a series leads: on with the part being read, or to the first one.
- *
- * @param {Object} series SeriesDetail
- * @returns {?{partId: number, label: string, note: ?string}} null when no part can be read
- */
-function mainAction({ continue: next, last_read: lastRead, parts }) {
-    if (next) {
-        const { part_id: partId, label, page } = next;
-        return { partId, label: lastRead ? 'Continue' : 'Start reading', note: page > 1 ? `${label}, page ${page}` : label };
-    }
-    const first = parts.find(part => !part.error);
-    return first ? { partId: first.id, label: 'Read again', note: first.label } : null;
-}
+const KINDS = [{ value: 'volume', label: 'Volume' }, { value: 'chapter', label: 'Chapter' }];
 
 /** @param {Object} part Part */
 const labelInFolder = ({ folder, label }) => `${folder}/${label}`;
 
-/**
- * The cover, the progress, the last volume that is known, and the button that goes on reading
- */
-function SeriesSummary({ series }) {
-    const { paths } = useLibrary();
-    const isMobile = useIsMobile();
-    const action = mainAction(series);
-
-    return <Flex gap={isMobile ? 12 : 24} style={{ marginBottom: isMobile ? 12 : 24 }}>
-        <div className="books-card-cover" style={{ width: isMobile ? 110 : 180, flexShrink: 0 }}>
-            <ItemCover coverUrl={series.cover_url} title={series.title}/>
-        </div>
-        <Flex vertical gap="small" justify="center" align="flex-start" style={{ minWidth: 0, flex: 1, maxWidth: 480 }}>
-            <Typography.Text>{seriesProgress(series)}</Typography.Text>
-            <Progress
-                percent={Math.floor(series.finished_count / Math.max(series.parts_count, 1) * 100)}
-                size="small"
-                style={{ margin: 0 }}
-                aria-label="Read"
-            />
-            {series.last_read && <Typography.Text type="secondary">Last read on {formatDateFromIso(series.last_read)}</Typography.Text>}
-            {series.releases && <LastKnownVolume releases={series.releases}/>}
-            {action && <Link to={paths.part(action.partId)} style={{ marginTop: 8, maxWidth: '100%' }}>
-                <Button type="primary" size="large" icon={<ReadOutlined/>}>{action.label}</Button>
-            </Link>}
-            {action && <Typography.Text type="secondary" ellipsis style={{ maxWidth: '100%' }}>{action.note}</Typography.Text>}
-        </Flex>
-    </Flex>;
-}
+const parseView = stored => ([COVERS, LIST].includes(stored) ? stored : null);
 
 /**
- * A series (`/libraries/:libraryId/series/:seriesId`): where to go on reading, and its volumes and chapters in their
- * order.
- *
- * - The volumes that came out after the last one of the library are next to the title, and so is the first one to come,
- *   which on a phone goes below it.
- * - "Select" (every user) selects several parts, to mark them as read or as unread together.
- * - Admins get "Edit" on the series (title, reading mode) and on each part (kind, number, place).
+ * The address `/libraries/:libraryId/series/:seriesId`: another series starts afresh, without the drawers and the
+ * selection of the one before.
  */
 export default function SeriesPage() {
     const { seriesId } = useParams();
+    return <SeriesContent key={seriesId} seriesId={seriesId}/>;
+}
+
+/**
+ * A series: where to go on reading, what is known of it (SeriesHeader), and its volumes and chapters in their order, as
+ * covers or as a list (the choice is kept in this browser).
+ *
+ * - The volumes that came out after the last one of the library are next to the title, and so is the first one to come,
+ *   which on a phone goes below it.
+ * - "Select" (every user) selects several parts, for the actions of PartSelectionBar.
+ * - What is missing on the disk stays, with "Relink" and "Delete" for the admins, who also edit, match and refresh the
+ *   series and its parts, ignore them, and convert the ones that are a RAR.
+ */
+function SeriesContent({ seriesId }) {
     const { paths } = useLibrary();
     const api = useBackendApi();
     const navigate = useNavigate();
     const { modal } = App.useApp();
     const isMobile = useIsMobile();
     const isAdmin = useIsMangaAdmin();
+    const itemActions = useItemActions();
+    const [view, setView] = usePreference('manga.partsView', COVERS, parseView);
 
     const [series, setSeries] = React.useState(null);
     // {missing, message}
     const [error, setError] = React.useState(null);
-    const [editOpen, setEditOpen] = React.useState(false);
-    // The part in its drawer: it stays there while the drawer closes
-    const [edited, setEdited] = React.useState(null);
-    const [partEditOpen, setPartEditOpen] = React.useState(false);
+    // The open drawer: 'edit', 'match', 'relink', 'ignored', 'part', 'relinkPart' or 'kind'
+    const [drawer, setDrawer] = React.useState(null);
+    // Only that one: what it saved can be answered after another one was opened
+    const closeDrawer = name => () => setDrawer(open => (open === name ? null : open));
+    // The parts the last three are about: they stay there while the drawer closes
+    const [editedParts, setEditedParts] = React.useState([]);
+    const openPart = React.useCallback((name, items) => {
+        setEditedParts(items);
+        setDrawer(name);
+    }, []);
 
-    // Moving to another series ignores the answer for the previous one
+    // Only the answer to the last request is used
     const sequence = React.useRef(0);
     const load = React.useCallback(() => {
         const request = ++sequence.current;
@@ -110,44 +101,77 @@ export default function SeriesPage() {
             }
         });
     }, [api, seriesId]);
-
     React.useEffect(() => {
-        setSeries(null);
-        setError(null);
         load();
     }, [load]);
 
+    const ignored = useIgnored(isAdmin, seriesId);
+    const { reload: reloadIgnored } = ignored;
+    const reload = React.useCallback(() => {
+        load();
+        if (isAdmin) {
+            reloadIgnored();
+        }
+    }, [load, reloadIgnored, isAdmin]);
+
+    const { shown: refresh, start: startRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
+    const { shown: conversion, last: lastConversion, start: startConversion, dismiss: dismissConversion } = useConversion(isAdmin);
+    const converting = isActive(lastConversion);
+    useOperationChange(refresh, reload, true);
+    useOperationChange(conversion, reload);
+
     const parts = React.useMemo(() => series?.parts ?? [], [series]);
     const labels = React.useMemo(() => Map.groupBy(parts, labelInFolder), [parts]);
-    const selection = useSelection(parts, { scope: seriesId, ready: series !== null });
+    // As the series has them now: a new cover shows while the drawer is open
+    const edited = React.useMemo(() => {
+        const current = new Map(parts.map(part => [part.id, part]));
+        return editedParts.map(part => current.get(part.id) ?? part);
+    }, [parts, editedParts]);
+    const selection = useSelection(parts, { ready: series !== null });
 
-    const mark = React.useCallback((ids, read) => {
+    const mark = React.useCallback((part, read) => {
         const status = read ? 'read' : 'unread';
         const request = api.withLoadingMessage({
             key: 'manga-mark',
             loadingContent: `Marking as ${status}...`,
             successContent: `Marked as ${status}`,
         });
-        return (read ? request.markRead(ids) : request.markUnread(ids)).then(load);
+        // The error toast is already shown
+        (read ? request.markRead([part.id]) : request.markUnread([part.id])).then(load, () => {});
     }, [api, load]);
 
-    // The error toast is already shown
-    const onMark = React.useCallback((part, read) => mark([part.id], read).catch(() => {}), [mark]);
-    const onEdit = React.useCallback(part => {
-        setEdited(part);
-        setPartEditOpen(true);
-    }, []);
+    const describe = React.useCallback(part => api.withErrorHandling().getPartMetadata(part.id).then(({ data }) => modal.info({
+        title: part.label,
+        icon: null,
+        width: 640,
+        mask: { closable: true },
+        content: <Flex vertical gap={12}>
+            <div style={{ whiteSpace: 'pre-line' }}>{data.description}</div>
+            <div>{[data.release_date && `Released on ${formatReleaseDate(data.release_date)}`, data.isbn && `ISBN ${data.isbn}`].filter(Boolean).join(', ')}</div>
+        </Flex>,
+    }), () => {}), [api, modal]);
 
-    const markSelected = read => {
-        const { items } = selection;
-        const count = formatCount(items.length, items.every(part => part.kind === items[0].kind) ? items[0].kind : 'part');
-        modal.confirm({
-            title: `Mark ${count} as ${read ? 'read' : 'unread'}?`,
-            content: 'Your place in them is cleared.',
-            okText: `Mark as ${read ? 'read' : 'unread'}`,
-            onOk: () => mark(items.map(part => part.id), read).then(() => selection.finish(items.map(part => part.id))),
-        });
+    // The cards and the rows are memoized, so what they get must be stable
+    const latest = React.useRef(null);
+    latest.current = {
+        read: part => navigate(paths.part(part.id)),
+        refresh: part => itemActions.refresh('parts', [part], startRefresh),
+        convert: part => itemActions.convert([part], startConversion),
     };
+    const partActions = React.useMemo(() => ({
+        read: part => latest.current.read(part),
+        mark,
+        describe,
+        admin: isAdmin ? {
+            edit: part => openPart('part', [part]),
+            refresh: part => latest.current.refresh(part),
+            convert: part => latest.current.convert(part),
+            ignore: part => itemActions.ignore('parts', [part], reload),
+            relink: part => openPart('relinkPart', [part]),
+            remove: part => itemActions.remove('parts', [part], reload, reload),
+            converting,
+        } : null,
+    }), [mark, describe, isAdmin, openPart, itemActions, reload, converting]);
 
     if (error?.missing) {
         return <Flex style={{ width: '100%' }} justify="center" align="center">
@@ -160,20 +184,37 @@ export default function SeriesPage() {
         </Flex>;
     }
 
-    const nothing = selection.count === 0 ? 'Select a volume or a chapter first' : null;
-    const bar = selection.selecting && <SelectionBar
-        label={`${selection.count.toLocaleString()} selected`}
-        actions={[
-            { key: 'markRead', label: 'Mark as read', icon: <CheckOutlined/>, disabledReason: nothing, onClick: () => markSelected(true) },
-            { key: 'markUnread', label: 'Mark as unread', icon: <UndoOutlined/>, disabledReason: nothing, onClick: () => markSelected(false) },
-        ]}
-        onSelectAll={() => selection.add(parts.map(part => part.id))}
-        allSelected={parts.length > 0 && selection.count === parts.length}
-        onClear={selection.clear}
-        onCancel={selection.stop}
-        compact={isMobile}
-        autoFocus={selection.started}
+    const stopAfter = start => data => start(data).then(started => started && selection.stop());
+    const bar = selection.selecting && <PartSelectionBar
+        selection={selection}
+        parts={parts}
+        actions={itemActions}
+        admin={isAdmin ? {
+            onKind: items => openPart('kind', items),
+            onRefresh: items => itemActions.refresh('parts', items, stopAfter(startRefresh)),
+            onConvert: items => itemActions.convert(items, stopAfter(startConversion)),
+            converting,
+        } : null}
+        reload={reload}
     />;
+
+    const gone = series !== null && isMissing(series);
+    const toLibrary = () => navigate(paths.library);
+    const removeSeries = () => itemActions.remove('series', [series], toLibrary, reload);
+    const menu = series && isAdmin && [
+        isMobile && { key: 'edit', label: 'Edit', icon: <EditOutlined/>, onClick: () => setDrawer('edit') },
+        { key: 'match', label: 'Match', icon: <LinkOutlined/>, onClick: () => setDrawer('match') },
+        {
+            key: 'refresh',
+            label: 'Refresh metadata',
+            icon: <CloudDownloadOutlined/>,
+            disabled: gone,
+            onClick: () => itemActions.refresh('series', [series], startRefresh),
+        },
+        { type: 'divider' },
+        !gone && { key: 'ignore', label: 'Ignore', icon: <EyeInvisibleOutlined/>, onClick: () => itemActions.ignore('series', [series], toLibrary) },
+        { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: removeSeries },
+    ].filter(Boolean);
 
     let content;
     if (series === null) {
@@ -183,39 +224,91 @@ export default function SeriesPage() {
     } else {
         content = <>
             {error && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="The series could not be refreshed" description={error.message}/>}
-            <SeriesSummary series={series}/>
-            {parts.length === 0
-                ? <Empty description="No volume or chapter in this series"/>
-                : <CardGrid>
-                    {parts.map(part => <PartCard
-                        key={part.id}
-                        part={part}
-                        repeated={labels.get(labelInFolder(part)).length > 1}
-                        onMark={onMark}
-                        onEdit={isAdmin ? onEdit : null}
-                        onSelect={selection.toggle}
-                        selecting={selection.selecting}
-                        selected={selection.keys.has(part.id)}
-                    />)}
-                </CardGrid>}
+            {gone && <Alert
+                type="error"
+                showIcon
+                icon={<DeleteOutlined/>}
+                style={{ marginBottom: 12 }}
+                title="The folder of this series is not on the disk any more"
+                action={isAdmin && <Flex gap={8} wrap>
+                    <Button size="small" onClick={() => setDrawer('relink')}>Relink</Button>
+                    <Button size="small" danger onClick={removeSeries}>Delete</Button>
+                </Flex>}
+            />}
+            <SeriesHeader series={series} onMatch={isAdmin ? () => setDrawer('match') : null}/>
+            <PartsToolbar
+                series={series}
+                view={view}
+                onView={setView}
+                ignoredCount={ignored.items?.length ?? 0}
+                onIgnored={() => setDrawer('ignored')}
+                selection={isAdmin ? selection : null}
+            />
+            {parts.length === 0 && <Empty description="No volume or chapter in this series"/>}
+            {view === LIST ? <PartList parts={parts} actions={partActions} selection={selection}/> : <CardGrid>
+                {parts.map(part => <PartCard
+                    key={part.id}
+                    part={part}
+                    repeated={labels.get(labelInFolder(part)).length > 1}
+                    actions={partActions}
+                    onSelect={selection.toggle}
+                    selecting={selection.selecting}
+                    selected={selection.keys.has(part.id)}
+                />)}
+            </CardGrid>}
         </>;
     }
 
     return <PageBody padding="16px 24px" footer={bar}>
         <title>{series?.title ?? 'Series'}</title>
-        {series && isAdmin && <SeriesEditDrawer series={series} open={editOpen} onClose={() => setEditOpen(false)} onSaved={setSeries}/>}
-        {edited && <PartEditDrawer
-            part={edited}
-            count={parts.length}
-            open={partEditOpen}
-            onClose={() => setPartEditOpen(false)}
-            onSaved={setSeries}
-        />}
+        {series && isAdmin && <>
+            <SeriesEditDrawer series={series} open={drawer === 'edit'} onClose={closeDrawer('edit')} onSaved={setSeries}/>
+            <MatchDrawer series={series} open={drawer === 'match'} onClose={closeDrawer('match')} onSaved={setSeries}/>
+            <RelinkSeriesDrawer
+                series={series}
+                open={drawer === 'relink'}
+                onClose={closeDrawer('relink')}
+                onSaved={({ library_id: libraryId, id }) => navigate(libraryPaths(libraryId).series(id), { replace: true })}
+            />
+            <IgnoredDrawer title="Ignored in this series" open={drawer === 'ignored'} onClose={closeDrawer('ignored')} ignored={ignored} onRestored={reload}/>
+            <ChoiceDrawer
+                title={edited.length > 0 && `Kind of ${nameItems('parts', edited)}`}
+                label="Kind"
+                options={KINDS}
+                open={drawer === 'kind'}
+                onClose={closeDrawer('kind')}
+                save={kind => api.editSeveralParts(edited.map(part => part.id), { kind })}
+                onSaved={() => {
+                    selection.stop();
+                    reload();
+                }}
+            />
+        </>}
+        {edited.length > 0 && isAdmin && <>
+            <PartEditDrawer
+                part={edited[0]}
+                count={parts.length}
+                open={drawer === 'part'}
+                onClose={closeDrawer('part')}
+                onSaved={setSeries}
+            />
+            <RelinkDrawer
+                title={`Relink “${edited[0].label}”`}
+                path={edited[0].path || edited[0].name}
+                note="The file is gone from the disk. The chosen one gets the progress of every user and the corrections, then this one goes from the site."
+                load={() => Promise.resolve(relinkTargets(edited[0], parts).map(({ id, label, path, name }) => ({ id, title: label, note: path || name })))}
+                relink={target => api.relinkPart(edited[0].id, target)}
+                open={drawer === 'relinkPart'}
+                onClose={closeDrawer('relinkPart')}
+                onSaved={setSeries}
+            />
+        </>}
         <BooksToolbar
             before={<Tooltip title="Library">
-                <Button type="text" icon={<ArrowLeftOutlined/>} onClick={() => navigate(paths.library)} aria-label="Back to the library"/>
+                <Button type="text" icon={<ArrowLeftOutlined/>} onClick={toLibrary} aria-label="Back to the library"/>
             </Tooltip>}
-            title={series?.title ?? 'Series'}
+            // On a phone it takes the lines it needs, instead of being cut
+            title={<span style={{ whiteSpace: isMobile ? 'normal' : undefined }}>{series?.title ?? 'Series'}</span>}
             count={series?.releases && <>
                 <SeriesNewVolumes releases={series.releases}/>
                 {!isMobile && <SeriesNextVolume releases={series.releases}/>}
@@ -232,15 +325,17 @@ export default function SeriesPage() {
                 >
                     {isMobile ? null : 'Select'}
                 </Button>
-                {isAdmin && <Button icon={<EditOutlined/>} onClick={() => setEditOpen(true)} aria-label="Edit series">
-                    {isMobile ? null : 'Edit'}
-                </Button>}
-                {!isMobile && <CardSizeSlider/>}
+                {isAdmin && !isMobile && <Button icon={<EditOutlined/>} onClick={() => setDrawer('edit')}>Edit</Button>}
+                {isAdmin && <Dropdown menu={{ items: menu }} trigger={['click']} placement="bottomRight">
+                    <Button icon={<MoreOutlined/>} aria-label="More actions"/>
+                </Dropdown>}
             </>}
         >
             {/* No room next to the title */}
             {isMobile && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
         </BooksToolbar>
+        {refresh && <MetadataRefreshBanner refresh={refresh} onDismiss={dismissRefresh}/>}
+        {conversion && <ConversionBanner conversion={conversion} onDismiss={dismissConversion}/>}
         {content}
     </PageBody>;
 }

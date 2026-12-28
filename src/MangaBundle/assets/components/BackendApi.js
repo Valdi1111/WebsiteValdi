@@ -19,8 +19,10 @@ import axios from "axios";
  *
  * @typedef {Object} MangaBundleAPI
  * @property {LibrariesAPI} libraries
- * @property {(params: {limit?: number, offset?: number, q?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
- *           {series: Series[], series_count, total_count}
+ * @property {() => Promise<axios.AxiosResponse<any>>} getDashboard {continue, libraries: {id, name, items}[]}, over every
+ *           library
+ * @property {(params: {limit?: number, offset?: number, q?: string, filter?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
+ *           {series: Series[], series_count, total_count, missing_count}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getSeries SeriesDetail
  * @property {(id: string|number, data: {title: string, reading_mode: string}) => Promise<axios.AxiosResponse<any>>} editSeries
  *           SeriesDetail (manga admins)
@@ -35,6 +37,35 @@ import axios from "axios";
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {() => Promise<axios.AxiosResponse<any>>} getScan {scan: ?Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startScan {scan: Scan} (manga admins)
+ * @property {() => Promise<axios.AxiosResponse<any>>} getSettings {reading_mode, plain_number} of the library
+ * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} editSettings the same (this one and the rest up to getUpcomingVolumes: manga admins,
+ *           but markSeriesRead and markSeriesUnread)
+ * @property {(ids: number[], data: {reading_mode: string}) => Promise<axios.AxiosResponse<any>>} editSeveralSeries
+ * @property {(ids: number[], data: {kind: string}) => Promise<axios.AxiosResponse<any>>} editSeveralParts
+ * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markSeriesRead
+ * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markSeriesUnread
+ * @property {(items: {series?: number[], parts?: number[]}) => Promise<axios.AxiosResponse<any>>} getRemoval {series, parts, missing, size, users}
+ * @property {(items: {series?: number[], parts?: number[]}, files: boolean) => Promise<axios.AxiosResponse<any>>} remove files: also from the disk
+ * @property {(items: {series?: number[], parts?: number[]}) => Promise<axios.AxiosResponse<any>>} ignore
+ * @property {(seriesId?: ?number) => Promise<axios.AxiosResponse<any>>} getIgnored {items: {path, name, rule: ?string, file}[]}, of the library or of
+ *           a series
+ * @property {(paths: string[]) => Promise<axios.AxiosResponse<any>>} restore
+ * @property {(id: number, target: number) => Promise<axios.AxiosResponse<any>>} relinkPart SeriesDetail
+ * @property {(id: number) => Promise<axios.AxiosResponse<any>>} getRelinkCandidates
+ * @property {(id: number, target: number) => Promise<axios.AxiosResponse<any>>} relinkSeries {library_id, id}
+ * @property {() => Promise<axios.AxiosResponse<any>>} getConversion {conversion: ?Conversion}
+ * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} convert {conversion}
+ * @property {(q: string) => Promise<axios.AxiosResponse<any>>} searchMetadata {results}
+ * @property {(id: number, mangabakaId: ?number) => Promise<axios.AxiosResponse<any>>} matchSeries SeriesDetail
+ * @property {(id: number, data: Object) => Promise<axios.AxiosResponse<any>>} editSeriesMetadata SeriesDetail
+ * @property {(id: number) => Promise<axios.AxiosResponse<any>>} getPartMetadata
+ * @property {(id: number, data: Object) => Promise<axios.AxiosResponse<any>>} editPartMetadata
+ * @property {() => Promise<axios.AxiosResponse<any>>} getMetadataRefresh {refresh: ?MetadataRefresh}
+ * @property {(data: {series?: number[], parts?: number[], replace_locked: boolean}) => Promise<axios.AxiosResponse<any>>} refreshMetadata {refresh}
+ * @property {(kind: 'series'|'parts', id: number) => Promise<axios.AxiosResponse<any>>} getCovers {covers: {id, url, label}[]}
+ * @property {(kind: 'series'|'parts', id: number, cover: string|number) => Promise<axios.AxiosResponse<any>>} chooseCover SeriesDetail
+ * @property {(kind: 'series'|'parts', id: number, file: File) => Promise<axios.AxiosResponse<any>>} uploadCover SeriesDetail
+ * @property {(kind: 'series'|'parts', id: number) => Promise<axios.AxiosResponse<any>>} resetCover SeriesDetail
  * @property {() => Promise<axios.AxiosResponse<any>>} getUpcomingVolumes
  *           {upcoming_volumes: {title, date, series: {id, title, library_id}}[]}
  * @property {() => Promise<axios.AxiosResponse<any>>} getReleaseCheck {check: ?ReleaseCheck} (manga admins)
@@ -62,6 +93,8 @@ export default function (apiUrl, libraryId, { message }) {
         ofPart: (id) => axiosInstance.get(`/parts/${id}/library`),
     };
 
+    api.getDashboard = () => axiosInstance.get('/dashboard');
+
     api.getSeriesList = (params) => axiosInstance.get(`/libraries/${libraryId}/series`, { params });
     api.getSeries = (id) => axiosInstance.get(`/libraries/${libraryId}/series/${id}`);
     api.editSeries = (id, data) => axiosInstance.put(`/libraries/${libraryId}/series/${id}`, data);
@@ -81,6 +114,36 @@ export default function (apiUrl, libraryId, { message }) {
 
     api.getScan = () => axiosInstance.get(`/libraries/${libraryId}/scan`);
     api.startScan = () => axiosInstance.post(`/libraries/${libraryId}/scan`);
+
+    api.getSettings = () => axiosInstance.get(`/libraries/${libraryId}/settings`);
+    api.editSettings = (data) => axiosInstance.put(`/libraries/${libraryId}/settings`, data);
+    api.editSeveralSeries = (ids, data) => axiosInstance.put(`/libraries/${libraryId}/series`, { series: ids, ...data });
+    api.editSeveralParts = (ids, data) => axiosInstance.put(`/libraries/${libraryId}/parts`, { parts: ids, ...data });
+    api.markSeriesRead = (ids) => axiosInstance.put(`/libraries/${libraryId}/series/mark-read`, { series: ids });
+    api.markSeriesUnread = (ids) => axiosInstance.put(`/libraries/${libraryId}/series/mark-unread`, { series: ids });
+
+    api.getRemoval = (items) => axiosInstance.post(`/libraries/${libraryId}/removal`, items);
+    api.remove = (items, files) => axiosInstance.post(`/libraries/${libraryId}/remove`, { ...items, files });
+    api.ignore = (items) => axiosInstance.post(`/libraries/${libraryId}/ignore`, items);
+    api.getIgnored = (seriesId = null) => axiosInstance.get(seriesId === null ? `/libraries/${libraryId}/ignored` : `/libraries/${libraryId}/series/${seriesId}/ignored`);
+    api.restore = (paths) => axiosInstance.post(`/libraries/${libraryId}/restore`, { paths });
+    api.relinkPart = (id, target) => axiosInstance.post(`/libraries/${libraryId}/parts/${id}/relink`, { target });
+    api.getRelinkCandidates = (id) => axiosInstance.get(`/libraries/${libraryId}/series/${id}/relink`);
+    api.relinkSeries = (id, target) => axiosInstance.post(`/libraries/${libraryId}/series/${id}/relink`, { target });
+    api.getConversion = () => axiosInstance.get(`/libraries/${libraryId}/convert`);
+    api.convert = (ids) => axiosInstance.post(`/libraries/${libraryId}/convert`, { parts: ids });
+
+    api.searchMetadata = (q) => axiosInstance.get(`/metadata/search`, { params: { q } });
+    api.matchSeries = (id, mangabakaId) => axiosInstance.put(`/libraries/${libraryId}/series/${id}/match`, { mangabaka_id: mangabakaId });
+    api.editSeriesMetadata = (id, data) => axiosInstance.put(`/libraries/${libraryId}/series/${id}/metadata`, data);
+    api.getPartMetadata = (id) => axiosInstance.get(`/libraries/${libraryId}/parts/${id}/metadata`);
+    api.editPartMetadata = (id, data) => axiosInstance.put(`/libraries/${libraryId}/parts/${id}/metadata`, data);
+    api.getMetadataRefresh = () => axiosInstance.get(`/libraries/${libraryId}/metadata/refresh`);
+    api.refreshMetadata = (data) => axiosInstance.post(`/libraries/${libraryId}/metadata/refresh`, data);
+    api.getCovers = (kind, id) => axiosInstance.get(`/libraries/${libraryId}/${kind}/${id}/covers`);
+    api.chooseCover = (kind, id, cover) => axiosInstance.put(`/libraries/${libraryId}/${kind}/${id}/cover`, { cover });
+    api.uploadCover = (kind, id, file) => axiosInstance.postForm(`/libraries/${libraryId}/${kind}/${id}/cover`, { file });
+    api.resetCover = (kind, id) => axiosInstance.delete(`/libraries/${libraryId}/${kind}/${id}/cover`);
 
     api.getUpcomingVolumes = () => axiosInstance.get(`/releases`);
     api.getReleaseCheck = () => axiosInstance.get(`/releases/check`);

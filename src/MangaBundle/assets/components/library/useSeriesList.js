@@ -5,13 +5,17 @@ import React from "react";
 
 /** The largest page the server accepts (SeriesListQuery) */
 const MAX_LIMIT = 100;
-const NOTHING = { series: [], series_count: 0, total_count: 0 };
+const NOTHING = { series: [], series_count: 0, total_count: 0, missing_count: 0 };
 
 /**
- * The series of the library, loaded page by page with the search and the sort of `params`. Other params start over.
+ * The series of the library, loaded page by page with the search, the filter and the sort of `params`. Other params
+ * start over.
  *
- * @param {{q: string, sort: string, order: string}} params empty values are not sent
- * @returns {{series: Object[], seriesCount: number, totalCount: number, loading: boolean, loadingMore: boolean,
+ * A reload never starts while something is loading, so that its answer is used also when the reloads come faster than the
+ * answers: however many are asked for meanwhile, one more follows.
+ *
+ * @param {{q: string, filter: string, sort: string, order: string}} params empty values are not sent
+ * @returns {{series: Object[], seriesCount: number, totalCount: number, missingCount: number, loading: boolean, loadingMore: boolean,
  *            hasMore: boolean, stalled: boolean, error: ?string, loadMore: () => void, reload: () => void}} `stalled`: the
  *          last page failed; reload() reads again every page loaded so far
  */
@@ -25,6 +29,9 @@ export default function useSeriesList(params) {
     const queryKey = JSON.stringify(Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '')));
     // Only the answer to the last request is used
     const sequence = React.useRef(0);
+    // The same as `busy`, at once
+    const loading = React.useRef(false);
+    const reloadAgain = React.useRef(false);
 
     const shown = React.useRef([]);
     shown.current = data.series;
@@ -32,6 +39,7 @@ export default function useSeriesList(params) {
     const load = React.useCallback(async (kind, offset, count) => {
         const request = ++sequence.current;
         const isLast = () => request === sequence.current;
+        loading.current = true;
         setBusy(kind);
         try {
             const pages = [];
@@ -59,26 +67,43 @@ export default function useSeriesList(params) {
             }
         } finally {
             if (isLast()) {
+                loading.current = false;
                 setBusy(null);
             }
         }
     }, [api, queryKey]);
 
     React.useEffect(() => {
+        reloadAgain.current = false;
         load('first', 0, SERIES_PER_PAGE);
     }, [load]);
 
     const count = data.series.length;
+    const reload = () => {
+        if (loading.current) {
+            reloadAgain.current = true;
+        } else {
+            load('again', 0, Math.max(count, SERIES_PER_PAGE));
+        }
+    };
+    React.useEffect(() => {
+        if (busy === null && reloadAgain.current) {
+            reloadAgain.current = false;
+            reload();
+        }
+    }, [busy]);
+
     return {
         series: data.series,
         seriesCount: data.series_count,
         totalCount: data.total_count,
+        missingCount: data.missing_count,
         loading: busy === 'first',
         loadingMore: busy === 'more',
         hasMore: busy !== 'first' && count < data.series_count,
         stalled: failed?.kind === 'more',
         error: failed?.message ?? null,
         loadMore: () => busy === null && load('more', count, SERIES_PER_PAGE),
-        reload: () => load(busy === 'first' ? 'first' : 'again', 0, Math.max(count, SERIES_PER_PAGE)),
+        reload,
     };
 }

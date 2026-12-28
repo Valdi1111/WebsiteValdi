@@ -1,5 +1,5 @@
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
-import { CheckOutlined, MoreOutlined } from "@ant-design/icons";
+import { CheckOutlined, DeleteOutlined, MoreOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Dropdown, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
@@ -21,6 +21,18 @@ const READ_STYLE = {
     boxShadow: '0 0 0 2px rgba(0, 0, 0, 0.35)',
 };
 
+/** Over the cover of what is gone from the disk */
+const MISSING_STYLE = {
+    position: 'absolute',
+    inset: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: 36,
+    color: '#fff',
+    background: 'rgba(140, 0, 0, 0.55)',
+};
+
 /**
  * A series, a volume or a chapter in a grid (CardGrid): the cover, which is a link, with a bar for the progress or a
  * check once it is read; the title and one line under it.
@@ -36,6 +48,7 @@ const READ_STYLE = {
  * @param {string} [props.hint] the whole name, on hover
  * @param {number} props.fraction how much is read, from 0 to 1
  * @param {boolean} props.read
+ * @param {boolean} [props.missing] gone from the disk: a bin on the cover, over a red tint
  * @param {React.ReactNode} [props.icon] the sign shown on the cover on hover
  * @param {Object[]} [props.menu] items of the "More actions" menu
  * @param {React.ReactNode} [props.children] under the title
@@ -44,7 +57,7 @@ const READ_STYLE = {
  * @param {(range: boolean) => void} [props.onSelect] `range`: up to this one (shift+click)
  */
 export default function CoverCard({
-    to, coverUrl, title, subtitle, hint = title, fraction, read, icon, menu, children, selecting = false, selected = false, onSelect,
+    to, coverUrl, title, subtitle, hint = title, fraction, read, missing = false, icon, menu, children, selecting = false, selected = false, onSelect,
 }) {
     const { token } = antdTheme.useToken();
     const [menuOpen, setMenuOpen] = React.useState(false);
@@ -62,7 +75,10 @@ export default function CoverCard({
         <Button className={className} type="text" size="small" icon={<MoreOutlined/>} aria-label="More actions"/>
     </Dropdown>;
 
-    const cover = <ItemCover coverUrl={coverUrl} title={title}/>;
+    const cover = <>
+        <ItemCover coverUrl={coverUrl} title={title}/>
+        {missing && <span title="Not on the disk" style={MISSING_STYLE}><DeleteOutlined/></span>}
+    </>;
 
     return <div
         className={['books-card', selecting && 'is-selecting', selected && 'is-selected'].filter(Boolean).join(' ')}

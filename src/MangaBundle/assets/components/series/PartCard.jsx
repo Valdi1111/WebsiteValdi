@@ -1,9 +1,10 @@
 import CoverCard from "@MangaBundle/components/CoverCard";
+import PartError from "@MangaBundle/components/series/PartError";
+import partMenu from "@MangaBundle/components/series/partMenu";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { formatCount } from "@CoreBundle/format-utils";
-import { CheckOutlined, EditOutlined, ReadOutlined, UndoOutlined } from "@ant-design/icons";
-import { Typography } from "antd";
-import { useNavigate } from "react-router";
+import { isMissing, isReadable, readingState } from "@MangaBundle/utils/parts";
+import { ReadOutlined } from "@ant-design/icons";
 import React from "react";
 
 /**
@@ -14,46 +15,40 @@ import React from "react";
  * @param {Object} props
  * @param {Object} props.part Part
  * @param {boolean} props.repeated another part of the same folder has the same label: the name of the file tells them apart
- * @param {(part: Object, read: boolean) => void} props.onMark must be stable, as the next two
- * @param {?(part: Object) => void} props.onEdit null for who is not an admin
+ * @param {import("@MangaBundle/components/series/partMenu").PartActions} props.actions must be stable, as the next one
  * @param {(id: number, options: {range: boolean}) => void} props.onSelect
  * @param {boolean} props.selecting
  * @param {boolean} props.selected
  */
-function PartCard({ part, repeated, onMark, onEdit, onSelect, selecting, selected }) {
-    const navigate = useNavigate();
+function PartCard({ part, repeated, actions, onSelect, selecting, selected }) {
     const { paths } = useLibrary();
     const { id, label, path, name, folder, error, page_count: count, progress } = part;
     const read = Boolean(progress?.finished);
+    const missing = isMissing(part);
+    const readable = isReadable(part);
     const place = repeated ? [folder, name].filter(Boolean).join('/') : folder;
-    const pages = progress && !read ? `Page ${progress.page} / ${count}` : formatCount(count, 'page');
-
-    const menu = [
-        !error && { key: 'read', label: 'Read', icon: <ReadOutlined/>, onClick: () => navigate(paths.part(id)) },
-        read
-            ? { key: 'unread', label: 'Mark as unread', icon: <UndoOutlined/>, onClick: () => onMark(part, false) }
-            : { key: 'markRead', label: 'Mark as read', icon: <CheckOutlined/>, onClick: () => onMark(part, true) },
-        onEdit && { key: 'edit', label: 'Edit', icon: <EditOutlined/>, onClick: () => onEdit(part) },
-    ].filter(Boolean);
+    const { text, problem } = readingState(part);
 
     // A card cuts its lines, and the names often differ only at their end
     const placeStyle = repeated ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined;
 
     return <CoverCard
-        to={error ? null : paths.part(id)}
-        coverUrl={error ? null : part.cover_url}
+        to={readable ? paths.part(id) : null}
+        // Without a page that can be read there is only the cover an admin chose
+        coverUrl={error && part.cover_source === 'page' ? null : part.cover_url}
         title={label}
         hint={path || undefined}
-        subtitle={<>{error ? 'Cannot be read' : pages}{place && <><br/><span style={placeStyle}>{place}</span></>}</>}
+        subtitle={<>{problem || (progress && !read) ? text : formatCount(count, 'page')}{place && <><br/><span style={placeStyle}>{place}</span></>}</>}
         fraction={progress ? progress.page / Math.max(count, 1) : 0}
         read={read}
-        icon={error ? null : <ReadOutlined/>}
-        menu={menu}
+        missing={missing}
+        icon={readable ? <ReadOutlined/> : null}
+        menu={partMenu(part, actions)}
         selecting={selecting}
         selected={selected}
         onSelect={range => onSelect(id, { range })}
     >
-        {error && <Typography.Text type="danger" style={{ fontSize: 12 }}>{error}</Typography.Text>}
+        {error && !missing && <PartError part={part} admin={actions.admin}/>}
     </CoverCard>;
 }
 

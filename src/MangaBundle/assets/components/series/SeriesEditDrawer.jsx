@@ -1,37 +1,124 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
-import EditDrawer from "@MangaBundle/components/series/EditDrawer";
-import { READING_MODE_LABELS } from "@MangaBundle/utils/readingModes";
-import { Form, Input, Radio } from "antd";
+import CoverPicker from "@MangaBundle/components/shared/CoverPicker";
+import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
+import LockableItem, { LocksItem } from "@MangaBundle/components/shared/LockableItem";
+import { editedFields, isChanged, mergeFields, mergeLocks, readable } from "@MangaBundle/utils/metadata";
+import { PLAIN_NUMBERS, plainNumberLabel } from "@MangaBundle/utils/plainNumbers";
+import { AUTOMATIC, READING_MODE_LABELS } from "@MangaBundle/utils/readingModes";
+import { Form, Input, InputNumber, Radio, Select } from "antd";
 import React from "react";
 
+/** The fields by the request that saves them */
+const SETTINGS = ['title', 'reading_mode', 'plain_number'];
+const METADATA = ['description', 'authors', 'artists', 'genres', 'status', 'year'];
+/** The fields with a lock; the cover has its own, see CoverPicker */
+const LOCKABLE = ['title', ...METADATA];
+/** The states of MangaBaka */
+const STATUSES = ['releasing', 'completed', 'hiatus', 'cancelled', 'upcoming', 'unknown'].map(value => ({ value, label: readable(value) }));
+/** A value of the radio buttons, which cannot be null */
+const AS_LIBRARY = '';
+
+const EMPTY = { description: null, authors: [], artists: [], genres: [], status: null, year: null, locked: [] };
+
+const NamesInput = props => <Select mode="tags" open={false} suffixIcon={null} tokenSeparators={[',']} placeholder="Type a name and press Enter" {...props}/>;
+
 /**
- * "Edit series": the title and the reading mode.
+ * "Edit series": the title, how it is read, the cover, and the metadata with their locks.
  *
- * @param {Object} props
- * @param {Object} props.series
+ * @param {Object} props the other ones are of EditDrawer
+ * @param {Object} props.series SeriesDetail
  * @param {boolean} props.open
  * @param {() => void} props.onClose
- * @param {(series: Object) => void} props.onSaved SeriesDetail
+ * @param {(series: Object) => void} props.onSaved SeriesDetail: at the end, and while the drawer is still open
  */
-export default function SeriesEditDrawer({ series, ...props }) {
+export default function SeriesEditDrawer({ series, onSaved, ...props }) {
     const api = useBackendApi();
+    const { description, authors, artists, genres, status, year, locked } = series.metadata ?? EMPTY;
+    const [savingCover, setSavingCover] = React.useState(false);
+    const libraryMode = READING_MODE_LABELS[series.library_reading_mode].toLowerCase();
+
+    // The page can be older than the server, which reads the metadata in the background
+    const save = async (values, opened) => {
+        let answer = await api.getSeries(series.id);
+        if (editedFields(opened, values, SETTINGS).length > 0) {
+            answer = await api.editSeries(series.id, mergeFields(opened, values, answer.data, SETTINGS));
+            // The next request can fail: this one is done
+            onSaved(answer.data);
+        }
+
+        const fresh = answer.data.metadata ?? EMPTY;
+        const metadata = {
+            ...mergeFields(opened, values, fresh, METADATA),
+            locked: mergeLocks(opened, values, fresh.locked, LOCKABLE),
+        };
+        return isChanged(fresh, metadata) ? api.editSeriesMetadata(series.id, metadata) : answer;
+    };
 
     return <EditDrawer
         title="Edit series"
         path={series.path}
-        initialValues={{ title: series.title, reading_mode: series.reading_mode }}
-        save={values => api.editSeries(series.id, values)}
+        initialValues={{
+            title: series.title,
+            reading_mode: series.reading_mode,
+            plain_number: series.plain_number ?? AS_LIBRARY,
+            description,
+            authors,
+            artists,
+            genres,
+            status,
+            year,
+            locked: locked.filter(field => field !== 'cover'),
+        }}
+        lockable={LOCKABLE}
+        busy={savingCover}
+        save={save}
+        onSaved={onSaved}
         {...props}
     >
-        <Form.Item label="Title" name="title" rules={[{ required: true, whitespace: true, message: 'Enter the title.' }]}>
+        <LocksItem/>
+        <LockableItem label="Title" name="title" rules={[{ required: true, whitespace: true, message: 'Enter the title.' }]}>
             <Input maxLength={255}/>
+        </LockableItem>
+        <Form.Item label="Cover">
+            <CoverPicker
+                kind="series"
+                id={series.id}
+                title={series.title}
+                coverUrl={series.cover_url}
+                source={series.cover_source}
+                locked={locked.includes('cover')}
+                onChanged={onSaved}
+                saving={savingCover}
+                onSaving={setSavingCover}
+            />
+        </Form.Item>
+        <Form.Item label="Reading mode" name="reading_mode" extra="Everyone can choose another one in the reader.">
+            <Radio.Group vertical options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({
+                value,
+                label: value === AUTOMATIC ? `As the library (${libraryMode})` : label,
+            }))}/>
         </Form.Item>
         <Form.Item
-            label="Reading mode"
-            name="reading_mode"
-            extra="Automatic: vertical when the pages are much taller than wide, else right to left. Everyone can choose another one in the reader."
+            label="Files named with a number only"
+            name="plain_number"
+            extra="Such as 012.cbz. What was corrected by hand stays."
         >
-            <Radio.Group vertical options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({ value, label }))}/>
+            <Radio.Group vertical options={[
+                { value: AS_LIBRARY, label: `As the library (${plainNumberLabel(series.library_plain_number).toLowerCase()})` },
+                ...PLAIN_NUMBERS,
+            ]}/>
         </Form.Item>
+        <LockableItem label="Description" name="description">
+            <Input.TextArea autoSize={{ minRows: 4, maxRows: 14 }}/>
+        </LockableItem>
+        <LockableItem label="Authors" name="authors"><NamesInput/></LockableItem>
+        <LockableItem label="Artists" name="artists"><NamesInput/></LockableItem>
+        <LockableItem label="Genres" name="genres"><NamesInput/></LockableItem>
+        <LockableItem label="Status" name="status">
+            <Select allowClear options={STATUSES}/>
+        </LockableItem>
+        <LockableItem label="Year" name="year">
+            <InputNumber min={1900} max={2100} precision={0} controls={false} style={{ width: '100%' }}/>
+        </LockableItem>
     </EditDrawer>;
 }

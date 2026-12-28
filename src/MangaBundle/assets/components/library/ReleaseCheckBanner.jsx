@@ -12,7 +12,11 @@ const PHASES = {
     failed: "Failed",
 };
 
-function SeriesLinks({ label, series }) {
+/**
+ * @param {string} label
+ * @param {{id: number, library_id: number, title: string}[]} series nothing is shown without any
+ */
+export function SeriesLinks({ label, series }) {
     return series.length > 0 && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
         {label}: {series.map(({ id, title, library_id: libraryId }, index) => <React.Fragment key={id}>
             {index > 0 && ', '}

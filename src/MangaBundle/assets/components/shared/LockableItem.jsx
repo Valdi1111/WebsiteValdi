@@ -1,0 +1,37 @@
+import { withLock } from "@MangaBundle/utils/metadata";
+import { LockFilled, UnlockOutlined } from "@ant-design/icons";
+import { Button, Flex, Form, Tooltip } from "antd";
+import React from "react";
+
+const NoInput = () => null;
+
+/** The place of the locks in a form (EditDrawer): one for each form that has LockableItem */
+export const LocksItem = () => <Form.Item name="locked" noStyle><NoInput/></Form.Item>;
+
+function LockButton({ field, label }) {
+    const form = Form.useFormInstance();
+    const locked = Form.useWatch('locked', form)?.includes(field) ?? false;
+    const name = `${locked ? 'Unlock' : 'Lock'}: ${label}`;
+
+    return <Tooltip title={locked ? 'Locked: a refresh of the metadata keeps it. Click to unlock it' : 'A refresh of the metadata can change it. Click to lock it'}>
+        <Button
+            type="text"
+            size="small"
+            icon={locked ? <LockFilled/> : <UnlockOutlined/>}
+            onClick={() => form.setFieldValue('locked', withLock(form.getFieldValue('locked'), [field], !locked))}
+            aria-label={name}
+            aria-pressed={locked}
+        />
+    </Tooltip>;
+}
+
+/**
+ * A field that a refresh of the metadata can change, with its lock next to the label
+ *
+ * @param {Object} props the ones of Form.Item
+ * @param {string} props.name also the name of its lock
+ * @param {string} props.label
+ */
+export default function LockableItem({ name, label, ...props }) {
+    return <Form.Item name={name} label={<Flex align="center" gap={4}>{label}<LockButton field={name} label={label}/></Flex>} {...props}/>;
+}

@@ -61,6 +61,7 @@ test("the options of the parts: without the ones that cannot be read, with what 
         // The only one left with its label that can be read
         part(7, "Chapter 3", "Season 1", "Ch. 3"),
         part(8, "Chapter 3", "Season 2", "Ch. 3", "Broken archive"),
+        { ...part(9, "Chapter 4", "", "Ch. 4"), state: "missing" },
     ]), [
         { value: 1, label: "Volume 1" },
         { value: 3, label: "Chapter 1 (Season 1)" },

@@ -4,17 +4,30 @@ import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
+import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
+import LibrarySettingsDrawer from "@MangaBundle/components/library/LibrarySettingsDrawer";
 import ReleaseCheckBanner from "@MangaBundle/components/library/ReleaseCheckBanner";
 import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
-import { isActive, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
+import SeriesSelectionBar from "@MangaBundle/components/library/SeriesSelectionBar";
+import { isActive, useMetadataRefresh, useOperationChange, useRefreshAfterScan, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
+import ChoiceDrawer from "@MangaBundle/components/shared/ChoiceDrawer";
+import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
+import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
+import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
+import useIgnored from "@MangaBundle/components/shared/useIgnored";
+import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 import { libraryPaths } from "@MangaBundle/utils/paths";
-import { CalendarOutlined, FileSearchOutlined, SortAscendingOutlined, SortDescendingOutlined, SyncOutlined } from "@ant-design/icons";
-import { Alert, Button, Empty, Flex, Select, Spin, Tooltip, Typography } from "antd";
+import { AUTOMATIC, READING_MODE_LABELS } from "@MangaBundle/utils/readingModes";
+import {
+    CalendarOutlined, CheckSquareOutlined, CloudDownloadOutlined, EyeInvisibleOutlined, FileSearchOutlined, MoreOutlined, SettingOutlined,
+    SortAscendingOutlined, SortDescendingOutlined, SyncOutlined,
+} from "@ant-design/icons";
+import { Alert, Button, Dropdown, Empty, Flex, Segmented, Select, Spin, Tooltip, Typography } from "antd";
 import { useSearchParams } from "react-router";
 import React from "react";
 
@@ -25,14 +38,35 @@ const SORTS = [
     { value: 'title', label: 'Title', descending: false },
 ];
 
+const MISSING_FILTER = 'missing';
+/** The filters of the server; "Missing" is there only when some are */
+const FILTERS = [
+    { value: '', label: 'All' },
+    { value: 'unread', label: 'Not started' },
+    { value: 'reading', label: 'Reading' },
+    { value: 'read', label: 'Read' },
+];
+
+const READING_MODES = Object.entries(READING_MODE_LABELS)
+    .map(([value, label]) => ({ value, label: value === AUTOMATIC ? 'As the library' : label }));
+
+/** An entry of the menu, with what it is about */
+const menuLabel = (label, note) => <>
+    {label}
+    <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{note}</Typography.Text>
+</>;
+
 /**
- * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the sort and
- * its direction are applied by the server and kept in the URL (?q=&sort=&order=). The default order is the series read
- * most recently first.
+ * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the filter, the
+ * sort and its direction are applied by the server and kept in the URL (?q=&filter=&sort=&order=). The default order is
+ * the series read most recently first.
  *
- * "Upcoming" lists the volumes to come of every library. Admins get "Scan", which is about this library, and "Check new
- * volumes", which is about every library. The list is loaded again while a scan runs, each time its state says that it
- * went on, and at the end of a check.
+ * "Select" (every user) selects several series, for the actions of SeriesSelectionBar. "Upcoming" lists the volumes to
+ * come of every library. Admins get "Scan" and, in the menu, what else is about the library: the metadata, what is
+ * ignored, the settings, and "Check new volumes", which is about every library.
+ *
+ * The list is loaded again while a scan or a refresh of the metadata runs, each time its state says that it went on, and
+ * at the end of a check.
  */
 export default function Library() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -40,35 +74,54 @@ export default function Library() {
     const order = ['asc', 'desc'].includes(searchParams.get('order')) ? searchParams.get('order') : '';
     const descending = order === '' ? sort.descending : order === 'desc';
     const q = searchParams.get('q') ?? '';
+    const askedFilter = searchParams.get('filter') ?? '';
+    const filter = askedFilter === MISSING_FILTER || FILTERS.some(({ value }) => value === askedFilter) ? askedFilter : '';
 
     const isMobile = useIsMobile();
     const isAdmin = useIsMangaAdmin();
-    const list = useSeriesList({ q, sort: sort.value, order });
+    const list = useSeriesList({ q, filter, sort: sort.value, order });
+    const selection = useSelection(list.series);
+    const actions = useItemActions();
+
     const { shown: scan, last, start, dismiss } = useScan(isAdmin);
     const scanning = isActive(scan);
     const { shown: check, start: startCheck, dismiss: dismissCheck } = useReleaseCheck(isAdmin);
-    const checking = isActive(check);
+    const { shown: refresh, start: startRefresh, look: lookForRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
+
+    // Stable, for the cards
+    const latestReload = React.useRef(null);
+    latestReload.current = list.reload;
+    const reload = React.useCallback(() => latestReload.current(), []);
+    useOperationChange(scan, reload);
+    useOperationChange(refresh, reload);
+    useOperationChange(check, reload, true);
+    useRefreshAfterScan(last, lookForRefresh);
 
     const api = useBackendApi();
     const [upcoming, setUpcoming] = React.useState([]);
-    const [upcomingOpen, setUpcomingOpen] = React.useState(false);
+    // The open drawer: 'upcoming', 'settings', 'ignored', 'mode' or 'relink'
+    const [drawer, setDrawer] = React.useState(null);
+    // Only that one: what it saved can be answered after another one was opened
+    const closeDrawer = name => () => setDrawer(open => (open === name ? null : open));
+    // The series the last two are about: they stay there while the drawer closes
+    const [edited, setEdited] = React.useState([]);
+    const ignored = useIgnored(drawer === 'ignored');
+
     const showUpcoming = () => api.withErrorHandling().getUpcomingVolumes().then(({ data }) => {
         setUpcoming(data.upcoming_volumes);
-        setUpcomingOpen(true);
+        // Not over one that was opened meanwhile
+        setDrawer(open => open ?? 'upcoming');
     }, () => {});
-
-    const reload = React.useRef(null);
-    reload.current = list.reload;
-    React.useEffect(() => {
-        if (scan) {
-            reload.current();
-        }
-    }, [scan?.id, scan?.status, scan?.processed]);
-    React.useEffect(() => {
-        if (check && !checking) {
-            reload.current();
-        }
-    }, [check?.id, checking]);
+    const editMode = items => {
+        setEdited(items);
+        setDrawer('mode');
+    };
+    const onRelink = React.useCallback(series => {
+        setEdited([series]);
+        setDrawer('relink');
+    }, []);
+    const onRemove = React.useCallback(series => actions.remove('series', [series], reload, reload), [actions, reload]);
+    const refreshSelected = items => actions.refresh('series', items, data => startRefresh(data).then(started => started && selection.stop()));
 
     const setParams = React.useCallback(changes => setSearchParams(previous => {
         const next = new URLSearchParams(previous);
@@ -77,22 +130,31 @@ export default function Library() {
     }, { replace: true }), [setSearchParams]);
     const onSearch = React.useCallback(value => setParams({ q: value }), [setParams]);
 
+    const filterOptions = list.missingCount > 0 || filter === MISSING_FILTER
+        ? [...FILTERS, { value: MISSING_FILTER, label: `Missing (${list.missingCount})` }]
+        : FILTERS;
+    const filterProps = { options: filterOptions, value: filter, onChange: value => setParams({ filter: value }), 'aria-label': 'Filter' };
+
     const scanButton = props => <Button icon={<SyncOutlined spin={scanning}/>} disabled={scanning} onClick={start} aria-label="Scan" {...props}/>;
+    const menu = [
+        ...(isMobile ? [
+            { key: 'upcoming', label: menuLabel('Upcoming', 'Volumes to come, every library'), icon: <CalendarOutlined/>, onClick: showUpcoming },
+            { key: 'scan', label: menuLabel('Scan', 'New and changed files'), icon: <SyncOutlined spin={scanning}/>, disabled: scanning, onClick: start },
+        ] : []),
+        { key: 'check', label: menuLabel('Check new volumes', 'Every library'), icon: <FileSearchOutlined/>, disabled: isActive(check), onClick: startCheck },
+        {
+            key: 'refresh',
+            label: menuLabel('Refresh metadata', 'Every series of this library'),
+            icon: <CloudDownloadOutlined/>,
+            onClick: () => actions.refresh('library', [], startRefresh),
+        },
+        { type: 'divider' },
+        { key: 'ignored', label: 'Ignored series', icon: <EyeInvisibleOutlined/>, onClick: () => setDrawer('ignored') },
+        { key: 'settings', label: 'Settings', icon: <SettingOutlined/>, onClick: () => setDrawer('settings') },
+    ];
 
     let content;
-    if (list.loading && list.series.length === 0) {
-        content = <Flex justify="center" style={{ padding: 48 }}><Spin size="large"/></Flex>;
-    } else if (list.error && list.series.length === 0) {
-        content = <Alert type="error" showIcon title="The series could not be loaded" description={list.error}/>;
-    } else if (list.totalCount === 0) {
-        content = <Empty description={last?.status === 'completed' ? 'The scan found no series in the folder of the library' : 'The library has no series yet'}>
-            {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the library' })}
-        </Empty>;
-    } else if (list.series.length === 0) {
-        content = <Empty description="No series matches the search">
-            <Button onClick={() => setParams({ q: '' })}>Clear the search</Button>
-        </Empty>;
-    } else {
+    if (list.series.length > 0) {
         content = <Spin spinning={list.loading} delay={300}>
             {list.error && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="The list could not be refreshed" description={list.error}/>}
             <BookGrid
@@ -102,39 +164,106 @@ export default function Library() {
                 stalled={list.stalled}
                 loadMore={list.loadMore}
             >
-                {list.series.map(series => <SeriesCard key={series.id} series={series}/>)}
+                {list.series.map(series => <SeriesCard
+                    key={series.id}
+                    series={series}
+                    onSelect={selection.toggle}
+                    onRelink={isAdmin ? onRelink : null}
+                    onRemove={isAdmin ? onRemove : null}
+                    selecting={selection.selecting}
+                    selected={selection.keys.has(series.id)}
+                />)}
             </BookGrid>
         </Spin>;
+    } else if (list.loading) {
+        content = <Flex justify="center" style={{ padding: 48 }}><Spin size="large"/></Flex>;
+    } else if (list.error) {
+        content = <Alert type="error" showIcon title="The series could not be loaded" description={list.error}/>;
+    } else if (list.totalCount === 0) {
+        content = <Empty description={last?.status === 'completed' ? 'The scan found no series in the folder of the library' : 'The library has no series yet'}>
+            {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the library' })}
+        </Empty>;
+    } else {
+        content = <Empty description="No series matches the search and the filter">
+            <Button onClick={() => setParams({ q: '', filter: '' })}>Show every series</Button>
+        </Empty>;
     }
 
-    return <PageBody padding="16px 24px">
+    return <PageBody
+        padding="16px 24px"
+        footer={selection.selecting && <SeriesSelectionBar
+            selection={selection}
+            list={list}
+            actions={actions}
+            onReadingMode={editMode}
+            onRefresh={refreshSelected}
+            reload={reload}
+        />}
+    >
         <title>Manga</title>
         <UpcomingVolumesDrawer
-            open={upcomingOpen}
-            onClose={() => setUpcomingOpen(false)}
+            open={drawer === 'upcoming'}
+            onClose={closeDrawer('upcoming')}
             volumes={upcoming}
             linkOf={({ series }) => ({ to: libraryPaths(series.library_id).series(series.id), name: series.title })}
             note={<Typography.Text type="secondary">
                 Dates from <a href="https://mangabaka.org" target="_blank" rel="noreferrer">MangaBaka</a>
             </Typography.Text>}
         />
+        {isAdmin && <>
+            <LibrarySettingsDrawer open={drawer === 'settings'} onClose={closeDrawer('settings')} onSaved={reload}/>
+            <IgnoredDrawer
+                title="Ignored series"
+                open={drawer === 'ignored'}
+                onClose={closeDrawer('ignored')}
+                ignored={ignored}
+                onRestored={() => {
+                    ignored.reload();
+                    reload();
+                }}
+            />
+            <ChoiceDrawer
+                title={edited.length > 0 && `Reading mode of ${nameItems('series', edited)}`}
+                label="Reading mode"
+                options={READING_MODES}
+                open={drawer === 'mode'}
+                onClose={closeDrawer('mode')}
+                save={mode => api.editSeveralSeries(edited.map(series => series.id), { reading_mode: mode })}
+                onSaved={() => {
+                    selection.stop();
+                    reload();
+                }}
+            />
+            {edited.length > 0 && <RelinkSeriesDrawer series={edited[0]} open={drawer === 'relink'} onClose={closeDrawer('relink')} onSaved={reload}/>}
+        </>}
         <BooksToolbar
             title="Library"
-            count={list.totalCount > 0 && <CountTag total={list.totalCount} filtered={q ? list.seriesCount : null} compact={isMobile} noun="series"/>}
+            count={list.totalCount > 0 && <CountTag
+                total={list.totalCount}
+                filtered={q || filter ? list.seriesCount : null}
+                compact={isMobile}
+                noun="series"
+            />}
             actions={<>
-                <Button icon={<CalendarOutlined/>} onClick={showUpcoming} aria-label="Upcoming">
-                    {isMobile ? null : 'Upcoming'}
+                <Button
+                    icon={<CheckSquareOutlined/>}
+                    type={selection.selecting ? 'primary' : 'default'}
+                    disabled={list.series.length === 0 && !selection.selecting}
+                    onClick={selection.selecting ? selection.stop : selection.start}
+                    aria-label="Select series"
+                    aria-pressed={selection.selecting}
+                >
+                    {isMobile ? null : 'Select'}
                 </Button>
-                {isAdmin && <>
-                    <Tooltip title="Looks for the volumes of each series that came out after the last one of the library">
-                        <Button icon={<FileSearchOutlined/>} disabled={checking} onClick={startCheck} aria-label="Check new volumes">
-                            {isMobile ? null : 'Check new volumes'}
-                        </Button>
-                    </Tooltip>
-                    <Tooltip title="Looks for new and changed files in the folder of the library">
-                        {scanButton({ children: isMobile ? null : 'Scan' })}
-                    </Tooltip>
-                </>}
+                {(!isMobile || !isAdmin) && <Button icon={<CalendarOutlined/>} onClick={showUpcoming} aria-label="Upcoming">
+                    {isMobile ? null : 'Upcoming'}
+                </Button>}
+                {isAdmin && !isMobile && <Tooltip title="Looks for new and changed files in the folder of the library">
+                    {scanButton({ children: 'Scan' })}
+                </Tooltip>}
+                {isAdmin && <Dropdown menu={{ items: menu }} trigger={['click']} placement="bottomRight">
+                    <Button icon={<MoreOutlined/>} aria-label="More actions"/>
+                </Dropdown>}
             </>}
         >
             <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
@@ -155,9 +284,13 @@ export default function Library() {
                     />
                 </Tooltip>
             </Flex>
+            {isMobile
+                ? <Select {...filterProps} style={{ flex: 1, minWidth: 120 }}/>
+                : <Segmented {...filterProps}/>}
             {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
         {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}
+        {refresh && <MetadataRefreshBanner refresh={refresh} onDismiss={dismissRefresh}/>}
         {check && <ReleaseCheckBanner check={check} onDismiss={dismissCheck}/>}
         {content}
     </PageBody>;

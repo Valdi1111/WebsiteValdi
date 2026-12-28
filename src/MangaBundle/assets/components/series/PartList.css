@@ -1,0 +1,89 @@
+/* The volumes and the chapters as a list. Each row is a grid with the same columns, not a <tr>: content-visibility, which
+   skips the rows out of the window, does nothing on the rows of a table. */
+.manga-parts {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.manga-parts-row {
+    position: relative;
+    display: grid;
+    align-items: center;
+    column-gap: 12px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--ant-color-border-secondary);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 53px;
+}
+
+.manga-parts-row.is-header {
+    color: var(--ant-color-text-secondary);
+    font-size: 12px;
+    content-visibility: visible;
+}
+
+.manga-parts-row.is-missing {
+    background: var(--ant-color-error-bg);
+}
+
+.manga-parts-row.is-selecting {
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.manga-parts-row.is-selected {
+    background: var(--ant-color-primary-bg);
+}
+
+.manga-parts-name {
+    min-width: 0;
+}
+
+/* The whole row leads to the reader */
+.manga-parts-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+/* Over the link */
+.manga-parts-row .ant-checkbox-wrapper,
+.manga-parts-row .ant-btn {
+    z-index: 1;
+}
+
+.manga-parts-row .ant-checkbox-wrapper {
+    position: relative;
+}
+
+.manga-parts-row.is-selecting .manga-parts-menu {
+    visibility: hidden;
+}
+
+.manga-parts-note {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ant-color-text-secondary);
+    font-size: 12px;
+}
+
+.manga-parts-state {
+    white-space: nowrap;
+}
+
+.manga-parts-state.is-read {
+    color: var(--ant-color-success);
+}
+
+.manga-parts-state.is-problem {
+    color: var(--ant-color-error);
+}
+
+@media (hover: hover) {
+    .manga-parts-row:not(.is-header, .is-missing, .is-selected):hover {
+        background: var(--ant-color-fill-quaternary);
+    }
+}

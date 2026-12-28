@@ -292,7 +292,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 **`PartDetail`**: a `Part` with:
 - `version`: for the URLs of the pages;
 - `pages`: `[{width, height}]`, one for each page. Both are `null` when the size is not known (§5);
-- `automatic_mode`: what `auto` means for this part, `vertical` or `rtl`;
+- `automatic_mode`: what `auto` means for this part, `vertical`, `rtl` or `ltr` (§5);
 - `series`: `{id, title, reading_mode}`, with the mode to use: of the series, else of the library, `auto` when neither says;
 - `previous` and `next`: `{id, label}` or `null`, without the parts that are missing or cannot be read.
 
@@ -316,7 +316,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 **The size of the pages** (`PageSizeReader`): the first request of a part reads the start of each image, for at most one second, then the sizes are in the cache, until the part changes or is removed. On a slow disk the last pages may have `null` the first time: the next request goes on from there.
 
-**The automatic mode** (`ReadingMode::fromPages()`): `vertical` when at least half of the pages are 1.9 times as high as wide or more, else `rtl`.
+**The automatic mode** (`ReadingMode::fromPages()`): `vertical` when at least half of the pages are 1.9 times as high as wide or more. Else it is `ltr` for a series that is a manhwa on MangaBaka, and `rtl` for every other one. A manhua stays `rtl`, because its direction depends on the edition.
 
 **Covers** (LiipImagine) are 300 px wide (`manga_thumb`) or 600 px (`manga_cover`), WebP. A long strip is cut after its top. There are two kinds, and `MangaCoverLoader` tells them apart by their path:
 
@@ -548,7 +548,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 ## 9. Limits
 
 - **Formats:** `.rar`, `.7z` and `.pdf` are not read, and the scan says nothing of them. A `.cbr` that is a RAR archive must be converted first (§2).
-- **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for a manga: an admin sets the series, or the library, to `vertical`.
+- **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for pages: an admin sets the series, or the library, to `vertical`.
 - **A series that is renamed or moved** is a new series until an admin relinks the old one to it (§2).
 - **Seasons in the names** are read from `S2`, `Season 2` and `Stagione 2`. With other words (`Part 2`, `2nd Season`) the numbers of the same folder are mixed: an admin gives the parts a place, or puts each season in its folder.
 - **An image next to other parts** is ignored, also when there are many (`Chapter 5/1.jpg` when `Chapter 5/Extra/1.jpg` exists).

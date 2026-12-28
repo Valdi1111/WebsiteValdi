@@ -5,15 +5,13 @@ namespace App\Tests\MangaBundle\Command;
 use App\MangaBundle\Command\MangaScanCommand;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Repository\LibraryRepository;
+use App\MangaBundle\Service\CoverWarmup;
 use App\MangaBundle\Service\MangaScanner;
 use App\MangaBundle\Service\MetadataRefreshStarter;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 /**
@@ -22,10 +20,10 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  */
 class MangaScanCommandTest extends TestCase
 {
-    private const string COVERS = 'manga:covers:warmup --after=0';
+    private const string COVERS = 'covers';
     private const array FAILED = ['status' => 'failed', 'error' => 'The folder cannot be reached.'];
 
-    /** @var list<string> the libraries scanned and matched, then the command queued */
+    /** @var list<string> the libraries scanned and matched, then the covers */
     private array $calls = [];
 
     public function testItPrintsTheResult(): void
@@ -112,14 +110,11 @@ class MangaScanCommandTest extends TestCase
         $metadata->method('startNew')->willReturnCallback(function (Library $library): void {
             $this->calls[] = 'match ' . $library->getName();
         });
-        $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(function (RunCommandMessage $message, array $stamps): Envelope {
-            $this->assertSame(['core_async'], $stamps[0]->getTransportNames());
-            $this->calls[] = $message->input;
-
-            return new Envelope($message);
+        $covers = $this->createStub(CoverWarmup::class);
+        $covers->method('start')->willReturnCallback(function (): void {
+            $this->calls[] = self::COVERS;
         });
 
-        return new CommandTester(new MangaScanCommand($repository, $scanner, $metadata, $bus));
+        return new CommandTester(new MangaScanCommand($repository, $scanner, $metadata, $covers));
     }
 }

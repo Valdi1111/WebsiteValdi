@@ -11,7 +11,7 @@ const ERRORS_SHOWN = 20;
  * what went wrong with single files.
  *
  * @param {Object} props
- * @param {Object} props.operation Scan, Conversion or MetadataRefresh
+ * @param {Object} props.operation Scan, Conversion, MetadataRefresh or Covers
  * @param {string} props.label
  * @param {string} props.running what it is doing
  * @param {string} props.noun what `processed` counts
@@ -28,7 +28,8 @@ export default function OperationBanner({ operation, label, running, noun, tags,
         label={label}
         phase={phases[status]}
         percent={total > 0 ? Math.floor(processed / total * 100) : (status === 'completed' ? 100 : 0)}
-        tags={status !== 'queued' && <>
+        // One that waits for its next minute has done some
+        tags={(status !== 'queued' || processed > 0) && <>
             <Tag color="blue" style={{ margin: 0 }}>{noun}: {processed} / {total}</Tag>
             {tags}
         </>}

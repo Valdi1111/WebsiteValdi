@@ -93,12 +93,18 @@ const startRefresh = (api, data) => api.refreshMetadata(data);
 /** The refresh of the metadata; start() takes the body of refreshMetadata() */
 export const useMetadataRefresh = enabled => useOperation(enabled, readRefresh, startRefresh, 'refresh');
 
+const readCovers = api => api.getCoverProgress();
+
+/** The covers that the worker makes, for every library. Nobody starts it from a page: a scan does */
+export const useCovers = enabled => useOperation(enabled, readCovers, readCovers, 'covers');
+
 /**
- * A scan queues a refresh of the metadata by itself, for the new series, right after its end: looks for it.
+ * A scan queues a refresh of the metadata by itself, for the new series, and the covers, right after its end: looks for
+ * one of them.
  *
  * @param {?Object} scan the last one, also when its banner was dismissed. One that was over when the page was opened is
  *        left out
- * @param {() => Promise<boolean>} look the one of useMetadataRefresh(), which is stable
+ * @param {() => Promise<boolean>} look the one of useMetadataRefresh() or useCovers(), which is stable
  */
 export function useRefreshAfterScan(scan, look) {
     const seen = React.useRef(null);

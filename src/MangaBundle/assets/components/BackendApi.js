@@ -69,6 +69,7 @@ import axios from "axios";
  * @property {() => Promise<axios.AxiosResponse<any>>} getUpcomingVolumes
  *           {upcoming_volumes: {title, date, series: {id, title, library_id}}[]}
  * @property {() => Promise<axios.AxiosResponse<any>>} getReleaseCheck {check: ?ReleaseCheck} (manga admins)
+ * @property {() => Promise<axios.AxiosResponse<any>>} getCoverProgress {covers: ?Covers}, of every library (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startReleaseCheck {check: ReleaseCheck} (manga admins)
  * @property {() => string} fmUrl
  */
@@ -147,6 +148,7 @@ export default function (apiUrl, libraryId, { message }) {
 
     api.getUpcomingVolumes = () => axiosInstance.get(`/releases`);
     api.getReleaseCheck = () => axiosInstance.get(`/releases/check`);
+    api.getCoverProgress = () => axiosInstance.get(`/covers`);
     api.startReleaseCheck = () => axiosInstance.post(`/releases/check`);
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/libraries/${libraryId}/files` });

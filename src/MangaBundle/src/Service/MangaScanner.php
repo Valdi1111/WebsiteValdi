@@ -17,7 +17,6 @@ use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 
 /**
  * Brings the series and the parts of a library in line with its folder, one series after the other, and tells its
@@ -36,7 +35,7 @@ class MangaScanner
         private readonly SeriesRepository       $seriesRepository,
         private readonly PartRepository         $partRepository,
         private readonly EntityManagerInterface $entityManager,
-        private readonly CacheManager           $cacheManager,
+        private readonly PartCache              $cache,
         private readonly ScanProgress           $progress,
     ) {
     }
@@ -141,7 +140,7 @@ class MangaScanner
             // The keys of an array that look like a number are integers
             $path = (string) $path;
             $part = $parts[$path] ?? null;
-            if ($part !== null && $part->getModified() === $file['modified'] && ($file['type'] === PartType::Folder || $part->getSize() === $file['size'])) {
+            if ($part !== null && $part->getModified() === $file['modified'] && $part->getSize() === $file['size']) {
                 $changed = $changed || $part->isMissing();
                 $part->setMissing(false);
                 continue;
@@ -167,7 +166,7 @@ class MangaScanner
                 $this->entityManager->persist($part);
                 ++$scan['added'];
             } else {
-                $this->cacheManager->remove((string) $part->getId(), CoverUrlGenerator::FILTERS);
+                $this->cache->forget([(int) $part->getId()]);
                 ++$scan['updated'];
             }
             $part->setContent($content['pages'], $content['size'], $file['modified'], $content['error'])->setMissing(false);

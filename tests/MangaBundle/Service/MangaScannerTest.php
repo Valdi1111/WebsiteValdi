@@ -12,6 +12,7 @@ use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\MangaScanner;
+use App\MangaBundle\Service\PartCache;
 use App\MangaBundle\Service\PartFinder;
 use App\MangaBundle\Service\ScanProgress;
 use App\Tests\MangaBundle\MangaDatabaseTrait;
@@ -150,23 +151,24 @@ class MangaScannerTest extends TestCase
         $time = time() - 1000;
         $this->fixture->archive('A/Chapter 1.zip', ['1.jpg']);
         $this->fixture->touch('A/Chapter 1.zip', $time);
-        $this->fixture->folder('A/Chapter 2', ['1.jpg']);
-        $this->fixture->touch('A/Chapter 2', $time);
+        $this->fixture->folder('A/Chapter 2', ['1.jpg', '2.jpg']);
+        foreach (['/1.jpg', '/2.jpg', ''] as $name) {
+            $this->fixture->touch("A/Chapter 2$name", $time);
+        }
         $size = filesize($this->fixture->root . '/A/Chapter 1.zip');
         $this->scan();
 
         // Other pages, with the same size and time
         $this->fixture->file('A/Chapter 1.zip', str_repeat('x', $size));
         $this->fixture->touch('A/Chapter 1.zip', $time);
-        $this->fixture->folder('A/Chapter 2', ['2.jpg']);
-        $this->fixture->touch('A/Chapter 2', $time);
         $scan = $this->scan();
 
         $this->assertSame([0, 0, []], [$scan['added'], $scan['updated'], $scan['errors']]);
-        $this->assertSame(['A: Chapter 1 (1)', 'A: Chapter 2 (1)'], $this->summary());
+        $this->assertSame(['A: Chapter 1 (1)', 'A: Chapter 2 (2)'], $this->summary());
 
         $this->fixture->touch('A/Chapter 1.zip', $time + 10);
-        $this->fixture->touch('A/Chapter 2', $time + 10);
+        $this->fixture->file('A/Chapter 2/2.jpg', MangaFixture::image('another one'));
+        $this->fixture->touch('A/Chapter 2', $time);
         $scan = $this->scan();
 
         $this->assertSame([0, 2, 1], [$scan['added'], $scan['updated'], count($scan['errors'])]);
@@ -174,7 +176,7 @@ class MangaScannerTest extends TestCase
         $this->assertEqualsCanonicalizing([
             [(string) $this->part('Chapter 1.zip')->getId(), CoverUrlGenerator::FILTERS],
             [(string) $this->part('Chapter 2')->getId(), CoverUrlGenerator::FILTERS],
-        ], $this->removedCovers, 'Only the covers of the manga: the ids of the other bundles are the same numbers');
+        ], $this->removedCovers, 'An image written over does not change the time of its folder. Only the covers of the manga: the ids of the other bundles are the same numbers');
     }
 
     public function testChaptersBelowAFolderThatWasAPart(): void
@@ -366,8 +368,8 @@ class MangaScannerTest extends TestCase
     {
         clearstatcache();
         $cacheManager = $this->createStub(CacheManager::class);
-        $cacheManager->method('remove')->willReturnCallback(function (string $path, array $filters): void {
-            $this->removedCovers[] = [$path, $filters];
+        $cacheManager->method('remove')->willReturnCallback(function (array $paths, array $filters): void {
+            $this->removedCovers[] = [...$paths, $filters];
         });
 
         return new MangaScanner(
@@ -376,7 +378,7 @@ class MangaScannerTest extends TestCase
             $this->seriesRepository(),
             $this->partRepository(),
             $this->entityManager(),
-            $cacheManager,
+            new PartCache($cacheManager, new ArrayAdapter()),
             $this->scanProgress,
         )->scan($library ?? $this->library);
     }

@@ -8,7 +8,6 @@ use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Repository\LibraryRepository;
 use App\MangaBundle\Repository\PartRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Symfony\Component\Lock\LockFactory;
 
 /**
@@ -22,7 +21,7 @@ class LibraryManager extends AbstractLibraryManager
         EntityManagerInterface             $entityManager,
         private readonly LibraryRepository $libraryRepository,
         private readonly PartRepository    $partRepository,
-        private readonly CacheManager      $cacheManager,
+        private readonly PartCache         $cache,
         private readonly ScanProgress      $scanProgress,
         LibraryRoots                       $roots,
         LockFactory                        $lockFactory,
@@ -42,11 +41,7 @@ class LibraryManager extends AbstractLibraryManager
         if (($this->scanProgress->of($library)->get()['status'] ?? null) === 'running') {
             throw new LibraryConflictException('A scan of this library is running: delete it when the scan is over.');
         }
-        $parts = $this->partRepository->findIdsByLibrary($library);
-        // Without a path the cache removes every cover, also the ones of the other libraries
-        if ($parts !== []) {
-            $this->cacheManager->remove(array_map(strval(...), $parts), CoverUrlGenerator::FILTERS);
-        }
+        $this->cache->forget($this->partRepository->findIdsByLibrary($library));
         // The foreign keys delete the series, and all that hangs on them
         $this->entityManager->remove($library);
         $this->entityManager->flush();

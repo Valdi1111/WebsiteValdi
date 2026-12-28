@@ -102,7 +102,9 @@ class MangaRepositoriesTest extends KernelTestCase
 
     public function testTheFirstParts(): void
     {
-        new PartRepository($this->recordingRegistry(Part::class))->findFirst([1, 2]);
+        $repository = new PartRepository($this->recordingRegistry(Part::class));
+        $repository->findFirst([1, 2]);
+        $repository->findWithCover();
 
         $this->assertCompiles();
     }

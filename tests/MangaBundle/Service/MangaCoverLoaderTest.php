@@ -86,6 +86,18 @@ class MangaCoverLoaderTest extends KernelTestCase
         }
     }
 
+    public function testALargeJpegIsMadeSmallerFirst(): void
+    {
+        $this->fixture->archive('A/strip.zip', ['1.jpg' => MangaFixture::image('strip', 800, 9000)]);
+        $this->fixture->archive('A/small.zip', ['1.jpg' => $small = MangaFixture::image('small', 500, 9000)]);
+
+        $strip = $this->loader()->find($this->createPart('strip.zip'));
+
+        $this->assertSame([600, 900], array_slice(getimagesizefromstring($strip->getContent()), 0, 2));
+        $this->assertSame('image/jpeg', $strip->getMimeType());
+        $this->assertSame($small, $this->loader()->find($this->createPart('small.zip'))->getContent());
+    }
+
     private function loader(): MangaCoverLoader
     {
         return new MangaCoverLoader($this->partRepository(), new MangaFolder());

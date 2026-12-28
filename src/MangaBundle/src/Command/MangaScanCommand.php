@@ -8,19 +8,21 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 /**
  * Looks for new, changed and deleted series and parts in the folder of each library (MangaScanner), every night. "Scan"
- * in the site runs it for one library, and so does a library that was just added.
+ * in the site runs it for one library, and so does a library that was just added. Then the covers are made.
  */
 #[AsCronTask('0 5 * * *', transports: 'core_async')]
 #[AsCommand(name: 'manga:scan', description: 'Look for new, changed and deleted series, volumes and chapters in the manga libraries')]
 class MangaScanCommand extends Command
 {
     public function __construct(
-        private readonly LibraryRepository $libraryRepository,
-        private readonly MangaScanner      $scanner,
+        private readonly LibraryRepository   $libraryRepository,
+        private readonly MangaScanner        $scanner,
+        private readonly MessageBusInterface $bus,
     ) {
         parent::__construct();
     }
@@ -67,6 +69,10 @@ class MangaScanCommand extends Command
                 $scan['missing'],
                 count($scan['errors']),
             ));
+        }
+
+        if ($completed > 0) {
+            MangaCoversWarmupCommand::queue($this->bus);
         }
 
         return $completed === count($libraries) ? Command::SUCCESS : Command::FAILURE;

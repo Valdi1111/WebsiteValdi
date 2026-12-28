@@ -9,7 +9,10 @@ use App\MangaBundle\Service\MangaScanner;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 /**
@@ -18,9 +21,10 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  */
 class MangaScanCommandTest extends TestCase
 {
+    private const string COVERS = 'manga:covers:warmup --after=0';
     private const array FAILED = ['status' => 'failed', 'error' => 'The folder cannot be reached.'];
 
-    /** @var list<string> the libraries scanned */
+    /** @var list<string> the libraries scanned, then the command queued */
     private array $calls = [];
 
     public function testItPrintsTheResult(): void
@@ -38,7 +42,13 @@ class MangaScanCommandTest extends TestCase
 
         $this->assertSame(Command::FAILURE, $tester->execute([]));
         $this->assertMatchesRegularExpression('/Away\n-+\s+\[ERROR] The folder cannot be reached\.\s+Manga\n-+\s+\[OK]/', $tester->getDisplay());
-        $this->assertSame(['Away', 'Manga', 'Manhwa'], $this->calls);
+        $this->assertSame(['Away', 'Manga', 'Manhwa', self::COVERS], $this->calls, 'The covers of every library are made once');
+    }
+
+    public function testNoCoverToMakeWhenEveryLibraryFailed(): void
+    {
+        $this->assertSame(Command::FAILURE, $this->tester(['Away' => self::FAILED])->execute([]));
+        $this->assertSame(['Away'], $this->calls);
     }
 
     public function testOneLibrary(): void
@@ -46,7 +56,7 @@ class MangaScanCommandTest extends TestCase
         $tester = $this->tester(['Away' => self::FAILED, 'Manga' => []]);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['--library' => '2']));
-        $this->assertSame(['Manga'], $this->calls);
+        $this->assertSame(['Manga', self::COVERS], $this->calls);
     }
 
     public function testALibraryThatDoesNotExist(): void
@@ -97,6 +107,14 @@ class MangaScanCommandTest extends TestCase
             return $results[$library->getName()] + ['id' => 'a', 'status' => 'completed', 'total' => 3, 'processed' => 3, 'added' => 2, 'updated' => 1, 'missing' => 4, 'errors' => [], 'error' => null];
         });
 
-        return new CommandTester(new MangaScanCommand($repository, $scanner));
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (RunCommandMessage $message, array $stamps): Envelope {
+            $this->assertSame(['core_async'], $stamps[0]->getTransportNames());
+            $this->calls[] = $message->input;
+
+            return new Envelope($message);
+        });
+
+        return new CommandTester(new MangaScanCommand($repository, $scanner, $bus));
     }
 }

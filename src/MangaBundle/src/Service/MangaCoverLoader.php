@@ -18,6 +18,10 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 class MangaCoverLoader implements LoaderInterface
 {
     private const int MAX_BYTES = 64 * 1024 * 1024;
+    /** The largest cover (manga_cover) */
+    private const int WIDTH = 600;
+    private const int HEIGHT = 900;
+    private const int QUALITY = 92;
 
     public function __construct(
         private readonly PartRepository $partRepository,
@@ -42,6 +46,32 @@ class MangaCoverLoader implements LoaderInterface
         }
         [$type, $format] = PageType::detect($content) ?? throw new NotLoadableException(sprintf('The first page of part "%s" is not an image', $path));
 
-        return new Binary($content, $type, $format);
+        return $format === 'jpg' ? new Binary(self::shrink($content), $type, $format) : new Binary($content, $type, $format);
+    }
+
+    /**
+     * The top of the image, as large as the largest cover. LiipImagine would decode all of it: a JPEG can be decoded at a
+     * smaller size, which takes less than half the time.
+     */
+    private static function shrink(string $content): string
+    {
+        [$width, $height] = @getimagesizefromstring($content) ?: [0, 0];
+        if ($width <= self::WIDTH) {
+            return $content;
+        }
+        $height = max(1, (int) round($height * self::WIDTH / $width));
+        try {
+            $image = new \Imagick();
+            $image->setOption('jpeg:size', self::WIDTH . 'x' . $height);
+            $image->readImageBlob($content);
+            $image->resizeImage(self::WIDTH, $height, \Imagick::FILTER_TRIANGLE, 1);
+            $image->cropImage(self::WIDTH, min($height, self::HEIGHT), 0, 0);
+            $image->setImagePage(0, 0, 0, 0);
+            $image->setImageCompressionQuality(self::QUALITY);
+
+            return $image->getImageBlob();
+        } catch (\ImagickException) {
+            return $content;
+        }
     }
 }

@@ -24,8 +24,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 readonly class MyAnimeListTracker extends AbstractAnimeTracker
 {
     public const string TRACKER_NAME = 'myanimelist';
-    public const string FETCH_URL = '/v2/users/%1$s/%2$slist?nsfw=true&limit=%3$d&fields=%4$s';
+    public const string FETCH_URL = '/v2/users/%s/animelist?nsfw=true&limit=%d&fields=%s';
     public const int LIMIT = 1000;
+    private const string LIST_FIELDS = 'id,title,alternative_titles,nsfw,media_type,num_episodes,status,list_status';
     /** Fields of one anime: nested fields give the related anime their media type and start date in the same call */
     public const string ANIME_FIELDS = 'id,title,media_type,start_date,related_anime{media_type,start_date}';
 
@@ -53,13 +54,13 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
         return $this->animeRepository->findOneBy(['id' => $id, 'tracker' => self::TRACKER_NAME]) !== null;
     }
 
-    public function refreshCache(string $type, string $denormalizeClass, string $class, array $fields = []): array
+    public function refreshAnimeCache(): array
     {
-        $this->logger->info("Refreshing $type cache for " . self::TRACKER_NAME . "...");
+        $this->logger->info("Refreshing anime cache for " . self::TRACKER_NAME . "...");
         $denormalizedList = [];
         try {
             $user = $this->settings->trackerUser(self::TRACKER_NAME) ?? throw new \RuntimeException('No MyAnimeList user name: set it in the Settings page or in MAL_USER.');
-            $next = sprintf(self::FETCH_URL, rawurlencode($user), $type, self::LIMIT, implode(',', $fields));
+            $next = sprintf(self::FETCH_URL, rawurlencode($user), self::LIMIT, self::LIST_FIELDS);
             while ($next) {
                 $response = $this->httpClient->request(Request::METHOD_GET, $next);
                 if ($response->getStatusCode() !== Response::HTTP_OK) {
@@ -67,16 +68,16 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
                 }
                 $content = $response->toArray();
                 $next = $content['paging']['next'] ?? null;
-                $denormalizedList = array_merge($denormalizedList, $this->denormalizer->denormalize($content['data'], $denormalizeClass . '[]'));
+                $denormalizedList = array_merge($denormalizedList, $this->denormalizer->denormalize($content['data'], MalListAnime::class . '[]'));
             }
         } catch (\Throwable $e) {
-            throw new CacheRefreshException($type, $e);
+            throw new CacheRefreshException('anime', $e);
         }
 
         // Wrap delete and insert in a single transaction to prevent empty cache state on failures
-        return $this->entityManager->wrapInTransaction(function () use ($class, $denormalizedList, $type) {
+        return $this->entityManager->wrapInTransaction(function () use ($denormalizedList) {
             // Only remove existing entries for this specific tracker
-            $this->entityManager->getRepository($class)
+            $this->entityManager->getRepository(ListAnime::class)
                 ->createQueryBuilder('e')
                 ->delete()
                 ->where('e.tracker = :tracker')
@@ -94,20 +95,10 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
             }
 
             $this->entityManager->flush();
-            $this->logger->info("Successfully refreshed " . self::TRACKER_NAME . " $type cache! (found " . count($cacheList) . " entries)");
+            $this->logger->info("Successfully refreshed " . self::TRACKER_NAME . " anime cache! (found " . count($cacheList) . " entries)");
 
             return $cacheList;
         });
-    }
-
-    public function refreshAnimeCache(): array
-    {
-        return $this->refreshCache(
-            'anime',
-            MalListAnime::class,
-            ListAnime::class,
-            ['id', 'title', 'alternative_titles', 'nsfw', 'media_type', 'num_episodes', 'status', 'list_status'],
-        );
     }
 
     /**

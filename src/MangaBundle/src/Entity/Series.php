@@ -48,7 +48,7 @@ class Series
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, options: ['default' => new CurrentTimestamp()])]
     private \DateTimeImmutable $updated;
 
-    /** The series on MangaBaka, null when it has none for the entries of the list linked to this one */
+    /** The series on MangaBaka, null when this one is not matched with any */
     #[ORM\Column(name: 'mangabaka_id', nullable: true)]
     private ?int $mangabakaId = null;
 
@@ -179,18 +179,6 @@ class Series
         $this->mangabakaId = $mangabakaId;
         $this->releases = $releases;
         $this->releasesChecked = $checked;
-
-        return $this;
-    }
-
-    /**
-     * For a series that lost a link: they may be the ones of another manga.
-     */
-    public function forgetReleases(): static
-    {
-        $this->mangabakaId = null;
-        $this->releases = null;
-        $this->releasesChecked = null;
 
         return $this;
     }

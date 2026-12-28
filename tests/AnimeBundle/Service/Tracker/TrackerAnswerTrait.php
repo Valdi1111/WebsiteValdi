@@ -18,7 +18,7 @@ use Symfony\Component\ObjectMapper\ObjectMapperInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
 /**
- * The trackers with a given answer instead of their API, for a KernelTestCase: the anime lists and the manga lists.
+ * The trackers with a given answer instead of their API, for a KernelTestCase.
  */
 trait TrackerAnswerTrait
 {

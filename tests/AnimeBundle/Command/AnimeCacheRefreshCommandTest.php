@@ -78,7 +78,7 @@ class AnimeCacheRefreshCommandTest extends TestCase
         $this->tracker(AniListTracker::class, $settings)->refreshAnimeCache();
 
         self::assertStringContainsString('/v2/users/user%20of%20myanimelist/animelist?', $this->requests[0]);
-        self::assertStringContainsString('"variables":{"userName":"user of anilist","type":"ANIME"}', $this->requests[1]);
+        self::assertStringContainsString('"variables":{"userName":"user of anilist"}', $this->requests[1]);
     }
 
     public function testWithoutAUserNameNoRequestIsMade(): void

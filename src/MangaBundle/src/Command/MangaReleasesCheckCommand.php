@@ -24,13 +24,13 @@ class MangaReleasesCheckCommand extends Command
     public function __invoke(SymfonyStyle $io): int
     {
         $check = $this->checker->check();
-        foreach (['unlinked' => 'Not linked to an entry of the list (set it in "Edit link")', 'errors' => 'MangaBaka answered with an error'] as $list => $label) {
+        foreach (['unlinked' => 'Not matched with a series of MangaBaka', 'errors' => 'MangaBaka answered with an error'] as $list => $label) {
             if ($check[$list] !== []) {
                 $io->text($label . ':');
                 $io->listing(array_column($check[$list], 'title'));
             }
         }
-        $summary = sprintf('%d of %d series checked, %d without an entry, %d error(s).', $check['processed'], $check['total'], count($check['unlinked']), count($check['errors']));
+        $summary = sprintf('%d of %d series checked, %d not matched, %d error(s).', $check['processed'], $check['total'], count($check['unlinked']), count($check['errors']));
         if ($check['status'] === 'failed') {
             $io->error([$check['error'], $summary]);
 

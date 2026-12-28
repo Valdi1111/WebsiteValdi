@@ -22,7 +22,7 @@ class MangaReleasesCheckCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
         $this->assertStringContainsString('* Citrus', $tester->getDisplay());
         $this->assertStringContainsString('* Broken', $tester->getDisplay());
-        $this->assertStringContainsString('9 of 9 series checked, 1 without an entry, 1 error(s).', $tester->getDisplay());
+        $this->assertStringContainsString('9 of 9 series checked, 1 not matched, 1 error(s).', $tester->getDisplay());
     }
 
     public function testAnUnreachableSite(): void

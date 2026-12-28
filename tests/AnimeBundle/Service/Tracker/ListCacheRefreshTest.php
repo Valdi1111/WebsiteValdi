@@ -9,7 +9,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * The cached anime lists read from the answers of the two trackers: what the site keeps of each entry, with the real
- * serializer and object mapper. MangaListRefreshCommandTest does the same for the manga.
+ * serializer and object mapper.
  */
 class ListCacheRefreshTest extends KernelTestCase
 {
@@ -45,7 +45,6 @@ class ListCacheRefreshTest extends KernelTestCase
             'mediaId' => $id,
             'status' => 'CURRENT',
             'progress' => 0,
-            'progressVolumes' => null,
             'score' => 0,
             ...$entry,
             'media' => ['id' => $id, 'title' => ['romaji' => "Anime $id", 'english' => null], 'format' => 'TV', 'episodes' => 12, 'isAdult' => false, ...$media],

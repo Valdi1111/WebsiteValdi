@@ -2,8 +2,6 @@
 
 namespace App\MangaBundle\Service\Release;
 
-use App\AnimeBundle\Service\Tracker\AniListTracker;
-use App\AnimeBundle\Service\Tracker\MyAnimeListTracker;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
@@ -18,10 +16,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 class MangaBakaClient
 {
-    private const array SOURCES = [
-        MyAnimeListTracker::TRACKER_NAME => 'my-anime-list',
-        AniListTracker::TRACKER_NAME => 'anilist',
-    ];
     private const string LANGUAGE = 'en';
     private const string EDITION = 'Standard Edition';
     /** The most rows it gives in one page */
@@ -34,28 +28,6 @@ class MangaBakaClient
         private readonly HttpClientInterface $httpClient,
         private readonly ClockInterface      $clock,
     ) {
-    }
-
-    /**
-     * The series with this id on a tracker, null when MangaBaka has none. Its search by title is not used: the first
-     * result can be another series.
-     *
-     * @throws ExceptionInterface
-     * @throws \UnexpectedValueException
-     */
-    public function findSeries(string $tracker, int $id): ?int
-    {
-        $answer = $this->get(sprintf('/v1/source/%s/%d', self::SOURCES[$tracker], $id));
-        if ($answer === null) {
-            return null;
-        }
-        $series = $answer['data']['series'] ?? throw self::unexpected();
-        if ($series === []) {
-            return null;
-        }
-        $first = array_find($series, static fn (array $item): bool => ($item['state'] ?? null) === 'active') ?? $series[0];
-
-        return $first['merged_with'] ?? $first['id'] ?? throw self::unexpected();
     }
 
     /**

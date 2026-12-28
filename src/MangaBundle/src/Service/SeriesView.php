@@ -21,7 +21,6 @@ class SeriesView
         private readonly PartRepository     $partRepository,
         private readonly ProgressRepository $progressRepository,
         private readonly CoverUrlGenerator  $coverUrlGenerator,
-        private readonly ListEntryView      $listEntryView,
         private readonly NewVolumeFinder    $newVolumeFinder,
     ) {
     }
@@ -63,8 +62,7 @@ class SeriesView
     }
 
     /**
-     * One series: its summary, its parts in their order, the part to go on with, its entry in the list of the
-     * trackers, and the volumes that came out.
+     * One series: its summary, its parts in their order, the part to go on with, and the volumes that came out.
      *
      * @return array<string, mixed>
      */
@@ -75,7 +73,6 @@ class SeriesView
 
         return $this->summaries($user, [$series], CoverUrlGenerator::FILTER_COVER)[0] + [
             'continue' => $this->toContinue($parts, $progress),
-            'list_entry' => $this->listEntryView->ofSeries($series),
             'releases' => $this->releases($series),
             'parts' => array_map(fn (Part $part): array => $this->part($part, $progress[$part->getId()] ?? null), $parts),
         ];

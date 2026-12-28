@@ -12,7 +12,7 @@ const FORM_NAME = 'manga_edit';
  *
  * @param {Object} props
  * @param {string} props.title
- * @param {string} [props.path]
+ * @param {string} props.path
  * @param {boolean} props.open
  * @param {Object} props.initialValues
  * @param {(values: Object) => Promise<{data: Object}>} props.save
@@ -70,9 +70,9 @@ export default function EditDrawer({ title, path, open, initialValues, save, onS
             onFinish={onFinish}
             onValuesChange={() => setError(null)}
         >
-            {path !== undefined && <Form.Item label="Path" extra="The files are never moved or renamed from here.">
+            <Form.Item label="Path" extra="The files are never moved or renamed from here.">
                 <Input disabled value={path}/>
-            </Form.Item>}
+            </Form.Item>
             {children}
         </Form>
     </Drawer>;

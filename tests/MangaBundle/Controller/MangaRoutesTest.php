@@ -3,11 +3,9 @@
 namespace App\Tests\MangaBundle\Controller;
 
 use App\CoreBundle\Controller\OpenedFilesTrait;
-use App\MangaBundle\Entity\ListManga;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartType;
-use App\MangaBundle\Repository\ListMangaRepository;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,7 +28,7 @@ class MangaRoutesTest extends WebTestCase
     /** The writes of a reader: their own progress. Any other one is for the admins */
     private const array USER_WRITES = ['manga_api_libraries_id_parts_id_progress', 'manga_api_libraries_id_parts_mark'];
     /** Read by the admins only */
-    private const array ADMIN_READS = ['manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_scan_get', 'manga_api_list_id_targets', 'manga_api_releases_check'];
+    private const array ADMIN_READS = ['manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_scan_get', 'manga_api_releases_check'];
 
     private MangaFixture $fixture;
 
@@ -220,7 +218,6 @@ class MangaRoutesTest extends WebTestCase
     {
         return strtr($route->getPath(), [
             '{library}' => '3', '{series}' => '5', '{part}' => '11', '{page}' => '1', '{type}' => 'read', '{name}' => 'a', '{size}' => 'a', '{skin}' => 'a',
-            '{tracker}' => 'anilist', '{id}' => '7',
         ]);
     }
 
@@ -232,9 +229,6 @@ class MangaRoutesTest extends WebTestCase
         $user = self::role('ROLE_USER_MANGA', 'User manga', 'MangaBundle', self::role('ROLE_USER', 'User', null));
         $this->roles = ['ROLE_USER_MANGA' => $user, 'ROLE_ADMIN_MANGA' => self::role('ROLE_ADMIN_MANGA', 'Admin manga', 'MangaBundle', $user)];
         $client = $this->createClientWithoutDatabase();
-        $listRepository = $this->createStub(ListMangaRepository::class);
-        $listRepository->method('findOneBy')->willReturnCallback(static fn (array $criteria): ?ListManga => $criteria === ['id' => '7', 'tracker' => 'anilist'] ? new ListManga()->setId(7)->setTracker('anilist')->setTitle('A') : null);
-        static::getContainer()->set(ListMangaRepository::class, $listRepository);
         $this->logIn($client, $this->createUser($roles));
         // At each request: Doctrine is reset before
         $folder = $this->fixture->root;

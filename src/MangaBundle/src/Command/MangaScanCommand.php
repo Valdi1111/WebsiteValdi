@@ -3,7 +3,6 @@
 namespace App\MangaBundle\Command;
 
 use App\MangaBundle\Repository\LibraryRepository;
-use App\MangaBundle\Service\ListLinker;
 use App\MangaBundle\Service\MangaScanner;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -22,7 +21,6 @@ class MangaScanCommand extends Command
     public function __construct(
         private readonly LibraryRepository $libraryRepository,
         private readonly MangaScanner      $scanner,
-        private readonly ListLinker        $linker,
     ) {
         parent::__construct();
     }
@@ -69,10 +67,6 @@ class MangaScanCommand extends Command
                 $scan['missing'],
                 count($scan['errors']),
             ));
-        }
-        if ($completed > 0) {
-            // The new series may be in the list of the trackers
-            $this->linker->link();
         }
 
         return $completed === count($libraries) ? Command::SUCCESS : Command::FAILURE;

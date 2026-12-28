@@ -40,7 +40,7 @@ export default function ReleaseCheckBanner({ check, onDismiss }) {
         onDismiss={onDismiss}
     >
         {!isActive(check) && unlinked.length + errors.length > 0 && <>
-            <SeriesLinks label='No entry of the list is linked, set it with "Edit link" in the list' series={unlinked}/>
+            <SeriesLinks label="Not matched with a series of MangaBaka" series={unlinked}/>
             <SeriesLinks label="MangaBaka answered with an error, try again later" series={errors}/>
         </>}
     </OperationProgressBanner>;

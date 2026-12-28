@@ -3,7 +3,6 @@
 namespace App\MangaBundle\Service\Release;
 
 use App\MangaBundle\Entity\Series;
-use App\MangaBundle\Repository\ListLinkRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -13,7 +12,7 @@ use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 /**
- * Reads the released volumes of the series that have volumes and an entry in the list of a tracker, one after the other,
+ * Reads the released volumes of the series that have volumes and are matched with one of MangaBaka, one after the other,
  * and tells its progress (ReleaseCheckProgress).
  *
  * @phpstan-import-type Check from ReleaseCheckProgress
@@ -22,7 +21,6 @@ class ReleaseChecker
 {
     public function __construct(
         private readonly SeriesRepository       $seriesRepository,
-        private readonly ListLinkRepository     $linkRepository,
         private readonly MangaBakaClient        $client,
         private readonly ReleaseCheckProgress   $progress,
         private readonly EntityManagerInterface $entityManager,
@@ -43,7 +41,7 @@ class ReleaseChecker
         $check = $this->progress->save(['total' => count($ids)] + $this->progress->start());
 
         foreach ($ids as $id) {
-            // Read again: it takes minutes, and an admin may change a link meanwhile
+            // Read again: it takes minutes, and an admin may change a series meanwhile
             $this->entityManager->clear();
             $series = $this->seriesRepository->find($id);
             if ($series !== null) {
@@ -68,23 +66,19 @@ class ReleaseChecker
     }
 
     /**
-     * @return bool false when no entry of the list is linked to the series
+     * @return bool false when the series is not matched with one of MangaBaka
      *
      * @throws HttpClientException       when MangaBaka does not answer
      * @throws \UnexpectedValueException when its answer cannot be used
      */
     private function update(Series $series, \DateTimeImmutable $now): bool
     {
-        $links = $this->linkRepository->findBy(['series' => $series]);
-        if ($links === []) {
+        $id = $series->getMangabakaId();
+        if ($id === null) {
             return false;
         }
 
-        $id = null;
-        foreach ($links as $link) {
-            $id ??= $this->client->findSeries($link->getTracker(), $link->getId());
-        }
-        $volumes = $id === null ? [] : $this->client->getVolumes($id);
+        $volumes = $this->client->getVolumes($id);
         if ($volumes === [] && $series->getReleases()) {
             // Its data changed in a way the client does not see: a series does not lose every volume
             throw new \UnexpectedValueException('MangaBaka has no volume any more.');

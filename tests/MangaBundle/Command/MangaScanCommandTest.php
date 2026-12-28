@@ -5,7 +5,6 @@ namespace App\Tests\MangaBundle\Command;
 use App\MangaBundle\Command\MangaScanCommand;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Repository\LibraryRepository;
-use App\MangaBundle\Service\ListLinker;
 use App\MangaBundle\Service\MangaScanner;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\TestCase;
@@ -21,7 +20,7 @@ class MangaScanCommandTest extends TestCase
 {
     private const array FAILED = ['status' => 'failed', 'error' => 'The folder cannot be reached.'];
 
-    /** @var list<string> the libraries scanned, then "link" for the search of the entries */
+    /** @var list<string> the libraries scanned */
     private array $calls = [];
 
     public function testItPrintsTheResult(): void
@@ -31,7 +30,6 @@ class MangaScanCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
         $this->assertStringContainsString('Broken file.', $tester->getDisplay());
         $this->assertStringContainsString('3 series: 2 part(s) added, 1 updated, 4 missing, 1 error(s).', $tester->getDisplay());
-        $this->assertSame(['Manga', 'link'], $this->calls, 'A new series may be in the list');
     }
 
     public function testALibraryThatCannotBeReachedDoesNotStopTheOthers(): void
@@ -40,13 +38,7 @@ class MangaScanCommandTest extends TestCase
 
         $this->assertSame(Command::FAILURE, $tester->execute([]));
         $this->assertMatchesRegularExpression('/Away\n-+\s+\[ERROR] The folder cannot be reached\.\s+Manga\n-+\s+\[OK]/', $tester->getDisplay());
-        $this->assertSame(['Away', 'Manga', 'Manhwa', 'link'], $this->calls, 'The entries are searched once');
-    }
-
-    public function testNothingToLinkWhenEveryLibraryFailed(): void
-    {
-        $this->assertSame(Command::FAILURE, $this->tester(['Away' => self::FAILED])->execute([]));
-        $this->assertSame(['Away'], $this->calls);
+        $this->assertSame(['Away', 'Manga', 'Manhwa'], $this->calls);
     }
 
     public function testOneLibrary(): void
@@ -54,7 +46,7 @@ class MangaScanCommandTest extends TestCase
         $tester = $this->tester(['Away' => self::FAILED, 'Manga' => []]);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['--library' => '2']));
-        $this->assertSame(['Manga', 'link'], $this->calls);
+        $this->assertSame(['Manga'], $this->calls);
     }
 
     public function testALibraryThatDoesNotExist(): void
@@ -105,13 +97,6 @@ class MangaScanCommandTest extends TestCase
             return $results[$library->getName()] + ['id' => 'a', 'status' => 'completed', 'total' => 3, 'processed' => 3, 'added' => 2, 'updated' => 1, 'missing' => 4, 'errors' => [], 'error' => null];
         });
 
-        $linker = $this->createStub(ListLinker::class);
-        $linker->method('link')->willReturnCallback(function (): array {
-            $this->calls[] = 'link';
-
-            return ['linked' => 0, 'added' => 0];
-        });
-
-        return new CommandTester(new MangaScanCommand($repository, $scanner, $linker));
+        return new CommandTester(new MangaScanCommand($repository, $scanner));
     }
 }

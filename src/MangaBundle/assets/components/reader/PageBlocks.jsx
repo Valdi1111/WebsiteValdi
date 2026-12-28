@@ -1,4 +1,4 @@
-import { BOTTOM, blockAt, blockGap, HIDDEN, isAtBar, LIGHT, lightOver } from "@MangaBundle/utils/pageBlocks";
+import { BOTTOM, blockAt, blockGap, HIDDEN, isNearBar, LIGHT, lightOver } from "@MangaBundle/utils/pageBlocks";
 import useElementSize from "@MangaBundle/utils/useElementSize";
 import { theme as antdTheme } from "antd";
 import React from "react";
@@ -8,13 +8,13 @@ const NOT_READ = 'rgb(128 128 128 / 45%)';
 
 /**
  * The progress on a desktop: a line of blocks at the bottom of the pages, or on a side, one for each page or for the two
- * side by side. The pointer at the line sees which page a block is, and a click goes there. The keyboard has the selector
- * of the panel.
+ * side by side. The pointer near its side sees which page a block is, and a click on the line goes there. The keyboard has
+ * the selector of the panel.
  *
- * - `normal`: filled up to the page on the screen, which is brighter. It grows under the pointer, with the page on the
- *   screen and the last one at its ends.
+ * - `normal`: filled up to the page on the screen, which is brighter. It grows when the pointer is near, with the page
+ *   on the screen and the last one at its ends.
  * - `light`: filled up to the same page, thinner, over a shadow, and it never grows. A light with the numbers of the
- *   pages goes up from the block of the page on the screen, and from the one under the pointer.
+ *   pages goes up from the block of the page on the screen, and from the one next to the pointer.
  * - `hidden`: the normal one, there only while the pointer is near its side.
  *
  * @param {Object} props
@@ -32,7 +32,7 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
     const bar = React.useRef(null);
     const line = React.useRef(null);
     const size = useElementSize(line);
-    // The block next to the pointer, null while the pointer is not at the bar
+    // The block next to the pointer, null while the pointer is not near the bar
     const [pointed, setPointed] = React.useState(null);
 
     const onSide = position !== BOTTOM;
@@ -51,8 +51,7 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
     const onMove = React.useRef(null);
     onMove.current = event => {
         const area = bar.current.parentElement.getBoundingClientRect();
-        const reached = isAtBar(event, area, position, style, pointed !== null);
-        setPointed(reached ? blockOf(event) : null);
+        setPointed(isNearBar(event, area, position) ? blockOf(event) : null);
     };
     React.useEffect(() => {
         const pages = bar.current.parentElement;
@@ -133,6 +132,8 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
             </div>
             {!withLights && <span className="manga-blocks-number" style={numberStyle}>{count}</span>}
         </div>
-        {style === HIDDEN && withNumber && !open && <span className={`manga-page-number is-${position}`}>{shown.join('-')} / {count}</span>}
+        {style === HIDDEN && withNumber && <span className={`manga-page-number is-${position}`} style={{ visibility: open ? 'hidden' : undefined }}>
+            {shown.join('-')} / {count}
+        </span>}
     </>;
 }

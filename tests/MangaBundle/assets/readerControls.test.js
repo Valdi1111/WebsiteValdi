@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOTTOM, blockAt, blockGap, HIDDEN, isAtBar, LEFT, LIGHT, lightOver, NORMAL, RIGHT } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
+import { BOTTOM, blockAt, blockGap, isNearBar, LEFT, lightOver, RIGHT } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
 import { fitSpread } from "../../../src/MangaBundle/assets/utils/pageLayout.js";
 import partOptions from "../../../src/MangaBundle/assets/utils/partOptions.js";
 import { firstPages, isNearEnd, isRecent } from "../../../src/MangaBundle/assets/utils/preload.js";
@@ -74,15 +74,12 @@ test("the options of the parts: without the ones that cannot be read, with what 
     ]);
 });
 
-test("the pointer reaches the bar at its side, and leaves the one that is open further away", () => {
+test("the pointer opens the bar near its side of the pages", () => {
     const area = { left: 0, right: 1000, bottom: 800 };
-    const at = (clientX, clientY, position, style, reached = false) => isAtBar({ clientX, clientY }, area, position, style, reached);
+    const at = (clientX, clientY, position) => isNearBar({ clientX, clientY }, area, position);
 
-    assert.deepEqual([790, 780].map(y => at(500, y, BOTTOM, NORMAL)), [true, false]);
-    assert.deepEqual([780, 750].map(y => at(500, y, BOTTOM, NORMAL, true)), [true, false]);
-    assert.deepEqual([775, 760].map(y => at(500, y, BOTTOM, LIGHT, true)), [true, false]);
-    assert.deepEqual([735, 720].map(y => at(500, y, BOTTOM, HIDDEN)), [true, false]);
-    assert.deepEqual([at(10, 100, LEFT, NORMAL), at(990, 100, LEFT, NORMAL), at(990, 100, RIGHT, NORMAL)], [true, false, true]);
+    assert.deepEqual([735, 720].map(y => at(500, y, BOTTOM)), [true, false]);
+    assert.deepEqual([at(60, 100, LEFT), at(940, 100, LEFT), at(940, 100, RIGHT), at(60, 100, RIGHT)], [true, false, true, false]);
 });
 
 test("a light is as long as its block, or as its numbers, and stays within the bar", () => {

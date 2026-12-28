@@ -460,17 +460,17 @@ A tap in the middle has its effect at once. The second one of a double tap shows
 - The list of the parts comes from the series, the first time the panel is shown, and is asked again when the selector is opened after an error. It leaves out the ones that cannot be read. Parts with the same label have their folder next to it, or their name when they are in the same folder.
 - A click on a field of the panel does not leave the focus there, nor does Escape in a selector: the arrows and the space bar go on turning the pages. A field reached with the Tab key keeps it.
 
-**The progress bar** of a desktop (`PageBlocks`) is a line of blocks, one for each page, or for the two side by side. At the bottom it follows the direction, on a side it goes from the top down. With the pointer on it, it shows the page of the block, and a click goes there.
+**The progress bar** of a desktop (`PageBlocks`) is a line of blocks, one for each page, or for the two side by side. At the bottom it follows the direction, on a side it goes from the top down. With the pointer 72 px or less from its side of the pages, it shows the page of the block next to it. A click on the bar goes there.
 
 | Style | How it shows |
 | :--- | :--- |
-| Normal | A thin line, filled up to the page on the screen, which is brighter. Under the pointer it grows, with the page on the screen and the number of pages at its ends |
-| Lightbar | A thinner line over a shadow, filled up to the same page, that does not grow. A light with the numbers of the pages goes up from the block of the page on the screen, and from the one under the pointer |
-| Hidden | Nothing, until the pointer is less than 72 px from its side: then it is the normal one, grown. "Show the page number" leaves "12 / 153" there meanwhile |
+| Normal | A thin line, filled up to the page on the screen, which is brighter. With the pointer near it grows, with the page on the screen and the number of pages at its ends |
+| Lightbar | A thinner line over a shadow, filled up to the same page, that does not grow. A light with the numbers of the pages goes up from the block of the page on the screen, and from the one next to the pointer |
+| Hidden | Nothing, until the pointer is near: then it is the normal one, grown. "Show the page number" leaves "12 / 153" there meanwhile |
 
-The pointer is followed on the whole area of the pages (`isAtBar`), and not with `:hover`: a click above a bar that is not there still turns the page.
+The pointer is followed on the whole area of the pages (`isNearBar`), and not with `:hover`: a click above the bar still turns the page.
 
-**"Back to the start"** is a round button at the bottom right. It shows with the bars or the panel, and not at the start.
+**"Back to the start"** is a round button at the bottom right, higher when the progress bar is below it. It shows with the bars or the panel, and not at the start.
 
 **After the last page** there are buttons for the next part, the previous one, the start of this one and the series. Another turn opens the next part too, except with the wheel and in the vertical mode. The parts replace each other in the history of the browser, so its back button leads to the series.
 

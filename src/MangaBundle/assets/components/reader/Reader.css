@@ -79,15 +79,24 @@
 
 .manga-side > .manga-to-start.ant-btn {
     right: calc(100% + 24px);
-    bottom: 48px;
+    bottom: 24px;
 }
 
 /* The button would be over the progress bar */
+.manga-pages[data-bar="bottom"] + .manga-side > .manga-to-start.ant-btn {
+    bottom: 48px;
+}
+
 .manga-pages[data-bar="right"] + .manga-side > .manga-to-start.ant-btn {
     right: calc(100% + 60px);
 }
 
-/* Larger than the line it shows, to be reached with the pointer (utils/pageBlocks.js has the same sizes) */
+/* And over the page number, which is there also while it does not show: the button stays where it is */
+.manga-pages:has(.manga-page-number.is-right) + .manga-side > .manga-to-start.ant-btn {
+    bottom: 40px;
+}
+
+/* Larger than the line it shows, to be clicked */
 .manga-blocks {
     position: absolute;
     z-index: 1;

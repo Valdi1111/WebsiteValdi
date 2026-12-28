@@ -7,10 +7,8 @@ export const BOTTOM = 'bottom';
 export const LEFT = 'left';
 export const RIGHT = 'right';
 
-/** Pixels from its side of the pages where the pointer reaches the bar, before it is open */
-const REACH = { [NORMAL]: 14, [LIGHT]: 14, [HIDDEN]: 72 };
-/** Pixels of the bar the pointer is at, and of the lights (Reader.css) */
-const OPEN_SIZE = { [NORMAL]: 44, [LIGHT]: 32, [HIDDEN]: 44 };
+/** Pixels from its side of the pages where the pointer opens the bar. More than the bar has when it is open (Reader.css) */
+const REACH = 72;
 
 /** Pixels between two blocks, when they are large enough */
 const WIDEST_GAP = 3;
@@ -41,19 +39,16 @@ export function blockAt(x, width, count, rtl) {
 }
 
 /**
- * Whether the pointer is at the bar. One that is open is larger, and stays open on the whole of it.
+ * Whether the pointer is near enough to the bar to open it.
  *
  * @param {{clientX: number, clientY: number}} pointer
  * @param {{left: number, right: number, bottom: number}} area of the pages
  * @param {string} position
- * @param {string} style
- * @param {boolean} reached it was there already
  * @returns {boolean}
  */
-export function isAtBar({ clientX, clientY }, area, position, style, reached) {
+export function isNearBar({ clientX, clientY }, area, position) {
     const distances = { [LEFT]: clientX - area.left, [RIGHT]: area.right - clientX, [BOTTOM]: area.bottom - clientY };
-    const reach = reached ? Math.max(OPEN_SIZE[style], REACH[style]) : REACH[style];
-    return distances[position] <= reach;
+    return distances[position] <= REACH;
 }
 
 /**

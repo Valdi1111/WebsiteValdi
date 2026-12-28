@@ -104,6 +104,22 @@ class SeriesMetadataRepository extends ServiceEntityRepository
     }
 
     /**
+     * The series of a library that the automatic match did not find count as never looked for. Not the ones whose match
+     * an admin removed.
+     */
+    public function forgetTries(Library $library): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->update(SeriesMetadata::class, 'm')
+            ->set('m.matchTried', 'NULL')
+            ->andWhere('m.matchManual = false')
+            ->andWhere(sprintf('m.series IN (SELECT s.id FROM %s s WHERE s.library = :library AND s.mangabakaId IS NULL)', Series::class))
+            ->setParameter('library', $library->getId())
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
      * The series of a library that are on the disk and have no match, and that the automatic one never looked for.
      *
      * @return list<int>

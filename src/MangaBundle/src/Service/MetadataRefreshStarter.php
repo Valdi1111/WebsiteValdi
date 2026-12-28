@@ -58,6 +58,16 @@ class MetadataRefreshStarter
     }
 
     /**
+     * When what the library holds changes: also the series that were not found. If it stops half way, the next scan goes on
+     * with the ones that are left.
+     */
+    public function startAgain(Library $library): void
+    {
+        $this->seriesMetadataRepository->forgetTries($library);
+        $this->startNew($library);
+    }
+
+    /**
      * @param list<Work> $work
      */
     private function add(Library $library, array $work): void

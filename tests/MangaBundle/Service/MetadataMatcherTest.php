@@ -2,6 +2,7 @@
 
 namespace App\Tests\MangaBundle\Service;
 
+use App\MangaBundle\Model\LibraryContent;
 use App\MangaBundle\Service\MetadataMatcher;
 use App\Tests\MangaBundle\MetadataTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,13 +37,28 @@ class MetadataMatcherTest extends TestCase
         $this->assertSame($id, $this->matcher()->find($this->addSeries(5, $folder)));
     }
 
-    public function testTwoSeriesWithTheSameTitle(): void
+    /**
+     * @return iterable<string, array{LibraryContent, ?int}> what the library holds, the id of MangaBaka
+     */
+    public static function contents(): iterable
+    {
+        yield 'mixed: not certain' => [LibraryContent::Mixed, null];
+        yield 'manhwa' => [LibraryContent::Manhwa, 3397];
+        yield 'manga' => [LibraryContent::Manga, 1252];
+        yield 'manhua: neither of them' => [LibraryContent::Manhua, null];
+    }
+
+    #[DataProvider('contents')]
+    public function testAManhwaAndAMangaWithTheSameTitle(LibraryContent $content, ?int $id): void
     {
         $answer = json_decode((string) file_get_contents(__DIR__ . '/../Fixtures/mangabaka/search.json'), true, flags: JSON_THROW_ON_ERROR);
         $answer['data'][1]['titles'][] = ['title' => 'SOLO LEVELING', 'language' => 'en', 'traits' => [], 'is_primary' => false];
+        $answer['data'][1]['type'] = 'manga';
         $this->answers = ['/v1/series/search' => [new JsonMockResponse($answer)]];
+        $series = $this->addSeries(5, 'Solo Leveling');
+        $series->getLibrary()->setContent($content);
 
-        $this->assertNull($this->matcher()->find($this->addSeries(5, 'Solo Leveling')->setTitle('Solo Leveling')));
+        $this->assertSame($id, $this->matcher()->find($series));
     }
 
     public function testTheTitleAnAdminChoseComesFirstThenTheFolder(): void

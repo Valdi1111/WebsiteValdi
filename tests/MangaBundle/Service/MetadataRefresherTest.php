@@ -146,6 +146,20 @@ class MetadataRefresherTest extends TestCase
         $this->assertCount(1, $this->queued, 'Nothing new');
     }
 
+    public function testTheSeriesNotFoundAreLookedForAgain(): void
+    {
+        $this->addSeries(5, 'Solo Leveling');
+        $this->addSeries(6, 'Its match was removed');
+        $this->seriesMetadataRepository()->findOrNew($this->series[5])->setMatch(false, $this->clock->now());
+        $this->seriesMetadataRepository()->findOrNew($this->series[6])->setMatch(true, $this->clock->now());
+
+        $this->starter()->startAgain($this->library);
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame([3397, null], [$this->series[5]->getMangabakaId(), $this->series[6]->getMangabakaId()]);
+        $this->assertSame(1, $run['total'] ?? null);
+    }
+
     public function testASeriesThatIsMatchedOrDeletedDuringItsSearch(): void
     {
         $matched = $this->addSeries(5, 'A');
@@ -257,6 +271,13 @@ class MetadataRefresherTest extends TestCase
             array_keys($this->series),
             fn (int $id): bool => $this->series[$id]->getMangabakaId() === null && ($this->seriesMetadata[$id] ?? null)?->getMatchTried() === null,
         )));
+        $repository->method('forgetTries')->willReturnCallback(function (): void {
+            foreach ($this->seriesMetadata as $id => $metadata) {
+                if ($this->series[$id]->getMangabakaId() === null && !$metadata->isMatchManual()) {
+                    unset($this->seriesMetadata[$id]);
+                }
+            }
+        });
 
         return new MetadataRefreshStarter($this->progress, $repository, $this->partRepository(), $this->bus());
     }

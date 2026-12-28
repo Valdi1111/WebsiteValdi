@@ -37,7 +37,7 @@ import axios from "axios";
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {() => Promise<axios.AxiosResponse<any>>} getScan {scan: ?Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startScan {scan: Scan} (manga admins)
- * @property {() => Promise<axios.AxiosResponse<any>>} getSettings {reading_mode, reading_direction, plain_number} of the library
+ * @property {() => Promise<axios.AxiosResponse<any>>} getSettings {content, reading_mode, reading_direction, plain_number} of the library
  * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} editSettings the same (this one and the rest up to getUpcomingVolumes: manga admins,
  *           but markSeriesRead and markSeriesUnread)
  * @property {(ids: number[], data: {reading_mode: ?string, reading_direction: ?string}) => Promise<axios.AxiosResponse<any>>} editSeveralSeries

@@ -43,6 +43,16 @@ class MetadataRepositoriesTest extends KernelTestCase
         $this->assertStringContainsString('m.matchTried IS NULL', $this->recordedDql[2]);
     }
 
+    public function testTheTriesToForget(): void
+    {
+        new SeriesMetadataRepository($this->recordingRegistry(SeriesMetadata::class))->forgetTries(MangaFixture::library());
+
+        ['sql' => $sql, 'deprecations' => $deprecations] = $this->compileDql($this->recordedDql[0]);
+        $this->assertSame([], $deprecations);
+        $this->assertStringStartsWith('UPDATE manga_series_metadata SET match_tried = NULL WHERE match_manual = 0', $sql);
+        $this->assertStringContainsString('s.library = :library AND s.mangabakaId IS NULL', $this->recordedDql[0]);
+    }
+
     public function testThePartsOfASeries(): void
     {
         new PartMetadataRepository($this->recordingRegistry(PartMetadata::class))->findBySeries(new Series(MangaFixture::library(), 'A'));

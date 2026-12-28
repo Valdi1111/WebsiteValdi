@@ -2,6 +2,8 @@ import { listenToTouches } from "@BooksBundle/utils/pageTurns";
 import PageImage from "@MangaBundle/components/reader/PageImage";
 import usePageLoader from "@MangaBundle/components/reader/usePageLoader";
 import { toTops } from "@MangaBundle/utils/pageLayout";
+import { pageAt, scrollToShow, shownPage } from "@MangaBundle/utils/shownPage";
+import { tapSide } from "@MangaBundle/utils/taps";
 import useElementSize from "@MangaBundle/utils/useElementSize";
 import React from "react";
 
@@ -17,8 +19,8 @@ const SETTLED = 200;
  *
  * - Each page has its place before its image loads. When the places change (another width, a size that was not known),
  *   what is at the top of the window stays there.
- * - The page shown is the one in the middle of the window. The place saved is what is at its top: opened again and
- *   again, the part does not move.
+ * - The page shown is the one in the middle of the window (shownPage). The place saved is what is at its top: opened
+ *   again and again, the part does not move.
  *
  * @param {Object} props
  * @param {React.Ref<{act: (action: string) => void, goTo: (page: number) => void}>} props.ref act() does what a key asks
@@ -32,11 +34,13 @@ const SETTLED = 200;
  * @param {(page: number) => string} props.pageUrl
  * @param {(page: number, size: {width: number, height: number}) => void} props.onSize
  * @param {React.ReactNode} props.end shown after the last page
- * @param {() => void} props.onMiddle a tap
+ * @param {() => void} props.onMiddle a tap in the middle
+ * @param {() => void} props.onSide a tap on a side
  * @param {() => void} props.onTurn the user scrolls, not with a button
+ * @param {(idle: boolean) => void} props.onIdle see usePageLoader
  */
 export default function VerticalView({
-    ref, sizes, start, onPlace, width: widest, zoomed, pageUrl, onSize, end, onMiddle, onTurn,
+    ref, sizes, start, onPlace, width: widest, zoomed, pageUrl, onSize, end, onMiddle, onSide, onTurn, onIdle,
 }) {
     const scroller = React.useRef(null);
     const size = useElementSize(scroller);
@@ -54,22 +58,23 @@ export default function VerticalView({
         ...pagesBetween(scrollTop + height, scrollTop + (1 + WINDOWS_AHEAD) * height),
         ...pagesBetween(scrollTop - height, scrollTop),
     ];
-    const { loaded, withImage, onSettled } = usePageLoader(shown, near);
+    const { loaded, withImage, onSettled } = usePageLoader(shown, near, onIdle);
 
     // What is at the top of the window
     const anchor = React.useRef(start);
     const told = React.useRef(null);
     const timer = React.useRef(null);
 
-    const pageAt = y => Math.max(1, Math.min(tops.findLastIndex(top => top <= y) + 1, sizes.length));
-    const inTheMiddle = () => {
-        const { scrollTop: top, clientHeight } = scroller.current;
-        return pageAt(top <= 0 ? 0 : top + clientHeight / 2);
+    /** The height of the window, and how far it scrolls */
+    const extent = () => {
+        const { clientHeight, scrollHeight } = scroller.current;
+        return [clientHeight, scrollHeight - clientHeight];
     };
+    const pageShown = () => shownPage(scroller.current.scrollTop, tops, ...extent());
 
     const tell = () => {
         const { scrollTop: top, clientHeight } = scroller.current;
-        told.current = inTheMiddle();
+        told.current = pageShown();
         onPlace({
             page: told.current,
             at: anchor.current,
@@ -79,11 +84,11 @@ export default function VerticalView({
 
     const look = () => {
         const { scrollTop: top } = scroller.current;
-        const page = pageAt(top);
+        const page = pageAt(top, tops);
         anchor.current = { page, offset: Math.max(0, Math.min((top - tops[page - 1]) / heightOf(page), 1)) };
         setScrollTop(top);
         clearTimeout(timer.current);
-        if (inTheMiddle() !== told.current) {
+        if (pageShown() !== told.current) {
             tell();
         } else {
             timer.current = setTimeout(() => latest.current.tell(), SETTLED);
@@ -128,13 +133,12 @@ export default function VerticalView({
                     return by((action === 'left' || action === 'previous' ? -0.9 : 0.9) * height);
             }
         },
-        // At the top of the window, or in the middle when it would not reach it: the page in the middle is the one shown
-        goTo: page => scrollTo(tops[page - 1] + (heightOf(page) > height / 2 ? 0 : (heightOf(page) - height) / 2)),
+        goTo: page => scrollTo(scrollToShow(page, tops, ...extent())),
     }));
 
     // The listeners stay the same and see the last render
     const latest = React.useRef(null);
-    latest.current = { tell, zoomed, onMiddle, onTurn };
+    latest.current = { tell, zoomed, onMiddle, onSide, onTurn };
 
     React.useEffect(() => {
         const element = scroller.current;
@@ -142,7 +146,9 @@ export default function VerticalView({
             onStart: () => false,
             onEnd: ({ still }) => still || latest.current.onTurn(),
             takesTap: () => !latest.current.zoomed,
-            onTap: () => latest.current.onMiddle(),
+            onTap: x => (tapSide(x, window.innerWidth, element.getBoundingClientRect()) === 'middle'
+                ? latest.current.onMiddle()
+                : latest.current.onSide()),
         });
         const onWheel = () => latest.current.onTurn();
         element.addEventListener('wheel', onWheel, { passive: true });

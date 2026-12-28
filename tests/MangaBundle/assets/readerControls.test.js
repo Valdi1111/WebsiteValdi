@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { blockAt, blockGap } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
+import partOptions from "../../../src/MangaBundle/assets/utils/partOptions.js";
+import { firstPages, isNearEnd, isRecent } from "../../../src/MangaBundle/assets/utils/preload.js";
+import { createDoubleTap, tapSide } from "../../../src/MangaBundle/assets/utils/taps.js";
+
+test("the gaps never take more than a fifth of the blocks", () => {
+    assert.deepEqual([blockGap(1900, 20), blockGap(1900, 153), blockGap(1900, 300), blockGap(1900, 1000)], [3, 2, 1, 0]);
+});
+
+test("the block under the pointer, from the right when the reading goes to the left", () => {
+    assert.deepEqual([0, 9.9, 10, 99.9].map(x => blockAt(x, 100, 10, false)), [0, 0, 1, 9]);
+    assert.deepEqual([0, 9.9, 10, 99.9].map(x => blockAt(x, 100, 10, true)), [9, 9, 8, 0]);
+    // The pointer can be on the edge of the window
+    assert.deepEqual([-1, 100].map(x => blockAt(x, 100, 10, false)), [0, 9]);
+});
+
+test("the next part is loaded in the last 5 pages, or in the last fifth of a short part", () => {
+    const first = count => Array.from({ length: count }, (_, key) => key + 1).find(page => isNearEnd(page, count));
+
+    assert.deepEqual([153, 25, 20, 15, 7, 3, 1].map(first), [149, 21, 17, 13, 6, 3, 1]);
+});
+
+test("the first images are the ones where the part opens", () => {
+    assert.deepEqual(firstPages(1, 40), [1, 2, 3]);
+    assert.deepEqual(firstPages(12, 40), [12, 13, 14]);
+    assert.deepEqual(firstPages(39, 40), [39, 40]);
+});
+
+test("an answer asked ahead opens a part for five minutes", () => {
+    assert.equal(isRecent(1000, 1000 + 299_999), true);
+    assert.equal(isRecent(1000, 1000 + 300_000), false);
+});
+
+test("the middle is the one of the pages, not of the window", () => {
+    const window = { left: 0, width: 1920 };
+    assert.deepEqual([0.29, 0.31, 0.69, 0.71].map(x => tapSide(x, 1920, window)), ["left", "middle", "middle", "right"]);
+
+    // Next to a panel of 320 pixels the pages end at 1600
+    const pages = { left: 0, width: 1600 };
+    assert.deepEqual([479, 481, 1119, 1121].map(x => tapSide(x / 1920, 1920, pages)), ["left", "middle", "middle", "right"]);
+});
+
+test("two quick taps are a double tap, and a third one starts again", () => {
+    const isDouble = createDoubleTap();
+
+    assert.deepEqual([1000, 1200, 1400, 1600, 3000, 3351].map(isDouble), [false, true, false, true, false, false]);
+});
+
+test("the options of the parts: without the ones that cannot be read, with what tells the same labels apart", () => {
+    const part = (id, label, folder, name, error = null) => ({ id, label, folder, name, error });
+
+    assert.deepEqual(partOptions([
+        part(1, "Volume 1", "", "Vol. 1"),
+        part(2, "Volume 2", "", "Vol. 2", "Broken archive"),
+        part(3, "Chapter 1", "Season 1", "Ch. 1"),
+        part(4, "Chapter 1", "Season 2", "Ch. 1"),
+        part(5, "Chapter 2", "All", "S1 Ep. 2"),
+        part(6, "Chapter 2", "All", "S2 Ep. 2"),
+        // The only one left with its label that can be read
+        part(7, "Chapter 3", "Season 1", "Ch. 3"),
+        part(8, "Chapter 3", "Season 2", "Ch. 3", "Broken archive"),
+    ]), [
+        { value: 1, label: "Volume 1" },
+        { value: 3, label: "Chapter 1 (Season 1)" },
+        { value: 4, label: "Chapter 1 (Season 2)" },
+        { value: 5, label: "Chapter 2 (S1 Ep. 2)" },
+        { value: 6, label: "Chapter 2 (S2 Ep. 2)" },
+        { value: 7, label: "Chapter 3" },
+    ]);
+});

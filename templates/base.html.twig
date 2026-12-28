@@ -14,6 +14,8 @@
         {% block javascripts %}
             <script>
                 const MERCURE_HUB_URL = '{{ mercure_hub_url }}';
+                {# Only for who is logged in: the version tells which fixes the site has #}
+                const APP_VERSION = {{ (is_granted('ROLE_USER') ? app_version : null)|json_encode|raw }};
             </script>
             {{ encore_entry_script_tags('app') }}
         {% endblock %}

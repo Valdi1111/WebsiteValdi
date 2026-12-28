@@ -32,6 +32,10 @@ http_client:
                     - { code: 0, methods: [] }
                 max_retries: 2
                 delay: 200
+        # GitHub API without a token, for the release notes (ReleaseNotesProvider)
+        github.client:
+            base_uri: 'https://api.github.com/'
+            timeout: 5
 
 messenger:
     failure_transport: core_failed

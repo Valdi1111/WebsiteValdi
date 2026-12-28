@@ -9,3 +9,8 @@ cache:
         # Thumbnails of the file managers (ThumbnailMaker), each with its own lifetime
         core.file_thumbnails.cache:
             adapter: cache.adapter.filesystem
+        # Release notes (ReleaseNotesProvider), one entry for each version of the site. The lifetime is for the entries
+        # of the old versions, which "cache:pool:prune" then removes
+        core.release_notes.cache:
+            adapter: cache.adapter.filesystem
+            default_lifetime: '30 days'

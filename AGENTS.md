@@ -74,6 +74,16 @@ helpers replace a lot of setup code:
 
 The JavaScript helpers have their tests in `tests/**/*.test.js`: run `npm test`.
 
+## Releases
+
+The site shows the notes of the GitHub releases to its users, in "What's new" of
+the avatar menu. Before you write or edit release notes, read
+`docs/RELEASE_NOTES.md` and follow its format: the site hides the parts about
+the server by the title of their section.
+
+Publishing a release deploys it to production. Publish only when the person you
+work for asks for it.
+
 ## Writing
 
 These rules apply to comments, commit messages, docs and anything written for

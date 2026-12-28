@@ -1,5 +1,6 @@
-import { LogoutOutlined, MoonOutlined, SunOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
+import { LogoutOutlined, MoonOutlined, NotificationOutlined, SunOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { ConfigProvider, Dropdown, Grid, Layout, Menu, theme as antdTheme } from "antd";
+import ReleaseNotesDrawer from "@CoreBundle/components/release-notes/ReleaseNotesDrawer";
 import { useThemes } from "@CoreBundle/components/theme/ThemeContext";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import UserAvatar from "@CoreBundle/components/user/UserAvatar";
@@ -33,6 +34,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
     const location = useLocation();
     const [theme, setTheme] = useThemes();
     const { user } = useCurrentUser();
+    const [releaseNotesOpen, setReleaseNotesOpen] = React.useState(false);
 
     const navbarSelectedKeys = React.useMemo(
         () => navbarItems
@@ -92,6 +94,14 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
                             onClick: () => setTheme(theme => theme === 'light' ? 'dark' : 'light'),
                         },
                         {
+                            key: 'releaseNotes',
+                            label: "What's new",
+                            // Null when the version is unknown (base.html.twig)
+                            extra: APP_VERSION,
+                            icon: <NotificationOutlined/>,
+                            onClick: () => setReleaseNotesOpen(true),
+                        },
+                        {
                             type: 'divider',
                         },
                         {
@@ -110,6 +120,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
             {children}
         </Layout.Content>
         {childrenPost}
+        <ReleaseNotesDrawer open={releaseNotesOpen} onClose={() => setReleaseNotesOpen(false)}/>
     </Layout>;
 
 }

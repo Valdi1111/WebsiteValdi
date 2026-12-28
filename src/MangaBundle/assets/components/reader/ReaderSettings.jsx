@@ -1,5 +1,7 @@
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { PAGE_LIMIT, STRIP_WIDTH } from "@MangaBundle/components/reader/useReaderSettings";
+import {
+    FIT_BOTH, FIT_HEIGHT, FIT_WIDTH, NO_LIMIT, PAGE_LIMIT, STRIP_WIDTH,
+} from "@MangaBundle/components/reader/useReaderSettings";
 import { BOTTOM, HIDDEN, LEFT, LIGHT, NORMAL, RIGHT } from "@MangaBundle/utils/pageBlocks";
 import { LEFT_TO_RIGHT, READING_MODE_LABELS, RIGHT_TO_LEFT, STRIP } from "@MangaBundle/utils/readingModes";
 import { SettingOutlined } from "@ant-design/icons";
@@ -84,8 +86,19 @@ export function SettingsFields({ settings, withBar = false }) {
                 />
             </Field>
             : <Field label="Image fit">
-                <Checkbox checked={settings.fit.width} onChange={event => settings.setToWidth(event.target.checked)}>Contain to width</Checkbox>
-                <Checkbox checked={settings.fit.height} onChange={event => settings.setToHeight(event.target.checked)}>Contain to height</Checkbox>
+                <Segmented
+                    block
+                    options={[
+                        { value: NO_LIMIT, label: 'No limit' },
+                        { value: FIT_HEIGHT, label: 'Fit height' },
+                        { value: FIT_WIDTH, label: 'Fit width' },
+                        { value: FIT_BOTH, label: 'Fit both' },
+                    ]}
+                    value={settings.fitTo}
+                    onChange={settings.setFitTo}
+                    // Room for the four of them in the panel
+                    styles={{ label: { paddingInline: 4 } }}
+                />
                 <LimitRow label="Max width" limit={settings.widthLimit}/>
                 <LimitRow label="Max height" limit={settings.heightLimit}/>
             </Field>}

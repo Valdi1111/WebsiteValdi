@@ -2,6 +2,12 @@ import { BOTTOM, HIDDEN, LEFT, LIGHT, NORMAL, RIGHT } from "@MangaBundle/utils/p
 import { AUTOMATIC, LEFT_TO_RIGHT, layoutOf, PAGES, RIGHT_TO_LEFT, STRIP } from "@MangaBundle/utils/readingModes";
 import usePreference from "@MangaBundle/utils/usePreference";
 
+/** What of the window a page is never larger than */
+export const NO_LIMIT = 'none';
+export const FIT_HEIGHT = 'height';
+export const FIT_WIDTH = 'width';
+export const FIT_BOTH = 'both';
+
 /** Pixels of the vertical strip */
 export const STRIP_WIDTH = { min: 400, max: 2000, initial: 800 };
 /** Pixels of a page, for the limits it can have */
@@ -24,8 +30,7 @@ export default function useReaderSettings(series, proposedMode) {
     const [twoPages, setTwoPages] = usePreference('manga.twoPages', true, toBoolean);
     const [stripWidth, setStripWidth] = usePreference('manga.verticalWidth', STRIP_WIDTH.initial, between(STRIP_WIDTH));
 
-    const [toWidth, setToWidth] = usePreference('manga.fit.width', true, toBoolean);
-    const [toHeight, setToHeight] = usePreference('manga.fit.height', true, toBoolean);
+    const [fitTo, setFitTo] = usePreference('manga.fit.to', FIT_BOTH, oneOf(NO_LIMIT, FIT_HEIGHT, FIT_WIDTH, FIT_BOTH));
     // The pixels stay while their limit is off
     const [widthLimited, setWidthLimited] = usePreference('manga.fit.widthLimited', false, toBoolean);
     const [maxWidth, setMaxWidth] = usePreference('manga.fit.maxWidth', PAGE_LIMIT.initial, between(PAGE_LIMIT));
@@ -55,9 +60,14 @@ export default function useReaderSettings(series, proposedMode) {
         stripWidth,
         setStripWidth,
         /** ImageFit */
-        fit: { width: toWidth, height: toHeight, maxWidth: widthLimited ? maxWidth : null, maxHeight: heightLimited ? maxHeight : null },
-        setToWidth,
-        setToHeight,
+        fit: {
+            width: fitTo === FIT_WIDTH || fitTo === FIT_BOTH,
+            height: fitTo === FIT_HEIGHT || fitTo === FIT_BOTH,
+            maxWidth: widthLimited ? maxWidth : null,
+            maxHeight: heightLimited ? maxHeight : null,
+        },
+        fitTo,
+        setFitTo,
         widthLimit: { on: widthLimited, setOn: setWidthLimited, pixels: maxWidth, setPixels: setMaxWidth },
         heightLimit: { on: heightLimited, setOn: setHeightLimited, pixels: maxHeight, setPixels: setMaxHeight },
         bar: { style: barStyle, position: barPosition, withNumber },

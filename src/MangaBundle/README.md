@@ -424,9 +424,9 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 - **Two pages side by side** need a window wider than tall, with 1000 px or more for them. The cover stays alone, and so does a page wider than tall.
 - **In the strip** the direction is only the one of the progress bar and of the buttons for the parts.
 
-**Image fit** (`fitSpread`). A page has the size of its image, and is never made larger. Four limits can make it smaller, each on its own:
+**Image fit** (`fitSpread`). A page has the size of its image, and is never made larger. What can make it smaller:
 
-- **Contain to width, Contain to height** (on at first): the page, or the two of a pair together, stays within the window that way. Without one of them it is scrolled that way.
+- **No limit, Fit height, Fit width, Fit both** (at first): what of the window the page, or the two of a pair together, stays within. The other way it is scrolled.
 - **Max width, Max height** (off at first): the pixels of each page, from 200 to 2000.
 
 A page higher than the window is scrolled first, and turned at its end. On a phone a page wider than the window is moved with the finger, so a swipe does not turn it: a tap on a side does.

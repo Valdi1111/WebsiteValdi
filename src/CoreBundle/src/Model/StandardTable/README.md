@@ -267,7 +267,7 @@ The repository trait provides two execution strategies for `getTableRows()`. Sel
 
 * **Configuration**: `hydrateObjects: false` (default).
 * **Mechanism**: Compiles `fieldMappings` into `SELECT dqlPath AS dataIndex`. The query returns raw scalar values via `getArrayResult()`.
-* **When to use**: 90% of tables (e.g. `ListAnime`, `ListManga`, `SeasonFolder`). Provides maximum speed, minimal memory usage, and single-query execution.
+* **When to use**: 90% of tables (e.g. `ListAnime`, `SeasonFolder`). Provides maximum speed, minimal memory usage, and single-query execution.
 
 ```php
 $config = new TableConfiguration(

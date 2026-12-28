@@ -9,7 +9,6 @@ use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Service\CoverUrlGenerator;
-use App\MangaBundle\Service\ListEntryView;
 use App\MangaBundle\Service\Release\NewVolumeFinder;
 use App\MangaBundle\Service\SeriesView;
 use App\Tests\MangaBundle\MangaDatabaseTrait;
@@ -175,6 +174,6 @@ class SeriesViewTest extends TestCase
     {
         $cacheManager = $this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover']);
 
-        return new SeriesView($this->seriesRepository([1 => $statistics]), $this->partRepository(), $this->progressRepository(), new CoverUrlGenerator($cacheManager), $this->createStub(ListEntryView::class), new NewVolumeFinder(new MockClock('2026-12-26')));
+        return new SeriesView($this->seriesRepository([1 => $statistics]), $this->partRepository(), $this->progressRepository(), new CoverUrlGenerator($cacheManager), new NewVolumeFinder(new MockClock('2026-12-26')));
     }
 }

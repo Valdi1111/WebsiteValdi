@@ -1,4 +1,3 @@
-import { TrackerProvider } from "@AnimeBundle/components/TrackerContext";
 import LibrariesProvider from "@CoreBundle/components/libraries/LibrariesProvider";
 import LibraryRoute from "@CoreBundle/components/libraries/LibraryRoute";
 import { UnknownAddress } from "@CoreBundle/components/libraries/redirects";
@@ -12,17 +11,15 @@ import { site } from "@MangaBundle/components/libraries/site";
 import { API_URL, ROOT_URL } from "@MangaBundle/constants";
 import FilesPage from "@MangaBundle/pages/FilesPage";
 import Library from "@MangaBundle/pages/Library";
-import ListPage from "@MangaBundle/pages/ListPage";
 import ReaderPage from "@MangaBundle/pages/ReaderPage";
 import SeriesPage from "@MangaBundle/pages/SeriesPage";
-import { LIST_PATH } from "@MangaBundle/utils/paths";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { App as AntdApp } from "antd";
 import React from "react";
 
 /**
- * Every page but the list is below its library (utils/paths.js); the addresses without one redirect. Outside
- * LibraryRoute the API client has no library: only the libraries, the list and the releases can be used.
+ * Every page is below its library (utils/paths.js); the addresses without one redirect. Outside LibraryRoute the API
+ * client has no library: only the libraries and the releases can be used.
  */
 export default function App() {
     const app = AntdApp.useApp();
@@ -56,14 +53,7 @@ export default function App() {
                             </MainLayout>
                         }/>
                     </Route>
-                    <Route path={LIST_PATH} element={
-                        <MainLayout>
-                            <TrackerProvider>
-                                <ListPage/>
-                            </TrackerProvider>
-                        </MainLayout>
-                    }/>
-                    {/* The addresses without a library: bookmarks, the navbar of the list */}
+                    {/* The addresses without a library: bookmarks */}
                     <Route path="/" element={<HomeRedirect/>}/>
                     <Route path="/files/*" element={<FilesRedirect/>}/>
                     <Route path="/series/:seriesId" element={<SeriesRedirect/>}/>

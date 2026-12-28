@@ -19,7 +19,7 @@ Each functional domain is isolated into its own **Symfony Bundle** under [`src/`
 | *(`games.<domain>` → Perfect World tab)* | [`PerfectworldBundle`](src/PerfectworldBundle) | Perfect World account login & profiles (Neverness to Everness) with a Pulls Tracker fed by nte-exporter imports |
 | *(`games.<domain>` → Elementa Games tab)* | [`ElementagamesBundle`](src/ElementagamesBundle) | Elementa Games account login & profiles (Silver Palace), weekly session keep-alive, code redemption & redemption history, pull tracker (silver-palace-exporter imports) |
 | *(`games.<domain>` → Kuro Games tab)* | [`KurogamesBundle`](src/KurogamesBundle) | Kuro Games account login, reminders & code notifications (Wuthering Waves) with a Convene Tracker fed by the history URL and wuwatracker imports |
-| `manga.<domain>` | [`MangaBundle`](src/MangaBundle) | Manga and manhwa libraries: volumes and chapters from `.cbz`, `.zip` and folders of images, the manga and light novel list of MAL/AniList, and new volumes |
+| `manga.<domain>` | [`MangaBundle`](src/MangaBundle) | Manga and manhwa libraries: volumes and chapters from `.cbz`, `.zip` and folders of images, and new volumes |
 | `videos.<domain>` | [`VideosBundle`](src/VideosBundle) | Personal video archive with web file manager (list or grid with thumbnails, uploads of any size) & in-browser streaming player |
 | `mercure.<domain>` | **Caddy + Mercure** | Real-time SSE hub pushing live updates to React clients |
 
@@ -53,7 +53,7 @@ Provides the cross-cutting infrastructure shared across all application bundles:
 
 ### 2. [`AnimeBundle`](src/AnimeBundle) — Anime Tracker & Episode Downloader
 Manages the personal watch list and automated episode downloading ([guide](src/AnimeBundle/README.md)):
-- **Tracker Synchronization (`MyAnimeList` & `AniList`):** syncs and caches the user's anime lists locally (`ListAnime`; `MangaBundle` reads the manga lists with the same trackers) with `StandardTable`-powered browsing and filtering, abstracted through `AnimeTrackerLocator`.
+- **Tracker Synchronization (`MyAnimeList` & `AniList`):** syncs and caches the user's anime lists locally (`ListAnime`) with `StandardTable`-powered browsing and filtering, abstracted through `AnimeTrackerLocator`.
 - **Settings page (admins):** main tracker (refreshed every night) and main provider, user name on MyAnimeList and AniList, and the list statuses whose new episodes are downloaded automatically. It also shows the rest of the configuration, read only (addresses, folders, scheduled checks, retries, and which API keys are set).
 - **Asynchronous Download Manager:** queues and executes episode downloads on a dedicated Messenger transport (`anime_episode_download`) using `yt-dlp` and `FFmpeg`, tracking attempts and states (`EpisodeDownload`, `EpisodeDownloadAttempt`, `EpisodeDownloadTracker`).
 - **Providers & Release Monitoring:** reads the episodes of **AnimeWorld** (with `node-services` and Playwright for the download links) and of **AnimeUnity**, and queues the new ones of the main provider every 5 minutes (`AnimeCheckNewEpisodesCommand`). When the main provider changes, every series continues from the new one without downloading its episodes again. The other provider is for the downloads added by hand. The PHP socket listener of AnimeWorld (`anime:aw-socket-listener`) is not used.
@@ -127,7 +127,6 @@ Libraries of manga, each on a folder of the server with one folder per series ([
 - **Series and parts:** a volume or a chapter is a `.cbz` or `.zip` file, or a folder with one image per page. The kind, the number and the order come from the names, and the admins can correct them.
 - **Scan:** `manga:scan` finds the new, changed and deleted parts every night, or when an admin asks. It opens only what changed, and reports a broken archive on its part.
 - **Reading:** reader for `.cbz`, `.zip` and folders of images: right to left, left to right (one page, or two side by side in a wide window) or continuous vertical for the manhwa, proposed from the shape of the pages and changeable for each series. The place is saved for each user. A phone gets smaller pages.
-- **List:** the manga and light novel list of MyAnimeList and AniList (`manga:list:refresh`, every night for the main tracker), with what the user owns of each entry: a series of any library, or a shelf of the books for a light novel. The links are found by title and can be corrected by hand.
 - **New volumes:** the volumes that came out in English after the last one of a series, and the ones to come, from [MangaBaka](https://mangabaka.org) (`manga:releases:check`, every night).
 - `ROLE_USER_MANGA` reads; the libraries, the scan, the corrections and the write actions of the file manager need `ROLE_ADMIN_MANGA`.
 

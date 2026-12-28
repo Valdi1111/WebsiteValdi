@@ -14,7 +14,6 @@ use App\MangaBundle\Model\Api\ProgressInput;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Service\CoverUrlGenerator;
-use App\MangaBundle\Service\ListEntryView;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\PageSizeReader;
 use App\MangaBundle\Service\Release\NewVolumeFinder;
@@ -150,7 +149,7 @@ class ApiPartsControllerTest extends KernelTestCase
             $this->partRepository(),
             $this->progressRepository(),
             new MangaFolder(),
-            new SeriesView($this->seriesRepository(), $this->partRepository(), $this->progressRepository(), $covers, $this->createStub(ListEntryView::class), new NewVolumeFinder(new MockClock())),
+            new SeriesView($this->seriesRepository(), $this->partRepository(), $this->progressRepository(), $covers, new NewVolumeFinder(new MockClock())),
         );
         $container = new Container();
         $container->set('serializer', static::getContainer()->get('serializer'));

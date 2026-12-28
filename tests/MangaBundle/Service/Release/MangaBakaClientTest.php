@@ -22,39 +22,6 @@ class MangaBakaClientTest extends TestCase
     /** @var list<string> */
     private array $urls = [];
 
-    public function testTheSeriesOfAnEntry(): void
-    {
-        $client = $this->client(self::fixture('source-anilist-105398.json'), self::fixture('source-anilist-105398.json'));
-
-        $this->assertSame(3397, $client->findSeries('anilist', 105398));
-        $this->assertSame(3397, $client->findSeries('myanimelist', 121496));
-        $this->assertSame(['https://api.mangabaka.org/v1/source/anilist/105398', 'https://api.mangabaka.org/v1/source/my-anime-list/121496'], $this->urls);
-    }
-
-    /**
-     * @return iterable<string, array{list<array<string, mixed>>, ?int}>
-     */
-    public static function series(): iterable
-    {
-        yield 'none' => [[], null];
-        yield 'merged into another' => [[['id' => 1, 'state' => 'merged', 'merged_with' => 2]], 2];
-        yield 'the active one' => [[['id' => 1, 'state' => 'merged', 'merged_with' => 2], ['id' => 3, 'state' => 'active', 'merged_with' => null]], 3];
-    }
-
-    /**
-     * @param list<array<string, mixed>> $series
-     */
-    #[DataProvider('series')]
-    public function testTheStatesOfASeries(array $series, ?int $expected): void
-    {
-        $this->assertSame($expected, $this->client(new JsonMockResponse(['data' => ['series' => $series]]))->findSeries('anilist', 1));
-    }
-
-    public function testAnUnknownEntry(): void
-    {
-        $this->assertNull($this->client(new JsonMockResponse(['status' => 404, 'message' => 'NOT_FOUND'], ['http_code' => 404]))->findSeries('anilist', 1));
-    }
-
     public function testTheVolumesOfTheStandardEditionInEnglish(): void
     {
         $clock = new MockClock('2026-12-27 10:00:00');
@@ -120,10 +87,10 @@ class MangaBakaClientTest extends TestCase
         $this->client(new JsonMockResponse($answer))->getVolumes(1);
     }
 
-    public function testAnErrorOfTheSiteIsNotAnUnknownSeries(): void
+    public function testAnErrorOfTheSiteIsNotASeriesWithoutVolumes(): void
     {
         $this->expectException(ServerExceptionInterface::class);
-        $this->client(new MockResponse('', ['http_code' => 500]))->findSeries('anilist', 1);
+        $this->client(new MockResponse('', ['http_code' => 500]))->getVolumes(1);
     }
 
     /**

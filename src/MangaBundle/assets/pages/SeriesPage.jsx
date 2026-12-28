@@ -1,6 +1,3 @@
-import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
-import { progressText } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
-import { CatalogTag } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
@@ -12,7 +9,6 @@ import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatCount, formatDateFromIso } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
-import { MANGA_STATUS_CATALOG } from "@MangaBundle/components/list/listMangaCatalogs";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import PartCard from "@MangaBundle/components/series/PartCard";
 import PartEditDrawer from "@MangaBundle/components/series/PartEditDrawer";
@@ -44,27 +40,7 @@ function mainAction({ continue: next, last_read: lastRead, parts }) {
 const labelInFolder = ({ folder, label }) => `${folder}/${label}`;
 
 /**
- * How far the user is on the tracker, in volumes when the series has only volumes here, else in chapters. When only one
- * of the two is recorded on the tracker, it is that one.
- */
-function TrackerProgress({ series: { list_entry: entry, chapters_count: chaptersCount } }) {
-    const { label, buildMangaUrl } = TRACKER_CATALOG[entry.tracker];
-    const volumes = entry.num_volumes_read > 0;
-    const chapters = entry.num_chapters_read > 0;
-    const inVolumes = volumes === chapters ? chaptersCount === 0 : volumes;
-    const read = inVolumes
-        ? `${progressText(entry.num_volumes_read, entry.num_volumes)} volumes read`
-        : `${progressText(entry.num_chapters_read, entry.num_chapters)} chapters read`;
-
-    return <Flex wrap align="center" gap="small">
-        <a href={buildMangaUrl(entry.id)} target="_blank" rel="noreferrer">{label}</a>
-        <CatalogTag catalog={MANGA_STATUS_CATALOG} value={entry.status} style={{ marginInlineEnd: 0 }}/>
-        <Typography.Text type="secondary">{read}{entry.score && `, score ${entry.score}`}</Typography.Text>
-    </Flex>;
-}
-
-/**
- * The cover, the progress, here and on the tracker, the last volume that is known, and the button that goes on reading
+ * The cover, the progress, the last volume that is known, and the button that goes on reading
  */
 function SeriesSummary({ series }) {
     const { paths } = useLibrary();
@@ -84,7 +60,6 @@ function SeriesSummary({ series }) {
                 aria-label="Read"
             />
             {series.last_read && <Typography.Text type="secondary">Last read on {formatDateFromIso(series.last_read)}</Typography.Text>}
-            {series.list_entry && <TrackerProgress series={series}/>}
             {series.releases && <LastKnownVolume releases={series.releases}/>}
             {action && <Link to={paths.part(action.partId)} style={{ marginTop: 8, maxWidth: '100%' }}>
                 <Button type="primary" size="large" icon={<ReadOutlined/>}>{action.label}</Button>

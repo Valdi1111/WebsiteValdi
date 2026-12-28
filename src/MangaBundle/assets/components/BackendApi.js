@@ -14,8 +14,8 @@ import axios from "axios";
  */
 
 /**
- * The series, the parts, the files and the scan are the ones of a library. The list and the releases are the same for
- * every library. The shape of every answer is in the README of the bundle (§4).
+ * The series, the parts, the files and the scan are the ones of a library. The releases are the same for every library.
+ * The shape of every answer is in the README of the bundle (§4).
  *
  * @typedef {Object} MangaBundleAPI
  * @property {LibrariesAPI} libraries
@@ -39,14 +39,6 @@ import axios from "axios";
  *           {upcoming_volumes: {title, date, series: {id, title, library_id}}[]}
  * @property {() => Promise<axios.AxiosResponse<any>>} getReleaseCheck {check: ?ReleaseCheck} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startReleaseCheck {check: ReleaseCheck} (manga admins)
- * @property {(tracker: string, params: Object) => Promise<axios.AxiosResponse<any>>} getListTable {rows, count, total_count}
- * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getListEntry ListEntryDetail
- * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getLinkTargets
- *           {targets: {id, title, place: ?string}[]}: what the entry can be linked to (manga admins)
- * @property {(tracker: string, id: string|number, target: ?number) => Promise<axios.AxiosResponse<any>>} setListLink
- *           ListEntryDetail; null: the user owns none (manga admins)
- * @property {() => Promise<axios.AxiosResponse<any>>} findOwned {linked, added}: searches every entry by title (manga admins)
- * @property {(tracker: string) => Promise<axios.AxiosResponse<any>>} refreshList (manga admins)
  * @property {() => string} fmUrl
  */
 
@@ -93,13 +85,6 @@ export default function (apiUrl, libraryId, { message }) {
     api.getUpcomingVolumes = () => axiosInstance.get(`/releases`);
     api.getReleaseCheck = () => axiosInstance.get(`/releases/check`);
     api.startReleaseCheck = () => axiosInstance.post(`/releases/check`);
-
-    api.getListTable = (tracker, params) => axiosInstance.get(`/list/${tracker}/table`, { params });
-    api.getListEntry = (tracker, id) => axiosInstance.get(`/list/${tracker}/${id}`);
-    api.getLinkTargets = (tracker, id) => axiosInstance.get(`/list/${tracker}/${id}/targets`);
-    api.setListLink = (tracker, id, target) => axiosInstance.put(`/list/${tracker}/${id}/link`, { target });
-    api.findOwned = () => axiosInstance.post(`/list/link`);
-    api.refreshList = (tracker) => axiosInstance.post(`/list/${tracker}/refresh`);
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/libraries/${libraryId}/files` });
 

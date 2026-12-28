@@ -1,7 +1,7 @@
 /**
- * The addresses of the pages, all below their library but the list: /libraries/{library}, …/files, …/series/{series} and
+ * The addresses of the pages, all below their library: /libraries/{library}, …/files, …/series/{series} and
  * …/parts/{part}. Every link is built here. The pages of a library get its addresses from useLibrary(). What can be in
- * another library (what the user owns of the list, the volumes to come) tells its library.
+ * another library (the volumes to come) tells its library.
  */
 
 /**
@@ -27,9 +27,6 @@ export function libraryPaths(libraryId) {
         part: id => `${root}/parts/${id}`,
     };
 }
-
-/** The list of the trackers, the same for every library */
-export const LIST_PATH = '/list';
 
 /**
  * The page of another library that matches the one shown: the files, or the library (also from the page of a series,

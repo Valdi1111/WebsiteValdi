@@ -27,14 +27,13 @@ readonly class AniListTracker extends AbstractAnimeTracker
     private const string API_URL = '/';
 
     private const string GRAPHQL_QUERY = <<<'GRAPHQL'
-    query ($userName: String, $type: MediaType) {
-      MediaListCollection(userName: $userName, type: $type) {
+    query ($userName: String) {
+      MediaListCollection(userName: $userName, type: ANIME) {
         lists {
           entries {
             mediaId
             status
             progress
-            progressVolumes
             score(format: POINT_10)
             media {
               id
@@ -44,10 +43,7 @@ readonly class AniListTracker extends AbstractAnimeTracker
               }
               format
               status
-              countryOfOrigin
               episodes
-              chapters
-              volumes
               isAdult
             }
           }
@@ -98,14 +94,9 @@ readonly class AniListTracker extends AbstractAnimeTracker
         return $this->animeRepository->findOneBy(['id' => $id, 'tracker' => self::TRACKER_NAME]) !== null;
     }
 
-    /**
-     * @inheritDoc
-     *
-     * The query asks for the same fields for every type.
-     */
-    public function refreshCache(string $type, string $denormalizeClass, string $class, array $fields = []): array
+    public function refreshAnimeCache(): array
     {
-        $this->logger->info("Refreshing $type cache for " . self::TRACKER_NAME . "...");
+        $this->logger->info("Refreshing anime cache for " . self::TRACKER_NAME . "...");
 
         try {
             $response = $this->httpClient->request(Request::METHOD_POST, self::API_URL, [
@@ -113,7 +104,6 @@ readonly class AniListTracker extends AbstractAnimeTracker
                     'query' => self::GRAPHQL_QUERY,
                     'variables' => [
                         'userName' => $this->settings->trackerUser(self::TRACKER_NAME) ?? throw new \RuntimeException('No AniList user name: set it in the Settings page or in AL_USER.'),
-                        'type' => strtoupper($type),
                     ],
                 ],
             ]);
@@ -125,7 +115,7 @@ readonly class AniListTracker extends AbstractAnimeTracker
             $data = $response->toArray();
             $lists = $data['data']['MediaListCollection']['lists'] ?? [];
         } catch (\Throwable $e) {
-            throw new CacheRefreshException("$type (anilist)", $e);
+            throw new CacheRefreshException('anime (anilist)', $e);
         }
 
         // Deduplicate entries by mediaId across different user status/custom lists
@@ -141,13 +131,13 @@ readonly class AniListTracker extends AbstractAnimeTracker
 
         $denormalizedList = $this->denormalizer->denormalize(
             array_values($uniqueEntries),
-            $denormalizeClass . '[]'
+            AlListAnime::class . '[]'
         );
 
         // Wrap delete and insert in a single transaction to prevent empty cache state on failures
-        return $this->entityManager->wrapInTransaction(function () use ($class, $denormalizedList, $type) {
+        return $this->entityManager->wrapInTransaction(function () use ($denormalizedList) {
             // Only remove existing entries for this specific tracker
-            $this->entityManager->getRepository($class)
+            $this->entityManager->getRepository(ListAnime::class)
                 ->createQueryBuilder('e')
                 ->delete()
                 ->where('e.tracker = :tracker')
@@ -165,19 +155,10 @@ readonly class AniListTracker extends AbstractAnimeTracker
             }
 
             $this->entityManager->flush();
-            $this->logger->info("Successfully refreshed " . self::TRACKER_NAME . " $type cache! (found " . count($cacheList) . " entries)");
+            $this->logger->info("Successfully refreshed " . self::TRACKER_NAME . " anime cache! (found " . count($cacheList) . " entries)");
 
             return $cacheList;
         });
-    }
-
-    public function refreshAnimeCache(): array
-    {
-        return $this->refreshCache(
-            'anime',
-            AlListAnime::class,
-            ListAnime::class
-        );
     }
 
     /**

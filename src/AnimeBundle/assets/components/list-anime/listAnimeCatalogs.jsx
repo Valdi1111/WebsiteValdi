@@ -34,7 +34,7 @@ export const AIRING_STATUS_CATALOG = {
 };
 
 /**
- * Catalog for nsfw (anime and manga lists alike)
+ * Catalog for nsfw
  */
 export const NSFW_CATALOG = {
     white: { text: "White (SFW)", color: "green" },
@@ -64,7 +64,7 @@ export const ANIME_MEDIA_TYPE_CATALOG = {
 export const MEDIA_TYPE_TAG_COLOR = "cyan";
 
 /**
- * How far the user is, e.g. "12 / 24" (anime and manga lists alike)
+ * How far the user is, e.g. "12 / 24"
  *
  * @param {number} done
  * @param {number} total 0 when the tracker does not know it

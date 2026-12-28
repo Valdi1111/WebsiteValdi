@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockAt, blockGap } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
+import { BOTTOM, blockAt, blockGap, isNearBar, LEFT, lightOver, RIGHT } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
+import { fitSpread } from "../../../src/MangaBundle/assets/utils/pageLayout.js";
 import partOptions from "../../../src/MangaBundle/assets/utils/partOptions.js";
 import { firstPages, isNearEnd, isRecent } from "../../../src/MangaBundle/assets/utils/preload.js";
+import { layoutOf } from "../../../src/MangaBundle/assets/utils/readingModes.js";
 import { createDoubleTap, tapSide } from "../../../src/MangaBundle/assets/utils/taps.js";
 
 test("the gaps never take more than a fifth of the blocks", () => {
@@ -70,4 +72,56 @@ test("the options of the parts: without the ones that cannot be read, with what 
         { value: 6, label: "Chapter 2 (S2 Ep. 2)" },
         { value: 7, label: "Chapter 3" },
     ]);
+});
+
+test("the pointer opens the bar near its side of the pages", () => {
+    const area = { left: 0, right: 1000, bottom: 800 };
+    const at = (clientX, clientY, position) => isNearBar({ clientX, clientY }, area, position);
+
+    assert.deepEqual([735, 720].map(y => at(500, y, BOTTOM)), [true, false]);
+    assert.deepEqual([at(60, 100, LEFT), at(940, 100, LEFT), at(940, 100, RIGHT), at(60, 100, RIGHT)], [true, false, true, false]);
+});
+
+test("a light is as long as its block, or as its numbers, and stays within the bar", () => {
+    assert.deepEqual(lightOver(2, 1000, 10, 40), { start: 200, length: 100 });
+    // Thin blocks: around the middle of the block, except at the two ends
+    assert.deepEqual([0, 50, 99].map(index => lightOver(index, 1000, 100, 40)), [
+        { start: 0, length: 40 },
+        { start: 485, length: 40 },
+        { start: 960, length: 40 },
+    ]);
+});
+
+test("the pages and the direction come from the mode of the series, until the user chooses them", () => {
+    assert.deepEqual(["rtl", "ltr", "vertical"].map(mode => layoutOf(mode, null, null)), [
+        { vertical: false, rtl: true },
+        { vertical: false, rtl: false },
+        { vertical: true, rtl: false },
+    ]);
+    assert.deepEqual(layoutOf("rtl", "strip", null), { vertical: true, rtl: true });
+    assert.deepEqual(layoutOf("vertical", "pages", "rtl"), { vertical: false, rtl: true });
+});
+
+test("a page is as large as its image, within the limits", () => {
+    const none = { width: false, height: false, maxWidth: null, maxHeight: null };
+    const fit = (page, limits) => fitSpread([page], { width: 1000, height: 900 }, { ...none, ...limits })[0];
+    const large = { width: 1500, height: 3000 };
+    const small = { width: 200, height: 300 };
+
+    assert.deepEqual(fit(large, { width: true, height: true }), { width: 450, height: 900 });
+    assert.deepEqual(fit(large, { width: true }), { width: 1000, height: 2000 });
+    assert.deepEqual(fit(large, {}), large);
+    assert.deepEqual(fit(large, { width: true, height: true, maxWidth: 300 }), { width: 300, height: 600 });
+    assert.deepEqual(fit(large, { width: true, maxHeight: 800 }), { width: 400, height: 800 });
+    assert.deepEqual(fit(small, { width: true, height: true, maxWidth: 800 }), small);
+});
+
+test("two pages side by side are as high as each other, and fit together", () => {
+    const pages = [{ width: 1000, height: 2000 }, { width: 1500, height: 2000 }];
+    const area = { width: 1000, height: 5000 };
+    const fit = { width: true, height: true, maxWidth: null, maxHeight: null };
+
+    assert.deepEqual(fitSpread(pages, area, fit), [{ width: 400, height: 800 }, { width: 600, height: 800 }]);
+    // A limit in pixels is the one of each page
+    assert.deepEqual(fitSpread(pages, area, { ...fit, maxWidth: 300 }), [{ width: 200, height: 400 }, { width: 300, height: 400 }]);
 });

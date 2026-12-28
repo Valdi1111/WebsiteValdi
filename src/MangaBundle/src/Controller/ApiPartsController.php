@@ -16,6 +16,7 @@ use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\ProgressRepository;
+use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\PageSizeReader;
 use App\MangaBundle\Service\ReadingMarks;
@@ -64,6 +65,7 @@ class ApiPartsController extends AbstractController
         #[CurrentUser] User                           $user,
         #[MapEntity(message: 'Part not found.')] Part $part,
         PageSizeReader                                $sizeReader,
+        SeriesMetadataRepository                      $metadataRepository,
     ): Response {
         $pages = $this->folder->openPart($part);
         if ($pages->count() === 0) {
@@ -89,7 +91,7 @@ class ApiPartsController extends AbstractController
             'page_count' => $pages->count(),
             'version' => $pages->getVersion(),
             'pages' => $sizes,
-            'automatic_mode' => ReadingMode::fromPages($sizes),
+            'automatic_mode' => ReadingMode::fromPages($sizes, $metadataRepository->find($series->getId())?->getType()),
             'series' => ['id' => $series->getId(), 'title' => $series->getTitle(), 'reading_mode' => $series->resolveReadingMode()],
             'previous' => $link($previous),
             'next' => $link($next),

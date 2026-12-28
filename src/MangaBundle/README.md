@@ -292,7 +292,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 **`PartDetail`**: a `Part` with:
 - `version`: for the URLs of the pages;
 - `pages`: `[{width, height}]`, one for each page. Both are `null` when the size is not known (§5);
-- `automatic_mode`: what `auto` means for this part, `vertical` or `rtl`;
+- `automatic_mode`: what `auto` means for this part, `vertical`, `rtl` or `ltr` (§5);
 - `series`: `{id, title, reading_mode}`, with the mode to use: of the series, else of the library, `auto` when neither says;
 - `previous` and `next`: `{id, label}` or `null`, without the parts that are missing or cannot be read.
 
@@ -316,7 +316,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 **The size of the pages** (`PageSizeReader`): the first request of a part reads the start of each image, for at most one second, then the sizes are in the cache, until the part changes or is removed. On a slow disk the last pages may have `null` the first time: the next request goes on from there.
 
-**The automatic mode** (`ReadingMode::fromPages()`): `vertical` when at least half of the pages are 1.9 times as high as wide or more, else `rtl`.
+**The automatic mode** (`ReadingMode::fromPages()`): `vertical` when at least half of the pages are 1.9 times as high as wide or more. Else it is `ltr` for a series that is a manhwa on MangaBaka, and `rtl` for every other one. A manhua stays `rtl`, because its direction depends on the edition.
 
 **Covers** (LiipImagine) are 300 px wide (`manga_thumb`) or 600 px (`manga_cover`), WebP. A long strip is cut after its top. There are two kinds, and `MangaCoverLoader` tells them apart by their path:
 
@@ -410,16 +410,30 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 
 ### 6.4 The reader
 
-**Reading mode.** The user chooses it in the settings, for this series and this browser (`manga.readingMode.<id>` in localStorage). Without a choice it is the one of the series, else the one of the library, and when both are `auto` the one the server proposes (§5).
+**How the pages show** (`useReaderSettings`). Every choice is kept in localStorage, for this browser.
 
-| Mode | How it reads |
-| :--- | :--- |
-| Right to left, Left to right (`PagedView`) | One page at a time, or two side by side in a window wider than tall, when the pages have 1000 px or more. The cover stays alone, and so does a page wider than tall. A switch goes back to one page. The page fits the height of the window, or its width: then it is scrolled first, and turned at its end |
-| Vertical (`VerticalView`) | The pages one under the other without gaps, scrolled by the browser. As wide as the window, up to a width chosen in the settings (800 px) |
+| Setting | Choices | For |
+| :--- | :--- | :--- |
+| Pages | "Single" and "Double" (`PagedView`), "Long strip" (`VerticalView`) | The strip or the pages: this series (`manga.display.<id>`). One page or two: all of them (`manga.twoPages`) |
+| Direction | Left to right, right to left | This series (`manga.direction.<id>`) |
+| Width | The most the strip is wide, 800 px at first | All (`manga.verticalWidth`) |
+| Image fit | What a page is never larger than, see below | All (`manga.fit.*`) |
+| Progress bar, on a desktop | "Normal", "Lightbar", "Hidden"; at the bottom, on the left or on the right | All (`manga.bar.*`) |
+
+- **Without a choice** the strip and the direction come from the reading mode of the series, else from the one of the library, and when both are `auto` from the one the server proposes (§5). A link goes back to it. A choice that is the same as the automatic one is not kept.
+- **Two pages side by side** need a window wider than tall, with 1000 px or more for them. The cover stays alone, and so does a page wider than tall.
+- **In the strip** the direction is only the one of the progress bar and of the buttons for the parts.
+
+**Image fit** (`fitSpread`). A page has the size of its image, and is never made larger. What can make it smaller:
+
+- **No limit, Fit height, Fit width, Fit both** (at first): what of the window the page, or the two of a pair together, stays within. The other way it is scrolled.
+- **Max width, Max height** (off at first): the pixels of each page, from 200 to 2000.
+
+A page higher than the window is scrolled first, and turned at its end. On a phone a page wider than the window is moved with the finger, so a swipe does not turn it: a tap on a side does.
 
 **Turning the pages**
 
-| | Pages | Vertical |
+| | Pages | Long strip |
 | :--- | :--- | :--- |
 | Left and right arrows | The page on that side | Almost a screen back or on |
 | Up and down arrows | Previous or next page; scroll a page higher than the window | Scroll |
@@ -439,16 +453,24 @@ A tap in the middle has its effect at once. The second one of a double tap shows
 - At the top: back to the series, the parts before and after, full screen (it goes on in the next part), settings.
 - At the bottom: the slider, whose page is shown when it is released; below it the previous part, "12 / 153" and the next part. A tap on "12 / 153" opens a field to type a page. From right to left the slider and the two buttons are mirrored: the next part is on the left.
 
-**On a desktop** there is a panel on the right (`ReaderPanel`), with the page and the part to go to, the settings and the full screen.
+**On a desktop** there is a panel on the right (`ReaderPanel`), with the page and the part to go to and the settings. The full screen is a round button at the top right of the pages, which shows with the panel.
 
 - Not pinned, it is over the pages. It shows when a part opens and with a click in the middle, and hides when the user turns a page or scrolls.
 - Pinned (`manga.panelPinned` in localStorage), it stays, and the pages have the rest of the window. "Close" also takes the pin away.
 - The list of the parts comes from the series, the first time the panel is shown, and is asked again when the selector is opened after an error. It leaves out the ones that cannot be read. Parts with the same label have their folder next to it, or their name when they are in the same folder.
 - A click on a field of the panel does not leave the focus there, nor does Escape in a selector: the arrows and the space bar go on turning the pages. A field reached with the Tab key keeps it.
 
-A line of blocks at the bottom of the pages (`PageBlocks`) shows the progress: one block for each page, or for the two side by side. Under the pointer it grows, with the page on the screen and the number of pages at its ends, and shows the page of the block. A click goes there.
+**The progress bar** of a desktop (`PageBlocks`) is a line of blocks, one for each page, or for the two side by side. At the bottom it follows the direction, on a side it goes from the top down. With the pointer 72 px or less from its side of the pages, it shows the page of the block next to it. A click on the bar goes there.
 
-**"Back to the start"** is a round button at the bottom right. It shows with the bars or the panel, and not at the start.
+| Style | How it shows |
+| :--- | :--- |
+| Normal | A thin line, filled up to the page on the screen, which is brighter. With the pointer near it grows, with the page on the screen and the number of pages at its ends |
+| Lightbar | A thinner line over a shadow, filled up to the same page, that does not grow. A light with the numbers of the pages goes up from the block of the page on the screen, and from the one next to the pointer |
+| Hidden | Nothing, until the pointer is near: then it is the normal one, grown. "Show the page number" leaves "12 / 153" there meanwhile |
+
+The pointer is followed on the whole area of the pages (`isNearBar`), and not with `:hover`: a click above the bar still turns the page.
+
+**"Back to the start"** is a round button at the bottom right, higher when the progress bar is below it. It shows with the bars or the panel, and not at the start.
 
 **After the last page** there are buttons for the next part, the previous one, the start of this one and the series. Another turn opens the next part too, except with the wheel and in the vertical mode. The parts replace each other in the history of the browser, so its back button leads to the series.
 
@@ -526,7 +548,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 ## 9. Limits
 
 - **Formats:** `.rar`, `.7z` and `.pdf` are not read, and the scan says nothing of them. A `.cbr` that is a RAR archive must be converted first (§2).
-- **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for a manga: an admin sets the series, or the library, to `vertical`.
+- **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for pages: an admin sets the series, or the library, to `vertical`.
 - **A series that is renamed or moved** is a new series until an admin relinks the old one to it (§2).
 - **Seasons in the names** are read from `S2`, `Season 2` and `Stagione 2`. With other words (`Part 2`, `2nd Season`) the numbers of the same folder are mixed: an admin gives the parts a place, or puts each season in its folder.
 - **An image next to other parts** is ignored, also when there are many (`Chapter 5/1.jpg` when `Chapter 5/Extra/1.jpg` exists).

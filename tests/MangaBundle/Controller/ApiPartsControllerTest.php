@@ -7,6 +7,7 @@ use App\MangaBundle\Controller\ApiPartsController;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
+use App\MangaBundle\Entity\SeriesMetadata;
 use App\MangaBundle\Exception\MangaException;
 use App\MangaBundle\Model\Api\PartInput;
 use App\MangaBundle\Model\Api\PartsBulkInput;
@@ -17,6 +18,7 @@ use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Model\ReadingMode;
+use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\PageSizeReader;
@@ -66,7 +68,7 @@ class ApiPartsControllerTest extends KernelTestCase
     {
         $this->controller()->progress($this->user, $this->parts[3], new ProgressInput(2, offset: 0.25));
 
-        $part = $this->json($this->controller()->get($this->user, $this->parts[3], new PageSizeReader(new ArrayAdapter())));
+        $part = $this->json($this->open($this->parts[3]));
 
         $this->assertSame(['Chapter 2', 2], [$part['label'], $part['page_count']]);
         $this->assertSame([['width' => 20, 'height' => 90], ['width' => 20, 'height' => 80]], $part['pages']);
@@ -77,9 +79,17 @@ class ApiPartsControllerTest extends KernelTestCase
         $this->assertSame([2, 0.25, false], [$part['progress']['page'], $part['progress']['offset'], $part['progress']['finished']]);
         $this->assertNotSame('', $part['version']);
 
-        $first = $this->json($this->controller()->get($this->user, $this->parts[2], new PageSizeReader(new ArrayAdapter())));
+        $first = $this->json($this->open($this->parts[2]));
         $this->assertNull($first['previous']);
         $this->assertNull($first['progress']);
+    }
+
+    public function testAManhwaInPagesGoesFromLeftToRight(): void
+    {
+        $this->fixture->archive('A/Chapter 1.zip', ['1.jpg' => MangaFixture::image('a', 20, 30), '2.jpg' => MangaFixture::image('b', 20, 30)]);
+
+        $this->assertSame('rtl', $this->json($this->open($this->parts[2]))['automatic_mode']);
+        $this->assertSame('ltr', $this->json($this->open($this->parts[2], 'manhwa'))['automatic_mode']);
     }
 
     public function testTheReaderSkipsWhatIsMissing(): void
@@ -89,14 +99,14 @@ class ApiPartsControllerTest extends KernelTestCase
         PartOrder::apply($this->parts);
         $this->library()->setReadingMode(ReadingMode::LeftToRight);
 
-        $part = $this->json($this->controller()->get($this->user, $this->parts[3], new PageSizeReader(new ArrayAdapter())));
+        $part = $this->json($this->open($this->parts[3]));
 
         $this->assertSame([null, ['id' => 5, 'label' => 'Chapter 4']], [$part['previous'], $part['next']]);
         $this->assertSame('ltr', $part['series']['reading_mode'], 'The one of the library');
         $this->assertSame(['present', false, []], [$part['state'], $part['convertible'], $part['locked']]);
 
         $this->series[1]->setReadingMode(ReadingMode::Vertical);
-        $part = $this->json($this->controller()->get($this->user, $this->parts[5], new PageSizeReader(new ArrayAdapter())));
+        $part = $this->json($this->open($this->parts[5]));
         $this->assertSame([null, 'vertical'], [$part['next'], $part['series']['reading_mode']], 'The missing ones are after it in the list');
     }
 
@@ -105,7 +115,7 @@ class ApiPartsControllerTest extends KernelTestCase
         $this->fixture->archive('A/Chapter 1.zip', ['notes.txt' => 'x']);
 
         try {
-            $this->controller()->get($this->user, $this->parts[2], new PageSizeReader(new ArrayAdapter()));
+            $this->open($this->parts[2]);
             $this->fail();
         } catch (MangaException $e) {
             $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getStatusCode());
@@ -189,6 +199,17 @@ class ApiPartsControllerTest extends KernelTestCase
 
         $this->assertSame([3 => 1, 5 => 2, 2 => 3, 4 => 4], array_map(static fn (Part $part): int => $part->getPosition(), array_replace([3 => null, 5 => null, 2 => null, 4 => null], array_intersect_key($this->parts, [2 => 0, 3 => 0, 4 => 0, 5 => 0]))), 'The volumes are first');
         $this->assertSame([['kind'], [], PartKind::Chapter], [$this->parts[3]->getLockedFields(), $this->parts[2]->getLockedFields(), $other->getKind()]);
+    }
+
+    /**
+     * @param ?string $type of the series on MangaBaka
+     */
+    private function open(Part $part, ?string $type = null): Response
+    {
+        $metadata = $this->createConfiguredStub(SeriesMetadata::class, ['getType' => $type]);
+        $repository = $this->createConfiguredStub(SeriesMetadataRepository::class, ['find' => $metadata]);
+
+        return $this->controller()->get($this->user, $part, new PageSizeReader(new ArrayAdapter()), $repository);
     }
 
     private function controller(): ApiPartsController

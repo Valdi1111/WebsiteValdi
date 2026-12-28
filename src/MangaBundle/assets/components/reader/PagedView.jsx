@@ -20,7 +20,8 @@ const SLIDE = { duration: 200, easing: 'ease-out' };
  * The pages one at a time, or two side by side, with the end of the part after the last one.
  *
  * - Turns: the arrows, the space bar, a notch of the wheel, a tap or a click on a side, a swipe, which the pages follow.
- * - A page higher than the window (`fitWidth`) is scrolled first: the space bar and the wheel turn at its end.
+ * - A page higher than the window (`fit`) is scrolled first: the space bar and the wheel turn at its end. One that is
+ *   wider is moved with the finger, which then turns no page.
  * - The pages next to the one shown are already in place outside of the window, with their images.
  *
  * @param {Object} props
@@ -30,7 +31,7 @@ const SLIDE = { duration: 200, easing: 'ease-out' };
  * @param {number} props.page the page shown, from 1; one more than the last one: the end of the part
  * @param {(page: number) => void} props.onPage
  * @param {boolean} props.rtl the next page is on the left
- * @param {boolean} props.fitWidth
+ * @param {import("@MangaBundle/utils/pageLayout").ImageFit} props.fit
  * @param {boolean} props.zoomed see useZoomed
  * @param {(page: number) => string} props.pageUrl
  * @param {(page: number, size: {width: number, height: number}) => void} props.onSize
@@ -41,7 +42,7 @@ const SLIDE = { duration: 200, easing: 'ease-out' };
  * @param {(idle: boolean) => void} props.onIdle see usePageLoader
  */
 export default function PagedView({
-    ref, sizes, spreads, page, onPage, rtl, fitWidth, zoomed, pageUrl, onSize, end, onEnd, onMiddle, onTurn, onIdle,
+    ref, sizes, spreads, page, onPage, rtl, fit, zoomed, pageUrl, onSize, end, onEnd, onMiddle, onTurn, onIdle,
 }) {
     const area = React.useRef(null);
     const track = React.useRef(null);
@@ -56,6 +57,10 @@ export default function PagedView({
         ...(spreads[index - 1] ?? []),
     ];
     const { withImage, onSettled } = usePageLoader(shown, near, onIdle);
+
+    const boxesOf = spread => fitSpread(spread.map(number => sizes[number - 1]), size, fit);
+    const wide = !fit.width && size !== null && shown.length > 0
+        && boxesOf(shown).reduce((sum, { width }) => sum + width, 0) > size.width + 1;
 
     const turn = delta => {
         const target = index + delta;
@@ -117,14 +122,15 @@ export default function PagedView({
     };
     React.useLayoutEffect(slide, [index]);
 
-    // Another page starts from its top
+    // Another page starts from its top, and from the side it is read from
     React.useLayoutEffect(() => {
-        track.current.querySelector('[data-shown]')?.scrollTo(0, 0);
-    }, [index]);
+        const panel = track.current.querySelector('[data-shown]');
+        panel?.scrollTo(rtl ? panel.scrollWidth : 0, 0);
+    }, [index, wide, rtl]);
 
     // The listeners stay the same and see the last render
     const latest = React.useRef(null);
-    latest.current = { ended: index === spreads.length, turn, act, scroller, atEdge, slide, rtl, size, zoomed, onMiddle, onTurn };
+    latest.current = { ended: index === spreads.length, turn, act, scroller, atEdge, slide, rtl, size, zoomed, wide, onMiddle, onTurn };
 
     React.useEffect(() => {
         const element = area.current;
@@ -155,7 +161,7 @@ export default function PagedView({
         // The pages follow a finger that goes sideways
         let drag = null;
         const onTouchStart = ({ touches }) => {
-            drag = touches.length === 1 && !now().zoomed ? { x: touches[0].clientX, y: touches[0].clientY, moving: false } : null;
+            drag = touches.length === 1 && !now().zoomed && !now().wide ? { x: touches[0].clientX, y: touches[0].clientY, moving: false } : null;
             track.current.style.transform = '';
         };
         const onTouchMove = ({ touches: [touch] }) => {
@@ -220,7 +226,8 @@ export default function PagedView({
             left: `${(position - index) * (rtl ? -100 : 100)}%`,
             // The ones that only load
             visibility: Math.abs(position - index) > 1 ? 'hidden' : undefined,
-            overflowY: fitWidth ? 'auto' : 'hidden',
+            overflowX: fit.width ? 'hidden' : 'auto',
+            overflowY: fit.height ? 'hidden' : 'auto',
         }}
     >
         {content}
@@ -230,14 +237,14 @@ export default function PagedView({
         ref={area}
         className="manga-paged"
         // At its own size only what turns no page is left to the browser
-        style={{ touchAction: zoomed ? 'auto' : fitWidth ? 'pan-y pinch-zoom' : 'pinch-zoom' }}
+        style={{ touchAction: zoomed || wide ? 'auto' : fit.height ? 'pinch-zoom' : 'pan-y pinch-zoom' }}
     >
         <div ref={track} className="manga-track">
             {size && spreads.map((spread, position) => (position === index || spread.some(number => near.includes(number))) && panel(
                 spread[0],
                 position,
-                <div className="manga-spread" style={{ flexDirection: rtl ? 'row-reverse' : 'row' }}>
-                    {fitSpread(spread.map(number => sizes[number - 1]), size, fitWidth).map((box, key) => <PageImage
+                <div className="manga-spread is-pages" style={{ flexDirection: rtl ? 'row-reverse' : 'row' }}>
+                    {boxesOf(spread).map((box, key) => <PageImage
                         key={spread[key]}
                         page={spread[key]}
                         src={pageUrl(spread[key])}

@@ -67,7 +67,8 @@
 }
 
 /* Over the pages, and moves with the bar or the panel it is in */
-.manga-to-start.ant-btn {
+.manga-to-start.ant-btn,
+.manga-fullscreen.ant-btn {
     position: absolute;
     box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
 }
@@ -77,42 +78,106 @@
     bottom: calc(100% + 12px);
 }
 
-.manga-side > .manga-to-start.ant-btn {
+.manga-side > .manga-to-start.ant-btn,
+.manga-side > .manga-fullscreen.ant-btn {
     right: calc(100% + 24px);
+}
+
+.manga-side > .manga-fullscreen.ant-btn {
+    top: 24px;
+}
+
+.manga-side > .manga-to-start.ant-btn {
+    bottom: 24px;
+}
+
+/* The buttons would be over the progress bar */
+.manga-pages[data-bar="right"] + .manga-side > .manga-to-start.ant-btn,
+.manga-pages[data-bar="right"] + .manga-side > .manga-fullscreen.ant-btn {
+    right: calc(100% + 60px);
+}
+
+.manga-pages[data-bar="bottom"] + .manga-side > .manga-to-start.ant-btn {
     bottom: 48px;
 }
 
-/* Higher than the line it shows, to be reached with the pointer */
+/* And over the page number, which is there also while it does not show: the button stays where it is */
+.manga-pages:has(.manga-page-number.is-right) + .manga-side > .manga-to-start.ant-btn {
+    bottom: 40px;
+}
+
+/* Larger than the line it shows, to be clicked */
 .manga-blocks {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
     z-index: 1;
-    height: 14px;
+    display: flex;
+    gap: 10px;
+    box-sizing: border-box;
     cursor: pointer;
 }
 
-.manga-blocks:hover {
-    height: 44px;
-}
-
-.manga-blocks-bar {
-    position: absolute;
+.manga-blocks.is-bottom {
     left: 0;
     right: 0;
     bottom: 0;
+    align-items: flex-end;
+    height: 14px;
+    padding: 0 12px;
 }
 
-.manga-blocks-ends {
-    display: none;
-    justify-content: space-between;
-    padding: 4px 12px;
+.manga-blocks.is-left,
+.manga-blocks.is-right {
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    padding: 12px 0;
+}
+
+.manga-blocks.is-left {
+    left: 0;
+    align-items: flex-start;
+}
+
+.manga-blocks.is-right {
+    right: 0;
+    align-items: flex-end;
+}
+
+.manga-blocks.is-open {
+    align-items: center;
+}
+
+.manga-blocks.is-bottom.is-open {
+    height: 44px;
+}
+
+.manga-blocks.is-left.is-open,
+.manga-blocks.is-right.is-open {
+    width: 44px;
+}
+
+.manga-blocks.is-hidden {
+    visibility: hidden;
+}
+
+/* It keeps its room while it does not show: the blocks do not move when the bar opens */
+.manga-blocks-number {
+    flex-shrink: 0;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
+    text-align: center;
+    visibility: hidden;
 }
 
-.manga-blocks:hover .manga-blocks-ends {
-    display: flex;
+.manga-blocks.is-open > .manga-blocks-number {
+    visibility: visible;
+}
+
+.manga-blocks-track {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
 }
 
 .manga-blocks-line {
@@ -121,22 +186,158 @@
     transition: height 0.15s;
 }
 
-.manga-blocks:hover .manga-blocks-line {
+.manga-blocks.is-open .manga-blocks-line {
     height: 14px;
+    overflow: hidden;
+    border-radius: 7px;
+}
+
+.manga-blocks:not(.is-bottom) .manga-blocks-line {
+    width: 4px;
+    height: 100%;
+    transition: width 0.15s;
+}
+
+.manga-blocks.is-open:not(.is-bottom) .manga-blocks-line {
+    width: 14px;
 }
 
 .manga-blocks-line > * {
     flex: 1 1 0;
 }
 
-.manga-blocks-page {
+.manga-blocks.is-light {
+    padding: 0;
+}
+
+.manga-blocks.is-light.is-bottom .manga-blocks-line {
+    height: 2px;
+}
+
+.manga-blocks.is-light:not(.is-bottom) .manga-blocks-line {
+    width: 2px;
+}
+
+.manga-blocks.is-reached.is-bottom {
+    height: 32px;
+}
+
+.manga-blocks.is-reached:not(.is-bottom) {
+    width: 32px;
+}
+
+/* A shadow along the whole line, for the lights and the numbers to be seen over a white page */
+.manga-blocks.is-light::before {
+    content: "";
     position: absolute;
-    bottom: calc(100% + 4px);
+    pointer-events: none;
+}
+
+.manga-blocks.is-light.is-bottom::before {
+    inset: auto 0 0;
+    height: 34px;
+    background: linear-gradient(to top, rgb(0 0 0 / 60%), transparent);
+}
+
+.manga-blocks.is-light.is-left::before {
+    inset: 0 auto 0 0;
+    width: 42px;
+    background: linear-gradient(to right, rgb(0 0 0 / 60%), transparent);
+}
+
+.manga-blocks.is-light.is-right::before {
+    inset: 0 0 0 auto;
+    width: 42px;
+    background: linear-gradient(to left, rgb(0 0 0 / 60%), transparent);
+}
+
+.manga-blocks-light {
+    --light: rgb(255 255 255 / 35%), transparent;
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    text-shadow: 0 0 3px rgb(0 0 0 / 70%);
+    pointer-events: none;
+}
+
+.manga-blocks.is-bottom .manga-blocks-light {
+    bottom: 2px;
+    height: 30px;
+    background: linear-gradient(to top, var(--light));
+}
+
+.manga-blocks.is-left .manga-blocks-light,
+.manga-blocks.is-right .manga-blocks-light {
+    width: 38px;
+}
+
+.manga-blocks.is-left .manga-blocks-light {
+    left: 2px;
+    background: linear-gradient(to right, var(--light));
+}
+
+.manga-blocks.is-right .manga-blocks-light {
+    right: 2px;
+    background: linear-gradient(to left, var(--light));
+}
+
+.manga-blocks-page,
+.manga-page-number {
+    position: absolute;
     padding: 2px 8px;
     border-radius: 6px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
+}
+
+.manga-blocks.is-bottom .manga-blocks-page {
+    bottom: calc(100% + 12px);
+    transform: translateX(-50%);
+}
+
+.manga-blocks.is-bottom.is-reversed .manga-blocks-page {
+    transform: translateX(50%);
+}
+
+.manga-blocks.is-left .manga-blocks-page {
+    left: calc(100% + 20px);
+    transform: translateY(-50%);
+}
+
+.manga-blocks.is-right .manga-blocks-page {
+    right: calc(100% + 20px);
+    transform: translateY(-50%);
+}
+
+.manga-page-number {
+    bottom: 8px;
+    z-index: 1;
+    font-size: 12px;
+    color: #fff;
+    background: rgb(0 0 0 / 55%);
+}
+
+.manga-page-number.is-bottom {
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.manga-page-number.is-left {
+    left: 8px;
+}
+
+.manga-page-number.is-right {
+    right: 8px;
+}
+
+/* Two bars at the same place */
+.manga-pages[data-bar="right"] .manga-vertical {
+    scrollbar-width: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -200,16 +401,21 @@
 .manga-panel {
     right: auto;
     width: 100%;
-    overflow-x: hidden;
     overscroll-behavior: contain;
     scrollbar-width: none;
 }
 
+/* Larger than the window when the pages do not fit in it: it is scrolled then, from its edge */
 .manga-spread {
     display: flex;
     align-items: center;
     justify-content: center;
+    min-width: 100%;
     min-height: 100%;
+}
+
+.manga-spread.is-pages {
+    width: max-content;
 }
 
 /* One pixel over the page next to it: on a screen whose pixels are not whole ones the background would show between

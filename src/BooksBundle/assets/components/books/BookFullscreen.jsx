@@ -22,8 +22,10 @@ export function toggleFullscreen() {
 /**
  * Shows the reader on the whole screen, without the bars of the browser, until it is left (BookLayout ends it).
  * Nothing where the browser cannot do it: on an iPhone only videos can.
+ *
+ * @param {import("antd").ButtonProps} props how the button looks
  */
-export default function BookFullscreen() {
+export default function BookFullscreen(props) {
     const isFullscreen = React.useSyncExternalStore(subscribe, () => Boolean(document.fullscreenElement));
 
     if (!document.fullscreenEnabled) {
@@ -39,5 +41,6 @@ export default function BookFullscreen() {
         onClick={toggleFullscreen}
         // Without the focus after a click: the space bar would press it again, instead of turning the page
         onMouseDown={event => event.preventDefault()}
+        {...props}
     />;
 }

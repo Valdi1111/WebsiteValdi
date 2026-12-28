@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 class ReadingModeTest extends TestCase
 {
     /**
-     * @return iterable<string, array{ReadingMode, list<array{?int, ?int}>}> mode, sizes of the pages
+     * @return iterable<string, array{0: ReadingMode, 1: list<array{?int, ?int}>, 2?: string}> mode, sizes of the pages, type of the series
      */
     public static function pages(): iterable
     {
@@ -19,14 +19,17 @@ class ReadingModeTest extends TestCase
         yield 'sizes not known yet' => [ReadingMode::Vertical, [[720, 2400], [null, null], [null, null]]];
         yield 'no size' => [ReadingMode::RightToLeft, [[null, null]]];
         yield 'no page' => [ReadingMode::RightToLeft, []];
+        yield 'a manhwa in pages' => [ReadingMode::LeftToRight, [[1000, 1500], [2000, 1500]], 'manhwa'];
+        yield 'a manhwa in strips' => [ReadingMode::Vertical, [[800, 1200], [720, 2400]], 'manhwa'];
+        yield 'a manhua: both directions exist' => [ReadingMode::RightToLeft, [[1000, 1500]], 'manhua'];
     }
 
     /**
      * @param list<array{?int, ?int}> $pages
      */
     #[DataProvider('pages')]
-    public function testTheAutomaticMode(ReadingMode $mode, array $pages): void
+    public function testTheAutomaticMode(ReadingMode $mode, array $pages, ?string $type = null): void
     {
-        $this->assertSame($mode, ReadingMode::fromPages(array_map(static fn (array $size): array => ['width' => $size[0], 'height' => $size[1]], $pages)));
+        $this->assertSame($mode, ReadingMode::fromPages(array_map(static fn (array $size): array => ['width' => $size[0], 'height' => $size[1]], $pages), $type));
     }
 }

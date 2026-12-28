@@ -1,10 +1,12 @@
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { AUTOMATIC, READING_MODE_LABELS, VERTICAL } from "@MangaBundle/utils/readingModes";
+import {
+    FIT_BOTH, FIT_HEIGHT, FIT_WIDTH, NO_LIMIT, PAGE_LIMIT, STRIP_WIDTH,
+} from "@MangaBundle/components/reader/useReaderSettings";
+import { BOTTOM, HIDDEN, LEFT, LIGHT, NORMAL, RIGHT } from "@MangaBundle/utils/pageBlocks";
+import { LEFT_TO_RIGHT, READING_MODE_LABELS, RIGHT_TO_LEFT, STRIP } from "@MangaBundle/utils/readingModes";
 import { SettingOutlined } from "@ant-design/icons";
-import { Button, Drawer, Flex, Radio, Segmented, Slider, Switch, Typography } from "antd";
+import { Button, Checkbox, Drawer, Flex, Segmented, Slider, Typography } from "antd";
 import React from "react";
-
-export const VERTICAL_WIDTH = { min: 400, max: 2000, default: 800 };
 
 export const Field = ({ label, hint, children }) => <Flex vertical gap="small">
     <Typography.Text strong>{label}</Typography.Text>
@@ -12,61 +14,115 @@ export const Field = ({ label, hint, children }) => <Flex vertical gap="small">
     {hint && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{hint}</Typography.Text>}
 </Flex>;
 
+const SINGLE = 'single';
+const DOUBLE = 'double';
+
+/** A limit in pixels, on or off */
+const LimitRow = ({ label, limit }) => <Flex align="center" gap={8}>
+    <Checkbox checked={limit.on} onChange={event => limit.setOn(event.target.checked)} style={{ width: 108 }}>{label}</Checkbox>
+    <Slider
+        min={PAGE_LIMIT.min}
+        max={PAGE_LIMIT.max}
+        step={50}
+        value={limit.pixels}
+        onChange={limit.setPixels}
+        disabled={!limit.on}
+        tooltip={{ open: false }}
+        ariaLabelForHandle={`${label} in pixels`}
+        style={{ flex: 1, marginBlock: 0 }}
+    />
+    <Typography.Text type="secondary" style={{ width: '7ch', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{limit.pixels} px</Typography.Text>
+</Flex>;
+
 /**
- * The settings of the reader, kept in this browser: the reading mode for each series, the others for all of them.
+ * The settings of the reader (useReaderSettings).
  *
  * @param {Object} props
- * @param {string} props.choice the mode the user has chosen for this series, or `auto`
- * @param {string} props.mode the one used now
- * @param {string} props.automaticMode the one used without a choice
- * @param {(mode: ?string) => void} props.setChoice null for `auto`
- * @param {boolean} props.fitWidth
- * @param {(fitWidth: boolean) => void} props.setFitWidth
- * @param {boolean} props.twoPages
- * @param {(twoPages: boolean) => void} props.setTwoPages
- * @param {number} props.verticalWidth
- * @param {(width: number) => void} props.setVerticalWidth
+ * @param {Object} props.settings
+ * @param {boolean} [props.withBar] the progress bar of a desktop has its own
  */
-export function SettingsFields({
-    choice, mode, automaticMode, setChoice, fitWidth, setFitWidth, twoPages, setTwoPages, verticalWidth, setVerticalWidth,
-}) {
+export function SettingsFields({ settings, withBar = false }) {
+    const { automaticMode, vertical, rtl, isChosen, twoPages, stripWidth, bar, setBar } = settings;
+
+    const onDisplay = value => {
+        settings.setStrip(value === STRIP);
+        if (value !== STRIP) {
+            settings.setTwoPages(value === DOUBLE);
+        }
+    };
+
     return <Flex vertical gap="large">
-        <Field label="Reading mode" hint="For this series, in this browser.">
-            <Radio.Group
-                vertical
-                value={choice}
-                onChange={event => setChoice(event.target.value === AUTOMATIC ? null : event.target.value)}
-                options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({
-                    value,
-                    label: value === AUTOMATIC ? `${label} (${READING_MODE_LABELS[automaticMode].toLowerCase()})` : label,
-                }))}
+        <Field label="Pages" hint={!vertical && twoPages ? 'Two pages need a wide window, else there is one.' : undefined}>
+            <Segmented
+                block
+                options={[{ value: SINGLE, label: 'Single' }, { value: DOUBLE, label: 'Double' }, { value: STRIP, label: 'Long strip' }]}
+                value={vertical ? STRIP : twoPages ? DOUBLE : SINGLE}
+                onChange={onDisplay}
             />
         </Field>
-        {mode === VERTICAL
-            ? <Field label="Width" hint={`${verticalWidth} pixels, or the whole window when it is narrower.`}>
+        <Field label="Direction">
+            <Segmented
+                block
+                options={[{ value: LEFT_TO_RIGHT, label: 'Left to right' }, { value: RIGHT_TO_LEFT, label: 'Right to left' }]}
+                value={rtl ? RIGHT_TO_LEFT : LEFT_TO_RIGHT}
+                onChange={value => settings.setRtl(value === RIGHT_TO_LEFT)}
+            />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {isChosen
+                    ? <>Chosen for this series, in this browser. <Typography.Link onClick={settings.reset}>Back to automatic ({READING_MODE_LABELS[automaticMode].toLowerCase()})</Typography.Link></>
+                    : 'Automatic for this series.'}
+            </Typography.Text>
+        </Field>
+        {vertical
+            ? <Field label="Width" hint={`${stripWidth} pixels, or the whole window when it is narrower.`}>
                 <Slider
-                    min={VERTICAL_WIDTH.min}
-                    max={VERTICAL_WIDTH.max}
+                    min={STRIP_WIDTH.min}
+                    max={STRIP_WIDTH.max}
                     step={50}
-                    value={verticalWidth}
-                    onChange={setVerticalWidth}
+                    value={stripWidth}
+                    onChange={settings.setStripWidth}
                     tooltip={{ open: false }}
                     ariaLabelForHandle="Width"
                 />
             </Field>
-            : <>
-                <Field label="Fit the page to">
-                    <Segmented
-                        block
-                        options={[{ value: false, label: 'Height' }, { value: true, label: 'Width' }]}
-                        value={fitWidth}
-                        onChange={setFitWidth}
-                    />
-                </Field>
-                <Field label="Two pages side by side" hint="Only in a wide window.">
-                    <Switch checked={twoPages} onChange={setTwoPages} style={{ alignSelf: 'flex-start' }} aria-label="Two pages side by side"/>
-                </Field>
-            </>}
+            : <Field label="Image fit">
+                <Segmented
+                    block
+                    options={[
+                        { value: NO_LIMIT, label: 'No limit' },
+                        { value: FIT_HEIGHT, label: 'Fit height' },
+                        { value: FIT_WIDTH, label: 'Fit width' },
+                        { value: FIT_BOTH, label: 'Fit both' },
+                    ]}
+                    value={settings.fitTo}
+                    onChange={settings.setFitTo}
+                    // Room for the four of them in the panel
+                    styles={{ label: { paddingInline: 4 } }}
+                />
+                <LimitRow label="Max width" limit={settings.widthLimit}/>
+                <LimitRow label="Max height" limit={settings.heightLimit}/>
+            </Field>}
+        {withBar && <>
+            <Field label="Progress bar">
+                <Segmented
+                    block
+                    options={[{ value: NORMAL, label: 'Normal' }, { value: LIGHT, label: 'Lightbar' }, { value: HIDDEN, label: 'Hidden' }]}
+                    value={bar.style}
+                    onChange={setBar.style}
+                />
+                {bar.style === HIDDEN && <Checkbox checked={bar.withNumber} onChange={event => setBar.withNumber(event.target.checked)}>
+                    Show the page number
+                </Checkbox>}
+            </Field>
+            <Field label="Position of the bar">
+                <Segmented
+                    block
+                    options={[{ value: LEFT, label: 'Left' }, { value: BOTTOM, label: 'Bottom' }, { value: RIGHT, label: 'Right' }]}
+                    value={bar.position}
+                    onChange={setBar.position}
+                />
+            </Field>
+        </>}
     </Flex>;
 }
 

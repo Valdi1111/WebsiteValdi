@@ -25,7 +25,7 @@ export default function LibrarySettingsDrawer(props) {
         <Form.Item
             label="Reading mode"
             name="reading_mode"
-            extra="For the series without one of their own. Automatic: vertical when the pages are much taller than wide, else right to left."
+            extra="For the series without one of their own. Automatic: vertical when the pages are much taller than wide, else left to right for a manhwa matched with MangaBaka and right to left for the others."
         >
             <Radio.Group vertical options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({ value, label }))}/>
         </Form.Item>

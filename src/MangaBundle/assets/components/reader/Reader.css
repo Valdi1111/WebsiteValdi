@@ -1,4 +1,10 @@
-/* The pages have the whole window, and the bars are over them: showing and hiding the bars moves nothing */
+/* The pages have the whole window, and the bars are over them: showing and hiding the bars moves nothing. Only a pinned
+   panel takes room from them (ReaderPage gives the right side) */
+.manga-pages {
+    position: absolute;
+    inset: 0;
+}
+
 .manga-bar {
     position: absolute;
     left: 0;
@@ -37,8 +43,106 @@
     }
 }
 
+.manga-side {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    transition: transform 0.2s, visibility 0.2s;
+}
+
+.manga-side.is-hidden {
+    visibility: hidden;
+    transform: translateX(100%);
+}
+
+.manga-side-content {
+    box-sizing: border-box;
+    height: 100%;
+    padding: 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Over the pages, and moves with the bar or the panel it is in */
+.manga-to-start.ant-btn {
+    position: absolute;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+}
+
+.manga-bar > .manga-to-start.ant-btn {
+    right: 12px;
+    bottom: calc(100% + 12px);
+}
+
+.manga-side > .manga-to-start.ant-btn {
+    right: calc(100% + 24px);
+    bottom: 48px;
+}
+
+/* Higher than the line it shows, to be reached with the pointer */
+.manga-blocks {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    height: 14px;
+    cursor: pointer;
+}
+
+.manga-blocks:hover {
+    height: 44px;
+}
+
+.manga-blocks-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.manga-blocks-ends {
+    display: none;
+    justify-content: space-between;
+    padding: 4px 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.manga-blocks:hover .manga-blocks-ends {
+    display: flex;
+}
+
+.manga-blocks-line {
+    display: flex;
+    height: 4px;
+    transition: height 0.15s;
+}
+
+.manga-blocks:hover .manga-blocks-line {
+    height: 14px;
+}
+
+.manga-blocks-line > * {
+    flex: 1 1 0;
+}
+
+.manga-blocks-page {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .manga-bar {
+    .manga-bar,
+    .manga-side,
+    .manga-blocks-line {
         transition: none;
     }
 }
@@ -54,8 +158,6 @@
     display: block;
     width: 100%;
     height: 100%;
-    user-select: none;
-    -webkit-user-select: none;
 }
 
 .manga-page-spin {
@@ -82,6 +184,16 @@
 
 .manga-paged {
     overflow: hidden;
+}
+
+/* A double click must not select the text around the pages. Nor can the text of the bars be selected: while some is, a
+   click on the pages is taken for the end of the selection (listenToTouches) */
+.manga-paged,
+.manga-vertical,
+.manga-bar,
+.manga-side {
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 /* left comes from PagedView: the panels are in a row */

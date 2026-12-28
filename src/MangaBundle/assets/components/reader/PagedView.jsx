@@ -2,13 +2,12 @@ import { listenToTouches, WheelGestures } from "@BooksBundle/utils/pageTurns";
 import PageImage from "@MangaBundle/components/reader/PageImage";
 import usePageLoader from "@MangaBundle/components/reader/usePageLoader";
 import { fitSpread } from "@MangaBundle/utils/pageLayout";
+import { tapSide } from "@MangaBundle/utils/taps";
 import useElementSize from "@MangaBundle/utils/useElementSize";
 import React from "react";
 
 /** The images loaded before they are needed */
 const PAGES_AHEAD = 4;
-/** How much of the window, on each side, turns the page when tapped */
-const TAP_EDGE = 0.3;
 /** A finger that moves sideways by this part of the window turns the page */
 const SWIPE = 0.12;
 /** Pixels before a movement of the finger has a direction */
@@ -39,9 +38,10 @@ const SLIDE = { duration: 200, easing: 'ease-out' };
  * @param {() => void} props.onEnd a turn after the end, with anything but the wheel
  * @param {() => void} props.onMiddle a tap in the middle
  * @param {() => void} props.onTurn a turn the user made on the pages, not with a button
+ * @param {(idle: boolean) => void} props.onIdle see usePageLoader
  */
 export default function PagedView({
-    ref, sizes, spreads, page, onPage, rtl, fitWidth, zoomed, pageUrl, onSize, end, onEnd, onMiddle, onTurn,
+    ref, sizes, spreads, page, onPage, rtl, fitWidth, zoomed, pageUrl, onSize, end, onEnd, onMiddle, onTurn, onIdle,
 }) {
     const area = React.useRef(null);
     const track = React.useRef(null);
@@ -55,7 +55,7 @@ export default function PagedView({
         ...Array.from({ length: PAGES_AHEAD }, (_, key) => last + 1 + key).filter(number => number <= sizes.length),
         ...(spreads[index - 1] ?? []),
     ];
-    const { withImage, onSettled } = usePageLoader(shown, near);
+    const { withImage, onSettled } = usePageLoader(shown, near, onIdle);
 
     const turn = delta => {
         const target = index + delta;
@@ -186,14 +186,13 @@ export default function PagedView({
                 now().slide();
             }
         };
-        const sideOf = x => (x < TAP_EDGE ? 'left' : x > 1 - TAP_EDGE ? 'right' : null);
         const stopTouches = listenToTouches(element, {
             onStart: () => false,
             onEnd: onTouchEnd,
             takesTap: () => !now().zoomed,
             onTap: x => {
-                const side = sideOf(x);
-                if (side === null) {
+                const side = tapSide(x, window.innerWidth, element.getBoundingClientRect());
+                if (side === 'middle') {
                     now().onMiddle();
                 } else {
                     now().act(side);

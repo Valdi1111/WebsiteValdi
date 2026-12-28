@@ -7,6 +7,18 @@ const subscribe = onChange => {
     return () => document.removeEventListener('fullscreenchange', onChange);
 };
 
+/** Enters the full screen, or leaves it. Nothing where the browser cannot do it. */
+export function toggleFullscreen() {
+    if (!document.fullscreenEnabled) {
+        return;
+    }
+    // The whole page, not the reader alone: the drawers and the dialogs are outside of it
+    const done = document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    done.catch(e => console.error("Could not change the full screen:", e));
+}
+
 /**
  * Shows the reader on the whole screen, without the bars of the browser, until it is left (BookLayout ends it).
  * Nothing where the browser cannot do it: on an iPhone only videos can.
@@ -18,20 +30,13 @@ export default function BookFullscreen() {
         return null;
     }
 
-    const toggle = () => {
-        // The whole page, not the reader alone: the drawers and the dialogs are outside of it
-        const done = isFullscreen
-            ? document.exitFullscreen()
-            : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-        done.catch(e => console.error("Could not change the full screen:", e));
-    };
     const label = isFullscreen ? "Exit full screen" : "Full screen";
 
     return <Button
         icon={isFullscreen ? <FullscreenExitOutlined/> : <FullscreenOutlined/>}
         title={label}
         aria-label={label}
-        onClick={toggle}
+        onClick={toggleFullscreen}
         // Without the focus after a click: the space bar would press it again, instead of turning the page
         onMouseDown={event => event.preventDefault()}
     />;

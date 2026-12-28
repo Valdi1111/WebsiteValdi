@@ -1,22 +1,11 @@
 import BookFullscreen from "@BooksBundle/components/books/BookFullscreen";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
-import {
-    ArrowLeftOutlined,
-    DownOutlined,
-    LeftOutlined,
-    RightOutlined,
-    StepBackwardOutlined,
-    StepForwardOutlined,
-    UpOutlined,
-} from "@ant-design/icons";
-import { Button, Flex, Slider, theme as antdTheme, Typography } from "antd";
+import { BarButton, PartButton, StartButton } from "@MangaBundle/components/reader/ReaderButtons";
+import { typedPage } from "@MangaBundle/utils/place";
+import { ArrowLeftOutlined, StepBackwardOutlined, StepForwardOutlined } from "@ant-design/icons";
+import { Flex, Input, Slider, theme as antdTheme, Typography } from "antd";
 import { useNavigate } from "react-router";
 import React from "react";
-
-// Without the focus after a click: the space bar would press the button again, instead of turning the page
-const keepFocus = event => event.preventDefault();
-
-const BarButton = ({ label, ...props }) => <Button title={label} aria-label={label} onMouseDown={keepFocus} {...props}/>;
 
 /**
  * The bar over the top of the page: back to the series, the name of the part, the parts before and after it, the full
@@ -30,14 +19,6 @@ export function ReaderHeader({ part, hidden, settings }) {
     const { token } = antdTheme.useToken();
     const navigate = useNavigate();
     const { paths } = useLibrary();
-
-    const toPart = (other, name, icon) => <BarButton
-        icon={icon}
-        label={other ? `${name}: ${other.label}` : name}
-        disabled={!other}
-        // Back in the browser leads to the series, not through the parts that were read
-        onClick={() => navigate(paths.part(other.id), { replace: true })}
-    />;
 
     return <Flex
         component="header"
@@ -56,45 +37,88 @@ export function ReaderHeader({ part, hidden, settings }) {
             <Typography.Text strong ellipsis style={{ display: 'block' }}>{part?.label}</Typography.Text>
             <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{part?.series.title}</Typography.Text>
         </div>
-        {toPart(part?.previous, 'Previous', <StepBackwardOutlined/>)}
-        {toPart(part?.next, 'Next', <StepForwardOutlined/>)}
+        <PartButton other={part?.previous} name="Previous" icon={<StepBackwardOutlined/>}/>
+        <PartButton other={part?.next} name="Next" icon={<StepForwardOutlined/>}/>
         <BookFullscreen/>
         {settings}
     </Flex>;
 }
 
 /**
- * The bar over the bottom of the page: the page and the slider, between the buttons that turn. The pages change when
- * the slider is released.
+ * "12 / 153". A tap opens a field to type a page in its place: Enter goes there, and so does leaving the field, because
+ * the keyboard of an iPhone for numbers has no Enter.
  *
- * @param {number[]} shown the pages on the screen
+ * @param {string} text the pages on the screen
  * @param {number} count
- * @param {boolean} rtl the slider goes from right to left
- * @param {boolean} vertical the buttons go up and down
- * @param {boolean} hidden
- * @param {(action: string) => void} act see the views
  * @param {(page: number) => void} goTo
  */
-export function ReaderFooter({ shown, count, rtl, vertical, hidden, act, goTo }) {
+function PageCounter({ text, count, goTo }) {
+    const [typing, setTyping] = React.useState(false);
+
+    if (!typing) {
+        return <BarButton type="text" onClick={() => setTyping(true)} style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {text} / {count}
+        </BarButton>;
+    }
+    return <Input
+        autoFocus
+        inputMode="numeric"
+        enterKeyHint="go"
+        placeholder={text}
+        aria-label={`Page, from 1 to ${count}`}
+        // Safari zooms in on a field with a smaller text
+        style={{ width: 100, fontSize: 16, textAlign: 'center' }}
+        onKeyDown={event => {
+            if (event.key === 'Enter') {
+                event.currentTarget.blur();
+            } else if (event.key === 'Escape') {
+                setTyping(false);
+            }
+        }}
+        onBlur={event => {
+            const page = typedPage(event.target.value, count);
+            setTyping(false);
+            if (page !== null) {
+                goTo(page);
+            }
+        }}
+    />;
+}
+
+/**
+ * The bar over the bottom of the page: the slider, whose page is shown when it is released, and below it the page
+ * between the parts before and after.
+ *
+ * @param {Object} part PartDetail
+ * @param {number[]} shown the pages on the screen
+ * @param {number} count
+ * @param {boolean} rtl the slider goes from right to left, and the next part is on the left
+ * @param {boolean} hidden
+ * @param {boolean} atStart
+ * @param {(page: number) => void} goTo
+ * @param {() => void} onStart
+ */
+export function ReaderFooter({ part, shown, count, rtl, hidden, atStart, goTo, onStart }) {
     const { token } = antdTheme.useToken();
     // The page under the finger
     const [dragged, setDragged] = React.useState(null);
-    const page = dragged ?? shown[0];
+
+    const previous = { other: part.previous, name: 'Previous' };
+    const next = { other: part.next, name: 'Next' };
+    const [left, right] = rtl ? [next, previous] : [previous, next];
 
     return <Flex
         component="footer"
-        align="center"
+        vertical
         gap={8}
         className={`manga-bar is-bottom${hidden ? ' is-hidden' : ''}`}
         style={{ background: token.colorBgContainer, borderTop: `1px solid ${token.colorBorderSecondary}` }}
     >
-        {vertical
-            ? <BarButton icon={<UpOutlined/>} label="Up" onClick={() => act('previous')}/>
-            : <BarButton icon={<LeftOutlined/>} label={rtl ? 'Next page' : 'Previous page'} onClick={() => act('left')}/>}
+        {!atStart && <StartButton onClick={onStart}/>}
         <Slider
             min={1}
             max={count}
-            value={page}
+            value={dragged ?? shown[0]}
             onChange={setDragged}
             onChangeComplete={value => {
                 setDragged(null);
@@ -108,13 +132,13 @@ export function ReaderFooter({ shown, count, rtl, vertical, hidden, act, goTo })
             reverse={rtl}
             tooltip={{ open: dragged !== null }}
             ariaLabelForHandle="Page"
-            style={{ flex: 1, margin: '0 10px' }}
+            style={{ margin: '4px 10px' }}
         />
-        <Typography.Text style={{ minWidth: `${String(count).length * 2 + 3}ch`, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
-            {dragged ?? shown.join('-')} / {count}
-        </Typography.Text>
-        {vertical
-            ? <BarButton icon={<DownOutlined/>} label="Down" onClick={() => act('next')}/>
-            : <BarButton icon={<RightOutlined/>} label={rtl ? 'Previous page' : 'Next page'} onClick={() => act('right')}/>}
+        <Flex align="center" justify="space-between" gap={8}>
+            <PartButton {...left} icon={<StepBackwardOutlined/>}>{left.name}</PartButton>
+            {/* A turn of the page closes the field */}
+            <PageCounter key={String(hidden)} text={String(dragged ?? shown.join('-'))} count={count} goTo={goTo}/>
+            <PartButton {...right} icon={<StepForwardOutlined/>} iconPlacement="end">{right.name}</PartButton>
+        </Flex>
     </Flex>;
 }

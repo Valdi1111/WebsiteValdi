@@ -6,7 +6,7 @@ import React from "react";
 
 export const VERTICAL_WIDTH = { min: 400, max: 2000, default: 800 };
 
-const Field = ({ label, hint, children }) => <Flex vertical gap="small">
+export const Field = ({ label, hint, children }) => <Flex vertical gap="small">
     <Typography.Text strong>{label}</Typography.Text>
     {children}
     {hint && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{hint}</Typography.Text>}
@@ -27,9 +27,55 @@ const Field = ({ label, hint, children }) => <Flex vertical gap="small">
  * @param {number} props.verticalWidth
  * @param {(width: number) => void} props.setVerticalWidth
  */
-export default function ReaderSettings({
+export function SettingsFields({
     choice, mode, automaticMode, setChoice, fitWidth, setFitWidth, twoPages, setTwoPages, verticalWidth, setVerticalWidth,
 }) {
+    return <Flex vertical gap="large">
+        <Field label="Reading mode" hint="For this series, in this browser.">
+            <Radio.Group
+                vertical
+                value={choice}
+                onChange={event => setChoice(event.target.value === AUTOMATIC ? null : event.target.value)}
+                options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({
+                    value,
+                    label: value === AUTOMATIC ? `${label} (${READING_MODE_LABELS[automaticMode].toLowerCase()})` : label,
+                }))}
+            />
+        </Field>
+        {mode === VERTICAL
+            ? <Field label="Width" hint={`${verticalWidth} pixels, or the whole window when it is narrower.`}>
+                <Slider
+                    min={VERTICAL_WIDTH.min}
+                    max={VERTICAL_WIDTH.max}
+                    step={50}
+                    value={verticalWidth}
+                    onChange={setVerticalWidth}
+                    tooltip={{ open: false }}
+                    ariaLabelForHandle="Width"
+                />
+            </Field>
+            : <>
+                <Field label="Fit the page to">
+                    <Segmented
+                        block
+                        options={[{ value: false, label: 'Height' }, { value: true, label: 'Width' }]}
+                        value={fitWidth}
+                        onChange={setFitWidth}
+                    />
+                </Field>
+                <Field label="Two pages side by side" hint="Only in a wide window.">
+                    <Switch checked={twoPages} onChange={setTwoPages} style={{ alignSelf: 'flex-start' }} aria-label="Two pages side by side"/>
+                </Field>
+            </>}
+    </Flex>;
+}
+
+/**
+ * The button of the top bar that opens the settings in a drawer.
+ *
+ * @param {React.ReactNode} children SettingsFields
+ */
+export default function ReaderSettings({ children }) {
     const [open, setOpen] = React.useState(false);
     const isMobile = useIsMobile();
 
@@ -50,44 +96,7 @@ export default function ReaderSettings({
             open={open}
             onClose={() => setOpen(false)}
         >
-            <Flex vertical gap="large">
-                <Field label="Reading mode" hint="For this series, in this browser.">
-                    <Radio.Group
-                        vertical
-                        value={choice}
-                        onChange={event => setChoice(event.target.value === AUTOMATIC ? null : event.target.value)}
-                        options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({
-                            value,
-                            label: value === AUTOMATIC ? `${label} (${READING_MODE_LABELS[automaticMode].toLowerCase()})` : label,
-                        }))}
-                    />
-                </Field>
-                {mode === VERTICAL
-                    ? <Field label="Width" hint={`${verticalWidth} pixels, or the whole window when it is narrower.`}>
-                        <Slider
-                            min={VERTICAL_WIDTH.min}
-                            max={VERTICAL_WIDTH.max}
-                            step={50}
-                            value={verticalWidth}
-                            onChange={setVerticalWidth}
-                            tooltip={{ open: false }}
-                            ariaLabelForHandle="Width"
-                        />
-                    </Field>
-                    : <>
-                        <Field label="Fit the page to">
-                            <Segmented
-                                block
-                                options={[{ value: false, label: 'Height' }, { value: true, label: 'Width' }]}
-                                value={fitWidth}
-                                onChange={setFitWidth}
-                            />
-                        </Field>
-                        <Field label="Two pages side by side" hint="Only in a wide window.">
-                            <Switch checked={twoPages} onChange={setTwoPages} style={{ alignSelf: 'flex-start' }} aria-label="Two pages side by side"/>
-                        </Field>
-                    </>}
-            </Flex>
+            {children}
         </Drawer>
     </>;
 }

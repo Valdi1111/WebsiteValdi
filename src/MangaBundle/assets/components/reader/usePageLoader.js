@@ -9,10 +9,11 @@ const AT_ONCE = 2;
  *
  * @param {number[]} shown the pages on the screen
  * @param {number[]} near the ones to load next, the first needed first
+ * @param {(idle: boolean) => void} onIdle whether nothing is left to load
  * @returns {{loaded: Set<number>, withImage: Set<number>, onSettled: (page: number) => void}} `loaded` has every page
  *          whose image has loaded, or failed, since the part was opened
  */
-export default function usePageLoader(shown, near) {
+export default function usePageLoader(shown, near, onIdle) {
     const [loaded, setLoaded] = React.useState(() => new Set());
     const started = React.useRef(new Set());
 
@@ -33,6 +34,10 @@ export default function usePageLoader(shown, near) {
         // An image that has begun to load goes on, also when the page shown changes
         started.current = withImage;
     });
+
+    // Without a wanted page the place of the pages is not known yet
+    const idle = wanted.length > 0 && wanted.every(page => loaded.has(page));
+    React.useEffect(() => onIdle(idle), [idle]);
 
     const onSettled = React.useCallback(page => setLoaded(previous => (previous.has(page) ? previous : new Set(previous).add(page))), []);
 

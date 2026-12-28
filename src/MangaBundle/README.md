@@ -219,7 +219,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 
 | Mode | How it reads |
 | :--- | :--- |
-| Right to left, Left to right (`PagedView`) | One page at a time, or two side by side in a window wider than tall, from 1000 px. The cover stays alone, and so does a page wider than tall. A switch goes back to one page. The page fits the height of the window, or its width: then it is scrolled first, and turned at its end |
+| Right to left, Left to right (`PagedView`) | One page at a time, or two side by side in a window wider than tall, when the pages have 1000 px or more. The cover stays alone, and so does a page wider than tall. A switch goes back to one page. The page fits the height of the window, or its width: then it is scrolled first, and turned at its end |
 | Vertical (`VerticalView`) | The pages one under the other without gaps, scrolled by the browser. As wide as the window, up to a width chosen in the settings (800 px) |
 
 **Turning the pages**
@@ -231,20 +231,39 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 | Space, PageDown (Shift+Space, PageUp) | The next page, or a screen of a page higher than the window | Almost a screen |
 | Home, End | First or last page | Start or end |
 | Mouse wheel | A page for each notch | Scrolls |
-| Tap or click on the left or right 30 % | The page on that side | Shows and hides the bars |
-| Tap or click in the middle | Shows and hides the bars | The same |
+| Tap or click on the left or right 30 % | The page on that side | Shows and hides the bars; nothing on a desktop |
+| Tap or click in the middle | Shows and hides the bars, or the panel | The same |
+| Double tap or double click in the middle | Full screen, and back | The same |
 | Swipe | The pages follow the finger | Scrolls |
 | Two fingers | The zoom of the browser. A finger then moves around the page, and turns nothing | The same |
 
-**The bars** are over the pages, which have the whole window, so showing them moves nothing. They show when a part opens, until the first turn. At the top: back to the series, the parts before and after, full screen (it goes on in the next part), settings. At the bottom: the slider and "12 / 153"; the pages change when the slider is released.
+A tap in the middle has its effect at once. The second one of a double tap shows or hides the bars again, so they end as they were (`utils/taps.js`).
 
-**After the last page** there is a button for the next part; another turn opens it too, except with the wheel and in the vertical mode. The parts replace each other in the history of the browser, so its back button leads to the series.
+**On a phone** (a window less than 576 px wide, or a device used with the fingers, such as a tablet) there are two bars over the pages (`ReaderBars`). The pages have the whole window, so showing the bars moves nothing. They show when a part opens, until the first turn.
+
+- At the top: back to the series, the parts before and after, full screen (it goes on in the next part), settings.
+- At the bottom: the slider, whose page is shown when it is released; below it the previous part, "12 / 153" and the next part. A tap on "12 / 153" opens a field to type a page. From right to left the slider and the two buttons are mirrored: the next part is on the left.
+
+**On a desktop** there is a panel on the right (`ReaderPanel`), with the page and the part to go to, the settings and the full screen.
+
+- Not pinned, it is over the pages. It shows when a part opens and with a click in the middle, and hides when the user turns a page or scrolls.
+- Pinned (`manga.panelPinned` in localStorage), it stays, and the pages have the rest of the window. "Close" also takes the pin away.
+- The list of the parts comes from the series, the first time the panel is shown. It leaves out the ones that cannot be read. Parts with the same label have their folder next to it, or their name when they are in the same folder.
+- A click on a field of the panel does not leave the focus there: the arrows and the space bar go on turning the pages. A field reached with the Tab key keeps it.
+
+A line of blocks at the bottom of the pages (`PageBlocks`) shows the progress: one block for each page, or for the two side by side. Under the pointer it grows, with the page on the screen and the number of pages at its ends, and shows the page of the block. A click goes there.
+
+**"Back to the start"** is a round button at the bottom right. It shows with the bars or the panel, and not at the start.
+
+**After the last page** there are buttons for the next part, the previous one, the start of this one and the series. Another turn opens the next part too, except with the wheel and in the vertical mode. The parts replace each other in the history of the browser, so its back button leads to the series.
 
 **Images** (`usePageLoader`). The page shown loads first, then the next 3 or 4, two at a time, and the ones just behind stay. The others lose their image, also while it is loading: a volume can be 250 MB. A page that cannot be loaded says so in its place, with "Try again". A phone (a screen less than 600 px wide) asks for the smaller pages (§5), also when they are zoomed.
 
-**No jumps** in the vertical mode: every page has its place before its image, from the size the server gives. When a size was not known, or the window changes, what is at the top of the window stays there (`overflow-anchor` is off: Safari has none). Each page goes one pixel under the next one, because on a screen with a fractional pixel ratio a line of the background showed between the two.
+**The next part** (`useNextPart`) is asked for in the last 5 pages, or in the last fifth of a short part, once the images of this one have loaded. Its first 3 images follow, one at a time, from the page where it will open: the reader asks for the same URLs, so they come from the cache of the browser. For 5 minutes the answer opens the part without waiting. The server is asked again at the same time, and nothing is saved before it answers: when a place was saved meanwhile, on another device for example, the part goes there.
 
-**The place** (`useSavedProgress`) is saved 800 ms after the last change, and at once when the part or the page is left (a request with `keepalive`). In the vertical mode it is the page at the top of the window, with how much of it is above the window; the page shown in the bar is the one in the middle. A part is finished once its last page was shown; in the vertical mode, its end. A finished part opens again from its start.
+**No jumps** in the vertical mode: every page has its place before its image, from the size the server gives. When a size was not known, or the window or the panel changes the width, what is at the top of the window stays there (`overflow-anchor` is off: Safari has none). Each page goes one pixel under the next one, because on a screen with a fractional pixel ratio a line of the background showed between the two.
+
+**The place** (`useSavedProgress`) is saved 800 ms after the last change, and at once when the part or the page is left (a request with `keepalive`). In the vertical mode it is the page at the top of the window, with how much of it is above the window; the page shown in the bar or the panel is the one in the middle. A part is finished once its last page was shown; in the vertical mode, its end. A finished part opens again from its start.
 
 ## 7. New and upcoming volumes
 
@@ -306,6 +325,6 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Controller/ApiReleasesControllerTest`, `Command/MangaReleasesCheckCommandTest` | The volumes to come, one check queued at a time; the output, the exit code and the schedule of the command |
 | `Command/MangaScanCommandTest`, `Repository/MangaRepositoriesTest` | The output and the exit code of the command, a library that cannot be reached, one library only, its schedule; the queries compile |
 
-The pages have no automatic tests: the site has no JavaScript test runner.
+`tests/MangaBundle/assets` has the tests of the JavaScript helpers (`npm test`). The components have none.
 
 The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`.

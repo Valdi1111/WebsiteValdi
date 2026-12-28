@@ -1,6 +1,7 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
 import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
+import { LIBRARY_CONTENTS } from "@MangaBundle/utils/libraryContents";
 import { PLAIN_NUMBERS } from "@MangaBundle/utils/plainNumbers";
 import { AS_AUTOMATIC, DIRECTIONS, MODES } from "@MangaBundle/utils/readingModes";
 import { Form } from "antd";
@@ -24,6 +25,13 @@ export default function LibrarySettingsDrawer(props) {
         {...props}
     >
         <Form.Item
+            label="Contents"
+            name="content"
+            extra="The automatic match with MangaBaka takes only series of this type. After a change it looks again for the ones without a match."
+        >
+            <ChoiceButtons options={LIBRARY_CONTENTS}/>
+        </Form.Item>
+        <Form.Item
             label="Reading mode"
             name="reading_mode"
             extra="For the series without one of their own. Automatic: a long strip when the pages are much taller than wide."
@@ -33,7 +41,7 @@ export default function LibrarySettingsDrawer(props) {
         <Form.Item
             label="Direction"
             name="reading_direction"
-            extra="For the series without one of their own. Automatic: left to right for a manhwa matched with MangaBaka, and right to left for the others."
+            extra="For the series without one of their own. Automatic: left to right for a manhwa, and right to left for the others."
         >
             <ChoiceButtons options={[AS_AUTOMATIC, ...DIRECTIONS]}/>
         </Form.Item>

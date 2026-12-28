@@ -33,11 +33,12 @@
 
 | Setting | Values | Meaning |
 | :--- | :--- | :--- |
+| `content` | `mixed`, `manga`, `manhwa`, `manhua` | What the library holds. The automatic match takes only series of this type (§7). It has no value for a single series |
 | `reading_mode` | `auto`, `pages`, `strip` | How the pages show. The reader takes the choice of the user for the series, then the mode of the series, then the one of the library. `auto` at each step means "ask the next one". At the end the shape of the pages decides (§5) |
 | `reading_direction` | `auto`, `ltr`, `rtl` | Where the next page is, in the same steps. At the end the type of the series decides (§5) |
 | `plain_number` | `auto`, `chapter`, `volume` | What a part is when its name does not say it (`012.cbz`). `auto`: a volume for a `.cbz`, else a chapter. A series can have its own value, or `null` for the one of the library |
 
-A change of `plain_number` updates at once the parts that are already there (`PlainNumberUpdater`), and their order. It leaves out the ones whose name says "volume" or "chapter", and the ones whose kind is locked. For a library of manhwa: `strip` and `chapter`.
+A change of `plain_number` updates at once the parts that are already there (`PlainNumberUpdater`), and their order. It leaves out the ones whose name says "volume" or "chapter", and the ones whose kind is locked. For a library of manhwa: `manhwa`, `strip` and `chapter`.
 
 **Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also manages the libraries and their settings, scans, looks for new volumes, corrects the series and the parts, matches them and refreshes their metadata, deletes, ignores, relinks and converts them, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns `ROLE_USER_MANGA` in `/admin/users`, and a super admin assigns `ROLE_ADMIN_MANGA` there, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga libraries").
 
@@ -139,7 +140,7 @@ After an error the `.cbr` is as it was, the reason is in the state of the conver
 
 | Table | Entity | Content |
 | :--- | :--- | :--- |
-| `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `reading_mode`, `reading_direction` and `plain_number` (§1), `created` |
+| `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `content`, `reading_mode`, `reading_direction` and `plain_number` (§1), `created` |
 | `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
 | `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes, the missing parts last), `fixed_position`, `page_count`, `size`, `modified`, `error`, `state`, `locked_fields` (what no setting and no refresh changes: `kind`, `number`), `created` |
 | `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `total_chapters`, `total_volumes`, `rating` (0 to 100), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
@@ -191,7 +192,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `POST` | `/api/libraries` | admin | Body `{name, folder}`. Adds a library and queues its first scan: `{id}`. `400`, `409` and `422` for what cannot be one ([rules](../CoreBundle/src/Service/Library/README.md#1-the-folder-of-a-library)) |
 | `PUT` | `/api/libraries/{library}` | admin | Body `{name}`. Answers `{id}`, `409` for the name of another library |
 | `DELETE` | `/api/libraries/{library}` | admin | Deletes the library and what the site knows of its series (§1): `{id}` |
-| `GET`, `PUT` | `…/settings` | user, admin to write | `{reading_mode, reading_direction, plain_number}` (§1) |
+| `GET`, `PUT` | `…/settings` | user, admin to write | `{content, reading_mode, reading_direction, plain_number}` (§1) |
 | `GET` | `/api/series/{series}/library`, `/api/parts/{part}/library` | user | `{library_id}`, for the addresses without a library (§6) |
 | `GET` | `/api/dashboard` | user | `Dashboard`, the rows of the home page over every library (§6.1) |
 | `GET` | `…/series?q=&filter=&sort=&order=&limit=&offset=` | user | `{series: [Series], series_count, total_count, missing_count}`: one page of the list (see "The list of the series" below) |
@@ -319,7 +320,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 **The automatic mode** (`ReadingMode::fromPages()`): `strip` when at least half of the pages are 1.9 times as high as wide or more, else `pages`.
 
-**The automatic direction** (`ReadingDirection::fromSeries()`): `rtl` for pages, but `ltr` for a series that is a manhwa on MangaBaka. A manhua stays `rtl`, because its direction depends on the edition. A strip is `ltr`: only the progress bar and the buttons for the parts have a direction there.
+**The automatic direction** (`ReadingDirection::fromSeries()`): `rtl` for pages, but `ltr` for a series that is a manhwa on MangaBaka, or that has no match in a library of manhwa. A manhua stays `rtl`, because its direction depends on the edition. A strip is `ltr`: only the progress bar and the buttons for the parts have a direction there.
 
 **Covers** (LiipImagine) are 300 px wide (`manga_thumb`) or 600 px (`manga_cover`), WebP. A long strip is cut after its top. There are two kinds, and `MangaCoverLoader` tells them apart by their path:
 
@@ -497,7 +498,7 @@ A series has a description, authors, artists, genres, a status, a year and the n
 
 **The match** is the id of the series on MangaBaka (`mangabaka_id`).
 
-- **Automatic** (`MetadataMatcher`): only when it is certain. The title of the series, or the name of its folder, must be one of the titles of exactly one result. Upper case, accents, punctuation and what is in brackets do not count. Novels are left out: the same title is often both a manhwa and the novel it comes from. A series is looked for once, after the scan that finds it (`MetadataRefreshStarter::startNew()`), and again when an admin refreshes it.
+- **Automatic** (`MetadataMatcher`): only when it is certain. The title of the series, or the name of its folder, must be one of the titles of exactly one result, among the ones of the type the library holds: a manga and a manhwa often have the same title. Upper case, accents, punctuation and what is in brackets do not count. Novels are left out: the same title is often both a manhwa and the novel it comes from. A series is looked for once, after the scan that finds it (`MetadataRefreshStarter::startNew()`), again when an admin refreshes it, and again when what the library holds changes. That change leaves the matches already there as they are.
 - **By hand:** an admin searches, or gives the address of the series on MangaBaka. The automatic match never changes a match that an admin set or removed.
 - **When it changes**, what came from the old one goes: the releases, the fields that are not locked, and the covers of MangaBaka, also the chosen ones. The locked fields and the uploaded covers stay.
 - **A series that MangaBaka merged into another one** follows it, and keeps its locks and its covers.

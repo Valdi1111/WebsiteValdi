@@ -80,7 +80,7 @@ class ApiPartsController extends AbstractController
         }
         $direction = $series->resolveReadingDirection();
         if ($direction === ReadingDirection::Automatic) {
-            $direction = ReadingDirection::fromSeries($mode, $metadataRepository->find($series->getId())?->getType());
+            $direction = ReadingDirection::fromSeries($mode, $metadataRepository->find($series->getId())?->getType() ?? $series->getLibrary()->getContent()->type());
         }
         $previous = $next = null;
         foreach ($this->partRepository->findBySeries($series) as $other) {

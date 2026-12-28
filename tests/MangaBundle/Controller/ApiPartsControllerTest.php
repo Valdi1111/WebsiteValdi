@@ -14,6 +14,7 @@ use App\MangaBundle\Model\Api\PartsBulkInput;
 use App\MangaBundle\Model\Api\PartsInput;
 use App\MangaBundle\Model\Api\ProgressInput;
 use App\MangaBundle\Model\DiskState;
+use App\MangaBundle\Model\LibraryContent;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\PartType;
@@ -91,6 +92,10 @@ class ApiPartsControllerTest extends KernelTestCase
 
         $this->assertSame(['pages', 'rtl'], $this->reading($this->parts[2]));
         $this->assertSame(['pages', 'ltr'], $this->reading($this->parts[2], 'manhwa'));
+
+        $this->library()->setContent(LibraryContent::Manhwa);
+        $this->assertSame(['pages', 'ltr'], $this->reading($this->parts[2]), 'Not matched, in a library of manhwa');
+        $this->assertSame(['pages', 'rtl'], $this->reading($this->parts[2], 'manga'), 'What MangaBaka says comes first');
     }
 
     public function testTheSettingsOfTheSeriesThenOfTheLibrary(): void

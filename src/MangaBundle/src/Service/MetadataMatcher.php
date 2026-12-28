@@ -10,7 +10,8 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExcep
 
 /**
  * Finds the series of MangaBaka that a series of the library is, only when it is certain: its title, or the name of its
- * folder, is one of the titles of exactly one result. Any other series is matched by an admin.
+ * folder, is one of the titles of exactly one result, among the ones of the type the library holds. Any other series is
+ * matched by an admin.
  */
 class MetadataMatcher
 {
@@ -26,6 +27,7 @@ class MetadataMatcher
      */
     public function find(Series $series): ?int
     {
+        $content = $series->getLibrary()->getContent();
         $searched = [];
         foreach ([$series->getTitle(), $series->getPath()] as $name) {
             $text = MetadataTitle::searchText($name);
@@ -37,7 +39,7 @@ class MetadataMatcher
 
             $found = array_values(array_filter(
                 $this->client->search($text),
-                static fn (MetadataSeries $result): bool => array_intersect(array_map(MetadataTitle::normalize(...), $result->titles), $wanted) !== [],
+                static fn (MetadataSeries $result): bool => $content->accepts($result->type) && array_intersect(array_map(MetadataTitle::normalize(...), $result->titles), $wanted) !== [],
             ));
             if ($found !== []) {
                 return count($found) === 1 ? $found[0]->id : null;

@@ -32,8 +32,9 @@ class MetadataRepositoriesTest extends KernelTestCase
         $repository->findSeriesIds(MangaFixture::library());
         $repository->findSeriesIds(MangaFixture::library(), [1, 2]);
         $repository->findUntriedSeriesIds(MangaFixture::library());
+        $repository->findUntriedSeriesIds(MangaFixture::library(), true);
 
-        $this->assertCount(3, $this->recordedDql);
+        $this->assertCount(4, $this->recordedDql);
         foreach ($this->recordedDql as $dql) {
             $this->assertStringContainsString('s.library = :library', $dql);
             $this->assertStringContainsString('s.state = :state', $dql);
@@ -41,6 +42,7 @@ class MetadataRepositoriesTest extends KernelTestCase
         }
         $this->assertStringNotContainsString(':ids', $this->recordedDql[0]);
         $this->assertStringContainsString('m.matchTried IS NULL', $this->recordedDql[2]);
+        $this->assertStringContainsString('(m.series IS NULL OR m.matchManual = false)', $this->recordedDql[3]);
     }
 
     public function testThePartsOfASeries(): void

@@ -17,7 +17,7 @@ enum ReadingDirection: string
      * What "automatic" means: pages go from right to left, but the ones of a manhwa and a strip from left to right. A
      * manhua can go both ways, by its edition.
      *
-     * @param ?string $type see SeriesMetadata::getType()
+     * @param ?string $type see SeriesMetadata::getType(), or else the one of the library
      */
     public static function fromSeries(ReadingMode $mode, ?string $type): self
     {

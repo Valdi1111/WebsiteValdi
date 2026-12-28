@@ -14,6 +14,7 @@ use App\MangaBundle\Model\Api\SeriesIdsInput;
 use App\MangaBundle\Model\Api\SeriesInput;
 use App\MangaBundle\Model\Api\SettingsInput;
 use App\MangaBundle\Model\DiskState;
+use App\MangaBundle\Model\LibraryContent;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartName;
 use App\MangaBundle\Model\PartOrder;
@@ -22,6 +23,7 @@ use App\MangaBundle\Model\PlainNumber;
 use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
+use App\MangaBundle\Service\MetadataRefreshStarter;
 use App\MangaBundle\Service\PlainNumberUpdater;
 use App\MangaBundle\Service\ReadingMarks;
 use App\MangaBundle\Service\SeriesView;
@@ -86,13 +88,20 @@ class ApiSeriesControllerTest extends TestCase
         $controller->setContainer(new Container());
         $controller->setLibrary($this->library());
 
-        $answer = self::json($controller->edit(new SettingsInput(ReadingMode::Strip, ReadingDirection::LeftToRight, PlainNumber::Chapter), new PlainNumberUpdater($this->seriesRepository(), $this->partRepository()), $this->entityManager()));
+        $starter = $this->createMock(MetadataRefreshStarter::class);
+        $starter->expects($this->once())->method('startNew')->with($this->library(), true);
+        $edit = fn (SettingsInput $input): array => self::json($controller->edit($input, new PlainNumberUpdater($this->seriesRepository(), $this->partRepository()), $starter, $this->entityManager()));
 
-        $this->assertSame(['reading_mode' => 'strip', 'reading_direction' => 'ltr', 'plain_number' => 'chapter'], $answer);
+        $answer = $edit(new SettingsInput(LibraryContent::Manhwa, ReadingMode::Strip, ReadingDirection::LeftToRight, PlainNumber::Chapter));
+
+        $this->assertSame(['content' => 'manhwa', 'reading_mode' => 'strip', 'reading_direction' => 'ltr', 'plain_number' => 'chapter'], $answer);
         $this->assertSame([ReadingMode::Strip, ReadingMode::Automatic], [$series->resolveReadingMode(), $away->resolveReadingMode()]);
         $this->assertSame([ReadingDirection::LeftToRight, ReadingDirection::Automatic], [$series->resolveReadingDirection(), $away->resolveReadingDirection()]);
         $this->assertSame([['001.cbz' => 'chapter', '002.zip' => 'chapter'], ['001.cbz' => 'volume'], ['001.cbz' => 'volume']], array_map($this->kinds(...), [$series, $own, $away]));
         $this->assertSame(1, $this->flushes);
+
+        // The same contents: nothing is looked for again
+        $edit(new SettingsInput(LibraryContent::Manhwa, ReadingMode::Automatic, ReadingDirection::LeftToRight, PlainNumber::Chapter));
     }
 
     public function testTheSameReadingModeForSeveral(): void

@@ -207,7 +207,15 @@ export default function Library() {
             </Typography.Text>}
         />
         {isAdmin && <>
-            <LibrarySettingsDrawer open={drawer === 'settings'} onClose={closeDrawer('settings')} onSaved={reload}/>
+            <LibrarySettingsDrawer
+                open={drawer === 'settings'}
+                onClose={closeDrawer('settings')}
+                onSaved={() => {
+                    reload();
+                    // Other contents start one
+                    lookForRefresh();
+                }}
+            />
             <IgnoredDrawer
                 title="Ignored series"
                 open={drawer === 'ignored'}

@@ -3,6 +3,7 @@
 namespace App\MangaBundle\Entity;
 
 use App\CoreBundle\Model\Library\LibraryInterface;
+use App\MangaBundle\Model\LibraryContent;
 use App\MangaBundle\Model\PlainNumber;
 use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
@@ -30,6 +31,9 @@ class Library implements LibraryInterface
 
     #[ORM\Column(length: 255)]
     private string $basePath;
+
+    #[ORM\Column(length: 20, enumType: LibraryContent::class, options: ['default' => LibraryContent::Mixed])]
+    private LibraryContent $content = LibraryContent::Mixed;
 
     /** Of its series that have none of their own */
     #[ORM\Column(length: 20, enumType: ReadingMode::class, options: ['default' => ReadingMode::Automatic])]
@@ -73,6 +77,18 @@ class Library implements LibraryInterface
     public function getBasePath(): string
     {
         return $this->basePath;
+    }
+
+    public function getContent(): LibraryContent
+    {
+        return $this->content;
+    }
+
+    public function setContent(LibraryContent $content): static
+    {
+        $this->content = $content;
+
+        return $this;
     }
 
     public function getReadingMode(): ReadingMode

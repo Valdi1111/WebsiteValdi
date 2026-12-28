@@ -106,9 +106,11 @@ class SeriesMetadataRepository extends ServiceEntityRepository
     /**
      * The series of a library that are on the disk and have no match, and that the automatic one never looked for.
      *
+     * @param bool $again also the ones it did not find; not the ones whose match an admin removed
+     *
      * @return list<int>
      */
-    public function findUntriedSeriesIds(Library $library): array
+    public function findUntriedSeriesIds(Library $library, bool $again = false): array
     {
         return $this->getEntityManager()->createQueryBuilder()
             ->select('s.id')
@@ -117,7 +119,7 @@ class SeriesMetadataRepository extends ServiceEntityRepository
             ->andWhere('s.library = :library')
             ->andWhere('s.state = :state')
             ->andWhere('s.mangabakaId IS NULL')
-            ->andWhere('m.matchTried IS NULL')
+            ->andWhere($again ? 'm.series IS NULL OR m.matchManual = false' : 'm.matchTried IS NULL')
             ->setParameter('library', $library->getId())
             ->setParameter('state', DiskState::Present)
             ->addOrderBy('s.title', \SortDirection::Ascending)

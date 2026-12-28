@@ -48,10 +48,12 @@ class MetadataRefreshStarter
 
     /**
      * After a scan: matches the series that were never looked for on MangaBaka, and reads the ones it finds.
+     *
+     * @param bool $again also the ones that were not found, when what the library holds changes
      */
-    public function startNew(Library $library): void
+    public function startNew(Library $library, bool $again = false): void
     {
-        $ids = $this->seriesMetadataRepository->findUntriedSeriesIds($library);
+        $ids = $this->seriesMetadataRepository->findUntriedSeriesIds($library, $again);
         if ($ids !== []) {
             $this->add($library, array_map(static fn (int $id): array => ['series' => $id, 'parts' => [], 'replace_locked' => false], $ids));
         }

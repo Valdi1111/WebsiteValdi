@@ -275,4 +275,64 @@ class BookRepository extends ServiceEntityRepository
         return array_values(array_filter($books, static fn (Book $book): bool => str_starts_with((string) $book->getUrl(), $path . '/')));
     }
 
+    /**
+     * The shelves with a book the user has not finished.
+     *
+     * @return list<int>
+     */
+    public function findShelvesLeft(User $user): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('b')
+            ->select('DISTINCT IDENTITY(b.shelf)')
+            ->leftJoin('b.bookProgresses', 'bp', Join::WITH, 'bp.user = :user')
+            ->andWhere('b.shelf IS NOT NULL')
+            ->andWhere('bp.fraction IS NULL OR bp.fraction < 1')
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /**
+     * Some books, all the ones of some shelves and all the ones in no shelf of some libraries, with their metadata and
+     * their shelf, by path.
+     *
+     * @param list<int> $ids
+     * @param list<int> $shelves
+     * @param list<int> $libraries
+     *
+     * @return array<int, Book> by id
+     */
+    public function findTogether(array $ids, array $shelves, array $libraries): array
+    {
+        return $this->createQueryBuilder('b', 'b.id')
+            ->addSelect('bm', 's')
+            ->leftJoin('b.bookMetadata', 'bm')
+            ->leftJoin('b.shelf', 's')
+            ->andWhere('b.id IN (:ids) OR b.shelf IN (:shelves) OR (b.shelf IS NULL AND b.library IN (:libraries))')
+            ->setParameter('ids', $ids)
+            ->setParameter('shelves', $shelves)
+            ->setParameter('libraries', $libraries)
+            ->addOrderBy('b.url', \SortDirection::Ascending)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * The last books added to a library with their metadata, the newest first.
+     *
+     * @return list<Book>
+     */
+    public function findRecentlyAdded(Library $library, int $limit): array
+    {
+        return $this->createQueryBuilder('b')
+            ->addSelect('bm')
+            ->leftJoin('b.bookMetadata', 'bm')
+            ->andWhere('b.library = :library')
+            ->setParameter('library', $library)
+            ->addOrderBy('b.created', \SortDirection::Descending)
+            ->addOrderBy('b.id', \SortDirection::Descending)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
 }

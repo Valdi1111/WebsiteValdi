@@ -37,4 +37,25 @@ class BookProgressRepository extends ServiceEntityRepository
             ->getQuery()
             ->getOneOrNullResult();
     }
+
+    /**
+     * The books of every library the user has begun or finished, the ones read last first. The ones marked as read
+     * without being opened have no date and come last. Without the entities: only the first ones are shown.
+     *
+     * @return list<array{id: int, url: string, shelf: ?int, library: int, fraction: float, lastRead: ?\DateTimeInterface}>
+     */
+    public function findBegun(User $user): array
+    {
+        return $this->createQueryBuilder('p')
+            ->select('b.id', 'b.url', 'IDENTITY(b.shelf) AS shelf', 'IDENTITY(b.library) AS library', 'p.fraction', 'p.lastRead')
+            ->innerJoin('p.book', 'b')
+            ->andWhere('p.user = :user')
+            ->andWhere('p.fraction > 0')
+            ->andWhere('b.library IS NOT NULL')
+            ->setParameter('user', $user)
+            ->addOrderBy('p.lastRead', \SortDirection::Descending)
+            ->addOrderBy('b.id', \SortDirection::Descending)
+            ->getQuery()
+            ->getArrayResult();
+    }
 }

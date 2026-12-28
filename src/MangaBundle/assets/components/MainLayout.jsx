@@ -1,12 +1,20 @@
+import DashboardLayout from "@CoreBundle/components/dashboard/DashboardLayout";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import LibrarySelector from "@CoreBundle/components/libraries/LibrarySelector";
 import useManageLibrariesItem from "@CoreBundle/components/libraries/useManageLibrariesItem";
-import { BookOutlined, FolderOpenOutlined } from "@ant-design/icons";
+import { LAST_LIBRARY_PATHS } from "@MangaBundle/utils/paths";
+import { BookOutlined, FolderOpenOutlined, HomeOutlined } from "@ant-design/icons";
 import { Link } from "react-router";
 import React from "react";
 
 const navbarItems = paths => [
+    {
+        key: 'home',
+        label: <Link to="/">Home</Link>,
+        pathname_regex: /^\/$/,
+        icon: <HomeOutlined/>
+    },
     {
         key: 'library',
         label: <Link to={paths.library}>Library</Link>,
@@ -36,4 +44,13 @@ export default function MainLayout({ children }) {
         dropdownItems={manageItem}
         children={children}
     />;
+}
+
+const HOME_ITEMS = navbarItems(LAST_LIBRARY_PATHS);
+
+/**
+ * Layout of the home page, which is in no library: the navbar leads to the library shown last.
+ */
+export function HomeLayout({ children }) {
+    return <DashboardLayout navbarItems={HOME_ITEMS}>{children}</DashboardLayout>;
 }

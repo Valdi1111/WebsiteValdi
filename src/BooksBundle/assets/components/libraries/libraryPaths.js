@@ -36,6 +36,14 @@ export function libraryPaths(libraryId) {
     };
 }
 
+/** The same pages of the library shown last, for the navbar of the home page: these addresses redirect */
+export const LAST_LIBRARY_PATHS = {
+    all: '/library/all',
+    shelves: '/library/shelves',
+    notes: '/library/notes',
+    files: '/files',
+};
+
 /**
  * The page of another library that matches the one shown: All books, Shelves (also from the page of a shelf, which the
  * other library does not have), Notes or Files. The search and the filters of the address stay behind.

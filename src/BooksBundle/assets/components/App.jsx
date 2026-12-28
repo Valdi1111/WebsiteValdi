@@ -4,9 +4,10 @@ import createBackendApi from "@BooksBundle/components/BackendApi";
 import LibraryApi from "@BooksBundle/components/libraries/LibraryApi";
 import { AllBooksRedirect, BookRedirect, ShelfRedirect } from "@BooksBundle/components/libraries/redirects";
 import { site } from "@BooksBundle/components/libraries/site";
-import MainLayout from "@BooksBundle/components/library/MainLayout";
+import MainLayout, { HomeLayout } from "@BooksBundle/components/library/MainLayout";
 import BookId from "@BooksBundle/pages/BookId";
 import BookEdit from "@BooksBundle/pages/BookEdit";
+import Home from "@BooksBundle/pages/Home";
 import LibraryAll from "@BooksBundle/pages/LibraryAll";
 import LibraryFiles from "@BooksBundle/pages/LibraryFiles";
 import LibraryNotes from "@BooksBundle/pages/LibraryNotes";
@@ -22,8 +23,8 @@ import { App as AntdApp } from "antd";
 import React from "react";
 
 /**
- * Every page is below its library (libraryPaths.js, README §1); the addresses without one redirect. Outside
- * LibraryRoute the API client has no library: only its libraries() can be used.
+ * Every page but the home page is below its library (libraryPaths.js, README §1); the other addresses without one
+ * redirect. Outside LibraryRoute the API client has no library: only its libraries() and getDashboard() can be used.
  */
 export default function App() {
     const app = AntdApp.useApp();
@@ -74,13 +75,18 @@ export default function App() {
                             </MainLayout>
                         }/>
                     </Route>
-                    {/* The addresses without a library: bookmarks, the PWA and its shortcuts */}
-                    <Route path="/" element={<LibraryRedirect to={paths => paths.all}/>}/>
+                    <Route path="/" element={
+                        <HomeLayout>
+                            <Home/>
+                        </HomeLayout>
+                    }/>
+                    {/* The addresses without a library: the navbar of the home page, bookmarks, the shortcuts of the PWA */}
                     <Route path="/library/all" element={<AllBooksRedirect/>}/>
                     <Route path="/library/shelves" element={<LibraryRedirect to={paths => paths.shelves}/>}/>
                     <Route path="/library/shelves/none" element={<LibraryRedirect to={paths => paths.shelf('none')}/>}/>
                     <Route path="/library/shelves/:shelfId" element={<ShelfRedirect/>}/>
                     <Route path="/library/not-in-shelves" element={<LibraryRedirect to={paths => paths.shelf('none')}/>}/>
+                    <Route path="/library/notes" element={<LibraryRedirect to={paths => paths.notes}/>}/>
                     <Route path="/files" element={<LibraryRedirect to={paths => paths.files}/>}/>
                     <Route path="/books/:bookId" element={<BookRedirect/>}/>
                     <Route path="/books/:bookId/edit" element={<BookRedirect edit/>}/>

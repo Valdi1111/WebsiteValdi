@@ -28,6 +28,9 @@ export function libraryPaths(libraryId) {
     };
 }
 
+/** The same pages of the library shown last, for the navbar of the home page: these addresses redirect */
+export const LAST_LIBRARY_PATHS = { library: '/library', files: '/files' };
+
 /**
  * The page of another library that matches the one shown: the files, or the library (also from the page of a series,
  * which the other library does not have). The search and the open folder stay behind.

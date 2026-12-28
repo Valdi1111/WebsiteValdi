@@ -26,14 +26,22 @@ class NextBookFinder
     ) {
     }
 
-    public function find(Book $book): ?Book
+    /**
+     * @param list<Book>|null $loaded books in memory already, with at least all the ones of the shelf of this one; null
+     *                                reads them
+     */
+    public function find(Book $book, ?array $loaded = null): ?Book
     {
         $shelf = $book->getShelf();
         // The books right in the folder of the library are not a series
         if ($shelf === null && substr_count((string) $book->getUrl(), '/') < 2) {
             return null;
         }
-        $books = $shelf === null ? $this->books->findNotInShelves($book->getLibrary()) : $this->books->findByShelf($shelf);
+        $books = match (true) {
+            $loaded !== null => array_values(array_filter($loaded, static fn (Book $other): bool => $other->getShelf() === $shelf && $other->getLibrary() === $book->getLibrary())),
+            $shelf === null => $this->books->findNotInShelves($book->getLibrary()),
+            default => $this->books->findByShelf($shelf),
+        };
         $group = array_find(
             $this->grouper->group($books, $shelf?->getPath() ?? '/', null),
             static fn (array $group): bool => in_array($book, $group['books'], true),

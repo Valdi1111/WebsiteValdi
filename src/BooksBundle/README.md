@@ -12,6 +12,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Book registration** | The admin picks `.epub` files found on disk that are not registered yet, in a folder tree or newest first, and can upload new ones into a folder of the library from the same drawer (§4.6). The server reads the metadata (every creator and contributor with its role, series, dates) and finds the cover in the file itself; the browser only sends the path |
 | **Metadata refresh** | `books:metadata:refresh` reads every registered book again from its file and shows what changes, with a dry run (§4.7) |
 | **Shelves** | A shelf is a folder of the library with a name. Books are attached by path; the sub-folders of a shelf become sections of its page. The books in no shelf are a pseudo-shelf, "Not in shelves" |
+| **Home page** | What the user goes on reading, one book for each series, and the last books added to each library (§4.6) |
 | **Library views** | All books (search, sort, reading-status and shelf filters on the server, infinite scroll), the shelves index, one page per shelf; Plex-like cards whose size a slider sets; live refresh through Mercure |
 | **Covers** | Found in the EPUB package (four rules, raster images only), checked by their bytes, resized to WebP and cached by LiipImagine; the URL changes when the cover changes; `books:covers:warmup` generates the cached images ahead of time (§4.8) |
 | **Reader** | foliate-js in the browser. The file is read with HTTP `Range` requests, never downloaded whole. Paginated (one or two columns) or continuous scroll |
@@ -32,10 +33,11 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 
 ### Site map
 
-Every page is below its library, `/libraries/{library}` (`…` here):
+Every page but the home page is below its library, `/libraries/{library}` (`…` here):
 
 | URL | Page | What it shows |
 | :--- | :--- | :--- |
+| `/` | `pages/Home.jsx` | The home page, over every library (§4.6) |
 | `/libraries/{library}` | — | Redirects to `…/all` |
 | `…/all` | `pages/LibraryAll.jsx` | Every book of the library, searched, filtered and sorted; the ones read most recently first by default (§4.6) |
 | `…/shelves` | `pages/LibraryShelves.jsx` | The shelves index, "Not in shelves" first (§4.6) |
@@ -46,16 +48,16 @@ Every page is below its library, `/libraries/{library}` (`…` here):
 | `…/files`, `…/files/{folder path}` | `pages/LibraryFiles.jsx` (CoreBundle `FileManager`) | File manager of the library, on that folder; `?file=` shows a file of it (§7) |
 | anything else | `NotFoundComponent` | "Back Home" to `/` |
 
-The addresses without a library, from before there were several, redirect (`LibraryRedirect` of CoreBundle, and `components/libraries/redirects.jsx` for a book or a shelf); bookmarks, the installed PWA and its shortcuts use them:
+The addresses without a library redirect (`LibraryRedirect` of CoreBundle, and `components/libraries/redirects.jsx` for a book or a shelf). The navbar of the home page uses them, and so do the bookmarks from before there were several libraries and the shortcuts of the installed PWA:
 
-| Old URL | Leads to |
+| URL | Leads to |
 | :--- | :--- |
-| `/`, `/library/all`, `/library/shelves`, `/library/shelves/none`, `/library/not-in-shelves`, `/files` | The same page of the library shown last (kept per browser, localStorage `books.library`), or of the one with the lowest id. The search and the filters go along; `/library/all?shelf=12` goes to the library of that shelf |
+| `/library/all`, `/library/shelves`, `/library/shelves/none`, `/library/not-in-shelves`, `/library/notes`, `/files` | The same page of the library shown last (kept per browser, localStorage `books.library`), or of the one with the lowest id. The search and the filters go along; `/library/all?shelf=12` goes to the library of that shelf |
 | `/library/shelves/{shelf}`, `/books/{book}`, `/books/{book}/edit` | The library of that shelf or book, which the server tells (`GET /api/shelves/{shelf}/library`, `GET /api/books/{book}/library`) |
 
 The addresses of the pages are built in one place, `components/libraries/libraryPaths.js`; the components get the ones of their library from `useLibrary()`.
 
-The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **All books**, **Shelves**, **Notes**, **Files** (without their icons on a phone, where the names would not fit), the library selector (§4.1), and an avatar menu with Profile, Users (only `ROLE_ADMIN`), **Manage libraries** (books admins), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The reader uses `BookLayout`, a full-height page without navbar.
+The library pages share `MainLayout` (CoreBundle `PageLayout`): a navbar with **Home**, **All books**, **Shelves**, **Notes**, **Files** (on a phone the names have no icons and Home is only an icon, because the five names would not fit), the library selector (§4.1), and an avatar menu with Profile, Users (only `ROLE_ADMIN`), **Manage libraries** (books admins), the dark/light theme switch and Sign out. `MainLayout` also mounts the book detail drawer and the **Add books** drawer, which the pages open from their toolbar (`BookAddContext`). The home page is in no library, and has `HomeLayout`: the same navbar without the selector, whose entries lead to the library shown last, and neither of the two drawers. The reader uses `BookLayout`, a full-height page without navbar.
 
 The admin actions are shown only to `ROLE_ADMIN_BOOKS` (`useIsBooksAdmin`, from the roles of `GET /api/me`, inherited ones included): **Add books**, **Edit EPUB**, **Recreate** and **Delete** of a book (card menu and detail drawer; Edit EPUB also in the reader's header), **Add shelf**, **Create shelf**, **Edit** and **Delete** of a shelf, **Check files** (§4.9), **Check new volumes** (§4.10), **Manage libraries**, and write actions in the file manager (§7). The server checks the role on every action anyway.
 
@@ -236,6 +238,17 @@ The pages subscribe with `useMercureTopic` (a wrapper of the CoreBundle `useMerc
 The library pages put their header in `BooksToolbar` (`components/library/list/`), in the style of the site's table toolbars: the title with its count tag (`846 books`, or `Filtered: x / y` with a search or a filter), the admin buttons on the right (icon only on a phone), and below them the controls of the list, which wrap on a phone. The pages scroll inside the layout, with 24 px of padding on a desktop and 10 px on a phone.
 
 **Grids and card size.** The book grids (`CardGrid`) fill the page width with as many columns as fit, each at least as wide as the **cover size slider** sets (90–240 px; 240 because the thumbnails are 300 px wide), so the cards grow a little and leave no gap at the right. The value is kept per browser (localStorage `books.cardSize`) once the slider has moved, and every grid of the page follows it; until then 105 px on a phone (three columns) and 150 px on larger screens. The slider is in the toolbar; on a phone, the one of All books is in the "Filters" popover.
+
+**Home page** (`pages/Home.jsx`), over every library, with the rows of CoreBundle (`components/dashboard/`):
+
+- **"Continue reading"**: one book for each series, the series read last first. It is the book read last, or the next one that is not finished (`NextBookFinder`, §5.10). When no book follows, it is the last one the user left halfway, if any. A **series** is a shelf. For the books in no shelf it is their first-level folder, and a book right in the folder of the library is alone. A book marked as read without being opened has no date, so it does not bring its series into the row.
+- **"Recently added in …"**, one row for each library, the one with the newest book first: its last 20 books. The name of the row leads to All books.
+- The cover opens the reader. The title leads to the shelf of the book, or to All books of its library. Under the title is the series, or the authors.
+- The rows scroll sideways, with the two arrows on a wide screen and with the finger on a phone. The slider at the top right, which a phone does not have, is the one of the library pages.
+- A row without items is not shown. When no library has a book, the page says so.
+- The page asks for its data once, when it opens: it does not listen to the updates of the lists.
+
+`Dashboard` (the service) sends at most 4 queries, and one more for each library, whatever the number of books. It loads the shelves of the finished volumes together, and gives the books to `NextBookFinder::find()` as its second argument: without it `find()` would read a shelf at each call.
 
 **All books** (`pages/LibraryAll.jsx`, `useBookList`):
 
@@ -1120,7 +1133,7 @@ Sigil's **Split at Cursor** and **Merge** (`BookSplitMerge`, `ApiBookEditorSplit
 ## 8. App Shell and PWA
 
 - `IndexController::index` (`/{path}`, lowest priority, everything except `api/`) renders `templates/index.html.twig`: the `books` Encore entry in an empty `#root`, plus the manifest link.
-- `GET /manifest` returns the Web App Manifest: name "Books Valdi", standalone display (no bar of the browser), the orientation of the device, `web+booksvaldi` protocol handler, and three shortcuts (All books, Shelves, Not in shelves). The shortcuts and the start page are addresses without a library, so they open the library shown last (§1).
+- `GET /manifest` returns the Web App Manifest: name "Books Valdi", standalone display (no bar of the browser), the orientation of the device, `web+booksvaldi` protocol handler, and three shortcuts (All books, Shelves, Not in shelves). `start_url` is `/`, the home page. The shortcuts are addresses without a library, so they open the library shown last (§1).
 
 ---
 
@@ -1182,6 +1195,7 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 
 | Method | Path | Role | Purpose |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/dashboard` | user | `{continue: [item], libraries: [{id, name, items: [item]}]}`, the rows of the home page (§4.6), at most 20 items each. An item is `{id, library_id, shelf_id, title, creator, series, cover_url}`, with `fraction` and `last_read` (of the series) in `continue`, and `created` in a library |
 | `GET` | `/api/libraries` | user | The libraries by name: `[{id, name, books_count, shelves_count}]`, with `base_path` for the admins (§4.1) |
 | `GET` | `/api/libraries/manage`, `/api/libraries/folders?folder` | admin | What the "Manage libraries" drawer needs, and the folders right inside one, to choose the one of a new library ([answers](../CoreBundle/src/Service/Library/README.md#2-what-a-bundle-gives-the-server)) |
 | `POST` | `/api/libraries` | admin | Add `{name, folder}`: `{id}`; `400`, `409`, `422` ([rules](../CoreBundle/src/Service/Library/README.md#1-the-folder-of-a-library)) |
@@ -1285,6 +1299,8 @@ Console: `books:metadata:refresh [--book=ID] [--dry-run]` reads the books again 
 | `Repository/BookRepositoryTest` | The "All books" query for every sort and direction, with every status, shelf and search filter: the three queries (page, filtered count, library count), the ORDER BY with the id tie-break, the user in the join condition and never in the WHERE (also in the compiled SQL), the bound parameters, escaped `%` / `_` / `\` in the search, the 8-word cap, no Doctrine deprecation; the books below a folder (wildcards escaped, exact prefix, metadata and shelf in the same query); the shelf, "not in shelves", shelf-statistics, books-with-a-cover and file-paths queries compile. The repository keeps string literals out of its DQL, since compiling one would need a database connection |
 | `Model/Api/BookListQueryTest` | `BookListQuery` validation (limits, order, shelf id or `none`, no trailing line break), `terms()`, `direction()`, `isFiltered()`; binding through the real `RequestPayloadValueResolver` with the attribute of the controller: defaults on an empty query string, strings to ints and enums, `400` for invalid values |
 | `Service/NextBookFinderTest`, `Controller/ApiBooksNextTest` | The next volume (§5.10): numbers from the title, the file name or the metadata, half volumes, gaps, two editions, titles that count in another way than the file names, two series in a folder, books without number, sub-folders, books in no shelf; the answer of the route |
+| `Service/DashboardTest`, `Repository/DashboardQueriesTest` | The rows of the home page (§4.6): the book of each series, the books in no shelf, two users who do not see each other's progress, the number of queries; the queries compile |
+| `Controller/ApiDashboardControllerTest` | Over HTTP: the role, the row of the user who is logged in |
 | `Service/BookFolderGrouperTest` | Groups of a shelf and of the library root: root group first, natural order, no empty group, deeper paths, books outside the base folder |
 | `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one, folder counts, empty shelves, order kept, the count of new volumes, the upcoming ones of every shelf by date; `BookCoverUrlGenerator` |
 | `Service/Release/NewVolumeFinderTest`, `Service/Release/RanobeDbClientTest`, `Service/Release/ReleaseCheckerTest`, `Command/BooksReleasesCheckCommandTest` | The new and upcoming volumes (§4.10): parts, half volumes, series without numbers, short stories, dates to come or not fully known; the series found by name or not, the volumes kept, the second between two requests; a check with a failing series, an unreachable site, a shelf deleted meanwhile, and its progress in the cache and on the topic; the command for every library or one, and its exit codes |

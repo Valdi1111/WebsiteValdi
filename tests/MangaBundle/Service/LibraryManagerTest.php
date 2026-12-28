@@ -9,6 +9,7 @@ use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\LibraryManager;
 use App\MangaBundle\Service\LibraryRoots;
+use App\MangaBundle\Service\PartCache;
 use App\MangaBundle\Service\ScanProgress;
 use App\Tests\MangaBundle\MangaFixture;
 use Doctrine\ORM\EntityManagerInterface;
@@ -29,11 +30,13 @@ class LibraryManagerTest extends TestCase
     /** @var list<mixed> what is saved and removed, in order */
     private array $calls = [];
     private ScanProgress $scanProgress;
+    private ArrayAdapter $pageSizes;
 
     protected function setUp(): void
     {
         $this->fixture = new MangaFixture();
         $this->scanProgress = new ScanProgress(new ArrayAdapter());
+        $this->pageSizes = new ArrayAdapter();
         $this->fixture->archive('Manga/A/Chapter 1.zip', ['1.jpg']);
     }
 
@@ -50,13 +53,17 @@ class LibraryManagerTest extends TestCase
         $this->assertSame([['persist', $library], 'flush'], $this->calls);
     }
 
-    public function testDeletesALibraryWithItsCovers(): void
+    public function testDeletesALibraryWithWhatWasMadeOfItsParts(): void
     {
+        foreach (['11', '13'] as $part) {
+            $this->pageSizes->save($this->pageSizes->getItem($part)->set('sizes'));
+        }
         $library = MangaFixture::library(folder: $this->fixture->root . '/Manga');
 
         $this->manager([11, 12])->delete($library);
 
         $this->assertSame([['covers', ['11', '12'], CoverUrlGenerator::FILTERS], ['remove', $library], 'flush'], $this->calls);
+        $this->assertSame([false, true], [$this->pageSizes->hasItem('11'), $this->pageSizes->hasItem('13')]);
         $this->assertFileExists($this->fixture->root . '/Manga/A/Chapter 1.zip');
     }
 
@@ -104,7 +111,7 @@ class LibraryManagerTest extends TestCase
             $entityManager,
             $this->createStub(LibraryRepository::class),
             $this->createConfiguredStub(PartRepository::class, ['findIdsByLibrary' => $parts]),
-            $cacheManager,
+            new PartCache($cacheManager, $this->pageSizes),
             $this->scanProgress,
             new LibraryRoots([$this->fixture->root]),
             new LockFactory(new InMemoryStore()),

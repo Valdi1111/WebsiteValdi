@@ -37,6 +37,28 @@ class FolderPagesTest extends TestCase
         $this->assertSame(13, $pages->getSize());
     }
 
+    public function testTheVersionChangesWithAnImage(): void
+    {
+        $folder = $this->fixture->folder('A', ['1.jpg', '2.jpg']);
+        $time = time() - 1000;
+        foreach (['A/1.jpg', 'A/2.jpg', 'A'] as $path) {
+            $this->fixture->touch($path, $time);
+        }
+        $version = FolderPages::read($folder)->getVersion();
+        $this->assertSame($version, FolderPages::read($folder)->getVersion());
+
+        $this->fixture->file('A/2.jpg', MangaFixture::image('another one'));
+        $this->fixture->touch('A', $time);
+        $written = FolderPages::read($folder)->getVersion();
+        $this->assertNotSame($version, $written, 'An image written over, which does not change the time of the folder');
+
+        $this->fixture->file('A/2.jpg', MangaFixture::image('one more') . 'x');
+        foreach (['A/2.jpg', 'A'] as $path) {
+            $this->fixture->touch($path, $time);
+        }
+        $this->assertNotContains(FolderPages::read($folder)->getVersion(), [$version, $written], 'Another size with the old time');
+    }
+
     public function testAMissingFolder(): void
     {
         $this->expectException(MangaException::class);

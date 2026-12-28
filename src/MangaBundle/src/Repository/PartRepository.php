@@ -69,6 +69,29 @@ class PartRepository extends ServiceEntityRepository
     }
 
     /**
+     * The parts of the libraries that can have a cover, by id: whether each one is the first of its series.
+     *
+     * @param int $after only the ones with a higher id
+     *
+     * @return array<int, bool>
+     */
+    public function findWithCover(int $after = 0): array
+    {
+        $rows = $this->createQueryBuilder('p')
+            ->select('p.id', 'p.position')
+            ->andWhere('p.id > :after')
+            ->andWhere('p.missing = :missing')
+            ->andWhere('p.error IS NULL')
+            ->addOrderBy('p.id', \SortDirection::Ascending)
+            ->setParameter('after', $after)
+            ->setParameter('missing', false)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(static fn (int $position): bool => $position === 1, array_column($rows, 'position', 'id'));
+    }
+
+    /**
      * The first part that can be read of each series: the one that gives the cover, by the id of the series.
      *
      * @param list<int> $ids

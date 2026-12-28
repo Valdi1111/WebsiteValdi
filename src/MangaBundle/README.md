@@ -78,8 +78,8 @@ The paths of the series and of the parts are compared byte by byte (`utf8mb4_bin
 
 `php bin/console manga:scan [--library=ID]` (`MangaScanner`) brings the tables in line with the folder of each library, one after the other, or of one only. On the `core_async` worker it runs every night at 05:00 for every library, and for one library when an admin asks (`POST /api/libraries/{library}/scan`) or has just added it.
 
-- **Only what changed is opened.** An archive with the same size and time, and a folder of images with the same time, are not read again: of such a folder the scan only lists the names, to find the parts below it. Of an archive only its directory is read, never the images. On the development machine 4000 parts took 9 seconds the first time and 0.3 seconds the next one.
-- **New parts** are added. **Changed parts** are read again, and their covers are made again.
+- **Only what changed is opened.** A part with the same size and time is not read again. The size of a folder is the one of its images, and its time the last one among the folder and its images, so an image that is written over counts as a change. Of an archive only its directory is read, never the images. On the development machine 4000 parts took 9 seconds the first time and 0.3 seconds the next one.
+- **New parts** are added. **Changed parts** are read again, and what was made of them is removed (`PartCache`).
 - **What is gone** is marked as `missing`, and no list shows it. The row stays, so a part that comes back at the same path has its progress again. A file that is moved or renamed is a new part, without the progress of the old one.
 - **What an admin corrected stays:** title, reading mode, kind, number and place.
 - **A broken archive** (not a zip, a password, no images) does not stop the scan. The reason is in `error` of the part, and in the result of every scan until the file changes.
@@ -172,11 +172,11 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 - **On a phone** (`small=1`, `SmallPage`): a JPEG or a PNG whose shorter side is more than 1200 px is made that large, as a JPEG. A page of 1.6 to 1.9 MB becomes about 0.5 MB, in 0.2 seconds on the development machine. It is made at each request and not kept on the server: the browser keeps it. Any other image is sent as it is.
 - The session is released first (`PdoSessionHandler` locks it), so several pages load at the same time.
 
-**The size of the pages** (`PageSizeReader`): the first request of a part reads the start of each image, for at most one second, then the sizes are in the cache. On a slow disk the last pages may have `null` the first time: the next request goes on from there.
+**The size of the pages** (`PageSizeReader`): the first request of a part reads the start of each image, for at most one second, then the sizes are in the cache, until the part changes or is removed. On a slow disk the last pages may have `null` the first time: the next request goes on from there.
 
 **The automatic mode** (`ReadingMode::fromPages()`): `vertical` when at least half of the pages are 1.9 times as high as wide or more, else `rtl`.
 
-**Covers** (LiipImagine): the first page of a part, 300 px wide (`manga_thumb`) or 600 px (`manga_cover`), WebP. A long strip is cut after its top. They are made at the first view and cached by the id of the part, as the covers of the books. The URL may answer an error (a first page that is not an image): the page needs an image to show then.
+**Covers** (LiipImagine): the first page of a part, 300 px wide (`manga_thumb`) or 600 px (`manga_cover`), WebP. A long strip is cut after its top. They are cached by the id of the part, as the covers of the books. `manga:covers:warmup` makes the ones that are not there after each scan, on the `core_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. A cover that a page asks for before is made at that moment, and keeps a PHP-FPM process busy: with 5 of them, the covers of one new series made the reader wait (production, 2026-12-28). `MangaCoverLoader` decodes a large JPEG at a smaller size: 80 to 125 ms for a cover instead of 250 to 380 ms on the development machine. The URL may answer an error (a first page that is not an image): the page needs an image to show then.
 
 ## 6. Pages of the site
 
@@ -280,7 +280,6 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 - **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for a manga: an admin sets the series to `vertical`.
 - **A series moved to another library** is a new series there, without the progress and the corrections of the old one.
 - **Seasons in the names** are read from `S2`, `Season 2` and `Stagione 2`. With other words (`Part 2`, `2nd Season`) the numbers of the same folder are mixed: an admin gives the parts a place, or puts each season in its folder.
-- **An image replaced inside a folder** by another one with the same name does not change the time of the folder. The browser shows the old one until it leaves its cache, and the scan does not see the change.
 - **An image next to other parts** is ignored, also when there are many (`Chapter 5/1.jpg` when `Chapter 5/Extra/1.jpg` exists).
 - **A `.zip` that is not a part** is opened at every scan, because nothing remembers it.
 - **The place in a part** is per user, but it is read only when the part opens: two devices open on the same part do not follow each other.
@@ -297,6 +296,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Model/NaturalOrderTest`, `PartOrderTest`, `ReadingModeTest` | The natural order, the order of the parts with the seasons and the fixed places, the automatic mode |
 | `Model/Pages/*` | The pages of an archive and of a folder: what is left out, entries that point outside, links, passwords, broken files; the page of a phone |
 | `Service/MangaScannerTest` | The scan: what is a series and a part, unchanged files not opened again, new, missing and found again, errors, corrections kept, a disk that is not mounted, a series stored before the libraries, another folder with its name, the other libraries left alone, a library deleted during its scan |
+| `Command/MangaCoversWarmupCommandTest` | Which covers it makes, one that cannot be made, a long run that goes on in another one |
 | `Service/PageSizeReaderTest`, `MangaCoverLoaderTest`, `SeriesViewTest` | The sizes and their time limit, the covers and their shape, where a user goes on reading and the releases of a series |
 | `Controller/MangaRoutesTest` | Over HTTP: every route refused without the role, the routes of the admins refused to a user, the image of a page with its type and cache headers, what is not served, a library whose folder is not there |
 | `Controller/LibraryRoutesTest` | Every route of a series or a part below its library: the ones of another library, or of none, are not found; every controller below a library resolves it |

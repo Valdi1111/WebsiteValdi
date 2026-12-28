@@ -35,9 +35,12 @@ final readonly class FolderPages implements PartPages
             throw MangaException::unreadable('The folder cannot be read.');
         }
 
+        // An image that is written over does not change the time of its folder
+        $modified = max((int) filemtime($folder), ...array_column($pages, 'modified'));
+
         return new self(
             NaturalOrder::sort($pages, static fn (array $page): string => basename($page['path'])),
-            dechex((int) filemtime($folder)),
+            dechex($modified) . '-' . dechex(array_sum(array_column($pages, 'size'))),
         );
     }
 

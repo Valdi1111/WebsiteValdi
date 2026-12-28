@@ -10,11 +10,10 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * The width and the height of the pages of a part, for the reader: it keeps the place of a page that is not loaded yet,
- * and chooses the vertical mode. Only the start of each image is read, once, then the sizes are in the cache.
+ * and chooses the vertical mode. Only the start of each image is read, once, then the sizes are in the cache (PartCache).
  */
 class PageSizeReader
 {
-    private const int TTL = 90 * 86400;
     private const int HEAD_BYTES = 64 * 1024;
     /** For a JPEG with long metadata before its size */
     private const int LONG_HEAD_BYTES = 1024 * 1024;
@@ -44,7 +43,7 @@ class PageSizeReader
             $sizes[] = $this->readPage($pages, $page);
         }
         if (count($sizes) > $known) {
-            $this->cache->save($item->set(['version' => $pages->getVersion(), 'sizes' => $sizes])->expiresAfter(self::TTL));
+            $this->cache->save($item->set(['version' => $pages->getVersion(), 'sizes' => $sizes]));
         }
 
         return array_map(

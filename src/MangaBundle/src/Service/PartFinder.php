@@ -15,8 +15,8 @@ class PartFinder
     /**
      * @param string $folder the absolute folder of the series
      *
-     * @return array<string, array{type: PartType, size: int, modified: int}> by path below the folder:
-     *         of a folder of images, `size` is 0
+     * @return array<string, array{type: PartType, size: int, modified: int}> by path below the folder. Of a folder of
+     *         images the size is the one of its images, and the time the last one among the folder and its images
      *
      * @throws \RuntimeException when a folder or a file cannot be read
      */
@@ -35,7 +35,7 @@ class PartFinder
     {
         $folder = $path === '' ? $root : $root . '/' . $path;
         $before = count($found);
-        $images = false;
+        $images = [];
         // hasChildren() is false for a link, and asks the disk about an entry only when the listing did not tell its type
         $entries = new \RecursiveDirectoryIterator($folder, \FilesystemIterator::SKIP_DOTS);
         foreach ($entries as $entry) {
@@ -45,15 +45,22 @@ class PartFinder
                 continue;
             }
             if (MangaFile::isImage($name)) {
-                $images = true;
+                if (!$entry->isLink() && $entry->isFile()) {
+                    $images[] = ['size' => $entry->getSize(), 'modified' => $entry->getMTime()];
+                }
             } elseif ($entries->hasChildren()) {
                 $this->search($root, $entryPath, $found);
             } elseif (MangaFile::isArchive($name) && !$entry->isLink() && $entry->isFile()) {
                 $found[$entryPath] = ['type' => PartType::Archive, 'size' => $entry->getSize(), 'modified' => $entry->getMTime()];
             }
         }
-        if ($images && count($found) === $before) {
-            $found[$path] = ['type' => PartType::Folder, 'size' => 0, 'modified' => (int) filemtime($folder)];
+        if ($images !== [] && count($found) === $before) {
+            $found[$path] = [
+                'type' => PartType::Folder,
+                'size' => array_sum(array_column($images, 'size')),
+                // An image that is written over does not change the time of its folder
+                'modified' => max((int) filemtime($folder), ...array_column($images, 'modified')),
+            ];
         }
     }
 }

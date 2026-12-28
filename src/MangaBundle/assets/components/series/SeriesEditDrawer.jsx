@@ -1,22 +1,23 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
+import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
 import CoverPicker from "@MangaBundle/components/shared/CoverPicker";
 import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
 import LockableItem, { LocksItem } from "@MangaBundle/components/shared/LockableItem";
 import { editedFields, isChanged, mergeFields, mergeLocks, readable } from "@MangaBundle/utils/metadata";
 import { PLAIN_NUMBERS, plainNumberLabel } from "@MangaBundle/utils/plainNumbers";
-import { AUTOMATIC, READING_MODE_LABELS } from "@MangaBundle/utils/readingModes";
-import { Form, Input, InputNumber, Radio, Select } from "antd";
+import { AS_LIBRARY, DIRECTIONS, MODES, nameOf } from "@MangaBundle/utils/readingModes";
+import { Form, Input, InputNumber, Select } from "antd";
 import React from "react";
 
 /** The fields by the request that saves them */
-const SETTINGS = ['title', 'reading_mode', 'plain_number'];
+const SETTINGS = ['title', 'reading_mode', 'reading_direction', 'plain_number'];
 const METADATA = ['description', 'authors', 'artists', 'genres', 'status', 'year'];
 /** The fields with a lock; the cover has its own, see CoverPicker */
 const LOCKABLE = ['title', ...METADATA];
 /** The states of MangaBaka */
 const STATUSES = ['releasing', 'completed', 'hiatus', 'cancelled', 'upcoming', 'unknown'].map(value => ({ value, label: readable(value) }));
-/** A value of the radio buttons, which cannot be null */
-const AS_LIBRARY = '';
+/** A value of the buttons, which cannot be null */
+const NUMBER_AS_LIBRARY = '';
 
 const EMPTY = { description: null, authors: [], artists: [], genres: [], status: null, year: null, locked: [] };
 
@@ -35,7 +36,6 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
     const api = useBackendApi();
     const { description, authors, artists, genres, status, year, locked } = series.metadata ?? EMPTY;
     const [savingCover, setSavingCover] = React.useState(false);
-    const libraryMode = READING_MODE_LABELS[series.library_reading_mode].toLowerCase();
 
     // The page can be older than the server, which reads the metadata in the background
     const save = async (values, opened) => {
@@ -60,7 +60,8 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
         initialValues={{
             title: series.title,
             reading_mode: series.reading_mode,
-            plain_number: series.plain_number ?? AS_LIBRARY,
+            reading_direction: series.reading_direction,
+            plain_number: series.plain_number ?? NUMBER_AS_LIBRARY,
             description,
             authors,
             artists,
@@ -92,21 +93,26 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
                 onSaving={setSavingCover}
             />
         </Form.Item>
-        <Form.Item label="Reading mode" name="reading_mode" extra="Everyone can choose another one in the reader.">
-            <Radio.Group vertical options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({
-                value,
-                label: value === AUTOMATIC ? `As the library (${libraryMode})` : label,
-            }))}/>
+        <Form.Item
+            label="Reading mode"
+            name="reading_mode"
+            extra={`The library: ${nameOf(MODES, series.library_reading_mode)}. Everyone can choose another one in the reader.`}
+        >
+            <ChoiceButtons options={[AS_LIBRARY, ...MODES]}/>
+        </Form.Item>
+        <Form.Item
+            label="Direction"
+            name="reading_direction"
+            extra={`The library: ${nameOf(DIRECTIONS, series.library_reading_direction)}. Everyone can choose another one in the reader.`}
+        >
+            <ChoiceButtons options={[AS_LIBRARY, ...DIRECTIONS]}/>
         </Form.Item>
         <Form.Item
             label="Files named with a number only"
             name="plain_number"
-            extra="Such as 012.cbz. What was corrected by hand stays."
+            extra={`The library: ${plainNumberLabel(series.library_plain_number).toLowerCase()}. Such as 012.cbz. What was corrected by hand stays.`}
         >
-            <Radio.Group vertical options={[
-                { value: AS_LIBRARY, label: `As the library (${plainNumberLabel(series.library_plain_number).toLowerCase()})` },
-                ...PLAIN_NUMBERS,
-            ]}/>
+            <ChoiceButtons options={[{ value: NUMBER_AS_LIBRARY, label: 'As the library' }, ...PLAIN_NUMBERS]}/>
         </Form.Item>
         <LockableItem label="Description" name="description">
             <Input.TextArea autoSize={{ minRows: 4, maxRows: 14 }}/>

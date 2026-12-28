@@ -3,6 +3,7 @@
 namespace App\MangaBundle\Model\Api;
 
 use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -12,14 +13,15 @@ use Symfony\Component\Validator\Constraints as Assert;
 readonly class SeriesInput
 {
     public function __construct(
-        public ReadingMode  $readingMode,
+        public ReadingMode      $readingMode,
+        public ReadingDirection $readingDirection,
 
         #[Assert\NotBlank(normalizer: 'trim')]
         #[Assert\Length(max: 255)]
-        public string       $title = '',
+        public string           $title = '',
 
         /** Null: as the library */
-        public ?PlainNumber $plainNumber = null,
+        public ?PlainNumber     $plainNumber = null,
     ) {
     }
 }

@@ -4,6 +4,7 @@ namespace App\MangaBundle\Entity;
 
 use App\CoreBundle\Model\Library\LibraryInterface;
 use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\LibraryRepository;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
@@ -33,6 +34,10 @@ class Library implements LibraryInterface
     /** Of its series that have none of their own */
     #[ORM\Column(length: 20, enumType: ReadingMode::class, options: ['default' => ReadingMode::Automatic])]
     private ReadingMode $readingMode = ReadingMode::Automatic;
+
+    /** Of its series that have none of their own */
+    #[ORM\Column(length: 20, enumType: ReadingDirection::class, options: ['default' => ReadingDirection::Automatic])]
+    private ReadingDirection $readingDirection = ReadingDirection::Automatic;
 
     /** Of its series that have none of their own */
     #[ORM\Column(length: 20, enumType: PlainNumber::class, options: ['default' => PlainNumber::Automatic])]
@@ -78,6 +83,18 @@ class Library implements LibraryInterface
     public function setReadingMode(ReadingMode $readingMode): static
     {
         $this->readingMode = $readingMode;
+
+        return $this;
+    }
+
+    public function getReadingDirection(): ReadingDirection
+    {
+        return $this->readingDirection;
+    }
+
+    public function setReadingDirection(ReadingDirection $readingDirection): static
+    {
+        $this->readingDirection = $readingDirection;
 
         return $this;
     }

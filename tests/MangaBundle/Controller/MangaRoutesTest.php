@@ -197,8 +197,9 @@ class MangaRoutesTest extends WebTestCase
         yield 'an unknown kind' => ['PUT', '/parts', ['parts' => [11], 'kind' => 'book'], 'kind'];
         yield 'no part' => ['PUT', '/parts', ['parts' => [], 'kind' => 'volume'], 'parts'];
         yield 'an unknown reading mode' => ['PUT', '/series', ['series' => [5], 'reading_mode' => 'down'], 'reading_mode'];
-        yield 'an unknown setting' => ['PUT', '/settings', ['reading_mode' => 'auto', 'plain_number' => 'page'], 'plain_number'];
-        yield 'a setting that is not there' => ['PUT', '/settings', ['reading_mode' => 'auto'], 'plain_number'];
+        yield 'an unknown direction' => ['PUT', '/series', ['series' => [5], 'reading_direction' => 'down'], 'reading_direction'];
+        yield 'an unknown setting' => ['PUT', '/settings', ['reading_mode' => 'auto', 'reading_direction' => 'auto', 'plain_number' => 'page'], 'plain_number'];
+        yield 'a setting that is not there' => ['PUT', '/settings', ['reading_mode' => 'auto', 'reading_direction' => 'auto'], 'plain_number'];
         yield 'ids that are not numbers' => ['POST', '/remove', ['series' => ['a'], 'files' => true], 'series'];
         yield 'a path that is not a text' => ['POST', '/restore', ['paths' => [['a']]], 'paths'];
         yield 'nothing to restore' => ['POST', '/restore', [], 'paths'];
@@ -243,7 +244,7 @@ class MangaRoutesTest extends WebTestCase
         }
 
         $this->assertSame([
-            ['reading_mode' => 'auto', 'plain_number' => 'auto'],
+            ['reading_mode' => 'auto', 'reading_direction' => 'auto', 'plain_number' => 'auto'],
             ['items' => []],
             ['items' => [['path' => 'A/Chapter 2', 'name' => 'Chapter 2', 'rule' => '/Chapter\ 2', 'file' => 'A/.mangaignore']]],
             ['conversion' => null],

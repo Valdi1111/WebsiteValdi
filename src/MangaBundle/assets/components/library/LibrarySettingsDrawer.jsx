@@ -1,8 +1,9 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
+import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
 import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
 import { PLAIN_NUMBERS } from "@MangaBundle/utils/plainNumbers";
-import { READING_MODE_LABELS } from "@MangaBundle/utils/readingModes";
-import { Form, Radio } from "antd";
+import { AS_AUTOMATIC, DIRECTIONS, MODES } from "@MangaBundle/utils/readingModes";
+import { Form } from "antd";
 import React from "react";
 
 /**
@@ -25,16 +26,23 @@ export default function LibrarySettingsDrawer(props) {
         <Form.Item
             label="Reading mode"
             name="reading_mode"
-            extra="For the series without one of their own. Automatic: vertical when the pages are much taller than wide, else left to right for a manhwa matched with MangaBaka and right to left for the others."
+            extra="For the series without one of their own. Automatic: a long strip when the pages are much taller than wide."
         >
-            <Radio.Group vertical options={Object.entries(READING_MODE_LABELS).map(([value, label]) => ({ value, label }))}/>
+            <ChoiceButtons options={[AS_AUTOMATIC, ...MODES]}/>
+        </Form.Item>
+        <Form.Item
+            label="Direction"
+            name="reading_direction"
+            extra="For the series without one of their own. Automatic: left to right for a manhwa matched with MangaBaka, and right to left for the others."
+        >
+            <ChoiceButtons options={[AS_AUTOMATIC, ...DIRECTIONS]}/>
         </Form.Item>
         <Form.Item
             label="Files named with a number only"
             name="plain_number"
             extra="Such as 012.cbz. Automatic: a volume when it is a .cbz, else a chapter. The volumes and chapters already there change too, except the ones corrected by hand."
         >
-            <Radio.Group vertical options={PLAIN_NUMBERS}/>
+            <ChoiceButtons options={PLAIN_NUMBERS}/>
         </Form.Item>
     </EditDrawer>;
 }

@@ -13,7 +13,8 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * What a library sets for its series that have no setting of their own: {reading_mode, plain_number}.
+ * What a library sets for its series that have no setting of their own: {reading_mode, reading_direction,
+ * plain_number}.
  */
 #[ResolveEntityFromRoute(setter: 'setLibrary')]
 #[IsGranted('ROLE_USER_MANGA', null, 'Access Denied.')]
@@ -25,7 +26,11 @@ class ApiSettingsController extends AbstractController
     #[Route('', name: 'get', methods: ['GET'])]
     public function get(): Response
     {
-        return $this->json(['reading_mode' => $this->library->getReadingMode(), 'plain_number' => $this->library->getPlainNumber()]);
+        return $this->json([
+            'reading_mode' => $this->library->getReadingMode(),
+            'reading_direction' => $this->library->getReadingDirection(),
+            'plain_number' => $this->library->getPlainNumber(),
+        ]);
     }
 
     #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
@@ -33,7 +38,7 @@ class ApiSettingsController extends AbstractController
     public function edit(#[MapRequestPayload] SettingsInput $input, PlainNumberUpdater $updater, EntityManagerInterface $entityManager): Response
     {
         $isChanged = $this->library->getPlainNumber() !== $input->plainNumber;
-        $this->library->setReadingMode($input->readingMode)->setPlainNumber($input->plainNumber);
+        $this->library->setReadingMode($input->readingMode)->setReadingDirection($input->readingDirection)->setPlainNumber($input->plainNumber);
         if ($isChanged) {
             $updater->updateLibrary($this->library);
         }

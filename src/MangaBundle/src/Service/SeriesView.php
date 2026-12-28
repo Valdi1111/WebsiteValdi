@@ -49,6 +49,7 @@ class SeriesView
                 'title' => $item->getTitle(),
                 'path' => $item->getPath(),
                 'reading_mode' => $item->getReadingMode(),
+                'reading_direction' => $item->getReadingDirection(),
                 'state' => $item->getState(),
                 // Of a series that is gone, every part is
                 'missing_count' => $item->isPresent() ? (int) ($counts['missing'] ?? 0) : 0,
@@ -77,6 +78,7 @@ class SeriesView
 
         return $this->summaries($user, [$series], CoverUrlGenerator::FILTER_COVER)[0] + $this->metadataView->detail($series) + [
             'library_reading_mode' => $series->getLibrary()->getReadingMode(),
+            'library_reading_direction' => $series->getLibrary()->getReadingDirection(),
             'plain_number' => $series->getPlainNumber(),
             'library_plain_number' => $series->getLibrary()->getPlainNumber(),
             'continue' => $this->toContinue($parts, $progress),

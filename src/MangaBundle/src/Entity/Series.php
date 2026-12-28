@@ -4,6 +4,7 @@ namespace App\MangaBundle\Entity;
 
 use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\SeriesRepository;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
@@ -37,6 +38,9 @@ class Series
 
     #[ORM\Column(length: 20, enumType: ReadingMode::class, options: ['default' => ReadingMode::Automatic])]
     private ReadingMode $readingMode = ReadingMode::Automatic;
+
+    #[ORM\Column(length: 20, enumType: ReadingDirection::class, options: ['default' => ReadingDirection::Automatic])]
+    private ReadingDirection $readingDirection = ReadingDirection::Automatic;
 
     /** Null: as the library */
     #[ORM\Column(length: 20, nullable: true, enumType: PlainNumber::class)]
@@ -133,11 +137,31 @@ class Series
     }
 
     /**
-     * The mode of the series, or of its library when it has none.
+     * The mode of the series, or of its library when it has none. "Automatic" when neither has one.
      */
     public function resolveReadingMode(): ReadingMode
     {
         return $this->readingMode === ReadingMode::Automatic ? $this->library->getReadingMode() : $this->readingMode;
+    }
+
+    public function getReadingDirection(): ReadingDirection
+    {
+        return $this->readingDirection;
+    }
+
+    public function setReadingDirection(ReadingDirection $readingDirection): static
+    {
+        $this->readingDirection = $readingDirection;
+
+        return $this;
+    }
+
+    /**
+     * The direction of the series, or of its library when it has none. "Automatic" when neither has one.
+     */
+    public function resolveReadingDirection(): ReadingDirection
+    {
+        return $this->readingDirection === ReadingDirection::Automatic ? $this->library->getReadingDirection() : $this->readingDirection;
     }
 
     public function getPlainNumber(): ?PlainNumber

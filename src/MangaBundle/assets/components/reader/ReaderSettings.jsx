@@ -3,7 +3,7 @@ import {
     FIT_BOTH, FIT_HEIGHT, FIT_WIDTH, NO_LIMIT, PAGE_LIMIT, STRIP_WIDTH,
 } from "@MangaBundle/components/reader/useReaderSettings";
 import { BOTTOM, HIDDEN, LEFT, LIGHT, NORMAL, RIGHT } from "@MangaBundle/utils/pageBlocks";
-import { LEFT_TO_RIGHT, READING_MODE_LABELS, RIGHT_TO_LEFT, STRIP } from "@MangaBundle/utils/readingModes";
+import { DIRECTIONS, LEFT_TO_RIGHT, MODES, nameOf, PAGES, RIGHT_TO_LEFT, STRIP } from "@MangaBundle/utils/readingModes";
 import { SettingOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Drawer, Flex, Segmented, Slider, Typography } from "antd";
 import React from "react";
@@ -42,7 +42,12 @@ const LimitRow = ({ label, limit }) => <Flex align="center" gap={8}>
  * @param {boolean} [props.withBar] the progress bar of a desktop has its own
  */
 export function SettingsFields({ settings, withBar = false }) {
-    const { automaticMode, vertical, rtl, isChosen, twoPages, stripWidth, bar, setBar } = settings;
+    const { automatic, vertical, rtl, isChosen, twoPages, stripWidth, bar, setBar } = settings;
+
+    const automaticName = [
+        nameOf(MODES, automatic.vertical ? STRIP : PAGES),
+        nameOf(DIRECTIONS, automatic.rtl ? RIGHT_TO_LEFT : LEFT_TO_RIGHT),
+    ].join(', ');
 
     const onDisplay = value => {
         settings.setStrip(value === STRIP);
@@ -52,24 +57,27 @@ export function SettingsFields({ settings, withBar = false }) {
     };
 
     return <Flex vertical gap="large">
-        <Field label="Pages" hint={!vertical && twoPages ? 'Two pages need a wide window, else there is one.' : undefined}>
+        <Field label="Pages" hint={!vertical && twoPages ? 'The shift is for this volume or chapter only. Two pages need a wide window, else there is one.' : undefined}>
             <Segmented
                 block
                 options={[{ value: SINGLE, label: 'Single' }, { value: DOUBLE, label: 'Double' }, { value: STRIP, label: 'Long strip' }]}
                 value={vertical ? STRIP : twoPages ? DOUBLE : SINGLE}
                 onChange={onDisplay}
             />
+            {!vertical && twoPages && <Checkbox checked={settings.shifted} onChange={event => settings.setShifted(event.target.checked)}>
+                Shift the pairs by one page
+            </Checkbox>}
         </Field>
         <Field label="Direction">
             <Segmented
                 block
-                options={[{ value: LEFT_TO_RIGHT, label: 'Left to right' }, { value: RIGHT_TO_LEFT, label: 'Right to left' }]}
+                options={DIRECTIONS}
                 value={rtl ? RIGHT_TO_LEFT : LEFT_TO_RIGHT}
                 onChange={value => settings.setRtl(value === RIGHT_TO_LEFT)}
             />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {isChosen
-                    ? <>Chosen for this series, in this browser. <Typography.Link onClick={settings.reset}>Back to automatic ({READING_MODE_LABELS[automaticMode].toLowerCase()})</Typography.Link></>
+                    ? <>Chosen for this series, in this browser. <Typography.Link onClick={settings.reset}>Back to automatic ({automaticName})</Typography.Link></>
                     : 'Automatic for this series.'}
             </Typography.Text>
         </Field>

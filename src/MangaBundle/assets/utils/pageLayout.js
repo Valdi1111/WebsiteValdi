@@ -18,14 +18,16 @@ export function knownSizes(sizes) {
 
 /**
  * The pages shown together, in their order. With two pages side by side the cover stays alone, and so does a page
- * wider than tall (the scan of two pages).
+ * wider than tall (the scan of two pages). A volume with one more page at its start, or a chapter that starts on the
+ * other side, has the wrong pages together: `shifted` puts the first page with the second one.
  *
  * @param {{width: number, height: number}[]} sizes
  * @param {boolean} twoPages
+ * @param {boolean} [shifted]
  * @returns {number[][]} the numbers of the pages, from 1
  */
-export function toSpreads(sizes, twoPages) {
-    const alone = index => index === 0 || sizes[index].width > sizes[index].height;
+export function toSpreads(sizes, twoPages, shifted = false) {
+    const alone = index => (index === 0 && !shifted) || sizes[index].width > sizes[index].height;
     const spreads = [];
     for (let index = 0; index < sizes.length; index++) {
         if (twoPages && !alone(index) && index + 1 < sizes.length && !alone(index + 1)) {

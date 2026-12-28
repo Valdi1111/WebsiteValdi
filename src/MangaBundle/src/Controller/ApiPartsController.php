@@ -13,6 +13,7 @@ use App\MangaBundle\Model\Api\ProgressInput;
 use App\MangaBundle\Model\Pages\SmallPage;
 use App\MangaBundle\Model\PageType;
 use App\MangaBundle\Model\PartOrder;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\ProgressRepository;
@@ -73,6 +74,14 @@ class ApiPartsController extends AbstractController
         }
         $sizes = $sizeReader->read($part, $pages);
         $series = $part->getSeries();
+        $mode = $series->resolveReadingMode();
+        if ($mode === ReadingMode::Automatic) {
+            $mode = ReadingMode::fromPages($sizes);
+        }
+        $direction = $series->resolveReadingDirection();
+        if ($direction === ReadingDirection::Automatic) {
+            $direction = ReadingDirection::fromSeries($mode, $metadataRepository->find($series->getId())?->getType());
+        }
         $previous = $next = null;
         foreach ($this->partRepository->findBySeries($series) as $other) {
             if (!$other->isPresent() || $other->getError() !== null) {
@@ -91,8 +100,9 @@ class ApiPartsController extends AbstractController
             'page_count' => $pages->count(),
             'version' => $pages->getVersion(),
             'pages' => $sizes,
-            'automatic_mode' => ReadingMode::fromPages($sizes, $metadataRepository->find($series->getId())?->getType()),
-            'series' => ['id' => $series->getId(), 'title' => $series->getTitle(), 'reading_mode' => $series->resolveReadingMode()],
+            'reading_mode' => $mode,
+            'reading_direction' => $direction,
+            'series' => ['id' => $series->getId(), 'title' => $series->getTitle()],
             'previous' => $link($previous),
             'next' => $link($next),
         ]);

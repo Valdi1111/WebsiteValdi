@@ -11,6 +11,7 @@ use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\Release\NewVolumeFinder;
@@ -140,10 +141,10 @@ class SeriesViewTest extends TestCase
 
     public function testTheSettingsOfTheLibrary(): void
     {
-        $this->library()->setReadingMode(ReadingMode::Vertical)->setPlainNumber(PlainNumber::Chapter);
-        $keys = array_flip(['reading_mode', 'library_reading_mode', 'plain_number', 'library_plain_number']);
+        $this->library()->setReadingMode(ReadingMode::Strip)->setReadingDirection(ReadingDirection::LeftToRight)->setPlainNumber(PlainNumber::Chapter);
+        $keys = array_flip(['reading_mode', 'library_reading_mode', 'reading_direction', 'library_reading_direction', 'plain_number', 'library_plain_number']);
 
-        $this->assertEquals(['reading_mode' => ReadingMode::Automatic, 'library_reading_mode' => ReadingMode::Vertical, 'plain_number' => null, 'library_plain_number' => PlainNumber::Chapter], array_intersect_key($this->view()->detail($this->user, $this->manga), $keys));
+        $this->assertEquals(['reading_mode' => ReadingMode::Automatic, 'library_reading_mode' => ReadingMode::Strip, 'reading_direction' => ReadingDirection::Automatic, 'library_reading_direction' => ReadingDirection::LeftToRight, 'plain_number' => null, 'library_plain_number' => PlainNumber::Chapter], array_intersect_key($this->view()->detail($this->user, $this->manga), $keys));
     }
 
     public function testTheReleases(): void

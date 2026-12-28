@@ -453,7 +453,7 @@ A tap in the middle has its effect at once. The second one of a double tap shows
 - At the top: back to the series, the parts before and after, full screen (it goes on in the next part), settings.
 - At the bottom: the slider, whose page is shown when it is released; below it the previous part, "12 / 153" and the next part. A tap on "12 / 153" opens a field to type a page. From right to left the slider and the two buttons are mirrored: the next part is on the left.
 
-**On a desktop** there is a panel on the right (`ReaderPanel`), with the page and the part to go to, the settings and the full screen.
+**On a desktop** there is a panel on the right (`ReaderPanel`), with the page and the part to go to and the settings. The full screen is a round button at the top right of the pages, which shows with the panel.
 
 - Not pinned, it is over the pages. It shows when a part opens and with a click in the middle, and hides when the user turns a page or scrolls.
 - Pinned (`manga.panelPinned` in localStorage), it stays, and the pages have the rest of the window. "Close" also takes the pin away.

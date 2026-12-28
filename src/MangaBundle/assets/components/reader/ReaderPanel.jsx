@@ -1,7 +1,6 @@
 import BookFullscreen from "@BooksBundle/components/books/BookFullscreen";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { BarButton, PartButton, StartButton, useOpenPart } from "@MangaBundle/components/reader/ReaderButtons";
-import { Field } from "@MangaBundle/components/reader/ReaderSettings";
 import useSeriesParts from "@MangaBundle/components/reader/useSeriesParts";
 import partOptions from "@MangaBundle/utils/partOptions";
 import {
@@ -140,6 +139,7 @@ export default function ReaderPanel({
         // After the click that follows: a label gives the focus to its field then. A slider may be released outside
         onPointerDown={() => window.addEventListener('pointerup', () => setTimeout(dropFocus), { once: true })}
     >
+        <BookFullscreen className="manga-fullscreen" shape="circle" size="large"/>
         {!atStart && <StartButton onClick={onStart}/>}
         <Flex vertical gap="large" className="manga-side-content">
             <Flex justify="space-between">
@@ -169,9 +169,6 @@ export default function ReaderPanel({
                 <PageSelector blocks={blocks} shown={shown} count={count} rtl={rtl} vertical={vertical} act={act} goTo={goTo}/>
                 <PartSelector part={part} partId={partId} parts={parts} loading={loading} load={load} rtl={rtl}/>
                 {settings}
-                {document.fullscreenEnabled && <Field label="Full screen">
-                    <BookFullscreen/>
-                </Field>}
             </>}
         </Flex>
     </aside>;

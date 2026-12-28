@@ -67,7 +67,8 @@
 }
 
 /* Over the pages, and moves with the bar or the panel it is in */
-.manga-to-start.ant-btn {
+.manga-to-start.ant-btn,
+.manga-fullscreen.ant-btn {
     position: absolute;
     box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
 }
@@ -77,18 +78,27 @@
     bottom: calc(100% + 12px);
 }
 
-.manga-side > .manga-to-start.ant-btn {
+.manga-side > .manga-to-start.ant-btn,
+.manga-side > .manga-fullscreen.ant-btn {
     right: calc(100% + 24px);
+}
+
+.manga-side > .manga-fullscreen.ant-btn {
+    top: 24px;
+}
+
+.manga-side > .manga-to-start.ant-btn {
     bottom: 24px;
 }
 
-/* The button would be over the progress bar */
-.manga-pages[data-bar="bottom"] + .manga-side > .manga-to-start.ant-btn {
-    bottom: 48px;
+/* The buttons would be over the progress bar */
+.manga-pages[data-bar="right"] + .manga-side > .manga-to-start.ant-btn,
+.manga-pages[data-bar="right"] + .manga-side > .manga-fullscreen.ant-btn {
+    right: calc(100% + 60px);
 }
 
-.manga-pages[data-bar="right"] + .manga-side > .manga-to-start.ant-btn {
-    right: calc(100% + 60px);
+.manga-pages[data-bar="bottom"] + .manga-side > .manga-to-start.ant-btn {
+    bottom: 48px;
 }
 
 /* And over the page number, which is there also while it does not show: the button stays where it is */

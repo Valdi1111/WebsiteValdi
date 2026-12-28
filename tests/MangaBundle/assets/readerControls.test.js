@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BOTTOM, blockAt, blockGap, isNearBar, LEFT, lightOver, RIGHT } from "../../../src/MangaBundle/assets/utils/pageBlocks.js";
-import { fitSpread } from "../../../src/MangaBundle/assets/utils/pageLayout.js";
+import { fitSpread, toSpreads } from "../../../src/MangaBundle/assets/utils/pageLayout.js";
 import partOptions from "../../../src/MangaBundle/assets/utils/partOptions.js";
 import { firstPages, isNearEnd, isRecent } from "../../../src/MangaBundle/assets/utils/preload.js";
-import { layoutOf } from "../../../src/MangaBundle/assets/utils/readingModes.js";
 import { createDoubleTap, tapSide } from "../../../src/MangaBundle/assets/utils/taps.js";
 
 test("the gaps never take more than a fifth of the blocks", () => {
@@ -92,14 +91,15 @@ test("a light is as long as its block, or as its numbers, and stays within the b
     ]);
 });
 
-test("the pages and the direction come from the mode of the series, until the user chooses them", () => {
-    assert.deepEqual(["rtl", "ltr", "vertical"].map(mode => layoutOf(mode, null, null)), [
-        { vertical: false, rtl: true },
-        { vertical: false, rtl: false },
-        { vertical: true, rtl: false },
-    ]);
-    assert.deepEqual(layoutOf("rtl", "strip", null), { vertical: true, rtl: true });
-    assert.deepEqual(layoutOf("vertical", "pages", "rtl"), { vertical: false, rtl: true });
+test("two pages side by side leave the cover alone, or start with it when they are shifted", () => {
+    const page = { width: 1000, height: 1500 };
+    const wide = { width: 2000, height: 1500 };
+
+    assert.deepEqual(toSpreads([page, page, page, page], true), [[1], [2, 3], [4]]);
+    assert.deepEqual(toSpreads([page, page, page, page], true, true), [[1, 2], [3, 4]]);
+    // A wide page starts the pairs again
+    assert.deepEqual(toSpreads([page, page, page, wide, page, page], true, true), [[1, 2], [3], [4], [5, 6]]);
+    assert.deepEqual(toSpreads([page, page, page], false, true), [[1], [2], [3]]);
 });
 
 test("a page is as large as its image, within the limits", () => {

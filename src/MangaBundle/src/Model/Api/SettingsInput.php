@@ -3,6 +3,7 @@
 namespace App\MangaBundle\Model\Api;
 
 use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 
 /**
@@ -11,8 +12,9 @@ use App\MangaBundle\Model\ReadingMode;
 readonly class SettingsInput
 {
     public function __construct(
-        public ReadingMode $readingMode,
-        public PlainNumber $plainNumber,
+        public ReadingMode      $readingMode,
+        public ReadingDirection $readingDirection,
+        public PlainNumber      $plainNumber,
     ) {
     }
 }

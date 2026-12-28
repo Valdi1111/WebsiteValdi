@@ -1,5 +1,5 @@
 import { BOTTOM, HIDDEN, LEFT, LIGHT, NORMAL, RIGHT } from "@MangaBundle/utils/pageBlocks";
-import { AUTOMATIC, LEFT_TO_RIGHT, layoutOf, PAGES, RIGHT_TO_LEFT, STRIP } from "@MangaBundle/utils/readingModes";
+import { LEFT_TO_RIGHT, PAGES, RIGHT_TO_LEFT, STRIP } from "@MangaBundle/utils/readingModes";
 import usePreference from "@MangaBundle/utils/usePreference";
 
 /** What of the window a page is never larger than */
@@ -19,15 +19,16 @@ const between = ({ min, max }) => stored => (stored >= min && stored <= max ? Nu
 
 /**
  * How the reader shows the pages. Everything is kept in this browser: the strip or the pages, and the direction, for each
- * series; the rest for all of them.
+ * series; the shift of the pairs for each part; the rest for all of them.
  *
- * @param {?Object} series of PartDetail
- * @param {string} proposedMode the one the server proposes from the shape of the pages
+ * @param {?Object} part PartDetail, with the mode and the direction to use when the user chose nothing
  */
-export default function useReaderSettings(series, proposedMode) {
+export default function useReaderSettings(part) {
+    const { id, series, reading_mode: mode, reading_direction: way } = part ?? {};
     const [display, setDisplay] = usePreference(`manga.display.${series?.id}`, null, oneOf(PAGES, STRIP));
     const [direction, setDirection] = usePreference(`manga.direction.${series?.id}`, null, oneOf(RIGHT_TO_LEFT, LEFT_TO_RIGHT));
     const [twoPages, setTwoPages] = usePreference('manga.twoPages', true, toBoolean);
+    const [shifted, setShifted] = usePreference(`manga.shifted.${id}`, false, toBoolean);
     const [stripWidth, setStripWidth] = usePreference('manga.verticalWidth', STRIP_WIDTH.initial, between(STRIP_WIDTH));
 
     const [fitTo, setFitTo] = usePreference('manga.fit.to', FIT_BOTH, oneOf(NO_LIMIT, FIT_HEIGHT, FIT_WIDTH, FIT_BOTH));
@@ -41,12 +42,13 @@ export default function useReaderSettings(series, proposedMode) {
     const [barPosition, setBarPosition] = usePreference('manga.bar.position', BOTTOM, oneOf(BOTTOM, LEFT, RIGHT));
     const [withNumber, setWithNumber] = usePreference('manga.bar.number', false, toBoolean);
 
-    const automaticMode = !series || series.reading_mode === AUTOMATIC ? proposedMode : series.reading_mode;
-    const automatic = layoutOf(automaticMode, null, null);
+    const automatic = { vertical: mode === STRIP, rtl: way === RIGHT_TO_LEFT };
 
     return {
-        automaticMode,
-        ...layoutOf(automaticMode, display, direction),
+        automatic,
+        vertical: display === null ? automatic.vertical : display === STRIP,
+        // In the strip it is only the one of the progress bar and of the buttons for the parts
+        rtl: direction === null ? automatic.rtl : direction === RIGHT_TO_LEFT,
         isChosen: display !== null || direction !== null,
         // The automatic one is not kept as a choice: it follows the series when that changes
         setStrip: strip => setDisplay(strip === automatic.vertical ? null : strip ? STRIP : PAGES),
@@ -57,6 +59,8 @@ export default function useReaderSettings(series, proposedMode) {
         },
         twoPages,
         setTwoPages,
+        shifted,
+        setShifted: on => setShifted(on ? true : null),
         stripWidth,
         setStripWidth,
         /** ImageFit */

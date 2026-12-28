@@ -1,9 +1,10 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
+import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
 import CoverPicker from "@MangaBundle/components/shared/CoverPicker";
 import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
 import LockableItem, { LocksItem } from "@MangaBundle/components/shared/LockableItem";
 import { mergeFields, mergeLocks, touchedFields } from "@MangaBundle/utils/metadata";
-import { DatePicker, Form, Input, InputNumber, Radio } from "antd";
+import { DatePicker, Form, Input, InputNumber } from "antd";
 import dayjs from "dayjs";
 import React from "react";
 
@@ -72,7 +73,7 @@ export default function PartEditDrawer({ part, count, onSaved, ...props }) {
     >
         <LocksItem/>
         <LockableItem label="Kind" name="kind">
-            <Radio.Group options={[{ value: 'volume', label: 'Volume' }, { value: 'chapter', label: 'Chapter' }]}/>
+            <ChoiceButtons options={[{ value: 'volume', label: 'Volume' }, { value: 'chapter', label: 'Chapter' }]}/>
         </LockableItem>
         <LockableItem label="Number" name="number" extra="Empty: the name of the file is shown.">
             <InputNumber min={0} controls={false} inputMode="decimal" style={{ width: '100%' }}/>

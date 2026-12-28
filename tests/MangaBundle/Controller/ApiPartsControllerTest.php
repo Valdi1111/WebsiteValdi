@@ -17,6 +17,7 @@ use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\PartType;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Service\CoverUrlGenerator;
@@ -72,8 +73,8 @@ class ApiPartsControllerTest extends KernelTestCase
 
         $this->assertSame(['Chapter 2', 2], [$part['label'], $part['page_count']]);
         $this->assertSame([['width' => 20, 'height' => 90], ['width' => 20, 'height' => 80]], $part['pages']);
-        $this->assertSame('vertical', $part['automatic_mode']);
-        $this->assertSame(['id' => 1, 'title' => 'A', 'reading_mode' => 'auto'], $part['series']);
+        $this->assertSame(['strip', 'ltr'], [$part['reading_mode'], $part['reading_direction']]);
+        $this->assertSame(['id' => 1, 'title' => 'A'], $part['series']);
         $this->assertSame(['id' => 2, 'label' => 'Chapter 1'], $part['previous']);
         $this->assertSame(['id' => 5, 'label' => 'Chapter 4'], $part['next'], 'Not the broken one');
         $this->assertSame([2, 0.25, false], [$part['progress']['page'], $part['progress']['offset'], $part['progress']['finished']]);
@@ -88,8 +89,20 @@ class ApiPartsControllerTest extends KernelTestCase
     {
         $this->fixture->archive('A/Chapter 1.zip', ['1.jpg' => MangaFixture::image('a', 20, 30), '2.jpg' => MangaFixture::image('b', 20, 30)]);
 
-        $this->assertSame('rtl', $this->json($this->open($this->parts[2]))['automatic_mode']);
-        $this->assertSame('ltr', $this->json($this->open($this->parts[2], 'manhwa'))['automatic_mode']);
+        $this->assertSame(['pages', 'rtl'], $this->reading($this->parts[2]));
+        $this->assertSame(['pages', 'ltr'], $this->reading($this->parts[2], 'manhwa'));
+    }
+
+    public function testTheSettingsOfTheSeriesThenOfTheLibrary(): void
+    {
+        $this->library()->setReadingDirection(ReadingDirection::RightToLeft);
+        $this->assertSame(['strip', 'rtl'], $this->reading($this->parts[2]), 'The mode is still the one of the pages');
+
+        $this->library()->setReadingMode(ReadingMode::Pages);
+        $this->assertSame(['pages', 'rtl'], $this->reading($this->parts[2], 'manhwa'));
+
+        $this->series[1]->setReadingMode(ReadingMode::Strip)->setReadingDirection(ReadingDirection::LeftToRight);
+        $this->assertSame(['strip', 'ltr'], $this->reading($this->parts[2]));
     }
 
     public function testTheReaderSkipsWhatIsMissing(): void
@@ -97,17 +110,14 @@ class ApiPartsControllerTest extends KernelTestCase
         $this->parts[2]->setState(DiskState::Missing);
         $this->parts[4]->setContent(2, 100, 1)->setState(DiskState::Missing);
         PartOrder::apply($this->parts);
-        $this->library()->setReadingMode(ReadingMode::LeftToRight);
 
         $part = $this->json($this->open($this->parts[3]));
 
         $this->assertSame([null, ['id' => 5, 'label' => 'Chapter 4']], [$part['previous'], $part['next']]);
-        $this->assertSame('ltr', $part['series']['reading_mode'], 'The one of the library');
         $this->assertSame(['present', false, []], [$part['state'], $part['convertible'], $part['locked']]);
 
-        $this->series[1]->setReadingMode(ReadingMode::Vertical);
         $part = $this->json($this->open($this->parts[5]));
-        $this->assertSame([null, 'vertical'], [$part['next'], $part['series']['reading_mode']], 'The missing ones are after it in the list');
+        $this->assertNull($part['next'], 'The missing ones are after it in the list');
     }
 
     public function testAPartWithoutImagesIsNotOpened(): void
@@ -199,6 +209,16 @@ class ApiPartsControllerTest extends KernelTestCase
 
         $this->assertSame([3 => 1, 5 => 2, 2 => 3, 4 => 4], array_map(static fn (Part $part): int => $part->getPosition(), array_replace([3 => null, 5 => null, 2 => null, 4 => null], array_intersect_key($this->parts, [2 => 0, 3 => 0, 4 => 0, 5 => 0]))), 'The volumes are first');
         $this->assertSame([['kind'], [], PartKind::Chapter], [$this->parts[3]->getLockedFields(), $this->parts[2]->getLockedFields(), $other->getKind()]);
+    }
+
+    /**
+     * @return array{string, string} the mode and the direction the reader uses
+     */
+    private function reading(Part $part, ?string $type = null): array
+    {
+        $detail = $this->json($this->open($part, $type));
+
+        return [$detail['reading_mode'], $detail['reading_direction']];
     }
 
     /**

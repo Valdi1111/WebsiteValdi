@@ -8,6 +8,7 @@ use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Exception\MangaException;
 use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartMatcher;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\SeriesRepository;
@@ -123,6 +124,9 @@ class SeriesRelinker
             }
             if ($gone->getReadingMode() === ReadingMode::Automatic) {
                 $gone->setReadingMode($series->getReadingMode());
+            }
+            if ($gone->getReadingDirection() === ReadingDirection::Automatic) {
+                $gone->setReadingDirection($series->getReadingDirection());
             }
             $gone->setPlainNumber($gone->getPlainNumber() ?? $series->getPlainNumber());
             $this->metadata->keepSeries($gone, $series);

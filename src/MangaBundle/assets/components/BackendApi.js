@@ -24,7 +24,7 @@ import axios from "axios";
  * @property {(params: {limit?: number, offset?: number, q?: string, filter?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
  *           {series: Series[], series_count, total_count, missing_count}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getSeries SeriesDetail
- * @property {(id: string|number, data: {title: string, reading_mode: string}) => Promise<axios.AxiosResponse<any>>} editSeries
+ * @property {(id: string|number, data: {title: string, reading_mode: string, reading_direction: string, plain_number: ?string}) => Promise<axios.AxiosResponse<any>>} editSeries
  *           SeriesDetail (manga admins)
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getPart PartDetail, for the reader
  * @property {(id: string|number, page: number, version: string, small: boolean) => string} pageUrl URL of the image of
@@ -37,10 +37,10 @@ import axios from "axios";
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markUnread
  * @property {() => Promise<axios.AxiosResponse<any>>} getScan {scan: ?Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startScan {scan: Scan} (manga admins)
- * @property {() => Promise<axios.AxiosResponse<any>>} getSettings {reading_mode, plain_number} of the library
+ * @property {() => Promise<axios.AxiosResponse<any>>} getSettings {reading_mode, reading_direction, plain_number} of the library
  * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} editSettings the same (this one and the rest up to getUpcomingVolumes: manga admins,
  *           but markSeriesRead and markSeriesUnread)
- * @property {(ids: number[], data: {reading_mode: string}) => Promise<axios.AxiosResponse<any>>} editSeveralSeries
+ * @property {(ids: number[], data: {reading_mode: ?string, reading_direction: ?string}) => Promise<axios.AxiosResponse<any>>} editSeveralSeries
  * @property {(ids: number[], data: {kind: string}) => Promise<axios.AxiosResponse<any>>} editSeveralParts
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markSeriesRead
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markSeriesUnread

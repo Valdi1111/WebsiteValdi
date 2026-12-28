@@ -58,7 +58,7 @@ class ApiSeriesController extends AbstractController
     }
 
     /**
-     * Gives several series the same reading mode.
+     * Gives several series the same reading mode, the same direction, or both.
      */
     #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
     #[Route('/series', name: 'series_edit', methods: ['PUT'])]
@@ -66,7 +66,7 @@ class ApiSeriesController extends AbstractController
     {
         $series = $this->seriesRepository->findInLibrary($this->library, $input->series);
         foreach ($series as $item) {
-            $item->setReadingMode($input->readingMode);
+            $item->setReadingMode($input->readingMode ?? $item->getReadingMode())->setReadingDirection($input->readingDirection ?? $item->getReadingDirection());
         }
         $this->entityManager->flush();
 
@@ -113,7 +113,7 @@ class ApiSeriesController extends AbstractController
             $series->setTitle($title);
             $metadataRepository->findOrNew($series)->lock('title');
         }
-        $series->setReadingMode($input->readingMode);
+        $series->setReadingMode($input->readingMode)->setReadingDirection($input->readingDirection);
         if ($input->plainNumber !== $series->getPlainNumber()) {
             $updater->updateSeries($series->setPlainNumber($input->plainNumber));
         }

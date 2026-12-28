@@ -19,6 +19,7 @@ use App\MangaBundle\Model\PartName;
 use App\MangaBundle\Model\PartOrder;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Service\PlainNumberUpdater;
@@ -50,10 +51,10 @@ class ApiSeriesControllerTest extends TestCase
     {
         $series = $this->series('A', []);
 
-        $this->edit($series, new SeriesInput(ReadingMode::Vertical, ' A '));
-        $this->assertSame([[], ReadingMode::Vertical], [$this->metadata, $series->getReadingMode()]);
+        $this->edit($series, new SeriesInput(ReadingMode::Strip, ReadingDirection::LeftToRight, ' A '));
+        $this->assertSame([[], ReadingMode::Strip, ReadingDirection::LeftToRight], [$this->metadata, $series->getReadingMode(), $series->getReadingDirection()]);
 
-        $this->edit($series, new SeriesInput(ReadingMode::Automatic, ' A better title '));
+        $this->edit($series, new SeriesInput(ReadingMode::Automatic, ReadingDirection::Automatic, ' A better title '));
         $this->assertSame('A better title', $series->getTitle());
         $this->assertSame(['title'], $this->metadata[$series->getId()]->getLockedFields());
     }
@@ -65,13 +66,13 @@ class ApiSeriesControllerTest extends TestCase
         $this->part($series, '007.cbz')->setState(DiskState::Missing);
         $this->part($series, '008.cbz')->setState(DiskState::Ignored);
 
-        $this->edit($series, new SeriesInput(ReadingMode::Automatic, 'A', PlainNumber::Chapter));
+        $this->edit($series, new SeriesInput(ReadingMode::Automatic, ReadingDirection::Automatic, 'A', PlainNumber::Chapter));
 
         $this->assertSame(PlainNumber::Chapter, $series->getPlainNumber());
         $this->assertSame(['002.cbz' => 'volume', 'v04.cbz' => 'volume', '001.cbz' => 'chapter', '003.zip' => 'chapter', 'Ch. 5.cbz' => 'chapter', 'Extra.cbz' => 'chapter', '007.cbz' => 'chapter'], $this->kinds($series), 'In their new order. Not the locked one, nor the ones whose name says it');
         $this->assertSame(PartKind::Chapter, $this->part($series, '008.cbz')->getKind(), 'For when it is restored');
 
-        $this->edit($series, new SeriesInput(ReadingMode::Automatic, 'A'));
+        $this->edit($series, new SeriesInput(ReadingMode::Automatic, ReadingDirection::Automatic, 'A'));
         $this->assertNull($series->getPlainNumber());
         $this->assertSame(['001.cbz' => 'volume', '002.cbz' => 'volume', 'v04.cbz' => 'volume', 'Extra.cbz' => 'volume', '003.zip' => 'chapter', 'Ch. 5.cbz' => 'chapter', '007.cbz' => 'volume'], $this->kinds($series), 'As the library: automatic');
     }
@@ -85,10 +86,11 @@ class ApiSeriesControllerTest extends TestCase
         $controller->setContainer(new Container());
         $controller->setLibrary($this->library());
 
-        $answer = self::json($controller->edit(new SettingsInput(ReadingMode::Vertical, PlainNumber::Chapter), new PlainNumberUpdater($this->seriesRepository(), $this->partRepository()), $this->entityManager()));
+        $answer = self::json($controller->edit(new SettingsInput(ReadingMode::Strip, ReadingDirection::LeftToRight, PlainNumber::Chapter), new PlainNumberUpdater($this->seriesRepository(), $this->partRepository()), $this->entityManager()));
 
-        $this->assertSame(['reading_mode' => 'vertical', 'plain_number' => 'chapter'], $answer);
-        $this->assertSame([ReadingMode::Vertical, ReadingMode::Automatic], [$series->resolveReadingMode(), $away->resolveReadingMode()]);
+        $this->assertSame(['reading_mode' => 'strip', 'reading_direction' => 'ltr', 'plain_number' => 'chapter'], $answer);
+        $this->assertSame([ReadingMode::Strip, ReadingMode::Automatic], [$series->resolveReadingMode(), $away->resolveReadingMode()]);
+        $this->assertSame([ReadingDirection::LeftToRight, ReadingDirection::Automatic], [$series->resolveReadingDirection(), $away->resolveReadingDirection()]);
         $this->assertSame([['001.cbz' => 'chapter', '002.zip' => 'chapter'], ['001.cbz' => 'volume'], ['001.cbz' => 'volume']], array_map($this->kinds(...), [$series, $own, $away]));
         $this->assertSame(1, $this->flushes);
     }
@@ -97,10 +99,15 @@ class ApiSeriesControllerTest extends TestCase
     {
         $ids = [$this->series('A', [])->getId(), $this->series('B', [])->getId(), $this->series('C', [], 2)->getId(), $this->series('D', [])->setState(DiskState::Ignored)->getId()];
 
-        $answer = self::json($this->controller()->editSeveral(new SeriesBulkInput(ReadingMode::Vertical, [...$ids, 99])));
+        $answer = self::json($this->controller()->editSeveral(new SeriesBulkInput([...$ids, 99], ReadingMode::Strip)));
 
         $this->assertSame(['series' => [$ids[0], $ids[1]]], $answer, 'Not of another library, nor ignored');
-        $this->assertSame([ReadingMode::Vertical, ReadingMode::Vertical, ReadingMode::Automatic, ReadingMode::Automatic], array_map(fn (int $id): ReadingMode => $this->series[$id]->getReadingMode(), $ids));
+        $this->assertSame([ReadingMode::Strip, ReadingMode::Strip, ReadingMode::Automatic, ReadingMode::Automatic], array_map(fn (int $id): ReadingMode => $this->series[$id]->getReadingMode(), $ids));
+
+        $this->controller()->editSeveral(new SeriesBulkInput([$ids[0]], readingDirection: ReadingDirection::RightToLeft));
+
+        $this->assertSame([ReadingMode::Strip, ReadingDirection::RightToLeft], [$this->series[$ids[0]]->getReadingMode(), $this->series[$ids[0]]->getReadingDirection()], 'What is not in the request stays');
+        $this->assertSame(ReadingDirection::Automatic, $this->series[$ids[1]]->getReadingDirection());
     }
 
     public function testEachUserMarksTheirOwn(): void

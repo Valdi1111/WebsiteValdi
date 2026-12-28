@@ -1,32 +1,21 @@
-/** The reading modes of a series (ReadingMode on the server) */
-export const AUTOMATIC = 'auto';
-export const RIGHT_TO_LEFT = 'rtl';
-export const LEFT_TO_RIGHT = 'ltr';
-export const VERTICAL = 'vertical';
-
-export const READING_MODE_LABELS = {
-    [AUTOMATIC]: 'Automatic',
-    [RIGHT_TO_LEFT]: 'Right to left',
-    [LEFT_TO_RIGHT]: 'Left to right',
-    [VERTICAL]: 'Vertical',
-};
-
-/** How a series shows its pages, when the user chose it in the reader */
+/** How the pages of a series show (ReadingMode on the server), and also what the user can choose in the reader */
 export const PAGES = 'pages';
 export const STRIP = 'strip';
+/** Where the next page is (ReadingDirection on the server) */
+export const RIGHT_TO_LEFT = 'rtl';
+export const LEFT_TO_RIGHT = 'ltr';
+
+export const MODES = [{ value: PAGES, label: 'Pages' }, { value: STRIP, label: 'Long strip' }];
+export const DIRECTIONS = [{ value: LEFT_TO_RIGHT, label: 'Left to right' }, { value: RIGHT_TO_LEFT, label: 'Right to left' }];
+
+/** Of a library: chosen for each part. Of a series: the one of its library */
+export const AUTOMATIC = 'auto';
+export const AS_AUTOMATIC = { value: AUTOMATIC, label: 'Automatic' };
+export const AS_LIBRARY = { value: AUTOMATIC, label: 'As the library' };
 
 /**
- * How the reader shows a series: by its mode, except for what the user chose for it.
- *
- * @param {string} mode RIGHT_TO_LEFT, LEFT_TO_RIGHT or VERTICAL
- * @param {?string} display PAGES or STRIP
- * @param {?string} direction RIGHT_TO_LEFT or LEFT_TO_RIGHT. In the strip it is only the one of the progress bar and of
- *        the buttons for the parts
- * @returns {{vertical: boolean, rtl: boolean}}
+ * @param {{value: string, label: string}[]} options MODES or DIRECTIONS
+ * @param {string} value
+ * @returns {string} for the middle of a sentence
  */
-export function layoutOf(mode, display, direction) {
-    return {
-        vertical: display === null ? mode === VERTICAL : display === STRIP,
-        rtl: (direction ?? mode) === RIGHT_TO_LEFT,
-    };
-}
+export const nameOf = (options, value) => [AS_AUTOMATIC, ...options].find(option => option.value === value).label.toLowerCase();

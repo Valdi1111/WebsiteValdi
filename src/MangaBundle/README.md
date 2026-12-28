@@ -33,10 +33,11 @@
 
 | Setting | Values | Meaning |
 | :--- | :--- | :--- |
-| `reading_mode` | `auto`, `rtl`, `ltr`, `vertical` | The reader takes the choice of the user for the series, then the mode of the series, then the one of the library. `auto` at each step means "ask the next one". At the end the shape of the pages decides (§5) |
+| `reading_mode` | `auto`, `pages`, `strip` | How the pages show. The reader takes the choice of the user for the series, then the mode of the series, then the one of the library. `auto` at each step means "ask the next one". At the end the shape of the pages decides (§5) |
+| `reading_direction` | `auto`, `ltr`, `rtl` | Where the next page is, in the same steps. At the end the type of the series decides (§5) |
 | `plain_number` | `auto`, `chapter`, `volume` | What a part is when its name does not say it (`012.cbz`). `auto`: a volume for a `.cbz`, else a chapter. A series can have its own value, or `null` for the one of the library |
 
-A change of `plain_number` updates at once the parts that are already there (`PlainNumberUpdater`), and their order. It leaves out the ones whose name says "volume" or "chapter", and the ones whose kind is locked. For a library of manhwa: `vertical` and `chapter`.
+A change of `plain_number` updates at once the parts that are already there (`PlainNumberUpdater`), and their order. It leaves out the ones whose name says "volume" or "chapter", and the ones whose kind is locked. For a library of manhwa: `strip` and `chapter`.
 
 **Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also manages the libraries and their settings, scans, looks for new volumes, corrects the series and the parts, matches them and refreshes their metadata, deletes, ignores, relinks and converts them, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns `ROLE_USER_MANGA` in `/admin/users`, and a super admin assigns `ROLE_ADMIN_MANGA` there, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga libraries").
 
@@ -138,8 +139,8 @@ After an error the `.cbr` is as it was, the reason is in the state of the conver
 
 | Table | Entity | Content |
 | :--- | :--- | :--- |
-| `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `reading_mode` and `plain_number` (§1), `created` |
-| `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode`, `plain_number` (`null`: as the library), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
+| `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `reading_mode`, `reading_direction` and `plain_number` (§1), `created` |
+| `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
 | `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes, the missing parts last), `fixed_position`, `page_count`, `size`, `modified`, `error`, `state`, `locked_fields` (what no setting and no refresh changes: `kind`, `number`), `created` |
 | `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `total_chapters`, `total_volumes`, `rating` (0 to 100), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_part_metadata` | `PartMetadata` | One row for a part that has any of it: `description`, `release_date`, `isbn`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
@@ -190,14 +191,14 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `POST` | `/api/libraries` | admin | Body `{name, folder}`. Adds a library and queues its first scan: `{id}`. `400`, `409` and `422` for what cannot be one ([rules](../CoreBundle/src/Service/Library/README.md#1-the-folder-of-a-library)) |
 | `PUT` | `/api/libraries/{library}` | admin | Body `{name}`. Answers `{id}`, `409` for the name of another library |
 | `DELETE` | `/api/libraries/{library}` | admin | Deletes the library and what the site knows of its series (§1): `{id}` |
-| `GET`, `PUT` | `…/settings` | user, admin to write | `{reading_mode, plain_number}` (§1) |
+| `GET`, `PUT` | `…/settings` | user, admin to write | `{reading_mode, reading_direction, plain_number}` (§1) |
 | `GET` | `/api/series/{series}/library`, `/api/parts/{part}/library` | user | `{library_id}`, for the addresses without a library (§6) |
 | `GET` | `/api/dashboard` | user | `Dashboard`, the rows of the home page over every library (§6.1) |
 | `GET` | `…/series?q=&filter=&sort=&order=&limit=&offset=` | user | `{series: [Series], series_count, total_count, missing_count}`: one page of the list (see "The list of the series" below) |
-| `PUT` | `…/series` | admin | Body `{series: [ids], reading_mode}`. Answers `{series: [ids]}` |
+| `PUT` | `…/series` | admin | Body `{series: [ids], reading_mode, reading_direction}`; the one that is `null` or not there stays as it is. Answers `{series: [ids]}` |
 | `PUT` | `…/series/mark-read`, `…/series/mark-unread` | user | Body `{series: [ids]}`: every part of them, also the missing ones. Answers `{series: [ids]}` |
 | `GET` | `…/series/{series}` | user | `SeriesDetail` |
-| `PUT` | `…/series/{series}` | admin | Body `{title, reading_mode, plain_number}`, where `plain_number: null` is "as the library". A title that changes is locked. Answers `SeriesDetail` |
+| `PUT` | `…/series/{series}` | admin | Body `{title, reading_mode, reading_direction, plain_number}`, where `plain_number: null` is "as the library". A title that changes is locked. Answers `SeriesDetail` |
 | `GET` | `…/parts/{part}` | user | `PartDetail`, for the reader |
 | `PUT` | `…/parts/{part}` | admin | Body `{kind, number, fixed_position, locked?}`, where `null` is "no number" and "automatic place". A kind or a number that changes is locked. `locked`, when it is there, says which of `kind` and `number` are locked after it: any other name is dropped, and the locks of the other fields stay. Answers `SeriesDetail`, because the other parts move too |
 | `PUT` | `…/parts` | admin | Body `{parts: [ids], kind}`: the same kind for several parts, which is locked. Answers `{parts: [ids]}` |
@@ -243,14 +244,14 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 **`Series`**
 ```json
 {
-  "id": 4, "title": "Arifureta", "path": "Arifureta - I Heart Isekai", "reading_mode": "auto", "state": "present",
+  "id": 4, "title": "Arifureta", "path": "Arifureta - I Heart Isekai", "reading_mode": "auto", "reading_direction": "auto", "state": "present",
   "missing_count": 0, "created": "2026-12-26T22:58:03+01:00", "updated": "2026-12-26T22:58:03+01:00", "last_read": null,
   "parts_count": 3, "volumes_count": 3, "chapters_count": 0, "finished_count": 0, "new_volumes_count": 1,
   "total_chapters": null, "total_volumes": null, "status": "releasing",
   "cover_url": "https://…", "cover_source": "provider", "continue": null
 }
 ```
-- `reading_mode`: `auto` (as the library), `rtl` (right to left), `ltr` (left to right), `vertical`.
+- `reading_mode`: `auto` (as the library), `pages`, `strip`. `reading_direction`: `auto` (as the library), `rtl` (right to left), `ltr` (left to right).
 - `state`: `present` or `missing`. The missing series are in the list, in their place.
 - `missing_count`: the missing parts of a series that is on the disk. They are in no other count, nor in `continue`, in `previous` and `next`, or in the volumes. `last_read` is also about them.
 - `total_chapters`, `total_volumes` (`null` as long as the series goes on) and `status`: from the metadata, `null` when they are not known.
@@ -260,7 +261,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 **`SeriesDetail`**: a `Series` with:
 - `parts`: `[Part]` in their order, with the missing ones where they were;
-- `library_reading_mode`, `plain_number` (`null`: as the library) and `library_plain_number`;
+- `library_reading_mode`, `library_reading_direction`, `plain_number` (`null`: as the library) and `library_plain_number`;
 - `match`: `{mangabaka_id, url, manual}` or `null` (§7);
 - `metadata`: `{description, authors, artists, genres, status, year, type, total_chapters, total_volumes, rating, fetched, locked}`, or `null` when there is nothing at all. It can also hold locks only. `locked` can have `title`, `description`, `authors`, `artists`, `genres`, `status`, `year` and `cover`;
 - `releases` (§8): `{mangabaka_id, checked, last_volume, new_volumes, upcoming_volumes}`, `null` for a series without numbered volumes, or that was never looked for. A volume is `{title: "Volume 15", date: "2026-12-08"}`. `last_volume` is the last one MangaBaka knows, `null` when it has no data.
@@ -292,8 +293,8 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 **`PartDetail`**: a `Part` with:
 - `version`: for the URLs of the pages;
 - `pages`: `[{width, height}]`, one for each page. Both are `null` when the size is not known (§5);
-- `automatic_mode`: what `auto` means for this part, `vertical`, `rtl` or `ltr` (§5);
-- `series`: `{id, title, reading_mode}`, with the mode to use: of the series, else of the library, `auto` when neither says;
+- `reading_mode` and `reading_direction`: the ones to use when the user chose nothing, never `auto`;
+- `series`: `{id, title}`;
 - `previous` and `next`: `{id, label}` or `null`, without the parts that are missing or cannot be read.
 
 `page_count` is here the number of images on the disk now, which may be newer than the last scan.
@@ -316,7 +317,9 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 **The size of the pages** (`PageSizeReader`): the first request of a part reads the start of each image, for at most one second, then the sizes are in the cache, until the part changes or is removed. On a slow disk the last pages may have `null` the first time: the next request goes on from there.
 
-**The automatic mode** (`ReadingMode::fromPages()`): `vertical` when at least half of the pages are 1.9 times as high as wide or more. Else it is `ltr` for a series that is a manhwa on MangaBaka, and `rtl` for every other one. A manhua stays `rtl`, because its direction depends on the edition.
+**The automatic mode** (`ReadingMode::fromPages()`): `strip` when at least half of the pages are 1.9 times as high as wide or more, else `pages`.
+
+**The automatic direction** (`ReadingDirection::fromSeries()`): `rtl` for pages, but `ltr` for a series that is a manhwa on MangaBaka. A manhua stays `rtl`, because its direction depends on the edition. A strip is `ltr`: only the progress bar and the buttons for the parts have a direction there.
 
 **Covers** (LiipImagine) are 300 px wide (`manga_thumb`) or 600 px (`manga_cover`), WebP. A long strip is cut after its top. There are two kinds, and `MangaCoverLoader` tells them apart by their path:
 
@@ -415,13 +418,15 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 | Setting | Choices | For |
 | :--- | :--- | :--- |
 | Pages | "Single" and "Double" (`PagedView`), "Long strip" (`VerticalView`) | The strip or the pages: this series (`manga.display.<id>`). One page or two: all of them (`manga.twoPages`) |
+| Shift the pairs by one page | On or off, for two pages side by side | This volume or chapter (`manga.shifted.<id>`) |
 | Direction | Left to right, right to left | This series (`manga.direction.<id>`) |
 | Width | The most the strip is wide, 800 px at first | All (`manga.verticalWidth`) |
 | Image fit | What a page is never larger than, see below | All (`manga.fit.*`) |
 | Progress bar, on a desktop | "Normal", "Lightbar", "Hidden"; at the bottom, on the left or on the right | All (`manga.bar.*`) |
 
-- **Without a choice** the strip and the direction come from the reading mode of the series, else from the one of the library, and when both are `auto` from the one the server proposes (§5). A link goes back to it. A choice that is the same as the automatic one is not kept.
+- **Without a choice** the strip and the direction are the ones of the series, else of the library, else the automatic ones (§5): the server says which. A link goes back to it. A choice that is the same as the automatic one is not kept.
 - **Two pages side by side** need a window wider than tall, with 1000 px or more for them. The cover stays alone, and so does a page wider than tall.
+- **The shift** puts the first page with the second one, and so every pair after them, up to the next wide page. It is for a volume with one more page at its start, whose double drawings are cut in two.
 - **In the strip** the direction is only the one of the progress bar and of the buttons for the parts.
 
 **Image fit** (`fitSpread`). A page has the size of its image, and is never made larger. What can make it smaller:
@@ -548,7 +553,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 ## 9. Limits
 
 - **Formats:** `.rar`, `.7z` and `.pdf` are not read, and the scan says nothing of them. A `.cbr` that is a RAR archive must be converted first (§2).
-- **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for pages: an admin sets the series, or the library, to `vertical`.
+- **Strips cut to the shape of a page:** some manhwa have their strips cut into images of a normal shape. The automatic mode takes them for pages: an admin sets the series, or the library, to `strip`.
 - **A series that is renamed or moved** is a new series until an admin relinks the old one to it (§2).
 - **Seasons in the names** are read from `S2`, `Season 2` and `Stagione 2`. With other words (`Part 2`, `2nd Season`) the numbers of the same folder are mixed: an admin gives the parts a place, or puts each season in its folder.
 - **An image next to other parts** is ignored, also when there are many (`Chapter 5/1.jpg` when `Chapter 5/Extra/1.jpg` exists).
@@ -559,7 +564,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 - **Two files that can be the new format** of the same part: none is chosen, and the old part is missing. An admin relinks it.
 - **Stored covers and the database:** the covers that were uploaded are files in `var/share`. A database restored without that folder shows a missing image for them.
 - **The place in a part** is per user, but it is read only when the part opens: two devices open on the same part do not follow each other.
-- **Two pages side by side** start from the second page. A volume with one more page before the first pair (a colour page) shows the wrong pages together until its first wide page.
+- **Two pages side by side** start from the second page. In a volume with one more page before the first pair (a colour page) the user shifts them, and in each browser again.
 - **Very long strips:** ImageMagick refuses an image higher than the limit of its `policy.xml` (`identify -list resource`, `32KP` on the development machine). Such a first page has no cover. The reader shows it: the browser gets the original image.
 
 ## 10. Tests
@@ -569,7 +574,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | Test | Covers |
 | :--- | :--- |
 | `Model/PartNameTest` | The kind and the number for each way to write a name |
-| `Model/NaturalOrderTest`, `PartOrderTest`, `ReadingModeTest` | The natural order, the order of the parts with the seasons, the fixed places and the missing ones, the automatic mode |
+| `Model/NaturalOrderTest`, `PartOrderTest`, `ReadingModeTest` | The natural order, the order of the parts with the seasons, the fixed places and the missing ones, the automatic mode and direction |
 | `Model/Pages/*` | The pages of an archive and of a folder: what is left out, entries that point outside, links, passwords, broken files; the page of a phone |
 | `Model/Ignore/IgnoreFileTest`, `Service/Ignore/IgnoreEditorTest` | The rules of a `.mangaignore`, the names the site writes with their special characters, the exception to a rule of the user, what cannot be restored, paths that lead outside, a folder that cannot be written |
 | `Service/MangaScannerTest` | The scan: what is a series and a part, unchanged files not opened again, new, missing and found again, errors, corrections kept, a disk that is not mounted, the other libraries left alone, a library deleted during its scan |

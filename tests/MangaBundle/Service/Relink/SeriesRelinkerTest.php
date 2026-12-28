@@ -14,6 +14,7 @@ use App\MangaBundle\Model\CoverSource;
 use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PlainNumber;
+use App\MangaBundle\Model\ReadingDirection;
 use App\MangaBundle\Model\ReadingMode;
 use App\MangaBundle\Service\CoverStore;
 use App\MangaBundle\Service\Relink\SeriesRelinker;
@@ -173,7 +174,7 @@ class SeriesRelinkerTest extends TestCase
         }
         $this->fixture->archive('Stays/Chapter 1.zip', ['1.jpg']);
         $this->scan(1);
-        $series = $this->find('Old')->setTitle('A better title')->setReadingMode(ReadingMode::Vertical);
+        $series = $this->find('Old')->setTitle('A better title')->setReadingMode(ReadingMode::Strip);
         $old = $this->parts;
         $this->part('Old', 'Chapter 8.zip')->setNumber(80)->setLockedFields(['number']);
         foreach ($this->parts as $part) {
@@ -187,7 +188,7 @@ class SeriesRelinkerTest extends TestCase
             $this->second->archive("New/$part", ['1.jpg']);
         }
         $this->scan(2);
-        $new = $this->find('New')->setPlainNumber(PlainNumber::Volume);
+        $new = $this->find('New')->setPlainNumber(PlainNumber::Volume)->setReadingMode(ReadingMode::Pages)->setReadingDirection(ReadingDirection::LeftToRight);
         $added = $this->part('New', 'Chapter 9.zip');
         $this->save(new Progress($added, $this->other)->read(1));
         $this->save(new Progress($this->part('New', 'Ep. 7.zip'), $this->user)->read(1, true));
@@ -195,7 +196,7 @@ class SeriesRelinkerTest extends TestCase
         $relinked = $this->seriesRelinker()->relinkSeries($series, $new->getId());
 
         $this->assertSame([$series, $this->library(2), 'New', DiskState::Present], [$relinked, $series->getLibrary(), $series->getPath(), $series->getState()]);
-        $this->assertSame(['A better title', ReadingMode::Vertical, PlainNumber::Volume], [$series->getTitle(), $series->getReadingMode(), $series->getPlainNumber()], 'What the old one says, then what the new one does');
+        $this->assertSame(['A better title', ReadingMode::Strip, ReadingDirection::LeftToRight, PlainNumber::Volume], [$series->getTitle(), $series->getReadingMode(), $series->getReadingDirection(), $series->getPlainNumber()], 'What the old one says, then what the new one does');
         $this->assertNotContains($new, $this->series);
         $this->assertSame([
             '1 Season 1/Chapter 1.zip Chapter 1 present', '2 Season 1/Chapter 2.cbz Chapter 2 present', '3 Ep. 7.zip Chapter 7 present',

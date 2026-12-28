@@ -10,10 +10,10 @@ import LibrarySettingsDrawer from "@MangaBundle/components/library/LibrarySettin
 import ReleaseCheckBanner from "@MangaBundle/components/library/ReleaseCheckBanner";
 import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
+import SeriesReadingDrawer from "@MangaBundle/components/library/SeriesReadingDrawer";
 import SeriesSelectionBar from "@MangaBundle/components/library/SeriesSelectionBar";
 import { isActive, useMetadataRefresh, useOperationChange, useRefreshAfterScan, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
-import ChoiceDrawer from "@MangaBundle/components/shared/ChoiceDrawer";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
 import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
 import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
@@ -22,7 +22,6 @@ import useItemActions, { nameItems } from "@MangaBundle/components/shared/useIte
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 import { libraryPaths } from "@MangaBundle/utils/paths";
-import { AUTOMATIC, READING_MODE_LABELS } from "@MangaBundle/utils/readingModes";
 import {
     CalendarOutlined, CheckSquareOutlined, CloudDownloadOutlined, EyeInvisibleOutlined, FileSearchOutlined, MoreOutlined, SettingOutlined,
     SortAscendingOutlined, SortDescendingOutlined, SyncOutlined,
@@ -46,9 +45,6 @@ const FILTERS = [
     { value: 'reading', label: 'Reading' },
     { value: 'read', label: 'Read' },
 ];
-
-const READING_MODES = Object.entries(READING_MODE_LABELS)
-    .map(([value, label]) => ({ value, label: value === AUTOMATIC ? 'As the library' : label }));
 
 /** An entry of the menu, with what it is about */
 const menuLabel = (label, note) => <>
@@ -222,13 +218,11 @@ export default function Library() {
                     reload();
                 }}
             />
-            <ChoiceDrawer
+            <SeriesReadingDrawer
                 title={edited.length > 0 && `Reading mode of ${nameItems('series', edited)}`}
-                label="Reading mode"
-                options={READING_MODES}
                 open={drawer === 'mode'}
                 onClose={closeDrawer('mode')}
-                save={mode => api.editSeveralSeries(edited.map(series => series.id), { reading_mode: mode })}
+                save={data => api.editSeveralSeries(edited.map(series => series.id), data)}
                 onSaved={() => {
                     selection.stop();
                     reload();

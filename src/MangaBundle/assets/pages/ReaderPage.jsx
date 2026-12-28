@@ -73,7 +73,7 @@ export default function ReaderPage() {
     // While another part loads, the panel goes on with the one before it
     const lastPart = React.useRef(null);
     lastPart.current = part ?? lastPart.current;
-    const { series, automatic_mode: proposedMode } = lastPart.current ?? {};
+    const series = lastPart.current?.series;
 
     const isSmall = useIsMobile();
     const isTouch = useMediaQuery(TOUCH_SCREEN);
@@ -81,11 +81,11 @@ export default function ReaderPage() {
     const [pinned, setPinned] = usePreference('manga.panelPinned', false, toBoolean);
     const panelRoom = withPanel && pinned ? PANEL_WIDTH : 0;
 
-    const settings = useReaderSettings(series, proposedMode);
+    const settings = useReaderSettings(lastPart.current);
     const { vertical, rtl, bar } = settings;
 
     const double = useMediaQuery(`(orientation: landscape) and (min-width: ${TWO_PAGES_WIDTH + panelRoom}px)`) && settings.twoPages;
-    const spreads = React.useMemo(() => toSpreads(sizes, double), [sizes, double]);
+    const spreads = React.useMemo(() => toSpreads(sizes, double, settings.shifted), [sizes, double, settings.shifted]);
     const blocks = React.useMemo(() => (vertical ? sizes.map((_, key) => [key + 1]) : spreads), [vertical, sizes, spreads]);
     const zoomed = useZoomed();
 

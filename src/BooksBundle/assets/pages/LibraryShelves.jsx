@@ -6,10 +6,11 @@ import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
+import useStartOperation from "@BooksBundle/components/library/useStartOperation";
 import useBookUpdates, { useDebouncedCallback, useNewCovers } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { isActive } from "@CoreBundle/components/activity/activities";
-import { useActivities, useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
+import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { CalendarOutlined, PlusOutlined, SyncOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Flex, Select, Spin, Tooltip } from "antd";
@@ -75,7 +76,7 @@ export default function LibraryShelves() {
 
     const checkKey = `books.releases.${libraryId}`;
     const checking = isActive(useActivity(checkKey));
-    const { refresh: refreshActivities } = useActivities();
+    const start = useStartOperation();
     const load = React.useCallback(() => api
         .shelves()
         .get()
@@ -111,11 +112,7 @@ export default function LibraryShelves() {
     const notInShelves = data?.not_in_shelves;
     const showNotInShelves = notInShelves?.books_count > 0 && !q;
 
-    const checkNewVolumes = () => api
-        .withErrorHandling()
-        .shelves()
-        .checkReleases()
-        .then(refreshActivities, () => {});
+    const checkNewVolumes = () => start(client => client.shelves().checkReleases());
 
     let content;
     if (error && !data) {

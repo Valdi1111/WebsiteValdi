@@ -20,7 +20,7 @@ use Symfony\Component\Serializer\SerializerInterface;
 /**
  * GET …/books/{book}/next: the next volume as the lists give a book, null after the last one. NextBookFinderTest covers
  * which one it is, LibraryRoutesTest a book of another library. The action is called directly, as in
- * ApiBooksAddControllerTest.
+ * ApiBooksControllerTest.
  */
 class ApiBooksNextTest extends TestCase
 {

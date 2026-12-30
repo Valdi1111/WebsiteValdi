@@ -14,8 +14,8 @@ use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 
 /**
- * Reads the metadata of a book from its file and writes them into its BookMetadata: the one place used by
- * "Add book", "Recreate" and books:metadata:refresh. The browser no longer reads the file for this.
+ * Reads the metadata of a book from its file and writes them into its BookMetadata: the one place used by "Add books",
+ * "Refresh metadata" and the EPUB editor. The browser no longer reads the file for this.
  */
 class BookMetadataUpdater
 {
@@ -32,7 +32,7 @@ class BookMetadataUpdater
 
     /**
      * Writes the metadata read from the file into the book (its BookMetadata is created when missing); does not
-     * flush. The cached thumbnails are removed when the cover changed, or always with $refreshCover (a "Recreate").
+     * flush. The cached thumbnails are removed when the cover changed, or always with $refreshCover ("Refresh metadata").
      *
      * @return array<string, array{old: ?string, new: ?string}> the fields that changed, as text
      *

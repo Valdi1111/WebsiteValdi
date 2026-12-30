@@ -1,5 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
+import useRefreshMetadata from "@BooksBundle/components/library/item/useRefreshMetadata";
 import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
@@ -22,6 +23,7 @@ import {
     FileSearchOutlined,
     MoreOutlined,
     PlusOutlined,
+    RedoOutlined,
 } from "@ant-design/icons";
 import { Alert, App, Button, Dropdown, Empty, Flex, Result, Select, Spin, Tooltip } from "antd";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -63,8 +65,9 @@ const SORTS = {
  * - The books are shown in one section per folder (BookGroupSections): the sub-folders of the shelf, or the
  *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
  * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
- * - Admins get "Add books" (the new files of the shelf's folder), "Check files" (useFileCheck), "Edit" and "Delete" in
- *   the header; on a phone all but the first go to a menu. "Not in shelves" has only "Check files".
+ * - Admins get "Add books" (the new files of the shelf's folder), "Check files" (useFileCheck), "Refresh metadata"
+ *   (useRefreshMetadata), "Edit" and "Delete" in the header; on a phone all but the first go to a menu. "Not in shelves"
+ *   has only "Check files" and "Refresh metadata".
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
  * - The volumes of the series that came out after the last one of the shelf are next to the count (ShelfNewVolumes),
  *   and so is the first one to come (ShelfNextVolume), which on a phone goes below the controls.
@@ -92,6 +95,7 @@ export default function LibraryShelf() {
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
     const { missingFiles, checking, checkFiles, forgetMissing } = useFileCheck();
+    const refreshMetadata = useRefreshMetadata();
     const { run, running, dialog } = useBulkAction();
 
     // Each request gets a number: moving to another shelf ignores the answer for the previous one
@@ -180,9 +184,14 @@ export default function LibraryShelf() {
         </Button>
     </Tooltip>;
 
+    const refreshShelf = () => refreshMetadata(notInShelves ? 'the books in no shelf' : `the shelf “${shelf.name}”`, { shelf: shelfId });
+    const refreshButton = <Tooltip title="Refresh metadata">
+        <Button icon={<RedoOutlined/>} disabled={books.length === 0} onClick={refreshShelf} aria-label="Refresh metadata"/>
+    </Tooltip>;
+
     let actions = null;
     if (isAdmin && notInShelves && data) {
-        actions = checkButton;
+        actions = <>{checkButton}{refreshButton}</>;
     } else if (isAdmin && shelf) {
         actions = isMobile
             ? <>
@@ -190,6 +199,7 @@ export default function LibraryShelf() {
                 <Dropdown trigger={['click']} menu={{
                     items: [
                         { key: 'check', label: 'Check files', icon: <FileSearchOutlined/>, disabled: checking, onClick: checkShelfFiles },
+                        { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, disabled: books.length === 0, onClick: refreshShelf },
                         { key: 'edit', label: 'Edit shelf', icon: <EditOutlined/>, onClick: () => setEditOpen(true) },
                         { key: 'delete', label: 'Delete shelf', icon: <DeleteOutlined/>, danger: true, onClick: confirmDelete },
                     ],
@@ -200,6 +210,7 @@ export default function LibraryShelf() {
             : <>
                 <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)}>Add books</Button>
                 {checkButton}
+                {refreshButton}
                 <Button icon={<EditOutlined/>} onClick={() => setEditOpen(true)}>Edit</Button>
                 <Button danger icon={<DeleteOutlined/>} onClick={confirmDelete}>Delete</Button>
             </>;
@@ -225,7 +236,7 @@ export default function LibraryShelf() {
                     {isMobile ? 'Shelf' : 'Create shelf'}
                 </Button>
                 : undefined}
-            cardProps={notInShelves ? {} : { subtitle: 'volume', hideShelf: true }}
+            cardProps={{ onRefresh: refreshMetadata, ...(notInShelves ? {} : { subtitle: 'volume', hideShelf: true }) }}
             missingFiles={missingFiles}
             selection={selection}
             // Each folder of "Not in shelves" is a shelf to create, even when it is the only one

@@ -1,8 +1,8 @@
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 
 /**
- * The role that unlocks the admin actions of the books pages: adding, recreating and deleting books, and creating,
- * renaming and deleting shelves. The other users of the books host (ROLE_USER_BOOKS) read.
+ * The role that unlocks the admin actions of the books pages: adding, refreshing and deleting books, and
+ * creating, renaming and deleting shelves. The other users of the books host (ROLE_USER_BOOKS) read.
  */
 export const BOOKS_ADMIN_ROLE = "ROLE_ADMIN_BOOKS";
 

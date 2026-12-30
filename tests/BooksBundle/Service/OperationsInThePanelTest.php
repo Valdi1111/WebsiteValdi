@@ -3,8 +3,11 @@
 namespace App\Tests\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Library;
+use App\BooksBundle\Service\BookAddProgress;
 use App\BooksBundle\Service\BooksOperationProgress;
+use App\BooksBundle\Service\BookWorkProgress;
 use App\BooksBundle\Service\CoverProgress;
+use App\BooksBundle\Service\MetadataRefreshProgress;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\CoreBundle\Model\Activity\ActivitySite;
 use App\CoreBundle\Service\Activity\ActivityLog;
@@ -46,6 +49,18 @@ class OperationsInThePanelTest extends TestCase
             ['books.releases.9', 'New volumes', $library, '/libraries/9/shelves', '1 shelf checked'],
             [],
         ];
+        yield 'a refresh of the metadata' => [
+            MetadataRefreshProgress::class,
+            ['processed' => 12, 'errors' => [['path' => '/Saga/Vol 1.epub', 'library_id' => 9, 'shelf_id' => 5, 'error' => 'No file']]],
+            ['books.metadata.9', 'Metadata', $library, '/libraries/9/all', '11 read again'],
+            [['title' => 'Errors', 'items' => [['text' => '/Saga/Vol 1.epub: No file', 'link' => '/libraries/9/shelves/5']]]],
+        ];
+        yield 'the files that are added' => [
+            BookAddProgress::class,
+            ['processed' => 13, 'errors' => [['path' => '/Vol 2.epub', 'library_id' => null, 'shelf_id' => null, 'error' => 'Not an EPUB']]],
+            ['books.add.9', 'Add books', $library, '/libraries/9/all', '12 added'],
+            [['title' => 'Errors', 'items' => [['text' => '/Vol 2.epub: Not an EPUB', 'link' => null]]]],
+        ];
         yield 'the covers of every library' => [
             CoverProgress::class,
             ['processed' => 40, 'errors' => [
@@ -70,8 +85,11 @@ class OperationsInThePanelTest extends TestCase
     public function testARunThatEnded(string $class, array $run, array $row, array $details): void
     {
         $log = new ActivityLog(new ArrayAdapter(), new LockFactory(new InMemoryStore()), new Clock());
-        $progress = new $class(new ArrayAdapter(), new ActivityPublisher($log, $this->createStub(HubInterface::class), new Clock(), new NullLogger()));
-        if ($progress instanceof ReleaseCheckProgress) {
+        $publisher = new ActivityPublisher($log, $this->createStub(HubInterface::class), new Clock(), new NullLogger());
+        $progress = is_subclass_of($class, BookWorkProgress::class)
+            ? new $class(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $publisher)
+            : new $class(new ArrayAdapter(), $publisher);
+        if (!$progress instanceof CoverProgress) {
             $library = new Library()->setName('Novels');
             new \ReflectionProperty(Library::class, 'id')->setValue($library, 9);
             $progress = $progress->of($library);

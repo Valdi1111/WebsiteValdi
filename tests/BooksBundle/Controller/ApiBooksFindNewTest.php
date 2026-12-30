@@ -6,12 +6,16 @@ use App\BooksBundle\Controller\ApiBooksController;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Service\BookAddProgress;
 use App\BooksBundle\Service\BookFileLocator;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
  * GET /api/libraries/{library}/books/find-new on a temporary library: the .epub files not registered yet, any letter
@@ -19,13 +23,14 @@ use Symfony\Component\HttpFoundation\Response;
  * modification time (RFC 3339, UTC whatever the PHP time zone) and the shelf of its first-level folder, which is the
  * shelf POST /books will put it on (deeper files of that folder too). Symbolic links are left out, and a library whose
  * folder is not there answers 503. The action is called directly, as in
- * ApiBooksAddControllerTest.
+ * ApiBooksControllerTest.
  */
 class ApiBooksFindNewTest extends TestCase
 {
     private EpubFixture $fixture;
     private Library $library;
     private string $timezone;
+    private BookAddProgress $adding;
 
     /** @var list<Library> libraries given to BookRepository::getRegisteredPaths() */
     private array $registeredLookups = [];
@@ -36,6 +41,7 @@ class ApiBooksFindNewTest extends TestCase
         mkdir($this->fixture->path('library'));
         $this->library = (new Library())->setName('Test library')->setBasePath($this->fixture->path('library'));
         (new \ReflectionProperty(Library::class, 'id'))->setValue($this->library, 3);
+        $this->adding = new BookAddProgress(new ArrayAdapter(), new LockFactory(new InMemoryStore()));
         // The modification time must come out in UTC even when PHP runs in another time zone
         $this->timezone = date_default_timezone_get();
         date_default_timezone_set('Europe/Rome');
@@ -91,7 +97,7 @@ class ApiBooksFindNewTest extends TestCase
         $controller->setLibrary($this->library);
         $controller->setContainer(new Container());
 
-        return $controller->apiBooksFindNew($bookRepository);
+        return $controller->apiBooksFindNew($bookRepository, $this->adding);
     }
 
     public function testTheNewFilesOfTheLibrary(): void
@@ -172,6 +178,18 @@ class ApiBooksFindNewTest extends TestCase
             ],
         ]], $data);
         $this->assertSame([$this->library], $this->registeredLookups, 'The registered paths of this library');
+    }
+
+    public function testTheFilesThatAreStillQueuedAreLeftOut(): void
+    {
+        foreach (['/Added.epub', '/Failed.epub', '/New.epub', '/Queued.epub'] as $path) {
+            $this->file($path, 'book', 86400);
+        }
+        $progress = $this->adding->of($this->library);
+        // The worker did two files, and one of them could not be added
+        $progress->save(['status' => 'running', 'work' => [['path' => '/Queued.epub', 'user' => 1]]] + $progress->queue());
+
+        $this->assertSame(['/Failed.epub', '/New.epub'], array_column($this->findNew(['/Added.epub'])['files'], 'path'));
     }
 
     public function testNoNewFiles(): void

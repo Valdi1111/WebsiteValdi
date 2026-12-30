@@ -90,11 +90,19 @@ class BookRepository extends ServiceEntityRepository
             null => null,
         };
 
-        if ($query->shelf === BookListQuery::SHELF_NONE) {
+        $this->filterByShelf($qb, $query->shelf);
+    }
+
+    /**
+     * @param ?string $shelf an id, `none` for the books in no shelf, or null for all of them
+     */
+    private function filterByShelf(QueryBuilder $qb, ?string $shelf): void
+    {
+        if ($shelf === BookListQuery::SHELF_NONE) {
             $qb->andWhere('b.shelf IS NULL');
-        } elseif ($query->shelf !== null) {
+        } elseif ($shelf !== null) {
             $qb->andWhere('IDENTITY(b.shelf) = :shelf')
-                ->setParameter('shelf', (int) $query->shelf);
+                ->setParameter('shelf', (int) $shelf);
         }
     }
 
@@ -216,6 +224,29 @@ class BookRepository extends ServiceEntityRepository
             ->orderBy('b.id', \SortDirection::Ascending)
             ->getQuery()
             ->getSingleColumnResult());
+    }
+
+    /**
+     * The ids of the books of the library by path: all of them, or some, or the ones of a shelf (`none`: in no shelf).
+     *
+     * @param ?list<int> $ids
+     *
+     * @return list<int>
+     */
+    public function findIds(Library $library, ?array $ids, ?string $shelf): array
+    {
+        $qb = $this->createQueryBuilder('b')
+            ->select('b.id')
+            ->andWhere('b.library = :library')
+            ->setParameter('library', $library)
+            ->orderBy('b.url', \SortDirection::Ascending);
+        if ($ids !== null) {
+            $qb->andWhere('b.id IN (:ids)')
+                ->setParameter('ids', $ids);
+        }
+        $this->filterByShelf($qb, $shelf);
+
+        return array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
     }
 
     /**

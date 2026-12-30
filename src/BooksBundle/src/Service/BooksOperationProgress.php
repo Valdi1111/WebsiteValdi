@@ -15,6 +15,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * @template T of array{id: string, status: 'queued'|'running'|'completed'|'failed', queued_at: string, started_at: ?string, ended_at: ?string}
  *
  * @extends OperationProgress<T>
+ *
+ * @phpstan-import-type Group from \App\CoreBundle\Service\Activity\ActivityLog
  */
 abstract class BooksOperationProgress extends OperationProgress
 {
@@ -49,6 +51,20 @@ abstract class BooksOperationProgress extends OperationProgress
     protected function library(): ?array
     {
         return $this->library;
+    }
+
+    /**
+     * @param list<array{path: string, library_id: ?int, shelf_id: ?int, error: string}> $errors each with the page of the
+     *        shelf of the book, unless it is in no library
+     *
+     * @return Group
+     */
+    protected static function errors(array $errors): array
+    {
+        return ['title' => 'Errors', 'items' => array_map(static fn (array $error): array => [
+            'text' => $error['path'] . ': ' . $error['error'],
+            'link' => $error['library_id'] === null ? null : self::shelvesPath($error['library_id']) . '/' . ($error['shelf_id'] ?? 'none'),
+        ], $errors)];
     }
 
     /**

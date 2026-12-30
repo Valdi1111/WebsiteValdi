@@ -55,8 +55,10 @@ import axios from "axios";
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getId with file_status
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getNext the next volume, a book as in getAll(), or null
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
- * @property {(url: string) => Promise<axios.AxiosResponse<any>>} create
- * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} recreate
+ * @property {(files: string[]) => Promise<axios.AxiosResponse<any>>} add queues the files, by path in the library, which
+ *           the panel in the header then shows; to the list of the run that waits or goes on, if any
+ * @property {(what: {books?: number[], shelf?: string}) => Promise<axios.AxiosResponse<any>>} refreshMetadata queues some
+ *           books, a shelf ("none": in no shelf) or, without either, the whole library, in the same way
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getBookmarks
  * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} addBookmark
  * @property {(id: string|number, bookmarkId: string|number) => Promise<axios.AxiosResponse<any>>} deleteBookmark
@@ -163,9 +165,9 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.editNote = async (id, noteId, data) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/notes/${noteId}`, data);
     api._books.deleteNote = async (id, noteId) => axiosInstance.delete(`/libraries/${libraryId}/books/${id}/notes/${noteId}`);
 
-    // The server reads the metadata and the cover from the file: nothing is downloaded here
-    api._books.create = async (url) => axiosInstance.post(`/libraries/${libraryId}/books`, { url });
-    api._books.recreate = async (id) => axiosInstance.put(`/libraries/${libraryId}/books/${id}`);
+    // The server reads the metadata and the cover from the files: nothing is downloaded here
+    api._books.add = async (files) => axiosInstance.post(`/libraries/${libraryId}/books`, { files });
+    api._books.refreshMetadata = async (what) => axiosInstance.post(`/libraries/${libraryId}/metadata/refresh`, what);
 
     // EPUB editor: each segment of a path is encoded, the slashes stay
     const editorUrl = (id) => `/libraries/${libraryId}/books/${id}/editor`;

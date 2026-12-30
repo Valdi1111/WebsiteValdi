@@ -1,8 +1,10 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
+import useRefreshMetadata from "@BooksBundle/components/library/item/useRefreshMetadata";
 import { useNewCovers } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import missingCoverUrl from "@BooksBundle/images/books-missing-cover.png";
+import { useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import {
     CopyableValue,
     DetailDescriptions,
@@ -13,7 +15,7 @@ import useWidth from "@CoreBundle/components/detail/useWidth";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { BookOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, ReadOutlined, RedoOutlined } from "@ant-design/icons";
-import { Alert, Button, Col, Flex, Image, Row, Spin, Tag, Typography } from "antd";
+import { Alert, App, Button, Col, Flex, Image, Row, Spin, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import React from "react";
 import { useNavigate } from "react-router";
@@ -122,7 +124,7 @@ function BookDetailCover({ coverUrl, fullUrl }) {
 
     return <div style={box}>
         <Image
-            // A new URL (another book, or a cover changed by Recreate) starts its own loading state
+            // A new URL (another book, or a cover changed by a refresh) starts its own loading state
             key={coverUrl}
             src={coverUrl}
             alt="Book cover"
@@ -143,7 +145,7 @@ function BookDetailCover({ coverUrl, fullUrl }) {
  * Detail of one book in the drawer of the library pages ("About this book", opened from the info icon of a card):
  * the cover, the authors and the other people with their role, series, publisher, language, dates, then the file
  * (path, identifier, rights). The header carries the actions: Read, Download (the .epub file), and for the admins
- * Edit EPUB, Recreate and Delete.
+ * Edit EPUB, Refresh metadata and Delete.
  *
  * When the file cannot be read (file_status) a tag and a message say why, and only Delete still works; "Check again"
  * reads the detail again.
@@ -154,13 +156,15 @@ function BookDetailCover({ coverUrl, fullUrl }) {
 export default function BookDetail({ id, onClose }) {
     const [data, setData] = React.useState(null);
     const [error, setError] = React.useState(null);
-    // Bumped after Recreate (the metadata and the cover were read again), when the cover is made, and by "Check again"
+    // Bumped at the end of a refresh of the metadata, when the cover is made, and by "Check again"
     const [version, setVersion] = React.useState(0);
 
     const api = useBackendApi();
-    const { paths } = useLibrary();
+    const { libraryId, paths } = useLibrary();
     const navigate = useNavigate();
-    const { confirmRecreate, confirmDelete } = useBookActions();
+    const { confirmDelete } = useBookActions();
+    const refreshMetadata = useRefreshMetadata();
+    const { message } = App.useApp();
     const isAdmin = useIsBooksAdmin();
     const [rowRef, coverAbove] = useWidth(isCoverAbove);
     const isMobile = useIsMobile();
@@ -191,9 +195,17 @@ export default function BookDetail({ id, onClose }) {
     const metadata = data?.book_metadata ?? {};
     const title = metadata.title || null;
     useNewCovers(metadata.cover && metadata.cover_url === null ? [id] : [], reload);
+    useActivityChange(`books.metadata.${libraryId}`, reload, true);
 
     const fileProblem = FILE_PROBLEMS[data?.file_status] ?? null;
     const unreadable = fileProblem !== null;
+
+    const refresh = () => refreshMetadata(
+        `“${title ?? data.url}”`,
+        { books: [id] },
+        // The drawer covers the panel
+        () => message.info("The refresh is queued: the activity panel in the header shows it."),
+    );
 
     // On a phone only "Read" keeps its text: with the icons alone they stay on one row, large enough for a finger
     const size = isMobile ? "middle" : "small";
@@ -222,8 +234,8 @@ export default function BookDetail({ id, onClose }) {
                 size={size}
                 icon={<RedoOutlined/>}
                 disabled={unreadable}
-                onClick={() => confirmRecreate(id, title, reload)}
-                {...labelled("Recreate")}
+                onClick={refresh}
+                {...labelled("Refresh metadata")}
             />
             <Button
                 size={size}
@@ -270,7 +282,7 @@ export default function BookDetail({ id, onClose }) {
         tags={fileProblem && <Tag color={fileProblem.color} style={{ marginInlineEnd: 0 }}>{fileProblem.tag}</Tag>}
         actions={actions}
         loading={!data && !error}
-        // Only when nothing was loaded: a failed reload (after Recreate) keeps the detail, with the error above it
+        // Only when nothing was loaded: a failed reload (after a refresh) keeps the detail, with the error above it
         error={data ? null : error}
     >
         {data && error && <Alert

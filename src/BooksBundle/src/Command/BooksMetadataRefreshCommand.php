@@ -2,47 +2,72 @@
 
 namespace App\BooksBundle\Command;
 
-use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Exception\BookFileNotFoundException;
 use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Repository\LibraryRepository;
 use App\BooksBundle\Service\BookMetadataUpdater;
-use App\BooksBundle\Service\BookUpdatePublisher;
-use App\BooksBundle\Service\CoverWarmup;
-use Doctrine\ORM\EntityManagerInterface;
+use App\BooksBundle\Service\MetadataRefresher;
+use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Reads the metadata and the cover of every registered book (or one) from its file again, as "Recreate" does, and
- * prints what changed. With --dry-run nothing is written: run it first to see the differences.
+ * Does the refresh of the metadata that "Refresh metadata" queued for a library (MetadataRefresher): the library_async
+ * worker runs it.
+ *
+ * By hand, --dry-run shows what a refresh would change in the books of every library, or in one of them, and writes
+ * nothing.
  */
-#[AsCommand(name: 'books:metadata:refresh', description: 'Read the metadata and the cover of the books again from their files')]
+#[AsCommand(name: 'books:metadata:refresh', description: 'Do the refresh of the metadata that is queued for a library of books, or show what one would change')]
 class BooksMetadataRefreshCommand extends Command
 {
-    private const int BATCH_SIZE = 50;
+    use BookWorkReportTrait;
+
     private const int MAX_VALUE_LENGTH = 70;
 
     public function __construct(
-        private readonly BookRepository         $bookRepository,
-        private readonly BookMetadataUpdater    $metadataUpdater,
-        private readonly BookUpdatePublisher    $publisher,
-        private readonly CoverWarmup            $covers,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly LibraryRepository   $libraryRepository,
+        private readonly BookRepository      $bookRepository,
+        private readonly MetadataRefresher   $refresher,
+        private readonly BookMetadataUpdater $metadataUpdater,
     ) {
         parent::__construct();
     }
 
     public function __invoke(
         SymfonyStyle $io,
-        #[Option('Only the book with this id')]
-        ?int $book = null,
-        #[Option('Show what would change, without writing anything')]
+        #[Argument('The id of the library whose queued refresh is done')]
+        ?int $library = null,
+        #[Option('Show what a refresh would change, without writing anything')]
         bool $dryRun = false,
+        #[Option('With --dry-run, only the book with this id')]
+        ?int $book = null,
     ): int {
+        if ($dryRun === ($library !== null) || ($book !== null && !$dryRun)) {
+            $io->error('Give the id of a library to do the refresh that is queued for it, or --dry-run (with --book for one book) to see what a refresh would change.');
+
+            return Command::INVALID;
+        }
+        if ($dryRun) {
+            return $this->preview($io, $book);
+        }
+
+        $entity = $this->libraryRepository->find($library);
+        if ($entity === null) {
+            $io->error(sprintf('Library %d not found.', $library));
+
+            return Command::FAILURE;
+        }
+
+        return $this->report($io, $this->refresher->run($entity));
+    }
+
+    private function preview(SymfonyStyle $io, ?int $book): int
+    {
         if ($book !== null) {
             $found = $this->bookRepository->find($book);
             if ($found === null) {
@@ -55,12 +80,11 @@ class BooksMetadataRefreshCommand extends Command
             $books = $this->bookRepository->findBy([], ['id' => 'ASC']);
         }
 
-        $changed = [];
+        $changed = 0;
         $errors = [];
-        $pending = [];
         foreach ($books as $item) {
             try {
-                $changes = $dryRun ? $this->metadataUpdater->preview($item) : $this->metadataUpdater->update($item);
+                $changes = $this->metadataUpdater->preview($item);
             } catch (InvalidBookPathException|BookFileNotFoundException|EpubReadException $e) {
                 // A bad file does not stop the others
                 $errors[] = [$item->getId(), $item->getUrl(), $e->getMessage()];
@@ -69,56 +93,28 @@ class BooksMetadataRefreshCommand extends Command
             if ($changes === []) {
                 continue;
             }
-            $changed[] = $item;
+            ++$changed;
             $io->section(sprintf('#%d %s', $item->getId(), $item->getUrl()));
             $io->table(['Field', 'Before', 'After'], array_map(
                 static fn (string $field, array $change): array => [$field, self::shorten($change['old']), self::shorten($change['new'])],
                 array_keys($changes),
                 $changes,
             ));
-            if (!$dryRun) {
-                $pending[] = $item;
-                if (count($pending) >= self::BATCH_SIZE) {
-                    $this->flush($pending);
-                    $pending = [];
-                }
-            }
-        }
-        if (!$dryRun) {
-            $this->flush($pending);
-            $this->covers->start(...$changed);
         }
 
         if ($errors !== []) {
             $io->warning(sprintf('%d book(s) could not be read:', count($errors)));
             $io->table(['Book', 'Path', 'Error'], $errors);
         }
-        $summary = sprintf('%d book(s) read, %d %s, %d unchanged, %d error(s).',
+        $summary = sprintf('%d book(s) read, %d would change (nothing is written), %d unchanged, %d error(s).',
             count($books),
-            count($changed),
-            $dryRun ? 'would change (dry run: nothing written)' : 'changed',
-            count($books) - count($changed) - count($errors),
+            $changed,
+            count($books) - $changed - count($errors),
             count($errors),
         );
         $errors === [] ? $io->success($summary) : $io->note($summary);
 
         return $errors === [] ? Command::SUCCESS : Command::FAILURE;
-    }
-
-    /**
-     * Writes a batch and tells the open library pages.
-     *
-     * @param list<Book> $books
-     */
-    private function flush(array $books): void
-    {
-        if ($books === []) {
-            return;
-        }
-        $this->entityManager->flush();
-        foreach ($books as $book) {
-            $this->publisher->publish($book, BookUpdatePublisher::RECREATE);
-        }
     }
 
     private static function shorten(?string $value): string

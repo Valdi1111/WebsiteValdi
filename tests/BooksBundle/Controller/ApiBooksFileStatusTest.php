@@ -32,7 +32,7 @@ use Symfony\Component\Serializer\SerializerInterface;
  * - GET …/books/{book} and …/metadata give `file_status` to the serializer (BookNormalizerTest: it is in the answer);
  * - GET …/cover: 404 for a missing file, 503 when the library cannot be reached, with a message for the user.
  *
- * The actions are called directly, as in ApiBooksAddControllerTest (which covers the .epub, "Add" and "Recreate").
+ * The actions are called directly, as in ApiBooksControllerTest (which covers the .epub).
  */
 class ApiBooksFileStatusTest extends KernelTestCase
 {

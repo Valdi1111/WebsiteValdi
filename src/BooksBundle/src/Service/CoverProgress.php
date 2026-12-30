@@ -34,9 +34,6 @@ class CoverProgress extends BooksOperationProgress
      */
     protected function details(array $run): array
     {
-        return [['title' => 'Errors', 'items' => array_map(static fn (array $error): array => [
-            'text' => $error['path'] . ': ' . $error['error'],
-            'link' => $error['library_id'] === null ? null : self::shelvesPath($error['library_id']) . '/' . ($error['shelf_id'] ?? 'none'),
-        ], $run['errors'])]];
+        return [self::errors($run['errors'])];
     }
 }

@@ -14,7 +14,7 @@ export default function ItemCover({ coverUrl, title, creator }) {
     const { token } = antdTheme.useToken();
     const [failed, setFailed] = React.useState(false);
 
-    // Another cover (a list reloaded after Recreate) gets its own chance to load
+    // Another cover (a list reloaded after a refresh) gets its own chance to load
     React.useEffect(() => setFailed(false), [coverUrl]);
 
     if (coverUrl && !failed) {

@@ -3,8 +3,8 @@
 namespace App\MangaBundle\Service;
 
 use App\CoreBundle\Model\Metadata\CoverSource;
-use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Model\Metadata\MetadataStatus;
+use App\CoreBundle\Model\Metadata\SeriesMetadataView;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Repository\PartMetadataRepository;
@@ -60,26 +60,7 @@ class MetadataView
      */
     public function detail(Series $series): array
     {
-        $metadata = $this->seriesMetadataRepository->find($series->getId());
-        $id = $series->getMangabakaId();
-
-        return [
-            'match' => $id === null ? null : ['mangabaka_id' => $id, 'url' => MetadataSeries::url($id), 'manual' => $metadata?->isMatchManual() ?? false],
-            'metadata' => $metadata === null || $metadata->isEmpty() ? null : [
-                'description' => $metadata->getDescription(),
-                'authors' => $metadata->getAuthors(),
-                'artists' => $metadata->getArtists(),
-                'genres' => $metadata->getGenres(),
-                'status' => $metadata->getStatus(),
-                'year' => $metadata->getYear(),
-                'type' => $metadata->getType(),
-                'total_chapters' => $metadata->getTotalChapters(),
-                'total_volumes' => $metadata->getTotalVolumes(),
-                'rating' => $metadata->getRating(),
-                'fetched' => $metadata->getFetched(),
-                'locked' => $metadata->getLockedFields(),
-            ],
-        ];
+        return SeriesMetadataView::of($series->getMangabakaId(), $this->seriesMetadataRepository->find($series->getId()));
     }
 
     /**

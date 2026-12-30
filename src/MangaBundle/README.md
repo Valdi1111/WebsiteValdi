@@ -332,7 +332,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 - **Which one:** a series has the cover of MangaBaka as soon as there is one, else its first page. A volume and a chapter have their first page. For both, an admin can choose a cover of MangaBaka or send an image (`CoverManager`): the cover is then locked, and "Back to the automatic one" unlocks it.
 - **The stored covers** are in `var/share/<env>/manga-covers/`, which a deploy does not touch. They are not in the database backup. Nothing makes an uploaded one again. An image of MangaBaka is downloaded once and never shown from its site, except as the preview in the search and where a cover is chosen.
-- **An image from outside** is checked and made again as a JPEG ([rules](../CoreBundle/src/Service/Metadata/README.md#2-images-from-outside)).
+- **An image from outside** is checked and made again as a JPEG ([rules](../CoreBundle/src/Service/Metadata/README.md#3-images-from-outside)).
 - **The URL** changes with the image: the size and the time of the file for a first page, the version in the path for a stored cover. It may answer an error (a first page that is not an image): the page needs an image to show then.
 - **What removes them** (`PartCache`): a file that changes loses the image of its first page and keeps a stored cover (`forget()`). A part or a series that is deleted loses both (`remove()`, `removeSeries()`).
 - **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `library_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. Before it ends it looks once more, for what an admin changed meanwhile. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the panel (§6.5); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The first parts of every series are done first, then the second ones, and so on: the library, and the top of each page, are complete before the rest. What reads files again outside a scan starts it too (`MangaScanner::refresh()`): a relink, a restore, a conversion. The images of a stored cover are made when it is stored.
@@ -529,7 +529,7 @@ A series has a description, authors, artists, genres, a status, a year and the n
 
 **The match** is the id of the series on MangaBaka (`mangabaka_id`).
 
-- **Automatic** (`MetadataMatcher`): only when it is certain. The title of the series, or the name of its folder, must be one of the titles of exactly one result, among the ones of the type the library holds: a manga and a manhwa often have the same title. Upper case, accents, punctuation and what is in brackets do not count. Novels are left out: the same title is often both a manhwa and the novel it comes from. A series is looked for once, after the scan that finds it (`MetadataRefreshStarter::startNew()`), again when an admin refreshes it, and again when what the library holds changes. That change leaves the matches already there as they are.
+- **Automatic** (`MetadataMatcher`, [rule](../CoreBundle/src/Service/Metadata/README.md#2-the-row-of-a-series)): only when it is certain, by the title of the series or the name of its folder, among the results of the type the library holds: a manga and a manhwa often have the same title. Novels are left out: the same title is often both a manhwa and the novel it comes from. A series is looked for once, after the scan that finds it (`MetadataRefreshStarter::startNew()`), again when an admin refreshes it, and again when what the library holds changes. That change leaves the matches already there as they are.
 - **By hand:** an admin searches, or gives the address of the series on MangaBaka. The automatic match never changes a match that an admin set or removed.
 - **When it changes**, what came from the old one goes: the releases, the fields that are not locked, and the covers of MangaBaka, also the chosen ones. The locked fields and the uploaded covers stay.
 - **A series that MangaBaka merged into another one** follows it, and keeps its locks and its covers.
@@ -537,7 +537,7 @@ A series has a description, authors, artists, genres, a status, a year and the n
 **The locks.** A locked field is never changed by a refresh, unless the admin also asks to replace the locked fields, which unlocks them. Changing a field in the page locks it.
 
 - The locks of `kind` and `number` are in `manga_part`. The other ones, also the one of the title, are in the tables of the metadata.
-- The title follows MangaBaka only when it is not locked, and still is the name of the folder or the last title of MangaBaka.
+- The title follows MangaBaka only when no admin wrote it ([rule](../CoreBundle/src/Service/Metadata/README.md#2-the-row-of-a-series)).
 
 **The refresh** (`MetadataRefresher`) is `php bin/console manga:metadata:refresh <library>`, on the `library_async` worker. It does what the site and the scan have queued: the command alone does nothing.
 
@@ -619,7 +619,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Service/PageSizeReaderTest`, `SeriesViewTest` | The sizes and their time limit; where a user goes on reading, what is missing, and the releases of a series |
 | `Service/DashboardTest`, `Repository/DashboardQueriesTest` | The rows of the home page: the same place as the page of the series, two users who do not see each other's progress, what was added together, the number of queries; the queries compile |
 | `Entity/LockedFieldsTest`, `Service/MetadataViewTest` | The locks of a part; what the pages get, and what an admin writes |
-| `Service/MetadataMatcherTest`, `MetadataUpdaterTest` | When a match is certain; what MangaBaka changes and what the locks keep, a match that changes or goes, a merged series, errors that change nothing, an edit saved while MangaBaka answers |
+| `Service/MetadataUpdaterTest` | What MangaBaka changes and what the locks keep, a match that changes or goes, a merged series, errors that change nothing, an edit saved while MangaBaka answers |
 | `Service/PartMetadataRefresherTest`, `MetadataRefresherTest` | The parts read again from their files; a refresh from the button to its end, in several runs, errors, a site that cannot be reached, the command |
 | `Service/CoverManagerTest`, `CoverStoreTest`, `MangaCoverLoaderTest` | The covers chosen, uploaded and automatic, their files and what removes them, their shape |
 | `Service/Release/*` | What is new and what is to come, a check from the queue to its end |
@@ -635,4 +635,4 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 
 `tests/MangaBundle/assets` has the tests of the JavaScript helpers (`npm test`). The components have none.
 
-The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`. What is common to the sites in the metadata has its tests in `tests/CoreBundle` ([list](../CoreBundle/src/Service/Metadata/README.md#3-tests)).
+The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`. What is common to the sites in the metadata has its tests in `tests/CoreBundle` ([list](../CoreBundle/src/Service/Metadata/README.md#4-tests)).

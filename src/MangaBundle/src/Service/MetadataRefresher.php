@@ -4,6 +4,7 @@ namespace App\MangaBundle\Service;
 
 use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
+use App\CoreBundle\Service\Metadata\MetadataMatcher;
 use App\MangaBundle\Command\MetadataRefreshCommand;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Repository\PartRepository;
@@ -128,7 +129,7 @@ class MetadataRefresher
                 }
             } else {
                 $isManual = $this->seriesMetadataRepository->find($item['series'])?->isMatchManual() ?? false;
-                $id = $series->getMangabakaId() ?? ($isManual ? null : $this->matcher->find($series));
+                $id = $series->getMangabakaId() ?? ($isManual ? null : $this->matcher->find([$series->getTitle(), $series->getPath()], $series->getLibrary()->getContent()->accepts(...)));
                 if ($id === null) {
                     // An admin can match it, or delete it, during the search
                     if ($this->seriesMetadataRepository->reload($series) && $series->getMangabakaId() === null) {

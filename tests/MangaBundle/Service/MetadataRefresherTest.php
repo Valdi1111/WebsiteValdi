@@ -2,13 +2,14 @@
 
 namespace App\Tests\MangaBundle\Service;
 
+use App\CoreBundle\Service\Metadata\MetadataMatcher;
 use App\MangaBundle\Command\MetadataRefreshCommand;
 use App\MangaBundle\Entity\Library;
+use App\MangaBundle\Model\LibraryContent;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Repository\LibraryRepository;
 use App\MangaBundle\Service\CoverWarmup;
 use App\MangaBundle\Service\MangaFolder;
-use App\MangaBundle\Service\MetadataMatcher;
 use App\MangaBundle\Service\MetadataRefresher;
 use App\MangaBundle\Service\MetadataRefreshProgress;
 use App\MangaBundle\Service\MetadataRefreshStarter;
@@ -83,6 +84,18 @@ class MetadataRefresherTest extends TestCase
         $this->assertNotNull($this->seriesMetadata[7]->getMatchTried(), 'The next scan does not look for it again');
         $this->assertSame(2, count(array_filter($this->asked, static fn (string $path): bool => str_contains($path, 'search'))), 'Not for the one whose match an admin removed');
         $this->assertCount(1, $this->queued);
+    }
+
+    public function testTheTypeAndTheNamesOfANewSeries(): void
+    {
+        $this->addSeries(5, 'Solo Leveling')->setTitle('Only I');
+        $this->addSeries(6, 'Solo Leveling (2018)')->getLibrary()->setContent(LibraryContent::Manga);
+
+        $this->starter()->start($this->library, null, null, false);
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame(3397, $this->series[5]->getMangabakaId(), 'The title an admin chose, then the folder');
+        $this->assertSame([['id' => 6, 'title' => 'Solo Leveling (2018)']], $run['unmatched'], 'It is a manhwa');
     }
 
     public function testSomeSeriesAndSomeParts(): void

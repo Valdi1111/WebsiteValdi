@@ -1,17 +1,14 @@
 <?php
 
-namespace App\MangaBundle\Service;
+namespace App\CoreBundle\Service\Metadata;
 
 use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Model\Metadata\MetadataTitle;
-use App\CoreBundle\Service\Metadata\MangaBakaClient;
-use App\MangaBundle\Entity\Series;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 /**
- * Finds the series of MangaBaka that a series of the library is, only when it is certain: its title, or the name of its
- * folder, is one of the titles of exactly one result, among the ones of the type the library holds. Any other series is
- * matched by an admin.
+ * Finds the series of MangaBaka that a series of the site is, only when it is certain: one of its names is one of the
+ * titles of exactly one result, among the ones of a type it can have. Any other series is matched by an admin.
  */
 class MetadataMatcher
 {
@@ -20,16 +17,18 @@ class MetadataMatcher
     }
 
     /**
+     * @param list<string>            $names   of the series on the site, the first one that finds something counts
+     * @param \Closure(?string): bool $accepts whether the series can have this type of MangaBaka
+     *
      * @return int|null its id, null when it is not certain
      *
      * @throws HttpClientException
      * @throws \UnexpectedValueException
      */
-    public function find(Series $series): ?int
+    public function find(array $names, \Closure $accepts): ?int
     {
-        $content = $series->getLibrary()->getContent();
         $searched = [];
-        foreach ([$series->getTitle(), $series->getPath()] as $name) {
+        foreach ($names as $name) {
             $text = MetadataTitle::searchText($name);
             $wanted = array_filter([MetadataTitle::normalize($name), MetadataTitle::normalize($text)]);
             if ($wanted === [] || array_intersect($wanted, $searched) !== []) {
@@ -39,7 +38,7 @@ class MetadataMatcher
 
             $found = array_values(array_filter(
                 $this->client->search($text),
-                static fn (MetadataSeries $result): bool => $content->accepts($result->type) && array_intersect(array_map(MetadataTitle::normalize(...), $result->titles), $wanted) !== [],
+                static fn (MetadataSeries $result): bool => $accepts($result->type) && array_intersect(array_map(MetadataTitle::normalize(...), $result->titles), $wanted) !== [],
             ));
             if ($found !== []) {
                 return count($found) === 1 ? $found[0]->id : null;

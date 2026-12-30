@@ -12,15 +12,34 @@ What a series is about (description, authors, genres, status...) comes from [Man
 
 **How late it can be.** The CDN of MangaBaka keeps an answer for up to 7 days, so a text corrected there can take that long.
 
-## 2. Images from outside
+## 2. The row of a series
+
+Each site has its own table and its own update. The parts below are common:
+
+| Class | What it does |
+| :--- | :--- |
+| `Entity/SeriesMetadataTrait` | The columns of the entity of a site, what MangaBaka changes in them (`fill()`) and what an admin does (`edit()`). The entity adds the series it is about, and implements `SeriesMetadataInterface`, the type that the other classes know |
+| `Entity/MetadataFieldsTrait` | The locks and the cover, also for a row that is about a part of a series |
+| `MetadataMatcher` | Looks for the match of a series |
+| `SeriesMetadataEditor` | Saves what an admin writes: `Model/Metadata/SeriesMetadataInput` is the body of the request |
+| `Model/Metadata/SeriesMetadataView` | The match and the metadata as the API answers them |
+
+**The automatic match** is set only when it is certain. One of the names of the series (its title, its folder) must be one of the titles of exactly one result, among the ones of a type the series can have. Upper case, accents, punctuation and what is in brackets do not count (`MetadataTitle`).
+
+**The locks.** Changing a field locks it, and `fill()` never changes a locked field. The title is in the row of the series: it follows MangaBaka only when it is not locked, and still is the name of the folder or the last title of MangaBaka (`followsTitle()`).
+
+## 3. Images from outside
 
 An image is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka (`CoverAddress`), follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
 
-## 3. Tests
+## 4. Tests
 
 `tests/CoreBundle/MangaBakaTestTrait` gives a test the answers of MangaBaka, reduced from real ones.
 
 | Test | Covers |
 | :--- | :--- |
 | `tests/CoreBundle/Service/Metadata/MangaBakaClientTest` | What is read from the answers and which ones are errors, the pause between two requests, when a request is tried again, the limits of a download |
+| `tests/CoreBundle/Service/Metadata/MetadataMatcherTest` | When a match is certain |
 | `tests/CoreBundle/Model/Metadata/*` | Which titles are the same, the plain text, what is read of a series, which images are refused |
+
+The locks, what an admin writes and what the pages get are covered by the tests of the manga (`MetadataUpdaterTest`, `MetadataViewTest`).

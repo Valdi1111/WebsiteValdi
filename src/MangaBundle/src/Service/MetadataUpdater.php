@@ -91,8 +91,7 @@ class MetadataUpdater
         if ($replaceLocked) {
             $metadata->setLockedFields([]);
         }
-        // A title an admin chose before there were locks is neither the one of the folder nor the one of MangaBaka
-        if ($replaceLocked || (!$metadata->isLocked('title') && in_array($series->getTitle(), [$series->getPath(), $metadata->getProviderTitle()], true))) {
+        if ($replaceLocked || $metadata->followsTitle($series->getTitle(), $series->getPath())) {
             $series->setTitle($data->title);
         }
         $metadata->fill($data, $now)->setMatch($manual || $metadata->isMatchManual(), $now);

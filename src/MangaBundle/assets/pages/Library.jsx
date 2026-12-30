@@ -4,6 +4,7 @@ import { isActive } from "@CoreBundle/components/activity/activities";
 import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
+import { ActiveFilters, FilterField, FiltersButton, SortControl } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
@@ -25,7 +26,7 @@ import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import {
     CalendarOutlined, CheckSquareOutlined, CloudDownloadOutlined, EyeInvisibleOutlined, FileSearchOutlined, MoreOutlined, SettingOutlined,
-    SortAscendingOutlined, SortDescendingOutlined, SyncOutlined,
+    SyncOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Dropdown, Empty, Flex, Segmented, Select, Spin, Tooltip, Typography } from "antd";
 import { useSearchParams } from "react-router";
@@ -39,10 +40,10 @@ const SORTS = [
 ];
 
 const MISSING_FILTER = 'missing';
-/** The filters of the server; "Missing" is there only when some are */
+/** The states of the server (SeriesListFilter); "Missing" is there only when some are */
 const FILTERS = [
     { value: '', label: 'All' },
-    { value: 'unread', label: 'Not started' },
+    { value: 'unread', label: 'Unread' },
     { value: 'reading', label: 'Reading' },
     { value: 'read', label: 'Read' },
 ];
@@ -54,9 +55,9 @@ const menuLabel = (label, note) => <>
 </>;
 
 /**
- * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the filter, the
- * translation group, the sort and its direction are applied by the server and kept in the URL (?q=&filter=&group=&sort=&order=). The default order is
- * the series read most recently first.
+ * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the filters (the
+ * reading status, the translation group), the sort and its direction are applied by the server and kept in the URL
+ * (?q=&filter=&group=&sort=&order=). The default order is the series read most recently first.
  *
  * "Select" (every user) selects several series, for the actions of SeriesSelectionBar. "Upcoming" lists the volumes to
  * come of every library. Admins get "Scan" and, in the menu, what else is about the library: the metadata, what is
@@ -74,7 +75,6 @@ export default function Library() {
     const q = searchParams.get('q') ?? '';
     const askedFilter = searchParams.get('filter') ?? '';
     const filter = askedFilter === MISSING_FILTER || FILTERS.some(({ value }) => value === askedFilter) ? askedFilter : '';
-
     const group = searchParams.get('group') ?? '';
 
     const isMobile = useIsMobile();
@@ -134,10 +134,16 @@ export default function Library() {
     }, { replace: true }), [setSearchParams]);
     const onSearch = React.useCallback(value => setParams({ q: value }), [setParams]);
 
+    const clearFilters = () => setParams({ q: '', filter: '', group: '' });
+
     const filterOptions = list.missingCount > 0 || filter === MISSING_FILTER
-        ? [...FILTERS, { value: MISSING_FILTER, label: `Missing (${list.missingCount})` }]
+        ? [...FILTERS, { value: MISSING_FILTER, label: 'Missing' }]
         : FILTERS;
-    const filterProps = { options: filterOptions, value: filter, onChange: value => setParams({ filter: value }), 'aria-label': 'Filter' };
+    const activeFilters = [
+        q && { key: 'q', label: `Search: ${q}` },
+        filter && { key: 'filter', label: `Status: ${filterOptions.find(({ value }) => value === filter).label}` },
+        group && { key: 'group', label: `Translation group: ${group}` },
+    ].filter(Boolean);
 
     const scanButton = props => <Button icon={<SyncOutlined spin={scanning}/>} disabled={scanning} onClick={startScan} aria-label="Scan" {...props}/>;
     const menu = [
@@ -188,8 +194,8 @@ export default function Library() {
             {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the library' })}
         </Empty>;
     } else {
-        content = <Empty description="No series matches the search and the filters">
-            <Button onClick={() => setParams({ q: '', filter: '', group: '' })}>Show every series</Button>
+        content = <Empty description="No series matches the search and filters">
+            <Button onClick={clearFilters}>Clear search and filters</Button>
         </Empty>;
     }
 
@@ -246,7 +252,7 @@ export default function Library() {
             title="Library"
             count={list.totalCount > 0 && <CountTag
                 total={list.totalCount}
-                filtered={q || filter || group ? list.seriesCount : null}
+                filtered={activeFilters.length > 0 ? list.seriesCount : null}
                 compact={isMobile}
                 noun="series"
             />}
@@ -273,38 +279,40 @@ export default function Library() {
             </>}
         >
             <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
-            <Flex gap={4}>
-                <Select
-                    value={sort.value}
-                    // A new sort starts with its own natural direction
-                    onChange={value => setParams({ sort: value, order: '' })}
-                    options={SORTS.map(({ value, label }) => ({ value, label }))}
-                    style={{ width: 170 }}
-                    aria-label="Sort by"
-                />
-                <Tooltip title={descending ? 'Descending' : 'Ascending'}>
-                    <Button
-                        icon={descending ? <SortDescendingOutlined/> : <SortAscendingOutlined/>}
-                        onClick={() => setParams({ order: descending ? 'asc' : 'desc' })}
-                        aria-label="Reverse the order"
+            <SortControl
+                sorts={SORTS}
+                value={sort.value}
+                descending={descending}
+                // A new sort starts with its own natural direction
+                onSort={value => setParams({ sort: value, order: '' })}
+                onOrder={value => setParams({ order: value })}
+            />
+            <FiltersButton count={(filter ? 1 : 0) + (group ? 1 : 0)} width={340}>
+                <FilterField label="Reading status">
+                    <Segmented
+                        block
+                        // As wide as their names: five of the same width are too narrow on a phone
+                        styles={{ item: { flex: '1 1 auto' } }}
+                        options={filterOptions}
+                        value={filter}
+                        onChange={value => setParams({ filter: value })}
                     />
-                </Tooltip>
-            </Flex>
-            {isMobile
-                ? <Select {...filterProps} style={{ flex: 1, minWidth: 120 }}/>
-                : <Segmented {...filterProps}/>}
-            {(list.translationGroups.length > 0 || group !== '') && <Select
-                value={group || null}
-                onChange={value => setParams({ group: value ?? '' })}
-                options={list.translationGroups.map(value => ({ value, label: value }))}
-                allowClear
-                showSearch
-                placeholder="Translation group"
-                aria-label="Translation group"
-                style={isMobile ? { flex: 1, minWidth: 120 } : { width: 200 }}
-            />}
+                </FilterField>
+                {(list.translationGroups.length > 0 || group !== '') && <FilterField label="Translation group">
+                    <Select
+                        style={{ width: '100%' }}
+                        allowClear
+                        showSearch
+                        placeholder="Any group"
+                        value={group || undefined}
+                        onChange={value => setParams({ group: value ?? '' })}
+                        options={list.translationGroups.map(value => ({ value, label: value }))}
+                    />
+                </FilterField>}
+            </FiltersButton>
             {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
+        <ActiveFilters filters={activeFilters} onRemove={key => setParams({ [key]: '' })} onClear={clearFilters}/>
         {content}
     </PageBody>;
 }

@@ -15,7 +15,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | **Home page** | What the user goes on reading, one book for each series, and the last books added to each library (§4.6) |
 | **Library views** | All books (search, sort, reading-status and shelf filters on the server, infinite scroll), the shelves index, one page per shelf; Plex-like cards whose size a slider sets; live refresh through Mercure |
 | **Covers** | Found in the EPUB package (four rules, raster images only), checked by their bytes, resized to WebP and cached by LiipImagine; the URL changes when the cover changes. Only the worker makes the images, never a page (§4.8) |
-| **Operations** | The admins follow the check for new volumes and the covers in a panel of the header, with what went wrong (§4.4) |
+| **Operations** | The admins follow the books that are added, the refresh of the metadata, the check for new volumes and the covers in a panel of the header, with what went wrong (§4.4) |
 | **Reader** | foliate-js in the browser. The file is read with HTTP `Range` requests, never downloaded whole. Paginated (one or two columns) or continuous scroll |
 | **Reading settings** | Font, size, line spacing, justification, bionic reading, width, column gap, layout, forced colours. Stored per browser (localStorage) |
 | **Bionic reading** | The first letters of each word in bold (light, medium or strong), in the pages shown only: the `.epub`, the positions, the bookmarks and the notes do not depend on it (§5.3) |
@@ -225,7 +225,7 @@ A page opens one connection for both (`BooksLive`, around the layouts). The read
 | :--- | :--- | :--- |
 | New volumes (`ReleaseCheckProgress`) | `books.releases.<library>` | How many shelves were checked, and how many have new volumes; the ones without a series and the ones RanobeDB gave an error for, with a link to each |
 | Add books (`BookAddProgress`) | `books.add.<library>` | How many were added; the files that could not be, with the reason (§4.2) |
-| Metadata (`MetadataRefreshProgress`) | `books.metadata.<library>` | How many were read again; the books that could not be, with the reason and a link to their shelf (§4.7) |
+| Refresh metadata (`MetadataRefreshProgress`) | `books.metadata.<library>` | How many were read again; the books that could not be, with the reason and a link to their shelf (§4.7) |
 | Covers (`CoverProgress`) | `books.covers` | How many images were made, for every library; the books whose cover cannot be made, with a link to their shelf |
 
 `IndexController` adds the Mercure discovery `Link` header to the SPA page and sets the site's Mercure cookie.

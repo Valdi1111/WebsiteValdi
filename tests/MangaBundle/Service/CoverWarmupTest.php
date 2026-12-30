@@ -160,6 +160,19 @@ class CoverWarmupTest extends TestCase
         $this->assertStringContainsString('4 of 4 missing cover(s) done, 1 error(s).', $command->getDisplay());
     }
 
+    public function testAPartThatIsDeletedMeanwhileIsNotAnError(): void
+    {
+        $this->parts = [11 => false, 12 => false, 21 => false];
+        $this->meanwhile = function (): void {
+            unset($this->parts[12]);
+        };
+
+        $this->warmup()->run();
+
+        $this->assertSame(['completed', 2, 2], $this->state());
+        $this->assertSame([], $this->progress->get()['errors'] ?? null);
+    }
+
     /**
      * @return array{string, int, int} status, total, processed
      */
@@ -174,12 +187,12 @@ class CoverWarmupTest extends TestCase
     {
         $repository = $this->createStub(PartRepository::class);
         $repository->method('findWithCover')->willReturnCallback(fn (): array => array_combine($ids = array_keys($this->parts), array_map(static fn (int $id, bool $first): array => ['series' => intdiv($id, 10), 'first' => $first], $ids, $this->parts)));
-        $repository->method('find')->willReturnCallback(static fn (int $id): Part => new Part(new Series(MangaFixture::library(), 'A'), "Chapter $id.zip", PartType::Archive));
+        $repository->method('find')->willReturnCallback(fn (int $id): ?Part => !isset($this->parts[$id]) ? null : new Part(new Series(MangaFixture::library(), 'A'), "Chapter $id.zip", PartType::Archive));
         $cacheManager = $this->createStub(CacheManager::class);
         $cacheManager->method('isStored')->willReturnCallback(fn (string $path, string $filter): bool => in_array("$path $filter", $this->stored, true));
         $filterService = $this->createStub(FilterService::class);
         $filterService->method('warmUpCache')->willReturnCallback(function (string $path, string $filter): bool {
-            if ($path === '4') {
+            if ($path === '4' || !isset($this->parts[(int) $path])) {
                 throw new NotLoadableException('No first page');
             }
             $this->clock->sleep($this->seconds);

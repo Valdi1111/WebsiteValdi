@@ -36,10 +36,10 @@ class OperationsInThePanelTest extends TestCase
 
         yield 'a check for new volumes' => [
             ReleaseCheckProgress::class,
-            ['processed' => 40, 'with_new' => 3, 'unlinked' => [['id' => 5, 'name' => 'World End']], 'errors' => [['id' => 6, 'name' => 'Broken']]],
+            ['processed' => 40, 'with_new' => 3, 'unlinked' => [['id' => 5, 'name' => 'Saga']], 'errors' => [['id' => 6, 'name' => 'Broken']]],
             ['books.releases.9', 'New volumes', $library, '/libraries/9/shelves', '40 shelves checked, 3 with new volumes, 1 without a series'],
             [
-                ['title' => 'No series found on RanobeDB, set it in "Edit"', 'items' => [['text' => 'World End', 'link' => '/libraries/9/shelves/5']]],
+                ['title' => 'No series found on RanobeDB, set it in "Edit"', 'items' => [['text' => 'Saga', 'link' => '/libraries/9/shelves/5']]],
                 ['title' => 'RanobeDB answered with an error, try again later', 'items' => [['text' => 'Broken', 'link' => '/libraries/9/shelves/6']]],
             ],
         ];
@@ -52,7 +52,7 @@ class OperationsInThePanelTest extends TestCase
         yield 'a refresh of the metadata' => [
             MetadataRefreshProgress::class,
             ['processed' => 12, 'errors' => [['path' => '/Saga/Vol 1.epub', 'library_id' => 9, 'shelf_id' => 5, 'error' => 'No file']]],
-            ['books.metadata.9', 'Metadata', $library, '/libraries/9/all', '11 read again'],
+            ['books.metadata.9', 'Refresh metadata', $library, '/libraries/9/all', '11 read again'],
             [['title' => 'Errors', 'items' => [['text' => '/Saga/Vol 1.epub: No file', 'link' => '/libraries/9/shelves/5']]]],
         ];
         yield 'the files that are added' => [

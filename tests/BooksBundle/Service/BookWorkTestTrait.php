@@ -48,6 +48,9 @@ trait BookWorkTestTrait
     /** How long it takes to save a book */
     private int $seconds = 0;
 
+    /** What happens while the first book is saved */
+    private ?\Closure $meanwhile = null;
+
     /** What the database says when a book is saved */
     private ?\Exception $databaseError = null;
 
@@ -148,6 +151,8 @@ trait BookWorkTestTrait
                 self::setId($persisted, 42 + count($this->saved));
             }
             $this->saved[] = $persisted;
+            [$meanwhile, $this->meanwhile] = [$this->meanwhile, null];
+            $meanwhile === null || $meanwhile();
         });
 
         return $entityManager;

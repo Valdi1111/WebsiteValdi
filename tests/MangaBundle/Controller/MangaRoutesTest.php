@@ -31,6 +31,7 @@ class MangaRoutesTest extends WebTestCase
     private const array ADMIN_READS = [
         'manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_ignored', 'manga_api_libraries_id_series_id_ignored', 'manga_api_libraries_id_series_id_relink_candidates',
         'manga_api_metadata_search', 'manga_api_libraries_id_series_id_covers', 'manga_api_libraries_id_parts_id_covers',
+        'manga_api_translation_groups',
     ];
 
     private MangaFixture $fixture;

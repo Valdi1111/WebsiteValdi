@@ -619,7 +619,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Service/Convert/*` | The conversion with a script in the place of `unrar`, and with the real one where it is installed: order, no compression, pages compared, what would be lost, modes that forbid to read, links, every error, no file written over, one part for each message |
 | `Service/Live/*` | The update of the covers and its topic, who gets it, a hub that fails |
 | `Service/OperationsInThePanelTest` | What the panel says of each operation: its library, its link, its result, its details. A library deleted while it runs |
-| `Service/CoverWarmupTest` | Which covers it makes, how far it says it is, what it tells the pages, one that cannot be made, a long run that goes on in another one, a scan meanwhile |
+| `Service/CoverWarmupTest` | Which covers it makes, how far it says it is, what it tells the pages, one that cannot be made, a part deleted meanwhile, a long run that goes on in another one, a scan meanwhile |
 | `Service/PageSizeReaderTest`, `SeriesViewTest` | The sizes and their time limit; where a user goes on reading, what is missing, and the releases of a series |
 | `Service/DashboardTest`, `Repository/DashboardQueriesTest` | The rows of the home page: the same place as the page of the series, two users who do not see each other's progress, what was added together, the number of queries; the queries compile |
 | `Model/MetadataTitleTest`, `MetadataTextTest`, `MetadataSeriesTest`, `CoverImageTest` | Which titles are the same, the plain text, what is read from an answer (reduced from real ones), which images are refused |

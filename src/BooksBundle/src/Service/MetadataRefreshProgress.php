@@ -23,7 +23,7 @@ class MetadataRefreshProgress extends BookWorkProgress
 
     protected function title(): string
     {
-        return 'Metadata';
+        return 'Refresh metadata';
     }
 
     /** "12 read again" */

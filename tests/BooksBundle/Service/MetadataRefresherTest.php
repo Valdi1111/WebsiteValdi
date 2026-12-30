@@ -74,7 +74,23 @@ class MetadataRefresherTest extends TestCase
         $this->assertNull($this->refresher()->run($this->library));
     }
 
-    public function testWhatIsAddedToARunThatGoesOn(): void
+    public function testWhatIsAddedWhileTheWorkerIsAtWork(): void
+    {
+        $this->writeEpub('Vol 1.epub');
+        foreach ([7, 8, 9] as $id) {
+            $this->addBook($id, '/Vol 1.epub');
+        }
+        $id = $this->refresher()->start($this->library, [7, 8], null)['id'];
+        $this->meanwhile = fn (): array => $this->refresher()->start($this->library, [8, 9], null);
+
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame([$id, ['completed', 3, 3]], [$run['id'] ?? null, self::state($run)]);
+        $this->assertSame([7, 8, 9], array_map(static fn (Book $book): ?int => $book->getId(), $this->saved));
+        $this->assertSame(['books:metadata:refresh 3', 'covers'], $this->queued);
+    }
+
+    public function testWhatIsAddedToARunThatWaits(): void
     {
         $this->writeEpub('Vol 1.epub');
         foreach ([7, 8, 9] as $id) {

@@ -2,7 +2,6 @@
 
 namespace App\BooksBundle\Controller;
 
-use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Exception\InvalidBookPathException;
@@ -16,12 +15,12 @@ use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Service\BookFolderGrouper;
-use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
 use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfRemover;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
+use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -196,37 +195,38 @@ class ApiShelvesController extends AbstractController
     }
 
     /**
+     * The shelf with its series, its cover and the progress of the user (ShelfView).
+     */
+    #[Route('/shelves/{shelf}', name: 'shelves_id', requirements: ['shelf' => '\d+'], methods: ['GET'])]
+    public function apiShelvesId(
+        #[CurrentUser] User $user,
+        #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
+        ShelfView $view,
+    ): Response
+    {
+        return $this->json($view->detail($user, $shelf));
+    }
+
+    /**
      * The books of a shelf by path. With `withSubShelves` (the default) they are grouped by the first folder below
-     * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path, missing, ranobedb_id,
-     * new_volumes, upcoming_volumes}, groups, books_count}, where the volumes are the ones of NewVolumeFinder.
-     * Without it, a plain list of books.
+     * the shelf path, the books right in the shelf folder first: {shelf, groups, books_count}, where the shelf is as
+     * GET /shelves/{shelf} answers it. Without it, a plain list of books.
      */
     #[Route('/shelves/{shelf}/books', name: 'shelves_id_books', requirements: ['shelf' => '\d+'], methods: ['GET'])]
     public function apiShelvesIdBooks(
         Request $req,
+        #[CurrentUser] User $user,
         #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
         BookRepository $bookRepo,
         BookFolderGrouper $grouper,
-        NewVolumeFinder $newVolumeFinder,
+        ShelfView $view,
     ): Response
     {
         $books = $bookRepo->findByShelf($shelf);
         $data = $books;
         if ($req->query->getBoolean('withSubShelves', true)) {
-            $volumes = $newVolumeFinder->find($shelf, array_map(static fn (Book $book): array => [
-                'title' => $book->getBookMetadata()?->getTitle(),
-                'url' => (string) $book->getUrl(),
-            ], $books));
             $data = [
-                'shelf' => [
-                    'id' => $shelf->getId(),
-                    'name' => $shelf->getName(),
-                    'path' => $shelf->getPath(),
-                    'missing' => $shelf->isMissing(),
-                    'ranobedb_id' => $shelf->getRanobedbId(),
-                    'new_volumes' => $volumes['new'],
-                    'upcoming_volumes' => $volumes['upcoming'],
-                ],
+                'shelf' => $view->detail($user, $shelf, $books),
                 'groups' => $grouper->group($books, (string) $shelf->getPath(), $shelf->getName()),
                 'books_count' => count($books),
             ];

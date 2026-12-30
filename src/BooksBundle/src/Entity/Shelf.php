@@ -53,6 +53,18 @@ class Shelf
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $releases = null;
 
+    /** The series of the shelf on MangaBaka, null when it is not matched with any (ShelfMetadata) */
+    #[ORM\Column(name: 'mangabaka_id', nullable: true)]
+    private ?int $mangabakaId = null;
+
+    /** The web page an admin says the files come from */
+    #[ORM\Column(length: 2000, nullable: true)]
+    private ?string $originalUrl = null;
+
+    /** Who translated it, as an admin writes it */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $translationGroup = null;
+
     /**
      * @var Collection<int, Book>
      */
@@ -80,6 +92,15 @@ class Shelf
         $this->path = $path;
 
         return $this;
+    }
+
+    /**
+     * The name of its folder: the one of the shelf until somebody changes it.
+     */
+    #[Ignore]
+    public function getFolderName(): string
+    {
+        return trim(substr((string) $this->path, 1));
     }
 
     public function getName(): ?string
@@ -156,6 +177,45 @@ class Shelf
     public function setReleases(?array $releases): static
     {
         $this->releases = $releases;
+
+        return $this;
+    }
+
+    public function getMangabakaId(): ?int
+    {
+        return $this->mangabakaId;
+    }
+
+    /**
+     * The releases stay: they are the ones of RanobeDB.
+     */
+    public function setMangabakaId(?int $mangabakaId): static
+    {
+        $this->mangabakaId = $mangabakaId;
+
+        return $this;
+    }
+
+    public function getOriginalUrl(): ?string
+    {
+        return $this->originalUrl;
+    }
+
+    public function setOriginalUrl(?string $originalUrl): static
+    {
+        $this->originalUrl = $originalUrl;
+
+        return $this;
+    }
+
+    public function getTranslationGroup(): ?string
+    {
+        return $this->translationGroup;
+    }
+
+    public function setTranslationGroup(?string $translationGroup): static
+    {
+        $this->translationGroup = $translationGroup;
 
         return $this;
     }

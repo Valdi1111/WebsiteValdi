@@ -5,6 +5,7 @@ namespace App\Tests\BooksBundle\Repository;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\BookProgress;
 use App\BooksBundle\Entity\Library;
+use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Repository\BookProgressRepository;
 use App\BooksBundle\Repository\BookRepository;
 use App\CoreBundle\Entity\User;
@@ -12,7 +13,8 @@ use App\Tests\CoreBundle\Doctrine\RepositoryDqlTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The queries of the home page compile against the mapping, and read the progress of one user only.
+ * The queries of the home page, and of where to go on in a shelf, compile against the mapping, and read the progress of one
+ * user only.
  */
 class DashboardQueriesTest extends KernelTestCase
 {
@@ -25,6 +27,13 @@ class DashboardQueriesTest extends KernelTestCase
         $dql = $this->assertOneQueryCompiles();
         $this->assertStringContainsString('WHERE p.user = :user AND p.fraction > 0 AND b.library IS NOT NULL', $dql, 'A book marked as unread keeps its row, with 0');
         $this->assertStringEndsWith('ORDER BY p.lastRead DESC, b.id DESC', $dql);
+    }
+
+    public function testTheBooksBegunOfAShelf(): void
+    {
+        new BookProgressRepository($this->recordingRegistry(BookProgress::class))->findBegun(new User(), new Shelf());
+
+        $this->assertStringContainsString('p.user = :user AND p.fraction > 0 AND b.library IS NOT NULL AND b.shelf = :shelf', $this->assertOneQueryCompiles());
     }
 
     public function testTheShelvesLeft(): void

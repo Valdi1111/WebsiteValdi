@@ -11,17 +11,21 @@ use App\BooksBundle\Model\Api\ShelfEditInput;
 use App\BooksBundle\Model\Api\ShelfInput;
 use App\BooksBundle\Model\Api\ShelfPreviewQuery;
 use App\BooksBundle\Repository\BookEditSessionRepository;
+use App\BooksBundle\Repository\BookProgressRepository;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\NextBookFinder;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
 use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
+use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Entity\User;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\ORM\EntityManagerInterface;
@@ -54,6 +58,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * - delete;
  * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves` (the
  *   Mercure cookie is set by the page, see the CoreBundle Mercure README);
+ * - the shelf alone, as with its books (ShelfViewTest);
  * - index: the summaries of ShelfSummaryBuilder.
  *
  * A shelf of another library is refused before the action runs (LibraryRoutesTest).
@@ -279,7 +284,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $response = $this->add('/Overlord', 'Overlord', $this->serializerContainer());
 
         // Not flushed for real: no id, and no creation date, which the database sets and Doctrine does not read back
-        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'missing' => false, 'ranobedb_id' => null, 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
+        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'missing' => false, 'ranobedb_id' => null, 'mangabaka_id' => null, 'original_url' => null, 'translation_group' => null, 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
     }
 
     public function testAnEmptyFolderMakesAShelfWithoutBooks(): void
@@ -547,7 +552,19 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $request = Request::create('https://books.test/api/libraries/3/shelves/' . $shelf->getId() . '/books' . $query);
 
-        return $this->controller($container)->apiShelvesIdBooks($request, $shelf, $this->bookRepository(), new BookFolderGrouper(), $this->newVolumeFinder());
+        return $this->controller($container)->apiShelvesIdBooks($request, new User(), $shelf, $this->bookRepository(), new BookFolderGrouper(), $this->shelfView());
+    }
+
+    private function shelfView(): ShelfView
+    {
+        return new ShelfView(
+            $this->bookRepository(),
+            $this->createStub(BookProgressRepository::class),
+            $this->createStub(ShelfMetadataRepository::class),
+            new NextBookFinder($this->bookRepository(), new BookFolderGrouper()),
+            $this->newVolumeFinder(),
+            $this->coverUrlGenerator(),
+        );
     }
 
     /**
@@ -571,7 +588,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $data = self::decode($this->shelfBooks($shelf));
 
         $this->assertSame(['shelf', 'groups', 'books_count'], array_keys($data));
-        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'missing' => true, 'ranobedb_id' => null, 'new_volumes' => [], 'upcoming_volumes' => []], $data['shelf']);
+        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'missing' => true], array_slice($data['shelf'], 0, 4), 'ShelfViewTest has the rest');
         $this->assertSame(4, $data['books_count']);
         // json_encode() writes each Book as {}: the groups are checked by their names, folders and sizes
         $this->assertSame([
@@ -579,7 +596,18 @@ class ApiShelvesControllerTest extends KernelTestCase
             ['name' => 'Part 2', 'folder' => '/Overlord/Part 2', 'books' => 2],
             ['name' => 'Part 10', 'folder' => '/Overlord/Part 10', 'books' => 1],
         ], array_map(static fn (array $group): array => ['name' => $group['name'], 'folder' => $group['folder'], 'books' => count($group['books'])], $data['groups']));
-        $this->assertSame([$shelf], $this->shelfBookLookups);
+        $this->assertSame([$shelf], $this->shelfBookLookups, 'Read once, also for the shelf');
+    }
+
+    public function testAShelfAlone(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+        $this->overlordBooks();
+        $books = self::decode($this->shelfBooks($shelf, '', $this->serializerContainer()));
+
+        $data = self::decode($this->controller($this->serializerContainer())->apiShelvesId(new User(), $shelf, $this->shelfView()));
+
+        $this->assertSame($books['shelf'], $data, 'As with its books');
     }
 
     public function testTheBooksOfAShelfAsTheBrowserGetsThem(): void

@@ -7,6 +7,7 @@ use App\BooksBundle\Service\BookAddProgress;
 use App\BooksBundle\Service\BooksOperationProgress;
 use App\BooksBundle\Service\BookWorkProgress;
 use App\BooksBundle\Service\CoverProgress;
+use App\BooksBundle\Service\Metadata\ShelfMetadataProgress;
 use App\BooksBundle\Service\MetadataRefreshProgress;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\CoreBundle\Model\Activity\ActivitySite;
@@ -54,6 +55,15 @@ class OperationsInThePanelTest extends TestCase
             ['processed' => 12, 'errors' => [['path' => '/Saga/Vol 1.epub', 'library_id' => 9, 'shelf_id' => 5, 'error' => 'No file']]],
             ['books.metadata.9', 'Refresh metadata', $library, '/libraries/9/all', '11 read again'],
             [['title' => 'Errors', 'items' => [['text' => '/Saga/Vol 1.epub: No file', 'link' => '/libraries/9/shelves/5']]]],
+        ];
+        yield 'a refresh of the metadata of the shelves' => [
+            ShelfMetadataProgress::class,
+            ['processed' => 12, 'unmatched' => [['id' => 5, 'name' => 'Saga']], 'errors' => [['path' => 'Broken', 'library_id' => 9, 'shelf_id' => 6, 'error' => 'RanobeDB does not answer: try again later.']]],
+            ['books.shelves.9', 'Refresh metadata of the shelves', $library, '/libraries/9/shelves', '12 done, 1 not matched'],
+            [
+                ['title' => 'Errors', 'items' => [['text' => 'Broken: RanobeDB does not answer: try again later.', 'link' => '/libraries/9/shelves/6']]],
+                ['title' => 'Not matched with a series of MangaBaka (open one to match it)', 'items' => [['text' => 'Saga', 'link' => '/libraries/9/shelves/5']]],
+            ],
         ];
         yield 'the files that are added' => [
             BookAddProgress::class,

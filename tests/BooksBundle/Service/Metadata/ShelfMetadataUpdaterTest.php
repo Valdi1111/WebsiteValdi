@@ -139,6 +139,19 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertSame([84752, true], [$shelf->getMangabakaId(), $this->metadata[5]->isMatchManual()], 'The one an admin chooses counts more');
     }
 
+    public function testAnotherSeriesOnRanobeDbDuringTheRequest(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 677);
+        $this->meanwhile['/v1/series/84752'] = function () use ($shelf): void {
+            $this->assertTrue($this->updater()->forgetMatch($shelf));
+            $shelf->setRanobedbId(9);
+        };
+
+        $this->updater()->update($shelf, 84752, self::ranobeDb());
+
+        $this->assertSame([null, 'Folder', null], [$shelf->getMangabakaId(), $shelf->getName(), $this->metadata[5]->getMatchTried()], 'The match may come from the old one');
+    }
+
     public function testAMatchThatAnAdminRemovesMeanwhile(): void
     {
         $shelf = $this->addShelf(5, 'Folder');
@@ -212,6 +225,7 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertSame([null, 'Folder', null], [$shelf->getMangabakaId(), $shelf->getName(), $metadata->getProviderTitle()]);
         $this->assertSame([true, true], [$metadata->isMatchManual(), $metadata->isEmpty()]);
         $this->assertNotNull($metadata->getMatchTried());
+        $this->assertFalse($this->updater()->forgetMatch($shelf), 'It is not looked for again');
     }
 
     public function testTheNameOfTheFolderWasTakenMeanwhile(): void

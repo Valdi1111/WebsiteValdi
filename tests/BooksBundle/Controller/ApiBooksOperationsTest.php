@@ -5,6 +5,7 @@ namespace App\Tests\BooksBundle\Controller;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Service\BookAdder;
+use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
 use App\BooksBundle\Service\MetadataRefresher;
 use App\CoreBundle\Entity\User;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
@@ -61,6 +62,11 @@ class ApiBooksOperationsTest extends WebTestCase
             return ['status' => 'queued'];
         });
         static::getContainer()->set(MetadataRefresher::class, $refresher);
+        $shelfRefresher = $this->createStub(ShelfMetadataRefresher::class);
+        $shelfRefresher->method('start')->willReturnCallback(function (Library $library, ?int $shelf, bool $replaceLocked): void {
+            $this->started[] = ['shelves', $library->getId(), $shelf, $replaceLocked];
+        });
+        static::getContainer()->set(ShelfMetadataRefresher::class, $shelfRefresher);
 
         $this->logIn($client, $this->createUser([$role]));
         $client->jsonRequest('POST', self::url('books.domain_name', $path), $body);
@@ -80,19 +86,19 @@ class ApiBooksOperationsTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, array<mixed>}>
+     * @return iterable<string, array{array<string, mixed>, list<array<mixed>>}>
      */
     public static function refreshes(): iterable
     {
-        yield 'the whole library' => [[], [3, null, null]];
-        yield 'some books' => [['books' => [7, 8]], [3, [7, 8], null]];
-        yield 'a shelf' => [['shelf' => '5'], [3, null, '5']];
-        yield 'the books in no shelf' => [['shelf' => 'none'], [3, null, 'none']];
+        yield 'the whole library' => [[], [[3, null, null], ['shelves', 3, null, false]]];
+        yield 'some books' => [['books' => [7, 8]], [[3, [7, 8], null]]];
+        yield 'a shelf' => [['shelf' => '5', 'replace_locked' => true], [[3, null, '5'], ['shelves', 3, 5, true]]];
+        yield 'the books in no shelf' => [['shelf' => 'none'], [[3, null, 'none']]];
     }
 
     /**
      * @param array<string, mixed> $body
-     * @param array<mixed>         $started
+     * @param list<array<mixed>>   $started the books, then the shelves
      */
     #[DataProvider('refreshes')]
     public function testARefreshIsQueued(array $body, array $started): void
@@ -101,7 +107,7 @@ class ApiBooksOperationsTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(Response::HTTP_ACCEPTED);
         $this->assertSame(['status' => 'queued'], self::jsonResponse($client));
-        $this->assertSame([$started], $this->started);
+        $this->assertSame($started, $this->started);
     }
 
     /**

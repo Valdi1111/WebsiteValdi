@@ -19,6 +19,9 @@ use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\Metadata\CoverStore;
+use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
+use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\NextBookFinder;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\Release\RanobeDbClient;
@@ -28,6 +31,8 @@ use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -54,7 +59,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * - preview: the same answers as add for the folder, and the books that would join (ShelfCreatorTest covers which ones,
  *   ApiShelvesPreviewTest the route over HTTP);
  * - edit: 409 when another shelf has the name, its own name is fine, a new one is locked; a new RanobeDB series is read at once, 422 when it
- *   does not exist, 502 for an error of RanobeDB, nothing saved then;
+ *   does not exist, 502 for an error of RanobeDB, nothing saved then; an automatic match goes with the old series;
  * - check releases: books:releases:check queued on library_async, once while it waits or runs;
  * - delete;
  * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves` (the
@@ -103,6 +108,9 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     /** @var array<int, ShelfMetadata> by the id of the shelf */
     private array $metadata = [];
+
+    /** @var list<array{?int, int|bool|null}> what the worker was asked to look for on MangaBaka */
+    private array $matched = [];
 
     protected function setUp(): void
     {
@@ -219,6 +227,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame([], $this->persisted, 'Nothing is saved');
         $this->assertSame([], $this->removed, 'Nothing is removed');
         $this->assertSame(0, $this->flushes);
+        $this->assertSame([], $this->matched, 'Nothing is queued');
     }
 
     /**
@@ -234,7 +243,7 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     private function add(string $path, string $name, ?Container $container = null): Response
     {
-        return $this->controller($container)->apiShelvesAdd(new ShelfInput($path, $name));
+        return $this->controller($container)->apiShelvesAdd(new ShelfInput($path, $name), $this->shelfRefresher());
     }
 
     private function preview(string $path, ?Container $container = null): Response
@@ -277,6 +286,7 @@ class ApiShelvesControllerTest extends KernelTestCase
             $this->assertSame($shelf, $book->getShelf());
         }
         $this->assertSame([[$this->library, '/Overlord']], $this->pathLookups, 'The books below the folder, in this library');
+        $this->assertSame([[self::LIBRARY_ID, $shelf->getId()]], $this->matched, 'Its series is looked for');
         $this->assertSame([['library' => $this->library, 'path' => '/Overlord'], ['library' => $this->library, 'name' => 'Overlord']], $this->shelfLookups, 'Both checks use the stored forms');
     }
 
@@ -403,7 +413,29 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $client = new RanobeDbClient(new MockHttpClient($answers), new MockClock());
 
-        return $this->controller()->apiShelvesEdit(new User(), $shelf, new ShelfEditInput($name, $series, ' https://example.org/saga ', '  '), new ShelfReleaseUpdater($client), $this->metadataRepository(), $this->shelfView());
+        return $this->controller()->apiShelvesEdit(new User(), $shelf, new ShelfEditInput($name, $series, ' https://example.org/saga ', '  '), new ShelfReleaseUpdater($client), $this->metadataRepository(), $this->metadataUpdater(), $this->shelfRefresher(), $this->shelfView());
+    }
+
+    private function metadataUpdater(): ShelfMetadataUpdater
+    {
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $creator = new ShelfCreator($entityManager, new BookFileLocator(), $this->bookRepository(), $this->shelfRepository(), $this->coverUrlGenerator());
+
+        return new ShelfMetadataUpdater($this->createStub(MangaBakaClient::class), $this->metadataRepository(), $creator, $this->createStub(CoverStore::class), $entityManager, new MockClock());
+    }
+
+    private function shelfRefresher(): ShelfMetadataRefresher
+    {
+        $refresher = $this->createStub(ShelfMetadataRefresher::class);
+        $refresher->method('start')->willReturnCallback(function (Library $library, ?int $shelf): void {
+            $this->matched[] = [$library->getId(), $shelf];
+        });
+        $refresher->method('startAgain')->willReturnCallback(function (Shelf $shelf, bool $sure): void {
+            $this->assertSame(1, $this->flushes, 'After it is saved');
+            $this->matched[] = [$shelf->getId(), $sure];
+        });
+
+        return $refresher;
     }
 
     private function metadataRepository(): ShelfMetadataRepository
@@ -439,6 +471,40 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame(1, $this->flushes);
     }
 
+    public function testAnotherSeriesOfAShelfDropsItsAutomaticMatch(): void
+    {
+        $shelf = $this->shelf(5, 'Wrong saga', '/Overlord')->setRanobedbId(1)->setMangabakaId(7);
+        $this->metadata[5] = new ShelfMetadata($shelf)->fill(new MetadataSeries(7, 'Wrong saga', year: 2006))->setMatch(false, new \DateTimeImmutable());
+
+        $data = self::decode($this->editSeries($shelf, 'Wrong saga', 2405, [self::ranobeDbSeries('Overlord, Vol. 1')]));
+
+        $this->assertSame([2405, null, 'Overlord'], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $shelf->getName()], 'The title of the wrong series goes too');
+        $this->assertSame([null, null], [$this->metadata[5]->getYear(), $this->metadata[5]->getMatchTried()]);
+        $this->assertSame(['Overlord', null], [$data['name'], $data['match']]);
+        $this->assertSame([[5, true]], $this->matched, 'Looked for again, with the series an admin wrote');
+    }
+
+    public function testEmptyingTheSeriesDoesNotLookForTheTitleOfTheOldOne(): void
+    {
+        $shelf = $this->shelf(5, 'Wrong saga', '/Overlord')->setRanobedbId(1)->setMangabakaId(7);
+        $this->metadata[5] = new ShelfMetadata($shelf)->setProviderTitle('Wrong saga');
+        $search = new MockResponse('{"series": []}');
+
+        $this->editSeries($shelf, 'Wrong saga', null, [$search]);
+
+        $this->assertStringContainsString('q=Overlord&', $search->getRequestUrl());
+    }
+
+    public function testTheMatchOfAnAdminStaysWithAnotherSeries(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setRanobedbId(1)->setMangabakaId(7);
+        $this->metadata[5] = new ShelfMetadata($shelf)->setMatch(true, new \DateTimeImmutable());
+
+        $this->editSeries($shelf, 'Overlord', 2405, [self::ranobeDbSeries('Overlord, Vol. 1')]);
+
+        $this->assertSame([2405, 7, []], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $this->matched]);
+    }
+
     public function testEmptyingTheSeriesOfAShelfFindsItByName(): void
     {
         $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setRanobedbId(1)->setReleases([]);
@@ -450,6 +516,7 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame(2405, $shelf->getRanobedbId());
+        $this->assertSame([[5, false]], $this->matched, 'Nobody says that it is the right one');
     }
 
     public function testEmptyingTheSeriesOfAShelfWithoutOneByItsNameIsFine(): void

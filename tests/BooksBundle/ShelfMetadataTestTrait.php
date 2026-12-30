@@ -190,8 +190,16 @@ trait ShelfMetadataTestTrait
         return array_map(fn (string $file): string => substr($file, strlen($this->covers) + 1), glob($this->covers . '/*/*/*') ?: []);
     }
 
-    private function updater(): ShelfMetadataUpdater
+    /**
+     * @param ?\Closure $flush what happens when a shelf is saved
+     */
+    private function updater(?\Closure $flush = null): ShelfMetadataUpdater
     {
-        return new ShelfMetadataUpdater($this->client(), $this->metadataRepository(), $this->shelfCreator(), $this->coverStore(), $this->createStub(EntityManagerInterface::class), $this->clock);
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        if ($flush !== null) {
+            $entityManager->method('flush')->willReturnCallback($flush);
+        }
+
+        return new ShelfMetadataUpdater($this->client(), $this->metadataRepository(), $this->shelfCreator(), $this->coverStore(), $entityManager, $this->clock);
     }
 }

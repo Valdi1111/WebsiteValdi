@@ -188,9 +188,11 @@ class BookWorkRunner
     }
 
     /**
+     * Sends the command of an operation to the worker.
+     *
      * @param BookWorkProgress<mixed> $progress
      */
-    private function queue(BookWorkProgress $progress): void
+    public function queue(BookWorkProgress $progress): void
     {
         // Not tried again by the queue: a run that failed is in the panel, and the page starts a new one
         $this->bus->dispatch(new RunCommandMessage($progress->command(), throwOnFailure: false), [new TransportNamesStamp('library_async')]);

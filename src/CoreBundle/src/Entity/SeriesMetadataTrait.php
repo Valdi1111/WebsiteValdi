@@ -220,7 +220,10 @@ trait SeriesMetadataTrait
         return $this->matchTried;
     }
 
-    public function setMatch(bool $manual, \DateTimeImmutable $tried): static
+    /**
+     * @param ?\DateTimeImmutable $tried null to have it looked for again
+     */
+    public function setMatch(bool $manual, ?\DateTimeImmutable $tried): static
     {
         $this->matchManual = $manual;
         $this->matchTried = $tried;

@@ -10,7 +10,7 @@ The **`BooksBundle`** serves `books.<domain>`. It is a personal **EPUB library a
 | :--- | :--- |
 | **Libraries** | Folders on disk, each with its own books, shelves and files. The site shows one library at a time, chosen from a selector in the navbar; the admins add, rename and delete them in a drawer, only below the folders the server allows (§4.1) |
 | **Book registration** | The admin picks `.epub` files found on disk that are not registered yet, in a folder tree or newest first, and can upload new ones into a folder of the library from the same drawer (§4.6). The server reads the metadata (every creator and contributor with its role, series, dates) and finds the cover in the file itself, in the background; the browser only sends the paths |
-| **Metadata refresh** | "Refresh metadata" reads the metadata and the cover again from the files, for some books, a shelf or a library, in the background (§4.7) |
+| **Metadata refresh** | "Refresh metadata" reads the metadata and the cover again from the files, for some books, a shelf or a library, in the background. For a shelf and a library also the series of the shelves (§4.7) |
 | **Shelves** | A shelf is a folder of the library with a name. Books are attached by path; the sub-folders of a shelf become sections of its page. The books in no shelf are a pseudo-shelf, "Not in shelves" |
 | **Home page** | What the user goes on reading, one book for each series, and the last books added to each library (§4.6) |
 | **Library views** | All books (search, sort, reading-status and shelf filters on the server, infinite scroll), the shelves index, one page per shelf; Plex-like cards whose size a slider sets; live refresh through Mercure |
@@ -171,8 +171,8 @@ A shelf is a **folder** of the library with a display name. Shelves are managed 
 | :--- | :--- |
 | `GET /shelves` | The shelves index: `{shelves: [...], not_in_shelves: {...}, upcoming_volumes}` (`upcoming_volumes`: the volumes to come of every shelf, §4.10), the shelves by name, each a `ShelfSummary` `{id, name, path, books_count, read_count, reading_count, folders_count, last_read, last_added, cover_book_id, cover_url, new_volumes_count, missing, missing_count}` (`new_volumes_count`: §4.10; `missing`: the folder of the shelf is gone, `missing_count`: the books without file, §4.9), and the same summary for the books in no shelf (`id`, `name`, `path` null). Counts and progress are the current user's (`read`: fraction 1, `reading`: between 0 and 1); `last_read` ignores a progress at the very start (such as the row "Add book" creates for the admin); `cover_book_id` is the first book, by path, that has a cover, and `cover_url` its thumbnail: `null` until it is made (§4.8), never the one of another volume. When an admin chose another cover (§4.12), `cover_url` is that one and `cover_book_id` is `null`; `folders_count` counts the sub-folders that hold books (below the library root for the books in no shelf). One query reads one row per book, without hydrating them (`BookRepository::shelfStatistics()`), and `ShelfSummaryBuilder` aggregates them |
 | `GET /shelves/preview?path=/Overlord` (`ShelfPreviewQuery`, admin) | What creating a shelf on that folder would do, without changing anything (`ShelfPreview`): `{path, name, name_available, books, unregistered_count}`. `name` is the suggested name, the one of the folder, and `name_available` tells whether no shelf has it yet. `books` are the registered books that will join, by path, each `{id, title, url, cover_url, shelf}`: `cover_url` is the `books_thumb` thumbnail as in the lists, `shelf` (`{id, name}` or `null`) the shelf the book will leave. `unregistered_count` counts the `.epub` files of the folder that are not registered, so they will not join; `null` when the server cannot read the folder. The same errors as `POST` for the path |
-| `POST /shelves` `{path, name}` (`ShelfInput`) | Creates the shelf and immediately attaches every book of the library below the folder, also the ones that are in another shelf. The folder must be at the root of the library, since new books get the shelf of their first-level folder (a shelf on `/A/B` would never get them, and would take its books from the shelf of `/A`). The path is normalized like a book path; `400` for one that could leave the library or a deeper folder, `404` for a folder that does not exist, `409` when the folder or the name already has a shelf in the library, `422` for an empty path or name |
-| `PUT /shelves/{shelf}` `{name, ranobedb_id, original_url, translation_group}` (`ShelfEditInput`) | Changes the shelf, and answers it as `GET` does (the path cannot change). A new name is locked (§4.12); `409` when another shelf of the library has it. A `ranobedb_id` other than the current one is read from RanobeDB at once (§4.10): `422` when there is no such series, `502` when RanobeDB does not answer, and nothing is saved then. `null` finds the series by the name of the shelf |
+| `POST /shelves` `{path, name}` (`ShelfInput`) | Creates the shelf and immediately attaches every book of the library below the folder, also the ones that are in another shelf. The worker then looks for its series (§4.12). The folder must be at the root of the library, since new books get the shelf of their first-level folder (a shelf on `/A/B` would never get them, and would take its books from the shelf of `/A`). The path is normalized like a book path; `400` for one that could leave the library or a deeper folder, `404` for a folder that does not exist, `409` when the folder or the name already has a shelf in the library, `422` for an empty path or name |
+| `PUT /shelves/{shelf}` `{name, ranobedb_id, original_url, translation_group}` (`ShelfEditInput`) | Changes the shelf, and answers it as `GET` does (the path cannot change). A new name is locked (§4.12); `409` when another shelf of the library has it. A `ranobedb_id` other than the current one is read from RanobeDB at once (§4.10): `422` when there is no such series, `502` when RanobeDB does not answer, and nothing is saved then. `null` finds the series by the name of the shelf. With another series, a match that no admin chose is looked for again (§4.12) |
 | `POST /shelves/check-releases` | Queues a check for new volumes of the whole library (§4.10); `202` with its state, the one already waiting or running if any |
 | `DELETE /shelves/{shelf}` | Deletes it; its books go back to "not in shelves" (`shelf_id` `SET NULL`). When its folder is gone from the disk, its books without file are deleted with it (`ShelfRemover`), with the positions, the bookmarks and the notes of every user; `503` when the library cannot be reached to look at it again |
 | `GET /shelves/{shelf}` | One shelf for the current user (`ShelfView`), with the fields below |
@@ -240,6 +240,7 @@ A page opens one connection for both (`BooksLive`, around the layouts). The read
 | New volumes (`ReleaseCheckProgress`) | `books.releases.<library>` | How many shelves were checked, and how many have new volumes; the ones without a series and the ones RanobeDB gave an error for, with a link to each |
 | Add books (`BookAddProgress`) | `books.add.<library>` | How many were added; the files that could not be, with the reason (§4.2) |
 | Refresh metadata (`MetadataRefreshProgress`) | `books.metadata.<library>` | How many were read again; the books that could not be, with the reason and a link to their shelf (§4.7) |
+| Refresh metadata of the shelves (`ShelfMetadataProgress`) | `books.shelves.<library>` | How many were done, and how many are not matched; both the errors and the shelves without a match have a link to the shelf (§4.12) |
 | Covers (`CoverProgress`) | `books.covers` | How many images were made, for every library; the books whose cover cannot be made, with a link to their shelf |
 
 `IndexController` adds the Mercure discovery `Link` header to the SPA page and sets the site's Mercure cookie.
@@ -355,7 +356,7 @@ Marking a book read no longer happens by tapping its percentage: it is a menu en
 
 ### 4.7 Refreshing the metadata
 
-**Refresh metadata** (admins) reads the metadata and the cover of the books again from their files: of a book (card menu, detail drawer), of the selected books, of a shelf or of the books in no shelf (their page), and of a library (All books). It asks first, then `POST …/metadata/refresh` queues it (`MetadataRefreshInput`: `{books: [id]}`, or `{shelf}` with an id or `none`, or neither for the whole library) and answers `202` with the state of the operation, or `503` when the folder of the library is not there.
+**Refresh metadata** (admins) reads the metadata and the cover of the books again from their files: of a book (card menu, detail drawer), of the selected books, of a shelf or of the books in no shelf (their page), and of a library (All books). It asks first, then `POST …/metadata/refresh` queues it (`MetadataRefreshInput`: `{books: [id]}`, or `{shelf}` with an id or `none`, or neither for the whole library) and answers `202` with the state of the operation, or `503` when the folder of the library is not there. For a shelf and for a library it also queues a second operation, which reads the series of the shelves (§4.12): `replace_locked` in the body is for that one, and the panel shows two rows. They are two because the second one stops when MangaBaka cannot be reached, and the files must be read all the same.
 
 `MetadataRefresher` does it on the `library_async` worker (§4.11), by path. The images of the covers are always removed and made again (§4.8), also when the cover did not change.
 
@@ -469,6 +470,8 @@ A shelf tells how many volumes of its series came out in English after the last 
 - **every night** at 4:30 for every library (`#[AsCronTask]`);
 - **by hand**, with **Check new volumes** in the shelves index (admins): `POST …/shelves/check-releases` queues the command for the library, once while it waits or runs.
 
+After each library that it completes, the shelves that were never looked for on MangaBaka are queued (§4.12).
+
 **Progress** (`ReleaseCheckProgress`): the admins follow the check of each library in the panel of the header (§4.4), which at the end links the shelves without a series. The shelves index is then loaded again, on the pages of the admins; the other users see the new volumes when they open the page.
 
 - **The series** (`ShelfReleaseUpdater`, `RanobeDbClient::findSeries()`): a shelf without `ranobedb_id` is linked to the series whose title (or romaji, or Japanese title) is its name, else to the first result that holds the name as whole words, without regard to letter case, accents and punctuation. The first result alone is not enough: for "World End" it is another series. A shelf that finds none is tried again at each check; an admin can give the number of the series in "Edit shelf", which also corrects a wrong one.
@@ -493,6 +496,8 @@ A shelf tells how many volumes of its series came out in English after the last 
 - **An error** on one book is in the errors of the operation, and the next one is done. After an error of the database the run stops, because Doctrine closes its entity manager: the next run has a new one, and goes on.
 - **The pages** are told every 3 seconds (§4.4), and the images of the covers are asked for once at the end of each run (§4.8), before the next one.
 
+The refresh of the shelves (§4.12) uses the same list, queue and minute, with a loop of its own.
+
 ### 4.12 The series of a shelf
 
 What the series of a shelf is about comes from [MangaBaka](https://mangabaka.org): description, authors, illustrators, genres, status, year, rating and number of volumes. RanobeDB stays for the volumes that come out (§4.10), because it has many more of them. What this has in common with the manga (the requests, the locks) is in the [guide](../CoreBundle/src/Service/Metadata/README.md) of CoreBundle. The reading mode, the direction and the plain numbers of the manga are not here.
@@ -513,6 +518,15 @@ The link to RanobeDB is **certain** when one of the titles there, or what comes 
 - no other shelf of the library has the title. The shelf then keeps its name, and the rest is saved.
 
 A shelf that only RanobeDB knows takes the title too. Nothing else comes from RanobeDB: its description is often about the prizes the novel won.
+
+**The refresh** (`ShelfMetadataRefresher`, `books:shelves:refresh <library>`) runs on the `library_async` worker, one shelf after the other. It reads the series on RanobeDB, then on MangaBaka. A shelf without a match is looked for first, unless an admin removed its match. It starts:
+
+- with **Refresh metadata** of a shelf or of the library (§4.7). `replace_locked` replaces the locked fields too, the name included, and takes their locks off; a cover that was chosen goes back to the one of the first book;
+- for a new shelf;
+- every night after the check for new volumes, and after "Check new volumes", for the shelves that were never looked for. After a run that failed the next night goes on with what is left;
+- for a shelf whose RanobeDB series an admin changed, when no admin chose its match: the old match may come from the wrong series, so it goes at once with its title. A number that an admin wrote counts as certain in that run.
+
+A shelf whose folder is gone is left out. When MangaBaka cannot be reached, or still answers `429`, the operation fails and the rest of its list is dropped. When RanobeDB does not answer, it is an error of that shelf, which stays as it was. The open pages load again every 3 seconds at most (`library`, §4.4). A shelf takes 2 requests, or 3 to 6 the first time, and each site gets one a second at most: a few minutes for 64 shelves (an estimate, not measured).
 
 **What an admin does**, through these routes, which all answer the shelf (§4.3):
 
@@ -1314,7 +1328,7 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 | `GET` | `/shelves/{shelf}/relink` | admin | The folders a missing shelf can be now (§4.9): `{candidates: [{id, title, path, files_count, matches}]}`, where `id` is the path; `422`, `503` |
 | `POST` | `/shelves/{shelf}/relink` | admin | "Relink" of the shelf and of its missing books to a folder, `{target}`: `{id}`; `404`, `409`, `422`, `503` as for a book |
 | `POST` | `/books` | admin | "Add books": queue `{files: [path]}` for the worker, which registers them (§4.2): `202` with the state of the operation. `400` bad path, `422` invalid body, `503` library unreachable |
-| `POST` | `/metadata/refresh` | admin | "Refresh metadata": queue `{books: [id]}`, `{shelf}` (an id or `none`) or the whole library (§4.7): `202` with the state of the operation; `422`, `503` |
+| `POST` | `/metadata/refresh` | admin | "Refresh metadata": queue `{books: [id]}`, `{shelf}` (an id or `none`) or the whole library, with `replace_locked` for the series of the shelves (§4.7): `202` with the state of the operation on the books; `422`, `503` |
 | `GET` | `/books/{book}` | user | Book with metadata (cover URL `books_cover`), progress and `file_status` (§4.9) |
 | `GET` | `/books/{book}/next` | user | The next volume (§5.10): a book as in the lists, or `null` |
 | `DELETE` | `/books/{book}` | admin | Unregister (file kept) |
@@ -1430,6 +1444,7 @@ Console: `books:add <library>` and `books:metadata:refresh <library>` do what th
 | `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one (not another one while it is not made), folder counts, empty shelves, order kept, the count of new volumes, the upcoming ones of every shelf by date; `BookCoverUrlGenerator` |
 | `Service/Release/NewVolumeFinderTest`, `Service/Release/RanobeDbClientTest`, `Service/Release/ReleaseCheckerTest`, `Command/BooksReleasesCheckCommandTest` | The new and upcoming volumes (§4.10): parts, half volumes, series without numbers, short stories, dates to come or not fully known; the series found by name or not, the volumes kept, the second between two requests; a check with a failing series, an unreachable site, a shelf deleted meanwhile, how many have new volumes; the command for every library or one, and its exit codes |
 | `Service/Metadata/ShelfMatcherTest`, `ShelfMetadataUpdaterTest` | The series of a shelf (§4.12) with the answers of RanobeDB and MangaBaka in `ShelfMetadataTestTrait`: when a match and a link are certain, which title counts, a name that is locked, written by an admin or taken, an edit or another match saved during a request, a match that changes or is removed |
+| `Service/Metadata/ShelfMetadataRefresherTest` | The refresh of the shelves from the button to its end: what is queued, a minute and then the next run, a site that does not answer, the shelves not matched, a shelf that is gone or deleted, a name taken in the same moment, how often the pages are told, the command |
 | `Service/Metadata/CoverManagerTest` | The covers to choose from for a shelf, one that is chosen, sent, and the way back to the first book, what LiipImagine makes and forgets |
 | `Controller/ShelfMetadataRoutesTest` | The routes of §4.12 over HTTP: admins only, the bodies, the answers when a site does not answer |
 | `Controller/ApiBooksFindNewTest` | `find-new` on a temporary library: the flat list, registered, queued and non-EPUB files left out, `.EPUB` kept, folders, the shelf of the first-level folder, size and mtime in RFC 3339 UTC |

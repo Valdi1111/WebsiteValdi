@@ -21,6 +21,9 @@ readonly class MetadataRefreshInput
         #[Assert\NotBlank(allowNull: true)]
         #[Assert\Regex(pattern: BookListQuery::SHELF_PATTERN, message: 'The shelf must be a shelf id or "none".')]
         public ?string $shelf = null,
+
+        /** Of the metadata of the shelves */
+        public bool    $replaceLocked = false,
     ) {
     }
 }

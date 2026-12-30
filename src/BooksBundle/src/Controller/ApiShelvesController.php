@@ -16,6 +16,8 @@ use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
+use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
 use App\BooksBundle\Service\ShelfCreator;
@@ -143,20 +145,25 @@ class ApiShelvesController extends AbstractController
      * Creates a shelf on a first-level folder of the library and attaches every book below that folder
      * (ShelfCreator::create()). 400 for a path that could leave the library or a deeper folder, 404 for a folder that
      * does not exist, 409 when the name or the folder already has a shelf in this library, 503 when the folder of the
-     * library is not there.
+     * library is not there. The worker then looks for its series (ShelfMetadataRefresher).
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves', name: 'shelves_add', methods: ['POST'])]
-    public function apiShelvesAdd(#[MapRequestPayload] ShelfInput $input): Response
+    public function apiShelvesAdd(#[MapRequestPayload] ShelfInput $input, ShelfMetadataRefresher $refresher): Response
     {
-        return $this->handle(fn (): Response => $this->json($this->shelfCreator->create($this->getLibrary(), $input->path, $input->name)), needsFolder: true);
+        return $this->handle(function () use ($input, $refresher): Response {
+            $shelf = $this->shelfCreator->create($this->getLibrary(), $input->path, $input->name);
+            $refresher->start($this->getLibrary(), $shelf->getId());
+
+            return $this->json($shelf);
+        }, needsFolder: true);
     }
 
     /**
      * Changes the name of a shelf, which is then locked: no refresh of the metadata changes it. Also its series on
      * RanobeDB, whose volumes are read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
      * name of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved
-     * then.
+     * then. With another series, the worker looks again for a match that no admin chose.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]
@@ -166,10 +173,12 @@ class ApiShelvesController extends AbstractController
         #[MapRequestPayload] ShelfEditInput $input,
         ShelfReleaseUpdater $releaseUpdater,
         ShelfMetadataRepository $metadataRepository,
+        ShelfMetadataUpdater $metadataUpdater,
+        ShelfMetadataRefresher $refresher,
         ShelfView $view,
     ): Response
     {
-        return $this->handle(function () use ($user, $shelf, $input, $releaseUpdater, $metadataRepository, $view): Response {
+        return $this->handle(function () use ($user, $shelf, $input, $releaseUpdater, $metadataRepository, $metadataUpdater, $refresher, $view): Response {
             $name = trim($input->name);
             $this->shelfCreator->assertNameIsFree($this->getLibrary(), $name, $shelf);
             if ($name !== $shelf->getName()) {
@@ -178,7 +187,10 @@ class ApiShelvesController extends AbstractController
             }
             $shelf->setOriginalUrl(SeriesMetadataEditor::text($input->originalUrl))
                 ->setTranslationGroup(SeriesMetadataEditor::text($input->translationGroup));
+            $isMatchedAgain = false;
             if ($input->ranobedbId !== $shelf->getRanobedbId()) {
+                // First: without a number the series is found by the name, which may be the title of the old one
+                $isMatchedAgain = $metadataUpdater->forgetMatch($shelf);
                 $shelf->setRanobedbId($input->ranobedbId);
                 try {
                     $found = $releaseUpdater->update($shelf);
@@ -190,6 +202,9 @@ class ApiShelvesController extends AbstractController
                 }
             }
             $this->entityManager->flush();
+            if ($isMatchedAgain) {
+                $refresher->startAgain($shelf, $input->ranobedbId !== null);
+            }
             return $this->json($view->detail($user, $shelf));
         });
     }

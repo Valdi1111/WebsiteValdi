@@ -38,7 +38,8 @@ class ShelfMetadataUpdater
 
     /**
      * Reads the series of a shelf, and matches it with this one of MangaBaka if it is not already. What came from another
-     * match goes first. Nothing changes when an admin gave the shelf another match meanwhile, or removed it.
+     * match goes first. Nothing changes when an admin gave the shelf another match meanwhile, or removed it, or gave it
+     * another series on RanobeDB: the match may come from the old one.
      *
      * @param ?RanobeDbSeries $series what ShelfMatcher::readSeries() gave
      * @param bool            $manual the match is the choice of an admin
@@ -50,6 +51,7 @@ class ShelfMetadataUpdater
      */
     public function update(Shelf $shelf, int $mangabakaId, ?RanobeDbSeries $series = null, bool $replaceLocked = false, bool $manual = false): void
     {
+        $ranobedbId = $shelf->getRanobedbId();
         $data = $this->client->getSeries($mangabakaId) ?? throw MetadataException::invalid('MangaBaka does not have this series.');
 
         // From here on nothing waits
@@ -63,7 +65,7 @@ class ShelfMetadataUpdater
         $old = $shelf->getMangabakaId();
         // The old id of a series that was merged into another one on MangaBaka is still the same series
         $sameMatch = in_array($old, [$mangabakaId, $data->id], true);
-        if (!$manual && !$sameMatch && ($old !== null || $this->metadataRepository->find($shelf->getId())?->isMatchManual())) {
+        if (!$manual && !$sameMatch && ($old !== null || $shelf->getRanobedbId() !== $ranobedbId || $this->metadataRepository->find($shelf->getId())?->isMatchManual())) {
             return;
         }
 
@@ -98,8 +100,7 @@ class ShelfMetadataUpdater
             }
             $metadata->setProviderTitle($this->setTitle($shelf, $metadata, $series->title, $replaceLocked));
         }
-        $metadata->setMatch($metadata->isMatchManual(), $this->clock->now());
-        $this->entityManager->flush();
+        $this->save($metadata->setMatch($metadata->isMatchManual(), $this->clock->now()));
 
         return true;
     }
@@ -110,6 +111,25 @@ class ShelfMetadataUpdater
     public function unmatch(Shelf $shelf): void
     {
         $this->save($this->drop($shelf)->setMatch(true, $this->clock->now()));
+    }
+
+    /**
+     * For a shelf that gets another series on RanobeDB: an automatic match may come from the old one, so it goes, and is
+     * looked for again.
+     *
+     * The caller flushes, then queues the shelf (ShelfMetadataRefresher::startAgain()): that also removes the file of a
+     * cover that goes with the match.
+     *
+     * @return bool false when an admin set the match, or removed it: it stays as it is
+     */
+    public function forgetMatch(Shelf $shelf): bool
+    {
+        if ($this->metadataRepository->find($shelf->getId())?->isMatchManual()) {
+            return false;
+        }
+        $this->drop($shelf)->setMatch(false, null);
+
+        return true;
     }
 
     /**

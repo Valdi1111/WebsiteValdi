@@ -50,6 +50,11 @@ interface SeriesMetadataInterface extends MetadataInterface
 
     public function getRating(): ?float;
 
+    /**
+     * The cover of the series on MangaBaka (CoverAddress), also when the series has another one.
+     */
+    public function getProviderCover(): ?string;
+
     public function getFetched(): ?\DateTimeImmutable;
 
     public function isMatchManual(): bool;

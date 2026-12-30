@@ -3,6 +3,7 @@
 namespace App\CoreBundle\Entity;
 
 use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -122,8 +123,10 @@ trait MetadataFieldsTrait
 
     /**
      * Says everything that another row says, but what the row is about.
+     *
+     * @param static $other
      */
-    public function copyFrom(self $other): static
+    public function copyFrom(MetadataInterface $other): static
     {
         foreach (get_object_vars($other) as $name => $value) {
             if (!is_object($value) || $value instanceof \UnitEnum || $value instanceof \DateTimeInterface) {
@@ -137,9 +140,10 @@ trait MetadataFieldsTrait
     /**
      * Takes what an admin changed in another row, with its locks. The title is not here.
      *
-     * @param bool $overwrite also the fields that an admin changed here
+     * @param static $other
+     * @param bool   $overwrite also the fields that an admin changed here
      */
-    public function adopt(self $other, bool $overwrite = false): static
+    public function adopt(MetadataInterface $other, bool $overwrite = false): static
     {
         foreach (array_diff($other->lockedFields, ['title', 'cover'], $overwrite ? [] : $this->lockedFields) as $field) {
             // "release_date" is $releaseDate

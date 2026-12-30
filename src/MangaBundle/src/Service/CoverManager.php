@@ -3,9 +3,9 @@
 namespace App\MangaBundle\Service;
 
 use App\CoreBundle\Exception\MetadataException;
-use App\CoreBundle\Model\Metadata\CoverAddress;
-use App\CoreBundle\Model\Metadata\CoverImage;
 use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataInterface;
+use App\CoreBundle\Service\Metadata\AbstractCoverManager;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\PartMetadata;
@@ -22,78 +22,30 @@ use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 /**
- * Changes the cover of a series or of a part.
+ * Changes the cover of a series or of a part. Without a choice of an admin, a series has the cover of MangaBaka, or its
+ * first page when there is none, and a part its first page.
  *
- * Without a choice of an admin, a series has the cover of MangaBaka, or its first page when there is none, and a part its
- * first page. An admin can choose one of the covers of MangaBaka, or send an image: `cover` is then locked. An image is
- * always downloaded, never shown from the site it comes from.
+ * @extends AbstractCoverManager<Series|Part>
  */
-class CoverManager
+class CoverManager extends AbstractCoverManager
 {
-    /** The id of the cover of the whole series in all(): it is not one of the images MangaBaka gives an id */
-    private const int SERIES_COVER = 0;
-    /** The language of the first edition, by the type of the series: the English one often has no cover yet */
-    private const array LANGUAGES = ['manga' => 'ja', 'manhwa' => 'ko', 'manhua' => 'zh'];
-    /** Pixels, for the page where one is chosen */
-    private const int PREVIEW_WIDTH = 240;
-
     public function __construct(
         private readonly SeriesMetadataRepository $seriesMetadataRepository,
         private readonly PartMetadataRepository   $partMetadataRepository,
-        private readonly CoverStore               $store,
-        private readonly MangaBakaClient          $client,
-        private readonly EntityManagerInterface   $entityManager,
-        private readonly FilterService            $filterService,
+        CoverStore                                $store,
+        MangaBakaClient                           $client,
+        EntityManagerInterface                    $entityManager,
+        FilterService                             $filterService,
         #[Target('core.metadata_covers.cache')]
-        private readonly CacheInterface           $cache,
+        CacheInterface                            $cache,
     ) {
+        parent::__construct($store, $client, $entityManager, $filterService, $cache);
     }
 
     /**
-     * The covers MangaBaka has for a series, or for the series of a part: the ones of the same volume come first.
-     *
-     * @return list<array{id: int, url: string, label: string}> empty for a series that is not matched
-     *
-     * @throws HttpClientException
-     * @throws \UnexpectedValueException
+     * A series whose cover cannot be downloaded now has its first page until the next refresh.
      */
-    public function all(Series|Part $owner): array
-    {
-        return array_map(static fn (array $cover): array => [
-            'id' => $cover['id'],
-            'url' => CoverAddress::url($cover['image'], self::PREVIEW_WIDTH),
-            'label' => $cover['label'],
-        ], $this->find($owner));
-    }
-
-    /**
-     * @param int $cover its id in all()
-     *
-     * @throws HttpClientException
-     * @throws \UnexpectedValueException
-     */
-    public function choose(Series|Part $owner, int $cover): void
-    {
-        $image = array_find($this->find($owner), static fn (array $item): bool => $item['id'] === $cover)['image']
-            ?? throw MetadataException::invalid('MangaBaka does not have this cover any more.');
-        $content = $this->download($owner, $image);
-        $this->save($this->metadata($owner)->lock('cover'), CoverSource::Provider, CoverStore::version($image), $content);
-    }
-
-    /**
-     * @throws MetadataException when it is not an image that can be a cover
-     */
-    public function upload(Series|Part $owner, string $content): void
-    {
-        $image = CoverImage::make($content);
-        $this->save($this->metadata($owner)->lock('cover'), CoverSource::Upload, CoverStore::version($content), $image);
-    }
-
-    /**
-     * Back to the automatic cover. A series whose cover cannot be downloaded now has its first page until the next
-     * refresh.
-     */
-    public function reset(Series|Part $owner): void
+    public function reset(object $owner): void
     {
         $image = $owner instanceof Series ? $this->seriesMetadataRepository->find($owner->getId())?->getProviderCover() : null;
         try {
@@ -101,23 +53,11 @@ class CoverManager
         } catch (HttpClientException|MetadataException) {
             $image = null;
         }
-        $metadata = $this->metadata($owner)->unlock('cover');
-        $image === null ? $this->clear($metadata) : $this->save($metadata, CoverSource::Provider, CoverStore::version($image), $content);
-    }
-
-    /**
-     * Downloads a cover of MangaBaka, before any row is read again to be changed.
-     *
-     * @return string|null null when it is stored already: an address always gives the same image
-     *
-     * @throws HttpClientException
-     * @throws MetadataException   when it is not an image that can be a cover
-     */
-    public function download(Series|Part $owner, string $image): ?string
-    {
-        $folder = ($owner instanceof Series ? new SeriesMetadata($owner) : new PartMetadata($owner))->getCoverFolder();
-
-        return $this->store->has($folder . '/' . CoverStore::version($image)) ? null : CoverImage::make($this->client->download($image));
+        if ($image === null) {
+            parent::reset($owner);
+        } else {
+            $this->save($this->metadata($owner)->unlock('cover'), CoverSource::Provider, CoverStore::version($image), $content);
+        }
     }
 
     /**
@@ -138,10 +78,7 @@ class CoverManager
         }
     }
 
-    /**
-     * The row to change, as it is in the database now: the image took some time.
-     */
-    private function metadata(Series|Part $owner): SeriesMetadata|PartMetadata
+    protected function metadata(object $owner): SeriesMetadata|PartMetadata
     {
         if (!$this->seriesMetadataRepository->reload($owner instanceof Series ? $owner : $owner->getSeries())) {
             throw MangaException::notFound('Series not found.');
@@ -150,42 +87,28 @@ class CoverManager
         return $owner instanceof Series ? $this->seriesMetadataRepository->findOrNew($owner) : $this->partMetadataRepository->findOrNew($owner);
     }
 
-    /**
-     * @param ?string $image null when it is already stored
-     */
-    private function save(SeriesMetadata|PartMetadata $metadata, CoverSource $source, string $version, ?string $image): void
+    protected function folder(object $owner): string
     {
-        $path = $metadata->getCoverFolder() . '/' . $version;
-        if ($image !== null) {
-            $this->store->write($path, $image);
-        }
-        $metadata->setCover($source, $version);
-        $this->entityManager->flush();
-        $this->store->clean($metadata->getCoverFolder(), $version);
-
-        foreach ($metadata instanceof SeriesMetadata ? CoverUrlGenerator::FILTERS : [CoverUrlGenerator::FILTER_THUMB] as $filter) {
-            try {
-                $this->filterService->warmUpCache($path, $filter);
-            } catch (\Exception) {
-                // The first page that shows it makes it
-            }
-        }
+        return ($owner instanceof Series ? new SeriesMetadata($owner) : new PartMetadata($owner))->getCoverFolder();
     }
 
-    private function clear(SeriesMetadata|PartMetadata $metadata): void
+    protected function filters(MetadataInterface $metadata): array
     {
-        $metadata->setCover(CoverSource::Page);
-        if ($metadata instanceof PartMetadata && $metadata->isEmpty()) {
+        return $metadata instanceof SeriesMetadata ? CoverUrlGenerator::FILTERS : [CoverUrlGenerator::FILTER_THUMB];
+    }
+
+    protected function clear(MetadataInterface $metadata): void
+    {
+        if ($metadata instanceof PartMetadata && $metadata->setCover(CoverSource::Page)->isEmpty()) {
             $this->entityManager->remove($metadata);
         }
-        $this->entityManager->flush();
-        $this->store->clean($metadata->getCoverFolder());
+        parent::clear($metadata);
     }
 
     /**
-     * @return list<array{id: int, image: string, label: string}>
+     * For a part, the ones of the same volume come first, and the one of the series last.
      */
-    private function find(Series|Part $owner): array
+    protected function find(object $owner): array
     {
         $series = $owner instanceof Series ? $owner : $owner->getSeries();
         $id = $series->getMangabakaId();
@@ -193,20 +116,15 @@ class CoverManager
             return [];
         }
         $metadata = $this->seriesMetadataRepository->find($series->getId());
-        $languages = array_values(array_filter(['en', self::LANGUAGES[$metadata?->getType()] ?? null]));
-        $covers = $this->cache->get($id . '.' . implode('.', $languages), fn (): array => $this->client->getCovers($id, $languages));
+        $covers = $this->volumeCovers($id, $metadata?->getType());
+        if ($owner instanceof Series) {
+            return [...self::seriesCover($metadata), ...$covers];
+        }
+        $number = $owner->getKind() === PartKind::Volume ? $owner->getNumber() : null;
+        if ($number !== null) {
+            usort($covers, static fn (array $a, array $b): int => ($a['number'] !== $number) <=> ($b['number'] !== $number));
+        }
 
-        $number = $owner instanceof Part && $owner->getKind() === PartKind::Volume ? $owner->getNumber() : null;
-        // The order of MangaBaka stays among the others, which is by number
-        usort($covers, static fn (array $a, array $b): int => [$number === null || $a['number'] !== $number, $a['language'] !== 'en'] <=> [$number === null || $b['number'] !== $number, $b['language'] !== 'en']);
-        $covers = array_map(static fn (array $cover): array => [
-            'id' => $cover['id'],
-            'image' => $cover['image'],
-            'label' => trim('Volume ' . $cover['index']) . ($cover['language'] === 'en' ? '' : ' (' . \Locale::getDisplayLanguage($cover['language'], 'en') . ')'),
-        ], $covers);
-        $image = $metadata?->getProviderCover();
-        $own = $image === null ? [] : [['id' => self::SERIES_COVER, 'image' => $image, 'label' => 'Cover of the series']];
-
-        return $owner instanceof Series ? [...$own, ...$covers] : [...$covers, ...$own];
+        return [...$covers, ...self::seriesCover($metadata)];
     }
 }

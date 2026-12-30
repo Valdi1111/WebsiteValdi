@@ -2,7 +2,7 @@
 
 namespace App\MangaBundle\Service\Relink;
 
-use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Service\Metadata\AbstractRelinkedMetadata;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\PartMetadata;
 use App\MangaBundle\Entity\Series;
@@ -13,19 +13,17 @@ use App\MangaBundle\Service\CoverStore;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * The metadata and the stored covers of two rows that become one (Relinker, SeriesRelinker): what an admin corrected in
- * the one that goes passes to the one that stays. Where both were corrected, the one that stays counts.
- *
- * The caller flushes, and removes the row that goes only after this: its covers go with it.
+ * The metadata of two parts or two series that become one (Relinker, SeriesRelinker).
  */
-class RelinkedMetadata
+class RelinkedMetadata extends AbstractRelinkedMetadata
 {
     public function __construct(
         private readonly PartMetadataRepository   $partRepository,
         private readonly SeriesMetadataRepository $seriesRepository,
-        private readonly CoverStore               $covers,
-        private readonly EntityManagerInterface   $entityManager,
+        CoverStore                                $covers,
+        EntityManagerInterface                    $entityManager,
     ) {
+        parent::__construct($covers, $entityManager);
     }
 
     /**
@@ -66,33 +64,6 @@ class RelinkedMetadata
         }
         if ($metadata !== null) {
             $this->join($own ?? new SeriesMetadata($kept), $own === null || $isMatchTaken, $metadata);
-        }
-    }
-
-    /**
-     * @param bool $takeAll everything the row that goes says, and not only what was corrected
-     */
-    private function join(PartMetadata|SeriesMetadata $own, bool $takeAll, PartMetadata|SeriesMetadata $dropped): void
-    {
-        $version = $own->getCoverVersion();
-        if ($takeAll) {
-            $before = clone $own;
-            $own->copyFrom($dropped)->adopt($before, true);
-        } else {
-            $own->adopt($dropped);
-        }
-        $this->entityManager->persist($own);
-        // Not left to the foreign key: Doctrine refuses to go on with metadata whose part it has deleted
-        $this->entityManager->remove($dropped);
-
-        if ($own->getCoverVersion() !== $version) {
-            $image = $this->covers->read((string) $dropped->getCoverPath());
-            if ($image === null) {
-                $own->setCover(CoverSource::Page);
-            } else {
-                $this->covers->write((string) $own->getCoverPath(), $image);
-            }
-            $this->covers->clean($own->getCoverFolder(), $own->getCoverVersion());
         }
     }
 }

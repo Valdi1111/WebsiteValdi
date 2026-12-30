@@ -28,9 +28,20 @@ Each site has its own table and its own update. The parts below are common:
 
 **The locks.** Changing a field locks it, and `fill()` never changes a locked field. The title is in the row of the series: it follows MangaBaka only when it is not locked, and still is the name of the folder or the last title of MangaBaka (`followsTitle()`).
 
-## 3. Images from outside
+**Two rows that become one**, when a file or a folder is relinked (`AbstractRelinkedMetadata`): what an admin corrected in the one that goes passes to the one that stays, with its stored cover. Where both were corrected, the one that stays counts.
 
-An image is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka (`CoverAddress`), follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
+## 3. Covers
+
+A cover that is not made from the files of the site is **stored**: an image of MangaBaka, or one an admin sent. What the automatic cover is depends on the site.
+
+| Class | What a site gives it |
+| :--- | :--- |
+| `CoverStore`: the files, as `series/5/{version}` | Its folder below `var/share/<env>/`, which a deploy does not touch, and its filters of LiipImagine. Without the filters `clean()` would also remove the images of the other sites with the same path |
+| `AbstractCoverManager`: the list of MangaBaka (kept for an hour), choose, upload, back to the automatic one | The covers of an owner in their order, its row read again after the download, its folder, and the filters to make at once |
+
+The version in the path changes with the image, so the browser never shows its copy of the old one. A cover that an admin chose or sent is locked.
+
+**An image from outside** is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka (`CoverAddress`), follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
 
 ## 4. Tests
 
@@ -42,4 +53,4 @@ An image is recognised by its content and made again as a JPEG at most 1200 px w
 | `tests/CoreBundle/Service/Metadata/MetadataMatcherTest` | When a match is certain |
 | `tests/CoreBundle/Model/Metadata/*` | Which titles are the same, the plain text, what is read of a series, which images are refused |
 
-The locks, what an admin writes and what the pages get are covered by the tests of the manga (`MetadataUpdaterTest`, `MetadataViewTest`).
+The rest is covered by the tests of the manga: the locks, what an admin writes and what the pages get (`MetadataUpdaterTest`, `MetadataViewTest`), the stored covers (`CoverManagerTest`, `CoverStoreTest`), two rows that become one (`SeriesRelinkerTest`).

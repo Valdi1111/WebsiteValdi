@@ -30,6 +30,9 @@ export function ranobeDbId(text) {
     return match ? Number(match[1]) : null;
 }
 
+/** The page of a series on RanobeDB, which also lists the shops */
+export const ranobeDbUrl = id => `https://ranobedb.org/series/${id}`;
+
 /**
  * How many volumes of the series are in the shelf. Null when the total is not known, or is behind the shelf.
  *

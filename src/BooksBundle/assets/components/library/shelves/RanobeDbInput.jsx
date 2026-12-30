@@ -1,13 +1,13 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import SeriesSearch from "@BooksBundle/components/library/series/SeriesSearch";
-import { ranobeDbId } from "@BooksBundle/utils/shelf";
+import { ranobeDbId, ranobeDbUrl } from "@BooksBundle/utils/shelf";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import { SearchOutlined } from "@ant-design/icons";
-import { Button, Checkbox, Drawer, Form, InputNumber, Space, Typography } from "antd";
+import { Button, Checkbox, Drawer, Form, InputNumber, Space } from "antd";
 import React from "react";
 
 const RANOBEDB = {
-    name: 'RanobeDB', host: 'ranobedb.org', example: 'ranobedb.org/series/2405', idOf: ranobeDbId, url: id => `https://ranobedb.org/series/${id}`,
+    name: 'RanobeDB', host: 'ranobedb.org', example: 'ranobedb.org/series/2405', idOf: ranobeDbId, url: ranobeDbUrl,
 };
 
 /**
@@ -40,7 +40,9 @@ export default function RanobeDbInput({ title, value, onChange, ...props }) {
             <InputNumber min={1} precision={0} controls={false} placeholder="2405" style={{ width: '100%' }} value={value} onChange={onChange} {...props}/>
             <Button icon={<SearchOutlined/>} onClick={() => setOpen(true)}>Search</Button>
         </Space.Compact>
-        {chosen?.title && chosen.id === value && <Typography.Text>{chosen.title}</Typography.Text>}
+        {value > 0 && <a href={ranobeDbUrl(value)} target="_blank" rel="noreferrer">
+            {(chosen?.id === value && chosen.title) || `ranobedb.org/series/${value}`}
+        </a>}
         <Drawer
             open={open}
             title={`RanobeDB series of “${title}”`}

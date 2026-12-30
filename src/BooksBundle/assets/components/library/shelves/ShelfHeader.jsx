@@ -1,5 +1,5 @@
 import SeriesOverview from "@BooksBundle/components/library/series/SeriesOverview";
-import { mainAction, ownedOf } from "@BooksBundle/utils/shelf";
+import { mainAction, ownedOf, ranobeDbUrl } from "@BooksBundle/utils/shelf";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { formatCount } from "@CoreBundle/format-utils";
 import React from "react";
@@ -31,6 +31,7 @@ export default function ShelfHeader({ shelf, groups, total, onMatch }) {
         action={action && { to: paths.book(action.bookId), label: action.label, note: action.note }}
         metadata={shelf.metadata}
         match={shelf.match}
+        source={shelf.ranobedb_id && { name: 'RanobeDB', url: ranobeDbUrl(shelf.ranobedb_id) }}
         artistsLabel="Illustrators"
         onMatch={onMatch}
     />;

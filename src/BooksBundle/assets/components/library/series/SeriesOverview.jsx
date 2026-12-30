@@ -13,10 +13,25 @@ function People({ label, names }) {
     return names.length > 0 && <div><Text type="secondary">{label}</Text> {names.join(', ')}</div>;
 }
 
+const SiteLink = ({ name, url }) => <a href={url} target="_blank" rel="noreferrer">{name}</a>;
+
 /**
- * What is known of the series, with the credit MangaBaka asks for
+ * Where the data come from: MangaBaka asks for this credit. Then the pages of the series on the other sites.
  */
-function Details({ metadata, match, artistsLabel }) {
+function Credit({ match, source }) {
+    const links = match?.links ?? [];
+    return (match || source) && <Text type="secondary" style={{ fontSize: 12 }}>
+        Data from {match && <><SiteLink name="MangaBaka" url={match.url}/> and its sources</>}
+        {match && source && ', and from '}
+        {source && <SiteLink {...source}/>}
+        {links.map((link, index) => <React.Fragment key={link.name}>{index === 0 ? '. Also on ' : ', '}<SiteLink {...link}/></React.Fragment>)}
+    </Text>;
+}
+
+/**
+ * What is known of the series
+ */
+function Details({ metadata, match, source, artistsLabel }) {
     const { authors, artists, genres, status, year, type, rating } = metadata;
 
     return <Flex vertical gap={8} align="flex-start">
@@ -28,12 +43,7 @@ function Details({ metadata, match, artistsLabel }) {
         <People label="Authors" names={authors}/>
         <People label={artistsLabel} names={artists}/>
         {genres.length > 0 && <Text type="secondary">{genres.join(', ')}</Text>}
-        {match && <Text type="secondary" style={{ fontSize: 12 }}>
-            Data from <a href={match.url} target="_blank" rel="noreferrer">MangaBaka</a> and its sources
-            {match.links.map(({ name, url }, index) => <React.Fragment key={name}>
-                {index === 0 ? '. Also on ' : ', '}<a href={url} target="_blank" rel="noreferrer">{name}</a>
-            </React.Fragment>)}
-        </Text>}
+        <Credit match={match} source={source}/>
     </Flex>;
 }
 
@@ -56,12 +66,13 @@ function Details({ metadata, match, artistsLabel }) {
  * @param {?{to: string, label: string, note: string}} props.action the main button, with what it opens below it
  * @param {?Object} props.metadata
  * @param {?{url: string, links: {name: string, url: string}[]}} props.match its page on MangaBaka, and on the other sites
+ * @param {?{name: string, url: string}} [props.source] another site that some of the data come from
  * @param {string} [props.artistsLabel]
  * @param {?() => void} props.onMatch null for who is not an admin
  */
 export default function SeriesOverview({
     title, coverUrl, progress, read, total, owned, lastRead, releases, originalUrl, translationGroup, action, metadata, match,
-    artistsLabel = 'Artists', onMatch,
+    source, artistsLabel = 'Artists', onMatch,
 }) {
     const isMobile = useIsMobile();
     const described = hasMetadata(metadata);
@@ -88,6 +99,7 @@ export default function SeriesOverview({
                 <Text type="secondary">{match ? 'MangaBaka has no data on it' : 'Not matched with MangaBaka'}</Text>
                 <Button size="small" icon={<LinkOutlined/>} onClick={onMatch}>Match</Button>
             </Flex>}
+            {!described && <Credit match={match} source={source}/>}
         </Flex>
         {described && metadata.description && <div style={{ flex: isMobile ? '1 1 100%' : '4 1 420px', minWidth: 0 }}>
             <Paragraph
@@ -100,7 +112,7 @@ export default function SeriesOverview({
             </Paragraph>
         </div>}
         {described && <div style={{ flex: isMobile ? '1 1 100%' : '1 1 260px', minWidth: 0 }}>
-            <Details metadata={metadata} match={match} artistsLabel={artistsLabel}/>
+            <Details metadata={metadata} match={match} source={source} artistsLabel={artistsLabel}/>
         </div>}
     </Flex>;
 }

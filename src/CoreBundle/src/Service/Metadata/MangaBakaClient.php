@@ -1,13 +1,13 @@
 <?php
 
-namespace App\MangaBundle\Service\Release;
+namespace App\CoreBundle\Service\Metadata;
 
-use App\MangaBundle\Exception\MetadataException;
-use App\MangaBundle\Model\CoverAddress;
-use App\MangaBundle\Model\CoverImage;
-use App\MangaBundle\Model\MetadataSeries;
-use App\MangaBundle\Model\MetadataText;
-use App\MangaBundle\Model\MetadataVolume;
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverAddress;
+use App\CoreBundle\Model\Metadata\CoverImage;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataText;
+use App\CoreBundle\Model\Metadata\MetadataVolume;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -18,7 +18,7 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Reads the manga from MangaBaka (https://mangabaka.org): public and read-only API, data under CC BY-NC-SA 4.0, for
+ * Reads the series from MangaBaka (https://mangabaka.org): public and read-only API, data under CC BY-NC-SA 4.0, for
  * personal use and with a visible credit. It allows 180 requests a minute, and 30 searches: the requests of one process
  * are a second apart, two after a search. Its CDN keeps an answer for up to 7 days.
  *
@@ -45,7 +45,7 @@ class MangaBakaClient
     private ?\DateTimeImmutable $next = null;
 
     public function __construct(
-        #[Target('manga.mangabaka.client')]
+        #[Target('core.mangabaka.client')]
         private readonly HttpClientInterface $httpClient,
         private readonly ClockInterface      $clock,
         private readonly RequestStack        $requestStack,

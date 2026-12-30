@@ -51,7 +51,7 @@ class MetadataMatcherTest extends TestCase
     #[DataProvider('contents')]
     public function testAManhwaAndAMangaWithTheSameTitle(LibraryContent $content, ?int $id): void
     {
-        $answer = json_decode((string) file_get_contents(__DIR__ . '/../Fixtures/mangabaka/search.json'), true, flags: JSON_THROW_ON_ERROR);
+        $answer = json_decode((string) file_get_contents(__DIR__ . '/../../CoreBundle/Fixtures/mangabaka/search.json'), true, flags: JSON_THROW_ON_ERROR);
         $answer['data'][1]['titles'][] = ['title' => 'SOLO LEVELING', 'language' => 'en', 'traits' => [], 'is_primary' => false];
         $answer['data'][1]['type'] = 'manga';
         $this->answers = ['/v1/series/search' => [new JsonMockResponse($answer)]];

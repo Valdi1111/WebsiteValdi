@@ -2,13 +2,13 @@
 
 namespace App\MangaBundle\Service;
 
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\MangaBundle\Command\MetadataRefreshCommand;
 use App\MangaBundle\Entity\Library;
-use App\MangaBundle\Exception\MetadataException;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Repository\SeriesRepository;
-use App\MangaBundle\Service\Release\MangaBakaClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Messenger\MessageBusInterface;

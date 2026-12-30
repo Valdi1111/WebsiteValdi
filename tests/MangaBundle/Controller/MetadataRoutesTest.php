@@ -3,6 +3,7 @@
 namespace App\Tests\MangaBundle\Controller;
 
 use App\CoreBundle\Service\Activity\ActivityPublisher;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartType;
@@ -12,7 +13,6 @@ use App\MangaBundle\Service\CoverManager;
 use App\MangaBundle\Service\MetadataEditor;
 use App\MangaBundle\Service\MetadataRefreshProgress;
 use App\MangaBundle\Service\MetadataUpdater;
-use App\MangaBundle\Service\Release\MangaBakaClient;
 use App\MangaBundle\Service\SeriesView;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use App\Tests\MangaBundle\MangaFixture;
@@ -75,7 +75,7 @@ class MetadataRoutesTest extends WebTestCase
     public function testASearch(): void
     {
         $client = $this->client('ROLE_ADMIN_MANGA');
-        $this->mangaBaka(new MockResponse((string) file_get_contents(__DIR__ . '/../Fixtures/mangabaka/search.json')));
+        $this->mangaBaka(new MockResponse((string) file_get_contents(__DIR__ . '/../../CoreBundle/Fixtures/mangabaka/search.json')));
 
         $client->request('GET', self::url('manga.domain_name', '/api/metadata/search?q=Solo'));
 

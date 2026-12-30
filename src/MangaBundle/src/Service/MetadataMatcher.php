@@ -2,10 +2,10 @@
 
 namespace App\MangaBundle\Service;
 
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataTitle;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\MangaBundle\Entity\Series;
-use App\MangaBundle\Model\MetadataSeries;
-use App\MangaBundle\Model\MetadataTitle;
-use App\MangaBundle\Service\Release\MangaBakaClient;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 /**

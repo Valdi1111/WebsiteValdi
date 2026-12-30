@@ -4,13 +4,13 @@ namespace App\Tests\MangaBundle\Service\Relink;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Model\Metadata\CoverSource;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\PartMetadata;
 use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Entity\SeriesMetadata;
 use App\MangaBundle\Exception\MangaException;
-use App\MangaBundle\Model\CoverSource;
 use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Model\PlainNumber;

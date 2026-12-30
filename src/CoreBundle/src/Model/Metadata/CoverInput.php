@@ -1,11 +1,11 @@
 <?php
 
-namespace App\MangaBundle\Model\Api;
+namespace App\CoreBundle\Model\Metadata;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/libraries/{library}/series/{series}/cover, and of the same address of a part.
+ * Body of the PUT that gives a series, or a part of one, a cover of MangaBaka.
  */
 readonly class CoverInput
 {

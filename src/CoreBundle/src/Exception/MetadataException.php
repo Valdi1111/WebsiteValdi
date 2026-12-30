@@ -1,8 +1,7 @@
 <?php
 
-namespace App\MangaBundle\Exception;
+namespace App\CoreBundle\Exception;
 
-use App\CoreBundle\Exception\UserFacingHttpExceptionInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**

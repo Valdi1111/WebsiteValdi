@@ -3,6 +3,7 @@
 namespace App\Tests\MangaBundle;
 
 use App\MangaBundle\Entity\Library;
+use App\Tests\CoreBundle\TestImages;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -41,10 +42,7 @@ final class MangaFixture
      */
     public static function image(string $text = '', int $width = 20, int $height = 30, string $format = 'jpeg'): string
     {
-        $image = new \Imagick();
-        $image->newImage($width, $height, new \ImagickPixel('#' . substr(md5($text), 0, 6)), $format);
-
-        return $image->getImageBlob();
+        return TestImages::content($text, $width, $height, $format);
     }
 
     public function file(string $path, string $content): string

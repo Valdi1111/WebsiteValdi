@@ -1,6 +1,6 @@
 <?php
 
-namespace App\MangaBundle\Model;
+namespace App\CoreBundle\Model\Metadata;
 
 /**
  * The address of an image of MangaBaka, for any of the widths it makes.

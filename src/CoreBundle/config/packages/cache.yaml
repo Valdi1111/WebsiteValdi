@@ -17,3 +17,7 @@ cache:
         # The operations that the panel of each site shows, and the details of the ones that ended (ActivityLog)
         core.activity.cache:
             adapter: cache.adapter.filesystem
+        # The covers MangaBaka has for a series, while an admin chooses one (CoverManager of the manga)
+        core.metadata_covers.cache:
+            adapter: cache.adapter.filesystem
+            default_lifetime: 3600

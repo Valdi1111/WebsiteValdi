@@ -2,10 +2,10 @@
 
 namespace App\MangaBundle\Service;
 
+use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\Api\PartMetadataInput;
-use App\MangaBundle\Model\Api\SeriesMetadataInput;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use Doctrine\ORM\EntityManagerInterface;

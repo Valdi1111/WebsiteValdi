@@ -1,6 +1,6 @@
 <?php
 
-namespace App\MangaBundle\Model;
+namespace App\CoreBundle\Model\Metadata;
 
 /**
  * Compares the name of a folder with the titles of MangaBaka: only the letters and the numbers count, because a folder

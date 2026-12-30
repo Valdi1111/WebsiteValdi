@@ -1,6 +1,6 @@
 <?php
 
-namespace App\MangaBundle\Model\Api;
+namespace App\CoreBundle\Model\Metadata;
 
 use Symfony\Component\Validator\Constraints as Assert;
 

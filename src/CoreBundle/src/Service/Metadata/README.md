@@ -1,0 +1,26 @@
+# Metadata of a Series
+
+What a series is about (description, authors, genres, status...) comes from [MangaBaka](https://mangabaka.org). `CoreBundle` has what does not depend on the site that shows it. [`MangaBundle`](../../../../MangaBundle/README.md#7-metadata) uses it for its series.
+
+---
+
+## 1. MangaBaka
+
+**The source** (`MangaBakaClient`) is a public API without a key. Its data are under CC BY-NC-SA 4.0: personal use, with a visible credit. The ratings and some texts come from AniList, MyAnimeList and other sites, under their own terms. What is read of a series is in `MetadataSeries`. The texts are in English and in Markdown: the site keeps plain text (`MetadataText`). A genre that MangaBaka marks as a spoiler is left out.
+
+**The requests.** MangaBaka allows 180 a minute, and 30 searches. The ones of one process are a second apart, two after a search, so every site must use the same service. The worker tries a failed request again up to 3 times, and after a `429` it waits as long as `Retry-After` says (`retry_failed`). A request made for a page (a search, a match, the covers) is never tried again: at the first failure, or after 5 seconds without an answer, the page gets a `503` (`MetadataRequestTrait`). An admin waits for it, and it keeps one of the few PHP-FPM processes busy.
+
+**How late it can be.** The CDN of MangaBaka keeps an answer for up to 7 days, so a text corrected there can take that long.
+
+## 2. Images from outside
+
+An image is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka (`CoverAddress`), follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
+
+## 3. Tests
+
+`tests/CoreBundle/MangaBakaTestTrait` gives a test the answers of MangaBaka, reduced from real ones.
+
+| Test | Covers |
+| :--- | :--- |
+| `tests/CoreBundle/Service/Metadata/MangaBakaClientTest` | What is read from the answers and which ones are errors, the pause between two requests, when a request is tried again, the limits of a download |
+| `tests/CoreBundle/Model/Metadata/*` | Which titles are the same, the plain text, what is read of a series, which images are refused |

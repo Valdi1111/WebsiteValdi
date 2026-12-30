@@ -1,11 +1,11 @@
 <?php
 
-namespace App\MangaBundle\Model\Api;
+namespace App\CoreBundle\Model\Metadata;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/libraries/{library}/series/{series}/match.
+ * Body of the PUT that matches a series with one of MangaBaka, or removes its match.
  */
 readonly class MetadataMatchInput
 {

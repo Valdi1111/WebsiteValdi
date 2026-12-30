@@ -1,6 +1,6 @@
 <?php
 
-namespace App\MangaBundle\Model;
+namespace App\CoreBundle\Model\Metadata;
 
 /**
  * The descriptions of MangaBaka are in Markdown, some with HTML tags: the pages show plain text.

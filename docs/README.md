@@ -47,6 +47,11 @@
 - **[Libraries of a Site Guide](../src/CoreBundle/src/Service/Library/README.md)**\
   What the books and the manga share for their libraries: the folders of the server that can become one (`BOOKS_LIBRARY_ROOTS`, `MANGA_LIBRARY_ROOTS`), the API and the drawer to manage them, the selector and the addresses, and what a bundle gives to have libraries of its own.
 
+## Core Metadata
+
+- **[Metadata of a Series Guide](../src/CoreBundle/src/Service/Metadata/README.md)**\
+  What a site needs to take the metadata and the covers of a series from MangaBaka: the client and its limits, and the images from outside.
+
 ## Anime Bundle
 
 - 📺 **[Anime Bundle Guide](../src/AnimeBundle/README.md)**  

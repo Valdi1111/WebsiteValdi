@@ -1,9 +1,9 @@
 <?php
 
-namespace App\MangaBundle\Controller;
+namespace App\CoreBundle\Controller;
 
-use App\MangaBundle\Exception\MetadataException;
-use App\MangaBundle\Model\CoverImage;
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverImage;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 

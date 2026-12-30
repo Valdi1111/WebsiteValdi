@@ -2,19 +2,19 @@
 
 namespace App\MangaBundle\Service;
 
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverAddress;
+use App\CoreBundle\Model\Metadata\CoverImage;
+use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\PartMetadata;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Entity\SeriesMetadata;
 use App\MangaBundle\Exception\MangaException;
-use App\MangaBundle\Exception\MetadataException;
-use App\MangaBundle\Model\CoverAddress;
-use App\MangaBundle\Model\CoverImage;
-use App\MangaBundle\Model\CoverSource;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
-use App\MangaBundle\Service\Release\MangaBakaClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Service\FilterService;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -44,7 +44,7 @@ class CoverManager
         private readonly MangaBakaClient          $client,
         private readonly EntityManagerInterface   $entityManager,
         private readonly FilterService            $filterService,
-        #[Target('manga.covers.cache')]
+        #[Target('core.metadata_covers.cache')]
         private readonly CacheInterface           $cache,
     ) {
     }

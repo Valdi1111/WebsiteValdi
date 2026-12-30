@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Tests\MangaBundle\Model;
+namespace App\Tests\CoreBundle\Model\Metadata;
 
-use App\MangaBundle\Model\MetadataSeries;
-use App\MangaBundle\Model\MetadataStatus;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -57,6 +57,6 @@ class MetadataSeriesTest extends TestCase
      */
     private static function row(): array
     {
-        return json_decode((string) file_get_contents(__DIR__ . '/../Fixtures/mangabaka/series-1995.json'), true, flags: JSON_THROW_ON_ERROR)['data'];
+        return json_decode((string) file_get_contents(__DIR__ . '/../../Fixtures/mangabaka/series-1995.json'), true, flags: JSON_THROW_ON_ERROR)['data'];
     }
 }

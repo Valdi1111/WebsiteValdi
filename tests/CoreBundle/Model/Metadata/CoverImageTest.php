@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Tests\MangaBundle\Model;
+namespace App\Tests\CoreBundle\Model\Metadata;
 
-use App\MangaBundle\Exception\MetadataException;
-use App\MangaBundle\Model\CoverImage;
-use App\Tests\MangaBundle\MangaFixture;
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverImage;
+use App\Tests\CoreBundle\TestImages;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -13,7 +13,7 @@ class CoverImageTest extends TestCase
     #[DataProvider('formats')]
     public function testEachFormatBecomesAJpeg(string $format): void
     {
-        [$width, $height, $type] = getimagesizefromstring(CoverImage::make(MangaFixture::image('a', 200, 300, $format)));
+        [$width, $height, $type] = getimagesizefromstring(CoverImage::make(TestImages::content('a', 200, 300, $format)));
 
         $this->assertSame([200, 300, IMAGETYPE_JPEG], [$width, $height, $type]);
     }
@@ -28,7 +28,7 @@ class CoverImageTest extends TestCase
 
     public function testALargeOneIsMadeSmaller(): void
     {
-        $this->assertSame([1200, 1800], array_slice(getimagesizefromstring(CoverImage::make(MangaFixture::image('a', 2400, 3600))), 0, 2));
+        $this->assertSame([1200, 1800], array_slice(getimagesizefromstring(CoverImage::make(TestImages::content('a', 2400, 3600))), 0, 2));
     }
 
     public function testWhatIsTransparentBecomesWhite(): void
@@ -48,10 +48,10 @@ class CoverImageTest extends TestCase
     public static function refused(): iterable
     {
         yield 'text' => ['<html></html>', 'must be a JPEG, PNG or WebP image'];
-        yield 'another format' => [MangaFixture::image('a', format: 'gif'), 'must be a JPEG, PNG or WebP image'];
+        yield 'another format' => [TestImages::content('a', format: 'gif'), 'must be a JPEG, PNG or WebP image'];
         yield 'an SVG' => ['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', 'must be a JPEG, PNG or WebP image'];
-        yield 'only the start of an image' => [substr(MangaFixture::image('a', 200, 300, 'png'), 0, 60), 'cannot be read'];
-        $png = MangaFixture::image('a', format: 'png');
+        yield 'only the start of an image' => [substr(TestImages::content('a', 200, 300, 'png'), 0, 60), 'cannot be read'];
+        $png = TestImages::content('a', format: 'png');
         // The size is in the header, after the signature, the length and the name of the first chunk
         yield 'too many pixels' => [substr_replace($png, pack('NN', 30000, 30000), 16, 8), 'too many pixels: 30000 x 30000'];
         $animation = new \Imagick();

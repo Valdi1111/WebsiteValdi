@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Tests\MangaBundle\Service\Release;
+namespace App\Tests\CoreBundle\Service\Metadata;
 
-use App\MangaBundle\Exception\MetadataException;
-use App\MangaBundle\Model\MetadataVolume;
-use App\MangaBundle\Service\Release\MangaBakaClient;
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\MetadataVolume;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;

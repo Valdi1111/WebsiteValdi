@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\MangaBundle\Model;
+namespace App\Tests\CoreBundle\Model\Metadata;
 
-use App\MangaBundle\Model\MetadataTitle;
+use App\CoreBundle\Model\Metadata\MetadataTitle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

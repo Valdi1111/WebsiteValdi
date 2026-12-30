@@ -1,6 +1,6 @@
 <?php
 
-namespace App\MangaBundle\Model;
+namespace App\CoreBundle\Model\Metadata;
 
 /**
  * Whether a series is still published, in the words of MangaBaka.

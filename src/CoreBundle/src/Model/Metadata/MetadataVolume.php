@@ -1,6 +1,6 @@
 <?php
 
-namespace App\MangaBundle\Model;
+namespace App\CoreBundle\Model\Metadata;
 
 /**
  * What MangaBaka says of an English volume.

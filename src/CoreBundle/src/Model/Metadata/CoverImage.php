@@ -1,8 +1,8 @@
 <?php
 
-namespace App\MangaBundle\Model;
+namespace App\CoreBundle\Model\Metadata;
 
-use App\MangaBundle\Exception\MetadataException;
+use App\CoreBundle\Exception\MetadataException;
 
 /**
  * An image from outside that becomes a cover. It is made again as a JPEG: this shows that it is really an image, and
@@ -13,7 +13,7 @@ final class CoverImage
     public const int MAX_BYTES = 10 * 1024 * 1024;
     /** A small file can hold an image that fills the memory */
     private const int MAX_PIXELS = 50_000_000;
-    /** Twice the largest cover (manga_cover) */
+    /** Twice the largest cover of the sites (manga_cover, books_cover) */
     private const int WIDTH = 1200;
     private const int QUALITY = 90;
 

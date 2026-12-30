@@ -1,6 +1,6 @@
 <?php
 
-namespace App\MangaBundle\Model;
+namespace App\CoreBundle\Model\Metadata;
 
 /**
  * What MangaBaka says of a series.
@@ -9,6 +9,8 @@ final readonly class MetadataSeries
 {
     private const string URL = 'https://mangabaka.org/';
     private const int MAX_TITLE = 255;
+    /** Pixels, for the results of a search */
+    private const int SEARCH_COVER_WIDTH = 180;
 
     /**
      * @param list<string> $titles  every title, also the main one
@@ -89,6 +91,28 @@ final readonly class MetadataSeries
             description: MetadataText::plain(is_string($row['description'] ?? null) ? $row['description'] : null),
             cover: CoverAddress::read($row['cover'] ?? null),
         );
+    }
+
+    /**
+     * As a result of the search of an admin who matches a series.
+     *
+     * @return array<string, mixed>
+     */
+    public function toSearchResult(): array
+    {
+        return [
+            'id' => $this->id,
+            'title' => $this->title,
+            'native_title' => $this->nativeTitle,
+            'type' => $this->type,
+            'status' => $this->status,
+            'year' => $this->year,
+            'total_chapters' => $this->totalChapters,
+            'authors' => $this->authors,
+            'description' => $this->description,
+            'cover_url' => $this->cover === null ? null : CoverAddress::url($this->cover, self::SEARCH_COVER_WIDTH),
+            'url' => self::url($this->id),
+        ];
     }
 
     /**

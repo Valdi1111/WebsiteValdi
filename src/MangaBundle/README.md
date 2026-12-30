@@ -332,7 +332,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 - **Which one:** a series has the cover of MangaBaka as soon as there is one, else its first page. A volume and a chapter have their first page. For both, an admin can choose a cover of MangaBaka or send an image (`CoverManager`): the cover is then locked, and "Back to the automatic one" unlocks it.
 - **The stored covers** are in `var/share/<env>/manga-covers/`, which a deploy does not touch. They are not in the database backup. Nothing makes an uploaded one again. An image of MangaBaka is downloaded once and never shown from its site, except as the preview in the search and where a cover is chosen.
-- **An image from outside** is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka, follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
+- **An image from outside** is checked and made again as a JPEG ([rules](../CoreBundle/src/Service/Metadata/README.md#2-images-from-outside)).
 - **The URL** changes with the image: the size and the time of the file for a first page, the version in the path for a stored cover. It may answer an error (a first page that is not an image): the page needs an image to show then.
 - **What removes them** (`PartCache`): a file that changes loses the image of its first page and keeps a stored cover (`forget()`). A part or a series that is deleted loses both (`remove()`, `removeSeries()`).
 - **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `library_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. Before it ends it looks once more, for what an admin changed meanwhile. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the panel (§6.5); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The first parts of every series are done first, then the second ones, and so on: the library, and the top of each page, are complete before the rest. What reads files again outside a scan starts it too (`MangaScanner::refresh()`): a relink, a restore, a conversion. The images of a stored cover are made when it is stored.
@@ -525,9 +525,7 @@ To add another update, add a method to `LivePublisher` with its `type`, on the t
 
 A series has a description, authors, artists, genres, a status, a year and the number of its chapters and volumes. A volume has a description, a release date and an ISBN. They come from [MangaBaka](https://mangabaka.org), and an admin can change most of them.
 
-**The source** (`MangaBakaClient`) is a public API without a key. Its data are under CC BY-NC-SA 4.0: personal use, with a visible credit. The ratings and some texts come from AniList, MyAnimeList and other sites, under their own terms. The texts are in English and in Markdown: the site keeps plain text (`MetadataText`). A genre that MangaBaka marks as a spoiler is left out. MangaBaka has nothing on the single chapters.
-
-**The requests.** MangaBaka allows 180 a minute, and 30 searches. The ones of one process are a second apart, two after a search. The worker tries a failed request again up to 3 times, and after a `429` it waits as long as `Retry-After` says (`retry_failed`). A request made for a page (a search, a match, the covers) is never tried again: at the first failure, or after 5 seconds without an answer, the page gets a `503`. An admin waits for it, and it keeps one of the few PHP-FPM processes busy.
+**The source** (`MangaBakaClient`), its limits and its credit are in CoreBundle: see the [guide](../CoreBundle/src/Service/Metadata/README.md). MangaBaka has nothing on the single chapters.
 
 **The match** is the id of the series on MangaBaka (`mangabaka_id`).
 
@@ -554,8 +552,6 @@ A series has a description, authors, artists, genres, a status, a year and the n
 - **An edit during a refresh** counts. MangaBaka and the files take seconds, so the rows are read again from the database right before they change (`SeriesMetadataRepository::reload()`). When an admin changed the match or deleted the series meanwhile, nothing is saved for it.
 - **When MangaBaka cannot be reached**, or still answers `429` after the retries, the refresh fails and asks nothing more. The new series are looked for again after the next scan.
 - **The releases** (§8) are read with the volumes, from the same answer.
-
-**How late it can be.** The CDN of MangaBaka keeps an answer for up to 7 days, so a text corrected there can take that long.
 
 ## 8. New and upcoming volumes
 
@@ -622,12 +618,11 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Service/CoverWarmupTest` | Which covers it makes, how far it says it is, what it tells the pages, one that cannot be made, a part deleted meanwhile, a long run that goes on in another one, a scan meanwhile |
 | `Service/PageSizeReaderTest`, `SeriesViewTest` | The sizes and their time limit; where a user goes on reading, what is missing, and the releases of a series |
 | `Service/DashboardTest`, `Repository/DashboardQueriesTest` | The rows of the home page: the same place as the page of the series, two users who do not see each other's progress, what was added together, the number of queries; the queries compile |
-| `Model/MetadataTitleTest`, `MetadataTextTest`, `MetadataSeriesTest`, `CoverImageTest` | Which titles are the same, the plain text, what is read from an answer (reduced from real ones), which images are refused |
 | `Entity/LockedFieldsTest`, `Service/MetadataViewTest` | The locks of a part; what the pages get, and what an admin writes |
 | `Service/MetadataMatcherTest`, `MetadataUpdaterTest` | When a match is certain; what MangaBaka changes and what the locks keep, a match that changes or goes, a merged series, errors that change nothing, an edit saved while MangaBaka answers |
 | `Service/PartMetadataRefresherTest`, `MetadataRefresherTest` | The parts read again from their files; a refresh from the button to its end, in several runs, errors, a site that cannot be reached, the command |
 | `Service/CoverManagerTest`, `CoverStoreTest`, `MangaCoverLoaderTest` | The covers chosen, uploaded and automatic, their files and what removes them, their shape |
-| `Service/Release/*` | What is read from the answers of MangaBaka (reduced from real ones) and which answers are errors, when a request is tried again, the limits of a download, what is new and what is to come, a check from the queue to its end |
+| `Service/Release/*` | What is new and what is to come, a check from the queue to its end |
 | `Controller/MangaRoutesTest` | Over HTTP: every route refused without the role, the routes of the admins refused to a user, the image of a page with its type and cache headers, what is not served, a library whose folder is not there |
 | `Controller/LibraryRoutesTest` | Every route of a series or a part below its library: the ones of another library, and the ignored ones, are not found; every controller below a library resolves it |
 | `Controller/ApiLibrariesControllerTest`, `Service/LibraryManagerTest` | The libraries for a user and for an admin, `MANGA_LIBRARY_ROOTS`, each refusal with its message, the scan of a new library, the library of a series and of a part; a library deleted with its covers, never the covers of the others, and not while it is scanned |
@@ -640,4 +635,4 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 
 `tests/MangaBundle/assets` has the tests of the JavaScript helpers (`npm test`). The components have none.
 
-The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`.
+The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`. What is common to the sites in the metadata has its tests in `tests/CoreBundle` ([list](../CoreBundle/src/Service/Metadata/README.md#3-tests)).

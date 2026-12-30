@@ -1,12 +1,11 @@
 <?php
 
-namespace App\MangaBundle\Model\Api;
+namespace App\CoreBundle\Model\Metadata;
 
-use App\MangaBundle\Model\MetadataStatus;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/libraries/{library}/series/{series}/metadata.
+ * Body of the PUT with what an admin writes in the metadata of a series.
  */
 readonly class SeriesMetadataInput
 {

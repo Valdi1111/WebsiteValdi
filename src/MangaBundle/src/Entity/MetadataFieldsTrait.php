@@ -2,7 +2,7 @@
 
 namespace App\MangaBundle\Entity;
 
-use App\MangaBundle\Model\CoverSource;
+use App\CoreBundle\Model\Metadata\CoverSource;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

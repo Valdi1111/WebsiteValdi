@@ -2,12 +2,12 @@
 
 namespace App\Tests\MangaBundle\Service;
 
+use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
+use App\CoreBundle\Model\Metadata\MetadataVolume;
+use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
 use App\MangaBundle\Model\Api\PartMetadataInput;
-use App\MangaBundle\Model\Api\SeriesMetadataInput;
-use App\MangaBundle\Model\CoverSource;
-use App\MangaBundle\Model\MetadataSeries;
-use App\MangaBundle\Model\MetadataStatus;
-use App\MangaBundle\Model\MetadataVolume;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\MetadataEditor;

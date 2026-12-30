@@ -2,11 +2,11 @@
 
 namespace App\MangaBundle\Service\Relink;
 
+use App\CoreBundle\Model\Metadata\CoverSource;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\PartMetadata;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Entity\SeriesMetadata;
-use App\MangaBundle\Model\CoverSource;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Service\CoverStore;

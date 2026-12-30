@@ -2,7 +2,7 @@
 
 namespace App\MangaBundle\Entity;
 
-use App\MangaBundle\Model\MetadataVolume;
+use App\CoreBundle\Model\Metadata\MetadataVolume;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;

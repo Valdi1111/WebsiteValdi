@@ -2,8 +2,8 @@
 
 namespace App\MangaBundle\Entity;
 
-use App\MangaBundle\Model\MetadataSeries;
-use App\MangaBundle\Model\MetadataStatus;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;

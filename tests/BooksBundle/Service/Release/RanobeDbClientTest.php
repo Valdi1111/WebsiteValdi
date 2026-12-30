@@ -112,15 +112,28 @@ class RanobeDbClientTest extends TestCase
     public function testTheSearchOfAnAdmin(): void
     {
         $client = $this->client(new JsonMockResponse(['series' => [
-            ['id' => 677, 'lang' => 'en', 'title' => 'Spice and Wolf', 'title_orig' => '狼と香辛料', 'romaji_orig' => 'Ookami to Koushinryou', 'c_num_books' => 24, 'c_start_date' => 20060210, 'book' => ['image' => ['filename' => 'a1B2.jpg']]],
-            ['id' => 1, 'lang' => 'ja', 'title' => '物語', 'title_orig' => '物語', 'romaji' => 'Monogatari', 'c_num_books' => 1, 'c_start_date' => 99999999, 'book' => null],
-        ]]));
+            ['id' => 677, 'lang' => 'en', 'title' => 'Spice and Wolf', 'title_orig' => '狼と香辛料', 'romaji_orig' => 'Ookami to Koushinryou', 'c_num_books' => 24, 'c_start_date' => 20060210, 'c_end_date' => 99999999, 'book' => ['image' => ['filename' => 'a1B2.jpg']]],
+            ['id' => 1, 'lang' => 'ja', 'title' => '物語', 'title_orig' => '物語', 'romaji' => 'Monogatari', 'c_num_books' => 1, 'c_start_date' => 99999999, 'c_end_date' => 99999999, 'book' => null],
+            ['id' => 2, 'lang' => 'en', 'title' => 'Saga', 'c_num_books' => 3, 'c_start_date' => 20100101, 'c_end_date' => 20120101, 'book' => null],
+        ]]), new JsonMockResponse(['series' => [['id' => 677]]]));
 
         $this->assertSame([
-            ['id' => 677, 'title' => 'Spice and Wolf', 'native_title' => 'Ookami to Koushinryou', 'in_english' => true, 'books_count' => 24, 'year' => 2006, 'cover_url' => 'https://images.ranobedb.org/a1B2.jpg', 'url' => 'https://ranobedb.org/series/677'],
-            ['id' => 1, 'title' => 'Monogatari', 'native_title' => '物語', 'in_english' => false, 'books_count' => 1, 'year' => null, 'cover_url' => null, 'url' => 'https://ranobedb.org/series/1'],
+            ['id' => 677, 'title' => 'Spice and Wolf', 'native_title' => 'Ookami to Koushinryou', 'in_english' => true, 'status' => 'releasing', 'books_count' => 24, 'year' => 2006, 'cover_url' => 'https://images.ranobedb.org/a1B2.jpg', 'url' => 'https://ranobedb.org/series/677'],
+            ['id' => 1, 'title' => 'Monogatari', 'native_title' => '物語', 'in_english' => false, 'status' => null, 'books_count' => 1, 'year' => null, 'cover_url' => null, 'url' => 'https://ranobedb.org/series/1'],
+            ['id' => 2, 'title' => 'Saga', 'native_title' => null, 'in_english' => true, 'status' => 'completed', 'books_count' => 3, 'year' => 2010, 'cover_url' => null, 'url' => 'https://ranobedb.org/series/2'],
         ], $client->search('Spice & Wolf'));
-        $this->assertSame(['https://ranobedb.org/api/v0/series?q=Spice%20%26%20Wolf&limit=10'], $this->urls, 'In every language');
+        $this->assertSame([
+            'https://ranobedb.org/api/v0/series?q=Spice%20%26%20Wolf&limit=10',
+            'https://ranobedb.org/api/v0/series?q=Spice%20%26%20Wolf&limit=10&pubStatus=ongoing',
+        ], $this->urls, 'In every language');
+    }
+
+    public function testASearchWithOnlySeriesThatEnded(): void
+    {
+        $client = $this->client(new JsonMockResponse(['series' => [['id' => 2, 'title' => 'Saga', 'c_end_date' => 20120101]]]));
+
+        $this->assertSame(['completed'], array_column($client->search('Saga'), 'status'));
+        $this->assertCount(1, $this->urls, 'Nothing more to ask');
     }
 
     public function testAnUnknownSeries(): void

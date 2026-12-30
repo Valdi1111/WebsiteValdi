@@ -73,20 +73,21 @@ class Dashboard
     /**
      * The part to go on with, by the same rule as SeriesView::toContinue(). That one needs the entity of every part.
      *
-     * @param list<array{id: int, error: ?string, page: ?int, finished: ?bool, lastRead: ?\DateTimeImmutable}> $parts of
+     * @param list<array{id: int, error: ?string, counted: bool, page: ?int, finished: ?bool, lastRead: ?\DateTimeImmutable}> $parts of
      *        one series, in their order
      *
      * @return array{id: int, page: ?int}|null
      */
     private static function next(array $parts): ?array
     {
+        $isLeft = static fn (array $part): bool => $part['error'] === null && !$part['finished'];
+        if (!array_any($parts, static fn (array $part): bool => $part['counted'] && $isLeft($part))) {
+            return null;
+        }
         $last = max(array_column($parts, 'lastRead'));
         $from = (int) array_find_key(array_reverse($parts, true), static fn (array $part): bool => $last !== null && $part['lastRead'] == $last);
 
-        return array_find(
-            [...array_slice($parts, $from), ...array_slice($parts, 0, $from)],
-            static fn (array $part): bool => $part['error'] === null && !$part['finished'],
-        );
+        return array_find([...array_slice($parts, $from), ...array_slice($parts, 0, $from)], $isLeft);
     }
 
     /**

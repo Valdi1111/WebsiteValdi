@@ -169,6 +169,7 @@ class SeriesView
             'folder' => $part->getFolder(),
             'type' => $part->getType(),
             'state' => $part->getState(),
+            'counted' => $part->isCounted(),
             'kind' => $part->getKind(),
             'number' => $part->getNumber(),
             'label' => $part->getLabel(),
@@ -190,7 +191,8 @@ class SeriesView
 
     /**
      * Where to go on reading: the part read last, or the next one to read when it is finished, then the ones before it
-     * that are left. The first part when nothing was read, null when everything is. The missing parts are left out.
+     * that are left. The first part when nothing was read, null when everything that counts is. The missing parts are left
+     * out.
      *
      * @param list<Part>           $parts    in their order
      * @param array<int, Progress> $progress by the id of the part
@@ -201,6 +203,10 @@ class SeriesView
     {
         $parts = array_values(array_filter($parts, static fn (Part $part): bool => $part->isPresent()));
         $progress = array_intersect_key($progress, array_flip(array_map(static fn (Part $part): int => (int) $part->getId(), $parts)));
+        $isLeft = static fn (Part $part): bool => $part->getError() === null && !($progress[$part->getId()] ?? null)?->isFinished();
+        if (!array_any($parts, static fn (Part $part): bool => $part->isCounted() && $isLeft($part))) {
+            return null;
+        }
         $last = null;
         foreach ($progress as $row) {
             if ($last === null || $row->getLastRead() > $last->getLastRead()) {
@@ -214,13 +220,8 @@ class SeriesView
                 $from = $index;
             }
         }
-        foreach ([...array_slice($parts, $from), ...array_slice($parts, 0, $from)] as $part) {
-            $row = $progress[$part->getId()] ?? null;
-            if ($part->getError() === null && !$row?->isFinished()) {
-                return ['part_id' => (int) $part->getId(), 'label' => $part->getLabel(), 'page' => $row?->getPage() ?? 1];
-            }
-        }
+        $next = array_find([...array_slice($parts, $from), ...array_slice($parts, 0, $from)], $isLeft);
 
-        return null;
+        return ['part_id' => (int) $next->getId(), 'label' => $next->getLabel(), 'page' => ($progress[$next->getId()] ?? null)?->getPage() ?? 1];
     }
 }

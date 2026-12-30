@@ -41,7 +41,7 @@ import axios from "axios";
  * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} editSettings the same (this one and the rest up to getUpcomingVolumes: manga admins,
  *           but markSeriesRead and markSeriesUnread)
  * @property {(ids: number[], data: {reading_mode: ?string, reading_direction: ?string}) => Promise<axios.AxiosResponse<any>>} editSeveralSeries
- * @property {(ids: number[], data: {kind: string}) => Promise<axios.AxiosResponse<any>>} editSeveralParts
+ * @property {(ids: number[], data: {kind?: string, counted?: boolean}) => Promise<axios.AxiosResponse<any>>} editSeveralParts
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markSeriesRead
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markSeriesUnread
  * @property {(items: {series?: number[], parts?: number[]}) => Promise<axios.AxiosResponse<any>>} getRemoval {series, parts, missing, size, users}

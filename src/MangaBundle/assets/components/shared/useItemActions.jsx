@@ -31,12 +31,14 @@ const idsOf = items => items.map(item => item.id);
 
 /**
  * What can be done to series and to parts, one or several, in the library and in the page of a series: `mark` is for every
- * user, the others for the admins. Each action asks first. `onDone` is called after it succeeded.
+ * user, the others for the admins. Each action asks first, but `count`, which is as easy to undo. `onDone` is called after
+ * it succeeded.
  *
  * @returns {{
  *     mark: (kind: 'series'|'parts', items: Object[], read: boolean, onDone: () => void) => void,
  *     remove: (kind: 'series'|'parts', items: Object[], onDone: () => void, onFailed: () => void) => void,
  *     ignore: (kind: 'series'|'parts', items: Object[], onDone: () => void) => void,
+ *     count: (parts: Object[], counted: boolean, onDone: () => void) => void,
  *     refresh: (kind: 'library'|'series'|'parts', items: Object[], start: (data: Object) => void) => void,
  *     convert: (parts: Object[], start: (ids: number[]) => void) => void,
  * }} stable functions. `refresh` gives `start` the body of refreshMetadata(). `onFailed`: some can be deleted all the same
@@ -106,6 +108,14 @@ export default function useItemActions() {
                     successContent: `${name} ignored`,
                 }).ignore({ [kind]: idsOf(items) }).then(() => onDone()),
             });
+        },
+        count: (parts, counted, onDone) => {
+            const name = nameItems('parts', parts);
+            api.withLoadingMessage({
+                key: 'manga-count',
+                loadingContent: 'Saving...',
+                successContent: counted ? `${name} counted again` : `${name} left out of the count`,
+            }).editSeveralParts(idsOf(parts), { counted }).then(() => onDone(), () => {});
         },
         refresh: (kind, items, start) => {
             let replaceLocked = false;

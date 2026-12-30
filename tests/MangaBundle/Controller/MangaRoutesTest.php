@@ -195,6 +195,7 @@ class MangaRoutesTest extends WebTestCase
     public static function wrongBodies(): iterable
     {
         yield 'an unknown kind' => ['PUT', '/parts', ['parts' => [11], 'kind' => 'book'], 'kind'];
+        yield 'counted that is not a yes or a no' => ['PUT', '/parts', ['parts' => [11], 'counted' => 'maybe'], 'counted'];
         yield 'no part' => ['PUT', '/parts', ['parts' => [], 'kind' => 'volume'], 'parts'];
         yield 'an unknown reading mode' => ['PUT', '/series', ['series' => [5], 'reading_mode' => 'down'], 'reading_mode'];
         yield 'an unknown direction' => ['PUT', '/series', ['series' => [5], 'reading_direction' => 'down'], 'reading_direction'];

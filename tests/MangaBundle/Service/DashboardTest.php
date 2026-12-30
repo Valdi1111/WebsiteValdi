@@ -98,6 +98,7 @@ class DashboardTest extends TestCase
                 if ($random->getInt(1, 5) === 1) {
                     $part->setContent(0, 0, 0, 'Broken');
                 }
+                $part->setCounted($random->getInt(1, 4) > 1);
                 if ($index === 0 || $random->getInt(0, 1) === 1) {
                     // Few days, so that some parts have the same time, as when they are marked together
                     $this->read($this->user, $series, $index + 1, $random->getInt(1, 40), $random->getInt(1, 3) > 1, sprintf('-%d days', $random->getInt(1, 3)));
@@ -136,6 +137,8 @@ class DashboardTest extends TestCase
         $this->parts($mixed)[0]->setKind(PartKind::Volume);
         $gone = $this->series('One is gone', 1, chapters: 3, created: '2026-12-05 05:00');
         self::set($this->parts($gone)[2]->setState(DiskState::Missing), 'created', new \DateTimeImmutable('2026-12-27 05:00'));
+        $notes = $this->series('With notes', 1, chapters: 2, created: '2026-12-02 05:00');
+        $this->parts($notes)[1]->setCounted(false);
         $this->library(2);
         $this->series('Newest', 3, chapters: 1, created: '2026-12-26 05:00');
         $this->series('Missing', 3, chapters: 1, created: '2026-12-27 05:00')->setState(DiskState::Missing);
@@ -148,6 +151,7 @@ class DashboardTest extends TestCase
             ['Many', 50, 0, null],
             ['Mixed', 4, 1, null],
             ['One is gone', 2, 0, null],
+            ['With notes', 1, 0, 'Chapter 1'],
         ], array_map(static fn (array $item): array => [$item['title'], $item['parts_count'], $item['volumes_count'], $item['label']], $libraries[1]['items']));
         $this->assertEquals(new \DateTimeImmutable('2026-12-20 05:00'), $libraries[1]['items'][1]['created']);
         $this->assertSame([$many->getId(), 1], [$libraries[1]['items'][1]['series_id'], $libraries[1]['items'][1]['library_id']]);
@@ -228,7 +232,7 @@ class DashboardTest extends TestCase
             foreach ($this->series as $id => $item) {
                 $parts = $visible($id);
                 $read = array_intersect_key($this->readings[$user->getId()] ?? [], array_flip(array_map(static fn (Part $part): int => $part->getId(), $parts)));
-                if ($read !== [] && array_any($parts, static fn (Part $part): bool => $part->getError() === null && !($read[$part->getId()] ?? null)?->isFinished())) {
+                if ($read !== [] && array_any($parts, static fn (Part $part): bool => $part->isCounted() && $part->getError() === null && !($read[$part->getId()] ?? null)?->isFinished())) {
                     $last[$id] = max(array_map(static fn (Progress $progress): \DateTimeImmutable => $progress->getLastRead(), $read));
                 }
             }
@@ -247,7 +251,7 @@ class DashboardTest extends TestCase
         $parts->method('findAdditions')->willReturnCallback($this->counted('additions', static function (array $ids) use ($visible): array {
             $rows = [];
             foreach ($ids as $id) {
-                foreach ($visible($id) as $part) {
+                foreach (array_filter($visible($id), static fn (Part $part): bool => $part->isCounted()) as $part) {
                     $key = $id . $part->getCreated()->format('c');
                     // As the driver gives them
                     $rows[$key] ??= ['series' => $id, 'created' => $part->getCreated(), 'parts' => 0, 'volumes' => '0', 'part' => 0];
@@ -275,7 +279,7 @@ class DashboardTest extends TestCase
             foreach ($this->parts as $part) {
                 if (in_array($part->getSeries()->getId(), $ids, true) && $part->isPresent()) {
                     $progress = $this->readings[$user->getId()][$part->getId()] ?? null;
-                    $rows[] = ['id' => $part->getId(), 'series' => $part->getSeries()->getId(), 'error' => $part->getError(), 'page' => $progress?->getPage(), 'finished' => $progress?->isFinished(), 'lastRead' => $progress?->getLastRead()];
+                    $rows[] = ['id' => $part->getId(), 'series' => $part->getSeries()->getId(), 'error' => $part->getError(), 'counted' => $part->isCounted(), 'page' => $progress?->getPage(), 'finished' => $progress?->isFinished(), 'lastRead' => $progress?->getLastRead()];
                 }
             }
 

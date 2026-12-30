@@ -48,7 +48,7 @@ class ApiDashboardControllerTest extends WebTestCase
             'findAdditions' => [['series' => 5, 'created' => $added, 'parts' => 1, 'volumes' => '0', 'part' => 11]],
         ]));
         static::getContainer()->set(ProgressRepository::class, $this->createConfiguredStub(ProgressRepository::class, [
-            'findBySeries' => [['id' => 11, 'series' => 5, 'error' => null, 'page' => 8, 'finished' => false, 'lastRead' => new \DateTimeImmutable('2026-12-27 20:00', new \DateTimeZone('UTC'))]],
+            'findBySeries' => [['id' => 11, 'series' => 5, 'error' => null, 'counted' => true, 'page' => 8, 'finished' => false, 'lastRead' => new \DateTimeImmutable('2026-12-27 20:00', new \DateTimeZone('UTC'))]],
         ]));
         $user = $this->createUser(['ROLE_USER_MANGA']);
         new \ReflectionProperty($user, 'id')->setValue($user, $userId);

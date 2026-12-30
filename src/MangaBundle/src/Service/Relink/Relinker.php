@@ -140,6 +140,7 @@ class Relinker
         $kept->setKind($kind)
             ->setNumber($number)
             ->setFixedPosition($gone->getFixedPosition() ?? $target->getFixedPosition())
+            ->setCounted($gone->isCounted() && $target->isCounted())
             ->setLockedFields([...$kept->getLockedFields(), ...$locked]);
     }
 }

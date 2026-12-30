@@ -25,7 +25,7 @@ function mainAction({ continue: next, last_read: lastRead, parts }) {
         return { partId, label: lastRead ? 'Continue' : 'Start reading', note: page > 1 ? `${label}, page ${page}` : label };
     }
     const first = parts.find(isReadable);
-    return first ? { partId: first.id, label: 'Read again', note: first.label } : null;
+    return first ? { partId: first.id, label: lastRead ? 'Read again' : 'Start reading', note: first.label } : null;
 }
 
 function People({ label, names }) {

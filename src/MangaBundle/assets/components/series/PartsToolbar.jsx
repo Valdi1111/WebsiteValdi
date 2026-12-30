@@ -2,7 +2,7 @@ import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { formatCount } from "@CoreBundle/format-utils";
 import { isMissing, isNotice } from "@MangaBundle/utils/parts";
-import { AppstoreOutlined, DeleteOutlined, EyeInvisibleOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, DeleteOutlined, EyeInvisibleOutlined, MinusCircleOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { Button, Flex, Segmented, Tag, Tooltip, Typography } from "antd";
 import React from "react";
 
@@ -17,8 +17,9 @@ const VIEWS = [
 const ICON_VIEWS = VIEWS.map(({ value, label, icon }) => ({ value, title: label, icon: React.cloneElement(icon, { 'aria-label': label }) }));
 
 /**
- * Above the volumes and the chapters: how many, how many are missing and ignored, and how they are shown. While an admin
- * is selecting, a button selects the parts that can be the notice of a delay.
+ * Above the volumes and the chapters: how many, how many are missing, left out of the count and ignored (on a phone the
+ * icons say which), and how they are shown. While an admin is selecting, a button selects the missing parts, and one the
+ * parts that can be the notice of a delay.
  *
  * @param {Object} props
  * @param {Object} props.series SeriesDetail
@@ -31,20 +32,34 @@ const ICON_VIEWS = VIEWS.map(({ value, label, icon }) => ({ value, title: label,
 export default function PartsToolbar({ series, view, onView, ignoredCount, onIgnored, selection }) {
     const isMobile = useIsMobile();
     const { parts, volumes_count: volumes, chapters_count: chapters } = series;
-    const missing = parts.filter(isMissing).length;
-    const notices = selection?.selecting ? parts.filter(isNotice).map(part => part.id) : [];
+    const missing = parts.filter(isMissing).map(part => part.id);
+    const uncounted = parts.filter(part => !part.counted && !isMissing(part)).length;
+    const notices = parts.filter(isNotice).map(part => part.id);
+    const selecting = Boolean(selection?.selecting) && missing.length + notices.length > 0;
+    const textOf = (count, name) => (isMobile ? count.toLocaleString() : `${count.toLocaleString()} ${name}`);
 
     return <Flex align="center" gap={8} wrap style={{ marginBottom: isMobile ? 8 : 12 }}>
         <Typography.Text strong>
             {[volumes > 0 && formatCount(volumes, 'volume'), chapters > 0 && formatCount(chapters, 'chapter')].filter(Boolean).join(', ')}
         </Typography.Text>
-        {missing > 0 && <Tag color="red" icon={<DeleteOutlined/>} style={{ marginInlineEnd: 0 }}>{missing.toLocaleString()} missing</Tag>}
-        {ignoredCount > 0 && <Button size="small" type="text" icon={<EyeInvisibleOutlined/>} onClick={onIgnored}>
-            {ignoredCount.toLocaleString()} ignored
+        {missing.length > 0 && <Tag color="red" icon={<DeleteOutlined aria-label="Not on the disk"/>} title="Not on the disk" style={{ marginInlineEnd: 0 }}>{textOf(missing.length, 'missing')}</Tag>}
+        {uncounted > 0 && <Typography.Text type="secondary" title="Left out of the count"><MinusCircleOutlined aria-label="Left out of the count"/> {textOf(uncounted, 'not counted')}</Typography.Text>}
+        {ignoredCount > 0 && <Button
+            size="small"
+            type="text"
+            icon={<EyeInvisibleOutlined/>}
+            onClick={onIgnored}
+            aria-label={`${ignoredCount.toLocaleString()} ignored`}
+        >
+            {textOf(ignoredCount, 'ignored')}
         </Button>}
-        {notices.length > 0 && <Tooltip title="Decimal numbers with 5 pages or less: often only the notice of a delay. They are only selected">
-            <Button size="small" onClick={() => selection.replace(notices)}>Select the notices ({notices.length.toLocaleString()})</Button>
-        </Tooltip>}
+        {/* On a phone they have their own line */}
+        {selecting && <Flex gap={8} wrap style={isMobile ? { order: 1, flexBasis: '100%' } : undefined}>
+            {missing.length > 0 && <Button size="small" onClick={() => selection.replace(missing)}>Select the missing ({missing.length.toLocaleString()})</Button>}
+            {notices.length > 0 && <Tooltip title="Decimal numbers with 5 pages or less: often only the notice of a delay. They are only selected">
+                <Button size="small" onClick={() => selection.replace(notices)}>Select the notices ({notices.length.toLocaleString()})</Button>
+            </Tooltip>}
+        </Flex>}
         <Flex align="center" gap={16} style={{ marginInlineStart: 'auto' }}>
             {!isMobile && view === COVERS && <CardSizeSlider/>}
             <Segmented options={isMobile ? ICON_VIEWS : VIEWS} value={view} onChange={onView} aria-label="View"/>

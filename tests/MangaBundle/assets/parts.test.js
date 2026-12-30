@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { isNotice, nounOf, ownedOf, readingState, relinkTargets } from "../../../src/MangaBundle/assets/utils/parts.js";
 
 const part = (id, number, changes = {}) => ({
-    id, number, kind: 'chapter', state: 'present', error: null, page_count: 40, progress: null, ...changes,
+    id, number, kind: 'chapter', state: 'present', error: null, counted: true, page_count: 40, progress: null, ...changes,
 });
 const ids = parts => parts.map(({ id }) => id);
 
@@ -18,6 +18,10 @@ test("a notice has a decimal number and at most 5 pages", () => {
     assert.equal(isNotice(part(1, 10.5, { page_count: 6 })), false);
     assert.equal(isNotice(part(1, 10, { page_count: 1 })), false);
     assert.equal(isNotice(part(1, null, { page_count: 1 })), false);
+});
+
+test("a part left out of the count is not a notice: an admin already chose what to do with it", () => {
+    assert.equal(isNotice(part(1, 10.5, { page_count: 5, counted: false })), false);
 });
 
 test("a part that is gone or cannot be read is not a notice", () => {

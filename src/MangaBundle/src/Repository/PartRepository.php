@@ -189,8 +189,8 @@ class PartRepository extends ServiceEntityRepository
     }
 
     /**
-     * How many parts each series got at a time, the last ones first. A scan adds many parts in the same second, so there
-     * are far fewer rows than parts.
+     * How many parts each series got at a time, the last ones first, without the ones an admin took out of the counts. A
+     * scan adds many parts in the same second, so there are far fewer rows than parts.
      *
      * @param list<int> $series
      *
@@ -209,10 +209,12 @@ class PartRepository extends ServiceEntityRepository
             )
             ->andWhere('p.series IN (:series)')
             ->andWhere('p.state = :present')
+            ->andWhere('p.counted = :counted')
             ->groupBy('p.series')
             ->addGroupBy('p.created')
             ->addOrderBy('p.created', \SortDirection::Descending)
             ->setParameter('volume', PartKind::Volume)
+            ->setParameter('counted', true)
             ->setParameter('series', $series)
             ->setParameter('present', DiskState::Present)
             ->getQuery()

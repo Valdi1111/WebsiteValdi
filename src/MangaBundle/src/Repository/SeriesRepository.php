@@ -94,14 +94,15 @@ class SeriesRepository extends ServiceEntityRepository
         }
 
         $begun = sprintf('EXISTS (SELECT bp.id FROM %s bp INNER JOIN %s bpr ON bpr.part = bp AND bpr.user = :user WHERE bp.series = s AND bp.state = :present)', Part::class, Progress::class);
-        $left = sprintf('EXISTS (SELECT lp.id FROM %s lp LEFT JOIN %s lpr ON lpr.part = lp AND lpr.user = :user AND lpr.finished = :finished WHERE lp.series = s AND lp.state = :present AND lpr.part IS NULL)', Part::class, Progress::class);
+        $left = sprintf('EXISTS (SELECT lp.id FROM %s lp LEFT JOIN %s lpr ON lpr.part = lp AND lpr.user = :user AND lpr.finished = :finished WHERE lp.series = s AND lp.state = :present AND lp.counted = :counted AND lpr.part IS NULL)', Part::class, Progress::class);
         $qb->andWhere('s.state = :present')
             ->andWhere($filter === SeriesListFilter::Unread ? 'NOT ' . $begun : $begun)
             ->setParameter('present', DiskState::Present)
             ->setParameter('user', $user);
         if ($filter !== SeriesListFilter::Unread) {
             $qb->andWhere($filter === SeriesListFilter::Reading ? $left : 'NOT ' . $left)
-                ->setParameter('finished', true);
+                ->setParameter('finished', true)
+                ->setParameter('counted', true);
         }
     }
 
@@ -210,7 +211,7 @@ class SeriesRepository extends ServiceEntityRepository
 
     /**
      * How many parts each series has, and how many the user read, by the id of the series. The missing parts are only in
-     * `missing`, and in `lastRead`: the user did read them.
+     * `missing`, and in `lastRead`: the user did read them. The ones an admin took out of the counts are only in these two.
      *
      * @param list<int> $ids
      *
@@ -221,9 +222,9 @@ class SeriesRepository extends ServiceEntityRepository
         $rows = $this->getEntityManager()->createQueryBuilder()
             ->select(
                 'IDENTITY(p.series) AS series',
-                'SUM(CASE WHEN p.state = :present THEN 1 ELSE 0 END) AS parts',
-                'SUM(CASE WHEN p.state = :present AND p.kind = :volume THEN 1 ELSE 0 END) AS volumes',
-                'SUM(CASE WHEN p.state = :present AND pr.finished = :finished THEN 1 ELSE 0 END) AS finished',
+                'SUM(CASE WHEN p.state = :present AND p.counted = :counted THEN 1 ELSE 0 END) AS parts',
+                'SUM(CASE WHEN p.state = :present AND p.counted = :counted AND p.kind = :volume THEN 1 ELSE 0 END) AS volumes',
+                'SUM(CASE WHEN p.state = :present AND p.counted = :counted AND pr.finished = :finished THEN 1 ELSE 0 END) AS finished',
                 'SUM(CASE WHEN p.state = :missing THEN 1 ELSE 0 END) AS missing',
                 'MAX(pr.lastRead) AS lastRead',
             )
@@ -233,6 +234,7 @@ class SeriesRepository extends ServiceEntityRepository
             ->andWhere('p.state <> :ignored')
             ->groupBy('p.series')
             ->setParameter('volume', PartKind::Volume)
+            ->setParameter('counted', true)
             ->setParameter('finished', true)
             ->setParameter('present', DiskState::Present)
             ->setParameter('missing', DiskState::Missing)
@@ -246,7 +248,8 @@ class SeriesRepository extends ServiceEntityRepository
     }
 
     /**
-     * The series the user has begun, in every library, that still have a part to read: the ones read last first.
+     * The series the user has begun, in every library, that still have a part to read, among the ones that count: the ones
+     * read last first.
      *
      * @return list<int>
      */
@@ -258,6 +261,7 @@ class SeriesRepository extends ServiceEntityRepository
             ->leftJoin(Progress::class, 'op', Join::ON, 'op.part = o AND op.user = :user AND op.finished = :finished')
             ->andWhere('o.series = s')
             ->andWhere('o.state = :present')
+            ->andWhere('o.counted = :counted')
             ->andWhere('o.error IS NULL')
             ->andWhere('op.part IS NULL');
 
@@ -273,6 +277,7 @@ class SeriesRepository extends ServiceEntityRepository
             ->setParameter('user', $user)
             ->setParameter('present', DiskState::Present)
             ->setParameter('finished', true)
+            ->setParameter('counted', true)
             ->addOrderBy('lastRead', \SortDirection::Descending)
             ->addOrderBy('s.id', \SortDirection::Descending)
             ->setMaxResults($limit)

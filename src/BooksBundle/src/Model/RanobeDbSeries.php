@@ -6,7 +6,7 @@ namespace App\BooksBundle\Model;
  * What RanobeDB says of a series. Its description is not here: it is often about the prizes the novel won.
  *
  * @phpstan-type Volume array{title: string, latin: ?string, place: int, date: ?int} `latin`: the title in Latin letters, when
- *               it is not the English one. `place`: its number in the order of the series. `date`: the one of the English
+ *               it is not the English one. `place`: its number among the volumes of the series. `date`: the one of the English
  *               release, also a future one, as RanobeDB writes it: 20261226, with 99 for a day or a month not known yet. Null
  *               for a volume without one
  */

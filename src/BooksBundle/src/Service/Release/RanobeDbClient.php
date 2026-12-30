@@ -114,9 +114,10 @@ class RanobeDbClient
             return null;
         }
         $series = $data['series'] ?? $data;
-        $books = $series['books'] ?? [];
+        $all = $series['books'] ?? [];
         // A series of short stories can have no main volume
-        $books = array_filter($books, static fn (array $book): bool => $book['book_type'] === 'main') ?: $books;
+        $books = array_filter($all, static fn (array $book): bool => $book['book_type'] === 'main') ?: $all;
+        $leftOut = array_column(array_diff_key($all, $books), 'sort_order');
         usort($books, static fn (array $a, array $b): int => $a['sort_order'] <=> $b['sort_order']);
         $title = mb_substr((string) ($series[self::isInEnglish($series) ? 'title' : 'romaji'] ?? ''), 0, self::MAX_TITLE) ?: null;
         $status = $series['publication_status'] ?? 'unknown';
@@ -130,7 +131,8 @@ class RanobeDbClient
             volumes: array_map(static fn (array $book): array => [
                 'title' => (string) $book['title'],
                 'latin' => $book['romaji'] ?? null,
-                'place' => (int) $book['sort_order'],
+                // The order counts the books that are left out too
+                'place' => $book['sort_order'] - count(array_filter($leftOut, static fn (int $order): bool => $order < $book['sort_order'])),
                 'date' => $book['c_release_dates'][self::LANGUAGE] ?? null,
             ], $books),
             status: $status === 'unknown' ? null : $status,

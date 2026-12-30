@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
@@ -41,6 +42,7 @@ class ShelfSeriesSorterTest extends TestCase
         yield 'written in another way' => ['SPICE AND WOLF - VOL. 2 (Light Novel)', '2.epub', 677, 2];
         yield 'the title of a volume of the other series, which has the words of both' => ['Wolf & Parchment: New Theory Spice & Wolf, Vol. 1', '1.epub', 6039, 1];
         yield 'its number' => ['Spice and Wolf Volume 1: The Merchant', '1.epub', 677, 1];
+        yield 'written with "&"' => ['Spice & Wolf Volume 1', '1.epub', 677, 1];
         yield 'the title with the most words' => ['Wolf & Parchment (Premium) Volume 2', '2.epub', 6039, 2];
         yield 'only the file name says it' => [null, 'Side/Wolf and Parchment - LN 01.epub', 6039, 1];
         yield 'only the sub-folder says it' => ['Volume 2', 'Wolf & Parchment/LN 02.epub', 6039, 2];
@@ -188,6 +190,18 @@ class ShelfSeriesSorterTest extends TestCase
 
         $this->assertSame([1, 2, 3], $this->sort([['Saga Volume 1', '1.epub'], ['Saga: Short Stories', '2.epub'], ['Saga Volume 2', '3.epub']])[0]->bookIds);
         $this->assertSame(2, $this->sort([['Saga: Short Stories', '2.epub'], ['Saga Volume 2', '3.epub']])[0]->owned);
+    }
+
+    public function testShortStoriesAmongVolumesWithoutNumbers(): void
+    {
+        $titles = ['Saga of Rain' => 'main', 'Saga of Snow' => 'main', 'Saga: Tales' => 'sub', 'Saga of Wind' => 'main', 'Saga of Fire' => 'main'];
+        $this->shelf->addSeries(1)->fill(new RanobeDbClient(new MockHttpClient(new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'en', 'title' => 'Saga', 'books' => array_map(static fn (int $index, string $title, string $type): array => [
+            'title' => $title, 'book_type' => $type, 'sort_order' => $index + 1, 'c_release_dates' => ['en' => 20200101],
+        ], array_keys(array_keys($titles)), array_keys($titles), $titles)]])), new MockClock())->getSeries(1))->setRelation(ShelfSeries::MAIN);
+
+        $row = $this->sort([['Saga of Rain, Vol. 1', '1.epub'], ['Saga of Snow, Vol. 2', '2.epub'], ['Saga of Wind, Vol. 3', '3.epub'], ['Saga of Fire, Vol. 4', '4.epub']])[0];
+
+        $this->assertSame([4, 4, []], [$row->owned, $row->total, $row->newVolumes]);
     }
 
     public function testATitleWithoutItsSubtitleIsEnoughForTheMainSeriesOnly(): void

@@ -65,8 +65,8 @@ class RanobeDbClientTest extends TestCase
         $this->assertSame([
             ['title' => 'Vol. 1', 'latin' => null, 'place' => 1, 'date' => 20190326],
             ['title' => 'Vol. 2', 'latin' => null, 'place' => 2, 'date' => 20190723],
-            ['title' => '第三巻', 'latin' => 'Dai San Kan', 'place' => 4, 'date' => null],
-        ], $client->getSeries(6547)->volumes);
+            ['title' => '第三巻', 'latin' => 'Dai San Kan', 'place' => 3, 'date' => null],
+        ], $client->getSeries(6547)->volumes, 'The place does not count the book that is left out');
 
         $this->assertSame([
             'https://ranobedb.org/api/v0/series?q=86%20%26%20more&rl=en&limit=10',

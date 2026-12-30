@@ -232,7 +232,7 @@ class ShelfSeriesSorter
     }
 
     /**
-     * The words of each title, without the titles that tell no series.
+     * The words of each title, without the titles that tell no series. An "and" can be an "&" in the book, which is no word.
      *
      * @param list<string> $titles
      *
@@ -240,7 +240,7 @@ class ShelfSeriesSorter
      */
     private static function wordsOf(array $titles): array
     {
-        $names = array_map(static fn (string $title): array => self::words(self::normalize($title)), $titles);
+        $names = array_map(static fn (string $title): array => array_diff(self::words(self::normalize($title)), ['and']), $titles);
 
         return array_map(array_flip(...), array_values(array_filter($names, static fn (array $words): bool => array_diff($words, self::COMMON_WORDS, ['']) !== [])));
     }

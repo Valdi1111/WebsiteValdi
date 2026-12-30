@@ -12,8 +12,9 @@ import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
 import SeriesReadingDrawer from "@MangaBundle/components/library/SeriesReadingDrawer";
 import SeriesSelectionBar from "@MangaBundle/components/library/SeriesSelectionBar";
-import { isActive, useCovers, useMetadataRefresh, useOperationChange, useRefreshAfterScan, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
+import { useCovers, useMetadataRefresh, useOperationChange, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
+import { useNewCovers } from "@MangaBundle/components/live/LiveProvider";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
 import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
 import OperationBanner from "@MangaBundle/components/shared/OperationBanner";
@@ -22,6 +23,7 @@ import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
+import { isActive } from "@MangaBundle/utils/operations";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import {
     CalendarOutlined, CheckSquareOutlined, CloudDownloadOutlined, EyeInvisibleOutlined, FileSearchOutlined, MoreOutlined, SettingOutlined,
@@ -62,8 +64,8 @@ const menuLabel = (label, note) => <>
  * come of every library. Admins get "Scan" and, in the menu, what else is about the library: the metadata, what is
  * ignored, the settings, and "Check new volumes", which is about every library.
  *
- * The list is loaded again while a scan or a refresh of the metadata runs, each time its state says that it went on, and
- * at the end of a check.
+ * The list is loaded again while a scan or a refresh of the metadata runs, each time its state says that it went on, at
+ * the end of a check, and when covers that were not there are made.
  */
 export default function Library() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -83,8 +85,8 @@ export default function Library() {
     const { shown: scan, last, start, dismiss } = useScan(isAdmin);
     const scanning = isActive(scan);
     const { shown: check, start: startCheck, dismiss: dismissCheck } = useReleaseCheck(isAdmin);
-    const { shown: refresh, start: startRefresh, look: lookForRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
-    const { shown: covers, look: lookForCovers, dismiss: dismissCovers } = useCovers(isAdmin);
+    const { shown: refresh, start: startRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
+    const { shown: covers, dismiss: dismissCovers } = useCovers(isAdmin);
 
     // Stable, for the cards
     const latestReload = React.useRef(null);
@@ -93,8 +95,7 @@ export default function Library() {
     useOperationChange(scan, reload);
     useOperationChange(refresh, reload);
     useOperationChange(check, reload, true);
-    useRefreshAfterScan(last, lookForRefresh);
-    useRefreshAfterScan(last, lookForCovers);
+    useNewCovers(list.series.filter(series => series.cover_url === null).map(({ id }) => id), reload);
 
     const api = useBackendApi();
     const [upcoming, setUpcoming] = React.useState([]);
@@ -213,11 +214,7 @@ export default function Library() {
             <LibrarySettingsDrawer
                 open={drawer === 'settings'}
                 onClose={closeDrawer('settings')}
-                onSaved={() => {
-                    reload();
-                    // Other contents start one
-                    lookForRefresh();
-                }}
+                onSaved={reload}
             />
             <IgnoredDrawer
                 title="Ignored series"

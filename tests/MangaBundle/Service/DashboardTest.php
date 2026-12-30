@@ -106,7 +106,7 @@ class DashboardTest extends TestCase
             }
             $begun[] = $series;
         }
-        $cover = new CoverUrlGenerator($this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover']));
+        $cover = new CoverUrlGenerator($this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover', 'isStored' => true]));
         $view = new SeriesView($this->seriesRepository(array_fill_keys(array_keys($this->series), ['lastRead' => '2026-12-26'])), $this->partRepository(), $this->readingRepository(), $this->metadataView($cover), new NewVolumeFinder(new MockClock()));
         $expected = array_filter(array_column($view->list($this->user, $begun), 'continue', 'id'));
         $this->assertGreaterThan(50, count($expected));
@@ -267,6 +267,7 @@ class DashboardTest extends TestCase
 
         $cacheManager = $this->createStub(CacheManager::class);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path): string => "/cover/$path");
+        $cacheManager->method('isStored')->willReturn(true);
 
         return new Dashboard($libraries, $series, $parts, $this->readingRepository(), $this->metadataView(new CoverUrlGenerator($cacheManager)));
     }

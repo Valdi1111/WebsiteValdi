@@ -24,8 +24,8 @@ class ApiConvertController extends AbstractController
     use LibraryRouteTrait;
 
     /**
-     * {conversion}: the last one (ConversionProgress), null when there was none in the last day. The page asks again while
-     * its status is "queued" or "running".
+     * {conversion}: the last one (ConversionProgress), null when there was none in the last day. The page then follows it
+     * with the live updates.
      */
     #[Route('', name: 'get', methods: ['GET'])]
     public function get(ConversionProgress $progress): Response

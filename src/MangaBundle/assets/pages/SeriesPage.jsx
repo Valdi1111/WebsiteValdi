@@ -7,7 +7,8 @@ import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import PageBody from "@CoreBundle/components/layout/PageBody";
-import { isActive, useConversion, useMetadataRefresh, useOperationChange } from "@MangaBundle/components/library/useOperation";
+import { useConversion, useMetadataRefresh, useOperationChange } from "@MangaBundle/components/library/useOperation";
+import { useNewCovers } from "@MangaBundle/components/live/LiveProvider";
 import ConversionBanner from "@MangaBundle/components/series/ConversionBanner";
 import MatchDrawer from "@MangaBundle/components/series/MatchDrawer";
 import PartCard from "@MangaBundle/components/series/PartCard";
@@ -26,7 +27,8 @@ import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawe
 import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { isMissing, relinkTargets } from "@MangaBundle/utils/parts";
+import { isMissing, isReadable, relinkTargets } from "@MangaBundle/utils/parts";
+import { isActive } from "@MangaBundle/utils/operations";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import usePreference from "@MangaBundle/utils/usePreference";
 import {
@@ -121,6 +123,7 @@ function SeriesContent({ seriesId }) {
     useOperationChange(conversion, reload);
 
     const parts = React.useMemo(() => series?.parts ?? [], [series]);
+    useNewCovers(parts.some(part => part.cover_url === null && isReadable(part)) ? [series.id] : [], load);
     const labels = React.useMemo(() => Map.groupBy(parts, labelInFolder), [parts]);
     // As the series has them now: a new cover shows while the drawer is open
     const edited = React.useMemo(() => {

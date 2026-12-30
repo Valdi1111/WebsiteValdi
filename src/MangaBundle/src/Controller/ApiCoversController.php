@@ -16,8 +16,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class ApiCoversController extends AbstractController
 {
     /**
-     * {covers}: the last run (CoverProgress), null when none was needed in the last day. The page asks again while its
-     * status is "queued" or "running".
+     * {covers}: the last run (CoverProgress), null when none was needed in the last day. The page then follows it with
+     * the live updates.
      */
     public function __invoke(CoverProgress $progress): Response
     {

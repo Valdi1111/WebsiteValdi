@@ -61,6 +61,9 @@ trait MetadataTestTrait
     /** @var list<string> what was asked, without the address of MangaBaka */
     private array $asked = [];
 
+    /** Whether the thumbnails of the first pages are there */
+    private bool $isThumbnailMade = true;
+
     /** @var list<string> what LiipImagine was asked to make */
     private array $warmed = [];
 
@@ -201,6 +204,7 @@ trait MetadataTestTrait
     {
         $cacheManager = $this->createStub(CacheManager::class);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/$filter/$path");
+        $cacheManager->method('isStored')->willReturnCallback(fn (): bool => $this->isThumbnailMade);
         $cacheManager->method('remove')->willReturnCallback(function (array $paths): void {
             self::assertNotSame([], array_filter($paths), 'It would remove every cover');
             array_push($this->forgotten, ...$paths);

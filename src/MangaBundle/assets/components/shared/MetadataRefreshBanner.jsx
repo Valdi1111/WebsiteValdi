@@ -1,6 +1,6 @@
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { SeriesLinks } from "@MangaBundle/components/library/ReleaseCheckBanner";
-import { isActive } from "@MangaBundle/components/library/useOperation";
+import { isActive } from "@MangaBundle/utils/operations";
 import OperationBanner from "@MangaBundle/components/shared/OperationBanner";
 import React from "react";
 

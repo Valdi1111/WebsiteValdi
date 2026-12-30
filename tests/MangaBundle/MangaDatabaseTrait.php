@@ -18,6 +18,7 @@ use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\MangaBundle\Service\CoverStore;
 use App\MangaBundle\Service\CoverUrlGenerator;
+use App\MangaBundle\Service\CoverWarmup;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\MangaScanner;
 use App\MangaBundle\Service\MetadataView;
@@ -66,6 +67,9 @@ trait MangaDatabaseTrait
     private ?\Throwable $flushError = null;
 
     private int $flushes = 0;
+
+    /** How many times the missing covers were asked for */
+    private int $coverRuns = 0;
     private int $lastId = 0;
 
     /** After clear() a library must be read again: Doctrine refuses a new series of one that is not managed */
@@ -306,6 +310,16 @@ trait MangaDatabaseTrait
         return new Relinker($this->progressRepository(), $this->relinkedMetadata(), $this->rowRemover(), $this->partCache(), $this->entityManager());
     }
 
+    private function coverWarmup(): CoverWarmup
+    {
+        $covers = $this->createStub(CoverWarmup::class);
+        $covers->method('start')->willReturnCallback(function (): void {
+            ++$this->coverRuns;
+        });
+
+        return $covers;
+    }
+
     private function scanner(ScanProgress $progress): MangaScanner
     {
         return new MangaScanner(
@@ -319,6 +333,7 @@ trait MangaDatabaseTrait
             $this->rowRemover(),
             $this->relinker(),
             $progress,
+            $this->coverWarmup(),
         );
     }
 }

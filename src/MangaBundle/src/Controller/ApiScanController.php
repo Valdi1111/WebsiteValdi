@@ -22,8 +22,8 @@ class ApiScanController extends AbstractController
     use LibraryRouteTrait;
 
     /**
-     * {scan}: the last scan (ScanProgress), null when there was none in the last day. The page asks again while its
-     * status is "queued" or "running".
+     * {scan}: the last scan (ScanProgress), null when there was none in the last day. The page then follows it with
+     * the live updates.
      */
     #[Route('', name: 'get', methods: ['GET'])]
     public function get(ScanProgress $progress): Response

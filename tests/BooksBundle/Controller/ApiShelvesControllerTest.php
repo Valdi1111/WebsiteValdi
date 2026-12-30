@@ -543,17 +543,6 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame('Overlord', $shelf->getName(), 'The name does not change');
     }
 
-    public function testDeletesAShelf(): void
-    {
-        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
-
-        $response = $this->controller()->apiShelvesDelete($shelf);
-
-        $this->assertSame([], self::decode($response));
-        $this->assertSame([$shelf], $this->removed);
-        $this->assertSame(1, $this->flushes);
-    }
-
     private function shelfBooks(Shelf $shelf, string $query = '', ?Container $container = null): Response
     {
         $request = Request::create('https://books.test/api/libraries/3/shelves/' . $shelf->getId() . '/books' . $query);

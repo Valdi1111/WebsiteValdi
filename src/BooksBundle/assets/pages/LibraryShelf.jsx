@@ -154,7 +154,7 @@ export default function LibraryShelf() {
     const selection = useSelection(books, { scope: shelfId, ready: data !== null });
 
     const missingCount = books.filter(book => book.missing).length;
-    const confirmDelete = () => deleteShelf(shelf, () => navigate(paths.shelves));
+    const confirmDelete = () => deleteShelf(shelf, missingCount, () => navigate(paths.shelves));
 
     const back = <Tooltip title="Shelves">
         <Button type="text" icon={<ArrowLeftOutlined/>} onClick={() => navigate(paths.shelves)} aria-label="Back to the shelves"/>

@@ -147,7 +147,7 @@ export default function LibraryShelves() {
                 key={shelf.id}
                 shelf={shelf}
                 onRelink={relink}
-                onRemove={isAdmin ? removed => deleteShelf(removed, load) : null}
+                onRemove={isAdmin ? removed => deleteShelf(removed, removed.missing_count, load) : null}
             />)}
         </div>;
     }

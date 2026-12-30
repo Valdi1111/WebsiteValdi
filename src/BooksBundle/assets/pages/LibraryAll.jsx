@@ -5,11 +5,10 @@ import BookCard from "@BooksBundle/components/library/item/BookCard";
 import useRefreshMetadata from "@BooksBundle/components/library/item/useRefreshMetadata";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
-import { ActiveFilters, FilterField, FiltersButton, SortControl } from "@BooksBundle/components/library/list/ListFilters";
+import { ActiveFilters, FilterField, ListControls, SortControl } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useBookList from "@BooksBundle/components/library/list/useBookList";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
@@ -204,14 +203,17 @@ export default function LibraryAll() {
                 onSearch={onSearch}
                 placeholder="Search title, author, series, path"
             />
-            <SortControl
-                sorts={SORTS}
-                value={sort.value}
-                descending={descending}
-                onSort={value => setParam('sort', value)}
-                onOrder={value => setParam('order', value)}
-            />
-            <FiltersButton count={filterCount}>
+            <ListControls
+                main={<SortControl
+                    sorts={SORTS}
+                    value={sort.value}
+                    descending={descending}
+                    onSort={value => setParam('sort', value)}
+                    onOrder={value => setParam('order', value)}
+                />}
+                count={filterCount}
+                coverSize
+            >
                 <FilterField label="Reading status">
                     <Segmented
                         block
@@ -235,8 +237,7 @@ export default function LibraryAll() {
                         ]}
                     />
                 </FilterField>
-            </FiltersButton>
-            {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
+            </ListControls>
         </BooksToolbar>
         <ActiveFilters filters={activeFilters} onRemove={key => setParam(key, '')} onClear={clearFilters}/>
         {content}

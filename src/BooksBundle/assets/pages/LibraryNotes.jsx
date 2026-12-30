@@ -3,6 +3,7 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { InfiniteList } from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
+import { ListControls } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import useNoteList from "@BooksBundle/components/library/notes/useNoteList";
 import { HIGHLIGHT_COLORS } from "@BooksBundle/utils/bookOverlayer";
@@ -131,14 +132,19 @@ export default function LibraryNotes() {
             </Button>}
         >
             <SearchBox value={q} onSearch={onSearch} placeholder="Search text and notes"/>
-            <Select
-                allowClear
-                placeholder="Any color"
-                value={color || undefined}
-                onChange={value => setParam('color', value ?? '')}
-                options={COLOR_OPTIONS}
-                style={{ width: 130 }}
-                aria-label="Color"
+            <ListControls
+                main={<Select
+                    allowClear
+                    placeholder="Any color"
+                    value={color || undefined}
+                    onChange={value => setParam('color', value ?? '')}
+                    options={COLOR_OPTIONS}
+                    style={{ width: isMobile ? '100%' : 130 }}
+                    aria-label="Color"
+                />}
+                mainLabel="Color"
+                // The one of the desktop shows its color
+                count={isMobile && color ? 1 : 0}
             />
         </BooksToolbar>
         {content}

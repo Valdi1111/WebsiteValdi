@@ -2,6 +2,7 @@ import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
+import { ListControls } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
@@ -180,13 +181,13 @@ export default function LibraryShelves() {
                 delay={150}
                 style={{ flex: '1 1 200px', maxWidth: 360 }}
             />
-            <Select
+            <ListControls main={<Select
                 value={sort}
                 onChange={value => setParam('sort', value === 'name' ? '' : value)}
                 options={SORTS}
-                style={{ width: 150 }}
+                style={{ width: isMobile ? '100%' : 150 }}
                 aria-label="Sort by"
-            />
+            />}/>
         </BooksToolbar>
         {content}
     </PageBody>;

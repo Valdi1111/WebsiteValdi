@@ -12,6 +12,7 @@ use App\BooksBundle\Exception\ShelfFolderNotFoundException;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookFileLocator;
+use App\BooksBundle\Service\Metadata\CoverStore;
 use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Model\Library\FileMatcher;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +29,8 @@ class ShelfRelinker
         private readonly ShelfRepository        $shelfRepository,
         private readonly ShelfCreator           $shelfCreator,
         private readonly Relinker               $relinker,
+        private readonly RelinkedMetadata       $metadata,
+        private readonly CoverStore             $covers,
         private readonly EntityManagerInterface $entityManager,
     ) {
     }
@@ -73,7 +76,8 @@ class ShelfRelinker
 
     /**
      * The shelf stays, with its name and its series, and takes the folder. When the folder has a shelf already, that one
-     * goes. Every book of the folder is in the shelf then, and the ones without a file there stay missing.
+     * goes, and what an admin wrote for it passes to the one that stays (RelinkedMetadata). Every book of the folder is in
+     * the shelf then, and the ones without a file there stay missing.
      *
      * @throws RelinkException when the folder of the shelf is there, or the target cannot be its folder
      */
@@ -105,6 +109,7 @@ class ShelfRelinker
         }
         $joining = [...array_values($registered), ...($other === null ? [] : $this->bookRepository->findByShelf($other))];
 
+        $otherId = $other?->getId();
         $this->relinker->relink($library, $links, $gone, function () use ($gone, $other, $folder, $joining): void {
             foreach ($joining as $book) {
                 $book->setShelf($gone);
@@ -113,12 +118,21 @@ class ShelfRelinker
                 if ($gone->getRanobedbId() === null) {
                     $gone->setRanobedbId($other->getRanobedbId())->setReleases($other->getReleases());
                 }
+                $gone->setOriginalUrl($gone->getOriginalUrl() ?? $other->getOriginalUrl())
+                    ->setTranslationGroup($gone->getTranslationGroup() ?? $other->getTranslationGroup());
+                $name = $this->metadata->keepShelf($gone, $other);
                 $this->entityManager->remove($other);
-                // Doctrine updates before it deletes, and two shelves cannot have the same folder
+                // Doctrine updates before it deletes, and two shelves cannot have the same folder or the same name
                 $this->entityManager->flush();
+                if ($name !== null) {
+                    $gone->setName($name);
+                }
             }
             $gone->setPath($folder)->setMissing(false);
         });
+        if ($otherId !== null) {
+            $this->covers->clean("shelves/$otherId");
+        }
     }
 
     /**

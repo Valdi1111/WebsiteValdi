@@ -1,4 +1,4 @@
-import { withLock } from "@MangaBundle/utils/metadata";
+import { withLock } from "@CoreBundle/components/metadata/metadata";
 import { LockFilled, UnlockOutlined } from "@ant-design/icons";
 import { Button, Flex, Form, Tooltip } from "antd";
 import React from "react";

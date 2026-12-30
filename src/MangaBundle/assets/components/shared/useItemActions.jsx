@@ -1,9 +1,10 @@
 import { errorDetail } from "@CoreBundle/api-utils";
+import ReplaceLockedCheckbox from "@CoreBundle/components/metadata/ReplaceLockedCheckbox";
 import { formatCount } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import RemovalSummary from "@MangaBundle/components/shared/RemovalSummary";
 import { isMissing, nounOf } from "@MangaBundle/utils/parts";
-import { App, Checkbox, Flex, Typography } from "antd";
+import { App, Flex } from "antd";
 import React from "react";
 
 /** What a refresh reads, by the kind of the items */
@@ -123,12 +124,9 @@ export default function useItemActions() {
                 title: `Refresh the metadata of ${kind === 'library' ? 'the library' : nameItems(kind, items)}?`,
                 content: <Flex vertical gap={12}>
                     {REFRESH_NOTES[kind]}
-                    <Checkbox onChange={event => {
-                        replaceLocked = event.target.checked;
-                    }}>
-                        Replace the locked fields too
-                        <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>What was corrected by hand is lost.</Typography.Text>
-                    </Checkbox>
+                    <ReplaceLockedCheckbox onChange={checked => {
+                        replaceLocked = checked;
+                    }}/>
                 </Flex>,
                 okText: 'Refresh',
                 onOk: () => start({ ...(kind === 'library' ? {} : { [kind]: idsOf(items) }), replace_locked: replaceLocked }),

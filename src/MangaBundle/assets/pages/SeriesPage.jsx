@@ -1,6 +1,7 @@
 import formatReleaseDate from "@BooksBundle/components/library/shelves/releaseDate";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar from "@BooksBundle/components/library/list/BooksToolbar";
+import MatchDrawer from "@BooksBundle/components/library/series/MatchDrawer";
 import { isActive } from "@CoreBundle/components/activity/activities";
 import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
@@ -10,7 +11,6 @@ import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import useNewCovers from "@MangaBundle/components/live/useNewCovers";
-import MatchDrawer from "@MangaBundle/components/series/MatchDrawer";
 import PartCard from "@MangaBundle/components/series/PartCard";
 import PartEditDrawer from "@MangaBundle/components/series/PartEditDrawer";
 import PartList from "@MangaBundle/components/series/PartList";
@@ -272,7 +272,15 @@ function SeriesContent({ seriesId }) {
         <title>{series?.title ?? 'Series'}</title>
         {series && isAdmin && <>
             <SeriesEditDrawer series={series} open={drawer === 'edit'} onClose={closeDrawer('edit')} onSaved={setSeries}/>
-            <MatchDrawer series={series} open={drawer === 'match'} onClose={closeDrawer('match')} onSaved={setSeries}/>
+            <MatchDrawer
+                title={series.title}
+                currentId={series.match?.mangabaka_id}
+                search={api.searchMetadata}
+                match={id => api.matchSeries(series.id, id)}
+                open={drawer === 'match'}
+                onClose={closeDrawer('match')}
+                onSaved={setSeries}
+            />
             <RelinkSeriesDrawer
                 series={series}
                 open={drawer === 'relink'}

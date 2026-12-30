@@ -388,6 +388,8 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 
 ### 6.3 A series
 
+The top of the page and the drawers "Edit" and "Match" are made of components that every site can use ([list](../CoreBundle/src/Service/Metadata/README.md#4-the-pages)).
+
 - **At the top** (`SeriesHeader`), side by side on a desktop and one below the other on a phone:
   - the cover, and where to go on: the progress; "You have 40 of 201 chapters"; the last volume known in English (§8); "Taken from" with the site of the original URL, a link to it; "Translated by" with the translation group; and the button "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left;
   - the description, cut after some lines with "more";
@@ -635,4 +637,4 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 
 `tests/MangaBundle/assets` has the tests of the JavaScript helpers (`npm test`). The components have none.
 
-The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`. What is common to the sites in the metadata has its tests in `tests/CoreBundle` ([list](../CoreBundle/src/Service/Metadata/README.md#4-tests)).
+The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`. What is common to the sites in the metadata has its tests in `tests/CoreBundle` ([list](../CoreBundle/src/Service/Metadata/README.md#5-tests)).

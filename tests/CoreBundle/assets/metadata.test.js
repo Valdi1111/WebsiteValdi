@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { editedFields, hasMetadata, isChanged, mangaBakaId, mergeFields, mergeLocks, siteOf, touchedFields, withLock } from "../../../src/MangaBundle/assets/utils/metadata.js";
+import {
+    changedMetadata, editedFields, hasMetadata, isChanged, mangaBakaId, mergeFields, mergeLocks, metadataValues, siteOf, touchedFields, withLock,
+} from "../../../src/CoreBundle/assets/components/metadata/metadata.js";
 
 test("the id of an address of MangaBaka", () => {
     assert.equal(mangaBakaId('https://mangabaka.org/1995'), 1995);
@@ -77,4 +79,26 @@ test("a changed field that the user unlocked stays unlocked, also when its own r
     const form = { title: 'Mine', locked: [] };
     assert.deepEqual(touchedFields({ title: 'Old', locked: [] }, form, ['title']), ['title']);
     assert.deepEqual(mergeLocks({ title: 'Old', locked: [] }, form, ['title', 'cover'], ['title']), ['cover']);
+});
+
+test("the metadata to save after the form of a series", () => {
+    const opened = { title: 'A', ...metadataValues({ ...EMPTY, year: 2018, locked: ['year', 'cover'] }) };
+    assert.deepEqual(opened.locked, ['year'], "The lock of the cover is not in the form");
+
+    // A refresh found the authors after the form was opened
+    const fresh = { ...EMPTY, authors: ['A'], year: 2018, type: 'manga', locked: ['year', 'cover'] };
+    assert.equal(changedMetadata(opened, opened, fresh), null);
+    assert.deepEqual(changedMetadata(opened, { ...opened, genres: ['Drama'], locked: ['year', 'genres'] }, fresh), {
+        description: null, authors: ['A'], artists: [], genres: ['Drama'], status: null, year: 2018, locked: ['year', 'cover', 'genres'],
+    });
+    assert.deepEqual(changedMetadata(opened, { ...opened, locked: [] }, fresh).locked, ['cover']);
+});
+
+test("a series without metadata yet", () => {
+    const opened = { title: 'A', ...metadataValues(null) };
+    assert.equal(changedMetadata(opened, { ...opened, description: '' }, null), null);
+    // The title is saved elsewhere, its lock is here
+    assert.deepEqual(changedMetadata(opened, { ...opened, title: 'B', locked: ['title'] }, null), {
+        description: null, authors: [], artists: [], genres: [], status: null, year: null, locked: ['title'],
+    });
 });

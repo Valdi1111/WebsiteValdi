@@ -1,3 +1,10 @@
+/** The metadata of a series that an admin can write */
+const FIELDS = ['description', 'authors', 'artists', 'genres', 'status', 'year'];
+/** The fields with a lock in the form of a series; the cover has its own, see CoverPicker */
+export const LOCKABLE = ['title', ...FIELDS];
+
+const EMPTY = { description: null, authors: [], artists: [], genres: [], status: null, year: null, locked: [] };
+
 /**
  * The id in the address of a series on MangaBaka: https://mangabaka.org/1995 or https://mangabaka.org/manga/1995/Frieren
  *
@@ -28,7 +35,7 @@ export const readable = name => name.charAt(0).toUpperCase() + name.slice(1);
 /**
  * Whether there is something to show: the metadata can also hold locks only.
  *
- * @param {?Object} metadata of SeriesDetail
+ * @param {?Object} metadata the ones of a series, as the server answers them
  * @returns {boolean}
  */
 export function hasMetadata(metadata) {
@@ -116,4 +123,35 @@ export function mergeLocks(opened, values, fresh, fields) {
 export function isChanged({ locked: savedLocks, ...saved }, { locked, ...values }) {
     return Object.keys(values).some(name => !isSame(values[name], saved[name]))
         || locked.length !== savedLocks.length || locked.some(field => !savedLocks.includes(field));
+}
+
+/**
+ * The metadata of a series and their locks, for the form that edits them
+ *
+ * @param {?Object} metadata as in hasMetadata()
+ * @returns {Object}
+ */
+export function metadataValues(metadata) {
+    const values = metadata ?? EMPTY;
+    return {
+        ...Object.fromEntries(FIELDS.map(field => [field, values[field]])),
+        locked: values.locked.filter(field => LOCKABLE.includes(field)),
+    };
+}
+
+/**
+ * The metadata of a series to save after its form
+ *
+ * @param {Object} opened as in touchedFields()
+ * @param {Object} values the same
+ * @param {?Object} fresh the metadata the server has now
+ * @returns {?Object} null when nothing changed
+ */
+export function changedMetadata(opened, values, fresh) {
+    const saved = fresh ?? EMPTY;
+    const metadata = {
+        ...mergeFields(opened, values, saved, FIELDS),
+        locked: mergeLocks(opened, values, saved.locked, LOCKABLE),
+    };
+    return isChanged(saved, metadata) ? metadata : null;
 }

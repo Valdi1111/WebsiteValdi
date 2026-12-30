@@ -1,5 +1,5 @@
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
-import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
+import { withErrorHandling, withLoadingMessage } from "@CoreBundle/api-utils";
 import { PictureOutlined, UndoOutlined, UploadOutlined } from "@ant-design/icons";
 import { App, Button, ConfigProvider, Flex, Typography, Upload } from "antd";
 import React from "react";
@@ -8,29 +8,29 @@ import React from "react";
 const TYPES = 'image/jpeg,image/png,image/webp';
 const MAX_MEGABYTES = 10;
 
-const SOURCES = {
-    page: 'The first page',
-    provider: 'From MangaBaka',
-    upload: 'Uploaded',
-};
+const SOURCES = { provider: 'From MangaBaka', upload: 'Uploaded' };
 
 /**
  * The cover of a series or of a part: one of MangaBaka, an uploaded one, or the automatic one. Each choice is saved at
  * once, not with the form around it.
  *
  * @param {Object} props
- * @param {'series'|'parts'} props.kind
- * @param {number} props.id
  * @param {string} props.title
  * @param {?string} props.coverUrl
- * @param {string} props.source
+ * @param {'page'|'provider'|'upload'} props.source 'page' is the automatic one, from the files
+ * @param {string} props.automaticLabel what the automatic one is
  * @param {boolean} props.locked chosen by hand
- * @param {(series: Object) => void} props.onChanged SeriesDetail
+ * @param {() => Promise<{data: {covers: {id: number, url: string, label: string}[]}}>} props.load the ones of MangaBaka
+ * @param {(cover: number) => Promise<{data: Object}>} props.choose
+ * @param {(file: File) => Promise<{data: Object}>} props.upload
+ * @param {() => Promise<{data: Object}>} props.reset
+ * @param {(data: Object) => void} props.onChanged gets what the choice answered
  * @param {boolean} props.saving a choice is being saved: the form must wait for it
  * @param {(saving: boolean) => void} props.onSaving
  */
-export default function CoverPicker({ kind, id, title, coverUrl, source, locked, onChanged, saving, onSaving }) {
-    const api = useBackendApi();
+export default function CoverPicker({
+    title, coverUrl, source, automaticLabel, locked, load, choose, upload, reset, onChanged, saving, onSaving,
+}) {
     const { message } = App.useApp();
     const [covers, setCovers] = React.useState(null);
     const [loading, setLoading] = React.useState(false);
@@ -40,25 +40,25 @@ export default function CoverPicker({ kind, id, title, coverUrl, source, locked,
 
     const showCovers = () => {
         setLoading(true);
-        api.withErrorHandling().getCovers(kind, id)
+        withErrorHandling(load, message)
             .then(({ data }) => setCovers(data.covers), () => {})
             .finally(() => setLoading(false));
     };
 
     const change = request => {
         onSaving(true);
-        request(api.withLoadingMessage({
-            key: 'manga-cover',
+        withLoadingMessage(request, message, {
+            key: 'series-cover',
             loadingContent: 'Changing the cover...',
             successContent: 'Cover changed',
-        })).then(({ data }) => onChanged(data), () => {}).finally(() => onSaving(false));
+        }).then(({ data }) => onChanged(data), () => {}).finally(() => onSaving(false));
     };
 
-    const upload = file => {
+    const send = file => {
         if (file.size > MAX_MEGABYTES * 1024 * 1024) {
             message.error(`The image can be at most ${MAX_MEGABYTES} MB.`);
         } else {
-            change(request => request.uploadCover(kind, id, file));
+            change(() => upload(file));
         }
         // It is sent above
         return false;
@@ -69,13 +69,13 @@ export default function CoverPicker({ kind, id, title, coverUrl, source, locked,
             <div className="books-card-cover" style={{ width: 90, flexShrink: 0 }}><ItemCover coverUrl={coverUrl} title={title}/></div>
             <Flex vertical gap={8} align="flex-start">
                 <Typography.Text type="secondary">
-                    {SOURCES[source]}{locked && '. Chosen by hand: a refresh of the metadata keeps it'}
+                    {SOURCES[source] ?? automaticLabel}{locked && '. Chosen by hand: a refresh of the metadata keeps it'}
                 </Typography.Text>
                 <Button size="small" icon={<PictureOutlined/>} loading={loading} disabled={disabled} onClick={showCovers}>Choose from MangaBaka</Button>
-                <Upload accept={TYPES} showUploadList={false} beforeUpload={upload} disabled={disabled}>
+                <Upload accept={TYPES} showUploadList={false} beforeUpload={send} disabled={disabled}>
                     <Button size="small" icon={<UploadOutlined/>} disabled={disabled}>Upload</Button>
                 </Upload>
-                {locked && <Button size="small" icon={<UndoOutlined/>} disabled={disabled} onClick={() => change(request => request.resetCover(kind, id))}>
+                {locked && <Button size="small" icon={<UndoOutlined/>} disabled={disabled} onClick={() => change(reset)}>
                     Back to the automatic one
                 </Button>}
             </Flex>
@@ -86,7 +86,7 @@ export default function CoverPicker({ kind, id, title, coverUrl, source, locked,
                 key={cover.id}
                 type="text"
                 disabled={disabled}
-                onClick={() => change(request => request.chooseCover(kind, id, cover.id))}
+                onClick={() => change(() => choose(cover.id))}
                 style={{ height: 'auto', padding: 4, flexDirection: 'column', whiteSpace: 'normal', fontSize: 12 }}
             >
                 <span className="books-card-cover" style={{ width: '100%' }}><img src={cover.url} alt="" loading="lazy"/></span>

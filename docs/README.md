@@ -50,7 +50,7 @@
 ## Core Metadata
 
 - **[Metadata of a Series Guide](../src/CoreBundle/src/Service/Metadata/README.md)**\
-  What a site needs to take the metadata and the covers of a series from MangaBaka: the client and its limits, the match, the columns with their locks, and the stored covers.
+  What a site needs to take the metadata and the covers of a series from MangaBaka: the client and its limits, the match, the columns with their locks, the stored covers, and the drawers of the pages.
 
 ## Anime Bundle
 

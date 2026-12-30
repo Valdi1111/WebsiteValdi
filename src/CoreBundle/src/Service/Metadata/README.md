@@ -43,7 +43,20 @@ The version in the path changes with the image, so the browser never shows its c
 
 **An image from outside** is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka (`CoverAddress`), follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
 
-## 4. Tests
+## 4. The pages
+
+In `assets/components/metadata/`:
+
+| Component | What it is |
+| :--- | :--- |
+| `LockableItem` | A field of a form with its lock. The form is an `EditDrawer` (`components/detail/`) with a `LocksItem`, and `onEdit={lockEdited(…)}` locks what the user changes |
+| `MetadataFields`, `SourceFields` | The metadata of a series, and where its files come from |
+| `ReplaceLockedCheckbox` | "Replace the locked fields too", in the question of a refresh |
+| `metadata.js` | The values of the form (`metadataValues()`) and what to save of it (`changedMetadata()`): a refresh can run while the drawer is open, so only what the user changed replaces what the server has now |
+
+The ones that show a cover are in `BooksBundle`, in `assets/components/library/series/`, next to the cover of a card (`ItemCover`): `SeriesOverview` (the top of the page of a series), `MatchDrawer` and `CoverPicker`. A site gives them its requests as functions.
+
+## 5. Tests
 
 `tests/CoreBundle/MangaBakaTestTrait` gives a test the answers of MangaBaka, reduced from real ones.
 
@@ -52,5 +65,6 @@ The version in the path changes with the image, so the browser never shows its c
 | `tests/CoreBundle/Service/Metadata/MangaBakaClientTest` | What is read from the answers and which ones are errors, the pause between two requests, when a request is tried again, the limits of a download |
 | `tests/CoreBundle/Service/Metadata/MetadataMatcherTest` | When a match is certain |
 | `tests/CoreBundle/Model/Metadata/*` | Which titles are the same, the plain text, what is read of a series, which images are refused |
+| `tests/CoreBundle/assets/metadata.test.js` (`npm test`) | The address of a series on MangaBaka, the locks, what is saved after a form |
 
 The rest is covered by the tests of the manga: the locks, what an admin writes and what the pages get (`MetadataUpdaterTest`, `MetadataViewTest`), the stored covers (`CoverManagerTest`, `CoverStoreTest`), two rows that become one (`SeriesRelinkerTest`).

@@ -1,9 +1,8 @@
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
-import { errorDetail } from "@CoreBundle/api-utils";
+import { errorDetail, withLoadingMessage } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
-import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
-import { mangaBakaId, readable } from "@MangaBundle/utils/metadata";
-import { Alert, Button, Drawer, Empty, Flex, Input, Skeleton, Tag, Typography } from "antd";
+import { mangaBakaId, readable } from "@CoreBundle/components/metadata/metadata";
+import { Alert, App, Button, Drawer, Empty, Flex, Input, Skeleton, Tag, Typography } from "antd";
 import React from "react";
 
 const { Text } = Typography;
@@ -26,20 +25,19 @@ function MatchResult({ result, current, button }) {
 /**
  * The content of the drawer, new at each opening
  *
- * @param {Object} props
- * @param {Object} props.series
+ * @param {Object} props `title`, `currentId`, `search` and `match` of MatchDrawer
  * @param {?number|'none'} props.matching the id being matched, 'none' for "No match"
  * @param {(matching: ?number|'none') => void} props.onMatching
- * @param {(series: Object) => void} props.onMatched
+ * @param {(data: Object) => void} props.onMatched
  */
-function MatchSearch({ series, matching, onMatching, onMatched }) {
-    const api = useBackendApi();
+function MatchSearch({ title, currentId, search, match, matching, onMatching, onMatched }) {
+    const { message } = App.useApp();
     // {query, results, id, error}: the last search; `id` is the one of an address, which needs no search
     const [found, setFound] = React.useState(null);
     // Only the answer to the last search is used
     const sequence = React.useRef(0);
 
-    const search = text => {
+    const find = text => {
         const query = text.trim();
         const request = ++sequence.current;
         const id = mangaBakaId(query);
@@ -49,19 +47,19 @@ function MatchSearch({ series, matching, onMatching, onMatched }) {
         }
         setFound(null);
         const answer = result => request === sequence.current && setFound({ results: [], id: null, ...result });
-        api.searchMetadata(query).then(({ data }) => answer({ results: data.results }), err => answer({ error: errorDetail(err) }));
+        search(query).then(({ data }) => answer({ results: data.results }), err => answer({ error: errorDetail(err) }));
     };
-    React.useEffect(() => search(series.title), []);
+    React.useEffect(() => find(title), []);
 
-    const match = id => {
+    const choose = id => {
         onMatching(id ?? 'none');
-        api.withLoadingMessage({
-            key: 'manga-match',
+        withLoadingMessage(() => match(id), message, {
+            key: 'series-match',
             loadingContent: id === null ? 'Removing the match...' : 'Reading the data of the series...',
             successContent: id === null ? 'No match' : 'Matched',
-        }).matchSeries(series.id, id).then(({ data }) => onMatched(data), () => {}).finally(() => onMatching(null));
+        }).then(({ data }) => onMatched(data), () => {}).finally(() => onMatching(null));
     };
-    const matchButton = id => <Button loading={matching === id} disabled={matching !== null} onClick={() => match(id)}>Match</Button>;
+    const matchButton = id => <Button loading={matching === id} disabled={matching !== null} onClick={() => choose(id)}>Match</Button>;
 
     let content;
     if (found === null) {
@@ -79,23 +77,23 @@ function MatchSearch({ series, matching, onMatching, onMatched }) {
         content = found.results.map(result => <MatchResult
             key={result.id}
             result={result}
-            current={result.id === series.match?.mangabaka_id}
+            current={result.id === currentId}
             button={matchButton(result.id)}
         />);
     }
 
     return <Flex vertical gap={16}>
         <Input.Search
-            defaultValue={series.title}
+            defaultValue={title}
             enterButton
             loading={found === null}
-            onSearch={search}
+            onSearch={find}
             placeholder="Title, or address on mangabaka.org"
             aria-label="Title, or address on mangabaka.org"
         />
         <Flex align="center" justify="space-between" gap={12}>
             <Text type="secondary">Without a match the site shows no data, and does not look for one by itself again.</Text>
-            <Button loading={matching === 'none'} disabled={matching !== null} onClick={() => match(null)}>No match</Button>
+            <Button loading={matching === 'none'} disabled={matching !== null} onClick={() => choose(null)}>No match</Button>
         </Flex>
         {content}
     </Flex>;
@@ -106,18 +104,21 @@ function MatchSearch({ series, matching, onMatching, onMatched }) {
  * meanwhile.
  *
  * @param {Object} props
- * @param {Object} props.series SeriesDetail
+ * @param {string} props.title of the series, which is searched when the drawer opens
+ * @param {?number} props.currentId the id of its match
+ * @param {(query: string) => Promise<{data: {results: Object[]}}>} props.search
+ * @param {(id: ?number) => Promise<{data: Object}>} props.match null for no match
  * @param {boolean} props.open
  * @param {() => void} props.onClose
- * @param {(series: Object) => void} props.onSaved SeriesDetail
+ * @param {(data: Object) => void} props.onSaved gets what `match` answered
  */
-export default function MatchDrawer({ series, open, onClose, onSaved }) {
+export default function MatchDrawer({ title, currentId, search, match, open, onClose, onSaved }) {
     const { size, resizable } = useDrawerSize("min(720px, 95vw)");
     const [matching, setMatching] = React.useState(null);
 
     return <Drawer
         open={open}
-        title={`Match “${series.title}”`}
+        title={`Match “${title}”`}
         placement="right"
         size={size}
         resizable={resizable}
@@ -125,7 +126,10 @@ export default function MatchDrawer({ series, open, onClose, onSaved }) {
         onClose={() => matching === null && onClose()}
     >
         <MatchSearch
-            series={series}
+            title={title}
+            currentId={currentId}
+            search={search}
+            match={match}
             matching={matching}
             onMatching={setMatching}
             onMatched={data => {

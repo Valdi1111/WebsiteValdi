@@ -16,6 +16,8 @@ const ADMIN_USERS_URL = '/admin/users';
 // On phones (below antd's `sm`) the header keeps only a thin edge instead of antd's 50px on each side, and the
 // navbar items are narrower, so that the horizontal menu shows its items instead of folding them into "···"
 const MOBILE_HEADER_PADDING = '0 8px';
+/** As the content of the pages: the 50 px of antd leave the last entries of the menu to its "..." on a tablet */
+const TABLET_HEADER_PADDING = '0 24px';
 const MOBILE_MENU_THEME = { components: { Menu: { itemPaddingInline: 10, iconMarginInlineEnd: 6 } } };
 
 /**
@@ -62,7 +64,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
             display: 'flex',
             alignItems: 'center',
             background: colorBgContainer,
-            ...(isMobile ? { padding: MOBILE_HEADER_PADDING } : {}),
+            ...(screens.lg === false ? { padding: isMobile ? MOBILE_HEADER_PADDING : TABLET_HEADER_PADDING } : {}),
         }}>
             {/* A nested ConfigProvider adds the tokens to the app's theme, it does not replace it */}
             <ConfigProvider theme={isMobile ? MOBILE_MENU_THEME : undefined}>

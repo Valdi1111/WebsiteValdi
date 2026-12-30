@@ -14,7 +14,7 @@ export const BarButton = ({ label, ...props }) => <Button title={label} aria-lab
 export function useOpenPart() {
     const navigate = useNavigate();
     const { paths } = useLibrary();
-    // Back in the browser leads to the series, not through the parts that were read
+    // Back in the browser leads to the page before the reader, not through the parts that were read
     return id => navigate(paths.part(id), { replace: true });
 }
 

@@ -13,6 +13,8 @@ const VIEWS = [
     { value: COVERS, label: 'Covers', icon: <AppstoreOutlined/> },
     { value: LIST, label: 'List', icon: <UnorderedListOutlined/> },
 ];
+/** On a phone: the text is only a name for the screen readers */
+const ICON_VIEWS = VIEWS.map(({ value, label, icon }) => ({ value, title: label, icon: React.cloneElement(icon, { 'aria-label': label }) }));
 
 /**
  * Above the volumes and the chapters: how many, how many are missing and ignored, and how they are shown. While an admin
@@ -45,7 +47,7 @@ export default function PartsToolbar({ series, view, onView, ignoredCount, onIgn
         </Tooltip>}
         <Flex align="center" gap={16} style={{ marginInlineStart: 'auto' }}>
             {!isMobile && view === COVERS && <CardSizeSlider/>}
-            <Segmented options={VIEWS} value={view} onChange={onView} aria-label="View"/>
+            <Segmented options={isMobile ? ICON_VIEWS : VIEWS} value={view} onChange={onView} aria-label="View"/>
         </Flex>
     </Flex>;
 }

@@ -25,7 +25,7 @@ import {
     PlusOutlined,
     RedoOutlined,
 } from "@ant-design/icons";
-import { Alert, App, Button, Dropdown, Empty, Flex, Result, Select, Spin, Tooltip } from "antd";
+import { Alert, App, Button, Dropdown, Empty, Flex, Grid, Result, Select, Spin, Tooltip } from "antd";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import React from "react";
 
@@ -66,11 +66,11 @@ const SORTS = {
  *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
  * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
  * - Admins get "Add books" (the new files of the shelf's folder), "Check files" (useFileCheck), "Refresh metadata"
- *   (useRefreshMetadata), "Edit" and "Delete" in the header; on a phone all but the first go to a menu. "Not in shelves"
- *   has only "Check files" and "Refresh metadata".
+ *   (useRefreshMetadata), "Edit" and "Delete" in the header; on a phone or a tablet all but the first go to a menu. "Not
+ *   in shelves" has only "Check files" and "Refresh metadata".
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
  * - The volumes of the series that came out after the last one of the shelf are next to the count (ShelfNewVolumes),
- *   and so is the first one to come (ShelfNextVolume), which on a phone goes below the controls.
+ *   and so is the first one to come (ShelfNextVolume), which on a phone or a tablet goes below the controls.
  * - The page follows the Mercure updates of its books: one of them reloads the shelf once the updates stop for half a
  *   second, and so do the covers it waits for, once they are made, and a connection to the hub that opens (updates may
  *   have been missed before it). While an action runs on the selected books they wait: the shelf reloads once at its end.
@@ -92,6 +92,8 @@ export default function LibraryShelf() {
     const navigate = useNavigate();
     const { modal } = App.useApp();
     const isMobile = useIsMobile();
+    // A phone or a tablet: no room for the name next to every action
+    const isNarrow = Grid.useBreakpoint().lg === false;
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
     const { missingFiles, checking, checkFiles, forgetMissing } = useFileCheck();
@@ -193,9 +195,11 @@ export default function LibraryShelf() {
     if (isAdmin && notInShelves && data) {
         actions = <>{checkButton}{refreshButton}</>;
     } else if (isAdmin && shelf) {
-        actions = isMobile
+        actions = isNarrow
             ? <>
-                <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)} aria-label="Add books"/>
+                <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)} aria-label="Add books">
+                    {isMobile ? null : 'Add books'}
+                </Button>
                 <Dropdown trigger={['click']} menu={{
                     items: [
                         { key: 'check', label: 'Check files', icon: <FileSearchOutlined/>, disabled: checking, onClick: checkShelfFiles },
@@ -274,7 +278,7 @@ export default function LibraryShelf() {
             count={data && <>
                 <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>
                 {shelf && <ShelfNewVolumes shelf={shelf}/>}
-                {shelf && !isMobile && <ShelfNextVolume shelf={shelf}/>}
+                {shelf && !isNarrow && <ShelfNextVolume shelf={shelf}/>}
             </>}
             subtitle={notInShelves ? 'Books whose folder has no shelf' : shelf?.path}
             actions={data && <>
@@ -291,7 +295,7 @@ export default function LibraryShelf() {
             />
             <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>
             {/* No room next to the name */}
-            {shelf && isMobile && <ShelfNextVolume shelf={shelf}/>}
+            {shelf && isNarrow && <ShelfNextVolume shelf={shelf}/>}
         </BooksToolbar>
         <MissingBooksAlert selection={selection} books={books} missingFiles={missingFiles}/>
         {content}

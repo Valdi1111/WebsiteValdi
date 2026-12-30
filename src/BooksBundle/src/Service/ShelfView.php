@@ -47,7 +47,7 @@ class ShelfView
         $metadata = $this->metadataRepository->find($shelf->getId());
         $series = $this->sorter->sortBooks($shelf, $books);
         $main = array_find($series, static fn (SortedSeries $row): bool => $row->series->isMain());
-        $upcoming = array_merge(...array_column($series, 'upcomingVolumes'));
+        $upcoming = self::linked($series, 'upcomingVolumes');
         usort($upcoming, NewVolumeFinder::compareDates(...));
         $stored = $this->coverUrlGenerator->stored($metadata, BookMetadataNormalizer::FILTER_COVER);
         $coverBook = $stored === null ? self::coverBook($series, $books) : null;
@@ -69,7 +69,7 @@ class ShelfView
             'continue' => $this->toContinue($books, $begun),
             'main_series' => $main === null ? null : ['owned' => $main->owned, 'total' => $main->total, 'book_ids' => $main->bookIds],
             'other_series' => self::otherSeries($series),
-            'new_volumes' => array_merge(...array_column($series, 'newVolumes')),
+            'new_volumes' => self::linked($series, 'newVolumes'),
             'upcoming_volumes' => $upcoming,
         ] + SeriesMetadataView::of($shelf->getMangabakaId(), $metadata);
     }
@@ -129,6 +129,23 @@ class ShelfView
             'original_url' => $part?->getOriginalUrl(),
             'translation_group' => $part?->getTranslationGroup(),
         ] + SeriesMetadataView::of($part?->getMangabakaId(), $part);
+    }
+
+    /**
+     * The volumes of every series, each with the page of its own one.
+     *
+     * @param list<SortedSeries>             $series
+     * @param 'newVolumes'|'upcomingVolumes' $list
+     *
+     * @return list<array{title: string, date: string, url: string}>
+     */
+    private static function linked(array $series, string $list): array
+    {
+        return array_merge(...array_map(static function (SortedSeries $row) use ($list): array {
+            $url = RanobeDbClient::url($row->series->getRanobedbId());
+
+            return array_map(static fn (array $volume): array => $volume + ['url' => $url], $row->$list);
+        }, $series));
     }
 
     /**

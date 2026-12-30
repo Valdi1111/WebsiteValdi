@@ -122,8 +122,8 @@ class ShelfViewTest extends TestCase
 
         $this->assertSame(['owned' => 1, 'total' => 2, 'book_ids' => [$main->getId()]], $detail['main_series']);
         $this->assertSame([['ranobedb_id' => 8, 'title' => 'Saga: Prequel', 'url' => 'https://ranobedb.org/series/8', 'relation' => 'prequel', 'total' => 1]], $detail['other_series'], 'Only the related ones without any book');
-        $this->assertSame([['title' => 'Saga, Vol. 2', 'date' => '2021-01-01'], ['title' => 'Fanbook, Vol. 2', 'date' => '2021-03-01']], $detail['new_volumes']);
-        $this->assertSame([['title' => 'Fanbook, Vol. 3', 'date' => '2027-01-01'], ['title' => 'Saga, Vol. 3', 'date' => '2027-01-12']], $detail['upcoming_volumes'], 'By date');
+        $this->assertSame([['title' => 'Saga, Vol. 2', 'date' => '2021-01-01', 'url' => 'https://ranobedb.org/series/677'], ['title' => 'Fanbook, Vol. 2', 'date' => '2021-03-01', 'url' => 'https://ranobedb.org/series/9']], $detail['new_volumes'], 'Each with its own series');
+        $this->assertSame([['title' => 'Fanbook, Vol. 3', 'date' => '2027-01-01', 'url' => 'https://ranobedb.org/series/9'], ['title' => 'Saga, Vol. 3', 'date' => '2027-01-12', 'url' => 'https://ranobedb.org/series/677']], $detail['upcoming_volumes'], 'By date');
     }
 
     public function testTheSubFoldersOfTheShelf(): void

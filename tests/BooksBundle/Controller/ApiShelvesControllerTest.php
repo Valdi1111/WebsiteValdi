@@ -685,8 +685,8 @@ class ApiShelvesControllerTest extends KernelTestCase
         $data = self::decode($this->shelfBooks($shelf))['shelf'];
 
         $this->assertSame(2405, $data['ranobedb_id']);
-        $this->assertSame([['title' => 'Overlord, Vol. 99', 'date' => '2026-06']], $data['new_volumes']);
-        $this->assertSame([['title' => 'Overlord, Vol. 100', 'date' => '2027-01-12']], $data['upcoming_volumes']);
+        $this->assertSame([['title' => 'Overlord, Vol. 99', 'date' => '2026-06', 'url' => 'https://ranobedb.org/series/2405']], $data['new_volumes']);
+        $this->assertSame([['title' => 'Overlord, Vol. 100', 'date' => '2027-01-12', 'url' => 'https://ranobedb.org/series/2405']], $data['upcoming_volumes']);
     }
 
     public function testRenamesAShelf(): void

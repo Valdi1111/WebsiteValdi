@@ -1,0 +1,5 @@
+cache:
+    pools:
+        # State of the last refresh of the list of each tracker (ListRefreshProgress)
+        anime.operations.cache:
+            adapter: cache.adapter.filesystem

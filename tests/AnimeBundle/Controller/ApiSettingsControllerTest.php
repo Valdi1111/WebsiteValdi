@@ -5,10 +5,12 @@ namespace App\Tests\AnimeBundle\Controller;
 use App\AnimeBundle\Entity\SavedAnimeSettings;
 use App\AnimeBundle\Repository\SavedAnimeSettingsRepository;
 use App\AnimeBundle\Service\AnimeSettings;
+use App\AnimeBundle\Service\Tracker\ListRefreshProgress;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\Messenger\Envelope;
 
@@ -27,6 +29,7 @@ class ApiSettingsControllerTest extends WebTestCase
     ];
 
     private SavedAnimeSettings $saved;
+    private ListRefreshProgress $refreshes;
 
     public function testShowsTheChoicesAndTheConfiguration(): void
     {
@@ -88,6 +91,20 @@ class ApiSettingsControllerTest extends WebTestCase
             'refreshed' => ['anilist'],
         ], self::jsonResponse($client));
         self::assertSame(['anime:cache-refresh --tracker anilist'], self::queuedCommands());
+    }
+
+    public function testWhileTheListsAreRefreshedOnlyAnotherUserNameNeedsAnotherRefresh(): void
+    {
+        $client = $this->client();
+        $this->refreshes->of('myanimelist')->start();
+        $this->refreshes->of('anilist')->start();
+
+        $this->save($client, ['main_tracker' => 'anilist', 'tracker_users' => ['myanimelist' => null, 'anilist' => 'me']]);
+        self::assertSame(['anime:cache-refresh --tracker anilist'], self::queuedCommands());
+
+        $this->save($client, ['tracker_users' => ['myanimelist' => null, 'anilist' => 'me']]);
+        self::assertSame(['myanimelist'], self::jsonResponse($client)['refreshed']);
+        self::assertSame([], self::queuedCommands(), 'The main tracker changed: its list is being read');
     }
 
     public function testChoicesThatKeepTheListsRefreshNothing(): void
@@ -161,6 +178,8 @@ class ApiSettingsControllerTest extends WebTestCase
         $repository->method('get')->willReturn($this->saved);
         static::getContainer()->set(SavedAnimeSettingsRepository::class, $repository);
         static::getContainer()->set(AnimeSettings::class, new AnimeSettings('env-mal', '', $repository));
+        $this->refreshes = new ListRefreshProgress(new ArrayAdapter());
+        static::getContainer()->set(ListRefreshProgress::class, $this->refreshes);
         $this->logIn($client, $this->createUser($roles));
 
         return $client;

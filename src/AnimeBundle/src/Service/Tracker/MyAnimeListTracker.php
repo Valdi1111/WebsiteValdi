@@ -64,14 +64,14 @@ readonly class MyAnimeListTracker extends AbstractAnimeTracker
             while ($next) {
                 $response = $this->httpClient->request(Request::METHOD_GET, $next);
                 if ($response->getStatusCode() !== Response::HTTP_OK) {
-                    throw new \RuntimeException("Error fetching list from MyAnimeList. (Http code {$response->getStatusCode()})");
+                    throw self::listError('MyAnimeList', $user, $response->getStatusCode());
                 }
                 $content = $response->toArray();
                 $next = $content['paging']['next'] ?? null;
                 $denormalizedList = array_merge($denormalizedList, $this->denormalizer->denormalize($content['data'], MalListAnime::class . '[]'));
             }
         } catch (\Throwable $e) {
-            throw new CacheRefreshException('anime', $e);
+            throw new CacheRefreshException('MyAnimeList', $e);
         }
 
         // Wrap delete and insert in a single transaction to prevent empty cache state on failures

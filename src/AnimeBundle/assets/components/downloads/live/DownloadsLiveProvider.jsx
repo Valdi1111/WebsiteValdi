@@ -3,8 +3,7 @@ import { isAnimeAdmin } from "@AnimeBundle/components/useIsAnimeAdmin";
 import { createDownloadProgressStore } from "@AnimeBundle/components/downloads/live/downloadProgressStore";
 import { DownloadsLiveContext, DownloadsLiveStoreContext } from "@AnimeBundle/components/downloads/live/DownloadsLiveContext";
 import { createDebounce, createTrailingThrottle } from "@AnimeBundle/components/downloads/live/liveTiming";
-import { DOWNLOAD_FAILURES_TOPIC, DOWNLOADS_TOPIC } from "@AnimeBundle/components/downloads/live/liveTopics";
-import useMercureSubscription from "@CoreBundle/components/mercure/useMercureSubscription";
+import { useLive } from "@CoreBundle/components/live/LiveProvider";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
 import React from "react";
 
@@ -28,10 +27,9 @@ const NO_IDS = Object.freeze(new Set());
  * details in the drawer all read it (DownloadsLiveContext: useDownloadsLive, useDownloadProgress,
  * useDownloadFailureListener).
  *
- * **Subscription.** One stream (the CoreBundle useMercureSubscription) on the downloads topic, plus the failures topic
- * for anime admins only. It opens once the user is known (the first answer of /api/me): opening before would open it
- * again with the failures topic as soon as an admin is loaded. Without a hub (no MERCURE_HUB_URL) nothing is opened
- * and only the polling below works.
+ * **Subscription.** The updates come from the one stream of the app (the CoreBundle LiveProvider, in App), which has the
+ * downloads topic, plus the failures topic for anime admins only. It opens once the user is loaded. Without a hub (no
+ * MERCURE_HUB_URL), or when the user could not be loaded, nothing is opened and only the polling below works.
  *
  * **Running counter** (`running`, the menu): GET /downloads/live, read
  * - when the provider mounts, and each time the stream opens (first open included: it closes the gap between the
@@ -66,10 +64,8 @@ const NO_IDS = Object.freeze(new Set());
  */
 export default function DownloadsLiveProvider({ children }) {
     const api = useBackendApi();
-    const { user, loading } = useCurrentUser();
+    const { user } = useCurrentUser();
     const isAdmin = isAnimeAdmin(user);
-    // The first answer of /api/me came (a later reload keeps the user, and loading is true again only with a user)
-    const userKnown = Boolean(user) || !loading;
 
     const [running, setRunning] = React.useState(null);
     const [changes, setChanges] = React.useState({ version: 0, ids: NO_IDS });
@@ -172,15 +168,7 @@ export default function DownloadsLiveProvider({ children }) {
         }
     };
 
-    // The stream opened again after a drop or a refusal: updates may have been missed (the "connected" effect below
-    // does the same and reads the counter; both merge in the debounce)
-    const onReconnect = () => {
-        pendingChanges.current.all = true;
-        timing.bumpChanges();
-    };
-
-    const topics = isAdmin ? [DOWNLOADS_TOPIC, DOWNLOAD_FAILURES_TOPIC] : [DOWNLOADS_TOPIC];
-    const { connected } = useMercureSubscription(topics, onMessage, { enabled: userKnown, onReconnect });
+    const connected = useLive(onMessage);
 
     // First read when the app mounts
     React.useEffect(() => {
@@ -188,7 +176,7 @@ export default function DownloadsLiveProvider({ children }) {
     }, [readRunning]);
 
     // Each time the stream opens, the first time too: the pages loaded their rows before it opened (it waits for
-    // /api/me), and a reconnection may have missed updates. The changes are merged with the ones of onReconnect
+    // /api/me), and a reconnection may have missed updates
     React.useEffect(() => {
         if (connected) {
             readRunning();

@@ -8,7 +8,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 
 | Feature | Details |
 | :--- | :--- |
-| **List cache** | MyAnimeList and AniList anime lists cached in `anime_list`, with how far the user is and the score, refreshed every night (the main tracker) or on demand. |
+| **List cache** | MyAnimeList and AniList anime lists cached in `anime_list`, with how far the user is and the score, refreshed every night (the main tracker) or on demand. An icon in the header tells the admins how a refresh goes (§3.1). |
 | **New episode check** | Every 5 minutes the latest episodes of the main provider (AnimeWorld or AnimeUnity, chosen in the Settings page) are read, and the new ones are queued when the anime is in the list of the main tracker with one of the chosen statuses |
 | **Manual downloads** | From the site, the API, or `anime:add-download` |
 | **Download worker** | Messenger transport `anime_episode_download`, one `yt-dlp` run per download, with attempts, states and automatic retries |
@@ -54,7 +54,7 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 
 `AnimeTrackerLocator` finds the trackers by their `anime.tracker` tag key: `myanimelist` (`MyAnimeListTracker`) and `anilist` (`AniListTracker`).
 
-- `anime:cache-refresh [--tracker myanimelist|anilist|main|all]` replaces the cached list of a tracker in one transaction, so a failed fetch never leaves an empty cache. `main` is the main tracker of the Settings page, read when the command runs; without the option, every tracker is refreshed. It runs every night with `--tracker=main` (`#[AsCronTask('@midnight')]` on `library_async`), from the site for one tracker (`POST /api/{tracker}/list-anime/refresh`, run asynchronously), and after a change in the Settings page (§11).
+- `anime:cache-refresh [--tracker myanimelist|anilist|main|all]` replaces the cached list of a tracker in one transaction, so a failed fetch never leaves an empty cache. `main` is the main tracker of the Settings page, read when the command runs; without the option, every tracker is refreshed. It runs every night with `--tracker=main` (`#[AsCronTask('@midnight')]` on `library_async`), from the site for one tracker ("Sync", `POST /api/{tracker}/list-anime/refresh`), and after a change in the Settings page (§11). Two trackers are refreshed one after the other: one that fails, while its list is read or saved, does not stop the other, and the command then ends with the exit code 1. The entity manager is reset after a failure, because a failed transaction closes it.
 - The lists are the public ones of a user name (`AnimeSettings::trackerUser()`): the one of the Settings page, else `MAL_USER` / `AL_USER`. There is no login. Without a user name the refresh fails before any request, and the cached list stays.
 - `anime_list` (entity `ListAnime`) stores id, tracker, title (MyAnimeList main title, AniList romaji), English title, media type, episode count (0: the tracker does not know it), status and NSFW flag, and also:
   - `num_episodes_watched` and `score`, what the user recorded on the tracker. They are read-only: the site never writes to a tracker. The score goes from 1 to 10 on both trackers (AniList is asked for `POINT_10`, whatever format the user chose there); no score (0 or null there) is null here.
@@ -64,6 +64,19 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 - `GET /api/{tracker}/list-anime/search?q=` searches the cached list of a tracker by title or English title (case-insensitive, `%` and `_` taken literally) or by exact id, at most 20 results, each with the folder and offset of its season folder when it has one (`ListAnimeRepository::search()`). Results are sorted by title; when the query is a number, the anime with that id comes first. The season folder drawer uses it to pick the anime.
 - `GET /api/{tracker}/anime-title/{id}` reads a title from the tracker page (`og:title`), for anime that are not in the list.
 - `fetchAnimeEntry(id)` reads an anime with its related anime (format, start date, relation type) from the tracker API, for the `.plexmatch` (§7.1). Failures raise `TrackerApiException`.
+
+### 3.1 How a refresh is followed
+
+An icon in the header shows the refreshes of the lists to the admins, on every page with the menu: the ones that wait or run, how the last ones ended, and why one failed. The icon and its panel are shared with the other sites ([guide](../CoreBundle/src/Service/Activity/README.md)). The downloads are not in the panel, because they have their own page and notifications (§4.11). The check for new episodes is not there either, because it runs every 5 minutes.
+
+- **State** (`ListRefreshProgress`, cache pool `anime.operations.cache`): one for each tracker, `anime.list_refresh.<tracker>` in the panel. `anime:cache-refresh` writes it, whether the site, the night or the console started the command: the start, the end with the number of anime of the list, or the failure with its reason. Nobody knows how long a list is before its end, so there is no percentage.
+- **One at a time** (`ListRefreshStarter`): "Sync" and the Settings page queue a refresh only when none of that list waits or runs. Otherwise the route answers the state of that one.
+- **A new user name** saved while a refresh of that tracker runs is the exception: another refresh is queued behind it, because the one that runs may be reading the list of the old user. A refresh that still waits reads the new name when it starts.
+- **Failures:** the cached list stays. The panel says that there is no user name, that the tracker has no list of that user (`404`), which error it answered, or that it does not answer. For any other error (the database) it refers to the log: `anime-cache.log` has every failure with its cause.
+- **Tries:** a refresh started from the site is not tried again, and is not in the failed messages of the **Background jobs** admin page: "Sync" starts another one. The refresh of the night is tried again up to 3 times, a few seconds apart, as every scheduled command. If all of them fail, it is also in the failed messages.
+- **In the site:** "Sync" is disabled while the refresh of the list shown waits or runs. For the admins the rows load again when a refresh ends, also one that somebody else, the Settings page or the night started. The other users see the new list the next time they load it.
+
+Tests: `tests/AnimeBundle/Command/AnimeCacheRefreshCommandTest` (which tracker is refreshed, whose lists, what the panel says, the reasons of a failure), `tests/AnimeBundle/Service/Tracker/ListRefreshStarterTest` (one at a time, the new user name), `tests/AnimeBundle/Controller/ApiListAnimeRefreshControllerTest` (the route, the role).
 
 ---
 
@@ -264,6 +277,8 @@ The Anime pages see the downloads change and progress without reloading. Everyth
 | :--- | :--- | :--- |
 | `https://anime.valdi.ovh/downloads` | `ROLE_USER_ANIME` | `{type: "changed", ids}` and `{type: "progress", id, percent, total, estimated, downloaded, speed, eta, fragment, fragments, finished}` |
 | `https://anime.valdi.ovh/downloads/failures` | `ROLE_ADMIN_ANIME` | `{type: "failed", id, state, episode, file, title, error}` |
+
+The app opens one connection (the CoreBundle `LiveProvider`, in `App.jsx`) for these two topics and, for the admins, the one of the operations (§3.1). `DownloadsLiveProvider` listens to it for the downloads. The connection opens once `/api/me` has answered, because the topics depend on the role. Without a hub, or when the user cannot be loaded, there is no connection: the running counter is then read every 10 seconds, and there is no progress.
 
 **"changed": every change of a download, without calls in every place.**
 - `DownloadChangeCollector`, a Doctrine listener, collects the downloads that a flush inserts, updates or deletes, and the downloads of the attempts and tracker rows that change. Only a successful flush counts. This covers every place that changes a download: worker, manager, home check, socket, season folder operations and their recovery, Relink, removed marks, cancellations and deletions.
@@ -811,7 +826,7 @@ All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones m
 | :--- | :--- |
 | `GET /{tracker}/list-anime/table`, `GET /{tracker}/list-anime/{id}` | Cached anime list (StandardTable; with `missing`: `{count, episodes, own}`, null when nothing is looked for, and the filter `missing` with the value "missing", §6.11) and one entry |
 | `GET /{tracker}/list-anime/search?q=` | Search the cached list by title or id, with each result's season folder (§3) |
-| `POST /{tracker}/list-anime/refresh` (admin) | Refresh the anime list cache asynchronously |
+| `POST /{tracker}/list-anime/refresh` (admin) | Queue a refresh of the cached list (§3.1): `202` with `{refresh}`, its state, or the one of the refresh already waiting or running |
 | `GET /{tracker}/anime-title/{id}` | Title read from the tracker page |
 | `GET /{tracker}/anime/{id}/missing-episodes` | The missing episodes of an anime of the list, with or without season folder (§6.11): `{missing}`, null when its list status is not downloaded automatically or it is not in the list |
 | `POST /{tracker}/anime/{id}/missing-episodes` (admin) | Look for them on the provider page (§6.11): body `{url}` (null: the page of the latest accepted download). A `POST` because it reads another site, but nothing is saved. Answers `{status, message, provider, page_url, missing, not_out, episodes, found, not_found, listed, partial}`; 400 for a URL of no provider, 404 when the anime has no season folder and is not in the list, 422 for an invalid URL |
@@ -886,7 +901,7 @@ Tests: `tests/AnimeBundle/Controller/ApiFileRootsControllerTest` (the libraries 
 - **Storage:** `SavedAnimeSettings` (table `anime_settings`), one row with the id 1. The row exists only after the first save: until then the default values of the entity apply. The two values per tracker are JSON objects by tracker name.
 - **Reading:** always through the service `AnimeSettings` (`mainTracker()`, `mainProvider()`, `trackerUser()`, `downloadStatuses()`). The workers see a change at their next message.
 - **Saving** (`PUT /api/settings`): the body has every choice (`main_tracker`, `main_provider`, `tracker_users`, `download_statuses`, the last two with both trackers). An unknown tracker, provider or status answers 422. A main tracker without a user name, neither on the page nor in `.env`, answers 400.
-- **Refresh after a save:** the lists of a tracker whose user name changed, and the ones of a new main tracker, are refreshed at once on `library_async` (`anime:cache-refresh`; `refreshed` in the answer names the trackers). Without it, the automatic downloads would follow an old list, or an empty one, until midnight, and the episodes refused meanwhile would not be checked again. A wrong user name makes the refresh fail: the cached list stays, and the failed message is in the **Background jobs** admin page.
+- **Refresh after a save:** the lists of a tracker whose user name changed, and the ones of a new main tracker, are refreshed at once on `library_async` (`anime:cache-refresh`, §3.1; `refreshed` in the answer names the trackers). Without it, the automatic downloads would follow an old list, or an empty one, until midnight, and the episodes refused meanwhile would not be checked again. A wrong user name makes the refresh fail: the cached list stays, and the panel in the header says why.
 
 **What the page only shows** (`configuration` in `GET /api/settings`)
 
@@ -898,4 +913,4 @@ Tests: `tests/AnimeBundle/Controller/ApiFileRootsControllerTest` (the libraries 
 | Automatic downloads | Subtitled only (§4.1), the automatic retries (§4.6) | The code: `AnimeWorldProvider`, `DownloadRetryPolicy` |
 | API keys | "Set" or "Not set" for each client id, secret and key | `.env.local`. The server never sends a value |
 
-Tests: `tests/AnimeBundle/Controller/ApiSettingsControllerTest` (both routes, the secrets, the role, the refresh), `tests/AnimeBundle/Service/AnimeSettingsTest` (defaults, saved values, automatic filter), `tests/AnimeBundle/Command/AnimeCacheRefreshCommandTest` (which tracker is refreshed, whose lists), `tests/AnimeBundle/Service/EpisodeDownloadManagerTest` (automatic and manual requests).
+Tests: `tests/AnimeBundle/Controller/ApiSettingsControllerTest` (both routes, the secrets, the role, the refresh, also while another one runs), `tests/AnimeBundle/Service/AnimeSettingsTest` (defaults, saved values, automatic filter), `tests/AnimeBundle/Service/EpisodeDownloadManagerTest` (automatic and manual requests).

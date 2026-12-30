@@ -116,7 +116,8 @@ import axios from "axios";
  *           404 when the anime has no season folder and is not in the list, 422 for an invalid URL; a page that cannot be
  *           used is an answer
  * @property {(tracker: string, id: string|number) => Promise<axios.AxiosResponse<any>>} getId
- * @property {(tracker: string) => Promise<axios.AxiosResponse<any>>} refresh
+ * @property {(tracker: string) => Promise<axios.AxiosResponse<{refresh: Object}>>} refresh
+ *           queues a refresh of the cached list (admin): its state, or the one of the refresh already waiting or running
  * @property {(tracker: string, q: string) => Promise<axios.AxiosResponse<{results: ListAnimeSearchResult[]}>>} search
  *           anime of the tracker's cached list whose title or English title contains q (case-insensitive), or whose
  *           id is q when q is all digits; at most 20, ordered by title. An empty q answers no result.

@@ -36,11 +36,10 @@ export const ranobeDbUrl = id => `https://ranobedb.org/series/${id}`;
 /**
  * How many volumes of the main series are in the shelf. Null when there is none.
  *
- * @param {{series: {relation: ?string, owned: number, total: number}[]}} shelf
+ * @param {{main_series: ?{owned: number, total: number}}} shelf
  * @returns {?{have: number, total: number, noun: string}}
  */
-export function ownedOf({ series }) {
-    const main = series.find(({ relation }) => relation === 'main');
+export function ownedOf({ main_series: main }) {
     return main?.owned > 0 ? { have: main.owned, total: main.total, noun: 'volumes' } : null;
 }
 

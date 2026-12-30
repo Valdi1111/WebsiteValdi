@@ -3,6 +3,7 @@
 namespace App\BooksBundle\Controller;
 
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\Api\ShelfFolderInput;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\Metadata\CoverManager;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
@@ -26,6 +27,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The match, the metadata and the cover of a shelf. Every action that changes something answers the shelf (ShelfView).
+ *
+ * A sub-folder has a match and metadata too. Its actions have its name in the body, and answer its section.
  */
 #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
 #[Route('/api/libraries/{library}/shelves/{shelf}', name: 'api_libraries_id_shelves_id_', requirements: ['library' => '\d+', 'shelf' => '\d+'], format: 'json')]
@@ -49,13 +52,23 @@ class ShelfMetadataController extends AbstractController
         #[MapRequestPayload] MetadataMatchInput         $input,
         ShelfMetadataUpdater                            $updater,
     ): Response {
-        if ($input->mangabakaId === null) {
-            $updater->unmatch($shelf);
-        } else {
-            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, manual: true));
-        }
+        $this->changeMatch($updater, $shelf, $input);
 
         return $this->json($this->view->detail($user, $shelf));
+    }
+
+    #[Route('/part/match', name: 'part_match', methods: ['PUT'])]
+    public function matchPart(
+        #[MapEntity(message: 'Shelf not found.')] Shelf $shelf,
+        #[MapRequestPayload] ShelfFolderInput           $part,
+        #[MapRequestPayload] MetadataMatchInput         $input,
+        ShelfMetadataUpdater                            $updater,
+    ): Response {
+        // A 404 for a folder without books, before anything changes
+        $this->view->section($shelf, $part->folder);
+        $this->changeMatch($updater, $shelf, $input, $part->folder);
+
+        return $this->json($this->view->section($shelf, $part->folder));
     }
 
     #[Route('/metadata', name: 'metadata', methods: ['PUT'])]
@@ -76,6 +89,21 @@ class ShelfMetadataController extends AbstractController
         $entityManager->flush();
 
         return $this->json($this->view->detail($user, $shelf));
+    }
+
+    #[Route('/part/metadata', name: 'part_metadata', methods: ['PUT'])]
+    public function editPart(
+        #[MapEntity(message: 'Shelf not found.')] Shelf $shelf,
+        #[MapRequestPayload] ShelfFolderInput           $part,
+        #[MapRequestPayload] SeriesMetadataInput        $input,
+        EntityManagerInterface                          $entityManager,
+    ): Response {
+        // As above
+        $this->view->section($shelf, $part->folder);
+        SeriesMetadataEditor::edit($shelf->findOrNewPart($part->folder), $input);
+        $entityManager->flush();
+
+        return $this->json($this->view->section($shelf, $part->folder));
     }
 
     /**
@@ -120,5 +148,14 @@ class ShelfMetadataController extends AbstractController
         $this->covers->reset($shelf);
 
         return $this->json($this->view->detail($user, $shelf));
+    }
+
+    private function changeMatch(ShelfMetadataUpdater $updater, Shelf $shelf, MetadataMatchInput $input, ?string $folder = null): void
+    {
+        if ($input->mangabakaId === null) {
+            $updater->unmatch($shelf, $folder);
+        } else {
+            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, manual: true, folder: $folder));
+        }
     }
 }

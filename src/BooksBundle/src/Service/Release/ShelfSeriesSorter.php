@@ -5,12 +5,13 @@ namespace App\BooksBundle\Service\Release;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfSeries;
 use App\BooksBundle\Model\SortedSeries;
+use App\BooksBundle\Service\BookFolderGrouper;
 
 /**
  * Says to which series of its shelf each book belongs, and how much of each series is there.
  *
- * The titles decide: the folders are the ones of the user, and one of them can hold several series, or several of them the
- * parts of one.
+ * The titles decide, unless an admin chose the series of a sub-folder: the folders are the ones of the user, and one of them
+ * can hold several series, or several of them the parts of one.
  */
 class ShelfSeriesSorter
 {
@@ -26,39 +27,66 @@ class ShelfSeriesSorter
      *
      * @param list<array{id: int, title: ?string, url: string}> $books the ones of the shelf by path
      *
-     * @return list<SortedSeries> the series of the shelf in their order, without the hidden ones
+     * @return list<SortedSeries> the series of the shelf in their order
      */
     public function sort(Shelf $shelf, array $books): array
     {
-        $series = array_values(array_filter($shelf->getSeries(), static fn (ShelfSeries $row): bool => !$row->isHidden()));
-        $titles = [];
-        foreach ($series as $index => $row) {
-            foreach ($row->getVolumes() as $volume => ['title' => $title]) {
-                $titles[self::normalize($title)] ??= [$index, $volume];
-            }
-        }
-        unset($titles['']);
+        $series = $shelf->getSeries();
+        $path = (string) $shelf->getPath();
+        $titles = array_map(self::titles(...), $series);
         $names = array_map(self::names(...), $series);
         $numbers = array_map(self::numbers(...), $series);
+        $chosen = self::chosen($shelf, $series);
 
         $found = [];
-        $folder = $shelf->getPath() . '/';
         foreach ($series === [] ? [] : $books as $book) {
             $title = self::normalize((string) $book['title']);
-            [$index, $volume] = $titles[$title] ?? [null, null];
-            if ($index === null) {
-                // Not the folder of the shelf: it often has the name of the main series
-                $path = str_starts_with($book['url'], $folder) ? substr($book['url'], strlen($folder)) : $book['url'];
-                $index = self::findByWords($title . ' ' . self::normalize($path), $names);
-                $number = NewVolumeFinder::numberOf((string) $book['title'], $book['url']);
-                $volume = $index === null || $number === null ? null : $numbers[$index][implode(' ', $number)] ?? null;
-            }
+            $index = $chosen[BookFolderGrouper::folderOf($book['url'], $path) ?? '']
+                ?? array_find_key($titles, static fn (array $volumes): bool => isset($volumes[$title]))
+                ?? self::findByWords(self::textOf($title, $book['url'], $path), $names);
             if ($index !== null) {
+                $number = NewVolumeFinder::numberOf((string) $book['title'], $book['url']);
+                $volume = $titles[$index][$title] ?? ($number === null ? null : $numbers[$index][implode(' ', $number)] ?? null);
                 $found[$index][] = ['volume' => $volume] + $book;
             }
         }
 
         return array_map(fn (int $index, ShelfSeries $row): SortedSeries => $this->series($row, $found[$index] ?? []), array_keys($series), $series);
+    }
+
+    /**
+     * How much of its series a sub-folder has. Only the parts that its books are of count: the folder "Part 2" of a series
+     * with five parts has 4 volumes of 4, not of 33.
+     *
+     * @param list<SortedSeries> $series  the ones of the whole shelf
+     * @param list<int>          $bookIds the ones of the folder
+     *
+     * @return ?array{series: ShelfSeries, owned: int, total: int, new_volumes: list<array{title: string, date: string}>} null
+     *         when its books belong to none, or to more than one
+     */
+    public function countFolder(array $series, array $bookIds): ?array
+    {
+        $own = array_values(array_filter($series, static fn (SortedSeries $row): bool => array_intersect($row->bookIds, $bookIds) !== []));
+        if (count($own) !== 1) {
+            return null;
+        }
+        [$row] = $own;
+        $volumes = $row->series->getVolumes();
+        $parts = NewVolumeFinder::parts($volumes);
+        $owned = array_intersect_key($parts, array_flip(array_intersect_key($row->volumes, array_flip($bookIds))));
+        $out = array_filter(array_intersect($parts, $owned ?: $parts), fn (int $index): bool => $this->newVolumeFinder->isOut($volumes[$index]), ARRAY_FILTER_USE_KEY);
+
+        // Each new volume is in one folder: the one with the last volume of its part
+        $last = array_key_last($owned);
+        $isLast = $last !== null && $last === array_key_last(array_intersect(array_intersect_key($parts, array_flip($row->volumes)), [$parts[$last]]));
+        $partOf = array_combine(array_column($volumes, 'title'), $parts);
+
+        return [
+            'series' => $row->series,
+            'owned' => count($owned),
+            'total' => count($owned + $out),
+            'new_volumes' => $isLast ? array_values(array_filter($row->newVolumes, static fn (array $volume): bool => $partOf[$volume['title']] === $parts[$last])) : [],
+        ];
     }
 
     /**
@@ -83,11 +111,57 @@ class ShelfSeriesSorter
     {
         // Stable: two editions of a volume stay by path
         usort($books, static fn (array $a, array $b): int => ($a['volume'] ?? PHP_INT_MAX) <=> ($b['volume'] ?? PHP_INT_MAX));
-        $owned = array_flip(array_filter(array_column($books, 'volume'), is_int(...)));
+        $ownVolumes = array_filter(array_column($books, 'volume', 'id'), is_int(...));
+        $owned = array_flip($ownVolumes);
         $out = array_filter($series->getVolumes(), $this->newVolumeFinder->isOut(...));
         $volumes = $this->newVolumeFinder->find($series, $books);
 
-        return new SortedSeries($series, array_column($books, 'id'), count($owned), count($owned + $out), $volumes['new'], $volumes['upcoming']);
+        return new SortedSeries($series, array_column($books, 'id'), $ownVolumes, count($owned), count($owned + $out), $volumes['new'], $volumes['upcoming']);
+    }
+
+    /**
+     * The series that an admin chose for the sub-folders.
+     *
+     * @param list<ShelfSeries> $series
+     *
+     * @return array<string, int> the index of the series by the name of the folder
+     */
+    private static function chosen(Shelf $shelf, array $series): array
+    {
+        $chosen = [];
+        foreach ($shelf->getParts() as $part) {
+            $index = array_find_key($series, static fn (ShelfSeries $row): bool => $row->getRanobedbId() === $part->getRanobedbId());
+            if ($index !== null) {
+                $chosen[$part->getFolder()] = $index;
+            }
+        }
+
+        return $chosen;
+    }
+
+    /**
+     * The volumes by their title.
+     *
+     * @return array<string, int> the index of the volume
+     */
+    private static function titles(ShelfSeries $series): array
+    {
+        $titles = [];
+        foreach ($series->getVolumes() as $index => ['title' => $title]) {
+            $titles[self::normalize($title)] ??= $index;
+        }
+        unset($titles['']);
+
+        return $titles;
+    }
+
+    /**
+     * Where the titles of the series are looked for: the title of the book, and its path below the folder of the shelf, which
+     * often has the name of the main series.
+     */
+    private static function textOf(string $title, string $url, string $path): string
+    {
+        return $title . ' ' . self::normalize(str_starts_with($url, "$path/") ? substr($url, strlen($path)) : $url);
     }
 
     /**

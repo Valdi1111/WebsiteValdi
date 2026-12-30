@@ -6,6 +6,7 @@ use App\BooksBundle\Controller\ShelfMetadataController;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfMetadata;
+use App\BooksBundle\Model\Api\ShelfFolderInput;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\Metadata\CoverManager;
@@ -13,6 +14,7 @@ use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
@@ -31,7 +33,7 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * The routes of the metadata of a shelf through the whole stack, without a database: who may call them, what their bodies
+ * The routes of the metadata of a shelf and of its sub-folders through the whole stack, without a database: who may call them, what their bodies
  * become, and what an error of another site says. The services have their own tests. Library 3 has the shelf 5.
  */
 class ShelfMetadataRoutesTest extends WebTestCase
@@ -51,6 +53,9 @@ class ShelfMetadataRoutesTest extends WebTestCase
             ['PUT', self::SHELF],
             ['PUT', self::SHELF . '/match'],
             ['PUT', self::SHELF . '/metadata'],
+            ['PUT', self::SHELF . '/part'],
+            ['PUT', self::SHELF . '/part/match'],
+            ['PUT', self::SHELF . '/part/metadata'],
             ['GET', self::SHELF . '/covers'],
             ['PUT', self::SHELF . '/cover'],
             ['POST', self::SHELF . '/cover'],
@@ -158,6 +163,49 @@ class ShelfMetadataRoutesTest extends WebTestCase
         $this->assertTrue($metadata->followsTitle('My name', 'Folder'), 'The next title takes the place of the name');
     }
 
+    public function testASubFolder(): void
+    {
+        $client = $this->client('ROLE_ADMIN_BOOKS');
+        $updater = $this->createMock(ShelfMetadataUpdater::class);
+        $updater->expects($this->once())->method('update')->with(self::anything(), 84752, false, true, 'Part 2');
+        $updater->expects($this->once())->method('unmatch')->with(self::anything(), 'Part 2');
+        static::getContainer()->set(ShelfMetadataUpdater::class, $updater);
+
+        foreach ([84752, null] as $id) {
+            $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/part/match'), ['folder' => 'Part 2', 'mangabaka_id' => $id]);
+            self::assertResponseIsSuccessful();
+            $this->assertSame(['section' => 'Part 2'], self::jsonResponse($client));
+        }
+
+        foreach ([
+            ['', ['folder' => '', 'ranobedb_id' => 9]], ['', ['folder' => 'Part 2', 'ranobedb_id' => 0]], ['', ['folder' => 'Part 2', 'original_url' => 'side']],
+            ['/match', ['mangabaka_id' => 84752]], ['/metadata', ['folder' => 'Part 2', 'year' => 20]],
+        ] as [$path, $body]) {
+            $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/part' . $path), $body);
+            self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        foreach (['', '/match', '/metadata'] as $path) {
+            $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/part' . $path), ['folder' => 'Gone', 'mangabaka_id' => 1]);
+            self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+            $this->assertSame('No book of the shelf is in this folder.', self::jsonResponse($client)['detail']);
+        }
+    }
+
+    public function testAnEditOfASubFolder(): void
+    {
+        $shelf = new Shelf();
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects($this->once())->method('flush');
+        $controller = new ShelfMetadataController($this->createConfiguredStub(ShelfView::class, ['section' => ['name' => 'Part 2']]), $this->createStub(CoverManager::class));
+        $controller->setContainer(new Container());
+
+        $response = $controller->editPart($shelf, new ShelfFolderInput('Part 2'), new SeriesMetadataInput(' A text. ', year: 2006), $entityManager);
+
+        $this->assertSame('{"name":"Part 2"}', $response->getContent());
+        $part = $shelf->findPart('Part 2');
+        $this->assertSame(['A text.', 2006, ['description', 'year']], [$part->getDescription(), $part->getYear(), $part->getLockedFields()]);
+    }
+
     public function testMetadataThatAreNotSaved(): void
     {
         $client = $this->client('ROLE_ADMIN_BOOKS');
@@ -217,6 +265,7 @@ class ShelfMetadataRoutesTest extends WebTestCase
         $this->logIn($client, $this->createUser([$role]));
         $view = $this->createStub(ShelfView::class);
         $view->method('detail')->willReturnCallback(static fn (object $user, Shelf $shelf): array => ['detail' => 'of shelf ' . $shelf->getId()]);
+        $view->method('section')->willReturnCallback(static fn (Shelf $shelf, string $folder): array => $folder === 'Gone' ? throw MetadataException::notFound('No book of the shelf is in this folder.') : ['section' => $folder]);
         static::getContainer()->set(ShelfView::class, $view);
         // At each request: Doctrine is reset before
         static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, static function (RequestEvent $event): void {

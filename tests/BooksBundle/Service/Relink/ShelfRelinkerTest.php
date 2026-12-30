@@ -105,6 +105,31 @@ class ShelfRelinkerTest extends KernelTestCase
         $this->assertSame(1, $this->told);
     }
 
+    public function testTheSubFoldersOfTheOtherShelf(): void
+    {
+        $gone = $this->shelf('Saga', '/Saga');
+        self::addSeries($gone, 5, 'Saga');
+        $gone->findOrNewPart('Part 1')->setTranslationGroup('Mine');
+        $new = $this->shelf('The saga', '/The saga');
+        self::addSeries($new, 6, 'The saga', ['Volume 1' => 20200101]);
+        self::addSeries($new, 7, 'A side story', relation: 'side story');
+        self::addSeries($new, 8, 'Of the first part', relation: '')->setRelation(null);
+        $new->findOrNewPart('Part 1')->setRanobedbId(8)->setTranslationGroup('Theirs');
+        $new->findOrNewPart('Part 2')->setRanobedbId(6)->setMangabakaId(84752)->edit('Theirs', [], [], [], null, null);
+        $new->findOrNewPart('Side')->setOriginalUrl('https://example.org/side');
+        $this->file('/The saga/Vol 1.epub');
+        $this->entityManager->flush();
+
+        $this->shelfRelinker()->relink($gone, '/The saga');
+
+        $this->assertSame([
+            [$gone->getId(), 'Part 1', null, 'Mine', null, null, '[]'],
+            [$gone->getId(), 'Part 2', 6, null, 84752, 'Theirs', '["description"]'],
+            [$gone->getId(), 'Side', null, null, null, null, '[]'],
+        ], $this->rows('book_shelf_part', 'shelf_id', 'folder', 'ranobedb_id', 'translation_group', 'mangabaka_id', 'description', 'locked_fields'));
+        $this->assertSame([[5, 'main', []], [6, null, ['Volume 1']]], self::seriesOf($gone), 'The main series of the other one is only the one of that sub-folder');
+    }
+
     /**
      * @return iterable<string, array{string, bool, string, 3?: int}> the name of the shelf that stays, whether it is locked,
      *         its name after, and its series on RanobeDB when it has one

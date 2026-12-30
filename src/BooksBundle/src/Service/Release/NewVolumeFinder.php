@@ -142,6 +142,22 @@ class NewVolumeFinder
         return [preg_match(self::PART, $before, $part) ? (int) $part[1] : 1, (float) $volume[1][0]];
     }
 
+    /**
+     * The part of each volume of a series: the one of the volume before it when its title has no number.
+     *
+     * @param list<Volume> $volumes
+     *
+     * @return list<int>
+     */
+    public static function parts(array $volumes): array
+    {
+        $part = 1;
+
+        return array_map(static function (array $volume) use (&$part): int {
+            return $part = (self::number($volume['title']) ?? self::number($volume['latin'] ?? ''))[0] ?? $part;
+        }, $volumes);
+    }
+
     private static function date(int $date): string
     {
         [$year, $month, $day] = sscanf((string) $date, '%4s%2s%2s');

@@ -121,6 +121,9 @@ class ShelfRelinker
                         $gone->copySeries($series);
                     }
                 }
+                foreach ($other->getParts() as $part) {
+                    $gone->copyPart($part, $other->findSeries((int) $part->getRanobedbId()));
+                }
                 $gone->setOriginalUrl($gone->getOriginalUrl() ?? $other->getOriginalUrl())
                     ->setTranslationGroup($gone->getTranslationGroup() ?? $other->getTranslationGroup());
                 $name = $this->metadata->keepShelf($gone, $other);

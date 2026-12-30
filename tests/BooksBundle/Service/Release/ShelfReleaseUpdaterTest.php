@@ -3,13 +3,17 @@
 namespace App\Tests\BooksBundle\Service\Release;
 
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Entity\ShelfSeries;
 use App\BooksBundle\Model\ShelfReading;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -18,14 +22,15 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 /**
- * Which series of RanobeDB a shelf gets: the main one, the ones related to it, and the ones that an admin added. What an
- * admin does while they are read stays.
+ * Which series of RanobeDB a shelf gets: the main one, the ones related to it, and the ones that an admin chose for its
+ * sub-folders. What an admin does while they are read stays.
  */
 class ShelfReleaseUpdaterTest extends TestCase
 {
     use ShelfSeriesTestTrait;
 
     private Shelf $shelf;
+    private ?ShelfMetadata $metadata = null;
 
     /** @var array<int, MockResponse> the answers of RanobeDB, by the id of the series */
     private array $answers;
@@ -78,22 +83,74 @@ class ShelfReleaseUpdaterTest extends TestCase
         $this->assertSame([677, 6039], $this->ids(), 'An admin chose this one');
     }
 
-    public function testTheOnesThatAnAdminAddedOrTookAway(): void
+    public function testTheOnesThatAnAdminChoseForTheSubFolders(): void
     {
         $this->answers[677] = self::answer(677, 'Spice and Wolf', [6039 => 'spin-off', 7 => 'prequel', 8 => 'sequel']);
-        $this->answers += [7 => self::answer(7, 'Prequel'), 8 => self::answer(8, 'Sequel'), 9 => self::answer(9, 'Added')];
+        $this->answers += [7 => self::answer(7, 'Prequel'), 8 => self::answer(8, 'Sequel'), 9 => self::answer(9, 'Chosen')];
         self::addSeries($this->shelf, 677, 'Spice and Wolf');
-        self::addSeries($this->shelf, 6039, 'Wolf & Parchment', relation: 'spin-off')->setHidden(true);
         self::addSeries($this->shelf, 5, 'Not related any more', relation: 'side story');
-        self::addSeries($this->shelf, 4, 'Nor this one, which was hidden', relation: 'side story')->setHidden(true);
+        self::addSeries($this->shelf, 4, 'Neither, but chosen', relation: 'side story');
         self::addSeries($this->shelf, 9, 'Its old title', relation: null);
         self::addSeries($this->shelf, 8, 'Before RanobeDB related it', relation: null);
+        $this->shelf->findOrNewPart('Extra')->setRanobedbId(4);
+        // Nobody read it yet
+        $this->shelf->findOrNewPart('Tales')->setRanobedbId(10);
+        $this->answers += [4 => new MockResponse('', ['http_code' => 404]), 10 => self::answer(10, 'Tales')];
 
         $this->refresh();
 
-        $this->assertSame([677, 7, 8, 9], $this->asked, 'Not the hidden one');
-        $this->assertSame([[677, 'main'], [6039, 'spin-off'], [7, 'prequel'], [9, null], [8, null]], array_map(static fn (ShelfSeries $series): array => [$series->getRanobedbId(), $series->getRelation()], $this->shelf->getSeries()));
-        $this->assertSame([true, 'Added', 'Sequel'], [$this->shelf->findSeries(6039)->isHidden(), $this->shelf->findSeries(9)->getTitle(), $this->shelf->findSeries(8)->getTitle()]);
+        $this->assertSame([677, 6039, 7, 8, 9, 4, 10], $this->asked, 'Once each');
+        $this->assertSame([[677, 'main'], [6039, 'spin-off'], [7, 'prequel'], [8, 'sequel'], [9, null], [4, null], [10, null]], array_map(static fn (ShelfSeries $series): array => [$series->getRanobedbId(), $series->getRelation()], $this->shelf->getSeries()));
+        $this->assertSame(['Chosen', 'Sequel', 'Neither, but chosen'], [$this->shelf->findSeries(9)->getTitle(), $this->shelf->findSeries(8)->getTitle(), $this->shelf->findSeries(4)->getTitle()]);
+    }
+
+    public function testAnAdminChoosesTheSeriesOfASubFolder(): void
+    {
+        self::addSeries($this->shelf, 677, 'Spice and Wolf');
+        self::addSeries($this->shelf, 6039, 'Wolf & Parchment', relation: 'spin-off');
+        $this->answers += [9 => self::answer(9, 'Chosen'), 10 => new MockResponse('', ['http_code' => 404])];
+
+        $this->assertTrue($this->updater()->choose($this->shelf, 'Side', 9));
+        $this->assertSame([[9], [677, 6039, 9], 9, null], [$this->asked, $this->ids(), $this->shelf->findPart('Side')?->getRanobedbId(), $this->shelf->findSeries(9)->getRelation()], 'It is read at once');
+
+        $this->updater()->choose($this->shelf, 'Another', 9);
+        $this->updater()->choose($this->shelf, 'Side', 6039);
+        $this->assertSame([[677, 6039, 9], 'spin-off'], [$this->ids(), $this->shelf->findSeries(6039)->getRelation()], 'Another sub-folder has it');
+        $this->assertFalse($this->updater()->choose($this->shelf, 'Another', 10));
+        $this->assertSame(9, $this->shelf->findPart('Another')?->getRanobedbId());
+
+        $this->updater()->choose($this->shelf, 'Another', null);
+        $this->updater()->choose($this->shelf, 'Side', null);
+        $this->assertSame([[677, 6039], []], [$this->ids(), $this->asked], 'The one that no sub-folder has goes, the related one stays');
+        $this->assertSame(0, $this->flushes);
+    }
+
+    /**
+     * @return iterable<string, array{string, MetadataStatus}> what RanobeDB says, and the status of a shelf where
+     *         MangaBaka said "upcoming"
+     */
+    public static function statuses(): iterable
+    {
+        yield 'it goes on' => ['ongoing', MetadataStatus::Releasing];
+        yield 'over' => ['completed', MetadataStatus::Completed];
+        yield 'on hiatus' => ['hiatus', MetadataStatus::Hiatus];
+        yield 'nobody translates it any more' => ['stalled', MetadataStatus::Hiatus];
+        yield 'cancelled' => ['cancelled', MetadataStatus::Cancelled];
+        yield 'not known' => ['unknown', MetadataStatus::Upcoming];
+    }
+
+    #[DataProvider('statuses')]
+    public function testTheStatusOfTheMainSeriesIsTheOneOfTheShelf(string $status, MetadataStatus $expected): void
+    {
+        $this->answers = [677 => new JsonMockResponse(['series' => ['id' => 677, 'lang' => 'en', 'title' => 'Spice and Wolf', 'publication_status' => $status, 'books' => [], 'child_series' => [['id' => 6039, 'relation_type' => 'spin-off']]]]), 6039 => self::recorded(6039)];
+        $this->metadata = new ShelfMetadata($this->shelf)->fill(new MetadataSeries(84752, 'Spice & Wolf', status: MetadataStatus::Upcoming));
+
+        $this->refresh();
+        $this->assertSame($expected, $this->metadata->getStatus(), 'Not the one of the spin-off');
+
+        $this->metadata->edit(null, [], [], [], MetadataStatus::Unknown, null);
+        $this->refresh();
+        $this->assertSame(MetadataStatus::Unknown, $this->metadata->getStatus(), 'An admin wrote it');
     }
 
     public function testAnErrorOnARelatedSeriesLeavesItAsItWas(): void
@@ -111,11 +168,10 @@ class ShelfReleaseUpdaterTest extends TestCase
 
     public function testWhatAnAdminDoesMeanwhile(): void
     {
-        self::addSeries($this->shelf, 9, 'Added', relation: null);
-        self::addSeries($this->shelf, 6039, 'Wolf & Parchment', relation: 'spin-off');
-        $this->answers += [9 => self::answer(9, 'Added'), 10 => self::answer(10, 'Another')];
+        self::addSeries($this->shelf, 9, 'Chosen', relation: null);
+        $this->answers += [9 => self::answer(9, 'Chosen'), 10 => self::answer(10, 'Another')];
         $this->meanwhile = function (): void {
-            $this->shelf->findSeries(6039)->setHidden(true);
+            $this->shelf->findPart('Chosen')->setRanobedbId(null);
             $this->shelf->removeSeries($this->shelf->findSeries(9));
             self::addSeries($this->shelf, 10, 'Another', relation: null);
         };
@@ -123,7 +179,6 @@ class ShelfReleaseUpdaterTest extends TestCase
         $this->refresh();
 
         $this->assertSame([677, 6039, 10], $this->ids());
-        $this->assertTrue($this->shelf->findSeries(6039)->isHidden());
 
         $this->meanwhile = fn () => $this->shelf->setRanobedbId(1);
         $this->assertFalse($this->refresh());
@@ -133,7 +188,7 @@ class ShelfReleaseUpdaterTest extends TestCase
         $this->assertSame(1, $this->flushes);
     }
 
-    public function testAnAddedSeriesThatBecomesTheMainOne(): void
+    public function testAChosenSeriesThatBecomesTheMainOne(): void
     {
         self::addSeries($this->shelf, 677, 'Spice and Wolf');
         self::addSeries($this->shelf, 7, 'Prequel', relation: 'prequel');
@@ -145,7 +200,7 @@ class ShelfReleaseUpdaterTest extends TestCase
 
         $this->shelf->setRanobedbId(677);
         $this->updater()->update($this->shelf);
-        $this->assertSame([[677, true, false], [6039, false, true]], array_map(static fn (ShelfSeries $series): array => [$series->getRanobedbId(), $series->isMain(), $series->isManual()], $this->shelf->getSeries()), 'It is again one that an admin added');
+        $this->assertSame([[677, 'main'], [6039, null]], array_map(static fn (ShelfSeries $series): array => [$series->getRanobedbId(), $series->getRelation()], $this->shelf->getSeries()), 'It is still the one of its sub-folder');
         $this->assertSame(0, $this->flushes);
     }
 
@@ -153,7 +208,7 @@ class ShelfReleaseUpdaterTest extends TestCase
     {
         self::addSeries($this->shelf, 677, 'Spice and Wolf');
         self::addSeries($this->shelf, 6039, 'Wolf & Parchment', relation: 'spin-off');
-        self::addSeries($this->shelf, 9, 'Added', relation: null);
+        self::addSeries($this->shelf, 9, 'Chosen', relation: null);
         $this->answers = [677 => new MockResponse('', ['http_code' => 404]), 9 => new MockResponse('', ['http_code' => 404])];
 
         $this->assertNull($this->refresh()->main);
@@ -196,6 +251,7 @@ class ShelfReleaseUpdaterTest extends TestCase
             return clone ($this->answers[$id] ?? $this->fail("A request more than expected: $url"));
         }), new MockClock());
         $repository = $this->createStub(ShelfMetadataRepository::class);
+        $repository->method('findOrNew')->willReturnCallback(fn (Shelf $shelf): ShelfMetadata => $this->metadata ??= new ShelfMetadata($shelf));
         $repository->method('reload')->willReturnCallback(function (): bool {
             $this->meanwhile?->__invoke();
             $this->meanwhile = null;

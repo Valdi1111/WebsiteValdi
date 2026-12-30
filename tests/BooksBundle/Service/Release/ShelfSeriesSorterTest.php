@@ -17,7 +17,8 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * To which series of the shelf each book belongs, by its title and its path, and what each series has of its volumes.
+ * To which series of the shelf each book belongs, by its title and its path, and what each series and each sub-folder has of
+ * its volumes.
  */
 class ShelfSeriesSorterTest extends TestCase
 {
@@ -72,10 +73,9 @@ class ShelfSeriesSorterTest extends TestCase
         self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101, 'Saga, Vol. 2' => 20210101, 'Saga, Vol. 3' => 20270101, 'Saga, Vol. 4' => 20270201, '第五巻' => null, '第六巻' => null]);
         self::addSeries($this->shelf, 2, 'Fanbook', ['Fanbook 1' => null, 'Fanbook 2' => null], 'side story');
         self::addSeries($this->shelf, 3, 'Another', ['Another, Vol. 1' => 20200101, 'Another, Vol. 2' => 20270101], 'side story');
-        self::addSeries($this->shelf, 4, 'Taken away', ['Taken away, Vol. 1' => 20200101], 'side story')->setHidden(true);
 
         $sorted = $this->sort([
-            ['Saga, Vol. 5', 'a.epub'], ['Saga, Vol. 1', 'b.epub'], ['Saga, Vol. 1', 'c.epub'], ['Saga: Tales', 'd.epub'], ['Fanbook 1', 'e.epub'], ['Taken away, Vol. 1', 'f.epub'],
+            ['Saga, Vol. 5', 'a.epub'], ['Saga, Vol. 1', 'b.epub'], ['Saga, Vol. 1', 'c.epub'], ['Saga: Tales', 'd.epub'], ['Fanbook 1', 'e.epub'], ['Tale, Vol. 1', 'f.epub'],
         ]);
 
         $this->assertSame([
@@ -96,6 +96,79 @@ class ShelfSeriesSorterTest extends TestCase
 
         $this->assertSame([['Saga, Vol. 2'], ['Saga: Side Story, Vol. 8'], []], array_map(static fn (SortedSeries $row): array => array_column($row->newVolumes, 'title'), $sorted), 'The number of the side story does not hide the ones of the main series');
         $this->assertSame([['Saga, Vol. 3'], [], []], array_map(static fn (SortedSeries $row): array => array_column($row->upcomingVolumes, 'title'), $sorted));
+    }
+
+    public function testTheSeriesThatAnAdminChoseForASubFolder(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101]);
+        self::addSeries($this->shelf, 2, 'Tale', ['Tale, Vol. 1' => 20200101, 'Tale, Vol. 2' => 20210101], null);
+        $books = [['Saga, Vol. 1', 'Tale/1.epub'], ['Saga 2', 'Tale/Deeper/LN 02.epub'], ['Saga, Vol. 1', 'tale/3.epub'], ['Saga, Vol. 1', 'Tale.epub']];
+
+        $this->assertSame([[1 => 0, 2 => 1], [3 => 0, 4 => 0]], [$this->volumes($books, 2), $this->volumes($books, 1)], 'Whatever the titles say. "tale" is another folder');
+
+        $this->shelf->findPart('Tale')?->setRanobedbId(9);
+        $this->assertSame([1 => 0, 2 => null, 3 => 0, 4 => 0], $this->volumes($books, 1), 'By their titles, as long as nobody read that series');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, list<string>>, array<string, ?array{int, int, list<string>}>}> the volumes in
+     *         each folder, and what each one has: owned, total, the new volumes
+     */
+    public static function folders(): iterable
+    {
+        yield 'only the parts of the folder' => [
+            ['Part 1' => ['Part 1 Vol. 1', 'Part 1 Vol. 2'], 'Part 2' => ['Part 2 Vol. 1']],
+            // The third part is of no folder
+            ['Part 1' => [2, 2, []], 'Part 2' => [1, 2, ['Saga: Part 2 Vol. 2']]],
+        ];
+        yield 'two parts in a folder' => [
+            ['Parts' => ['Part 1 Vol. 1', 'Part 2 Vol. 2']],
+            ['Parts' => [2, 4, []]],
+        ];
+        yield 'new volumes only where the part goes on' => [
+            ['Extra' => ['Part 1 Vol. 1', 'Part 2 Vol. 1', 'Part 3 Vol. 1'], 'Part 3' => ['Part 3 Vol. 2'], '' => []],
+            ['Extra' => [3, 7, []], 'Part 3' => [1, 3, ['Saga: Part 3 Vol. 3']]],
+        ];
+        yield 'without a volume that is known' => [
+            ['Tales' => ['Tales']],
+            ['Tales' => [0, 7, []]],
+        ];
+        yield 'the last one is in the folder of the shelf' => [
+            ['' => ['Part 1 Vol. 2'], 'Old' => ['Part 1 Vol. 1']],
+            ['Old' => [1, 2, []]],
+        ];
+    }
+
+    /**
+     * @param array<string, list<string>>                      $folders
+     * @param array<string, ?array{int, int, list<string>}> $expected
+     */
+    #[DataProvider('folders')]
+    public function testHowMuchOfItsSeriesASubFolderHas(array $folders, array $expected): void
+    {
+        $volumes = ['Part 1 Vol. 1', 'Part 1 Vol. 2', 'Part 2 Vol. 1', 'Part 2 Vol. 2', 'Part 3 Vol. 1', 'Part 3 Vol. 2', 'Part 3 Vol. 3'];
+        self::addSeries($this->shelf, 1, 'Saga', array_fill_keys(array_map(static fn (string $volume): string => "Saga: $volume", $volumes), 20200101) + ['Saga: Part 3 Vol. 4' => 20270101]);
+
+        $this->assertSame($expected, $this->countFolders(array_map(static fn (array $titles): array => array_map(static fn (string $title): string => "Saga: $title", $titles), $folders)));
+    }
+
+    public function testASubFolderOfASeriesWithoutParts(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101, 'Saga, Vol. 2' => 20200101, 'Saga: Tales' => 20200101, 'Saga, Vol. 3' => 20200101, 'Saga, Vol. 4' => 20200101]);
+
+        $this->assertSame(['First' => [2, 5, []], 'Then' => [1, 5, ['Saga, Vol. 4']]], $this->countFolders(['First' => ['Saga, Vol. 1', 'Saga: Tales'], 'Then' => ['Saga, Vol. 3']]));
+    }
+
+    public function testASubFolderWithSeveralSeriesHasNoCount(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101]);
+        self::addSeries($this->shelf, 2, 'Fanbook', ['Fanbook 1' => 20200101, 'Fanbook 2' => 20200101], 'side story');
+        $folders = ['Others' => ['Saga, Vol. 1', 'Fanbook 1'], 'Fanbooks' => ['Fanbook 1', 'Unknown'], 'Unknown' => ['Unknown']];
+
+        $this->assertSame(['Others' => null, 'Fanbooks' => [1, 2, []], 'Unknown' => null], $this->countFolders($folders));
+
+        $this->shelf->findOrNewPart('Others')->setRanobedbId(2);
+        $this->assertSame([1, 2, ['Fanbook 2']], $this->countFolders($folders)['Others'], 'An admin chose one');
     }
 
     public function testShortStoriesDoNotTakeTheNumberOfTheVolumeAfterThem(): void
@@ -148,13 +221,56 @@ class ShelfSeriesSorterTest extends TestCase
     }
 
     /**
+     * @param array<string, list<string>> $folders the titles of the books of each folder, by its name
+     *
+     * @return array<string, ?array{int, int, list<string>}> how much of its series each sub-folder has
+     */
+    private function countFolders(array $folders): array
+    {
+        $books = $ids = [];
+        foreach ($folders as $folder => $titles) {
+            foreach ($titles as $title) {
+                $books[] = [$title, ltrim("$folder/$title.epub", '/')];
+                $ids[$folder][] = count($books);
+            }
+        }
+        $sorted = $this->sort($books);
+        unset($ids['']);
+
+        return array_map(function (array $ids) use ($sorted): ?array {
+            $count = $this->sorter()->countFolder($sorted, $ids);
+
+            return $count === null ? null : [$count['owned'], $count['total'], array_column($count['new_volumes'], 'title')];
+        }, $ids);
+    }
+
+    /**
+     * @param list<array{?string, string}> $books as in sort()
+     *
+     * @return array<int, ?int> which volume of a series each of its books is, by the id of the book
+     */
+    private function volumes(array $books, int $series): array
+    {
+        $row = array_find($this->sort($books), static fn (SortedSeries $row): bool => $row->series->getRanobedbId() === $series);
+        $volumes = $row->volumes + array_fill_keys($row->bookIds, null);
+        ksort($volumes);
+
+        return $volumes;
+    }
+
+    private function sorter(): ShelfSeriesSorter
+    {
+        return new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-31')));
+    }
+
+    /**
      * @param list<array{?string, string}> $books the title and the path below the shelf; the ids are 1, 2...
      *
      * @return list<SortedSeries>
      */
     private function sort(array $books): array
     {
-        return new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-31')))->sort($this->shelf, array_map(static fn (int $index, array $book): array => [
+        return $this->sorter()->sort($this->shelf, array_map(static fn (int $index, array $book): array => [
             'id' => $index + 1, 'title' => $book[0], 'url' => "/Spice and Wolf/$book[1]",
         ], array_keys($books), $books));
     }

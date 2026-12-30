@@ -5,6 +5,7 @@ namespace App\BooksBundle\Repository;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfMetadata;
+use App\BooksBundle\Entity\ShelfPart;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\Query\Expr\Join;
@@ -56,9 +57,9 @@ class ShelfMetadataRepository extends ServiceEntityRepository
     }
 
     /**
-     * Reads a shelf again from the database, with its series and its metadata: the same objects get what others saved since they were
-     * read. For who waited for another site, right before a change: Doctrine writes only the fields that change, so an
-     * edit of an admin would be half overwritten.
+     * Reads a shelf again from the database, with its series, its sub-folders and its metadata: the same objects get what
+     * others saved since they were read. For who waited for another site, right before a change: Doctrine writes only the
+     * fields that change, so an edit of an admin would be half overwritten.
      *
      * @return bool false when the shelf is not there any more
      */
@@ -67,6 +68,7 @@ class ShelfMetadataRepository extends ServiceEntityRepository
         $rows = [];
         foreach ([
             sprintf('SELECT s, r FROM %s s LEFT JOIN s.series r WHERE s.id = :id', Shelf::class),
+            sprintf('SELECT p FROM %s p WHERE p.shelf = :id', ShelfPart::class),
             sprintf('SELECT m FROM %s m WHERE m.shelf = :id', ShelfMetadata::class),
         ] as $dql) {
             $rows[] = $this->getEntityManager()->createQuery($dql)->setParameter('id', $shelf->getId())->setHint(Query::HINT_REFRESH, true)->getResult();

@@ -14,7 +14,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 
 /**
- * What MangaBaka and RanobeDB change in a shelf, what the locks keep, and a match that changes.
+ * What MangaBaka and RanobeDB change in a shelf and in its sub-folders, what the locks keep, and a match that changes.
  */
 class ShelfMetadataUpdaterTest extends TestCase
 {
@@ -117,6 +117,46 @@ class ShelfMetadataUpdaterTest extends TestCase
         $other->setName('Another');
         $this->updater()->rename($shelf, self::TITLE);
         $this->assertSame(self::TITLE, $shelf->getName(), 'It still follows the title');
+    }
+
+    public function testTheStatusOfRanobeDbCountsMore(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder');
+        self::addSeries($shelf, 677, self::TITLE)->fill(self::ranobeDb(677, self::TITLE, status: 'completed'));
+
+        $this->updater()->update($shelf, 84752);
+        $this->assertSame(MetadataStatus::Completed, $this->metadata[5]->getStatus(), 'It is "releasing" on MangaBaka');
+        $this->updater()->unmatch($shelf);
+        $this->assertSame(MetadataStatus::Completed, $this->metadata[5]->getStatus(), 'Also without a match');
+
+        $this->metadata[5]->edit(null, [], [], [], MetadataStatus::Hiatus, null);
+        $this->updater()->update($shelf, 84752, manual: true);
+        $this->assertSame(MetadataStatus::Hiatus, $this->metadata[5]->getStatus(), 'It is locked');
+        $this->updater()->update($shelf, 84752, replaceLocked: true);
+        $this->assertSame(MetadataStatus::Completed, $this->metadata[5]->getStatus());
+    }
+
+    public function testTheMatchOfASubFolder(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder', 85198);
+        self::addSeries($shelf, 677, self::TITLE)->fill(self::ranobeDb(677, self::TITLE, status: 'completed'));
+
+        $this->updater()->update($shelf, 84752, manual: true, folder: 'Part 2');
+
+        $part = $shelf->findPart('Part 2');
+        $this->assertSame([84752, true, 2006, MetadataStatus::Releasing], [$part->getMangabakaId(), $part->isMatchManual(), $part->getYear(), $part->getStatus()], 'The status of MangaBaka: it is about the part');
+        $this->assertSame([85198, []], [$shelf->getMangabakaId(), $this->metadata], 'The shelf has its own');
+
+        $part->edit('Mine', [], [], [], null, 2006);
+        $this->updater()->update($shelf, 85198, folder: 'Part 2');
+        $this->assertSame([84752, 'Mine'], [$part->getMangabakaId(), $part->getDescription()], 'An admin chose another one');
+        $this->updater()->update($shelf, 84752, replaceLocked: true, folder: 'Part 2');
+        $this->assertStringStartsWith('The life of', (string) $part->getDescription());
+
+        $part->lock('year');
+        $this->updater()->unmatch($shelf, 'Part 2');
+        $this->assertSame([null, true, null, 2006, [$part]], [$part->getMangabakaId(), $part->isMatchManual(), $part->getDescription(), $part->getYear(), $shelf->getParts()]);
+        $this->assertSame([], $this->forgotten, 'It has no cover');
     }
 
     public function testTheLockedFieldsStay(): void

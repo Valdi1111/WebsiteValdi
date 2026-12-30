@@ -8,7 +8,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * One of the series that a shelf holds, as RanobeDB has it: the main one (Shelf::getRanobedbId()), one that RanobeDB
- * relates to it, or one that an admin added.
+ * relates to it, or one that an admin chose for a sub-folder (ShelfPart::getRanobedbId()).
  *
  * @phpstan-import-type Volume from RanobeDbSeries
  */
@@ -39,7 +39,7 @@ class ShelfSeries
     #[ORM\Column(type: Types::JSON)]
     private array $titles = [];
 
-    /** MAIN, or what RanobeDB says: "side story", "prequel"... Null for one that an admin added */
+    /** MAIN, or what RanobeDB says: "side story", "prequel"... Null for one that is here only as the choice of an admin */
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $relation = null;
 
@@ -53,14 +53,6 @@ class ShelfSeries
     /** RanobeDbSeries::$status */
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $status = null;
-
-    /** An admin added it. MANUAL is a reserved word of MySQL 8.4 */
-    #[ORM\Column(name: 'is_manual', options: ['default' => false])]
-    private bool $manual = false;
-
-    /** An admin took it away, and RanobeDB still relates it: without the row it would come back */
-    #[ORM\Column(options: ['default' => false])]
-    private bool $hidden = false;
 
     public function __construct(Shelf $shelf, int $ranobedbId, int $position)
     {
@@ -92,8 +84,6 @@ class ShelfSeries
         $this->relation = $series->relation;
         $this->volumes = $series->volumes;
         $this->status = $series->status;
-        $this->manual = $series->manual;
-        $this->hidden = $series->hidden;
 
         return $this;
     }
@@ -156,29 +146,5 @@ class ShelfSeries
     public function getStatus(): ?string
     {
         return $this->status;
-    }
-
-    public function isManual(): bool
-    {
-        return $this->manual;
-    }
-
-    public function setManual(bool $manual): static
-    {
-        $this->manual = $manual;
-
-        return $this;
-    }
-
-    public function isHidden(): bool
-    {
-        return $this->hidden;
-    }
-
-    public function setHidden(bool $hidden): static
-    {
-        $this->hidden = $hidden;
-
-        return $this;
     }
 }

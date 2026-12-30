@@ -27,7 +27,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
 /**
- * What the page of a shelf gets: where to go on reading, the series with their volumes, the cover and the metadata.
+ * What the page of a shelf gets: where to go on reading, the series with their volumes, the cover, the metadata, and what is
+ * known of the sub-folders.
  */
 class ShelfViewTest extends TestCase
 {
@@ -111,22 +112,59 @@ class ShelfViewTest extends TestCase
     {
         self::addSeries($this->shelf, 677, 'Saga', ['Saga, Vol. 1' => 20200101, 'Saga, Vol. 2' => 20210101, 'Saga, Vol. 3' => 20270112]);
         self::addSeries($this->shelf, 8, 'Saga: Prequel', ['Saga: Prequel, Vol. 1' => 20200101], 'prequel');
-        self::addSeries($this->shelf, 9, 'Fanbook', ['Fanbook, Vol. 1' => 20200101, 'Fanbook, Vol. 2' => 20210301, 'Fanbook, Vol. 3' => 20270101], null);
-        self::addSeries($this->shelf, 10, 'Taken away', relation: 'sequel')->setHidden(true);
+        self::addSeries($this->shelf, 9, 'Fanbook', ['Fanbook, Vol. 1' => 20200101, 'Fanbook, Vol. 2' => 20210301, 'Fanbook, Vol. 3' => 20270101], 'side story');
+        self::addSeries($this->shelf, 10, 'Chosen for a folder that is gone', relation: null);
         $main = $this->book('Saga - Vol 1.epub');
-        $fanbook = $this->book('Extra/Vol 1.epub', 'Fanbook, Vol. 1');
+        $this->book('Extra/Vol 1.epub', 'Fanbook, Vol. 1');
         $this->book('Tale.epub');
 
         $detail = $this->detail();
 
-        $new = [['title' => 'Saga, Vol. 2', 'date' => '2021-01-01'], ['title' => 'Fanbook, Vol. 2', 'date' => '2021-03-01']];
-        $upcoming = [['title' => 'Saga, Vol. 3', 'date' => '2027-01-12'], ['title' => 'Fanbook, Vol. 3', 'date' => '2027-01-01']];
+        $this->assertSame(['owned' => 1, 'total' => 2, 'book_ids' => [$main->getId()]], $detail['main_series']);
+        $this->assertSame([['ranobedb_id' => 8, 'title' => 'Saga: Prequel', 'url' => 'https://ranobedb.org/series/8', 'relation' => 'prequel', 'total' => 1]], $detail['other_series'], 'Only the related ones without any book');
+        $this->assertSame([['title' => 'Saga, Vol. 2', 'date' => '2021-01-01'], ['title' => 'Fanbook, Vol. 2', 'date' => '2021-03-01']], $detail['new_volumes']);
+        $this->assertSame([['title' => 'Fanbook, Vol. 3', 'date' => '2027-01-01'], ['title' => 'Saga, Vol. 3', 'date' => '2027-01-12']], $detail['upcoming_volumes'], 'By date');
+    }
+
+    public function testTheSubFoldersOfTheShelf(): void
+    {
+        self::addSeries($this->shelf, 677, 'Saga', ['Saga: Part 1 Vol. 1' => 20200101, 'Saga: Part 2 Vol. 1' => 20210101, 'Saga: Part 2 Vol. 2' => 20210301]);
+        self::addSeries($this->shelf, 9, 'Fanbook', ['Fanbook, Vol. 1' => 20200101], 'side story');
+        $this->shelf->findOrNewPart('Extra')->setRanobedbId(9)->setMangabakaId(7)->setOriginalUrl('https://example.org/extra')->setTranslationGroup('Some group')
+            ->fill(new MetadataSeries(7, 'Fanbook', year: 2020, rating: 80.0, description: 'A text.'), new \DateTimeImmutable('2026-12-30'))->setMatch(true, null);
+        $this->shelf->findOrNewPart('Gone')->setMangabakaId(8);
+        $root = $this->book('Saga - Part 1 Vol 1.epub', 'Saga: Part 1 Vol. 1');
+        $this->book('Extra/a.epub', 'Tales');
+        $this->book('Part 2/Vol 1.epub', 'Saga: Part 2 Vol. 1');
+        $this->book('Unknown/b.epub', 'Tales');
+
+        $sections = $this->view()->sections($this->shelf, $this->booksByPath());
+
+        $this->assertSame([['Saga', '/Saga', null, [$root]], ['Extra', '/Saga/Extra'], ['Part 2', '/Saga/Part 2'], ['Unknown', '/Saga/Unknown']], [
+            array_values($sections[0]), ...array_map(static fn (array $section): array => [$section['name'], $section['folder']], array_slice($sections, 1)),
+        ]);
         $this->assertSame([
-            ['ranobedb_id' => 677, 'title' => 'Saga', 'url' => 'https://ranobedb.org/series/677', 'relation' => 'main', 'manual' => false, 'owned' => 1, 'total' => 2, 'book_ids' => [$main->getId()], 'new_volumes' => [$new[0]], 'upcoming_volumes' => [$upcoming[0]]],
-            ['ranobedb_id' => 9, 'title' => 'Fanbook', 'url' => 'https://ranobedb.org/series/9', 'relation' => null, 'manual' => true, 'owned' => 1, 'total' => 2, 'book_ids' => [$fanbook->getId()], 'new_volumes' => [$new[1]], 'upcoming_volumes' => [$upcoming[1]]],
-            ['ranobedb_id' => 8, 'title' => 'Saga: Prequel', 'url' => 'https://ranobedb.org/series/8', 'relation' => 'prequel', 'manual' => false, 'owned' => 0, 'total' => 1, 'book_ids' => [], 'new_volumes' => [], 'upcoming_volumes' => []],
-        ], $detail['series'], 'The ones without any book last');
-        $this->assertSame([$new, array_reverse($upcoming)], [$detail['new_volumes'], $detail['upcoming_volumes']], 'The ones to come by date');
+            'ranobedb' => ['id' => 9, 'title' => 'Fanbook', 'url' => 'https://ranobedb.org/series/9', 'manual' => true],
+            'owned' => 0,
+            'total' => 1,
+            'new_volumes' => [],
+            'original_url' => 'https://example.org/extra',
+            'translation_group' => 'Some group',
+            'match' => ['mangabaka_id' => 7, 'url' => 'https://mangabaka.org/7', 'manual' => true, 'links' => []],
+        ], array_diff_key($sections[1]['part'], ['metadata' => true]));
+        $this->assertSame(['A text.', 2020, 80.0], [$sections[1]['part']['metadata']['description'], $sections[1]['part']['metadata']['year'], $sections[1]['part']['metadata']['rating']]);
+        $this->assertSame([
+            'ranobedb' => ['id' => 677, 'title' => 'Saga', 'url' => 'https://ranobedb.org/series/677', 'manual' => false],
+            'owned' => 1,
+            'total' => 2,
+            'new_volumes' => [['title' => 'Saga: Part 2 Vol. 2', 'date' => '2021-03-01']],
+            'original_url' => null,
+            'translation_group' => null,
+            'match' => null,
+            'metadata' => null,
+        ], $sections[2]['part'], 'Its titles say the series, and nobody wrote anything');
+        $this->assertSame([null, null, null, []], array_slice(array_values($sections[3]['part']), 0, 4));
+        $this->assertSame(array_diff_key($sections[2], ['books' => true]), $this->view()->section($this->shelf, 'Part 2'));
     }
 
     public function testTheCoverOfTheMainSeries(): void
@@ -162,7 +200,7 @@ class ShelfViewTest extends TestCase
         $detail = $this->detail();
 
         $this->assertSame(['id' => 5, 'name' => 'Saga', 'path' => '/Saga', 'missing' => false, 'ranobedb_id' => null, 'ranobedb_manual' => false, 'original_url' => null, 'translation_group' => null], array_slice($detail, 0, 8));
-        $this->assertSame([0, null, [], [], null, null], [$detail['read_count'], $detail['last_read'], $detail['series'], $detail['new_volumes'], $detail['match'], $detail['metadata']]);
+        $this->assertSame([0, null, null, [], [], null, null], [$detail['read_count'], $detail['last_read'], $detail['main_series'], $detail['other_series'], $detail['new_volumes'], $detail['match'], $detail['metadata']]);
     }
 
     public function testTheMetadataOfTheShelf(): void
@@ -210,13 +248,24 @@ class ShelfViewTest extends TestCase
      */
     private function detail(): array
     {
-        $books = $this->createStub(BookRepository::class);
-        $books->method('findByShelf')->willReturnCallback(function (): array {
-            $byPath = $this->books;
-            ksort($byPath);
+        return $this->view()->detail(new User(), $this->shelf);
+    }
 
-            return array_values($byPath);
-        });
+    /**
+     * @return list<Book>
+     */
+    private function booksByPath(): array
+    {
+        $byPath = $this->books;
+        ksort($byPath);
+
+        return array_values($byPath);
+    }
+
+    private function view(): ShelfView
+    {
+        $books = $this->createStub(BookRepository::class);
+        $books->method('findByShelf')->willReturnCallback(fn (): array => $this->booksByPath());
         $progress = $this->createStub(BookProgressRepository::class);
         $progress->method('findBegun')->willReturnCallback(function (User $user, ?Shelf $shelf): array {
             $this->assertSame($this->shelf, $shelf);
@@ -231,6 +280,6 @@ class ShelfViewTest extends TestCase
         $cacheManager->method('isStored')->willReturnCallback(fn (): bool => $this->areCoversMade);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/$filter/$path");
 
-        return new ShelfView($books, $progress, $metadata, new NextBookFinder($books, new BookFolderGrouper()), new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-30'))), new BookCoverUrlGenerator($cacheManager))->detail(new User(), $this->shelf);
+        return new ShelfView($books, $progress, $metadata, new NextBookFinder($books, new BookFolderGrouper()), new BookFolderGrouper(), new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-30'))), new BookCoverUrlGenerator($cacheManager));
     }
 }

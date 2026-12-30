@@ -75,9 +75,7 @@ test("the number of a series is in its address on RanobeDB", () => {
 });
 
 test("how many volumes are there is said of the main series, when it has any", () => {
-    const side = { relation: 'side story', owned: 2, total: 3 };
-    assert.deepEqual(ownedOf({ series: [side, { relation: 'main', owned: 6, total: 12 }] }), { have: 6, total: 12, noun: 'volumes' });
-    assert.equal(ownedOf({ series: [side, { relation: 'main', owned: 0, total: 12 }] }), null);
-    assert.equal(ownedOf({ series: [side] }), null);
-    assert.equal(ownedOf({ series: [] }), null);
+    assert.deepEqual(ownedOf({ main_series: { owned: 6, total: 12 } }), { have: 6, total: 12, noun: 'volumes' });
+    assert.equal(ownedOf({ main_series: { owned: 0, total: 12 } }), null);
+    assert.equal(ownedOf({ main_series: null }), null);
 });

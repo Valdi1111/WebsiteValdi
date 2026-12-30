@@ -14,7 +14,7 @@ final readonly class ShelfReading
      *                                                          admin chose it, and its titles are not the name of this one
      * @param list<array{id: int, relation: string}> $related   the ones of the main one, none when it is not certain
      * @param array<int, RanobeDbSeries>             $others    the ones that could be read, by id: the related ones, and the
-     *                                                          ones that an admin added
+     *                                                          ones that an admin chose for the sub-folders
      * @param bool                                   $hasErrors RanobeDB answered with an error for another one
      */
     public function __construct(

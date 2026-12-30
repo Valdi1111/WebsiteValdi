@@ -22,15 +22,18 @@ trait ShelfSeriesTestTrait
     }
 
     /**
-     * @param array<string, ?int> $volumes as in ranobeDb()
+     * @param array<string, ?int> $volumes  as in ranobeDb()
+     * @param ?string             $relation null: an admin chose it for the sub-folder with its title
      */
     private static function addSeries(Shelf $shelf, int $id, string $title, array $volumes = [], ?string $relation = ShelfSeries::MAIN): ShelfSeries
     {
         if ($relation === ShelfSeries::MAIN) {
             $shelf->setRanobedbId($id);
+        } elseif ($relation === null) {
+            $shelf->findOrNewPart($title)->setRanobedbId($id);
         }
 
-        return $shelf->addSeries($id)->fill(self::ranobeDb($id, $title, $volumes))->setRelation($relation)->setManual($relation === null);
+        return $shelf->addSeries($id)->fill(self::ranobeDb($id, $title, $volumes))->setRelation($relation);
     }
 
     /**

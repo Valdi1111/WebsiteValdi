@@ -31,17 +31,42 @@ export function ownedOf({ volumes_count: have, metadata }) {
 }
 
 /**
+ * What the title of a book adds to the name of its shelf: "Vol. 3: Mist" of "86, Vol. 3: Mist". The name, or what comes
+ * before its subtitle, must be followed by a separator or by the volume.
+ *
+ * @param {string} title
+ * @param {string} name
+ * @returns {string} the whole title when it does not start with the name
+ */
+export function titleInShelf(title, name) {
+    const words = text => [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+    const titleWords = words(title);
+    for (const start of [name, name.split(':')[0]]) {
+        const names = words(start);
+        if (names.length > 0 && names.every(([word], index) => word.toLowerCase() === titleWords[index]?.[0].toLowerCase())) {
+            const last = titleWords[names.length - 1];
+            const rest = title.slice(last.index + last[0].length).match(/^[^\p{L}\p{N}]*?(?:[,:]\s*| - |\s(?=\(|vol))(.*[\p{L}\p{N}].*)$/iu)?.[1];
+            if (rest) {
+                return rest;
+            }
+        }
+    }
+    return title;
+}
+
+/**
  * Where the main button of a shelf leads: to the book the server says to go on with, else to the first one that is left.
  * The server gives none when the books were marked as read without being opened, or when only a sub-folder has some left.
  *
- * @param {{continue: ?{book_id: number, title: string, fraction: number}, last_read: ?string}} shelf
+ * @param {{name: string, continue: ?{book_id: number, title: string, fraction: number}, last_read: ?string}} shelf
  * @param {{books: Object[]}[]} groups the folders of the shelf in their order, with the books in any order
  * @returns {?{bookId: number, label: string, note: string}} null when no book has its file
  */
-export function mainAction({ continue: next, last_read: lastRead }, groups) {
+export function mainAction({ name, continue: next, last_read: lastRead }, groups) {
     if (next) {
         const percent = Math.floor(next.fraction * 100);
-        return { bookId: next.book_id, label: 'Continue', note: percent > 0 ? `${next.title}, ${percent}%` : next.title };
+        const title = titleInShelf(next.title, name);
+        return { bookId: next.book_id, label: 'Continue', note: percent > 0 ? `${title}, ${percent}%` : title };
     }
     const books = groups.flatMap(group => [...group.books].sort(compareVolumes)).filter(book => !book.missing);
     if (books.length === 0) {
@@ -50,5 +75,5 @@ export function mainAction({ continue: next, last_read: lastRead }, groups) {
     const left = books.find(book => (book.book_progress?.fraction ?? 0) < 1);
     const book = left ?? books[0];
     const label = lastRead ? 'Continue' : 'Start reading';
-    return { bookId: book.id, label: left ? label : 'Read again', note: book.book_metadata?.title || book.url.split('/').pop() };
+    return { bookId: book.id, label: left ? label : 'Read again', note: titleInShelf(book.book_metadata?.title || book.url.split('/').pop(), name) };
 }

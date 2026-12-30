@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareVolumes, mainAction, ownedOf } from "../../../src/BooksBundle/assets/utils/shelf.js";
+import { compareVolumes, mainAction, ownedOf, titleInShelf } from "../../../src/BooksBundle/assets/utils/shelf.js";
 
 const book = (id, number, fraction = null, changes = {}) => ({
     id, url: `/Saga/Saga ${number}.epub`, missing: false,
     book_metadata: { title: `Saga, Vol. ${number}`, series_index: `${number}.00` },
     book_progress: fraction === null ? null : { fraction }, ...changes,
 });
-const shelf = (changes = {}) => ({ continue: null, last_read: null, ...changes });
+const shelf = (changes = {}) => ({ name: 'Saga', continue: null, last_read: null, ...changes });
 const LAST_READ = '2026-12-30T10:00:00+00:00';
 
 test("the volumes go by their number, or by file name when one has none", () => {
@@ -19,24 +19,42 @@ test("the volumes go by their number, or by file name when one has none", () => 
 test("the button goes on with the book of the server, and says how far it is", () => {
     const next = { book_id: 3, title: 'Saga, Vol. 3', fraction: 0.456 };
     const groups = [{ books: [book(1, 1), book(3, 3)] }];
-    assert.deepEqual(mainAction(shelf({ continue: next, last_read: LAST_READ }), groups), { bookId: 3, label: 'Continue', note: 'Saga, Vol. 3, 45%' });
-    assert.equal(mainAction(shelf({ continue: { ...next, fraction: 0 }, last_read: LAST_READ }), groups).note, 'Saga, Vol. 3');
+    assert.deepEqual(mainAction(shelf({ continue: next, last_read: LAST_READ }), groups), { bookId: 3, label: 'Continue', note: 'Vol. 3, 45%' });
+    assert.equal(mainAction(shelf({ continue: { ...next, fraction: 0 }, last_read: LAST_READ }), groups).note, 'Vol. 3');
+});
+
+test("the title of a book is without the name of its shelf, which would push the number out of a phone", () => {
+    const cases = [
+        ['Saga', 'Saga, Vol. 12: Mist', 'Vol. 12: Mist'],
+        ['Saga', 'Saga Volume 3', 'Volume 3'],
+        ['Saga', 'Saga (Light Novel) Vol. 3', '(Light Novel) Vol. 3'],
+        ["World's End: The Long Road!", 'World’s End: The Long Road!, Vol. 1', 'Vol. 1'],
+        ["World's End: The Long Road!", 'World’s End: Part 4 The Founder Volume 9', 'Part 4 The Founder Volume 9'],
+        ['Saga - The North', 'SAGA—The North - Volume 01', 'Volume 01'],
+        ['Saga', 'Saga Side Story: Year One, Vol. 1', 'Saga Side Story: Year One, Vol. 1'],
+        ['Saga', 'Sagas, Vol. 1', 'Sagas, Vol. 1'],
+        ['Saga', 'Saga', 'Saga'],
+        ['Saga', 'Saga: ', 'Saga: '],
+        ['物語', '物語: 第一巻', '第一巻'],
+        ['!!!', 'Vol. 1', 'Vol. 1'],
+    ];
+    cases.forEach(([name, title, expected]) => assert.equal(titleInShelf(title, name), expected, `${title} in ${name}`));
 });
 
 test("a shelf that was never read starts from the first volume with its file, in whatever order the page has them", () => {
     const books = [book(3, 3), book(2, 2), book(1, 1, null, { missing: true })];
-    assert.deepEqual(mainAction(shelf(), [{ books }]), { bookId: 2, label: 'Start reading', note: 'Saga, Vol. 2' });
+    assert.deepEqual(mainAction(shelf(), [{ books }]), { bookId: 2, label: 'Start reading', note: 'Vol. 2' });
     assert.deepEqual(books.map(({ id }) => id), [3, 2, 1], "The order of the page stays");
 });
 
 test("volumes marked as read without being opened are not offered again", () => {
     const action = mainAction(shelf(), [{ books: [book(1, 1, 1), book(2, 2, 1), book(3, 3)] }]);
-    assert.deepEqual(action, { bookId: 3, label: 'Start reading', note: 'Saga, Vol. 3' });
+    assert.deepEqual(action, { bookId: 3, label: 'Start reading', note: 'Vol. 3' });
 });
 
 test("after the last volume it goes on with the sub-folder that has something left", () => {
     const groups = [{ books: [book(1, 1, 1), book(2, 2, 1)] }, { books: [book(7, 1)] }];
-    assert.deepEqual(mainAction(shelf({ last_read: LAST_READ }), groups), { bookId: 7, label: 'Continue', note: 'Saga, Vol. 1' });
+    assert.deepEqual(mainAction(shelf({ last_read: LAST_READ }), groups), { bookId: 7, label: 'Continue', note: 'Vol. 1' });
 });
 
 test("a shelf that is all read starts again, and one without files has no button", () => {

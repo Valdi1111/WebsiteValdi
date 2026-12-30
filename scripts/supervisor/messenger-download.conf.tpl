@@ -1,4 +1,4 @@
-; {{NAME}} ({{NUMPROCS}} processes, long-running jobs: downloads, EPUBCheck runs)
+; {{NAME}} ({{NUMPROCS}} processes, long-running jobs: downloads, EPUBCheck runs, copies of files)
 ; stopwaitsecs: a stop or restart sends SIGTERM to the worker only, which finishes its current job (its yt-dlp or java
 ; child keeps running) and then exits. killasgroup: if the job takes longer than stopwaitsecs, the final SIGKILL also
 ; reaches the child, so no yt-dlp or java is left running alone. No stopasgroup: it would send SIGTERM to the child at

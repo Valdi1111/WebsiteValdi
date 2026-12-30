@@ -13,7 +13,7 @@ use function Symfony\Component\Clock\now;
  * waiting or going on, and what a run that takes several messages has done so far. Each save() also puts the run in the
  * panel of the site (ActivityPublisher, see the README of this folder).
  *
- * @template T of array{id: string, status: 'queued'|'running'|'completed'|'failed', queued_at: string, started_at: ?string, ended_at: ?string}
+ * @template T of array{id: string, status: 'queued'|'running'|'completed'|'failed'|'stopped', queued_at: string, started_at: ?string, ended_at: ?string}
  *
  * @phpstan-import-type Row from ActivityLog
  * @phpstan-import-type Group from ActivityLog
@@ -58,6 +58,28 @@ abstract class OperationProgress
     protected function link(): ?string
     {
         return null;
+    }
+
+    /**
+     * The pages of the site that show something else once it is over, for the ones that are open.
+     *
+     * @return list<string>
+     */
+    protected function pages(): array
+    {
+        return [];
+    }
+
+    /** Whether `processed` and `total` are bytes */
+    protected function isInBytes(): bool
+    {
+        return false;
+    }
+
+    /** Whether the panel has "Stop" for it. Its worker then looks at ActivityLog::isStopping() */
+    protected function canStop(): bool
+    {
+        return false;
     }
 
     /**
@@ -162,9 +184,12 @@ abstract class OperationProgress
             'title' => $this->title(),
             'library' => $this->library(),
             'link' => $this->link(),
+            'pages' => $this->pages(),
+            'can_stop' => $this->canStop(),
             'status' => $run['status'],
             'processed' => $run['processed'] ?? 0,
             'total' => $run['total'] ?? null,
+            'in_bytes' => $this->isInBytes(),
             'errors_count' => count($run['errors'] ?? []),
             'error' => $run['error'] ?? null,
             // One that failed before it did anything has only its error

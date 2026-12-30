@@ -3,6 +3,10 @@
 namespace App\CoreBundle\Model\FileManager;
 
 use App\CoreBundle\Exception\FileManagerException;
+use App\CoreBundle\Flysystem\SharedFolderAdapter;
+use League\Flysystem\Config;
+use League\Flysystem\Filesystem;
+use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 
 /**
  * The folder a file manager works in, and the one place that turns a path or a name sent by the client into a path
@@ -14,7 +18,7 @@ use App\CoreBundle\Exception\FileManagerException;
  */
 final readonly class FileManagerRoot
 {
-    /** The files being uploaded (PartialUpload). A folder with this name does not exist for the file manager, wherever it is */
+    /** The files being uploaded or copied (PartialUpload). A folder with this name does not exist for the file manager, wherever it is */
     public const string UPLOADS_FOLDER = '.fm-uploads';
 
     /** In bytes, the limit of the file systems of Linux */
@@ -128,6 +132,30 @@ final readonly class FileManagerRoot
     public function absolute(string $path): string
     {
         return $this->folder . $path;
+    }
+
+    /**
+     * What writes in the folder. The library folders are shared through a group: a file another user owns can be
+     * written, not chmod-ed.
+     */
+    public function filesystem(): Filesystem
+    {
+        // The adapter would create a missing folder: the constructor has checked that this one exists
+        $adapter = new SharedFolderAdapter($this->absolute('/'), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
+
+        return new Filesystem($adapter, [
+            Config::OPTION_DIRECTORY_VISIBILITY => 'public',
+            Config::OPTION_VISIBILITY => 'public',
+        ]);
+    }
+
+    /**
+     * The name of the lock to hold while a new file takes this path: two of them that end together would both find it
+     * free, and one would replace the other.
+     */
+    public function lockOf(string $path): string
+    {
+        return 'file_manager_upload_' . hash('xxh128', $this->absolute($path));
     }
 
     /**

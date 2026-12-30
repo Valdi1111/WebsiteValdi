@@ -8,6 +8,7 @@ use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\BooksBundle\Controller\ApiFilesController as BooksApiFilesController;
 use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Activity\ActivitySite;
 use App\CoreBundle\Repository\OpenedFileRepository;
 use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
@@ -237,15 +238,11 @@ class FileManagerOpenedFilesTest extends WebTestCase
         self::assertSame(200, $this->post($client, '/rename-file', ['id' => '/a.mkv', 'name' => 'b.mkv']));
         self::assertSame(['/b.mkv', '/show/01.mkv', '/show/extra/03.mkv', '/show 2/01.mkv', '/show/01.mkv'], $this->paths());
 
-        self::assertSame(200, $this->post($client, '/move', ['id' => '/b.mkv', 'to' => '/show/']));
+        self::assertSame(200, $this->post($client, '/paste', ['action' => 'move', 'files' => ['/b.mkv'], 'to' => '/show/']));
         self::assertSame('/show/b.mkv', $this->paths()[0]);
 
         self::assertSame(200, $this->post($client, '/rename-folder', ['id' => '/show/', 'name' => 'Show']));
         self::assertSame(['/Show/b.mkv', '/Show/01.mkv', '/Show/extra/03.mkv', '/show 2/01.mkv', '/show/01.mkv'], $this->paths());
-
-        // A copy was not played
-        self::assertSame(200, $this->post($client, '/copy', ['id' => '/Show/01.mkv', 'to' => '/other']));
-        self::assertCount(5, $this->paths());
 
         self::assertSame(200, $this->post($client, '/delete-file', ['id' => '/Show/01.mkv']));
         self::assertSame(200, $this->post($client, '/delete-folder', ['id' => '/Show/extra/']));
@@ -259,7 +256,7 @@ class FileManagerOpenedFilesTest extends WebTestCase
         $client = $this->client('ROLE_ADMIN_VIDEOS');
         self::assertSame(409, $this->post($client, '/rename-file', ['id' => '/a.mkv', 'name' => 'show']));
         self::assertSame(200, $this->post($client, '/rename-file', ['id' => '/a.mkv', 'name' => 'a.mkv']));
-        self::assertSame(200, $this->post($client, '/move', ['id' => '/a.mkv', 'to' => '/']));
+        self::assertSame(200, $this->post($client, '/paste', ['action' => 'move', 'files' => ['/a.mkv'], 'to' => '/']));
         self::assertSame(['/a.mkv'], $this->paths());
     }
 
@@ -279,7 +276,12 @@ class FileManagerOpenedFilesTest extends WebTestCase
         self::assertSame([10], array_column($this->openedFiles->rows, 'position'));
     }
 
-    public function testEveryFileManagerHasItsOwnKey(): void
+    /**
+     * Calls a method of each file manager: videos, series, films, books, manga.
+     *
+     * @return list<mixed>
+     */
+    private function askEveryFileManager(string $method): array
     {
         $library = (new Library())->setName('Light Novel')->setBasePath($this->root);
         (new \ReflectionProperty(Library::class, 'id'))->setValue($library, 4);
@@ -288,8 +290,8 @@ class FileManagerOpenedFilesTest extends WebTestCase
         $manga = new MangaApiFilesController();
         $manga->setLibrary(MangaFixture::library(4, $this->root));
 
-        $keys = array_map(
-            static fn (object $controller): string => (new \ReflectionMethod($controller, 'getFileManagerKey'))->invoke($controller),
+        return array_map(
+            static fn (object $controller): mixed => (new \ReflectionMethod($controller, $method))->invoke($controller),
             [
                 new VideosApiFilesController($this->root),
                 new AnimeApiFilesController($this->root),
@@ -298,8 +300,21 @@ class FileManagerOpenedFilesTest extends WebTestCase
                 $manga,
             ],
         );
+    }
 
+    public function testEveryFileManagerHasItsOwnKey(): void
+    {
         // Written in the database: a key that changes loses what was remembered
-        self::assertSame(['videos', 'anime', 'anime_films', 'books:4', 'manga:4'], $keys);
+        self::assertSame(['videos', 'anime', 'anime_films', 'books:4', 'manga:4'], $this->askEveryFileManager('getFileManagerKey'));
+    }
+
+    /**
+     * What the worker copies is in the panel of the site, with a link to the folder.
+     */
+    public function testEveryFileManagerKnowsItsSiteAndItsPage(): void
+    {
+        self::assertSame([ActivitySite::Videos, ActivitySite::Anime, ActivitySite::Anime, ActivitySite::Books, ActivitySite::Manga], $this->askEveryFileManager('getFileManagerSite'));
+        self::assertSame(['/files', '/files/series', '/files/films', '/libraries/4/files', '/libraries/4/files'], $this->askEveryFileManager('getFileManagerAddress'));
+        self::assertSame([null, null, null, ['id' => 4, 'name' => 'Light Novel'], ['id' => 4, 'name' => 'Manga']], $this->askEveryFileManager('getFileManagerLibrary'));
     }
 }

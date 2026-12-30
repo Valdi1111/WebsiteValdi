@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * same disk as its destination, where a rename puts it at the end. Its folder is there only while something is uploaded.
  *
  * Nothing else is kept between two parts: the page names the upload, and each part says where it goes.
+ *
+ * A file that is copied has one too (FileMover), in the folder it goes to: the folders of a root can be on several disks.
  */
 final readonly class PartialUpload
 {
@@ -21,16 +23,17 @@ final readonly class PartialUpload
     private string $path;
 
     /**
-     * @param string $id chosen by the page, 32 hexadecimal digits
+     * @param string $id     chosen by the page, 32 hexadecimal digits
+     * @param string $folder where its hidden folder is, checked by FileManagerRoot
      *
      * @throws FileManagerException 400 for another kind of id
      */
-    public function __construct(private FileManagerRoot $root, private Filesystem $filesystem, string $id)
+    public function __construct(private FileManagerRoot $root, private Filesystem $filesystem, string $id, string $folder = '/')
     {
         if (preg_match('/^[0-9a-f]{32}$/D', $id) !== 1) {
             throw FileManagerException::badRequest('Invalid upload.');
         }
-        $this->path = self::FOLDER . '/' . $id;
+        $this->path = rtrim($folder, '/') . self::FOLDER . '/' . $id;
     }
 
     /**
@@ -44,6 +47,14 @@ final readonly class PartialUpload
     }
 
     /**
+     * Where the temporary file is on the server.
+     */
+    public function file(): string
+    {
+        return $this->root->absolute($this->path);
+    }
+
+    /**
      * Writes a part at its place. What is already there from that point on is of a try that failed halfway, or whose
      * answer was lost: the part takes its place.
      *
@@ -53,7 +64,7 @@ final readonly class PartialUpload
      */
     public function append(int $offset, UploadedFile $part): int
     {
-        $file = @fopen($this->root->absolute($this->path), 'r+b');
+        $file = @fopen($this->file(), 'r+b');
         // The try before this one may still be writing
         if ($file === false || !flock($file, LOCK_EX) || fstat($file)['size'] < $offset) {
             throw FileManagerException::conflict('The beginning of this file is no longer here: upload it again.');
@@ -92,7 +103,7 @@ final readonly class PartialUpload
         $file = $this->root->absolute($path);
 
         // While the temporary file is there the upload is not over, and the name belongs to another file
-        return !file_exists($this->root->absolute($this->path))
+        return !file_exists($this->file())
             && is_file($file)
             && filesize($file) === $offset + $part->getSize()
             && file_get_contents($file, offset: $offset) === $part->getContent();
@@ -126,6 +137,6 @@ final readonly class PartialUpload
      */
     private function removeFolder(): void
     {
-        @rmdir($this->root->absolute(self::FOLDER));
+        @rmdir(dirname($this->file()));
     }
 }

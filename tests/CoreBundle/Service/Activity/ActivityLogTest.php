@@ -120,10 +120,50 @@ class ActivityLogTest extends TestCase
         $this->assertSame(['of 2', 'of every library'], $this->ids());
     }
 
+    public function testARunThatWaitsIsStoppedAtOnce(): void
+    {
+        $this->save('copy', 'queued', 'files.1', canStop: true);
+        $this->save('other', 'queued', 'files.2', canStop: true);
+        $this->clock->sleep(60);
+
+        $this->assertTrue($this->log->stop(ActivitySite::Manga, 'copy'));
+
+        $this->assertSame(['other' => 'queued', 'copy' => 'stopped'], array_combine($this->ids(), $this->statuses()));
+        $this->assertSame('05:01', substr((string) $this->log->find(ActivitySite::Manga)[1]['ended_at'], 11, 5));
+        $this->assertTrue($this->log->isStopping(ActivitySite::Manga, 'copy'), 'The worker does not begin it');
+        $this->assertFalse($this->log->isStopping(ActivitySite::Manga, 'other'));
+        $this->assertFalse($this->log->stop(ActivitySite::Manga, 'copy'), 'It is over');
+    }
+
+    public function testTheWorkerStopsARunThatGoesOn(): void
+    {
+        $this->save('copy', 'running', 'files.1', canStop: true);
+
+        $this->assertTrue($this->log->stop(ActivitySite::Manga, 'copy'));
+
+        $this->assertSame(['running'], $this->statuses(), 'Until the worker sees it');
+        $this->assertTrue($this->log->isStopping(ActivitySite::Manga, 'copy'));
+        $this->save('copy', 'stopped', 'files.1', canStop: true);
+        $this->assertSame(['stopped'], $this->statuses());
+    }
+
+    public function testWhatCannotBeStopped(): void
+    {
+        $this->save('scan', 'running', 'scan.1');
+        $this->save('copied', 'completed', 'files.1', canStop: true);
+
+        foreach (['scan', 'copied', 'unknown'] as $id) {
+            $this->assertFalse($this->log->stop(ActivitySite::Manga, $id), $id);
+            $this->assertFalse($this->log->isStopping(ActivitySite::Manga, $id), $id);
+        }
+        $this->save('copy', 'running', 'files.2', canStop: true);
+        $this->assertFalse($this->log->stop(ActivitySite::Videos, 'copy'), 'Each site has its admins');
+    }
+
     /**
      * @param list<array{title: string, items: list<array{text: string, link: ?string}>}> $groups
      */
-    private function save(string $id, string $status, string $key, int $ttl = 86400, array $groups = [], ?int $library = null): void
+    private function save(string $id, string $status, string $key, int $ttl = 86400, array $groups = [], ?int $library = null, bool $canStop = false): void
     {
         $now = $this->clock->now()->format(\DATE_ATOM);
         $this->log->save(ActivitySite::Manga, [
@@ -132,9 +172,12 @@ class ActivityLogTest extends TestCase
             'title' => 'Scan',
             'library' => $library === null ? null : ['id' => $library, 'name' => 'Manga'],
             'link' => null,
+            'pages' => [],
+            'can_stop' => $canStop,
             'status' => $status,
             'processed' => 0,
             'total' => null,
+            'in_bytes' => false,
             'errors_count' => 0,
             'error' => null,
             'result' => null,

@@ -3,17 +3,18 @@
 namespace App\CoreBundle\Controller;
 
 use App\CoreBundle\Exception\FileManagerException;
-use App\CoreBundle\Flysystem\SharedFolderAdapter;
+use App\CoreBundle\Message\FileManager\PasteFilesMessage;
+use App\CoreBundle\Model\Activity\ActivitySite;
 use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use App\CoreBundle\Model\FileManager\PartialUpload;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
+use App\CoreBundle\Service\FileManager\FileMover;
 use App\CoreBundle\Service\FileManager\FileSearcher;
+use App\CoreBundle\Service\FileManager\PasteProgress;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
-use League\Flysystem\Config;
 use League\Flysystem\CorruptedPathDetected;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemException;
-use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use SplFileInfo;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Filesystem\Path;
@@ -28,8 +29,10 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\EventListener\AbstractSessionListener;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * The routes of a file manager on one folder of the server (getBaseFolder()).
@@ -67,6 +70,24 @@ trait FileManagerTrait
      */
     protected abstract function getFileManagerWriteRole(): ?string;
 
+    /**
+     * Whose panel shows the files that the worker copies.
+     */
+    protected abstract function getFileManagerSite(): ActivitySite;
+
+    /**
+     * Where its page is, without the open folder: the `address` that the page gives to the FileManager component.
+     */
+    protected abstract function getFileManagerAddress(): string;
+
+    /**
+     * @return array{id: int, name: string}|null null when it is not the one of a library
+     */
+    protected function getFileManagerLibrary(): ?array
+    {
+        return null;
+    }
+
     private function denyAccessUnlessWriteGranted(): void
     {
         $role = $this->getFileManagerWriteRole();
@@ -87,16 +108,7 @@ trait FileManagerTrait
 
     public function getFilesystem(): Filesystem
     {
-        if (!$this->filesystem) {
-            // Through root(), which checks that the folder exists: the adapter would create a missing one.
-            // The library folders are shared through a group: a file another user owns can be written, not chmod-ed
-            $adapter = new SharedFolderAdapter($this->root()->absolute('/'), new PortableVisibilityConverter(filePublic: 0664, directoryPublic: 02775));
-            $this->filesystem = new Filesystem($adapter, [
-                Config::OPTION_DIRECTORY_VISIBILITY => 'public',
-                Config::OPTION_VISIBILITY => 'public',
-            ]);
-        }
-        return $this->filesystem;
+        return $this->filesystem ??= $this->root()->filesystem();
     }
 
     private function checkFolderOrException(string $path, bool $exists = true, $message = null): void
@@ -420,7 +432,8 @@ trait FileManagerTrait
 
     /**
      * The thumbnail of an image or a video, a 404 without a body when it has none. The page adds the size and the time of
-     * the file to the address (`v`), so the browser keeps the answer and does not ask again.
+     * the file to the address (`v`), so the browser keeps the answer and does not ask again. A 503 with a `Retry-After`,
+     * which it does not keep, while the server makes the ones of other files.
      */
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/thumbnail', name: 'thumbnail', methods: ['GET'])]
@@ -550,79 +563,77 @@ trait FileManagerTrait
         return $this->jsonFile($folder, $this->fileInfo($newPath));
     }
 
+    /**
+     * "Paste": copies or moves files into the folder `to`. A move on the same disk is a rename, done here. All the rest is
+     * one operation of the files_async worker, which the panel of the site shows: a large file takes minutes.
+     *
+     * {moved: [{id, file}], refused: [{id, reason}], queued}: the files moved here, each with its new entry, the ones left
+     * where they are, and whether the worker has the others.
+     */
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
-    #[Route('/copy', name: 'copy', methods: ['POST'])]
-    public function fmCopy(Request $req): Response
+    #[Route('/paste', name: 'paste', methods: ['POST'])]
+    public function fmPaste(Request $req, FileMover $mover, PasteProgress $pastes, MessageBusInterface $bus): Response
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $this->root()->entry($req->getPayload()->getString('id'));
-        $to = $this->root()->path($req->getPayload()->getString('to'));
-
-        // Verify source file and destination directory exist
-        $this->checkFileOrException($path);
+        $payload = $req->getPayload();
+        $action = $payload->getString('action');
+        $files = $payload->all('files');
+        if (!in_array($action, ['copy', 'move'], true) || $files === [] || !array_all($files, static fn (mixed $file): bool => is_string($file))) {
+            throw FileManagerException::badRequest('Nothing to paste.');
+        }
+        $paths = array_unique(array_map($this->root()->entry(...), $files));
+        $to = $this->root()->path($payload->getString('to'));
         $this->checkFolderOrException($to, message: 'Destination folder not found!');
+        self::closeSession($req);
 
-        $file = new File($this->root()->absolute($path));
-        $newPath = Path::join($to, $file->getFilename());
-
-        // Prepare filename components to handle name collisions
-        $i = 1;
-        $extension = Path::getExtension($file->getPathname());
-        if ($extension) {
-            $extension = "." . $extension;
+        $renames = $sizes = $moved = $refused = [];
+        foreach ($paths as $path) {
+            try {
+                $this->checkFileOrException($path);
+                if ($action === 'move' && $mover->isOnTheDiskOf($this->root(), $path, $to)) {
+                    $renames[] = $path;
+                } else {
+                    if ($action === 'move') {
+                        $mover->checkName($this->root(), $path, $to);
+                    }
+                    $sizes[$path] = (int) filesize($this->root()->absolute($path));
+                }
+            } catch (FileManagerException $e) {
+                $refused[] = ['id' => $path, 'reason' => $e->getMessage()];
+            }
+        }
+        if ($sizes !== []) {
+            // Before anything is moved: this one refuses them all
+            $mover->checkRoom($this->root(), $to, array_sum($sizes));
         }
 
-        // Generate an incremental suffix (e.g., "file (1).txt") if the destination name is already taken
-        while ($this->root()->isTaken($newPath)) {
-            $newPath = Path::join($to, Path::getFilenameWithoutExtension($file->getPathname()) . " ($i)" . $extension);
-            $i++;
+        foreach ($renames as $path) {
+            try {
+                $newPath = $mover->rename($this->root(), $this->getFileManagerKey(), $path, $to);
+                $moved[] = ['id' => $path, 'file' => $this->jsonFile($to, $this->fileInfo($newPath), false)];
+            } catch (FileManagerException $e) {
+                $refused[] = ['id' => $path, 'reason' => $e->getMessage()];
+            }
+        }
+        if ($sizes !== []) {
+            $paste = new PasteFilesMessage(
+                id: Uuid::v4()->toRfc4122(),
+                site: $this->getFileManagerSite(),
+                library: $this->getFileManagerLibrary(),
+                address: $this->getFileManagerAddress(),
+                folder: $this->getBaseFolder(),
+                fileManager: $this->getFileManagerKey(),
+                move: $action === 'move',
+                files: $sizes,
+                to: $to,
+                disk: $mover->diskOf($this->root(), $to),
+            );
+            $pastes->of($paste)->queue();
+            $bus->dispatch($paste);
         }
 
-        // Perform file copy operation
-        try {
-            $this->getFilesystem()->copy($path, $newPath);
-        } catch (FilesystemException $e) {
-            throw new HttpException(500, "Error copying file", $e);
-        }
-
-        return $this->jsonFile($to, $this->fileInfo($newPath));
-    }
-
-    #[IsGranted('ROLE_USER', null, 'Access Denied.')]
-    #[Route('/move', name: 'move', methods: ['POST'])]
-    public function fmMove(Request $req): Response
-    {
-        $this->denyAccessUnlessWriteGranted();
-
-        $path = $this->root()->entry($req->getPayload()->getString('id'));
-        $to = $this->root()->path($req->getPayload()->getString('to'));
-
-        // Verify source file and destination directory exist
-        $this->checkFileOrException($path);
-        $this->checkFolderOrException($to, message: 'Destination folder not found!');
-
-        $fileName = basename($path);
-        $newPath = Path::join($to, $fileName);
-
-        // Return early if the destination matches the source path
-        if ($path === $newPath) {
-            return $this->jsonFile($to, $this->fileInfo($newPath));
-        }
-
-        // Ensure the name is free: a rename would replace a link, whatever it points to
-        if ($this->root()->isTaken($newPath)) {
-            throw FileManagerException::conflict('A file with this name already exists in destination!');
-        }
-
-        try {
-            $this->getFilesystem()->move($path, $newPath);
-        } catch (FilesystemException $e) {
-            throw new HttpException(500, "Error moving file", $e);
-        }
-        $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
-
-        return $this->jsonFile($to, $this->fileInfo($newPath));
+        return $this->json(['moved' => $moved, 'refused' => $refused, 'queued' => $sizes !== []]);
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -803,14 +814,13 @@ trait FileManagerTrait
     }
 
     /**
-     * Puts an uploaded file in its place, if the name is still free. Two uploads that end together take turns: both would
-     * find it free, and one would replace the other.
+     * Puts an uploaded file in its place, if the name is still free. Two uploads that end together take turns.
      *
      * @param \Closure(): void $put
      */
     private function takeName(LockFactory $lockFactory, string $path, \Closure $put): void
     {
-        $lock = $lockFactory->createLock('file_manager_upload_' . hash('xxh128', $this->root()->absolute($path)));
+        $lock = $lockFactory->createLock($this->root()->lockOf($path));
         $lock->acquire(true);
         try {
             $this->checkFileOrException($path, false);

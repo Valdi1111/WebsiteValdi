@@ -10,6 +10,8 @@ use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Controller\OpenedFilesTrait;
 use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
+use App\CoreBundle\Service\FileManager\FileMover;
+use App\CoreBundle\Service\FileManager\PasteProgress;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
@@ -17,7 +19,9 @@ use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -26,6 +30,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -224,8 +229,7 @@ class ApiFilesControllerTest extends TestCase
             'fmTextPost' => Request::create('/text', 'POST', ['id' => '/note.txt', 'content' => 'overwritten']),
             'fmRenameFolder' => Request::create('/rename-folder', 'POST', ['id' => '/existing-folder', 'name' => 'renamed-folder']),
             'fmRenameFile' => Request::create('/rename-file', 'POST', ['id' => '/note.txt', 'name' => 'renamed.txt']),
-            'fmCopy' => Request::create('/copy', 'POST', ['id' => '/note.txt', 'to' => '/target-folder']),
-            'fmMove' => Request::create('/move', 'POST', ['id' => '/note.txt', 'to' => '/target-folder']),
+            'fmPaste' => Request::create('/paste', 'POST', ['action' => 'move', 'files' => ['/note.txt'], 'to' => '/target-folder']),
             'fmDeleteFolder' => Request::create('/delete-folder', 'POST', ['id' => '/existing-folder']),
             'fmDeleteFile' => Request::create('/delete-file', 'POST', ['id' => '/note.txt']),
             'fmUpload' => $this->uploadRequest(),
@@ -240,11 +244,12 @@ class ApiFilesControllerTest extends TestCase
      *
      * @return list<object>
      */
-    private function writeArgumentsFor(string $method): array
+    private function writeArgumentsFor(string $method, ?Request $request = null): array
     {
-        $request = $this->writeRequestFor($method);
+        $request ??= $this->writeRequestFor($method);
 
         return match ($method) {
+            'fmPaste' => [$request, new FileMover(new LockFactory(new InMemoryStore()), new InMemoryOpenedFileRepository(), new NullLogger()), new PasteProgress(new ArrayAdapter()), new MessageBus()],
             'fmUpload', 'fmUploadPart' => [$request, new LockFactory(new InMemoryStore())],
             default => [$request],
         };
@@ -274,7 +279,7 @@ class ApiFilesControllerTest extends TestCase
     public function testNonGetActionsAreDeniedToRegularUsersAndLeaveDiskUntouched(string $controllerClass, string $userRole, string $adminRole): void
     {
         $actions = self::nonGetRouteActions($controllerClass);
-        $this->assertGreaterThanOrEqual(12, count($actions), 'Expected at least the 12 FileManagerTrait write actions.');
+        $this->assertGreaterThanOrEqual(11, count($actions), 'Expected at least the 11 FileManagerTrait write actions.');
 
         foreach ($actions as $action) {
             $root = $this->createFixtureRoot('user-' . $action);
@@ -374,11 +379,8 @@ class ApiFilesControllerTest extends TestCase
         $this->assertDirectoryDoesNotExist($root . '/Saga');
         $this->assertDirectoryExists($root . '/Series');
 
-        $copy = $controller->fmCopy(Request::create('/copy', 'POST', ['id' => '/Series/info.txt', 'to' => '/target-folder']));
-        $this->assertSame(Response::HTTP_OK, $copy->getStatusCode());
-        $this->assertSame('updated text', file_get_contents($root . '/target-folder/info.txt'));
-
-        $move = $controller->fmMove(Request::create('/move', 'POST', ['id' => '/Series/info.txt', 'to' => '/existing-folder']));
+        // A copy is done by the worker (CoreBundle's FileManagerPasteTest)
+        $move = $controller->fmPaste(...$this->writeArgumentsFor('fmPaste', Request::create('/paste', 'POST', ['action' => 'move', 'files' => ['/Series/info.txt'], 'to' => '/existing-folder'])));
         $this->assertSame(Response::HTTP_OK, $move->getStatusCode());
         $this->assertFileDoesNotExist($root . '/Series/info.txt');
         $this->assertFileExists($root . '/existing-folder/info.txt');

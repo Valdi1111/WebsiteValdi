@@ -4,6 +4,7 @@ namespace App\Tests\CoreBundle\Controller;
 
 use App\CoreBundle\Controller\FileManagerTrait;
 use App\CoreBundle\Controller\OpenedFilesTrait;
+use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Repository\OpenedFileRepository;
 use App\CoreBundle\Service\FileManager\FileSearcher;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
@@ -94,7 +95,7 @@ class FileManagerConfinementTest extends WebTestCase
     /**
      * Every action with a request that works, and the kind of each value it reads from the client.
      *
-     * @return array<string, array{method: string, route: string, values: array<string, string>, kinds: array<string, 'path'|'entry'|'name'|'upload'>}>
+     * @return array<string, array{method: string, route: string, values: array<string, string|list<string>>, kinds: array<string, 'path'|'entry'|'name'|'upload'>}>
      */
     private static function actions(): array
     {
@@ -113,8 +114,8 @@ class FileManagerConfinementTest extends WebTestCase
             'fmMakeFile' => ['method' => 'POST', 'route' => '/make-file', 'values' => ['id' => '/dir', 'name' => 'new.txt'], 'kinds' => ['id' => 'path', 'name' => 'name']],
             'fmRenameFolder' => ['method' => 'POST', 'route' => '/rename-folder', 'values' => ['id' => '/dir', 'name' => 'new'], 'kinds' => ['id' => 'entry', 'name' => 'name']],
             'fmRenameFile' => ['method' => 'POST', 'route' => '/rename-file', 'values' => ['id' => '/note.txt', 'name' => 'new.txt'], 'kinds' => ['id' => 'entry', 'name' => 'name']],
-            'fmCopy' => ['method' => 'POST', 'route' => '/copy', 'values' => ['id' => '/note.txt', 'to' => '/target'], 'kinds' => ['id' => 'entry', 'to' => 'path']],
-            'fmMove' => ['method' => 'POST', 'route' => '/move', 'values' => ['id' => '/note.txt', 'to' => '/target'], 'kinds' => ['id' => 'entry', 'to' => 'path']],
+            // A move, which needs no worker (FileManagerPasteTest)
+            'fmPaste' => ['method' => 'POST', 'route' => '/paste', 'values' => ['action' => 'move', 'files' => ['/note.txt'], 'to' => '/target'], 'kinds' => ['files' => 'entry', 'to' => 'path']],
             'fmDeleteFolder' => ['method' => 'POST', 'route' => '/delete-folder', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'entry']],
             'fmDeleteFile' => ['method' => 'POST', 'route' => '/delete-file', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'entry']],
             'fmUpload' => ['method' => 'POST', 'route' => '/upload', 'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt'], 'kinds' => ['id' => 'path', 'original_path' => 'upload']],
@@ -138,7 +139,7 @@ class FileManagerConfinementTest extends WebTestCase
     }
 
     /**
-     * @param array<string, string> $values
+     * @param array<string, string|list<string>> $values
      */
     private function send(KernelBrowser $client, string $action, array $values): int
     {
@@ -197,7 +198,8 @@ class FileManagerConfinementTest extends WebTestCase
             foreach ($kinds as $parameter => $kind) {
                 foreach ($candidates[$kind] ?? [] as $candidate) {
                     $description = sprintf('%s with %s = %s', $action, $parameter, json_encode($candidate));
-                    self::assertSame($status, $this->send($client, $action, [...$values, $parameter => $candidate]), $description);
+                    $value = is_array($values[$parameter]) ? [...$values[$parameter], $candidate] : $candidate;
+                    self::assertSame($status, $this->send($client, $action, [...$values, $parameter => $value]), $description);
                     self::assertNotSame('', self::jsonResponse($client)['detail'], $description);
                     self::assertSame($before, $this->snapshot(), $description . ' changed the disk');
                     ++$tried;
@@ -359,22 +361,6 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertFalse(is_link($this->root . '/link'));
         self::assertSame('in dir', file_get_contents($this->root . '/dir/file.txt'));
         self::assertDirectoryExists($this->root . '/dir/sub');
-    }
-
-    public function testCopyAndMoveDoNotTouchALinkWithTheNameOfTheFile(): void
-    {
-        symlink($this->outside . '/secret.txt', $this->root . '/target/note.txt');
-        symlink($this->outside . '/created.txt', $this->root . '/target/note (1).txt');
-
-        $client = $this->client();
-        self::assertSame(200, $this->send($client, 'fmCopy', ['id' => '/note.txt', 'to' => '/target']));
-        self::assertSame('/target/note (2).txt', self::jsonResponse($client)['id']);
-        self::assertSame(409, $this->send($client, 'fmMove', ['id' => '/note.txt', 'to' => '/target']));
-
-        self::assertFileExists($this->root . '/note.txt');
-        self::assertTrue(is_link($this->root . '/target/note.txt'));
-        self::assertSame('secret', file_get_contents($this->outside . '/secret.txt'));
-        self::assertFileDoesNotExist($this->outside . '/created.txt');
     }
 
     public function testANameInUseIsRefusedWhateverUsesIt(): void
@@ -552,6 +538,19 @@ class FileManagerConfinementTest extends WebTestCase
         self::assertSame(404, $this->send($client, 'fmThumbnail', ['id' => '/note.txt']));
         self::assertSame('', $client->getResponse()->getContent());
         self::assertSame('max-age=' . ThumbnailMaker::KEEP_FAILURE_SECONDS . ', private', $client->getResponse()->headers->get('Cache-Control'));
+    }
+
+    public function testAThumbnailIsAskedForAgainWhileTheServerIsBusy(): void
+    {
+        $client = $this->client();
+        $thumbnails = $this->createStub(ThumbnailMaker::class);
+        $thumbnails->method('get')->willThrowException(FileManagerException::busy('Too many thumbnails are being made: try again later.', 1));
+        static::getContainer()->set(ThumbnailMaker::class, $thumbnails);
+
+        self::assertSame(503, $this->send($client, 'fmThumbnail', ['id' => '/dir/sub/photo.png']));
+        // The page tells it from the 503 of a missing root, which has no such header
+        self::assertResponseHeaderSame('Retry-After', '1');
+        self::assertStringNotContainsString('max-age=' . ThumbnailMaker::KEEP_FAILURE_SECONDS, (string) $client->getResponse()->headers->get('Cache-Control'));
     }
 
     public function testAThumbnailDoesNotKeepTheSessionOpen(): void

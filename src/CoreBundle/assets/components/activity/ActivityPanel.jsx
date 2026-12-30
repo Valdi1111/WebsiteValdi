@@ -1,10 +1,10 @@
-import { describeProgress, isActive } from "@CoreBundle/components/activity/activities";
+import { describeAmount, describeProgress, isActive } from "@CoreBundle/components/activity/activities";
 import { useActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import RelativeTime from "@CoreBundle/components/admin/RelativeTime";
 import { errorDetail } from "@CoreBundle/api-utils";
 import { formatCount } from "@CoreBundle/format-utils";
-import { ArrowLeftOutlined, CheckCircleOutlined, CloseCircleOutlined, ExclamationCircleOutlined } from "@ant-design/icons";
-import { Button, Divider, Empty, Flex, Progress, Spin, Typography } from "antd";
+import { ArrowLeftOutlined, CheckCircleOutlined, CloseCircleOutlined, ExclamationCircleOutlined, StopOutlined } from "@ant-design/icons";
+import { App, Button, Divider, Empty, Flex, Progress, Spin, Typography } from "antd";
 import axios from "axios";
 import React from "react";
 import { Link } from "react-router";
@@ -16,15 +16,38 @@ const SMALL = { fontSize: 12 };
 const ENDS = {
     completed: { label: 'Completed', icon: <CheckCircleOutlined/>, type: 'success' },
     failed: { label: 'Failed', icon: <CloseCircleOutlined/>, type: 'danger' },
+    stopped: { label: 'Stopped', icon: <StopOutlined/>, type: 'secondary' },
     interrupted: { label: 'Interrupted: the worker stopped', icon: <ExclamationCircleOutlined/>, type: 'warning' },
 };
 
 /**
+ * "Stop" of an operation that has it: the worker stops at its next step
+ */
+function StopButton({ site, id }) {
+    const { refresh } = useActivities();
+    const { message } = App.useApp();
+    const [stopping, setStopping] = React.useState(false);
+
+    const stop = () => {
+        setStopping(true);
+        axios.post(`/api/activity/${site}/${id}/stop`).catch(err => {
+            message.error(errorDetail(err));
+            setStopping(false);
+        }).finally(refresh);
+    };
+
+    return <Button type="link" size="small" disabled={stopping} onClick={stop} style={{ ...SMALL, height: 'auto', padding: 0 }}>
+        {stopping ? 'Stopping…' : 'Stop'}
+    </Button>;
+}
+
+/**
+ * @param {string} site
  * @param {import("@CoreBundle/components/activity/activities").Activity} activity
  * @param {() => void} onClose the page of the operation opens
  * @param {() => void} onDetails
  */
-function ActivityRow({ activity, onClose, onDetails }) {
+function ActivityRow({ site, activity, onClose, onDetails }) {
     const { title, library, link, status, processed, total, errors_count: errors, error, result, ended_at: endedAt } = activity;
     const active = isActive(activity);
     const end = ENDS[status];
@@ -52,13 +75,14 @@ function ActivityRow({ activity, onClose, onDetails }) {
                 {end && <Text style={SMALL}>
                     <Text type={end.type} style={SMALL}>{end.icon}</Text> {[
                         end.label,
-                        status !== 'completed' && total > 0 && `${processed.toLocaleString()} / ${total.toLocaleString()}`,
+                        status !== 'completed' && total > 0 && describeAmount(activity),
                         result,
                     ].filter(Boolean).join(', ')}
                 </Text>}
                 {errors > 0 && <Text type="danger" style={SMALL}>{end && ', '}{formatCount(errors, 'error')}</Text>}
                 {error && <Text type="danger" style={{ ...SMALL, display: 'block' }}>{error}</Text>}
             </div>
+            {active && activity.can_stop && <StopButton site={site} id={activity.id}/>}
             {activity.has_details && <Button type="link" size="small" onClick={onDetails} style={{ ...SMALL, height: 'auto', padding: 0 }}>Details</Button>}
         </Flex>
     </div>;
@@ -114,6 +138,6 @@ export default function ActivityPanel({ site, onClose }) {
     }
     return activities.map((activity, index) => <React.Fragment key={activity.id}>
         {index > 0 && <Divider style={{ margin: '8px 0' }}/>}
-        <ActivityRow activity={activity} onClose={onClose} onDetails={() => setShown(activity)}/>
+        <ActivityRow site={site} activity={activity} onClose={onClose} onDetails={() => setShown(activity)}/>
     </React.Fragment>);
 }

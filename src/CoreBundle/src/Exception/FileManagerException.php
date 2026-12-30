@@ -11,7 +11,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FileManagerException extends \RuntimeException implements UserFacingHttpExceptionInterface
 {
-    public function __construct(string $message, private readonly int $statusCode, ?\Throwable $previous = null)
+    /**
+     * @param array<string, string> $headers of the answer
+     */
+    public function __construct(string $message, private readonly int $statusCode, ?\Throwable $previous = null, private readonly array $headers = [])
     {
         parent::__construct($message, 0, $previous);
     }
@@ -40,6 +43,14 @@ class FileManagerException extends \RuntimeException implements UserFacingHttpEx
         return new self($message, Response::HTTP_SERVICE_UNAVAILABLE);
     }
 
+    /**
+     * The server has too much to do right now: the page asks again after $seconds.
+     */
+    public static function busy(string $message, int $seconds): self
+    {
+        return new self($message, Response::HTTP_SERVICE_UNAVAILABLE, headers: ['Retry-After' => (string) $seconds]);
+    }
+
     public function getStatusCode(): int
     {
         return $this->statusCode;
@@ -47,6 +58,6 @@ class FileManagerException extends \RuntimeException implements UserFacingHttpEx
 
     public function getHeaders(): array
     {
-        return [];
+        return $this->headers;
     }
 }

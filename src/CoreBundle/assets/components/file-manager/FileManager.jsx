@@ -1,5 +1,6 @@
 import { withErrorHandling } from "@CoreBundle/api-utils";
-import { isWithin, nearestInTree, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
+import { useActivityEnd } from "@CoreBundle/components/activity/ActivityProvider";
+import { folderOfLink, isWithin, nearestInTree, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
 import FileManagerContext from "@CoreBundle/components/file-manager/FileManagerContext";
 import createFileManagerApi from "@CoreBundle/components/file-manager/FileManagerApi";
 import FilePreview from "@CoreBundle/components/file-manager/preview/FilePreview";
@@ -28,6 +29,15 @@ const HIDDEN_PANEL_STYLE = { height: '100%', overflow: 'hidden' };
 const HIDDEN_TABLE_STYLE = { position: 'absolute', inset: 0, opacity: 0, pointerEvents: 'none' };
 
 const NO_FILES = [];
+
+/**
+ * Shows nothing. It renders again at each step of an operation, every 2 seconds, and the file manager with its table does
+ * not.
+ */
+function ActivityEnds({ onEnd }) {
+    useActivityEnd(onEnd);
+    return null;
+}
 
 /**
  * Root File Manager component.
@@ -149,17 +159,24 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         filesRequest.current++;
     }, []);
 
+    const listingRef = React.useRef(listing);
+    listingRef.current = listing;
+
     // Fetch files belonging to the active directory. Resolves to them, or to null when they could not be loaded or
-    // another request took their place
-    const reloadFiles = React.useCallback(async () => {
+    // another request took their place. With `quiet` the files shown stay until the new ones are here, and when they
+    // cannot be loaded, so the table keeps its place
+    const reloadFiles = React.useCallback(async ({ quiet = false } = {}) => {
         const request = ++filesRequest.current;
-        if (searchingRef.current) {
+        const folderId = openFolderId.current;
+        const keeps = quiet && listingRef.current.folderId === folderId && listingRef.current.state === 'loaded';
+        if (searchingRef.current && !keeps) {
             setListing({ folderId: null, files: NO_FILES, state: 'loading' });
             return null;
         }
         const isLatest = () => request === filesRequest.current;
-        const folderId = openFolderId.current;
-        setListing({ folderId, files: NO_FILES, state: 'loading' });
+        if (!keeps) {
+            setListing({ folderId, files: NO_FILES, state: 'loading' });
+        }
         try {
             const { data } = await api.fmFiles(folderId);
             if (!isLatest()) {
@@ -177,6 +194,9 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
             if (nearest !== null) {
                 app.message.warning(`The folder "${folderId}" does not exist: this is the nearest one that does`, 6);
                 openFolder(nearest, { replace: true });
+                return null;
+            }
+            if (keeps) {
                 return null;
             }
             setListing({ folderId, files: NO_FILES, state: 'failed' });
@@ -204,6 +224,18 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
             }
         }
     }, [openFolder, moveSearch, resultChanged]);
+
+    // The worker has copied files into the open folder, or moved them out of it, whoever asked for it
+    const onActivityEnd = async ({ pages }) => {
+        if (!pages?.some(page => folderOfLink(address, page) === selectedFolder.id)) {
+            return;
+        }
+        const reloaded = await reloadFiles({ quiet: true });
+        if (reloaded !== null) {
+            const ids = new Set(reloaded.map(({ id }) => id));
+            files.filter(({ id }) => !ids.has(id)).forEach(({ id }) => entryChanged(id));
+        }
+    };
 
     const openFolderOf = React.useCallback(
         entry => openFolder(parentId(entry.id), { fileName: entry.type === 'folder' ? null : entry.title }),
@@ -334,6 +366,7 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     return (
         <FileManagerContext value={contextValue}>
             {bulkActionDialog}
+            <ActivityEnds onEnd={onActivityEnd} />
             {/* Full-height container without document-level scrollbars */}
             <Layout style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                 <div style={{ flexShrink: 0 }}>

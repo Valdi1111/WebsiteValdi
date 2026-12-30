@@ -1,4 +1,7 @@
-import { isWithin } from "@CoreBundle/components/file-manager/address";
+import { isWithin } from "../address.js";
+
+/** Files that a message names, before "and 2 more" */
+const REFUSED_SHOWN = 3;
 
 /**
  * The files waiting to be pasted. Never folders: the server copies and moves files only.
@@ -42,4 +45,25 @@ export function clipboardAfterChange(clipboard, id, renamed = null) {
     // The open folder may be the renamed one, or be inside it
     const from = renamed && isFolder && clipboard.from && isChanged(clipboard.from) ? moved(clipboard.from) : clipboard.from;
     return { ...clipboard, items, from };
+}
+
+/**
+ * The clipboard after a paste: only what the server refused, to paste it somewhere else
+ *
+ * @param {FileClipboard} clipboard
+ * @param {{id: string, reason: string}[]} refused
+ * @returns {?FileClipboard} null when nothing was refused
+ */
+export function clipboardAfterPaste(clipboard, refused) {
+    const items = clipboard.items.filter(item => refused.some(({ id }) => id === item.id));
+    return items.length === 0 ? null : { ...clipboard, items };
+}
+
+/**
+ * @param {{id: string, reason: string}[]} refused
+ * @returns {string} "film.mkv: A file with this name already exists in destination!"
+ */
+export function describeRefused(refused) {
+    const lines = refused.slice(0, REFUSED_SHOWN).map(({ id, reason }) => `${id.split("/").at(-1)}: ${reason}`);
+    return [...lines, refused.length > REFUSED_SHOWN && `and ${refused.length - REFUSED_SHOWN} more`].filter(Boolean).join(" ");
 }

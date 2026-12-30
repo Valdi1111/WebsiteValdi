@@ -38,7 +38,7 @@ class ThumbnailMakerTest extends TestCase
 
     private function maker(string $ffmpeg = '/nonexistent/ffmpeg', string $ffprobe = '/nonexistent/ffprobe', int $processTimeout = 5): ThumbnailMaker
     {
-        return new ThumbnailMaker($this->cache, $this->lockFactory, $ffmpeg, $ffprobe, $processTimeout, maxWait: 0.1);
+        return new ThumbnailMaker($this->cache, $this->lockFactory, $ffmpeg, $ffprobe, $processTimeout);
     }
 
     /**
@@ -204,10 +204,10 @@ class ThumbnailMakerTest extends TestCase
             $this->maker()->get($image, 'image');
             self::fail('A third thumbnail was made.');
         } catch (FileManagerException $e) {
-            self::assertSame(503, $e->getStatusCode());
+            self::assertSame([503, ['Retry-After' => '1']], [$e->getStatusCode(), $e->getHeaders()]);
         }
 
-        // Waiting is not a failure of the file
+        // It is not a failure of the file
         $second->release();
         self::assertNotNull($this->maker()->get($image, 'image'));
 

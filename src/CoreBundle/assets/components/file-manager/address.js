@@ -103,6 +103,16 @@ export function parseAddress(base, { pathname, search }) {
 }
 
 /**
+ * @param {string} base
+ * @param {string} link of a page of the site
+ * @returns {?string} the id of the folder it opens, null when it is not of this file manager
+ */
+export function folderOfLink(base, link) {
+    const [pathname, search = ""] = link.split("?");
+    return pathname === base || pathname.startsWith(`${base}/`) ? parseAddress(base, { pathname, search }).folderId : null;
+}
+
+/**
  * The opposite of parseAddress()
  *
  * @param {string} base

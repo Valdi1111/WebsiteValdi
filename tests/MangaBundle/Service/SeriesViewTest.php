@@ -165,6 +165,9 @@ class SeriesViewTest extends TestCase
 
         $this->manga->setOriginalUrl('https://example.com/title/1');
         $this->assertSame('https://example.com/title/1', $this->view()->detail($this->user, $this->manga)['original_url']);
+
+        $this->manga->setTranslationGroup('Some Scans');
+        $this->assertSame('Some Scans', $this->view()->detail($this->user, $this->manga)['translation_group']);
     }
 
     public function testTheReleases(): void

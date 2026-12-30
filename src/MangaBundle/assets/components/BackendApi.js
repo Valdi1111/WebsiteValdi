@@ -21,11 +21,12 @@ import axios from "axios";
  * @property {LibrariesAPI} libraries
  * @property {() => Promise<axios.AxiosResponse<any>>} getDashboard {continue, libraries: {id, name, items}[]}, over every
  *           library
- * @property {(params: {limit?: number, offset?: number, q?: string, filter?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
- *           {series: Series[], series_count, total_count, missing_count}
+ * @property {(params: {limit?: number, offset?: number, q?: string, filter?: string, group?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
+ *           {series: Series[], series_count, total_count, missing_count, translation_groups}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getSeries SeriesDetail
- * @property {(id: string|number, data: {title: string, reading_mode: string, reading_direction: string, plain_number: ?string, original_url: ?string}) => Promise<axios.AxiosResponse<any>>} editSeries
+ * @property {(id: string|number, data: {title: string, reading_mode: string, reading_direction: string, plain_number: ?string, original_url: ?string, translation_group: ?string}) => Promise<axios.AxiosResponse<any>>} editSeries
  *           SeriesDetail (manga admins)
+ * @property {() => Promise<axios.AxiosResponse<any>>} getTranslationGroups {translation_groups: string[]}, of every library (manga admins)
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getPart PartDetail, for the reader
  * @property {(id: string|number, page: number, version: string, small: boolean) => string} pageUrl URL of the image of
  *           a page, from 1; version is the one of PartDetail, small asks for the page of a phone
@@ -97,6 +98,7 @@ export default function (apiUrl, libraryId, { message }) {
     api.getDashboard = () => axiosInstance.get('/dashboard');
 
     api.getSeriesList = (params) => axiosInstance.get(`/libraries/${libraryId}/series`, { params });
+    api.getTranslationGroups = () => axiosInstance.get('/translation-groups');
     api.getSeries = (id) => axiosInstance.get(`/libraries/${libraryId}/series/${id}`);
     api.editSeries = (id, data) => axiosInstance.put(`/libraries/${libraryId}/series/${id}`, data);
 

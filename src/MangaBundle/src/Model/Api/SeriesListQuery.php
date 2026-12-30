@@ -29,6 +29,10 @@ readonly class SeriesListQuery
         public ?string           $order = null,
 
         public ?SeriesListFilter $filter = null,
+
+        /** Only the series of this translation group */
+        #[Assert\Length(max: 255)]
+        public ?string           $group = null,
     ) {
     }
 

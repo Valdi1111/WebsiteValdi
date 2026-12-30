@@ -236,12 +236,13 @@ class SeriesRelinkerTest extends TestCase
     public function testWhereASeriesComesFrom(?string $old, ?string $new, string $expected): void
     {
         [$gone, $series] = $this->movedSeries();
-        $gone->setOriginalUrl($old);
-        $series->setOriginalUrl($new);
+        // The translation group follows the same rule
+        $gone->setOriginalUrl($old)->setTranslationGroup($old);
+        $series->setOriginalUrl($new)->setTranslationGroup($new);
 
         $this->seriesRelinker()->relinkSeries($gone, $series->getId());
 
-        $this->assertSame($expected, $gone->getOriginalUrl());
+        $this->assertSame([$expected, $expected], [$gone->getOriginalUrl(), $gone->getTranslationGroup()]);
     }
 
     /**

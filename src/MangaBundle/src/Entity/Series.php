@@ -50,6 +50,10 @@ class Series
     #[ORM\Column(length: 2000, nullable: true)]
     private ?string $originalUrl = null;
 
+    /** Who translated it, as an admin writes it */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $translationGroup = null;
+
     #[ORM\Column(length: 20, enumType: DiskState::class, options: ['default' => DiskState::Present])]
     private DiskState $state = DiskState::Present;
 
@@ -193,6 +197,18 @@ class Series
     public function setOriginalUrl(?string $originalUrl): static
     {
         $this->originalUrl = $originalUrl;
+
+        return $this;
+    }
+
+    public function getTranslationGroup(): ?string
+    {
+        return $this->translationGroup;
+    }
+
+    public function setTranslationGroup(?string $translationGroup): static
+    {
+        $this->translationGroup = $translationGroup;
 
         return $this;
     }

@@ -3,6 +3,7 @@ import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
 import CoverPicker from "@MangaBundle/components/shared/CoverPicker";
 import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
 import LockableItem, { LocksItem } from "@MangaBundle/components/shared/LockableItem";
+import TranslationGroupInput from "@MangaBundle/components/series/TranslationGroupInput";
 import { editedFields, isChanged, mergeFields, mergeLocks, readable } from "@MangaBundle/utils/metadata";
 import { PLAIN_NUMBERS, plainNumberLabel } from "@MangaBundle/utils/plainNumbers";
 import { AS_LIBRARY, DIRECTIONS, MODES, nameOf } from "@MangaBundle/utils/readingModes";
@@ -10,7 +11,7 @@ import { Form, Input, InputNumber, Select } from "antd";
 import React from "react";
 
 /** The fields by the request that saves them */
-const SETTINGS = ['title', 'original_url', 'reading_mode', 'reading_direction', 'plain_number'];
+const SETTINGS = ['title', 'original_url', 'translation_group', 'reading_mode', 'reading_direction', 'plain_number'];
 const METADATA = ['description', 'authors', 'artists', 'genres', 'status', 'year'];
 /** The fields with a lock; the cover has its own, see CoverPicker */
 const LOCKABLE = ['title', ...METADATA];
@@ -60,6 +61,7 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
         initialValues={{
             title: series.title,
             original_url: series.original_url,
+            translation_group: series.translation_group,
             reading_mode: series.reading_mode,
             reading_direction: series.reading_direction,
             plain_number: series.plain_number ?? NUMBER_AS_LIBRARY,
@@ -89,6 +91,9 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
             rules={[{ pattern: /^https?:\/\//i, message: 'Enter the whole address, with https://.' }]}
         >
             <Input maxLength={2000} inputMode="url" placeholder="https://"/>
+        </Form.Item>
+        <Form.Item label="Translation group" name="translation_group" extra="Choose one that another series has, or write a new one.">
+            <TranslationGroupInput/>
         </Form.Item>
         <Form.Item label="Cover">
             <CoverPicker

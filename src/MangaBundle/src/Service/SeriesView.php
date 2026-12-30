@@ -82,6 +82,7 @@ class SeriesView
             'plain_number' => $series->getPlainNumber(),
             'library_plain_number' => $series->getLibrary()->getPlainNumber(),
             'original_url' => $series->getOriginalUrl(),
+            'translation_group' => $series->getTranslationGroup(),
             'continue' => $this->toContinue($parts, $progress),
             'releases' => $this->releases($series),
             'parts' => array_map(fn (Part $part): array => $this->part($part, $progress[$part->getId()] ?? null, $metadata[$part->getId()]), PartOrder::withMissingInPlace($parts)),

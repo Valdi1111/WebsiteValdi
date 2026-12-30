@@ -45,7 +45,7 @@ class ApiSeriesController extends AbstractController
 
     /**
      * One page of the list, searched and sorted on the server: {series, series_count,
-     * total_count, missing_count}.
+     * total_count, missing_count, translation_groups}.
      */
     #[Route('/series', name: 'series', methods: ['GET'])]
     public function list(
@@ -115,13 +115,21 @@ class ApiSeriesController extends AbstractController
         }
         $series->setReadingMode($input->readingMode)
             ->setReadingDirection($input->readingDirection)
-            ->setOriginalUrl(trim($input->originalUrl ?? '') ?: null);
+            ->setOriginalUrl(self::text($input->originalUrl))
+            ->setTranslationGroup(self::text($input->translationGroup));
         if ($input->plainNumber !== $series->getPlainNumber()) {
             $updater->updateSeries($series->setPlainNumber($input->plainNumber));
         }
         $this->entityManager->flush();
 
         return $this->json($this->view->detail($user, $series));
+    }
+
+    private static function text(?string $text): ?string
+    {
+        $text = trim($text ?? '');
+
+        return $text === '' ? null : $text;
     }
 
     /**

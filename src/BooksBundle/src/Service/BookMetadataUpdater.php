@@ -9,6 +9,7 @@ use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Model\Epub\EpubArchive;
 use App\BooksBundle\Model\Epub\EpubCreator;
+use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 
@@ -46,7 +47,7 @@ class BookMetadataUpdater
         }
         $changes = $this->applyAndCompare($book, $metadata, self::snapshot($metadata));
         if ($book->getId() !== null && ($refreshCover || isset($changes['cover']))) {
-            $this->cacheManager->remove((string) $book->getId());
+            $this->cacheManager->remove((string) $book->getId(), BookMetadataNormalizer::FILTERS);
         }
 
         return $changes;

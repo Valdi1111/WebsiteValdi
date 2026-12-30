@@ -19,9 +19,6 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'books:covers:warmup', description: 'Generate the cached cover images of the books that have a cover')]
 class BooksCoversWarmupCommand extends Command
 {
-    /** The filters of the covers: the cards, then the detail */
-    public const array FILTERS = [BookMetadataNormalizer::FILTER_THUMB, BookMetadataNormalizer::FILTER_COVER];
-
     /** The books the cover loader finds are let go after this many, so that a long run keeps a flat memory */
     public const int CLEAR_EVERY = 50;
 
@@ -38,17 +35,17 @@ class BooksCoversWarmupCommand extends Command
      */
     public function __invoke(
         SymfonyStyle $io,
-        #[Option('Only this filter: books_thumb (the cards) or books_cover (the detail); both when omitted', suggestedValues: self::FILTERS)]
+        #[Option('Only this filter: books_thumb (the cards) or books_cover (the detail); both when omitted', suggestedValues: BookMetadataNormalizer::FILTERS)]
         array $filter = [],
         #[Option('Only the book with this id')]
         ?int $book = null,
         #[Option('Generate the images again, also the ones already cached')]
         bool $force = false,
     ): int {
-        $filters = $filter === [] ? self::FILTERS : array_values(array_unique($filter));
-        $unknown = array_diff($filters, self::FILTERS);
+        $filters = $filter === [] ? BookMetadataNormalizer::FILTERS : array_values(array_unique($filter));
+        $unknown = array_diff($filters, BookMetadataNormalizer::FILTERS);
         if ($unknown !== []) {
-            $io->error(sprintf('Unknown filter "%s": use %s.', implode('", "', $unknown), implode(' or ', self::FILTERS)));
+            $io->error(sprintf('Unknown filter "%s": use %s.', implode('", "', $unknown), implode(' or ', BookMetadataNormalizer::FILTERS)));
 
             return Command::INVALID;
         }

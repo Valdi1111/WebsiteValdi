@@ -13,6 +13,7 @@ use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\Editor\BookEditor;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
 use App\CoreBundle\Entity\User;
@@ -36,6 +37,7 @@ use Symfony\Component\Validator\Validation;
  *   of those cases; on success the Book is
  *   persisted with the metadata read from the file, on the shelf of its first folder looked up in this library;
  * - recreate: reads the file again and drops the thumbnails; a book of another library is "not found";
+ * - delete: drops the thumbnails of the book, and not the ones of the manga with the same id;
  * - the file routes: confined to the library, 404 for a book of another library;
  * - BookAddInput: only non-empty .epub paths pass the validation.
  *
@@ -474,6 +476,18 @@ class ApiBooksAddControllerTest extends TestCase
         $this->assertSame(0, $this->flushes);
         $this->assertSame([], $this->published);
         $this->assertSame([], $this->removedThumbnails);
+    }
+
+    public function testADeletedBookTakesOnlyItsOwnThumbnails(): void
+    {
+        $book = $this->registeredBook('/Saga/Vol 2.epub')->setBookMetadata(new BookMetadata()->setCover(true));
+        $cacheManager = $this->createMock(CacheManager::class);
+        $cacheManager->expects($this->once())->method('remove')->with('7', ['books_thumb', 'books_cover']);
+
+        $response = $this->controller()->apiBooksIdDelete($book, $this->publisher(), $cacheManager, $this->createStub(BookEditor::class));
+
+        $this->assertSame(['id' => 7], json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
+        $this->assertSame([[$book, BookUpdatePublisher::REMOVE]], $this->published);
     }
 
     public function testServesTheFileOfABook(): void

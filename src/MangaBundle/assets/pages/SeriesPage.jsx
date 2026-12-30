@@ -265,7 +265,7 @@ function SeriesContent({ seriesId }) {
     }
 
     const folder = series && series.path !== series.title ? series.path : null;
-    // On a phone the counts are next to the folder, when there is one
+    // On a phone the tags are next to the folder, when there is one
     const nextBelow = isMobile && folder === null;
 
     return <PageBody padding="16px 24px" footer={bar}>
@@ -319,7 +319,7 @@ function SeriesContent({ seriesId }) {
             </Tooltip>}
             // On a phone it takes the lines it needs, instead of being cut
             title={<span style={{ whiteSpace: isMobile ? 'normal' : undefined }}>{series?.title ?? 'Series'}</span>}
-            count={series?.releases && <>
+            tags={series?.releases && <>
                 <SeriesNewVolumes releases={series.releases}/>
                 {!nextBelow && <SeriesNextVolume releases={series.releases}/>}
             </>}

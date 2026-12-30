@@ -269,8 +269,8 @@ export default function LibraryShelf() {
             before={back}
             // On a phone or a tablet it takes the lines it needs, instead of being cut
             title={<span style={{ whiteSpace: isNarrow ? 'normal' : undefined }}>{title}</span>}
-            count={data && <>
-                <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>
+            count={data && <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>}
+            tags={data && <>
                 {!shelf?.missing && missingCount > 0 && <MissingTag count={missingCount} title="Books that are not on the disk any more"/>}
                 {shelf && <ShelfNewVolumes shelf={shelf}/>}
                 {shelf && <ShelfNextVolume shelf={shelf}/>}

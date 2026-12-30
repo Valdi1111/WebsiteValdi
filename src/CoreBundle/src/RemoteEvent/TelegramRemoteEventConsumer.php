@@ -8,7 +8,7 @@ use Symfony\Component\RemoteEvent\Consumer\ConsumerInterface;
 use Symfony\Component\RemoteEvent\RemoteEvent;
 
 /**
- * The updates posted to /webhook/telegram (TelegramRequestParser), in the core_chat worker: the name is the type of
+ * The updates posted to /webhook/telegram (TelegramRequestParser), in the core worker: the name is the type of
  * the webhook route (webhook.routing.telegram).
  */
 #[AsRemoteEventConsumer(self::TYPE)]

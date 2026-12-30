@@ -157,7 +157,7 @@ if [ -n "$NODE_SERVICES_FAILED" ]; then
 fi
 
 echo "15) Point the Telegram bot to its webhook"
-# After the workers started again: the updates are handled by the core_chat workers, which must run this version.
+# After the workers started again: the updates are handled by the core worker, which must run this version.
 # Sends the Telegram updates (chat commands, buttons) to ${DEFAULT_URI}/webhook/telegram with TELEGRAM_WEBHOOK_SECRET.
 # Skipped with a note while TELEGRAM_DSN has no bot token or the secret is empty; a failure (Telegram unreachable, URL
 # refused) only warns: the site itself is deployed, and the webhook can be set again by hand with the same command.

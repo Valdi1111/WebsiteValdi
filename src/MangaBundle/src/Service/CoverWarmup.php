@@ -15,7 +15,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * Makes the covers of the volumes and the chapters that are not there yet, of every library: after a scan, and after
  * anything else that reads files again. The pages show no first page before it, and are told when it is there.
  *
- * The core_async worker has other tasks: a run stops after a minute, and queues the next one.
+ * The library_async worker has other tasks: a run stops after a minute, and queues the next one.
  *
  * @phpstan-import-type Covers from CoverProgress
  */
@@ -131,6 +131,6 @@ class CoverWarmup
 
     private function queue(): void
     {
-        $this->bus->dispatch(new RunCommandMessage('manga:covers:warmup', throwOnFailure: false), [new TransportNamesStamp('core_async')]);
+        $this->bus->dispatch(new RunCommandMessage('manga:covers:warmup', throwOnFailure: false), [new TransportNamesStamp('library_async')]);
     }
 }

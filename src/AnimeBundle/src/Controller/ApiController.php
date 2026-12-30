@@ -430,7 +430,7 @@ class ApiController extends AbstractController
         MessageBusInterface $bus
     ): Response
     {
-        $bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker"), [new TransportNamesStamp('core_async')]);
+        $bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker"), [new TransportNamesStamp('library_async')]);
         return $this->json(['ok' => true]);
     }
 

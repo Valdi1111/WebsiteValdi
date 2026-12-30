@@ -8,7 +8,7 @@ use App\CoreBundle\Model\Chat\ChatReplyTarget;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * A button press authorized in the synchronous phase, run by a core_chat worker.
+ * A button press authorized in the synchronous phase, run by the core worker.
  */
 #[AsMessage('core_chat')]
 final readonly class HandleChatActionMessage

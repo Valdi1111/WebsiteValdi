@@ -12,7 +12,7 @@ use App\CoreBundle\Model\Chat\ChatUser;
 use Psr\Log\LoggerInterface;
 
 /**
- * Runs an accepted command or button press: in the core_chat worker (the message handlers) and in chat:run.
+ * Runs an accepted command or button press: in the core worker (the message handlers) and in chat:run.
  *
  * Always returns an answer to send, since a deferred answer must always be closed: a failure (exception, empty answer,
  * user deleted, unlinked or disabled since the request) becomes a generic error, flagged as failed. Exceptions are logged

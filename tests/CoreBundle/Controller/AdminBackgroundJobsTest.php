@@ -110,9 +110,9 @@ class AdminBackgroundJobsTest extends WebTestCase
     {
         $client = $this->createClientOf($this->createUser(['ROLE_SUPER_ADMIN']));
         $buildTime = static::getContainer()->getParameterBag()->get('container.build_time') - self::BOOT_TIME;
-        $this->addProcess(10, self::workerCommandLine('core_async', '-vv', '--limit=100', '--time-limit=3600'), $buildTime + 60);
-        $this->addProcess(11, self::workerCommandLine('core_chat', '-vv'), $buildTime - 60);
-        $this->addProcess(12, self::workerCommandLine('core_chat', '-vv'), $buildTime + 60);
+        $this->addProcess(10, self::workerCommandLine('core_chat', 'core_async', '-vv', '--limit=100', '--time-limit=3600'), $buildTime + 60);
+        $this->addProcess(11, self::workerCommandLine('anime_episode_download', '-vv'), $buildTime - 60);
+        $this->addProcess(12, self::workerCommandLine('anime_episode_download', '-vv'), $buildTime + 60);
         $this->addProcess(13, self::workerCommandLine('scheduler_.*', '-vv'), $buildTime + 60);
         // Started by hand, or by a Supervisor configuration of before the last release
         $this->addProcess(14, self::workerCommandLine('hoyoverse', '--limit', '100'), $buildTime + 60);
@@ -125,7 +125,7 @@ class AdminBackgroundJobsTest extends WebTestCase
         $this->assertSame([null, null], array_slice($names, -2));
         $this->assertSame([
             'name' => 'website-messenger-core',
-            'queues' => ['core_async'],
+            'queues' => ['core_chat', 'core_async'],
             'expected' => 1,
             'processes' => [[
                 'pid' => 10,
@@ -136,9 +136,9 @@ class AdminBackgroundJobsTest extends WebTestCase
         ], $workers[0]);
 
         $workersByName = array_column(array_slice($workers, 0, -2), null, 'name');
-        $chat = $workersByName['website-messenger-core-chat'];
-        $this->assertSame(2, $chat['expected']);
-        $this->assertSame([11 => true, 12 => false], array_column($chat['processes'], 'outdated', 'pid'));
+        $downloads = $workersByName['website-messenger-anime-episode-download'];
+        $this->assertSame(6, $downloads['expected']);
+        $this->assertSame([11 => true, 12 => false], array_column($downloads['processes'], 'outdated', 'pid'));
         $games = $workersByName['website-messenger-games'];
         $this->assertSame(['elementagames', 'perfectworld', 'kurogames', 'gryphline', 'hoyoverse'], $games['queues']);
         $this->assertSame([], $games['processes']);
@@ -176,8 +176,9 @@ class AdminBackgroundJobsTest extends WebTestCase
             'delayed' => 1,
             'failed' => 1,
             'running' => [['message_class' => SendEmailMessage::class, 'started_at' => '2026-12-26T11:20:00+00:00']],
-        ], $response['queues'][0]);
+        ], $response['queues'][1]);
         $queues = array_column($response['queues'], null, 'name');
+        $this->assertSame(['core_chat', 'core_async', 'library_async'], array_slice(array_keys($queues), 0, 3), 'In the order of programs.list');
         $this->assertSame([
             'name' => 'anime_episode_download',
             'waiting' => 1,

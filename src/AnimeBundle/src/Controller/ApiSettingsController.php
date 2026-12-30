@@ -103,7 +103,7 @@ class ApiSettingsController extends AbstractController
             && ($after['tracker_users'][$tracker] !== $before['tracker_users'][$tracker]
                 || ($tracker === $after['main_tracker'] && $tracker !== $before['main_tracker']))));
         foreach ($refreshed as $tracker) {
-            $bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker"), [new TransportNamesStamp('core_async')]);
+            $bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker"), [new TransportNamesStamp('library_async')]);
         }
 
         return $this->json(['settings' => $after, 'refreshed' => $refreshed]);

@@ -12,7 +12,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
- * Sends the answers of the core_chat worker through the sender of their platform (ChatReplySenderInterface).
+ * Sends the answers of the core worker through the sender of their platform (ChatReplySenderInterface).
  */
 class ChatReplyDelivery
 {

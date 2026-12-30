@@ -10,7 +10,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
-#[AsCronTask('*/5 * * * *', transports: 'core_async')]
+#[AsCronTask('*/5 * * * *', transports: 'library_async')]
 #[AsCommand(name: 'anime:check-new-episodes', description: 'Check the main provider for new episodes')]
 class AnimeCheckNewEpisodesCommand extends Command
 {

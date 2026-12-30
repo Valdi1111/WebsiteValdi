@@ -11,7 +11,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
-#[AsCronTask('@midnight', arguments: ['--tracker' => self::MAIN_TRACKER], transports: 'core_async')]
+#[AsCronTask('@midnight', arguments: ['--tracker' => self::MAIN_TRACKER], transports: 'library_async')]
 #[AsCommand(name: 'anime:cache-refresh', description: 'Anime tracking cache refresh')]
 class AnimeCacheRefreshCommand extends Command
 {

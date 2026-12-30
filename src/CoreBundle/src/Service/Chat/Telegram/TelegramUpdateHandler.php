@@ -17,7 +17,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * The one place an update of the Telegram bot (https://core.telegram.org/bots/api#update) is handled: from the webhook
- * (TelegramRemoteEventConsumer, already in a core_chat worker) and from telegram:updates:poll (development). Both are
+ * (TelegramRemoteEventConsumer, already in the core worker) and from telegram:updates:poll (development). Both are
  * background processes, so everything runs here at once: a command through ChatDispatcher::runCommand(), a button press
  * through ChatDispatcher::prepareAction() then ChatExecutor::handleAction().
  *

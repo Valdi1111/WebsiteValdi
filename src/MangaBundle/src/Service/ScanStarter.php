@@ -8,7 +8,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 /**
- * Queues the scan of a library: the same command that runs at night, on the core_async worker.
+ * Queues the scan of a library: the same command that runs at night, on the library_async worker.
  *
  * @phpstan-import-type Scan from ScanProgress
  */
@@ -31,7 +31,7 @@ class ScanStarter
         }
         $scan = $progress->queue();
         // Not tried again by the queue: a failed scan is shown by the page, and the button starts a new one
-        $this->bus->dispatch(new RunCommandMessage("manga:scan --library={$library->getId()}", throwOnFailure: false), [new TransportNamesStamp('core_async')]);
+        $this->bus->dispatch(new RunCommandMessage("manga:scan --library={$library->getId()}", throwOnFailure: false), [new TransportNamesStamp('library_async')]);
 
         return $scan;
     }

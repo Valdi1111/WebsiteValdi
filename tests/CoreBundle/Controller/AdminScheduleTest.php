@@ -111,7 +111,7 @@ class AdminScheduleTest extends WebTestCase
             'detail' => self::CHECK_NEW_EPISODES,
             'trigger' => '*/5 * * * *',
             'timezone' => null,
-            'queue' => 'core_async',
+            'queue' => 'library_async',
             'next_run_at' => '2026-12-26T19:00:00+01:00',
             'overdue' => false,
             'last_run' => null,
@@ -181,7 +181,7 @@ class AdminScheduleTest extends WebTestCase
 
         $this->assertResponseStatusCodeSame(Response::HTTP_NO_CONTENT);
         // Queued, not run by the request
-        $queued = self::getQueuedMessages('core_async');
+        $queued = self::getQueuedMessages('library_async');
         $this->assertCount(1, $queued);
         $this->assertEquals(new RunCommandMessage(self::CHECK_NEW_EPISODES), $queued[0]->getMessage());
         $context = $queued[0]->last(ScheduledStamp::class)->messageContext;
@@ -248,7 +248,7 @@ class AdminScheduleTest extends WebTestCase
         $client->request($method, self::apiUrl(self::pathOfARealTask($path)));
 
         $this->assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED);
-        self::assertQueuedMessageCount(0, 'core_async');
+        self::assertQueuedMessageCount(0, 'library_async');
     }
 
     #[DataProvider('apiRequests')]
@@ -259,7 +259,7 @@ class AdminScheduleTest extends WebTestCase
         $client->request($method, self::apiUrl(self::pathOfARealTask($path)));
 
         $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-        self::assertQueuedMessageCount(0, 'core_async');
+        self::assertQueuedMessageCount(0, 'library_async');
     }
 
     #[DataProvider('apiRequests')]
@@ -279,6 +279,6 @@ class AdminScheduleTest extends WebTestCase
 
         $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
         $this->assertSame('Manage the background jobs from the admin page, not with an API token.', self::jsonResponse($client)['detail']);
-        self::assertQueuedMessageCount(0, 'core_async');
+        self::assertQueuedMessageCount(0, 'library_async');
     }
 }

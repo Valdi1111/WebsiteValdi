@@ -8,7 +8,7 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * Convert the first of these parts to .cbz. The others go in a new message at the end of the queue, so the other tasks of
  * the worker get their turn.
  */
-#[AsMessage('core_async')]
+#[AsMessage('library_async')]
 final readonly class ConvertPartsMessage
 {
     /**

@@ -38,6 +38,8 @@ export function CountTag({ total, filtered = null, compact = false, noun = null 
  */
 export default function BooksToolbar({ title, before, count, subtitle, actions, children }) {
     const isMobile = useIsMobile();
+    // On a phone the title takes the whole row, when there is another one for the count
+    const countBelow = isMobile && Boolean(subtitle);
 
     return <Flex vertical gap={isMobile ? 8 : 10} style={{ marginBottom: isMobile ? 8 : 16 }}>
         <Flex align="center" justify="space-between" gap={8}>
@@ -46,11 +48,12 @@ export default function BooksToolbar({ title, before, count, subtitle, actions, 
                 <div style={{ minWidth: 0 }}>
                     <Flex align="center" gap={8} style={{ minWidth: 0 }}>
                         <Text strong ellipsis style={{ fontSize: isMobile ? 16 : 18, lineHeight: 1.3 }}>{title}</Text>
-                        {count}
+                        {!countBelow && count}
                     </Flex>
-                    {subtitle && <Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>
-                        {subtitle}
-                    </Text>}
+                    {subtitle && <Flex align="center" gap={6} style={{ minWidth: 0 }}>
+                        {countBelow && count}
+                        <Text type="secondary" ellipsis style={{ fontSize: 12 }}>{subtitle}</Text>
+                    </Flex>}
                 </div>
             </Flex>
             {actions && <Flex gap={8} style={{ flexShrink: 0 }}>{actions}</Flex>}

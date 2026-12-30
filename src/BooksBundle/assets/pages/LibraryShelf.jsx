@@ -6,7 +6,7 @@ import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/Boo
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
-import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
+import BookGroupSections, { JumpButton } from "@BooksBundle/components/library/shelves/BookGroupSections";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfEditDrawer from "@BooksBundle/components/library/shelves/ShelfEditDrawer";
 import ShelfNewVolumes, { ShelfNextVolume } from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
@@ -59,6 +59,8 @@ const SORTS = {
     added: { label: 'Recently added', compare: (a, b) => (a.created === b.created ? natural(a.url, b.url) : (a.created < b.created ? 1 : -1)) },
 };
 
+const groupLabel = group => group.name ?? 'Library root';
+
 /**
  * A shelf (`/libraries/:libraryId/shelves/:shelfId`), or the books in no shelf (`…/shelves/none`).
  *
@@ -66,8 +68,8 @@ const SORTS = {
  *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
  * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
  * - Admins get "Add books" (the new files of the shelf's folder), "Check files" (useFileCheck), "Refresh metadata"
- *   (useRefreshMetadata), "Edit" and "Delete" in the header; on a phone or a tablet all but the first go to a menu. "Not
- *   in shelves" has only "Check files" and "Refresh metadata".
+ *   (useRefreshMetadata), "Edit" and "Delete" in the header; on a phone they go to a menu, on a tablet all but the first.
+ *   "Not in shelves" has only "Check files" and "Refresh metadata".
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
  * - The volumes of the series that came out after the last one of the shelf are next to the count (ShelfNewVolumes),
  *   and so is the first one to come (ShelfNextVolume), which on a phone or a tablet goes below the controls.
@@ -79,6 +81,7 @@ export default function LibraryShelf() {
     const { shelfId } = useParams();
     const notInShelves = shelfId === 'none';
     const [data, setData] = React.useState(null);
+    const sections = React.useRef(null);
     const [error, setError] = React.useState(null);
     const [notFound, setNotFound] = React.useState(false);
     const [editOpen, setEditOpen] = React.useState(false);
@@ -197,11 +200,10 @@ export default function LibraryShelf() {
     } else if (isAdmin && shelf) {
         actions = isNarrow
             ? <>
-                <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)} aria-label="Add books">
-                    {isMobile ? null : 'Add books'}
-                </Button>
+                {!isMobile && <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)}>Add books</Button>}
                 <Dropdown trigger={['click']} menu={{
                     items: [
+                        ...(isMobile ? [{ key: 'add', label: 'Add books', icon: <PlusOutlined/>, onClick: () => openBookAdd(shelf.path) }] : []),
                         { key: 'check', label: 'Check files', icon: <FileSearchOutlined/>, disabled: checking, onClick: checkShelfFiles },
                         { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, disabled: books.length === 0, onClick: refreshShelf },
                         { key: 'edit', label: 'Edit shelf', icon: <EditOutlined/>, onClick: () => setEditOpen(true) },
@@ -233,8 +235,9 @@ export default function LibraryShelf() {
             </Empty>;
     } else {
         content = <BookGroupSections
+            ref={sections}
             groups={groups}
-            label={group => group.name ?? 'Library root'}
+            label={groupLabel}
             extra={notInShelves && isAdmin
                 ? group => group.folder !== '/' && <Button size="small" icon={<PlusOutlined/>} onClick={() => setCreateFolder(group.folder)}>
                     {isMobile ? 'Shelf' : 'Create shelf'}
@@ -293,6 +296,7 @@ export default function LibraryShelf() {
                 style={{ width: 150 }}
                 aria-label="Sort by"
             />
+            {isMobile && groups.length > 1 && <JumpButton groups={groups} label={groupLabel} onJump={folder => sections.current?.jump(folder)}/>}
             <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>
             {/* No room next to the name */}
             {shelf && isNarrow && <ShelfNextVolume shelf={shelf}/>}

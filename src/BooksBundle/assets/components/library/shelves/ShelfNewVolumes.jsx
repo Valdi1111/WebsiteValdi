@@ -1,4 +1,5 @@
 import formatReleaseDate from "@BooksBundle/components/library/shelves/releaseDate";
+import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { Button, Flex, Popover, Typography } from "antd";
 import React from "react";
 
@@ -37,10 +38,11 @@ function VolumesButton({ title, volumes, source, color, style, children }) {
  * @param {VolumesSource} source
  */
 export function NewVolumes({ volumes, source }) {
+    const isMobile = useIsMobile();
     if (volumes.length === 0) {
         return null;
     }
-    return <VolumesButton title="New volumes" volumes={volumes} source={source} color="gold" style={{ flex: 'none' }}>
+    return <VolumesButton title="New volumes" volumes={volumes} source={source} color="gold" style={{ flex: 'none', ...(isMobile && { fontSize: 12, height: 22, paddingInline: 6 }) }}>
         {volumes.length} new
     </VolumesButton>;
 }

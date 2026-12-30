@@ -2,45 +2,11 @@ import BookCard from "@BooksBundle/components/library/item/BookCard";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CaretRightOutlined, FolderOutlined } from "@ant-design/icons";
-import { Button, Checkbox, Flex, Select, Tag, theme as antdTheme, Typography } from "antd";
+import { Button, Checkbox, Dropdown, Flex, Tag, theme as antdTheme, Typography } from "antd";
 import React from "react";
 
 // A label that shrinks with its container and ends in "…" instead of pushing it wider
 const ELLIPSIS = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-
-// An on-screen keyboard leaves less than this share of the window's height visible; the browser's bars leave more
-const KEYBOARD_VIEWPORT_SHARE = 0.8;
-// The keyboard has closed once the visible viewport stops resizing for this long
-const KEYBOARD_SETTLE_MS = 100;
-// Upper bound of the wait, for a browser that reports no resize
-const KEYBOARD_MAX_WAIT_MS = 600;
-
-/**
- * Runs `callback` once the on-screen keyboard is gone: at once when none is open (on a computer, or once the phone has
- * closed it), else when the visible viewport stops resizing, within KEYBOARD_MAX_WAIT_MS. A scroll started while the
- * keyboard is still open or closing does not happen: the phone keeps the field it was typing in on screen.
- *
- * @param {() => void} callback
- */
-function afterKeyboardCloses(callback) {
-    const viewport = window.visualViewport;
-    if (!viewport || viewport.height >= window.innerHeight * KEYBOARD_VIEWPORT_SHARE) {
-        callback();
-        return;
-    }
-    let timer;
-    const done = () => {
-        clearTimeout(timer);
-        viewport.removeEventListener('resize', onResize);
-        callback();
-    };
-    const onResize = () => {
-        clearTimeout(timer);
-        timer = setTimeout(done, KEYBOARD_SETTLE_MS);
-    };
-    viewport.addEventListener('resize', onResize);
-    timer = setTimeout(done, KEYBOARD_MAX_WAIT_MS);
-}
 
 /**
  * @typedef {Object} BookGroup a folder of books, as the shelf and "not in shelves" routes group them
@@ -50,14 +16,39 @@ function afterKeyboardCloses(callback) {
  */
 
 /**
+ * On a phone, the button of the toolbar that lists the folders and jumps to one of them.
+ *
+ * @param {BookGroup[]} groups
+ * @param {(group: BookGroup) => string} label
+ * @param {(folder: string) => void} onJump see the ref of BookGroupSections
+ */
+export function JumpButton({ groups, label, onJump }) {
+    // Only the centered placement is moved back inside the screen
+    return <Dropdown trigger={['click']} placement="bottom" menu={{
+        style: { maxHeight: '60dvh', overflowY: 'auto' },
+        items: groups.map(group => ({
+            key: group.folder,
+            label: <Flex align="center" justify="space-between" gap={12} style={{ maxWidth: 'calc(100vw - 60px)' }}>
+                <span style={ELLIPSIS}>{label(group)}</span>
+                <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{group.books.length}</Typography.Text>
+            </Flex>,
+        })),
+        onClick: ({ key }) => onJump(key),
+    }}>
+        <Button icon={<FolderOutlined/>} aria-label="Jump to a folder"/>
+    </Dropdown>;
+}
+
+/**
  * The books of a shelf (or of "Not in shelves") in one section per folder, one below the other, so that every group
  * shows on a phone without tabs. With a single group there is no header at all. With more, each header folds its
  * section, and the top of the list jumps to a section: a row of chips (a long name ends in "…" within the width of
- * the page), or on a phone a searchable "Jump to…" select, which stays one line however many folders there are.
+ * the page), or on a phone the JumpButton of the toolbar, which stays small however many folders there are.
  *
  * While books are being selected each header has a checkbox for all the books of its folder and says how many of them
  * are selected, also when it is folded.
  *
+ * @param {React.Ref<{jump: (folder: string) => void}>} [ref]
  * @param {BookGroup[]} groups
  * @param {(group: BookGroup) => string} label
  * @param {(group: BookGroup) => React.ReactNode} [extra] buttons at the end of a header (e.g. "Create shelf")
@@ -66,12 +57,11 @@ function afterKeyboardCloses(callback) {
  * @param {import("@CoreBundle/components/selection/useSelection").Selection} selection of the books of every group
  * @param {boolean} [alwaysShowHeaders] a header (with `extra`) even for a single group
  */
-export default function BookGroupSections({ groups, label, extra, cardProps = {}, missingFiles, selection, alwaysShowHeaders = false }) {
+export default function BookGroupSections({ ref, groups, label, extra, cardProps = {}, missingFiles, selection, alwaysShowHeaders = false }) {
     const { token } = antdTheme.useToken();
     const isMobile = useIsMobile();
     const [folded, setFolded] = React.useState({});
     const sections = React.useRef({});
-    const jumpSelect = React.useRef(null);
 
     // A range (shift+click) leaves out the folders folded in between: their books are not on screen. Read through a ref,
     // so that folding a folder does not render every card again
@@ -79,6 +69,12 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
     const shown = React.useRef([]);
     shown.current = groups.filter(group => folded[group.folder] !== true).flatMap(group => group.books.map(book => book.id));
     const onSelect = React.useCallback((id, options) => toggle(id, { ...options, shown: shown.current }), [toggle]);
+
+    const jump = folder => {
+        setFolded(previous => ({ ...previous, [folder]: false }));
+        sections.current[folder]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    React.useImperativeHandle(ref, () => ({ jump }), []);
 
     const grid = group => <CardGrid>
         {group.books.map(book => <BookCard
@@ -96,37 +92,8 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
         return grid(groups[0]);
     }
 
-    const jump = folder => {
-        setFolded(previous => ({ ...previous, [folder]: false }));
-        sections.current[folder]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-
-    // After a pick the select keeps the focus and clears its search, so a phone keeps its keyboard open and the field
-    // on screen, which cancels the scroll: drop the focus (the keyboard closes), then scroll once it is gone
-    const jumpFromSelect = folder => {
-        jumpSelect.current?.blur();
-        afterKeyboardCloses(() => jump(folder));
-    };
-
-    let jumpTo = null;
-    if (groups.length > 1 && isMobile) {
-        // Always empty (null shows the placeholder): picking the same folder again jumps again
-        jumpTo = <Select
-            ref={jumpSelect}
-            value={null}
-            placeholder="Jump to…"
-            prefix={<FolderOutlined style={{ color: token.colorTextSecondary }}/>}
-            options={groups.map(group => ({ value: group.folder, label: label(group), count: group.books.length }))}
-            optionRender={option => <Flex align="center" justify="space-between" gap={8}>
-                <span style={ELLIPSIS}>{option.label}</span>
-                <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{option.data.count}</Typography.Text>
-            </Flex>}
-            showSearch={{ optionFilterProp: 'label' }}
-            onChange={jumpFromSelect}
-            style={{ width: '100%' }}
-        />;
-    } else if (groups.length > 1) {
-        jumpTo = <Flex gap={6} wrap>
+    return <Flex vertical gap={20}>
+        {groups.length > 1 && !isMobile && <Flex gap={6} wrap>
             {groups.map(group => <Button
                 key={group.folder}
                 size="small"
@@ -138,11 +105,7 @@ export default function BookGroupSections({ groups, label, extra, cardProps = {}
                 <span style={ELLIPSIS}>{label(group)}</span>
                 <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>{group.books.length}</Typography.Text>
             </Button>)}
-        </Flex>;
-    }
-
-    return <Flex vertical gap={20}>
-        {jumpTo}
+        </Flex>}
         {groups.map(group => {
             const isFolded = folded[group.folder] === true;
             const ids = group.books.map(book => book.id);

@@ -39,7 +39,7 @@ class ShelfSummaryBuilder
         $summaries = $upcoming = [];
         foreach ($shelves as $shelf) {
             $books = $buckets[$shelf->getId()] ?? [];
-            $volumes = $this->newVolumeFinder->find($shelf, $books);
+            $volumes = $this->newVolumeFinder->find($shelf->getMainSeries(), $books);
             $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, count($volumes['new']), $shelf->isMissing(), $this->coverUrlGenerator->stored($metadata[$shelf->getId()] ?? null, BookMetadataNormalizer::FILTER_THUMB));
             foreach ($volumes['upcoming'] as $volume) {
                 $upcoming[] = $volume + ['shelf' => ['id' => $shelf->getId(), 'name' => $shelf->getName()]];

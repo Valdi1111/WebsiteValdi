@@ -4,6 +4,7 @@ namespace App\BooksBundle\Service\Metadata;
 
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\RanobeDbSeries;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookUpdatePublisher;
@@ -150,13 +151,16 @@ class ShelfMetadataRefresher
             return $result;
         }
         $name = (string) $shelf->getName();
+        $error = null;
 
         try {
-            if (!$this->refresh($shelf, $item)) {
-                $result['unmatched'][] = ['id' => $item['shelf'], 'name' => $name];
+            $reading = $this->matcher->readSeries($shelf);
+            if ($reading !== false) {
+                $error = $reading->hasErrors ? 'RanobeDB answered with an error for one of its series.' : null;
+                if (!$this->refresh($shelf, $reading->certain(), $item)) {
+                    $result['unmatched'][] = ['id' => $item['shelf'], 'name' => $name];
+                }
             }
-
-            return $result;
         } catch (HttpClientException|\UnexpectedValueException $e) {
             if (MangaBakaClient::isOutOfReach($e)) {
                 throw $e;
@@ -172,22 +176,21 @@ class ShelfMetadataRefresher
             $this->logger?->error('The shelf {name} could not be saved: {error}', ['name' => $name, 'error' => $e->getMessage(), 'exception' => $e]);
             $error = 'It could not be saved: the reason is in the log of the site.';
         }
-        $result['errors'][] = ['path' => $name, 'library_id' => $libraryId, 'shelf_id' => $item['shelf'], 'error' => $error];
+        if ($error !== null) {
+            $result['errors'][] = ['path' => $name, 'library_id' => $libraryId, 'shelf_id' => $item['shelf'], 'error' => $error];
+        }
 
         return $result;
     }
 
     /**
-     * @param Item $item
+     * @param ?RanobeDbSeries $series its main series, when it is certain
+     * @param Item            $item
      *
      * @return bool false when the shelf has no match
      */
-    private function refresh(Shelf $shelf, array $item): bool
+    private function refresh(Shelf $shelf, ?RanobeDbSeries $series, array $item): bool
     {
-        $series = $this->matcher->readSeries($shelf);
-        if ($series === false) {
-            return true;
-        }
         if ($series?->title !== null) {
             $this->updater->rename($shelf, $series->title, $item['replace_locked']);
         }

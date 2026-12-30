@@ -19,6 +19,7 @@ use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Model\Metadata\MetadataStatus;
+use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -29,6 +30,8 @@ use Symfony\Component\Clock\MockClock;
  */
 class ShelfViewTest extends TestCase
 {
+    use ShelfSeriesTestTrait;
+
     private Library $library;
     private Shelf $shelf;
     private ?ShelfMetadata $metadata = null;
@@ -118,11 +121,7 @@ class ShelfViewTest extends TestCase
 
     public function testTheVolumesThatCameOut(): void
     {
-        $this->shelf->setRanobedbId(677)->setReleases([
-            ['title' => 'Saga, Vol. 1', 'date' => 20200101],
-            ['title' => 'Saga, Vol. 2', 'date' => 20210101],
-            ['title' => 'Saga, Vol. 3', 'date' => 20270112],
-        ]);
+        self::addSeries($this->shelf, 677, 'Saga', ['Saga, Vol. 1' => 20200101, 'Saga, Vol. 2' => 20210101, 'Saga, Vol. 3' => 20270112]);
         $this->book('Vol 1.epub');
 
         $detail = $this->detail();

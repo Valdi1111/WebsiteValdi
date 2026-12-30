@@ -25,7 +25,8 @@ class ShelfMetadataUpdaterTest extends TestCase
 
     public function testANewMatch(): void
     {
-        $shelf = $this->addShelf(5, 'Folder')->setReleases([['title' => 'Vol. 1', 'date' => 20091215]]);
+        $shelf = $this->addShelf(5, 'Folder');
+        self::addSeries($shelf, 677, 'Spice and Wolf', ['Vol. 1' => 20091215]);
 
         $this->updater()->update($shelf, 84752);
 
@@ -37,7 +38,7 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertStringStartsWith('https://cdn.mangabaka.org/', (string) $metadata->getProviderCover());
         $this->assertEquals([$this->clock->now(), $this->clock->now()], [$metadata->getFetched(), $metadata->getMatchTried()]);
         $this->assertSame([false, []], [$metadata->isMatchManual(), $metadata->getLockedFields()]);
-        $this->assertCount(1, $shelf->getReleases(), 'They are the ones of RanobeDB');
+        $this->assertSame([[677, 'main', ['Vol. 1']]], self::seriesOf($shelf), 'It is the one of RanobeDB');
     }
 
     /**

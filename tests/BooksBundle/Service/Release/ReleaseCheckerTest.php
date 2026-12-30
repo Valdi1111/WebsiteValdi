@@ -6,12 +6,14 @@ use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ReleaseChecker;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
+use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -26,8 +28,9 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 class ReleaseCheckerTest extends TestCase
 {
+    use ShelfSeriesTestTrait;
+
     private const string SERIES = '{"books": [{"title": "Vol. 2", "book_type": "main", "sort_order": 1, "c_release_dates": {"en": 20200101}}]}';
-    private const array VOLUMES = [['title' => 'Vol. 2', 'date' => 20200101]];
 
     private int $requests = 0;
 
@@ -43,8 +46,8 @@ class ReleaseCheckerTest extends TestCase
 
     public function testEveryShelfOfTheLibrary(): void
     {
-        $old = [['title' => 'Old', 'date' => 20190101]];
-        $broken = $this->shelf(1, 'Broken')->setRanobedbId(7)->setReleases($old);
+        $broken = $this->shelf(1, 'Broken');
+        self::addSeries($broken, 7, 'Broken', ['Old' => 20190101]);
         $deleted = $this->shelf(2, 'Deleted');
         $linked = $this->shelf(3, 'Linked')->setRanobedbId(8);
         $found = $this->shelf(4, 'Overlord');
@@ -59,9 +62,9 @@ class ReleaseCheckerTest extends TestCase
             new MockResponse('{"series": [{"id": 1, "title": "Another World"}]}'),
         ], deleted: 2)->check($this->library);
 
-        $this->assertSame($old, $broken->getReleases(), 'An error keeps what was there');
-        $this->assertSame(self::VOLUMES, $linked->getReleases());
-        $this->assertSame([2405, self::VOLUMES], [$found->getRanobedbId(), $found->getReleases()]);
+        $this->assertSame([[7, 'main', ['Old']]], self::seriesOf($broken), 'An error keeps what was there');
+        $this->assertSame([[8, 'main', ['Vol. 2']]], self::seriesOf($linked));
+        $this->assertSame([2405, [[2405, 'main', ['Vol. 2']]]], [$found->getRanobedbId(), self::seriesOf($found)]);
         $this->assertNull($unknown->getRanobedbId());
 
         $this->assertEquals([
@@ -75,6 +78,16 @@ class ReleaseCheckerTest extends TestCase
             'error' => null,
         ], array_diff_key($check, ['queued_at' => true, 'started_at' => true, 'ended_at' => true]), 'The check that was waiting goes on');
         $this->assertSame($check, $this->progress->of($this->library)->get());
+    }
+
+    public function testAnErrorOnARelatedSeriesIsOneOfTheShelf(): void
+    {
+        $shelf = $this->shelf(1, 'Saga')->setRanobedbId(1);
+        self::addSeries($shelf, 2, 'Added', relation: null);
+
+        $check = $this->checker([$shelf], [new MockResponse(self::SERIES), new MockResponse('', ['http_code' => 500])])->check($this->library);
+
+        $this->assertSame([[['id' => 1, 'name' => 'Saga']], 1, 'completed'], [$check['errors'], $check['with_new'], $check['status']]);
     }
 
     public function testAnUnreachableSiteIsAskedOnce(): void
@@ -122,6 +135,9 @@ class ReleaseCheckerTest extends TestCase
         $books = $this->createStub(BookRepository::class);
         $books->method('findByShelf')->willReturnCallback(static fn (Shelf $shelf): array => [new Book()->setUrl("/{$shelf->getName()}/Vol. 1.epub")]);
 
-        return new ReleaseChecker($repository, $books, new ShelfReleaseUpdater(new RanobeDbClient($httpClient, new MockClock())), new NewVolumeFinder(new MockClock('2026-12-26')), $this->progress, $this->createStub(EntityManagerInterface::class));
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $updater = new ShelfReleaseUpdater(new RanobeDbClient($httpClient, new MockClock()), $this->createConfiguredStub(ShelfMetadataRepository::class, ['reload' => true]), $entityManager);
+
+        return new ReleaseChecker($repository, $books, $updater, new NewVolumeFinder(new MockClock('2026-12-26')), $this->progress, $entityManager);
     }
 }

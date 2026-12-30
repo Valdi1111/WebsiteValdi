@@ -116,21 +116,27 @@ class RanobeDbClient
             return null;
         }
         $series = $data['series'] ?? $data;
-        $books = array_filter(
-            $series['books'] ?? [],
-            static fn (array $book): bool => $book['book_type'] === 'main' && isset($book['c_release_dates'][self::LANGUAGE]),
-        );
+        $books = $series['books'] ?? [];
+        // A series of short stories can have no main volume
+        $books = array_filter($books, static fn (array $book): bool => $book['book_type'] === 'main') ?: $books;
         usort($books, static fn (array $a, array $b): int => $a['sort_order'] <=> $b['sort_order']);
+        $title = mb_substr((string) ($series[self::isInEnglish($series) ? 'title' : 'romaji'] ?? ''), 0, self::MAX_TITLE) ?: null;
+        $status = $series['publication_status'] ?? 'unknown';
 
         return new RanobeDbSeries(
             id: $id,
-            title: mb_substr((string) ($series[self::isInEnglish($series) ? 'title' : 'romaji'] ?? ''), 0, self::MAX_TITLE) ?: null,
+            name: $title ?? mb_substr((string) ($series['title'] ?? ''), 0, self::MAX_TITLE),
+            title: $title,
             titles: self::titles($series),
             anilistId: $series['anilist_id'] ?? null,
             volumes: array_map(static fn (array $book): array => [
                 'title' => (string) $book['title'],
-                'date' => (int) $book['c_release_dates'][self::LANGUAGE],
+                'latin' => $book['romaji'] ?? null,
+                'place' => (int) $book['sort_order'],
+                'date' => $book['c_release_dates'][self::LANGUAGE] ?? null,
             ], $books),
+            status: $status === 'unknown' ? null : $status,
+            related: array_map(static fn (array $other): array => ['id' => (int) $other['id'], 'relation' => (string) $other['relation_type']], $series['child_series'] ?? []),
         );
     }
 

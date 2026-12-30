@@ -38,7 +38,7 @@ class ShelfView
         $books ??= $this->bookRepository->findByShelf($shelf);
         $begun = $this->progressRepository->findBegun($user, $shelf);
         $metadata = $this->metadataRepository->find($shelf->getId());
-        $volumes = $this->newVolumeFinder->find($shelf, array_map(static fn (Book $book): array => [
+        $volumes = $this->newVolumeFinder->find($shelf->getMainSeries(), array_map(static fn (Book $book): array => [
             'title' => $book->getBookMetadata()?->getTitle(),
             'url' => (string) $book->getUrl(),
         ], $books));

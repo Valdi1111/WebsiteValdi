@@ -47,7 +47,7 @@ class RanobeDbClientTest extends TestCase
         $this->assertSame([], $this->urls);
     }
 
-    public function testTheMainVolumesWithAnEnglishRelease(): void
+    public function testTheMainVolumesInEveryLanguage(): void
     {
         $clock = new MockClock('2026-12-26 10:00:00');
         $client = $this->client(
@@ -56,13 +56,17 @@ class RanobeDbClientTest extends TestCase
                 ['title' => 'Vol. 2', 'book_type' => 'main', 'sort_order' => 2, 'c_release_dates' => ['ja' => 20170710, 'en' => 20190723]],
                 ['title' => 'Vol. 1', 'book_type' => 'main', 'sort_order' => 1, 'c_release_dates' => ['ja' => 20170210, 'en' => 20190326]],
                 ['title' => 'Alter. 1', 'book_type' => 'sub', 'sort_order' => 3, 'c_release_dates' => ['en' => 20240924]],
-                ['title' => '第三巻', 'book_type' => 'main', 'sort_order' => 4, 'c_release_dates' => ['ja' => 20171209]],
+                ['title' => '第三巻', 'romaji' => 'Dai San Kan', 'book_type' => 'main', 'sort_order' => 4, 'c_release_dates' => ['ja' => 20171209]],
             ]], JSON_THROW_ON_ERROR)),
             $clock,
         );
 
         $client->findSeries('86 & more');
-        $this->assertSame([['title' => 'Vol. 1', 'date' => 20190326], ['title' => 'Vol. 2', 'date' => 20190723]], $client->getSeries(6547)->volumes);
+        $this->assertSame([
+            ['title' => 'Vol. 1', 'latin' => null, 'place' => 1, 'date' => 20190326],
+            ['title' => 'Vol. 2', 'latin' => null, 'place' => 2, 'date' => 20190723],
+            ['title' => '第三巻', 'latin' => 'Dai San Kan', 'place' => 4, 'date' => null],
+        ], $client->getSeries(6547)->volumes);
 
         $this->assertSame([
             'https://ranobedb.org/api/v0/series?q=86%20%26%20more&rl=en&limit=10',
@@ -78,10 +82,26 @@ class RanobeDbClientTest extends TestCase
         $this->assertEquals(new RanobeDbSeries(
             677,
             'Spice and Wolf',
+            'Spice and Wolf',
             ['Spice and Wolf', '狼と香辛料', 'Ookami to Koushinryou', 'Sói và Gia Vị'],
             39115,
-            [['title' => 'Spice and Wolf, Vol. 1', 'date' => 20091215], ['title' => 'Spice and Wolf, Vol. 2', 'date' => 20100615]],
+            [
+                ['title' => 'Spice and Wolf, Vol. 1', 'latin' => null, 'place' => 1, 'date' => 20091215],
+                ['title' => 'Spice and Wolf, Vol. 2', 'latin' => null, 'place' => 2, 'date' => 20100615],
+                ['title' => '狼と香辛料XXV Spring LogVIII', 'latin' => 'Ookami to Koushinryou XXV Spring Log VIII', 'place' => 25, 'date' => null],
+            ],
+            null,
+            [['id' => 6039, 'relation' => 'spin-off']],
         ), $series);
+    }
+
+    public function testASeriesWithoutMainVolumes(): void
+    {
+        $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'en', 'title' => 'Saga: Short Stories', 'publication_status' => 'stalled', 'books' => [
+            ['title' => 'Saga: Tales', 'book_type' => 'sub', 'sort_order' => 1, 'c_release_dates' => ['en' => 20240924]],
+        ]]]))->getSeries(1);
+
+        $this->assertSame([['Saga: Tales'], 'stalled'], [array_column($series->volumes, 'title'), $series->status]);
     }
 
     public function testASeriesWithoutAnEntryOnAnilist(): void
@@ -106,7 +126,7 @@ class RanobeDbClientTest extends TestCase
     {
         $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'ja', 'title' => '物語', 'romaji' => $latin, 'books' => []]]))->getSeries(1);
 
-        $this->assertSame($expected, $series->title);
+        $this->assertSame([$expected, $expected ?? '物語', array_values(array_filter(['物語', $latin]))], [$series->title, $series->name, $series->titles]);
     }
 
     public function testTheSearchOfAnAdmin(): void

@@ -15,6 +15,7 @@ use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
+use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
@@ -97,11 +98,12 @@ class ApiShelvesController extends AbstractController
     public function apiShelves(
         #[CurrentUser] ?User $user,
         BookRepository $bookRepo,
+        ShelfRepository $shelfRepository,
         ShelfMetadataRepository $metadataRepository,
         ShelfSummaryBuilder $summaryBuilder,
     ): Response
     {
-        $shelves = $this->getLibrary()->getShelves()->getValues();
+        $shelves = $shelfRepository->findWithSeries($this->getLibrary());
 
         return $this->json($summaryBuilder->build(
             $shelves,
@@ -161,10 +163,10 @@ class ApiShelvesController extends AbstractController
 
     /**
      * Changes the name of a shelf, which is then locked: no refresh of the metadata changes it. Also its series on
-     * RanobeDB, whose volumes are read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
+     * RanobeDB, which is read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
      * name of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved
-     * then. A series that the admin chooses gives its title at once, and the worker looks again for a match that no admin
-     * chose.
+     * then. A series that the admin chooses gives its title at once. The worker then reads the other series of the shelf, and
+     * looks again for a match that no admin chose.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]

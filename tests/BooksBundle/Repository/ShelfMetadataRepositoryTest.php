@@ -43,6 +43,15 @@ class ShelfMetadataRepositoryTest extends KernelTestCase
         $this->assertStringContainsString('s.mangabakaId IS NULL AND m.matchTried IS NULL', $this->recordedDql[2]);
     }
 
+    public function testTheShelvesOfALibraryWithTheirSeries(): void
+    {
+        new ShelfRepository($this->recordingRegistry(Shelf::class))->findWithSeries(new Library());
+
+        $this->assertStringStartsWith('SELECT s, r', $this->recordedDql[0]);
+        $this->assertStringEndsWith('ORDER BY s.name ASC', $this->recordedDql[0]);
+        $this->assertCompiles($this->recordedDql[0]);
+    }
+
     public function testTheTranslationGroups(): void
     {
         new ShelfRepository($this->recordingRegistry(Shelf::class))->findTranslationGroups();

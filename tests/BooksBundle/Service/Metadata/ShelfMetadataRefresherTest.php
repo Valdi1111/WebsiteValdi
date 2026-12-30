@@ -74,7 +74,7 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame([85198, 84752, null, null], array_values(array_map(static fn ($shelf): ?int => $shelf->getMangabakaId(), $this->shelves)));
         $this->assertSame(['Matched', 'Spice and Wolf'], [$this->shelves[5]->getName(), $this->shelves[6]->getName()], 'The link of the first one to RanobeDB is not certain');
         $this->assertSame([2016, 2006], [$this->metadata[5]->getYear(), $this->metadata[6]->getYear()]);
-        $this->assertCount(2, $this->shelves[5]->getReleases(), 'Its volumes are read too');
+        $this->assertSame([[677], [677, 6039]], array_map(fn (int $id): array => array_column(self::seriesOf($this->shelves[$id]), 0), [5, 6]), 'So it has no related ones');
         $this->assertNotNull($this->metadata[7]->getMatchTried(), 'The next night does not look for it again');
         $this->assertCount(1, array_filter($this->asked, static fn (string $path): bool => str_contains($path, 'search')), 'Not for the one whose match an admin removed');
         $this->assertSame([[self::COMMAND], true], [$this->queued, $this->told > 0]);
@@ -282,6 +282,18 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame([], $run['unmatched']);
         $this->assertArrayNotHasKey(7, $this->metadata, 'It is looked for again');
         $this->assertSame(2006, $this->metadata[8]->getYear());
+    }
+
+    public function testAnErrorOnARelatedSeriesIsOneOfTheShelfWhichIsRefreshed(): void
+    {
+        $shelf = $this->addShelf(5, 'Spice and Wolf');
+        $this->ranobeDb['/series/6039'] = new MockResponse('', ['http_code' => 500]);
+
+        $this->refresher()->start($this->library);
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame([84752, [677]], [$shelf->getMangabakaId(), array_column(self::seriesOf($shelf), 0)]);
+        $this->assertSame([['path' => 'Spice and Wolf', 'library_id' => 3, 'shelf_id' => 5, 'error' => 'RanobeDB answered with an error for one of its series.']], $run['errors']);
     }
 
     /**

@@ -13,6 +13,7 @@ use App\BooksBundle\Service\Relink\ShelfRelinker;
 use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,6 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
 class ShelfRelinkerTest extends KernelTestCase
 {
     use RelinkTestTrait;
+    use ShelfSeriesTestTrait;
 
     public function testAFolderWithoutShelf(): void
     {
@@ -90,12 +92,15 @@ class ShelfRelinkerTest extends KernelTestCase
     public function testTheSeriesOfTheOtherShelfWhenThisOneHasNone(): void
     {
         $gone = $this->shelf('Saga', '/Saga');
-        $new = $this->shelf('The saga', '/The saga')->setRanobedbId(6)->setReleases([['title' => 'Volume 1', 'date' => 20200101]]);
+        $new = $this->shelf('The saga', '/The saga');
+        self::addSeries($new, 6, 'The saga', ['Volume 1' => 20200101]);
+        self::addSeries($new, 7, 'A side story', relation: 'side story');
         $this->file('/The saga/Vol 1.epub');
 
         $this->shelfRelinker()->relink($gone, '/The saga');
 
-        $this->assertSame([6, $new->getReleases()], [$gone->getRanobedbId(), $gone->getReleases()]);
+        $this->assertSame([6, [[6, 'main', ['Volume 1']], [7, 'side story', []]]], [$gone->getRanobedbId(), self::seriesOf($gone)]);
+        $this->assertSame([[$gone->getId(), 6], [$gone->getId(), 7]], $this->rows('book_shelf_series', 'shelf_id', 'ranobedb_id'));
         $this->assertSame([], $this->refreshed, 'No book was matched');
         $this->assertSame(1, $this->told);
     }

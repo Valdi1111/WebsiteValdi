@@ -13,6 +13,7 @@ use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use App\Tests\MangaBundle\MangaFixture;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -38,6 +39,7 @@ class ApiDashboardControllerTest extends WebTestCase
         new \ReflectionProperty($part = new Part($series, 'Chapter 12.zip', PartType::Archive)->setNumber(12)->setContent(40, 1, 1), 'id')->setValue($part, 11);
         $added = new \DateTimeImmutable('2026-12-26 05:00', new \DateTimeZone('UTC'));
         static::getContainer()->set(SeriesMetadataRepository::class, $this->createStub(SeriesMetadataRepository::class));
+        static::getContainer()->set('liip_imagine.cache.manager', $this->createConfiguredStub(CacheManager::class, ['isStored' => true, 'getBrowserPath' => '/manga_thumb/11']));
         static::getContainer()->set(LibraryRepository::class, $this->createConfiguredStub(LibraryRepository::class, ['findAll' => [$library]]));
         $seriesRepository = $this->createConfiguredStub(SeriesRepository::class, ['findBy' => [$series]]);
         $seriesRepository->method('findIdsToContinue')->willReturnCallback(static fn (User $user): array => $user->getId() === 42 ? [5] : []);

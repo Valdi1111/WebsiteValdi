@@ -236,7 +236,7 @@ class SeriesViewTest extends TestCase
      */
     private function view(array $statistics = []): SeriesView
     {
-        $cacheManager = $this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover']);
+        $cacheManager = $this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover', 'isStored' => true]);
 
         return new SeriesView($this->seriesRepository([1 => $statistics]), $this->partRepository(), $this->progressRepository(), $this->metadataView(new CoverUrlGenerator($cacheManager)), new NewVolumeFinder(new MockClock('2026-12-26')));
     }

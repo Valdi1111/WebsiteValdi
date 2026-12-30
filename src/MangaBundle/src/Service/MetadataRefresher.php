@@ -69,6 +69,9 @@ class MetadataRefresher
             try {
                 $result = $this->process($libraryId, $item);
             } catch (HttpClientException) {
+                // The files of some parts may have been read again before it
+                $this->covers->start();
+
                 return $progress->change(static fn (?array $run): ?array => $run === null ? null : [
                     'status' => 'failed',
                     'error' => 'MangaBaka cannot be reached: try again later.',

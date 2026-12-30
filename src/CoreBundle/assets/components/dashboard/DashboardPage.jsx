@@ -13,12 +13,13 @@ import React from "react";
  * @template C, A
  * @param {() => Promise<{data: {continue: C[], libraries: {id: number, name: string, items: A[]}[]}}>} request with a
  *        stable reference: a new one is sent
+ * @param {number} [version] a new one asks again; the rows stay until the answer, and also after an error
  * @param {number} itemWidth width of the cards (px)
  * @param {React.ReactNode} slider changes that width; not shown on a phone
  * @param {(item: C) => React.ReactElement} renderContinue a card with its key
  * @param {(item: A) => React.ReactElement} renderAdded a card with its key
  */
-export default function DashboardPage({ request, itemWidth, slider, renderContinue, renderAdded }) {
+export default function DashboardPage({ request, version = 0, itemWidth, slider, renderContinue, renderAdded }) {
     const { site } = useLibraries();
     const isMobile = useIsMobile();
     const [{ data, error }, setAnswer] = React.useState({ data: null, error: null });
@@ -27,15 +28,15 @@ export default function DashboardPage({ request, itemWidth, slider, renderContin
 
     React.useEffect(() => {
         let active = true;
-        setAnswer({ data: null, error: null });
+        setAnswer(previous => ({ data: previous.data, error: null }));
         request().then(
             res => active && setAnswer({ data: res.data, error: null }),
-            err => active && setAnswer({ data: null, error: errorDetail(err) }),
+            err => active && setAnswer(({ data }) => ({ data, error: data === null ? errorDetail(err) : null })),
         );
         return () => {
             active = false;
         };
-    }, [request, attempt]);
+    }, [request, attempt, version]);
 
     let content;
     if (error !== null) {

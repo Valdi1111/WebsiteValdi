@@ -118,26 +118,30 @@ class PartRepository extends ServiceEntityRepository
     }
 
     /**
-     * The parts of the libraries that can have a cover, by id: whether each one is the first of its series.
+     * The parts of the libraries that can have a cover, in the order to make them: the first ones of every series, whose
+     * cover is the one of the series, then the second ones, and so on. The top of each page is there before the rest.
      *
-     * @param int $after only the ones with a higher id
-     *
-     * @return array<int, bool>
+     * @return array<int, array{series: int, first: bool}> by id; `first`: no other one of its series comes before it
      */
-    public function findWithCover(int $after = 0): array
+    public function findWithCover(): array
     {
         $rows = $this->createQueryBuilder('p')
-            ->select('p.id', 'p.position')
-            ->andWhere('p.id > :after')
+            ->select('p.id', 'IDENTITY(p.series) AS series')
             ->andWhere('p.state = :present')
             ->andWhere('p.error IS NULL')
+            ->addOrderBy('p.position', \SortDirection::Ascending)
             ->addOrderBy('p.id', \SortDirection::Ascending)
-            ->setParameter('after', $after)
             ->setParameter('present', DiskState::Present)
             ->getQuery()
             ->getArrayResult();
 
-        return array_map(static fn (int $position): bool => $position === 1, array_column($rows, 'position', 'id'));
+        $parts = $seen = [];
+        foreach ($rows as ['id' => $id, 'series' => $series]) {
+            $parts[$id] = ['series' => (int) $series, 'first' => !isset($seen[$series])];
+            $seen[$series] = true;
+        }
+
+        return $parts;
     }
 
     /**

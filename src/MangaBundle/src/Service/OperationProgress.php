@@ -2,12 +2,14 @@
 
 namespace App\MangaBundle\Service;
 
+use App\MangaBundle\Service\Live\LivePublisher;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * The state of the last run of an operation of the worker, kept in the cache for the page that asked for it.
+ * The state of the last run of an operation of the worker: kept in the cache for the pages that are opened meanwhile, and
+ * told to the ones that are open (LivePublisher).
  *
  * @template T of array{id: string, status: 'queued'|'running'|'completed'|'failed'}
  */
@@ -23,6 +25,7 @@ abstract class OperationProgress
     public function __construct(
         #[Target('manga.scan.cache')]
         private readonly CacheItemPoolInterface $cache,
+        private readonly ?LivePublisher         $live = null,
     ) {
     }
 
@@ -80,8 +83,20 @@ abstract class OperationProgress
     public function save(array $run): array
     {
         $item = $this->cache->getItem($this->key);
+        $before = $item->get();
         $this->cache->save($item->set($run)->expiresAfter($run['status'] === 'running' ? static::RUNNING_TTL : self::TTL));
+        $this->live?->operation($this->key, $this->summaryOf($run), [$run['id'], $run['status']] === [$before['id'] ?? null, $before['status'] ?? null]);
 
+        return $run;
+    }
+
+    /**
+     * @param T $run
+     *
+     * @return array<string, mixed> what the pages get of it
+     */
+    protected function summaryOf(array $run): array
+    {
         return $run;
     }
 }

@@ -2,6 +2,7 @@ import DashboardCard from "@BooksBundle/components/library/item/DashboardCard";
 import { CardSizeSlider, useCardSize } from "@BooksBundle/components/library/list/useCardSize";
 import DashboardPage from "@CoreBundle/components/dashboard/DashboardPage";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
+import { useNewCovers } from "@MangaBundle/components/live/LiveProvider";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import React from "react";
 
@@ -40,14 +41,26 @@ function addedCard(item) {
 }
 
 /**
- * The home page (`/`): the series the user is reading, then the ones that got new parts, for each library.
+ * The home page (`/`): the series the user is reading, then the ones that got new parts, for each library. It is loaded
+ * again when covers that were not there are made.
  */
 export default function Home() {
     const api = useBackendApi();
     const [size] = useCardSize();
+    const [waiting, setWaiting] = React.useState([]);
+    const [version, setVersion] = React.useState(0);
+
+    const request = React.useCallback(() => api.getDashboard().then(answer => {
+        const { continue: reading, libraries } = answer.data;
+        const items = [...reading, ...libraries.flatMap(library => library.items)];
+        setWaiting(items.filter(item => item.cover_url === null).map(item => item.series_id));
+        return answer;
+    }), [api]);
+    useNewCovers(waiting, () => setVersion(previous => previous + 1));
 
     return <DashboardPage
-        request={api.getDashboard}
+        request={request}
+        version={version}
         itemWidth={size}
         slider={<CardSizeSlider/>}
         renderContinue={continueCard}

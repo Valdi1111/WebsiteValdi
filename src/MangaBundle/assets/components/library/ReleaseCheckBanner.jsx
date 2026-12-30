@@ -1,5 +1,5 @@
 import OperationProgressBanner from "@CoreBundle/components/OperationProgressBanner";
-import { isActive } from "@MangaBundle/components/library/useOperation";
+import { isActive } from "@MangaBundle/utils/operations";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import { Tag, Typography } from "antd";
 import { Link } from "react-router";

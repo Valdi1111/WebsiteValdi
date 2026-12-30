@@ -3,7 +3,8 @@
 The pages receive live updates through **private** Mercure updates (Server-Sent Events from the hub on `mercure.<domain>`):
 - the Books library lists, and the check for new volumes of the Books;
 - the pull imports of the game providers;
-- the Anime downloads (changes, progress, failures).
+- the Anime downloads (changes, progress, failures);
+- the operations of the Manga libraries (scan, metadata, conversion, covers, new volumes), and the covers as they are made.
 
 To receive a private update, the browser sends the hub a JWT listing the topics it may receive: the `__Secure-mercure_access_token` cookie. This guide explains how the site builds that cookie, how the pages keep it valid, and what the hub must support.
 
@@ -29,9 +30,10 @@ Each bundle declares its topics in a service implementing `App\CoreBundle\Servic
 | :--- | :--- | :--- |
 | `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/libraries`, which every update of a book carries next to the topics of its lists: every list of every library (every reader may read every library) |
 | `AnimeBundle\Service\Live\AnimeTopicProvider` | `ROLE_USER_ANIME`, and `ROLE_ADMIN_ANIME` for the failures | `https://anime.valdi.ovh/downloads` (changes and progress of the downloads) and `https://anime.valdi.ovh/downloads/failures` (downloads that gave up) |
+| `MangaBundle\Service\Live\MangaTopicProvider` | `ROLE_USER_MANGA`, and `ROLE_ADMIN_MANGA` for the operations | `https://manga.valdi.ovh/changes` (the covers that were made) and `https://manga.valdi.ovh/operations` (how far the operations of the worker are) |
 | `GryphlineBundle`, `HoyoverseBundle`, `PerfectworldBundle`, `ElementagamesBundle`, `KurogamesBundle` `Service\Pull\PullTopicProvider` (`GamesBundle\Service\AbstractPullTopicProvider`) | The provider's role (`games.providers`) | `https://<games domain>/<provider>/users/<user id>/pulls/progress`: one per user, whatever the number of profiles. The tracker publishes the operations of every profile on the topic of its owner, and the pulls page keeps those of its profile |
 
-Topics are identifiers for the hub only. Books keeps the production host on dev too (`Model/Channel`, repeated in its JS).
+Topics are identifiers for the hub only. Anime, Books and Manga keep the production host on dev too, and repeat their topics in their JS.
 
 ## 3. Setting the cookie (`MercureCookie`)
 
@@ -97,7 +99,8 @@ The site speaks the Mercure protocol **1.0**: the hub must be **1.x**. A 0.x hub
 **Users:**
 - Books: `useMercureTopic`;
 - the games: `usePullOperationProgress`;
-- Anime: the live downloads (see its README, "Live downloads").
+- Anime: the live downloads (see its README, "Live downloads");
+- Manga: `LiveProvider` (see its README, "Live updates").
 
 ## 6. Publishing
 
@@ -106,7 +109,8 @@ The publishers inject `HubInterface`. The hub publishes through the HTTP client 
 The publishers are:
 - `BookUpdatePublisher`, and the Books `ReleaseCheckProgress` (the check for new volumes);
 - the pull operation trackers of the game providers;
-- the Anime `DownloadEventPublisher`.
+- the Anime `DownloadEventPublisher`;
+- the Manga `LivePublisher`.
 
 All of them catch and log the errors: a failed publish never fails the operation, whose change is already saved.
 
@@ -132,6 +136,7 @@ All of them catch and log the errors: a failed publish never fails the operation
 | `tests/CoreBundle/Mercure/HubConfigurationTest` | The hub of `mercure.yaml`: short timeouts, and the claims of the publisher token |
 | `tests/CoreBundle/Controller/ApiMercureControllerTest` | The refresh route through the whole stack (topics in the JWT, cleared cookie, 401 JSON) and the logout |
 | `tests/BooksBundle/Service/BooksTopicProviderTest` | The common topic, the role, and that the pages listen to the topics of `Channel` |
+| `tests/MangaBundle/Service/Live/MangaTopicProviderTest` | The role of each topic, and that the pages listen to the same ones |
 | `tests/GamesBundle/Service/PullTopicProviderTest` | The user's own topic, the role |
 | `tests/GamesBundle/Service/PullOperationTrackerTopicTest` | One topic per user and provider; the updates go to the owner of the profile, also for a scheduled sync; no owner, no publish |
 | The pull controller tests of Gryphline, Hoyoverse, Elementa Games and Kuro Games | The overview sets the cookie and gives the user's topic; Gryphline and Kuro Games also answer `mercure_topic: null` when the cookie lacks it |

@@ -78,6 +78,7 @@ class SeriesRelinkerTest extends TestCase
 
         $this->assertCount(2, $this->parts);
         $this->assertSame($gone, $this->part('A', 'Vol 3 Special.cbz'), 'Its row stays, with all that hangs on it');
+        $this->assertSame(1, $this->coverRuns, 'Its cover is made again, without a scan');
         $this->assertSame([DiskState::Present, 2, PartKind::Volume, 0.5, ['number', 'cover']], [$gone->getState(), $gone->getPageCount(), $gone->getKind(), $gone->getNumber(), $gone->getLockedFields()], 'The corrections of the old one, and the rest from the new name');
         $this->assertSame([1, 2], [$gone->getPosition(), $this->part('A', 'Chapter 1.zip')->getPosition()]);
         $this->assertSame([[1, true], [2, false]], array_map(fn (User $user): array => [$this->progressOf($user, $gone)->getPage(), $this->progressOf($user, $gone)->isFinished()], [$this->user, $this->other]));

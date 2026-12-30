@@ -34,8 +34,8 @@ class ApiReleasesController extends AbstractController
     }
 
     /**
-     * {check}: the last check (ReleaseCheckProgress), null when there was none in the last day. The page asks again while
-     * its status is "queued" or "running".
+     * {check}: the last check (ReleaseCheckProgress), null when there was none in the last day. The page then follows it
+     * with the live updates.
      */
     #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
     #[Route('/check', name: 'check', methods: ['GET'])]

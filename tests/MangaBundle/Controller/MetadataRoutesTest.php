@@ -8,6 +8,7 @@ use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Service\CoverManager;
+use App\MangaBundle\Service\Live\LivePublisher;
 use App\MangaBundle\Service\MetadataEditor;
 use App\MangaBundle\Service\MetadataRefreshProgress;
 use App\MangaBundle\Service\MetadataUpdater;
@@ -191,6 +192,7 @@ class MetadataRoutesTest extends WebTestCase
     public function testTheRefresh(): void
     {
         $client = $this->client('ROLE_ADMIN_MANGA');
+        static::getContainer()->set(LivePublisher::class, $this->createStub(LivePublisher::class));
         static::getContainer()->get('manga.scan.cache')->clear();
         $url = self::url('manga.domain_name', '/api/libraries/3/metadata/refresh');
         $repository = $this->createStub(SeriesMetadataRepository::class);

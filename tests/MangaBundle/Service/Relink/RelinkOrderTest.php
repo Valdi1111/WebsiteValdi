@@ -17,6 +17,7 @@ use App\MangaBundle\Repository\ProgressRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\MangaBundle\Service\CoverStore;
+use App\MangaBundle\Service\CoverWarmup;
 use App\MangaBundle\Service\MangaFolder;
 use App\MangaBundle\Service\MangaScanner;
 use App\MangaBundle\Service\PartCache;
@@ -246,6 +247,6 @@ class RelinkOrderTest extends KernelTestCase
 
     private function scanner(): MangaScanner
     {
-        return new MangaScanner(new MangaFolder(), new PartFinder(), $this->seriesRepository(), $this->partRepository(), $this->createStub(ProgressRepository::class), $this->entityManager, $this->partCache(), $this->rowRemover(), $this->relinker(), new ScanProgress(new ArrayAdapter()));
+        return new MangaScanner(new MangaFolder(), new PartFinder(), $this->seriesRepository(), $this->partRepository(), $this->createStub(ProgressRepository::class), $this->entityManager, $this->partCache(), $this->rowRemover(), $this->relinker(), new ScanProgress(new ArrayAdapter()), $this->createStub(CoverWarmup::class));
     }
 }

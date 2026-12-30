@@ -236,6 +236,20 @@ class MetadataRefresherTest extends TestCase
         $this->assertSame(2, $this->progress->of($this->library)->get()['total'], 'The next scan looks for both');
     }
 
+    public function testTheCoversOfPartsAreMadeAlsoWhenMangaBakaCannotBeReached(): void
+    {
+        $this->fixture->archive('B/v01.cbz', ['1.jpg']);
+        $this->addPart(11, $this->addSeries(6, 'B', 3397), 'v01.cbz', PartKind::Volume);
+        $this->answers = ['/' => new MockResponse('', ['error' => 'Host unreachable'])];
+        $this->starter()->start($this->library, [], [11], false);
+
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame('failed', $run['status']);
+        $this->assertContains('11', $this->forgotten, 'Its file was read again before MangaBaka was asked');
+        $this->assertSame(['manga:metadata:refresh 1', 'covers'], $this->queued);
+    }
+
     public function testTheCommand(): void
     {
         $this->addSeries(5, 'Broken', 7);

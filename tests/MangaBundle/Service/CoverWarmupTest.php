@@ -9,6 +9,7 @@ use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Service\CoverProgress;
 use App\MangaBundle\Service\CoverWarmup;
+use App\MangaBundle\Service\Live\LivePublisher;
 use App\Tests\MangaBundle\MangaFixture;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -26,14 +27,20 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 class CoverWarmupTest extends TestCase
 {
-    /** @var array<int, bool> see PartRepository::findWithCover() */
+    /** @var array<int, bool> whether each one is the first of its series. The series of 12 is 1, the one of 4 is 0 */
     private array $parts = [];
+
+    /** @var list<list<int>> the series of each update for the pages */
+    private array $told = [];
 
     /** @var list<string> "part filter" of the images that are there */
     private array $stored = [];
 
     /** @var list<string> */
     private array $queued = [];
+
+    /** What happens while the first image is made */
+    private ?\Closure $meanwhile = null;
 
     /** How long an image takes */
     private int $seconds = 0;
@@ -93,6 +100,49 @@ class CoverWarmupTest extends TestCase
         $this->assertContains('20 manga_thumb', $this->stored);
     }
 
+    public function testWhatIsMissingSinceTheRunBegan(): void
+    {
+        $this->parts = [4 => false, 11 => false];
+        $this->meanwhile = function (): void {
+            // An admin restores a chapter: its request asks for the covers too
+            $this->parts[12] = false;
+            $this->warmup()->start();
+        };
+
+        $this->warmup()->run();
+        $this->assertSame(['queued', 2, 2], $this->state());
+        $this->assertCount(1, $this->queued, 'Not for the one that cannot be made');
+
+        $this->warmup()->run();
+        $this->assertSame(['completed', 3, 3], $this->state());
+        $this->assertContains('12 manga_thumb', $this->stored);
+        $this->assertCount(1, $this->queued);
+    }
+
+    public function testThePagesAreTold(): void
+    {
+        $this->parts = [11 => true, 21 => true, 12 => false, 4 => false, 22 => false, 31 => true];
+        $this->seconds = 1;
+
+        // The first of a series has two images; 4 cannot be made
+        $this->warmup()->run();
+
+        $this->assertSame([[1, 2], [1, 2, 3]], $this->told, 'Every few seconds, then at the end');
+    }
+
+    public function testThePagesAreToldBeforeTheNextRun(): void
+    {
+        $this->parts = [11 => false, 12 => false, 21 => false];
+        $this->seconds = 30;
+
+        $this->warmup()->run();
+        $this->assertSame([[1], [1]], $this->told);
+        $this->assertSame('queued', $this->state()[0]);
+
+        $this->warmup()->run();
+        $this->assertSame([[1], [1], [2]], $this->told);
+    }
+
     public function testACoverThatCannotBeMadeIsTriedOnce(): void
     {
         $this->parts = [4 => false, 5 => false, 6 => false, 7 => false];
@@ -123,7 +173,7 @@ class CoverWarmupTest extends TestCase
     private function warmup(): CoverWarmup
     {
         $repository = $this->createStub(PartRepository::class);
-        $repository->method('findWithCover')->willReturnCallback(fn (): array => $this->parts);
+        $repository->method('findWithCover')->willReturnCallback(fn (): array => array_combine($ids = array_keys($this->parts), array_map(static fn (int $id, bool $first): array => ['series' => intdiv($id, 10), 'first' => $first], $ids, $this->parts)));
         $repository->method('find')->willReturnCallback(static fn (int $id): Part => new Part(new Series(MangaFixture::library(), 'A'), "Chapter $id.zip", PartType::Archive));
         $cacheManager = $this->createStub(CacheManager::class);
         $cacheManager->method('isStored')->willReturnCallback(fn (string $path, string $filter): bool => in_array("$path $filter", $this->stored, true));
@@ -134,6 +184,8 @@ class CoverWarmupTest extends TestCase
             }
             $this->clock->sleep($this->seconds);
             $this->stored[] = "$path $filter";
+            [$meanwhile, $this->meanwhile] = [$this->meanwhile, null];
+            $meanwhile === null || $meanwhile();
 
             return true;
         });
@@ -145,6 +197,11 @@ class CoverWarmupTest extends TestCase
             return new Envelope($message);
         });
 
-        return new CoverWarmup($repository, $cacheManager, $filterService, $this->progress, $bus, $this->clock);
+        $live = $this->createStub(LivePublisher::class);
+        $live->method('covers')->willReturnCallback(function (array $series): void {
+            $this->told[] = $series;
+        });
+
+        return new CoverWarmup($repository, $cacheManager, $filterService, $this->progress, $live, $bus, $this->clock);
     }
 }

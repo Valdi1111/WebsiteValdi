@@ -43,6 +43,7 @@ class MangaScanner
         private readonly RowRemover             $rowRemover,
         private readonly Relinker               $relinker,
         private readonly ScanProgress           $progress,
+        private readonly CoverWarmup            $covers,
     ) {
     }
 
@@ -130,6 +131,8 @@ class MangaScanner
             }
         }
         $this->entityManager->flush();
+        // After a scan its command does it, once for every library
+        $this->covers->start();
     }
 
     /**

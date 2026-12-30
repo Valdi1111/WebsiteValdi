@@ -252,7 +252,7 @@ class ApiPartsControllerTest extends KernelTestCase
 
     private function controller(): ApiPartsController
     {
-        $covers = new CoverUrlGenerator($this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover']));
+        $covers = new CoverUrlGenerator($this->createConfiguredStub(CacheManager::class, ['getBrowserPath' => '/cover', 'isStored' => true]));
         $controller = new ApiPartsController(
             $this->entityManager(),
             $this->partRepository(),

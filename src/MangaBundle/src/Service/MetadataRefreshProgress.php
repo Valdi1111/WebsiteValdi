@@ -3,6 +3,7 @@
 namespace App\MangaBundle\Service;
 
 use App\MangaBundle\Entity\Library;
+use App\MangaBundle\Service\Live\LivePublisher;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Lock\LockFactory;
@@ -24,8 +25,9 @@ class MetadataRefreshProgress extends OperationProgress
         #[Target('manga.scan.cache')]
         CacheItemPoolInterface       $cache,
         private readonly LockFactory $lockFactory,
+        ?LivePublisher               $live = null,
     ) {
-        parent::__construct($cache);
+        parent::__construct($cache, $live);
     }
 
     public function of(Library $library): static
@@ -63,7 +65,12 @@ class MetadataRefreshProgress extends OperationProgress
     {
         $run = $this->get();
 
-        return $run === null ? null : array_diff_key($run, ['work' => true]);
+        return $run === null ? null : $this->summaryOf($run);
+    }
+
+    protected function summaryOf(array $run): array
+    {
+        return array_diff_key($run, ['work' => true]);
     }
 
     protected function blank(): array

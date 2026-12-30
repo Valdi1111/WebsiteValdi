@@ -38,6 +38,8 @@ class ShelfMatcherTest extends TestCase
         yield 'before a colon' => ['Saga', 'Folder', ['Saga: The Long Road'], true];
         yield 'before a bracket' => ['Saga', 'Folder', ['Saga (Light Novel)'], true];
         yield 'before a dash' => ['Saga', 'Folder', ['Saga - The Long Road'], true];
+        yield 'before a comma' => ['Saga', 'Folder', ['Saga, or the Long Road'], true];
+        yield 'before an exclamation mark, which the name can have' => ['Saga!', 'Folder', ['Saga! The Long Road'], true];
         yield 'a final "series" in the name' => ['Saga Series', 'Folder', ['Saga'], true];
         yield 'a final "series" in the title' => ['Saga', 'Folder', ['Saga Series'], true];
         yield 'the title only holds the name' => ['Saga', 'Saga', ['The Saga of the North'], false];
@@ -52,7 +54,7 @@ class ShelfMatcherTest extends TestCase
     public function testWhenTheLinkToRanobeDbIsCertain(string $name, string $folder, array $titles, bool $isCertain): void
     {
         $shelf = $this->addShelf(5, $folder, ranobedbId: 9)->setName($name);
-        $this->ranobeDb = ['/series/9' => new JsonMockResponse(['series' => ['id' => 9, 'title' => $titles[0], 'titles' => array_map(static fn (string $title): array => ['title' => $title, 'romaji' => null], $titles), 'anilist_id' => 39115, 'books' => []]])];
+        $this->ranobeDb = ['/series/9' => new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'en', 'title' => $titles[0], 'titles' => array_map(static fn (string $title): array => ['title' => $title, 'romaji' => null], $titles), 'anilist_id' => 39115, 'books' => []]])];
 
         $this->assertSame($isCertain ? $titles[0] : null, $this->matcher()->readSeries($shelf)?->title);
         $this->assertSame($titles[0], $this->matcher()->readSeries($shelf, true)?->title, 'An admin gave it this one');

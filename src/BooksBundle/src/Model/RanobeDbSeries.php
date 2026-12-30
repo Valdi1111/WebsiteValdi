@@ -8,6 +8,7 @@ namespace App\BooksBundle\Model;
 final readonly class RanobeDbSeries
 {
     /**
+     * @param ?string                                $title     the English one, null for a series that has none
      * @param list<string>                           $titles    every title, also the main one
      * @param ?int                                   $anilistId its entry on AniList, the one of the novel
      * @param list<array{title: string, date: int}> $volumes   the main volumes that have an English release, also a future
@@ -15,11 +16,11 @@ final readonly class RanobeDbSeries
      *                                                          99 for a day or a month not known yet
      */
     public function __construct(
-        public int    $id,
-        public string $title,
-        public array  $titles,
-        public ?int   $anilistId,
-        public array  $volumes,
+        public int     $id,
+        public ?string $title,
+        public array   $titles,
+        public ?int    $anilistId,
+        public array   $volumes,
     ) {
     }
 }

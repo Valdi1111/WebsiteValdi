@@ -16,8 +16,10 @@ use function Symfony\Component\String\u;
  */
 class RanobeDbClient
 {
-    private const string API = 'https://ranobedb.org/api/v0';
-    /** Language of the releases */
+    private const string SITE = 'https://ranobedb.org';
+    private const string API = self::SITE . '/api/v0';
+    private const string IMAGES = 'https://images.ranobedb.org';
+    /** Language of the releases, and of the names of the shelves */
     private const string LANGUAGE = 'en';
     private const int TIMEOUT = 15;
     /** The titles of a series, the same in a search */
@@ -65,6 +67,37 @@ class RanobeDbClient
     }
 
     /**
+     * The first series with these words in a title, for an admin who chooses one. Also the ones that are not in English,
+     * which findSeries() leaves out: they have no volumes for a shelf, but many are on MangaBaka through their AniList entry.
+     *
+     * @return list<array{id: int, title: string, native_title: ?string, in_english: bool, books_count: int, year: ?int, cover_url: ?string, url: string}>
+     *
+     * @throws ExceptionInterface
+     */
+    public function search(string $words): array
+    {
+        return array_map(static function (array $series): array {
+            $names = [(string) $series['title'], $series['romaji'] ?? $series['romaji_orig'] ?? $series['title_orig'] ?? null];
+            // In Latin letters first, as on the pages of the site
+            [$title, $native] = self::isInEnglish($series) || $names[1] === null ? $names : array_reverse($names);
+            $year = intdiv((int) ($series['c_start_date'] ?? 0), 10000);
+            $image = $series['book']['image']['filename'] ?? null;
+
+            return [
+                'id' => (int) $series['id'],
+                'title' => $title,
+                'native_title' => $native === $title ? null : $native,
+                'in_english' => self::isInEnglish($series),
+                'books_count' => (int) ($series['c_num_books'] ?? 0),
+                // 9999 when it is not known
+                'year' => $year > 0 && $year < 9999 ? $year : null,
+                'cover_url' => $image === null ? null : self::IMAGES . '/' . $image,
+                'url' => self::SITE . '/series/' . $series['id'],
+            ];
+        }, $this->get('/series', ['q' => $words, 'limit' => 10])['series'] ?? []);
+    }
+
+    /**
      * @return RanobeDbSeries|null null when there is no such series
      *
      * @throws ExceptionInterface
@@ -84,7 +117,7 @@ class RanobeDbClient
 
         return new RanobeDbSeries(
             id: $id,
-            title: mb_substr((string) ($series['title'] ?? ''), 0, self::MAX_TITLE),
+            title: self::isInEnglish($series) ? mb_substr((string) $series['title'], 0, self::MAX_TITLE) : null,
             titles: self::titles($series),
             anilistId: $series['anilist_id'] ?? null,
             volumes: array_map(static fn (array $book): array => [
@@ -92,6 +125,15 @@ class RanobeDbClient
                 'date' => (int) $book['c_release_dates'][self::LANGUAGE],
             ], $books),
         );
+    }
+
+    /**
+     * @param array<string, mixed> $series
+     */
+    private static function isInEnglish(array $series): bool
+    {
+        // The language of its main title
+        return ($series['lang'] ?? null) === self::LANGUAGE;
     }
 
     /**

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareVolumes, mainAction, ownedOf, titleInShelf } from "../../../src/BooksBundle/assets/utils/shelf.js";
+import { compareVolumes, mainAction, ownedOf, ranobeDbId, titleInShelf } from "../../../src/BooksBundle/assets/utils/shelf.js";
 
 const book = (id, number, fraction = null, changes = {}) => ({
     id, url: `/Saga/Saga ${number}.epub`, missing: false,
@@ -62,6 +62,12 @@ test("a shelf that is all read starts again, and one without files has no button
     assert.deepEqual(mainAction(shelf({ last_read: LAST_READ }), [{ books: [untitled] }]), { bookId: 1, label: 'Read again', note: 'Saga 1.epub' });
     assert.equal(mainAction(shelf(), [{ books: [book(1, 1, null, { missing: true })] }]), null);
     assert.equal(mainAction(shelf(), []), null);
+});
+
+test("the number of a series is in its address on RanobeDB", () => {
+    assert.equal(ranobeDbId(' https://ranobedb.org/series/4602 '), 4602);
+    assert.equal(ranobeDbId('ranobedb.org/series/4602?tab=books'), 4602);
+    ['Saga', '86', 'https://ranobedb.org/book/4602', 'https://ranobedb.org/series/46a'].forEach(text => assert.equal(ranobeDbId(text), null, text));
 });
 
 test("how many volumes are there is said only when the total is known and not behind", () => {

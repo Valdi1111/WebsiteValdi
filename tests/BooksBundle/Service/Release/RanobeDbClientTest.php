@@ -86,9 +86,30 @@ class RanobeDbClientTest extends TestCase
 
     public function testASeriesWithoutAnEntryOnAnilist(): void
     {
-        $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'title' => 'Saga', 'aliases' => "The Saga\nSG", 'anilist_id' => null, 'titles' => [], 'books' => []]]))->getSeries(1);
+        $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'en', 'title' => 'Saga', 'aliases' => "The Saga\nSG", 'anilist_id' => null, 'titles' => [], 'books' => []]]))->getSeries(1);
 
         $this->assertSame([['Saga', 'The Saga', 'SG'], null], [$series->titles, $series->anilistId]);
+    }
+
+    public function testTheTitleOfASeriesThatIsNotInEnglishIsNotForAShelf(): void
+    {
+        $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'ja', 'title' => '物語', 'romaji' => 'Monogatari', 'books' => []]]))->getSeries(1);
+
+        $this->assertSame([null, ['物語', 'Monogatari']], [$series->title, $series->titles]);
+    }
+
+    public function testTheSearchOfAnAdmin(): void
+    {
+        $client = $this->client(new JsonMockResponse(['series' => [
+            ['id' => 677, 'lang' => 'en', 'title' => 'Spice and Wolf', 'title_orig' => '狼と香辛料', 'romaji_orig' => 'Ookami to Koushinryou', 'c_num_books' => 24, 'c_start_date' => 20060210, 'book' => ['image' => ['filename' => 'a1B2.jpg']]],
+            ['id' => 1, 'lang' => 'ja', 'title' => '物語', 'title_orig' => '物語', 'romaji' => 'Monogatari', 'c_num_books' => 1, 'c_start_date' => 99999999, 'book' => null],
+        ]]));
+
+        $this->assertSame([
+            ['id' => 677, 'title' => 'Spice and Wolf', 'native_title' => 'Ookami to Koushinryou', 'in_english' => true, 'books_count' => 24, 'year' => 2006, 'cover_url' => 'https://images.ranobedb.org/a1B2.jpg', 'url' => 'https://ranobedb.org/series/677'],
+            ['id' => 1, 'title' => 'Monogatari', 'native_title' => '物語', 'in_english' => false, 'books_count' => 1, 'year' => null, 'cover_url' => null, 'url' => 'https://ranobedb.org/series/1'],
+        ], $client->search('Spice & Wolf'));
+        $this->assertSame(['https://ranobedb.org/api/v0/series?q=Spice%20%26%20Wolf&limit=10'], $this->urls, 'In every language');
     }
 
     public function testAnUnknownSeries(): void

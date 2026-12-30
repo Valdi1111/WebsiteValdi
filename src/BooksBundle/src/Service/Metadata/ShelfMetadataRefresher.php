@@ -190,14 +190,17 @@ class ShelfMetadataRefresher
         if ($series === false) {
             return true;
         }
+        if ($series?->title !== null) {
+            $this->updater->rename($shelf, $series->title, $item['replace_locked']);
+        }
         $id = $shelf->getMangabakaId();
         if ($id === null && !$this->metadataRepository->find($item['shelf'])?->isMatchManual()) {
             $id = $this->matcher->find($shelf, $series);
         }
         if ($id === null) {
-            return !$this->updater->leaveUnmatched($shelf, $series, $item['replace_locked']);
+            return !$this->updater->leaveUnmatched($shelf);
         }
-        $this->updater->update($shelf, $id, $series, $item['replace_locked']);
+        $this->updater->update($shelf, $id, $item['replace_locked']);
 
         return true;
     }

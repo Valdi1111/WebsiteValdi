@@ -20,6 +20,17 @@ export function compareVolumes(a, b) {
 }
 
 /**
+ * The number in the address of a series on RanobeDB: https://ranobedb.org/series/4602
+ *
+ * @param {string} text
+ * @returns {?number} null for any other text
+ */
+export function ranobeDbId(text) {
+    const match = /ranobedb\.org\/series\/(\d+)(?:[/?#]|$)/i.exec(text.trim());
+    return match ? Number(match[1]) : null;
+}
+
+/**
  * How many volumes of the series are in the shelf. Null when the total is not known, or is behind the shelf.
  *
  * @param {{volumes_count: number, metadata: ?Object}} shelf

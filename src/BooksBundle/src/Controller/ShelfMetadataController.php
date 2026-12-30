@@ -5,12 +5,10 @@ namespace App\BooksBundle\Controller;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\Metadata\CoverManager;
-use App\BooksBundle\Service\Metadata\ShelfMatcher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Controller\MetadataRequestTrait;
 use App\CoreBundle\Entity\User;
-use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\CoverInput;
 use App\CoreBundle\Model\Metadata\MetadataMatchInput;
 use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
@@ -42,29 +40,19 @@ class ShelfMetadataController extends AbstractController
     }
 
     /**
-     * Matches the shelf with a series of MangaBaka and reads its metadata, or removes the match. RanobeDB only gives the
-     * title and the volumes: when it does not answer, the next refresh takes them.
+     * Matches the shelf with a series of MangaBaka and reads its metadata, or removes the match.
      */
     #[Route('/match', name: 'match', methods: ['PUT'])]
     public function match(
         #[CurrentUser] User                             $user,
         #[MapEntity(message: 'Shelf not found.')] Shelf $shelf,
         #[MapRequestPayload] MetadataMatchInput         $input,
-        ShelfMatcher                                    $matcher,
         ShelfMetadataUpdater                            $updater,
     ): Response {
-        $series = null;
-        // Without a match no series is looked for: the name may be the title of the wrong one
-        if ($input->mangabakaId !== null || $shelf->getRanobedbId() !== null) {
-            try {
-                $series = $matcher->readSeries($shelf) ?: null;
-            } catch (MetadataException) {
-            }
-        }
         if ($input->mangabakaId === null) {
-            $updater->unmatch($shelf, $series);
+            $updater->unmatch($shelf);
         } else {
-            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, $series, manual: true));
+            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, manual: true));
         }
 
         return $this->json($this->view->detail($user, $shelf));

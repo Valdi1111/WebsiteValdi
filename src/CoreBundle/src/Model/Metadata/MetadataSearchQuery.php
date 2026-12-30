@@ -5,7 +5,7 @@ namespace App\CoreBundle\Model\Metadata;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Query string of GET /api/metadata/search.
+ * Query string of a search of a series, such as GET /api/metadata/search.
  */
 readonly class MetadataSearchQuery
 {

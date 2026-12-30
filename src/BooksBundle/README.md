@@ -347,7 +347,7 @@ Marking a book read no longer happens by tapping its percentage: it is a menu en
 - **The main button** (`mainAction()` in `utils/shelf.js`) opens the book that `continue` gives (§4.3). When there is none, it is the first book that is left, by folder and then by volume, whatever the order chosen on the page: "Continue", or "Start reading" when the user never read a book of the shelf. When every book is read it says "Read again". A book without its file is passed over.
 - **"3 new"** next to the count (`ShelfNewVolumes`), when the series has new volumes (§4.10): a click lists their titles and dates, with a link to the series on RanobeDB. After it, when a volume is to come, **"Next: 12 Jan 2027"** (`ShelfNextVolume`), the date only: a click says which one it is and lists all the ones to come.
 - When the folder of the shelf is gone from the disk, the page says it at the top, with **Relink** (§4.9) and **Delete** for the admins. When only some books have no file, their number is in a red tag next to the count.
-- **Edit** (`ShelfEditDrawer`) is a drawer with the name, the RanobeDB series, the original URL, the translation group (a free text, which suggests the ones of the other shelves), the cover, and the metadata; the folder is read-only. The reason of a refused save is above the form.
+- **Edit** (`ShelfEditDrawer`) is a drawer with the name, the RanobeDB series (its number, or **Search**, `RanobeDbInput`: a list of the series there, also the ones that are not in English, or the address of one), the original URL, the translation group (a free text, which suggests the ones of the other shelves), the cover, and the metadata; the folder is read-only. The reason of a refused save is above the form.
   - The name and the metadata have a lock: a field that is changed gets it, and a refresh then leaves the field alone (§4.12). A click on the lock takes it off, or puts it. Only what the user changed is saved: the worker can read the series again while the drawer is open.
   - The cover is one of MangaBaka, an uploaded image, or the one of the first volume. A choice is saved at once, not with **Save**.
 - **Match** (`MatchDrawer`) searches the novels of MangaBaka with the name of the shelf. It also takes other words, or the address of a series. The data are read at once.
@@ -468,7 +468,7 @@ A registered book is a row with the path of a file, and the file can go away: mo
   - When the file was already added as another book, that row goes, with its thumbnails. Its bookmarks and notes pass to the one that stays. Where a user has a position in both, the one in the new file counts, but not one at the very start: "Add books" makes such a row, and so does the reader when somebody only opens the new file.
 - **A shelf** (`ShelfRelinker`), when its folder is gone: the drawer lists the other folders at the root of the library that hold `.epub` files, the ones with the most files in common first.
   - Each missing book goes on with the file at the same place below the new folder, else with the one of the same name, when only one file of each side has it (`FileMatcher`, shared with the manga). What has no match stays missing, in the shelf.
-  - The shelf keeps its name and its RanobeDB series, and takes the folder. When that folder has a shelf already, that one goes: its books pass to the one that stays, and so do its RanobeDB series, its match with MangaBaka (with all that came with it, and with the name when no admin wrote the one of the shelf that stays), its original URL and its translation group, each one when the shelf that stays has none.
+  - The shelf keeps its name and its RanobeDB series, and takes the folder. When that folder has a shelf already, that one goes: its books pass to the one that stays, and so do its RanobeDB series, its match with MangaBaka (with all that came with it), its original URL and its translation group, each one when the shelf that stays has none. The shelf also takes the title of the other one, when the two have the same RanobeDB series and no admin wrote its name.
   - What an admin corrected in the shelf that goes passes too, with its locks: a name, a text, a cover. Where both were corrected, the one that stays counts (`RelinkedMetadata`).
 - **In the request**: the checks again (the file or the folder is really gone; the target is there, and is not a book that was not chosen), then one transaction (`Relinker`). It is refused (`409`) while "Add books" of the library is waiting or running, which could add the same file once more. **After it** the worker reads the metadata and the covers again (§4.7).
 - **The EPUB editor** (§6): a book that would go, and has changes that are not saved, stops the relink with a `409` that names it. The working copy of the missing book stays only when it has changes, and the editor then says that the file is another one.
@@ -512,24 +512,24 @@ The refresh of the shelves (§4.12) uses the same list, queue and minute, with a
 
 ### 4.12 The series of a shelf
 
-What the series of a shelf is about comes from [MangaBaka](https://mangabaka.org): description, authors, illustrators, genres, status, year, rating and number of volumes. RanobeDB stays for the volumes that come out (§4.10), because it has many more of them. What this has in common with the manga (the requests, the locks) is in the [guide](../CoreBundle/src/Service/Metadata/README.md) of CoreBundle. The reading mode, the direction and the plain numbers of the manga are not here.
+What the series of a shelf is about comes from [MangaBaka](https://mangabaka.org): description, authors, illustrators, genres, status, year, rating and number of volumes. The name of the shelf and the volumes that come out (§4.10) come from RanobeDB, which has many more volumes, and one title for each series. What this has in common with the manga (the requests, the locks) is in the [guide](../CoreBundle/src/Service/Metadata/README.md) of CoreBundle. The reading mode, the direction and the plain numbers of the manga are not here.
 
 **The match** (`ShelfMatcher`) is set by itself only when it is certain:
 
 1. The shelf is linked to its series on RanobeDB, by name if it has none (§4.10), and its volumes are saved. This comes first, because a new title changes the name it is looked for with.
-2. When RanobeDB gives the entry of the novel on AniList, and the link to RanobeDB is certain, the shelf is the only novel of MangaBaka with that entry.
+2. When the link to RanobeDB is certain, the shelf takes its title. When RanobeDB also gives the entry of the novel on AniList, the shelf is the only novel of MangaBaka with that entry.
 3. Otherwise it is the only novel with exactly the name of the shelf, or of its folder.
 4. Otherwise it is not matched, and an admin chooses the series.
 
-The link to RanobeDB is **certain** when one of the titles there, or what comes before its subtitle (a colon, a bracket, " - "), is the name of the shelf or of its folder. A shelf is also linked to a series whose title only holds its name ("Saga" in "The Saga of the North"): before it could only give wrong volumes, now it would also give a wrong name. By the titles of their volumes, 51 of the 56 linked shelves of dev would be certain (2026-12-30).
+The link to RanobeDB is **certain** when one of the titles there, or what comes before its subtitle (a colon, a comma, a bracket, " - ", or a "!" or "?" before a space), is the name of the shelf or of its folder. A shelf is also linked to a series whose title only holds its name ("Saga" in "The Saga of the North"): its volumes are read, but not its title. An admin makes sure of it with the number of the series in **Edit**.
 
-**The title** of the series is the name of the shelf (`ShelfMetadataUpdater`). It is the one of RanobeDB when the link is certain, else the one of MangaBaka, which splits some series into parts or gives them the title of their first volume. The name changes only when all of these are true:
+**The title** of the series on RanobeDB is the name of the shelf (`ShelfMetadataUpdater::rename()`). MangaBaka never gives it, because it splits some series into parts or gives them the title of one volume, so a match does not change the name. A series without an English title does not give it either. The name changes only when all of these are true:
 
 - it is not locked;
 - it still is the name of the folder, or the last title that was taken (`provider_title`): any other name was written by an admin, also when it is the same as the title;
 - no other shelf of the library has the title. The shelf then keeps its name, and the rest is saved.
 
-A shelf that only RanobeDB knows takes the title too. Nothing else comes from RanobeDB: its description is often about the prizes the novel won.
+Nothing else comes from RanobeDB: its description is often about the prizes the novel won.
 
 **The refresh** (`ShelfMetadataRefresher`, `books:shelves:refresh <library>`) runs on the `library_async` worker, one shelf after the other. It reads the series on RanobeDB, then on MangaBaka. A shelf without a match is looked for first, unless an admin removed its match: it then takes only its title and its volumes from RanobeDB. It starts:
 
@@ -538,20 +538,21 @@ A shelf that only RanobeDB knows takes the title too. Nothing else comes from Ra
 - every night after the check for new volumes, and after "Check new volumes", for the shelves that were never looked for. After a run that failed the next night goes on with what is left;
 - for a shelf whose RanobeDB series an admin changed. The old match may come from the wrong series, so it goes at once with its title. It stays when an admin chose it, or when the shelf had no series on RanobeDB before. A number that an admin wrote counts as certain in that run, as long as the shelf still has it.
 
-A shelf whose folder is gone is left out. When one of the two sites cannot be reached, or MangaBaka still answers `429`, the operation fails and the rest of its list is dropped. Any other error of a site is an error of that shelf, which stays as it was. A shelf whose RanobeDB series an admin changes during the requests is left to its next turn. The open pages load again once for each run of a minute (`library`, §4.4): it is every page of the library, for every user. A shelf takes 2 requests, or 3 to 6 the first time, and each site gets one a second at most: a few minutes for 64 shelves (an estimate, not measured).
+A shelf whose folder is gone is left out. When one of the two sites cannot be reached, or MangaBaka still answers `429`, the operation fails and the rest of its list is dropped. Any other error of a site is an error of that shelf, which keeps what that site had given. A shelf whose RanobeDB series an admin changes during the requests is left to its next turn. The open pages load again once for each run of a minute (`library`, §4.4): it is every page of the library, for every user. A shelf takes 2 requests, or 3 to 6 the first time, and each site gets one a second at most: a few minutes for 64 shelves (an estimate, not measured).
 
 **What an admin does** on the page of the shelf (§4.6), through these routes, which all answer the shelf (§4.3):
 
 | Route | Behaviour |
 | :--- | :--- |
-| `PUT /shelves/{shelf}/match` `{mangabaka_id}` | Matches the shelf with a series and reads it at once. `null` removes the match, which is then never set again by itself. `422` when MangaBaka does not have the series, `503` when it does not answer. Without an answer of RanobeDB the shelf is matched all the same, with the title of MangaBaka until the next refresh |
+| `PUT /shelves/{shelf}/match` `{mangabaka_id}` | Matches the shelf with a series and reads it at once. `null` removes the match, which is then never set again by itself. `422` when MangaBaka does not have the series, `503` when it does not answer |
 | `PUT /shelves/{shelf}/metadata` `{description, authors, artists, genres, status, year, locked}` | Writes them. A field that changes is locked, and `locked` replaces the list of the locked fields (`title` is the name) |
 | `GET /shelves/{shelf}/covers` | The covers of its series on MangaBaka, `{covers: [{id, url, label}]}`: the one of the series, then the ones of the volumes, English and Japanese. None without a match |
 | `PUT /shelves/{shelf}/cover` `{cover}`, `POST` (multipart `file`), `DELETE` | Chooses one of them, by its id; sends an image (JPEG, PNG or WebP, 10 MB at most); goes back to the cover of the first book |
 | `GET /api/metadata/search?q=` | The first novels of MangaBaka with these words, to choose from. The address of any series is accepted as a match, also one that is not a novel |
+| `GET /api/ranobedb/search?q=` | The first series of RanobeDB with these words, to choose the number from. `503` when it does not answer |
 | `GET /api/translation-groups` | The groups written for the shelves so far |
 
-On another match, or without one, what came from the old series goes: the fields that are not locked are emptied, and a name that was taken from a title goes back to the one of the folder. Without a match, a shelf that is linked to RanobeDB keeps the title it has there.
+On another match, or without one, the fields that are not locked are emptied. The name stays. With another RanobeDB series, a name that was taken from the old one goes back to the one of the folder until the worker finds the new title.
 
 **The cover** of a shelf stays the one of its first book: for a book it is the real cover, of the edition that is there. The one of MangaBaka is only the first to choose from. A cover that an admin chooses or sends is locked, and is stored in `var/share/<env>/books-covers/shelves/{id}/`. A deploy does not touch this folder, and it is not in the database backup. A cover of MangaBaka goes with its match, one that was sent stays, and both go with the shelf. On a relink a chosen cover moves to the shelf that stays (§4.9).
 
@@ -1364,6 +1365,7 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 | `GET` | `/shelves/{shelf}/covers` | admin | The covers on MangaBaka, to choose from (§4.12): `{covers: [{id, url, label}]}`; `503` |
 | `PUT`/`POST`/`DELETE` | `/shelves/{shelf}/cover` | admin | Choose one `{cover: id}` / upload one (`file`) / back to the one of the first book (§4.12): the shelf; `422`, `503` |
 | `GET` | `/api/metadata/search?q` | admin | Novels of MangaBaka: `{results: [{id, title, native_title, type, status, year, total_chapters, authors, description, cover_url, url}]}`; `400`, `503` (§4.12) |
+| `GET` | `/api/ranobedb/search?q` | admin | Series of RanobeDB: `{results: [{id, title, native_title, in_english, books_count, year, cover_url, url}]}`; `400`, `503` (§4.12) |
 | `GET` | `/api/translation-groups` | admin | `{translation_groups: [name]}` of the shelves of every library |
 | `POST` | `/shelves/check-releases` | admin | Queue a check for new volumes of the library: `202` with its state (§4.10) |
 | `GET` | `/shelves/{shelf}` | user | One shelf: its series, its cover, the progress of the user, where to go on, and `new_volumes` and `upcoming_volumes` (`[{title, date}]`) (§4.3) |
@@ -1455,7 +1457,7 @@ Console: `books:add <library>` and `books:metadata:refresh <library>` do what th
 | `Service/BookFolderGrouperTest` | Groups of a shelf and of the library root: root group first, natural order, no empty group, deeper paths, books outside the base folder |
 | `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one (not another one while it is not made), folder counts, empty shelves, order kept, the count of new volumes, the upcoming ones of every shelf by date; `BookCoverUrlGenerator` |
 | `Service/Release/NewVolumeFinderTest`, `Service/Release/RanobeDbClientTest`, `Service/Release/ReleaseCheckerTest`, `Command/BooksReleasesCheckCommandTest` | The new and upcoming volumes (§4.10): parts, half volumes, series without numbers, short stories, dates to come or not fully known; the series found by name or not, the volumes kept, the second between two requests; a check with a failing series, an unreachable site, a shelf deleted meanwhile, how many have new volumes; the command for every library or one, and its exit codes |
-| `Service/Metadata/ShelfMatcherTest`, `ShelfMetadataUpdaterTest` | The series of a shelf (§4.12) with the answers of RanobeDB and MangaBaka in `ShelfMetadataTestTrait`: when a match and a link are certain, which title counts, a name that is locked, written by an admin or taken, an edit or another match saved during a request, a match that changes or is removed |
+| `Service/Metadata/ShelfMatcherTest`, `ShelfMetadataUpdaterTest` | The series of a shelf (§4.12) with the answers of RanobeDB and MangaBaka in `ShelfMetadataTestTrait`: when a match and a link are certain, when the title is taken, a name that is locked, written by an admin or taken, an edit or another match saved during a request, a match that changes or is removed |
 | `Service/Metadata/ShelfMetadataRefresherTest` | The refresh of the shelves from the button to its end: what is queued, a minute and then the next run, a site that does not answer, the shelves not matched, a shelf that is gone or deleted, a name taken in the same moment, how often the pages are told, the command |
 | `Service/Metadata/CoverManagerTest` | The covers to choose from for a shelf, one that is chosen, sent, and the way back to the first book, what LiipImagine makes and forgets |
 | `Controller/ShelfMetadataRoutesTest` | The routes of §4.12 over HTTP: admins only, the bodies, the answers when a site does not answer |

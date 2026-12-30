@@ -190,7 +190,7 @@ class ApiShelvesController extends AbstractController
             $isSeriesChanged = $input->ranobedbId !== $shelf->getRanobedbId();
             if ($isSeriesChanged) {
                 // First: without a number the series is found by the name, which may be the title of the old one
-                $metadataUpdater->forgetMatch($shelf);
+                $metadataUpdater->forgetSeries($shelf);
                 $shelf->setRanobedbId($input->ranobedbId);
                 try {
                     $found = $releaseUpdater->update($shelf);

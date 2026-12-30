@@ -33,6 +33,7 @@ import axios from "axios";
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} resetCover back to the one of the first book
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getCovers {covers: [{id, url, label}]} on MangaBaka
  * @property {(q: string) => Promise<axios.AxiosResponse<any>>} searchSeries {results}: novels of MangaBaka
+ * @property {(q: string) => Promise<axios.AxiosResponse<any>>} searchRanobeDb {results}: series of RanobeDB
  * @property {() => Promise<axios.AxiosResponse<any>>} getTranslationGroups {translation_groups: string[]}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getRelinkCandidates {candidates: [{id, title,
  *           path, files_count, matches}]}, the folders that a missing shelf can be now; the id is the path
@@ -157,6 +158,7 @@ export default function (apiUrl, libraryId, { message }) {
     api._shelves.uploadCover = async (id, file) => axiosInstance.postForm(`/libraries/${libraryId}/shelves/${id}/cover`, { file });
     api._shelves.resetCover = async (id) => axiosInstance.delete(`/libraries/${libraryId}/shelves/${id}/cover`);
     api._shelves.searchSeries = async (q) => axiosInstance.get('/metadata/search', { params: { q } });
+    api._shelves.searchRanobeDb = async (q) => axiosInstance.get('/ranobedb/search', { params: { q } });
     api._shelves.getTranslationGroups = async () => axiosInstance.get('/translation-groups');
     api._shelves.getRelinkCandidates = async (id) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}/relink`);
     api._shelves.relink = async (id, target) => axiosInstance.post(`/libraries/${libraryId}/shelves/${id}/relink`, { target });

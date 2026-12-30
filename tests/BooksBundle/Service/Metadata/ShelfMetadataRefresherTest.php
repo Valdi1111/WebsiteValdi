@@ -72,7 +72,7 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame(['completed', 4, 4], $this->state());
         $this->assertSame([[], [['id' => 7, 'name' => 'Unknown'], ['id' => 8, 'name' => 'Spice and Wolf 2']]], [$run['errors'], $run['unmatched']]);
         $this->assertSame([85198, 84752, null, null], array_values(array_map(static fn ($shelf): ?int => $shelf->getMangabakaId(), $this->shelves)));
-        $this->assertSame(['Wolf & Parchment: New Theory Spice & Wolf', 'Spice and Wolf'], [$this->shelves[5]->getName(), $this->shelves[6]->getName()], 'The link of the first one to RanobeDB is not certain');
+        $this->assertSame(['Matched', 'Spice and Wolf'], [$this->shelves[5]->getName(), $this->shelves[6]->getName()], 'The link of the first one to RanobeDB is not certain');
         $this->assertSame([2016, 2006], [$this->metadata[5]->getYear(), $this->metadata[6]->getYear()]);
         $this->assertCount(2, $this->shelves[5]->getReleases(), 'Its volumes are read too');
         $this->assertNotNull($this->metadata[7]->getMatchTried(), 'The next night does not look for it again');
@@ -90,6 +90,17 @@ class ShelfMetadataRefresherTest extends TestCase
 
         $this->assertSame('Spice and Wolf', $this->shelves[5]->getName());
         $this->assertSame([['id' => 5, 'name' => 'Spice and Wolf Series']], $run['unmatched']);
+    }
+
+    public function testASeriesThatIsNotInEnglishGivesTheMatchButNotTheName(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9);
+        $this->ranobeDb['/series/9'] = new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'ja', 'title' => '狼と香辛料', 'anilist_id' => 39115, 'books' => []]]);
+
+        $this->refresher()->startAgain($shelf, true);
+        $this->refresher()->run($this->library);
+
+        $this->assertSame([84752, 'Folder'], [$shelf->getMangabakaId(), $shelf->getName()]);
     }
 
     public function testTheSeriesThatAnAdminWroteIsTrusted(): void
@@ -148,9 +159,9 @@ class ShelfMetadataRefresherTest extends TestCase
     public function testAnotherNumberWhileTheFirstOneIsRead(): void
     {
         $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9);
-        $this->ranobeDb['/series/9'] = new JsonMockResponse(['series' => ['id' => 9, 'title' => 'Another saga', 'anilist_id' => null, 'books' => []]]);
+        $this->ranobeDb['/series/9'] = new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'en', 'title' => 'Another saga', 'anilist_id' => null, 'books' => []]]);
         $this->meanwhile['/series/9'] = function () use ($shelf): void {
-            $this->updater()->forgetMatch($shelf);
+            $this->updater()->forgetSeries($shelf);
             $shelf->setRanobedbId(677);
             $this->refresher()->startAgain($shelf, true);
         };
@@ -165,7 +176,7 @@ class ShelfMetadataRefresherTest extends TestCase
 
     public function testWithTheLockedFieldsToo(): void
     {
-        $shelf = $this->addShelf(5, 'My name', 84752);
+        $shelf = $this->addShelf(5, 'Spice and Wolf', 84752, 677)->setName('My name');
         $this->metadataRepository()->findOrNew($shelf)->edit('Mine', [], [], [], null, null)->lock('title');
 
         $this->refresher()->start($this->library, 5);
@@ -173,7 +184,7 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame(['queued', 2, 0], $this->state(), 'It is not the same');
         $this->refresher()->run($this->library);
 
-        $this->assertSame(['Spice & Wolf', []], [$shelf->getName(), $this->metadata[5]->getLockedFields()]);
+        $this->assertSame(['Spice and Wolf', []], [$shelf->getName(), $this->metadata[5]->getLockedFields()]);
         $this->assertCount(1, $this->queued);
     }
 

@@ -1,12 +1,13 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import CoverPicker from "@BooksBundle/components/library/series/CoverPicker";
+import RanobeDbInput from "@BooksBundle/components/library/shelves/RanobeDbInput";
 import { useRefreshActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
 import LockableItem, { lockEdited, LocksItem } from "@CoreBundle/components/metadata/LockableItem";
 import { changedMetadata, editedFields, LOCKABLE, mergeFields, metadataValues } from "@CoreBundle/components/metadata/metadata";
 import MetadataFields from "@CoreBundle/components/metadata/MetadataFields";
 import SourceFields from "@CoreBundle/components/metadata/SourceFields";
-import { Form, Input, InputNumber } from "antd";
+import { Form, Input } from "antd";
 import React from "react";
 
 /** The fields that are not in the metadata */
@@ -67,7 +68,7 @@ export default function ShelfEditDrawer({ shelf, onSaved, ...props }) {
             name="ranobedb_id"
             extra={<>The number in the address of the series on <a href="https://ranobedb.org/series" target="_blank" rel="noreferrer">ranobedb.org</a>, for the name and the new volumes. Empty: found by the shelf name.</>}
         >
-            <InputNumber min={1} precision={0} controls={false} placeholder="2405" style={{ width: '100%' }}/>
+            <RanobeDbInput title={shelf.name}/>
         </Form.Item>
         <SourceFields loadGroups={api.getTranslationGroups}/>
         <Form.Item label="Cover">

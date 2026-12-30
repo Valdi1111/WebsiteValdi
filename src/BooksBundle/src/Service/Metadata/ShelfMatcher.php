@@ -76,7 +76,8 @@ class ShelfMatcher
 
     /**
      * Whether one of its titles, or what comes before the subtitle, is the name of the shelf or of its folder. A shelf is
-     * also linked to a series whose title only holds its name: a wrong one would rename it.
+     * also linked to a series whose title only holds its name: a wrong one would rename it. "Saga, the Long Road" and
+     * "Saga! The Long Road" have a subtitle too.
      */
     private static function isCertain(Shelf $shelf, RanobeDbSeries $series): bool
     {
@@ -84,7 +85,7 @@ class ShelfMatcher
 
         return array_any($series->titles, static fn (string $title): bool => array_intersect($names, [
             self::normalize($title),
-            self::normalize((string) preg_split('/[:(\[]| - /', $title, 2)[0]),
+            self::normalize((string) preg_split('/[:(\[,]|[!?] | - /', $title, 2)[0]),
         ]) !== []);
     }
 

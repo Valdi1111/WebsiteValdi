@@ -101,8 +101,8 @@ class ShelfRelinkerTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{string, bool, string}> the name of the shelf that stays, whether it is locked, and its
-     *         name after
+     * @return iterable<string, array{string, bool, string, 3?: int}> the name of the shelf that stays, whether it is locked,
+     *         its name after, and its series on RanobeDB when it has one
      */
     public static function names(): iterable
     {
@@ -110,17 +110,18 @@ class ShelfRelinkerTest extends KernelTestCase
         yield 'a title that was taken' => ['The Saga', false, 'Spice and Wolf'];
         yield 'one that an admin wrote before there were locks' => ['My saga', false, 'My saga'];
         yield 'a locked one' => ['Saga', true, 'Saga'];
+        yield 'the title of another series' => ['The Saga', false, 'The Saga', 5];
     }
 
     #[DataProvider('names')]
-    public function testTheMatchOfTheOtherShelfWhenThisOneHasNone(string $old, bool $isLocked, string $name): void
+    public function testTheMatchOfTheOtherShelfWhenThisOneHasNone(string $old, bool $isLocked, string $name, ?int $ranobedbId = null): void
     {
-        $gone = $this->shelf($old, '/Saga');
+        $gone = $this->shelf($old, '/Saga')->setRanobedbId($ranobedbId);
         $own = $this->metadata($gone)->edit(null, ['Me'], [], [], null, null)->setProviderTitle('The Saga')->setMatch(false, new \DateTimeImmutable('2026-01-01'));
         if ($isLocked) {
             $own->lock('title');
         }
-        $new = $this->shelf('Spice and Wolf', '/The saga')->setMangabakaId(84752);
+        $new = $this->shelf('Spice and Wolf', '/The saga')->setMangabakaId(84752)->setRanobedbId(677);
         $this->metadata($new)->fill(new MetadataSeries(84752, 'Spice and Wolf', year: 2006, authors: ['Isuna Hasekura']), new \DateTimeImmutable('2026-01-02'))->setMatch(true, new \DateTimeImmutable('2026-01-02'));
         $this->file('/The saga/Vol 1.epub');
         $this->entityManager->flush();
@@ -128,7 +129,7 @@ class ShelfRelinkerTest extends KernelTestCase
         $this->shelfRelinker()->relink($gone, '/The saga');
 
         $this->assertSame([[$gone->getId(), $name, '/The saga', 84752]], $this->rows('book_shelf', 'id', 'name', 'path', 'mangabaka_id'));
-        $this->assertSame([[$gone->getId(), 2006, '["Me"]', 1, 'Spice and Wolf', $isLocked ? '["title","authors"]' : '["authors"]']], $this->rows('book_shelf_metadata', 'shelf_id', 'year', 'authors', 'match_manual', 'provider_title', 'locked_fields'), 'What an admin wrote here stays');
+        $this->assertSame([[$gone->getId(), 2006, '["Me"]', 1, $name === 'Spice and Wolf' ? $name : 'The Saga', $isLocked ? '["title","authors"]' : '["authors"]']], $this->rows('book_shelf_metadata', 'shelf_id', 'year', 'authors', 'match_manual', 'provider_title', 'locked_fields'), 'What an admin wrote here stays');
     }
 
     public function testWhatAnAdminWroteForTheOtherShelf(): void

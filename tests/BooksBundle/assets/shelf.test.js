@@ -74,10 +74,10 @@ test("the number of a series is in its address on RanobeDB", () => {
     ['Saga', '86', 'https://ranobedb.org/book/4602', 'https://ranobedb.org/series/46a'].forEach(text => assert.equal(ranobeDbId(text), null, text));
 });
 
-test("how many volumes are there is said only when the total is known and not behind", () => {
-    assert.deepEqual(ownedOf({ volumes_count: 6, metadata: { total_volumes: 12 } }), { have: 6, total: 12, noun: 'volumes' });
-    assert.equal(ownedOf({ volumes_count: 13, metadata: { total_volumes: 12 } }), null);
-    assert.equal(ownedOf({ volumes_count: 6, metadata: { total_volumes: null } }), null);
-    assert.equal(ownedOf({ volumes_count: 6, metadata: null }), null);
-    assert.equal(ownedOf({ volumes_count: 0, metadata: { total_volumes: 12 } }), null);
+test("how many volumes are there is said of the main series, when it has any", () => {
+    const side = { relation: 'side story', owned: 2, total: 3 };
+    assert.deepEqual(ownedOf({ series: [side, { relation: 'main', owned: 6, total: 12 }] }), { have: 6, total: 12, noun: 'volumes' });
+    assert.equal(ownedOf({ series: [side, { relation: 'main', owned: 0, total: 12 }] }), null);
+    assert.equal(ownedOf({ series: [side] }), null);
+    assert.equal(ownedOf({ series: [] }), null);
 });

@@ -13,6 +13,7 @@ use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ReleaseChecker;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -30,7 +31,7 @@ class ReleaseCheckerTest extends TestCase
 {
     use ShelfSeriesTestTrait;
 
-    private const string SERIES = '{"books": [{"title": "Vol. 2", "book_type": "main", "sort_order": 1, "c_release_dates": {"en": 20200101}}]}';
+    private const string SERIES = '{"title": "Saga", "books": [{"title": "Saga, Vol. 2", "book_type": "main", "sort_order": 1, "c_release_dates": {"en": 20200101}}]}';
 
     private int $requests = 0;
 
@@ -63,8 +64,8 @@ class ReleaseCheckerTest extends TestCase
         ], deleted: 2)->check($this->library);
 
         $this->assertSame([[7, 'main', ['Old']]], self::seriesOf($broken), 'An error keeps what was there');
-        $this->assertSame([[8, 'main', ['Vol. 2']]], self::seriesOf($linked));
-        $this->assertSame([2405, [[2405, 'main', ['Vol. 2']]]], [$found->getRanobedbId(), self::seriesOf($found)]);
+        $this->assertSame([[8, 'main', ['Saga, Vol. 2']]], self::seriesOf($linked));
+        $this->assertSame([2405, [[2405, 'main', ['Saga, Vol. 2']]]], [$found->getRanobedbId(), self::seriesOf($found)]);
         $this->assertNull($unknown->getRanobedbId());
 
         $this->assertEquals([
@@ -133,11 +134,11 @@ class ReleaseCheckerTest extends TestCase
 
         // Each shelf has its first volume
         $books = $this->createStub(BookRepository::class);
-        $books->method('findByShelf')->willReturnCallback(static fn (Shelf $shelf): array => [new Book()->setUrl("/{$shelf->getName()}/Vol. 1.epub")]);
+        $books->method('findByShelf')->willReturnCallback(static fn (Shelf $shelf): array => [new Book()->setUrl("/{$shelf->getName()}/Saga, Vol. 1.epub")]);
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $updater = new ShelfReleaseUpdater(new RanobeDbClient($httpClient, new MockClock()), $this->createConfiguredStub(ShelfMetadataRepository::class, ['reload' => true]), $entityManager);
 
-        return new ReleaseChecker($repository, $books, $updater, new NewVolumeFinder(new MockClock('2026-12-26')), $this->progress, $entityManager);
+        return new ReleaseChecker($repository, $books, $updater, new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-26'))), $this->progress, $entityManager);
     }
 }

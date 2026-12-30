@@ -30,7 +30,7 @@ import axios from "axios";
  * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} editMetadata every field, with `locked`
  * @property {(id: string|number, cover: number) => Promise<axios.AxiosResponse<any>>} chooseCover one of getCovers()
  * @property {(id: string|number, file: File) => Promise<axios.AxiosResponse<any>>} uploadCover
- * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} resetCover back to the one of the first book
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} resetCover back to the one of a book
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getCovers {covers: [{id, url, label}]} on MangaBaka
  * @property {(q: string) => Promise<axios.AxiosResponse<any>>} searchSeries {results}: novels of MangaBaka
  * @property {(q: string) => Promise<axios.AxiosResponse<any>>} searchRanobeDb {results}: series of RanobeDB

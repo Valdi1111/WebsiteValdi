@@ -110,7 +110,7 @@ class ShelfMetadataController extends AbstractController
     }
 
     /**
-     * Back to the cover of the first book.
+     * Back to the cover of a book (ShelfSeriesSorter::findCoverBook()).
      */
     #[Route('/cover', name: 'cover_reset', methods: ['DELETE'])]
     public function resetCover(

@@ -5,6 +5,7 @@ namespace App\BooksBundle\Service\Release;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\SortedSeries;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,7 +24,7 @@ class ReleaseChecker
         private readonly ShelfRepository        $shelfRepository,
         private readonly BookRepository         $bookRepository,
         private readonly ShelfReleaseUpdater    $updater,
-        private readonly NewVolumeFinder        $newVolumeFinder,
+        private readonly ShelfSeriesSorter      $sorter,
         private readonly ReleaseCheckProgress   $progress,
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -74,9 +75,12 @@ class ReleaseChecker
 
     private function hasNewVolumes(Shelf $shelf): bool
     {
-        return $this->newVolumeFinder->find($shelf->getMainSeries(), array_map(static fn (Book $book): array => [
+        $books = array_map(static fn (Book $book): array => [
+            'id' => (int) $book->getId(),
             'title' => $book->getBookMetadata()?->getTitle(),
             'url' => (string) $book->getUrl(),
-        ], $this->bookRepository->findByShelf($shelf)))['new'] !== [];
+        ], $this->bookRepository->findByShelf($shelf));
+
+        return array_any($this->sorter->sort($shelf, $books), static fn (SortedSeries $series): bool => $series->newVolumes !== []);
     }
 }

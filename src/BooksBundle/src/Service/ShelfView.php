@@ -4,11 +4,14 @@ namespace App\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\SortedSeries;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookProgressRepository;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\RanobeDbClient;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\SeriesMetadataView;
@@ -23,7 +26,7 @@ class ShelfView
         private readonly BookProgressRepository  $progressRepository,
         private readonly ShelfMetadataRepository $metadataRepository,
         private readonly NextBookFinder          $nextBookFinder,
-        private readonly NewVolumeFinder         $newVolumeFinder,
+        private readonly ShelfSeriesSorter       $sorter,
         private readonly BookCoverUrlGenerator   $coverUrlGenerator,
     ) {
     }
@@ -38,12 +41,15 @@ class ShelfView
         $books ??= $this->bookRepository->findByShelf($shelf);
         $begun = $this->progressRepository->findBegun($user, $shelf);
         $metadata = $this->metadataRepository->find($shelf->getId());
-        $volumes = $this->newVolumeFinder->find($shelf->getMainSeries(), array_map(static fn (Book $book): array => [
+        $series = $this->sorter->sort($shelf, array_map(static fn (Book $book): array => [
+            'id' => (int) $book->getId(),
             'title' => $book->getBookMetadata()?->getTitle(),
             'url' => (string) $book->getUrl(),
         ], $books));
+        $upcoming = array_merge(...array_column($series, 'upcomingVolumes'));
+        usort($upcoming, NewVolumeFinder::compareDates(...));
         $stored = $this->coverUrlGenerator->stored($metadata, BookMetadataNormalizer::FILTER_COVER);
-        $coverBook = $stored === null ? array_find($books, static fn (Book $book): bool => $book->getBookMetadata()?->hasCover() ?? false) : null;
+        $coverBook = $stored === null ? self::coverBook($series, $books) : null;
 
         return [
             'id' => $shelf->getId(),
@@ -59,29 +65,49 @@ class ShelfView
             'cover_source' => $metadata?->getCoverSource() ?? CoverSource::Page,
             'read_count' => count(array_filter($begun, static fn (array $row): bool => $row['fraction'] >= 1)),
             'last_read' => $begun[0]['lastRead'] ?? null,
-            'volumes_count' => self::countVolumes($books),
             'continue' => $this->toContinue($books, $begun),
-            'new_volumes' => $volumes['new'],
-            'upcoming_volumes' => $volumes['upcoming'],
+            'series' => self::series($series),
+            'new_volumes' => array_merge(...array_column($series, 'newVolumes')),
+            'upcoming_volumes' => $upcoming,
         ] + SeriesMetadataView::of($shelf->getMangabakaId(), $metadata);
     }
 
     /**
-     * Two editions of a volume, or short stories with its number, count once.
-     *
-     * @param list<Book> $books
+     * @param list<SortedSeries> $series
+     * @param list<Book>         $books
      */
-    private static function countVolumes(array $books): int
+    private static function coverBook(array $series, array $books): ?Book
     {
-        $volumes = [];
+        $covers = [];
         foreach ($books as $book) {
-            [$part, $number] = NewVolumeFinder::numberOf((string) $book->getBookMetadata()?->getTitle(), (string) $book->getUrl()) ?? [0, 0.5];
-            if ($number === floor($number)) {
-                $volumes["$part $number"] = true;
-            }
+            $covers[(int) $book->getId()] = $book->getBookMetadata()?->hasCover();
         }
+        $id = ShelfSeriesSorter::findCoverBook($series, $covers);
 
-        return count($volumes);
+        return array_find($books, static fn (Book $book): bool => $book->getId() === $id);
+    }
+
+    /**
+     * @param list<SortedSeries> $series
+     *
+     * @return list<array<string, mixed>> the ones without any book last
+     */
+    private static function series(array $series): array
+    {
+        usort($series, static fn (SortedSeries $a, SortedSeries $b): int => ($a->bookIds === []) <=> ($b->bookIds === []));
+
+        return array_map(static fn (SortedSeries $row): array => [
+            'ranobedb_id' => $row->series->getRanobedbId(),
+            'title' => $row->series->getTitle(),
+            'url' => RanobeDbClient::url($row->series->getRanobedbId()),
+            'relation' => $row->series->getRelation(),
+            'manual' => $row->series->isManual(),
+            'owned' => $row->owned,
+            'total' => $row->total,
+            'book_ids' => $row->bookIds,
+            'new_volumes' => $row->newVolumes,
+            'upcoming_volumes' => $row->upcomingVolumes,
+        ], $series);
     }
 
     /**

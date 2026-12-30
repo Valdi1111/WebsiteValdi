@@ -5,8 +5,10 @@ namespace App\BooksBundle\Service;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Model\ShelfSummary;
+use App\BooksBundle\Model\SortedSeries;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 
 /**
  * Builds the shelves index from one row per book (BookRepository::shelfStatistics()), so that no shelf loads its
@@ -17,7 +19,7 @@ class ShelfSummaryBuilder
 {
     public function __construct(
         private readonly BookCoverUrlGenerator $coverUrlGenerator,
-        private readonly NewVolumeFinder       $newVolumeFinder,
+        private readonly ShelfSeriesSorter     $sorter,
     ) {
     }
 
@@ -39,9 +41,10 @@ class ShelfSummaryBuilder
         $summaries = $upcoming = [];
         foreach ($shelves as $shelf) {
             $books = $buckets[$shelf->getId()] ?? [];
-            $volumes = $this->newVolumeFinder->find($shelf->getMainSeries(), $books);
-            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, count($volumes['new']), $shelf->isMissing(), $this->coverUrlGenerator->stored($metadata[$shelf->getId()] ?? null, BookMetadataNormalizer::FILTER_THUMB));
-            foreach ($volumes['upcoming'] as $volume) {
+            $series = $this->sorter->sort($shelf, $books);
+            $newVolumes = array_sum(array_map(static fn (SortedSeries $row): int => count($row->newVolumes), $series));
+            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, $series, $newVolumes, $shelf->isMissing(), $this->coverUrlGenerator->stored($metadata[$shelf->getId()] ?? null, BookMetadataNormalizer::FILTER_THUMB));
+            foreach (array_merge(...array_column($series, 'upcomingVolumes')) as $volume) {
                 $upcoming[] = $volume + ['shelf' => ['id' => $shelf->getId(), 'name' => $shelf->getName()]];
             }
         }
@@ -56,13 +59,14 @@ class ShelfSummaryBuilder
 
     /**
      * @param list<array{id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows
-     * @param ?string $coverUrl the cover an admin chose, null for the one of the first book that has any
+     * @param list<SortedSeries> $series
+     * @param ?string $coverUrl the cover an admin chose, null for the one of a book (ShelfSeriesSorter::findCoverBook())
      */
-    private function summary(?int $id, ?string $name, ?string $path, array $rows, int $newVolumes = 0, bool $missing = false, ?string $coverUrl = null): ShelfSummary
+    private function summary(?int $id, ?string $name, ?string $path, array $rows, array $series = [], int $newVolumes = 0, bool $missing = false, ?string $coverUrl = null): ShelfSummary
     {
         $read = $reading = $missingBooks = 0;
-        $lastRead = $lastAdded = $coverBook = null;
-        $isChosen = $coverUrl !== null;
+        $lastRead = $lastAdded = null;
+        $coverBook = $coverUrl === null ? ShelfSeriesSorter::findCoverBook($series, array_column($rows, 'cover', 'id')) : null;
         $folders = [];
         // The books in no shelf are counted in the folders of the library root
         $base = rtrim($path ?? '', '/') . '/';
@@ -83,9 +87,8 @@ class ShelfSummaryBuilder
             if ($lastAdded === null || $row['created'] > $lastAdded) {
                 $lastAdded = $row['created'];
             }
-            // Not the next one while its thumbnail waits: that is another volume
-            if (!$isChosen && $coverBook === null && $row['cover']) {
-                $coverBook = $row['id'];
+            if ($row['id'] === $coverBook) {
+                // Null while its thumbnail waits: the one of the next book is another volume
                 $coverUrl = $this->coverUrlGenerator->url($row['id'], $row['coverVersion'], BookMetadataNormalizer::FILTER_THUMB);
             }
             if (str_starts_with($row['url'], $base)) {

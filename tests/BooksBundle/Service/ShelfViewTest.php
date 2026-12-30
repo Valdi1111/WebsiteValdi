@@ -14,6 +14,7 @@ use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\NextBookFinder;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Metadata\CoverSource;
@@ -26,7 +27,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
 /**
- * What the page of a shelf gets: where to go on reading, how many volumes there are, the cover and the series.
+ * What the page of a shelf gets: where to go on reading, the series with their volumes, the cover and the metadata.
  */
 class ShelfViewTest extends TestCase
 {
@@ -106,27 +107,36 @@ class ShelfViewTest extends TestCase
         $this->assertSame([2, $last], [$detail['read_count'], $detail['last_read']]);
     }
 
-    public function testTheVolumes(): void
-    {
-        $this->book('Saga - LN 01.epub');
-        $this->book('Saga - LN 02 (Premium).epub', 'Saga, Vol. 2');
-        $this->book('Saga - LN 02.epub', 'Saga, Vol. 2');
-        $this->book('Saga - LN 02.5.epub');
-        $this->book('Short stories.epub');
-        $this->book('Side/Saga Short Stories - LN 01.epub');
-        $this->book('Year 2/Saga Y2 - LN 01.epub', 'Saga: Year 2, Vol. 1');
-
-        $this->assertSame(3, $this->detail()['volumes_count'], '1, 2, and 1 of the second part');
-    }
-
-    public function testTheVolumesThatCameOut(): void
+    public function testTheSeriesOfTheShelf(): void
     {
         self::addSeries($this->shelf, 677, 'Saga', ['Saga, Vol. 1' => 20200101, 'Saga, Vol. 2' => 20210101, 'Saga, Vol. 3' => 20270112]);
-        $this->book('Vol 1.epub');
+        self::addSeries($this->shelf, 8, 'Saga: Prequel', ['Saga: Prequel, Vol. 1' => 20200101], 'prequel');
+        self::addSeries($this->shelf, 9, 'Fanbook', ['Fanbook, Vol. 1' => 20200101, 'Fanbook, Vol. 2' => 20210301, 'Fanbook, Vol. 3' => 20270101], null);
+        self::addSeries($this->shelf, 10, 'Taken away', relation: 'sequel')->setHidden(true);
+        $main = $this->book('Saga - Vol 1.epub');
+        $fanbook = $this->book('Extra/Vol 1.epub', 'Fanbook, Vol. 1');
+        $this->book('Tale.epub');
 
         $detail = $this->detail();
 
-        $this->assertSame([677, [['title' => 'Saga, Vol. 2', 'date' => '2021-01-01']], [['title' => 'Saga, Vol. 3', 'date' => '2027-01-12']]], [$detail['ranobedb_id'], $detail['new_volumes'], $detail['upcoming_volumes']]);
+        $new = [['title' => 'Saga, Vol. 2', 'date' => '2021-01-01'], ['title' => 'Fanbook, Vol. 2', 'date' => '2021-03-01']];
+        $upcoming = [['title' => 'Saga, Vol. 3', 'date' => '2027-01-12'], ['title' => 'Fanbook, Vol. 3', 'date' => '2027-01-01']];
+        $this->assertSame([
+            ['ranobedb_id' => 677, 'title' => 'Saga', 'url' => 'https://ranobedb.org/series/677', 'relation' => 'main', 'manual' => false, 'owned' => 1, 'total' => 2, 'book_ids' => [$main->getId()], 'new_volumes' => [$new[0]], 'upcoming_volumes' => [$upcoming[0]]],
+            ['ranobedb_id' => 9, 'title' => 'Fanbook', 'url' => 'https://ranobedb.org/series/9', 'relation' => null, 'manual' => true, 'owned' => 1, 'total' => 2, 'book_ids' => [$fanbook->getId()], 'new_volumes' => [$new[1]], 'upcoming_volumes' => [$upcoming[1]]],
+            ['ranobedb_id' => 8, 'title' => 'Saga: Prequel', 'url' => 'https://ranobedb.org/series/8', 'relation' => 'prequel', 'manual' => false, 'owned' => 0, 'total' => 1, 'book_ids' => [], 'new_volumes' => [], 'upcoming_volumes' => []],
+        ], $detail['series'], 'The ones without any book last');
+        $this->assertSame([$new, array_reverse($upcoming)], [$detail['new_volumes'], $detail['upcoming_volumes']], 'The ones to come by date');
+    }
+
+    public function testTheCoverOfTheMainSeries(): void
+    {
+        self::addSeries($this->shelf, 677, 'Saga', ['Saga, Vol. 1' => 20200101]);
+        $this->book('Fanbook.epub')->getBookMetadata()->setCoverEntry('cover.jpg', 'abc');
+        $this->book('Part 1/Saga - Vol 1.epub')->getBookMetadata()->setCoverEntry('cover.jpg', 'def');
+        $id = $this->books['Part 1/Saga - Vol 1.epub']->getId();
+
+        $this->assertSame(["/books_cover/$id?v=def", $id, CoverSource::Page], $this->cover());
     }
 
     public function testTheCoverOfTheFirstBookThatHasOneOrTheChosenOne(): void
@@ -152,10 +162,10 @@ class ShelfViewTest extends TestCase
         $detail = $this->detail();
 
         $this->assertSame(['id' => 5, 'name' => 'Saga', 'path' => '/Saga', 'missing' => false, 'ranobedb_id' => null, 'ranobedb_manual' => false, 'original_url' => null, 'translation_group' => null], array_slice($detail, 0, 8));
-        $this->assertSame([0, null, 0, null, null], [$detail['read_count'], $detail['last_read'], $detail['volumes_count'], $detail['match'], $detail['metadata']]);
+        $this->assertSame([0, null, [], [], null, null], [$detail['read_count'], $detail['last_read'], $detail['series'], $detail['new_volumes'], $detail['match'], $detail['metadata']]);
     }
 
-    public function testTheSeriesOfTheShelf(): void
+    public function testTheMetadataOfTheShelf(): void
     {
         $this->shelf->setMissing(true)->setMangabakaId(84752)->setOriginalUrl('https://example.org/saga')->setTranslationGroup('Some group');
         $this->metadata = new ShelfMetadata($this->shelf)
@@ -221,6 +231,6 @@ class ShelfViewTest extends TestCase
         $cacheManager->method('isStored')->willReturnCallback(fn (): bool => $this->areCoversMade);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/$filter/$path");
 
-        return new ShelfView($books, $progress, $metadata, new NextBookFinder($books, new BookFolderGrouper()), new NewVolumeFinder(new MockClock('2026-12-30')), new BookCoverUrlGenerator($cacheManager))->detail(new User(), $this->shelf);
+        return new ShelfView($books, $progress, $metadata, new NextBookFinder($books, new BookFolderGrouper()), new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-30'))), new BookCoverUrlGenerator($cacheManager))->detail(new User(), $this->shelf);
     }
 }

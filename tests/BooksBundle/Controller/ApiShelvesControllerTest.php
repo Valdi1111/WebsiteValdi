@@ -27,6 +27,7 @@ use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\BooksBundle\Service\ShelfCreator;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\BooksBundle\Service\ShelfView;
@@ -450,9 +451,9 @@ class ApiShelvesControllerTest extends KernelTestCase
         return $repository;
     }
 
-    private function newVolumeFinder(): NewVolumeFinder
+    private function sorter(): ShelfSeriesSorter
     {
-        return new NewVolumeFinder(new MockClock('2026-12-26'));
+        return new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-26')));
     }
 
     private static function ranobeDbSeries(string ...$titles): MockResponse
@@ -630,7 +631,7 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $shelf = $this->shelf(5, 'Overlord', '/Overlord');
         self::addSeries($shelf, 2405, 'Overlord', ['Overlord, Vol. 1' => 20160524, 'Overlord, Vol. 99' => 20260699, 'Overlord, Vol. 100' => 20270112]);
-        $this->overlordBooks();
+        $this->books = [$this->book(11, '/Overlord/Overlord - LN 01.epub')];
 
         $data = self::decode($this->shelfBooks($shelf))['shelf'];
 
@@ -692,7 +693,7 @@ class ApiShelvesControllerTest extends KernelTestCase
             $this->createStub(BookProgressRepository::class),
             $this->metadataRepository(),
             new NextBookFinder($this->bookRepository(), new BookFolderGrouper()),
-            $this->newVolumeFinder(),
+            $this->sorter(),
             $this->coverUrlGenerator(),
         );
     }
@@ -791,7 +792,7 @@ class ApiShelvesControllerTest extends KernelTestCase
                 ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'title' => null, 'cover' => false, 'coverVersion' => null, 'missing' => false, 'fraction' => null, 'lastRead' => null],
             ];
         });
-        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, $shelves, $this->metadataRepository(), new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->newVolumeFinder()));
+        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, $shelves, $this->metadataRepository(), new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->sorter()));
 
         $this->assertSame([
             'shelves' => [

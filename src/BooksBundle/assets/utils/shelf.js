@@ -34,14 +34,14 @@ export function ranobeDbId(text) {
 export const ranobeDbUrl = id => `https://ranobedb.org/series/${id}`;
 
 /**
- * How many volumes of the series are in the shelf. Null when the total is not known, or is behind the shelf.
+ * How many volumes of the main series are in the shelf. Null when there is none.
  *
- * @param {{volumes_count: number, metadata: ?Object}} shelf
+ * @param {{series: {relation: ?string, owned: number, total: number}[]}} shelf
  * @returns {?{have: number, total: number, noun: string}}
  */
-export function ownedOf({ volumes_count: have, metadata }) {
-    const total = metadata?.total_volumes;
-    return have > 0 && total >= have ? { have, total, noun: 'volumes' } : null;
+export function ownedOf({ series }) {
+    const main = series.find(({ relation }) => relation === 'main');
+    return main?.owned > 0 ? { have: main.owned, total: main.total, noun: 'volumes' } : null;
 }
 
 /**

@@ -7,8 +7,6 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-use function Symfony\Component\String\u;
-
 /**
  * Reads the official releases of the light novels from RanobeDB (https://ranobedb.org), an open database: public and
  * read-only API, for non-commercial use, data under the Open Database License. It asks for at most 60 requests a
@@ -99,7 +97,7 @@ class RanobeDbClient
                 // 9999 when it is not known
                 'year' => $year > 0 && $year < 9999 ? $year : null,
                 'cover_url' => $image === null ? null : self::IMAGES . '/' . $image,
-                'url' => self::SITE . '/series/' . $series['id'],
+                'url' => self::url((int) $series['id']),
             ];
         }, $this->get('/series', ['q' => $words, 'limit' => 10])['series'] ?? []);
     }
@@ -167,11 +165,31 @@ class RanobeDbClient
     }
 
     /**
-     * Lower case, without accents, apostrophes and punctuation: "I’m in Love…" and "I'm in Love…" are the same title.
+     * Lower case, without accents, apostrophes and punctuation: "I’m in Love…" and "I'm in Love…" are the same title. The
+     * other scripts stay as they are: to write a Japanese title in Latin letters takes 0.3 ms, and the shelves index reads
+     * hundreds of them.
      */
     public static function normalize(string $title): string
     {
-        return u($title)->ascii()->lower()->replace("'", '')->replaceMatches('/[^a-z0-9]+/', ' ')->trim()->toString();
+        $title = mb_strtolower((string) \Normalizer::normalize($title, \Normalizer::FORM_KD));
+
+        return trim((string) preg_replace(['/[\'‘’]|\p{Mn}+/u', '/[^\p{L}\p{N}]+/u'], ['', ' '], $title));
+    }
+
+    /**
+     * "Saga, the Long Road" and "Saga! The Long Road" have a subtitle too.
+     */
+    public static function withoutSubtitle(string $title): string
+    {
+        return (string) preg_split('/[:(\[,]|[!?] | - /', $title, 2)[0];
+    }
+
+    /**
+     * The page of a series.
+     */
+    public static function url(int $id): string
+    {
+        return self::SITE . '/series/' . $id;
     }
 
     /**

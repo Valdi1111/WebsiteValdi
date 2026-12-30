@@ -130,6 +130,30 @@ class ShelfRelinkerTest extends KernelTestCase
         $this->assertSame([[5, 'main', []], [6, null, ['Volume 1']]], self::seriesOf($gone), 'The main series of the other one is only the one of that sub-folder');
     }
 
+    public function testASubFolderThatOnlyTheOtherShelfHasCorrected(): void
+    {
+        $gone = $this->shelf('Saga', '/Saga');
+        $new = $this->shelf('The saga', '/The saga');
+        foreach ([$gone, $new] as $index => $shelf) {
+            foreach (['Part 1', 'Part 2'] as $folder) {
+                $shelf->findOrNewPart($folder)->setMangabakaId($index + 1)->fill(new MetadataSeries($index + 1, 'Saga', year: 2006, description: 'Found'), new \DateTimeImmutable('2026-01-02'));
+            }
+        }
+        self::addSeries($new, 8, 'Of the second part', relation: '')->setRelation(null);
+        $new->findPart('Part 2')->setRanobedbId(8)->setOriginalUrl('https://example.org/theirs')->edit('Theirs', [], [], [], null, 2006);
+        $this->file('/The saga/Vol 1.epub');
+        // The first two rows are the ones of the shelf that stays
+        $ids = array_column($this->rows('book_shelf_part', 'id'), 0);
+
+        $this->shelfRelinker()->relink($gone, '/The saga');
+
+        $this->assertSame([
+            [$ids[0], $gone->getId(), 'Part 1', null, null, 1, 'Found', '[]'],
+            [$ids[1], $gone->getId(), 'Part 2', 8, 'https://example.org/theirs', 2, 'Theirs', '["description"]'],
+        ], $this->rows('book_shelf_part', 'id', 'shelf_id', 'folder', 'ranobedb_id', 'original_url', 'mangabaka_id', 'description', 'locked_fields'), 'A refresh reads again what was found here');
+        $this->assertSame([[8, null, []]], self::seriesOf($gone));
+    }
+
     /**
      * @return iterable<string, array{string, bool, string, 3?: int}> the name of the shelf that stays, whether it is locked,
      *         its name after, and its series on RanobeDB when it has one

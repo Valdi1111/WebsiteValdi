@@ -41,15 +41,12 @@ class ShelfPart implements SeriesMetadataInterface
     }
 
     /**
-     * The same folder in another shelf (ShelfRelinker).
+     * Says everything that the row of the same folder in another shelf says (ShelfRelinker).
      */
-    public function copyTo(Shelf $shelf): self
+    public function takeAll(self $other): void
     {
-        $copy = clone $this;
-        $copy->id = null;
-        $copy->shelf = $shelf;
-
-        return $copy;
+        $id = $this->id;
+        $this->copyFrom($other)->id = $id;
     }
 
     /**

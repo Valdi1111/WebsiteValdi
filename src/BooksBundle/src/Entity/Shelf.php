@@ -281,12 +281,13 @@ class Shelf
 
     /**
      * Takes what another shelf knows of a sub-folder, with the series that an admin chose for it. What this shelf knows
-     * of the same one counts more.
+     * of the same one counts more, unless an admin wrote something only in the other one.
      */
     public function copyPart(ShelfPart $part, ?ShelfSeries $chosen): void
     {
-        if ($this->findPart($part->getFolder()) === null) {
-            $this->parts->add($part->copyTo($this));
+        $own = $this->findPart($part->getFolder());
+        if ($own === null || ($part->isEdited() && !$own->isEdited())) {
+            $this->findOrNewPart($part->getFolder())->takeAll($part);
             if ($chosen !== null && $this->findSeries($chosen->getRanobedbId()) === null) {
                 $this->addSeries($chosen->getRanobedbId())->copyFrom($chosen)->setRelation(null);
             }

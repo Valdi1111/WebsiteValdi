@@ -27,7 +27,7 @@ abstract class AbstractCoverManager
     /** The id of the cover of the whole series in all(): it is not one of the images MangaBaka gives an id */
     private const int SERIES_COVER = 0;
     /** The language of the first edition, by the type of the series: the English one often has no cover yet */
-    private const array LANGUAGES = ['manga' => 'ja', 'manhwa' => 'ko', 'manhua' => 'zh'];
+    private const array LANGUAGES = ['manga' => 'ja', 'manhwa' => 'ko', 'manhua' => 'zh', 'novel' => 'ja'];
     /** Pixels, for the page where one is chosen */
     private const int PREVIEW_WIDTH = 240;
 

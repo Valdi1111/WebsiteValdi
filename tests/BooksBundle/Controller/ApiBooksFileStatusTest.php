@@ -13,6 +13,7 @@ use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
+use App\BooksBundle\Service\Metadata\CoverStore;
 use App\BooksBundle\Service\FileChecker;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\ORM\EntityManagerInterface;
@@ -212,6 +213,6 @@ class ApiBooksFileStatusTest extends KernelTestCase
         $repository = $this->createStub(BookRepository::class);
         $repository->method('find')->willReturn($book);
 
-        return new BookCoverLoader($repository, new BookFileLocator(), new EpubMetadataExtractor(new EpubPackageReader()));
+        return new BookCoverLoader($repository, new BookFileLocator(), new EpubMetadataExtractor(new EpubPackageReader()), $this->createStub(CoverStore::class));
     }
 }

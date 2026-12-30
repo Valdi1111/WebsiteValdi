@@ -10,6 +10,8 @@ use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\BookFileLocator;
+use App\BooksBundle\Service\Metadata\CoverManager;
+use App\BooksBundle\Service\Metadata\CoverStore;
 use App\BooksBundle\Service\Metadata\ShelfMatcher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\Release\RanobeDbClient;
@@ -18,14 +20,18 @@ use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Service\Metadata\MetadataMatcher;
 use App\Tests\CoreBundle\MangaBakaTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
+use Liip\ImagineBundle\Service\FilterService;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * The shelves of library 3 and their metadata in memory, and the answers of RanobeDB and MangaBaka, for a TestCase. The
- * fixtures are cut down from real answers.
+ * The shelves of library 3 and their metadata in memory, a folder for the covers, and the answers of RanobeDB and
+ * MangaBaka, for a TestCase. The fixtures are cut down from real answers.
  */
 trait ShelfMetadataTestTrait
 {
@@ -42,8 +48,18 @@ trait ShelfMetadataTestTrait
     /** @var array<string, MockResponse> the answers of RanobeDB, by the start of the path */
     private array $ranobeDb = [];
 
+    /** The folder of the stored covers */
+    private string $covers;
+
+    /** @var list<string> the images that LiipImagine was asked to make */
+    private array $warmed = [];
+
+    /** @var list<string> the paths whose images were removed */
+    private array $forgotten = [];
+
     protected function setUp(): void
     {
+        $this->covers = sys_get_temp_dir() . '/books-covers-' . bin2hex(random_bytes(6));
         $this->clock = new MockClock('2026-12-30 12:00');
         $this->library = new Library()->setName('Novels');
         new \ReflectionProperty(Library::class, 'id')->setValue($this->library, 3);
@@ -59,6 +75,12 @@ trait ShelfMetadataTestTrait
             '/v1/series/search' => new JsonMockResponse(['data' => []]),
             '/v1/series/search?q=Spice' => self::fixture('search-novel.json'),
         ];
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->covers);
+        parent::tearDown();
     }
 
     /**
@@ -130,8 +152,46 @@ trait ShelfMetadataTestTrait
         return new ShelfMatcher(new ShelfReleaseUpdater($ranobeDb), $mangaBaka, new MetadataMatcher($mangaBaka), $this->createStub(EntityManagerInterface::class));
     }
 
+    private function cacheManager(): CacheManager
+    {
+        $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/$filter/$path");
+        $cacheManager->method('remove')->willReturnCallback(function (array $paths, array $filters): void {
+            $this->assertNotSame([], array_filter($paths), 'It would remove every cover');
+            $this->assertSame(['books_thumb', 'books_cover'], $filters, 'The manga can have images with the same path');
+            array_push($this->forgotten, ...$paths);
+        });
+
+        return $cacheManager;
+    }
+
+    private function coverStore(): CoverStore
+    {
+        return new CoverStore($this->covers, $this->cacheManager());
+    }
+
+    private function coverManager(): CoverManager
+    {
+        $filterService = $this->createStub(FilterService::class);
+        $filterService->method('warmUpCache')->willReturnCallback(function (string $path, string $filter): bool {
+            $this->warmed[] = "$filter/$path";
+
+            return true;
+        });
+
+        return new CoverManager($this->metadataRepository(), $this->coverStore(), $this->client(), $this->createStub(EntityManagerInterface::class), $filterService, new ArrayAdapter());
+    }
+
+    /**
+     * @return list<string> the covers that are stored, by their path
+     */
+    private function storedCovers(): array
+    {
+        return array_map(fn (string $file): string => substr($file, strlen($this->covers) + 1), glob($this->covers . '/*/*/*') ?: []);
+    }
+
     private function updater(): ShelfMetadataUpdater
     {
-        return new ShelfMetadataUpdater($this->client(), $this->metadataRepository(), $this->shelfCreator(), $this->createStub(EntityManagerInterface::class), $this->clock);
+        return new ShelfMetadataUpdater($this->client(), $this->metadataRepository(), $this->shelfCreator(), $this->coverStore(), $this->createStub(EntityManagerInterface::class), $this->clock);
     }
 }

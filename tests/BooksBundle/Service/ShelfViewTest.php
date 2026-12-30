@@ -130,7 +130,7 @@ class ShelfViewTest extends TestCase
         $this->assertSame([677, [['title' => 'Saga, Vol. 2', 'date' => '2021-01-01']], [['title' => 'Saga, Vol. 3', 'date' => '2027-01-12']]], [$detail['ranobedb_id'], $detail['new_volumes'], $detail['upcoming_volumes']]);
     }
 
-    public function testTheCoverOfTheFirstBookThatHasOne(): void
+    public function testTheCoverOfTheFirstBookThatHasOneOrTheChosenOne(): void
     {
         $this->assertSame([null, null, CoverSource::Page], $this->cover(), 'No book');
 
@@ -143,6 +143,9 @@ class ShelfViewTest extends TestCase
 
         $this->areCoversMade = false;
         $this->assertSame([null, $id, CoverSource::Page], $this->cover(), 'The page waits for it');
+
+        $this->metadata = new ShelfMetadata($this->shelf)->setCover(CoverSource::Upload, '0123456789abcdef');
+        $this->assertSame(['/books_cover/shelves/5/0123456789abcdef', null, CoverSource::Upload], $this->cover(), 'The one an admin chose is ready');
     }
 
     public function testAShelfWithoutMetadata(): void

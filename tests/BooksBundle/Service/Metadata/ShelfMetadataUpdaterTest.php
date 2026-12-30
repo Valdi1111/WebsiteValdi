@@ -4,8 +4,10 @@ namespace App\Tests\BooksBundle\Service\Metadata;
 
 use App\BooksBundle\Model\RanobeDbSeries;
 use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\Tests\BooksBundle\ShelfMetadataTestTrait;
+use App\Tests\CoreBundle\TestImages;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
@@ -173,6 +175,30 @@ class ShelfMetadataUpdaterTest extends TestCase
         $metadata = $this->metadata[5];
         $this->assertSame([85198, 'Wolf & Parchment', true], [$shelf->getMangabakaId(), $shelf->getName(), $metadata->isMatchManual()]);
         $this->assertSame([null, null, ['Isuna Hasekura'], ['authors']], [$metadata->getDescription(), $metadata->getYear(), $metadata->getAuthors(), $metadata->getLockedFields()]);
+    }
+
+    public function testAChosenCoverGoesWithItsMatchAndAnUploadedOneStays(): void
+    {
+        $this->answers['https://cdn'] = self::image();
+        foreach ([5, 6] as $id) {
+            $this->updater()->update($this->addShelf($id, "Folder $id"), 84752);
+        }
+        $this->coverManager()->choose($this->shelves[5], 0);
+        $this->coverManager()->upload($this->shelves[6], TestImages::content('mine', 72, 97));
+        $uploaded = $this->metadata[6]->getCoverPath();
+        $this->assertCount(2, $this->storedCovers());
+
+        $this->updater()->update($this->shelves[5], 85198, manual: true);
+        $this->updater()->unmatch($this->shelves[6]);
+
+        $this->assertSame([CoverSource::Page, null, []], [$this->metadata[5]->getCoverSource(), $this->metadata[5]->getCoverPath(), $this->metadata[5]->getLockedFields()]);
+        $this->assertSame([CoverSource::Upload, $uploaded, ['cover']], [$this->metadata[6]->getCoverSource(), $this->metadata[6]->getCoverPath(), $this->metadata[6]->getLockedFields()]);
+        $this->assertSame([$uploaded], $this->storedCovers());
+
+        $this->updater()->update($this->shelves[6], 84752, manual: true);
+        $this->assertSame([$uploaded], $this->storedCovers(), 'It is locked');
+        $this->updater()->update($this->shelves[6], 84752, replaceLocked: true);
+        $this->assertSame([CoverSource::Page, []], [$this->metadata[6]->getCoverSource(), $this->storedCovers()], 'Back to the first volume');
     }
 
     public function testTheMatchIsRemoved(): void

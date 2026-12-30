@@ -8,6 +8,7 @@ use App\BooksBundle\Model\RanobeDbSeries;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -29,6 +30,7 @@ class ShelfMetadataUpdater
         private readonly MangaBakaClient         $client,
         private readonly ShelfMetadataRepository $metadataRepository,
         private readonly ShelfCreator            $shelfCreator,
+        private readonly CoverStore              $covers,
         private readonly EntityManagerInterface  $entityManager,
         private readonly ClockInterface          $clock,
     ) {
@@ -65,18 +67,15 @@ class ShelfMetadataUpdater
             return;
         }
 
-        if ($old !== null && !$sameMatch) {
-            $this->drop($shelf);
-        }
+        $metadata = $old === null || $sameMatch ? $this->metadataRepository->findOrNew($shelf) : $this->drop($shelf);
         $now = $this->clock->now();
-        $metadata = $this->metadataRepository->findOrNew($shelf);
         if ($replaceLocked) {
-            $metadata->setLockedFields([]);
+            $metadata->setCover(CoverSource::Page)->setLockedFields([]);
         }
         $title = $this->setTitle($shelf, $metadata, $series?->title ?: $data->title, $replaceLocked);
         $metadata->fill($data, $now)->setProviderTitle($title)->setMatch($manual || $metadata->isMatchManual(), $now);
         $shelf->setMangabakaId($data->id);
-        $this->entityManager->flush();
+        $this->save($metadata);
     }
 
     /**
@@ -110,15 +109,13 @@ class ShelfMetadataUpdater
      */
     public function unmatch(Shelf $shelf): void
     {
-        $this->metadataRepository->findOrNew($shelf)->setMatch(true, $this->clock->now());
-        $this->drop($shelf);
-        $this->entityManager->flush();
+        $this->save($this->drop($shelf)->setMatch(true, $this->clock->now()));
     }
 
     /**
-     * Removes what came with the match: the locked fields stay.
+     * Removes what came with the match: the locked fields stay, but for a cover of the wrong series.
      */
-    private function drop(Shelf $shelf): void
+    private function drop(Shelf $shelf): ShelfMetadata
     {
         $metadata = $this->metadataRepository->findOrNew($shelf);
         $title = $metadata->getProviderTitle();
@@ -126,8 +123,18 @@ class ShelfMetadataUpdater
             $shelf->setName($shelf->getFolderName());
         }
         $shelf->setMangabakaId(null);
+        if ($metadata->getCoverSource() === CoverSource::Provider) {
+            $metadata->setCover(CoverSource::Page)->unlock('cover');
+        }
+
         // A name that could not go back to the one of the folder still follows the next title
-        $metadata->fill(null)->setProviderTitle($shelf->getName() === $title ? $title : null);
+        return $metadata->fill(null)->setProviderTitle($shelf->getName() === $title ? $title : null);
+    }
+
+    private function save(ShelfMetadata $metadata): void
+    {
+        $this->entityManager->flush();
+        $this->covers->clean($metadata->getCoverFolder(), $metadata->getCoverVersion());
     }
 
     /**

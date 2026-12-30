@@ -95,12 +95,16 @@ class ApiShelvesController extends AbstractController
     public function apiShelves(
         #[CurrentUser] ?User $user,
         BookRepository $bookRepo,
+        ShelfMetadataRepository $metadataRepository,
         ShelfSummaryBuilder $summaryBuilder,
     ): Response
     {
+        $shelves = $this->getLibrary()->getShelves()->getValues();
+
         return $this->json($summaryBuilder->build(
-            $this->getLibrary()->getShelves(),
+            $shelves,
             $bookRepo->shelfStatistics($this->getLibrary(), $user),
+            $metadataRepository->findByShelves(array_map(static fn (Shelf $shelf): int => (int) $shelf->getId(), $shelves)),
         ));
     }
 

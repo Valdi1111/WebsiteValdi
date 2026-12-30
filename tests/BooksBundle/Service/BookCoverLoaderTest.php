@@ -10,8 +10,10 @@ use App\BooksBundle\Service\BookCoverLoader;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
+use App\BooksBundle\Service\Metadata\CoverStore;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -21,7 +23,8 @@ use PHPUnit\Framework\TestCase;
  * - bytes that are not a JPEG, PNG, GIF or WebP image are never served (NotLoadableException);
  * - the cover entry stored in BookMetadata is used, and the cover is looked for again when there is none or the
  *   file no longer has it;
- * - an unknown book, a missing or unreadable file and a book without a cover are "not loadable".
+ * - an unknown book, a missing or unreadable file and a book without a cover are "not loadable";
+ * - the cover of a shelf that is stored (CoverStore) is served by its path.
  */
 class BookCoverLoaderTest extends TestCase
 {
@@ -56,7 +59,25 @@ class BookCoverLoaderTest extends TestCase
             return $this->books[$id] ?? null;
         });
 
-        return new BookCoverLoader($repository, new BookFileLocator(), new EpubMetadataExtractor(new EpubPackageReader()));
+        return new BookCoverLoader($repository, new BookFileLocator(), new EpubMetadataExtractor(new EpubPackageReader()), $this->covers());
+    }
+
+    private function covers(): CoverStore
+    {
+        return new CoverStore($this->fixture->path('covers'), $this->createStub(CacheManager::class));
+    }
+
+    public function testTheCoverThatAnAdminChoseForAShelf(): void
+    {
+        $this->covers()->write('shelves/7/0123456789abcdef', 'a JPEG');
+
+        $binary = $this->loader()->find('shelves/7/0123456789abcdef');
+
+        $this->assertSame(['a JPEG', 'image/jpeg', 'jpg'], [$binary->getContent(), $binary->getMimeType(), $binary->getFormat()]);
+        $this->assertSame([], $this->asked, 'No book is looked for');
+
+        $this->expectException(NotLoadableException::class);
+        $this->loader()->find('shelves/7/fedcba9876543210');
     }
 
     /**

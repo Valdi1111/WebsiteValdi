@@ -677,7 +677,7 @@ class ApiShelvesControllerTest extends KernelTestCase
                 ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'title' => null, 'cover' => false, 'coverVersion' => null, 'missing' => false, 'fraction' => null, 'lastRead' => null],
             ];
         });
-        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->newVolumeFinder()));
+        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, $this->metadataRepository(), new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->newVolumeFinder()));
 
         $this->assertSame([
             'shelves' => [

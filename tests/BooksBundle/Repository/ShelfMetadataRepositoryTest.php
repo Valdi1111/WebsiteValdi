@@ -93,6 +93,7 @@ class ShelfMetadataRepositoryTest extends KernelTestCase
         $entityManager->flush();
 
         $row = $repository->findOrNew($shelf);
+        $this->assertSame($row, $repository->findOrNew($shelf), 'Also before it is saved');
         $entityManager->flush();
 
         $this->assertSame($row, $repository->findOrNew($shelf));

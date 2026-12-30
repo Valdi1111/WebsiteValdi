@@ -3,11 +3,13 @@
 namespace App\Tests\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Model\ShelfSummary;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
+use App\CoreBundle\Model\Metadata\CoverSource;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -17,7 +19,7 @@ use Symfony\Component\Clock\MockClock;
  * - per shelf and for the books in no shelf: the books, the finished ones (fraction 1), the started ones (between
  *   0 and 1), the sub-folders holding books, the last reading (only a progress beyond the start counts), the last
  *   book added, the thumbnail of the first book that has a cover with its cover version, never the one of another book
- *   while it is not made;
+ *   while it is not made, and before it the cover that an admin chose;
  * - the shelves in the order given, a shelf without books with zeros and no dates, a shelf id as the string the
  *   database may give;
  * - a shelf whose folder is missing, and how many books of each one have no file;
@@ -249,6 +251,20 @@ class ShelfSummaryBuilderTest extends TestCase
 
         $this->assertNull($result['not_in_shelves']->coverUrl);
         $this->assertSame([], $result['shelves']);
+    }
+
+    public function testTheCoverThatAnAdminChose(): void
+    {
+        $shelves = [$this->shelf(5, 'Overlord', '/Overlord'), $this->shelf(6, 'Saga', '/Saga')];
+        $rows = [self::row(5, 1, '/Overlord/A.epub', '2026-01-01', true), self::row(6, 2, '/Saga/A.epub', '2026-01-01', true)];
+        $metadata = [
+            5 => new ShelfMetadata($shelves[0])->setCover(CoverSource::Upload, '0123456789abcdef'),
+            6 => new ShelfMetadata($shelves[1]),
+        ];
+
+        $result = $this->builder()->build($shelves, $rows, $metadata)['shelves'];
+
+        $this->assertSame([[null, 'https://books.test/media/cache/resolve/books_thumb/shelves/5/0123456789abcdef'], [2, 'https://books.test/media/cache/resolve/books_thumb/2']], array_map(static fn (ShelfSummary $shelf): array => [$shelf->coverBookId, $shelf->coverUrl], $result));
     }
 
     public function testTheRowsOfAShelfThatIsNotListedAreLeftOut(): void

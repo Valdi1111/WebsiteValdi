@@ -42,7 +42,8 @@ class ShelfView
             'title' => $book->getBookMetadata()?->getTitle(),
             'url' => (string) $book->getUrl(),
         ], $books));
-        $coverBook = array_find($books, static fn (Book $book): bool => $book->getBookMetadata()?->hasCover() ?? false);
+        $stored = $this->coverUrlGenerator->stored($metadata, BookMetadataNormalizer::FILTER_COVER);
+        $coverBook = $stored === null ? array_find($books, static fn (Book $book): bool => $book->getBookMetadata()?->hasCover() ?? false) : null;
 
         return [
             'id' => $shelf->getId(),
@@ -52,7 +53,7 @@ class ShelfView
             'ranobedb_id' => $shelf->getRanobedbId(),
             'original_url' => $shelf->getOriginalUrl(),
             'translation_group' => $shelf->getTranslationGroup(),
-            'cover_url' => $coverBook === null ? null : $this->coverUrlGenerator->url((int) $coverBook->getId(), $coverBook->getBookMetadata()->getCoverVersion(), BookMetadataNormalizer::FILTER_COVER),
+            'cover_url' => $coverBook === null ? $stored : $this->coverUrlGenerator->url((int) $coverBook->getId(), $coverBook->getBookMetadata()->getCoverVersion(), BookMetadataNormalizer::FILTER_COVER),
             'cover_book_id' => $coverBook?->getId(),
             'cover_source' => $metadata?->getCoverSource() ?? CoverSource::Page,
             'read_count' => count(array_filter($begun, static fn (array $row): bool => $row['fraction'] >= 1)),

@@ -8,6 +8,7 @@ use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
+use App\BooksBundle\Service\Metadata\CoverManager;
 use App\BooksBundle\Service\Metadata\ShelfMatcher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\ShelfView;
@@ -23,6 +24,7 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -48,6 +50,10 @@ class ShelfMetadataRoutesTest extends WebTestCase
             ['PUT', self::SHELF],
             ['PUT', self::SHELF . '/match'],
             ['PUT', self::SHELF . '/metadata'],
+            ['GET', self::SHELF . '/covers'],
+            ['PUT', self::SHELF . '/cover'],
+            ['POST', self::SHELF . '/cover'],
+            ['DELETE', self::SHELF . '/cover'],
         ] as [$method, $path]) {
             $client->jsonRequest($method, self::url('books.domain_name', $path));
             $this->assertSame(Response::HTTP_FORBIDDEN, $client->getResponse()->getStatusCode(), "$method $path");
@@ -129,7 +135,7 @@ class ShelfMetadataRoutesTest extends WebTestCase
         $entityManager = $this->createMock(EntityManagerInterface::class);
         $entityManager->expects($this->exactly(2))->method('flush');
         $repository = $this->createConfiguredStub(ShelfMetadataRepository::class, ['findOrNew' => $metadata]);
-        $controller = new ShelfMetadataController($this->createConfiguredStub(ShelfView::class, ['detail' => ['id' => 5]]));
+        $controller = new ShelfMetadataController($this->createConfiguredStub(ShelfView::class, ['detail' => ['id' => 5]]), $this->createStub(CoverManager::class));
         $controller->setContainer(new Container());
 
         $response = $controller->edit(new User(), $shelf, new SeriesMetadataInput(' A text. ', year: 2006), $repository, $entityManager);
@@ -156,6 +162,35 @@ class ShelfMetadataRoutesTest extends WebTestCase
             $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF), $body);
             self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+    }
+
+    public function testTheCovers(): void
+    {
+        $client = $this->client('ROLE_ADMIN_BOOKS');
+        $covers = $this->createMock(CoverManager::class);
+        $covers->method('all')->willReturn([['id' => 1, 'url' => 'https://…', 'label' => 'Volume 1']]);
+        $covers->expects($this->once())->method('choose')->with(self::anything(), 1);
+        $covers->expects($this->once())->method('upload')->with(self::anything(), 'image');
+        $covers->expects($this->once())->method('reset');
+        static::getContainer()->set(CoverManager::class, $covers);
+        file_put_contents($file = (string) tempnam(sys_get_temp_dir(), 'books-cover'), 'image');
+
+        $client->request('GET', self::url('books.domain_name', self::SHELF . '/covers'));
+        $this->assertSame(['Volume 1'], array_column(self::jsonResponse($client)['covers'], 'label'));
+
+        $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/cover'), ['cover' => 1]);
+        $this->assertSame(['detail' => 'of shelf 5'], self::jsonResponse($client));
+
+        $client->request('POST', self::url('books.domain_name', self::SHELF . '/cover'), files: ['file' => new UploadedFile($file, 'cover.jpg', test: true)]);
+        $this->assertSame(['detail' => 'of shelf 5'], self::jsonResponse($client));
+
+        $client->request('DELETE', self::url('books.domain_name', self::SHELF . '/cover'));
+        $this->assertSame(['detail' => 'of shelf 5'], self::jsonResponse($client));
+
+        $client->request('POST', self::url('books.domain_name', self::SHELF . '/cover'));
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame('Choose an image to upload.', self::jsonResponse($client)['detail']);
+        @unlink($file);
     }
 
     private function mangaBaka(MockResponse $answer): void

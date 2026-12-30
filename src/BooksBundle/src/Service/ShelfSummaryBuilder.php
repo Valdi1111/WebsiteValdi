@@ -3,6 +3,7 @@
 namespace App\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Model\ShelfSummary;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
@@ -23,10 +24,11 @@ class ShelfSummaryBuilder
     /**
      * @param iterable<Shelf> $shelves in the order to return them
      * @param list<array{shelfId: int|string|null, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows ordered by path
+     * @param array<int, ShelfMetadata> $metadata of the shelves that have any, by their id
      * @return array{shelves: list<ShelfSummary>, not_in_shelves: ShelfSummary, upcoming_volumes: list<array{title: string, date: string, shelf: array{id: int, name: string}}>}
      *         the volumes by date
      */
-    public function build(iterable $shelves, array $rows): array
+    public function build(iterable $shelves, array $rows, array $metadata = []): array
     {
         $buckets = [];
         foreach ($rows as $row) {
@@ -38,7 +40,7 @@ class ShelfSummaryBuilder
         foreach ($shelves as $shelf) {
             $books = $buckets[$shelf->getId()] ?? [];
             $volumes = $this->newVolumeFinder->find($shelf, $books);
-            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, count($volumes['new']), $shelf->isMissing());
+            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, count($volumes['new']), $shelf->isMissing(), $this->coverUrlGenerator->stored($metadata[$shelf->getId()] ?? null, BookMetadataNormalizer::FILTER_THUMB));
             foreach ($volumes['upcoming'] as $volume) {
                 $upcoming[] = $volume + ['shelf' => ['id' => $shelf->getId(), 'name' => $shelf->getName()]];
             }
@@ -54,11 +56,13 @@ class ShelfSummaryBuilder
 
     /**
      * @param list<array{id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows
+     * @param ?string $coverUrl the cover an admin chose, null for the one of the first book that has any
      */
-    private function summary(?int $id, ?string $name, ?string $path, array $rows, int $newVolumes = 0, bool $missing = false): ShelfSummary
+    private function summary(?int $id, ?string $name, ?string $path, array $rows, int $newVolumes = 0, bool $missing = false, ?string $coverUrl = null): ShelfSummary
     {
         $read = $reading = $missingBooks = 0;
-        $lastRead = $lastAdded = $coverBook = $coverUrl = null;
+        $lastRead = $lastAdded = $coverBook = null;
+        $isChosen = $coverUrl !== null;
         $folders = [];
         // The books in no shelf are counted in the folders of the library root
         $base = rtrim($path ?? '', '/') . '/';
@@ -80,7 +84,7 @@ class ShelfSummaryBuilder
                 $lastAdded = $row['created'];
             }
             // Not the next one while its thumbnail waits: that is another volume
-            if ($coverBook === null && $row['cover']) {
+            if (!$isChosen && $coverBook === null && $row['cover']) {
                 $coverBook = $row['id'];
                 $coverUrl = $this->coverUrlGenerator->url($row['id'], $row['coverVersion'], BookMetadataNormalizer::FILTER_THUMB);
             }

@@ -230,7 +230,7 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame(['queued', 40], [$status, $total]);
         $this->assertGreaterThan(20, $processed);
         $this->assertLessThan(40, $processed, 'Two seconds between the searches');
-        $this->assertLessThan($processed, $this->told, 'The pages do not load again for each one');
+        $this->assertSame(1, $this->told, 'The pages load again once');
         $this->assertSame([self::COMMAND, self::COMMAND], $this->queued);
 
         $this->refresher()->run($this->library);

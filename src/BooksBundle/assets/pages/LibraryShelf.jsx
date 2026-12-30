@@ -206,7 +206,7 @@ function ShelfContent({ shelfId }) {
             isNarrow && { key: 'edit', label: 'Edit', ...edit },
             { key: 'match', label: 'Match', icon: <LinkOutlined/>, onClick: () => setDrawer('match') },
             { key: 'check', label: 'Check files', icon: <FileSearchOutlined/>, disabled: checking, onClick: checkShelfFiles },
-            { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, disabled: books.length === 0, onClick: refreshShelf },
+            { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, disabled: books.length === 0 || shelf.missing, onClick: refreshShelf },
             { type: 'divider' },
             { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: confirmDelete },
         ].filter(Boolean);

@@ -30,8 +30,6 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 class ShelfMetadataRefresher
 {
     private const int MAX_SECONDS = 60;
-    /** Seconds between two updates for the pages, which then load again */
-    private const int TELL_AFTER = 3;
 
     public function __construct(
         private readonly ShelfMetadataProgress   $progress,
@@ -79,14 +77,15 @@ class ShelfMetadataRefresher
      * An error on one shelf keeps what it had and does not stop the others. When one of the two sites cannot be reached, or
      * MangaBaka asks to wait longer, the refresh fails.
      *
+     * The pages are told once, at the end: each of them loads again, also the ones without any of these shelves.
+     *
      * @return array<string, mixed>|null its state, null when nothing was queued
      */
     public function run(Library $library): ?array
     {
         $progress = $this->progress->of($library);
-        $told = $this->clock->now();
-        $end = $told->modify(sprintf('+%d seconds', self::MAX_SECONDS));
-        $isTold = true;
+        $end = $this->clock->now()->modify(sprintf('+%d seconds', self::MAX_SECONDS));
+        $isChanged = false;
         $error = null;
         $run = $progress->change(static fn (?array $run): ?array => in_array($run['status'] ?? null, ['queued', 'running'], true) ? ['status' => 'running'] + $run : null);
 
@@ -103,6 +102,7 @@ class ShelfMetadataRefresher
                 $error = 'RanobeDB cannot be reached: try again later.';
                 break;
             }
+            $isChanged = true;
             $run = $progress->change(static fn (?array $run): ?array => $run === null ? null : [
                 'status' => count($run['work']) === 1 ? 'completed' : 'running',
                 'processed' => $run['processed'] + 1,
@@ -110,14 +110,8 @@ class ShelfMetadataRefresher
                 'unmatched' => [...$run['unmatched'], ...$result['unmatched']],
                 'work' => array_slice($run['work'], 1),
             ] + $run);
-            $isTold = $this->clock->now() >= $told->modify(sprintf('+%d seconds', self::TELL_AFTER));
-            if ($isTold) {
-                $this->publisher->library($library);
-                // After it: a hub that hangs takes seconds
-                $told = $this->clock->now();
-            }
         }
-        if (!$isTold) {
+        if ($isChanged) {
             $this->publisher->library($library);
         }
         if ($error !== null) {

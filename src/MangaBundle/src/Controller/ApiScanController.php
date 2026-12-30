@@ -4,7 +4,6 @@ namespace App\MangaBundle\Controller;
 
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\MangaBundle\Service\MangaFolder;
-use App\MangaBundle\Service\ScanProgress;
 use App\MangaBundle\Service\ScanStarter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,16 +19,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class ApiScanController extends AbstractController
 {
     use LibraryRouteTrait;
-
-    /**
-     * {scan}: the last scan (ScanProgress), null when there was none in the last day. The page then follows it with
-     * the live updates.
-     */
-    #[Route('', name: 'get', methods: ['GET'])]
-    public function get(ScanProgress $progress): Response
-    {
-        return $this->json(['scan' => $progress->of($this->library)->get()]);
-    }
 
     /**
      * Queues a scan and answers its state: the one already waiting or running, if any. 503 when the folder is not

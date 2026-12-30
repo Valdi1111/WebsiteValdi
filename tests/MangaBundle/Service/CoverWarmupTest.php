@@ -76,7 +76,7 @@ class CoverWarmupTest extends TestCase
 
         $this->warmup()->start();
 
-        $this->assertSame([null, []], [$this->progress->get(), $this->queued], 'Most of the scans: no banner');
+        $this->assertSame([null, []], [$this->progress->get(), $this->queued], 'Most of the scans: nothing in the panel');
     }
 
     public function testALongRunGoesOnInAnotherOne(): void

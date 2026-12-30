@@ -3,6 +3,8 @@
 namespace App\MangaBundle\Service;
 
 use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Model\Activity\ActivitySite;
+use App\CoreBundle\Service\Activity\ActivityLog;
 use App\CoreBundle\Service\Library\AbstractLibraryManager;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Repository\LibraryRepository;
@@ -27,6 +29,7 @@ class LibraryManager extends AbstractLibraryManager
         private readonly ScanProgress      $scanProgress,
         LibraryRoots                       $roots,
         LockFactory                        $lockFactory,
+        private readonly ActivityLog       $activityLog,
     ) {
         parent::__construct($entityManager, $roots, $lockFactory);
     }
@@ -45,8 +48,10 @@ class LibraryManager extends AbstractLibraryManager
         $this->cache->remove($this->partRepository->findIdsByLibrary($library));
         $this->cache->removeSeries($this->seriesRepository->findIdsByLibrary($library));
         // The foreign keys delete the series, and all that hangs on them
+        $id = (int) $library->getId();
         $this->entityManager->remove($library);
         $this->entityManager->flush();
+        $this->activityLog->forgetLibrary(ActivitySite::Manga, $id);
     }
 
     protected function summaries(): array

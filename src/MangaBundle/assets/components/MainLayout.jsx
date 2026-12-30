@@ -3,7 +3,7 @@ import PageLayout from "@CoreBundle/components/layout/PageLayout";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import LibrarySelector from "@CoreBundle/components/libraries/LibrarySelector";
 import useManageLibrariesItem from "@CoreBundle/components/libraries/useManageLibrariesItem";
-import LiveProvider from "@MangaBundle/components/live/LiveProvider";
+import MangaLive from "@MangaBundle/components/live/MangaLive";
 import { LAST_LIBRARY_PATHS } from "@MangaBundle/utils/paths";
 import { BookOutlined, FolderOpenOutlined, HomeOutlined } from "@ant-design/icons";
 import { Link } from "react-router";
@@ -39,12 +39,14 @@ export default function MainLayout({ children }) {
     const items = React.useMemo(() => navbarItems(paths), [paths]);
     const manageItem = useManageLibrariesItem();
 
-    return <PageLayout
-        navbarItems={items}
-        navbarExtra={<LibrarySelector/>}
-        dropdownItems={manageItem}
-        children={<LiveProvider>{children}</LiveProvider>}
-    />;
+    return <MangaLive>
+        <PageLayout
+            navbarItems={items}
+            navbarExtra={<LibrarySelector/>}
+            dropdownItems={manageItem}
+            children={children}
+        />
+    </MangaLive>;
 }
 
 const HOME_ITEMS = navbarItems(LAST_LIBRARY_PATHS);
@@ -53,5 +55,5 @@ const HOME_ITEMS = navbarItems(LAST_LIBRARY_PATHS);
  * Layout of the home page, which is in no library: the navbar leads to the library shown last.
  */
 export function HomeLayout({ children }) {
-    return <DashboardLayout navbarItems={HOME_ITEMS}><LiveProvider>{children}</LiveProvider></DashboardLayout>;
+    return <MangaLive><DashboardLayout navbarItems={HOME_ITEMS}>{children}</DashboardLayout></MangaLive>;
 }

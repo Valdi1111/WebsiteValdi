@@ -3,6 +3,9 @@
 namespace App\Tests\MangaBundle\Service;
 
 use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Model\Activity\ActivitySite;
+use App\CoreBundle\Service\Activity\ActivityLog;
+use App\CoreBundle\Service\Activity\ActivityPublisher;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Repository\LibraryRepository;
 use App\MangaBundle\Repository\PartRepository;
@@ -17,9 +20,12 @@ use App\Tests\MangaBundle\MangaFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\Mercure\HubInterface;
 
 /**
  * Adding and deleting a library of the manga. The checks on the name and the folder are the ones of the books, covered by
@@ -32,12 +38,14 @@ class LibraryManagerTest extends TestCase
     /** @var list<mixed> what is saved and removed, in order */
     private array $calls = [];
     private ScanProgress $scanProgress;
+    private ActivityLog $activityLog;
     private ArrayAdapter $pageSizes;
 
     protected function setUp(): void
     {
         $this->fixture = new MangaFixture();
-        $this->scanProgress = new ScanProgress(new ArrayAdapter());
+        $this->activityLog = new ActivityLog(new ArrayAdapter(), new LockFactory(new InMemoryStore()), new Clock());
+        $this->scanProgress = new ScanProgress(new ArrayAdapter(), new ActivityPublisher($this->activityLog, $this->createStub(HubInterface::class), new Clock(), new NullLogger()));
         $this->pageSizes = new ArrayAdapter();
         $this->fixture->archive('Manga/A/Chapter 1.zip', ['1.jpg']);
     }
@@ -99,6 +107,16 @@ class LibraryManagerTest extends TestCase
         $this->assertSame([], $this->calls);
     }
 
+    public function testAScanThatWaitsLeavesThePanelWithItsLibrary(): void
+    {
+        $this->scanProgress->of($library = MangaFixture::library(1))->queue();
+        $this->scanProgress->of(MangaFixture::library(2))->queue();
+
+        $this->manager([])->delete($library);
+
+        $this->assertSame(['manga.scan.2'], array_column($this->activityLog->find(ActivitySite::Manga), 'key'), 'The worker finds no library, and says nothing of its end');
+    }
+
     /**
      * @param list<int> $parts  the ids of the parts of the library
      * @param list<int> $series the ids of its series
@@ -128,6 +146,7 @@ class LibraryManagerTest extends TestCase
             $this->scanProgress,
             new LibraryRoots([$this->fixture->root]),
             new LockFactory(new InMemoryStore()),
+            $this->activityLog,
         );
     }
 }

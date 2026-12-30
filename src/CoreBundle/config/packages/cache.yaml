@@ -14,3 +14,6 @@ cache:
         core.release_notes.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: '30 days'
+        # The operations that the panel of each site shows, and the details of the ones that ended (ActivityLog)
+        core.activity.cache:
+            adapter: cache.adapter.filesystem

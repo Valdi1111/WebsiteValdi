@@ -1,15 +1,15 @@
 import formatReleaseDate from "@BooksBundle/components/library/shelves/releaseDate";
 import { CardGrid } from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar from "@BooksBundle/components/library/list/BooksToolbar";
+import { isActive } from "@CoreBundle/components/activity/activities";
+import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { errorDetail } from "@CoreBundle/api-utils";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import PageBody from "@CoreBundle/components/layout/PageBody";
-import { useConversion, useMetadataRefresh, useOperationChange } from "@MangaBundle/components/library/useOperation";
-import { useNewCovers } from "@MangaBundle/components/live/LiveProvider";
-import ConversionBanner from "@MangaBundle/components/series/ConversionBanner";
+import useNewCovers from "@MangaBundle/components/live/useNewCovers";
 import MatchDrawer from "@MangaBundle/components/series/MatchDrawer";
 import PartCard from "@MangaBundle/components/series/PartCard";
 import PartEditDrawer from "@MangaBundle/components/series/PartEditDrawer";
@@ -21,14 +21,13 @@ import SeriesHeader from "@MangaBundle/components/series/SeriesHeader";
 import { SeriesNewVolumes, SeriesNextVolume } from "@MangaBundle/components/series/SeriesReleases";
 import ChoiceDrawer from "@MangaBundle/components/shared/ChoiceDrawer";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
-import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
 import RelinkDrawer from "@MangaBundle/components/shared/RelinkDrawer";
 import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
 import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
+import useStartOperation from "@MangaBundle/components/shared/useStartOperation";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
 import { isMissing, isReadable, relinkTargets } from "@MangaBundle/utils/parts";
-import { isActive } from "@MangaBundle/utils/operations";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import usePreference from "@MangaBundle/utils/usePreference";
 import {
@@ -65,7 +64,7 @@ export default function SeriesPage() {
  *   series and its parts, ignore them, and convert the ones that are a RAR.
  */
 function SeriesContent({ seriesId }) {
-    const { paths } = useLibrary();
+    const { libraryId, paths } = useLibrary();
     const api = useBackendApi();
     const navigate = useNavigate();
     const { modal } = App.useApp();
@@ -116,11 +115,13 @@ function SeriesContent({ seriesId }) {
         }
     }, [load, reloadIgnored, isAdmin]);
 
-    const { shown: refresh, start: startRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
-    const { shown: conversion, last: lastConversion, start: startConversion, dismiss: dismissConversion } = useConversion(isAdmin);
-    const converting = isActive(lastConversion);
-    useOperationChange(refresh, reload, true);
-    useOperationChange(conversion, reload);
+    const conversionKey = `manga.conversion.${libraryId}`;
+    const converting = isActive(useActivity(conversionKey));
+    const start = useStartOperation();
+    const startRefresh = data => start(client => client.refreshMetadata(data));
+    const startConversion = ids => start(client => client.convert(ids));
+    useActivityChange(`manga.metadata.${libraryId}`, reload, true);
+    useActivityChange(conversionKey, reload);
 
     const parts = React.useMemo(() => series?.parts ?? [], [series]);
     useNewCovers(parts.some(part => part.cover_url === null && isReadable(part)) ? [series.id] : [], load);
@@ -338,8 +339,6 @@ function SeriesContent({ seriesId }) {
             {/* No room next to the title */}
             {isMobile && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
         </BooksToolbar>
-        {refresh && <MetadataRefreshBanner refresh={refresh} onDismiss={dismissRefresh}/>}
-        {conversion && <ConversionBanner conversion={conversion} onDismiss={dismissConversion}/>}
         {content}
     </PageBody>;
 }

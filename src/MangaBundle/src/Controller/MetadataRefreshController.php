@@ -22,28 +22,14 @@ class MetadataRefreshController extends AbstractController
 {
     use LibraryRouteTrait;
 
-    public function __construct(private readonly MetadataRefreshProgress $progress)
-    {
-    }
-
-    /**
-     * {refresh}: the last refresh (MetadataRefreshProgress), null when there was none in the last day. The page asks
-     * again while its status is "queued" or "running".
-     */
-    #[Route('', name: 'get', methods: ['GET'])]
-    public function get(): Response
-    {
-        return $this->json(['refresh' => $this->progress->of($this->library)->summary()]);
-    }
-
     /**
      * Queues a refresh, or adds to the one waiting or running, and answers its state.
      */
     #[Route('', name: 'start', methods: ['POST'])]
-    public function start(#[MapRequestPayload] MetadataRefreshInput $input, MetadataRefreshStarter $starter): Response
+    public function start(#[MapRequestPayload] MetadataRefreshInput $input, MetadataRefreshStarter $starter, MetadataRefreshProgress $progress): Response
     {
         $starter->start($this->library, $input->series, $input->parts, $input->replaceLocked);
 
-        return $this->json(['refresh' => $this->progress->of($this->library)->summary()], Response::HTTP_ACCEPTED);
+        return $this->json(['refresh' => $progress->of($this->library)->summary()], Response::HTTP_ACCEPTED);
     }
 }

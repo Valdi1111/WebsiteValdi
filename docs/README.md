@@ -37,6 +37,11 @@
 - 📡 **[Mercure Authorization Guide](../src/CoreBundle/src/Service/Mercure/README.md)**\
   The one Mercure authorization cookie of the site (topics declared by every bundle, set on page load, renewed by the pages), the shared `useMercureSubscription` hook, and what the hub (Mercure 1.x) checks in the tokens.
 
+## Core Operations
+
+- **[Operations in the Header Guide](../src/CoreBundle/src/Service/Activity/README.md)**\
+  The icon of the header with the long operations of a site, for its admins: how a bundle adds an operation, what the panel shows of it, the live updates, and the limits.
+
 ## Core Libraries
 
 - **[Libraries of a Site Guide](../src/CoreBundle/src/Service/Library/README.md)**\

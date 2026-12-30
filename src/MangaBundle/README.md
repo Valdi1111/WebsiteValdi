@@ -134,7 +134,7 @@ The old row is the one that stays, so its id and its address (`/parts/12`) stay 
 3. Every page is read back from the `.cbz` and compared (CRC-32) with the extracted one.
 4. The `.cbz` is written to the disk for good (`fsync`), goes next to the `.cbr`, never over another file, and the `.cbr` is deleted. The row goes on with the `.cbz`.
 
-After an error the `.cbr` is as it was, the reason is in the state of the conversion, which is in the cache (`ConversionProgress`), and the next part goes on. A stop of the worker halfway leaves a hidden `.convert-….tmp` next to the file. The queue tries the part again after an hour, and writes over it.
+After an error the `.cbr` is as it was, the reason is in the state of the conversion, which is in the cache (`ConversionProgress`) and in the panel (§6.5), and the next part goes on. A stop of the worker halfway leaves a hidden `.convert-….tmp` next to the file. The queue tries the part again after an hour, and writes over it.
 
 ### Tables
 
@@ -214,10 +214,8 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `POST` | `…/parts/{part}/relink` | admin | Body `{target}`: the id of the part of the same series that the missing one is now (§2). Answers `SeriesDetail` |
 | `GET` | `…/series/{series}/relink` | admin | `{candidates: [{id, title, path, library_id, library, parts_count, matches}]}`: the series of every library that are on the disk, the ones with the most parts in common first |
 | `POST` | `…/series/{series}/relink` | admin | Body `{target}`. Answers `{library_id, id}`: where the series is now |
-| `GET` | `…/convert` | admin | `{conversion: Conversion or null}` |
 | `POST` | `…/convert` | admin | Body `{parts: [ids]}`. Queues the conversion of the ones that are `convertible`, `202` with `{conversion}`. `409` while another one of the library waits or runs, `422` when there is nothing to convert or `unrar` is not installed |
-| `GET` | `…/scan` | admin | `{scan: Scan or null}`: the last scan of the library |
-| `POST` | `…/scan` | admin | Queues a scan of the library, `202` with `{scan}`: the one that is already waiting or running, if any. The page asks `GET …/scan` again while the status is `queued` or `running` |
+| `POST` | `…/scan` | admin | Queues a scan of the library, `202` with `{scan}`: the one that is already waiting or running, if any |
 | `GET` | `/api/metadata/search?q=` | admin | `{results: [{id, title, native_title, type, status, year, total_chapters, authors, description, cover_url, url}]}`: the first 10 results of MangaBaka, without the novels |
 | `PUT` | `…/series/{series}/match` | admin | Body `{mangabaka_id}`. Matches the series and reads its metadata at once, or removes the match with `null` (§7). Answers `SeriesDetail` |
 | `PUT` | `…/series/{series}/metadata` | admin | Body `{description, authors, artists, genres, status, year, locked}`. `locked` is the list of the locked fields after it. Without it, the fields that change are locked and the other locks stay. Answers `SeriesDetail` |
@@ -227,13 +225,10 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `PUT` | `…/series/{series}/cover`, `…/parts/{part}/cover` | admin | Body `{cover}`, the id of one of them. Answers `SeriesDetail` |
 | `POST` | The same two | admin | Multipart `file`: a JPEG, a PNG or a WebP of at most 10 MB. Answers `SeriesDetail` |
 | `DELETE` | The same two | admin | Back to the automatic cover (§5). Answers `SeriesDetail` |
-| `GET` | `…/metadata/refresh` | admin | `{refresh: MetadataRefresh or null}`: the last refresh of the library |
 | `POST` | `…/metadata/refresh` | admin | Body `{series, parts, replace_locked}`: some series, some parts, or the whole library without either. `202` with `{refresh}`. While one is waiting or running, the new work is added to it |
 | | `…/files/*` | user, admin to write | The file manager on the folder of the library ([guide](../CoreBundle/src/Model/FileManager/README.md)) |
 | `GET` | `/api/releases` | user | `{upcoming_volumes: [{title, date, series: {id, library_id, title}}]}`: the volumes to come of the series of every library, by date (§8) |
-| `GET` | `/api/releases/check` | admin | `{check: ReleaseCheck or null}` |
 | `GET` | `/api/translation-groups` | admin | `{translation_groups: [names]}`: the ones the series of every library have, by name |
-| `GET` | `/api/covers` | admin | `{covers: Covers or null}`: the covers that the worker makes, of every library |
 | `POST` | `/api/releases/check` | admin | Queues a check for new volumes of the series of every library, `202` with `{check}`: the one that is already waiting or running, if any |
 
 **The list of the series:**
@@ -306,12 +301,11 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 `page_count` is here the number of images on the disk now, which may be newer than the last scan.
 
-**`Scan`**: `{id, status, total, processed, added, updated, missing, errors, error}`. `status` is `queued`, `running`, `completed` or `failed` (with the reason in `error`). `total` and `processed` count the series, the next three the parts. `errors` is `[{series, part, error}]`: `series` is the name of the folder, `part` is `null` when the whole series could not be read. The next three shapes are like this one:
+**`Scan`**: `{id, status, queued_at, started_at, ended_at, total, processed, added, updated, missing, errors, error}`: the state of a run, as the request that queues it answers. How it goes on is in the panel (§6.5). `status` is `queued`, `running`, `completed` or `failed` (with the reason in `error`). `total` and `processed` count the series, the next three the parts. `errors` is `[{series, part, error}]`: `series` is the name of the folder, `part` is `null` when the whole series could not be read. The next three shapes have the same `id`, `status`, times and `error`:
 
-- **`Conversion`**: `{id, status, total, processed, errors, error}`. `total` and `processed` count the parts.
-- **`MetadataRefresh`**: `{id, status, total, processed, errors, unmatched, error}`. `total` and `processed` count the series, or the parts when only some parts were asked for. In `errors`, `series` is the title and `part` the path. `unmatched` is `[{id, title}]`: the series without a match at the end.
-- **`Covers`**: `{id, status, total, processed, errors, error}`. `total` counts the parts whose cover was missing, and `errors` is `[{id, series, part, error}]`. Between two runs of the worker the status is `queued`.
-- **`ReleaseCheck`**: `{id, status, total, processed, unlinked, errors, error}`. `unlinked` and `errors` are `[{id, library_id, title}]`: the series not matched with one of MangaBaka, and the ones MangaBaka gave an error for.
+- **`Conversion`**: `total` and `processed` count the parts, `errors` is as in a scan.
+- **`MetadataRefresh`**: `total` and `processed` count the series, or the parts when only some parts were asked for. In `errors`, `series` is the title and `part` the path. `unmatched` is `[{id, title}]`: the series without a match at the end.
+- **`ReleaseCheck`**: `unlinked` and `errors` are `[{id, library_id, title}]`: the series not matched with one of MangaBaka, and the ones MangaBaka gave an error for.
 
 ## 5. Pages and covers
 
@@ -341,7 +335,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 - **An image from outside** is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka, follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
 - **The URL** changes with the image: the size and the time of the file for a first page, the version in the path for a stored cover. It may answer an error (a first page that is not an image): the page needs an image to show then.
 - **What removes them** (`PartCache`): a file that changes loses the image of its first page and keeps a stored cover (`forget()`). A part or a series that is deleted loses both (`remove()`, `removeSeries()`).
-- **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `library_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. Before it ends it looks once more, for what an admin changed meanwhile. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the banner of the library (§6.2); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The first parts of every series are done first, then the second ones, and so on: the library, and the top of each page, are complete before the rest. What reads files again outside a scan starts it too (`MangaScanner::refresh()`): a relink, a restore, a conversion. The images of a stored cover are made when it is stored.
+- **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `library_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. Before it ends it looks once more, for what an admin changed meanwhile. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the panel (§6.5); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The first parts of every series are done first, then the second ones, and so on: the library, and the top of each page, are complete before the rest. What reads files again outside a scan starts it too (`MangaScanner::refresh()`): a relink, a restore, a conversion. The images of a stored cover are made when it is stored.
 - **A thumbnail that is not made yet has no URL** (`cover_url` is `null`), and the page shows the title in its place until the live update (§6.5). LiipImagine would make it when the browser asks, and keep a PHP-FPM process busy: with 5 of them, the covers of one new series stopped the whole site for half a minute (production, 2026-12-28). Only the large cover at the top of a series (`manga_cover`) is made at that moment when it is not there: there is one on a page.
 - **Speed:** `MangaCoverLoader` decodes a large JPEG at a smaller size: 80 to 125 ms for a cover instead of 250 to 380 ms on the development machine.
 
@@ -359,7 +353,7 @@ The React app is `assets/app.js` (Encore entry `manga`), with its pages in `asse
 | `/library`, `/files/*` | Redirect to the library shown last in this browser (`manga.library` in localStorage), or to the one with the lowest id |
 | `/series/:id`, `/parts/:id` | Redirect to the library of the series, which the server tells |
 
-Every link is built in `utils/paths.js`. The redirects (`components/libraries/redirects.jsx`) are for the navbar of the home page, and for the addresses from before the libraries.
+Every link is built in `utils/paths.js`, and the ones of the panel (§6.5) in `MangaOperationProgress`. The redirects (`components/libraries/redirects.jsx`) are for the navbar of the home page, and for the addresses from before the libraries.
 
 **The navbar** (`MainLayout`) has "Home", "Library" and "Files", and the selector, which leads to the library or to the files of the other one. The home page (`HomeLayout`) is in no library: it has no selector, and "Library" and "Files" lead to the library shown last, through `/library` and `/files`. Without any library there is no navbar: the page says so, and an admin can add the first one.
 
@@ -383,11 +377,11 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 - **Missing on the disk:** the series stays, with a bin on a red cover. In its menu the admins have "Relink" (its folder was renamed or moved) and "Delete". A series that is there, with some parts missing, shows how many in red.
 - **Search, filter and sort** are done by the server and kept in the address (`?q=&filter=&group=&sort=&order=`). The filters are not started, reading, read, and missing, which is there only when something is missing. Next to them is the translation group, once a series of the library has one: the two filters and the search work together. The next series load while the page scrolls. The slider changes the size of the covers, for this browser.
 - **"Select"** works as with the books (shift+click selects up to a series; "Select all" takes the series loaded so far). Every user can mark as read and as unread. The admins also have reading mode, refresh metadata, ignore and delete.
-- **"Scan"** (admins) starts a scan of the library shown, and a banner follows it (§6.5) with what was added, changed and missing, and the files that cannot be read. The list is loaded again while the scan goes on. A scan that somebody else starts, or the night, shows too, and so does the refresh of the metadata that a scan starts by itself. A second banner, "Covers", says how many of the missing covers are made, for every library.
+- **"Scan"** (admins) starts a scan of the library shown, and the panel in the header follows it (§6.5). The list is loaded again while the scan goes on, also for one that somebody else starts, or the night, and so it is while the metadata are refreshed.
 - **"Upcoming"** lists the volumes to come of every library (§8).
 - **The menu** next to them is for the admins (on a phone it also has "Scan" and "Upcoming"):
-  - "Check new volumes" looks for them, for the series of every library (§8). Its banner lists the series that are not matched with one of MangaBaka.
-  - "Refresh metadata" reads every series of this library again (§7), with a banner that ends with the ones without a match.
+  - "Check new volumes" looks for them, for the series of every library (§8).
+  - "Refresh metadata" reads every series of this library again (§7).
   - "Ignored series" lists what a `.mangaignore` hides, with its rule, and "Restore".
   - "Settings" has the two settings of the library (§1).
 - **Empty:** the page says whether there is no series yet, the scan found none in the folder of the library, or nothing matches the search and the filter.
@@ -405,7 +399,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
   - **Covers** (`PartCard`): the page reached or the number of pages. The name of the sub-folder is under it, since the numbers can start again in each one. When two parts of the same folder have the same label (`S1 Ep. 1`, `S2 Ep. 1`), the name of the file is there too.
   - **List** (`PartList`): name and file, pages, release date when some part has one, size, when it was added, and what was read. It loads no cover of the parts. The rows out of the window are not drawn (`content-visibility`). On a narrow window the columns go below the name.
 - **The menu of a part** marks it as read or as unread. For a volume that has one it also shows the description, with the release date and the ISBN.
-- **What cannot be read** says why, and does not open. For a RAR the admins have "Convert to CBZ", which goes on in the background with a banner.
+- **What cannot be read** says why, and does not open. For a RAR the admins have "Convert to CBZ", which goes on in the background (§6.5).
 - **Missing on the disk:** the part stays, with the bin and the red. The admins have "Relink", which lists the parts that are there, the ones with the same number first, and "Delete". When the folder of the whole series is gone, the page says it at the top, with the same two actions.
 - **"3 ignored"** (admins) opens the list of what is ignored in the series, with "Restore".
 - **"Leave out of the count"** (admins) is for what is not a chapter but stays, such as the notes of the author. The part is in the list and in the reading as before, with "not counted" under it. It is in no total, neither of the parts nor of the ones that were read, so a series is read without it. "Count again" is in the same place. The line above the parts says how many there are.
@@ -502,22 +496,30 @@ The pointer is followed on the whole area of the pages (`isNearBar`), and not wi
 
 ### 6.5 Live updates
 
-The pages do not ask how far an operation is: the server tells them, with private Mercure updates (`LivePublisher`). The connection and the cookie are the ones of the whole site ([guide](../CoreBundle/src/Service/Mercure/README.md)).
+The server tells the pages what changes, with private Mercure updates. The connection and the cookie are the ones of the whole site ([guide](../CoreBundle/src/Service/Mercure/README.md)).
 
-| Topic (`MangaTopics`) | For | Updates |
+| Topic | For | Updates |
 | :--- | :--- | :--- |
-| `https://manga.valdi.ovh/changes` | `ROLE_USER_MANGA` | `{type: "covers", series: [ids]}`: these series have covers that were not there |
-| `https://manga.valdi.ovh/operations` | `ROLE_ADMIN_MANGA` | `{type: "operation", key, operation}`: a scan, a refresh of the metadata, a conversion, a check for new volumes or the covers, in the shape of the API. `key` is the one of `OperationProgress`: `scan.9` for library 9, `covers` for all of them |
+| `https://manga.valdi.ovh/changes` (`MangaTopics`) | `ROLE_USER_MANGA` | `{type: "covers", series: [ids]}`: these series have covers that were not there |
+| `https://manga.valdi.ovh/operations` (`ActivitySite`) | `ROLE_ADMIN_MANGA` | `{type: "activity", activity}`: how far an operation of the worker is |
 
-There are two topics because an operation has the errors and the names of the files, which the API gives to the admins only. A page opens one connection for both (`LiveProvider`, in the layouts). The reader opens none.
+A page opens one connection for both (`MangaLive`, around the layouts). The reader opens none.
 
-- **How often:** the start and the end of an operation are always told, the steps between them at most every 2 seconds. The covers are told every 3 seconds.
-- **The banners** (`useOperation`) read the state once from the API, then follow the updates.
-- **The covers** (`useNewCovers`): a page loads its list again only when it is waiting for a cover of one of those series.
-- **What can be lost:** when the connection opens, also the first time, each page reads its state again. While an operation runs its state is read every 15 seconds too, because a worker that is killed says nothing. Without a connection that is every 2 seconds, but an operation that somebody else starts shows only when the page is opened again.
-- **A hub that is down** never fails an operation: the error is logged.
+**The covers** (`LivePublisher`) are told every 3 seconds while they are made. A page loads its list again only when it is waiting for a cover of one of those series (`useNewCovers`). When the connection opens, also the first time, a page that waits for a cover loads its list again too. A hub that is down never fails an operation: the error is logged.
 
-To add an update, add a method to `LivePublisher` with its `type`, on the topic of who may read it in the API, and listen with `useLive()`.
+**The operations** are in the panel that the admins have in the header, with their errors and what is left to correct. It is shared with the other sites: see its [guide](../CoreBundle/src/Service/Activity/README.md). The ones of the manga extend `MangaOperationProgress`:
+
+| Operation | Key | At its end |
+| :--- | :--- | :--- |
+| Scan (`ScanProgress`) | `manga.scan.<library>` | How many series it read, how many parts it added, updated or found missing; the files that cannot be read |
+| Refresh metadata (`MetadataRefreshProgress`) | `manga.metadata.<library>` | How many series or parts are done; the errors, and the series without a match, with a link to each |
+| Conversion to CBZ (`ConversionProgress`) | `manga.conversion.<library>` | How many files; the errors |
+| Covers (`CoverProgress`) | `manga.covers` | How many were made, for every library; the ones that cannot be made |
+| New volumes (`ReleaseCheckProgress`) | `manga.releases` | How many series were checked, for every library; the ones without a match and the ones MangaBaka gave an error for, with a link to each |
+
+Their states are in `manga.scan.cache`. They are also what refuses a second conversion, or a "Delete" during a scan (§3).
+
+To add another update, add a method to `LivePublisher` with its `type`, on the topic of who may read it in the API, and listen with `useLive()`.
 
 ## 7. Metadata
 
@@ -615,7 +617,8 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Service/Relink/FormatChangeTest`, `SeriesRelinkerTest` | A part that changes format in every direction, both formats for a while, what is not guessed, a part and a series relinked by hand, the metadata and the covers of both rows, two users |
 | `Service/Relink/RelinkOrderTest` | The same with the real unit of work of Doctrine, on tables in memory with the unique keys (`MemoryDriver`): the order in which it writes and deletes |
 | `Service/Convert/*` | The conversion with a script in the place of `unrar`, and with the real one where it is installed: order, no compression, pages compared, what would be lost, modes that forbid to read, links, every error, no file written over, one part for each message |
-| `Service/Live/*` | The updates and their topics, who gets them, how often, a hub that fails |
+| `Service/Live/*` | The update of the covers and its topic, who gets it, a hub that fails |
+| `Service/OperationsInThePanelTest` | What the panel says of each operation: its library, its link, its result, its details. A library deleted while it runs |
 | `Service/CoverWarmupTest` | Which covers it makes, how far it says it is, what it tells the pages, one that cannot be made, a long run that goes on in another one, a scan meanwhile |
 | `Service/PageSizeReaderTest`, `SeriesViewTest` | The sizes and their time limit; where a user goes on reading, what is missing, and the releases of a series |
 | `Service/DashboardTest`, `Repository/DashboardQueriesTest` | The rows of the home page: the same place as the page of the series, two users who do not see each other's progress, what was added together, the number of queries; the queries compile |

@@ -2,13 +2,13 @@
 
 namespace App\Tests\MangaBundle\Controller;
 
+use App\CoreBundle\Service\Activity\ActivityPublisher;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Service\CoverManager;
-use App\MangaBundle\Service\Live\LivePublisher;
 use App\MangaBundle\Service\MetadataEditor;
 use App\MangaBundle\Service\MetadataRefreshProgress;
 use App\MangaBundle\Service\MetadataUpdater;
@@ -57,7 +57,6 @@ class MetadataRoutesTest extends WebTestCase
 
         foreach ([
             ['GET', '/api/metadata/search?q=a'],
-            ['GET', '/api/libraries/3/metadata/refresh'],
             ['POST', '/api/libraries/3/metadata/refresh'],
             ['PUT', self::SERIES . '/match'],
             ['PUT', self::SERIES . '/metadata'],
@@ -192,24 +191,18 @@ class MetadataRoutesTest extends WebTestCase
     public function testTheRefresh(): void
     {
         $client = $this->client('ROLE_ADMIN_MANGA');
-        static::getContainer()->set(LivePublisher::class, $this->createStub(LivePublisher::class));
+        static::getContainer()->set(ActivityPublisher::class, $this->createStub(ActivityPublisher::class));
         static::getContainer()->get('manga.scan.cache')->clear();
         $url = self::url('manga.domain_name', '/api/libraries/3/metadata/refresh');
         $repository = $this->createStub(SeriesMetadataRepository::class);
         $repository->method('findSeriesIds')->willReturn([5, 6]);
         static::getContainer()->set(SeriesMetadataRepository::class, $repository);
 
-        $client->request('GET', $url);
-        $this->assertSame(['refresh' => null], self::jsonResponse($client));
-
         $client->jsonRequest('POST', $url, ['replace_locked' => true]);
         self::assertResponseStatusCodeSame(Response::HTTP_ACCEPTED);
         $refresh = self::jsonResponse($client)['refresh'];
-        $this->assertSame(['status' => 'queued', 'total' => 2, 'processed' => 0, 'errors' => [], 'unmatched' => [], 'error' => null], array_replace(['status' => 0, 'total' => 0], array_diff_key($refresh, ['id' => 0])));
+        $this->assertSame(['status' => 'queued', 'total' => 2, 'processed' => 0, 'errors' => [], 'unmatched' => [], 'error' => null], array_replace(['status' => 0, 'total' => 0], array_diff_key($refresh, ['id' => 0, 'queued_at' => 0, 'started_at' => 0, 'ended_at' => 0])));
         $this->assertTrue(static::getContainer()->get(MetadataRefreshProgress::class)->of(MangaFixture::library(3))->get()['work'][0]['replace_locked']);
-
-        $client->request('GET', $url);
-        $this->assertSame(['refresh' => $refresh], self::jsonResponse($client));
 
         $client->jsonRequest('POST', $url, ['series' => ['a']]);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);

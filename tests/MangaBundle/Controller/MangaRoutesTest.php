@@ -29,9 +29,8 @@ class MangaRoutesTest extends WebTestCase
     private const array USER_WRITES = ['manga_api_libraries_id_parts_id_progress', 'manga_api_libraries_id_parts_mark', 'manga_api_libraries_id_series_mark'];
     /** Read by the admins only */
     private const array ADMIN_READS = [
-        'manga_api_covers', 'manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_scan_get', 'manga_api_releases_check', 'manga_api_libraries_id_convert_get',
-        'manga_api_libraries_id_ignored', 'manga_api_libraries_id_series_id_ignored', 'manga_api_libraries_id_series_id_relink_candidates',
-        'manga_api_metadata_search', 'manga_api_libraries_id_metadata_refresh_get', 'manga_api_libraries_id_series_id_covers', 'manga_api_libraries_id_parts_id_covers',
+        'manga_api_libraries_manage', 'manga_api_libraries_folders', 'manga_api_libraries_id_ignored', 'manga_api_libraries_id_series_id_ignored', 'manga_api_libraries_id_series_id_relink_candidates',
+        'manga_api_metadata_search', 'manga_api_libraries_id_series_id_covers', 'manga_api_libraries_id_parts_id_covers',
     ];
 
     private MangaFixture $fixture;
@@ -241,7 +240,7 @@ class MangaRoutesTest extends WebTestCase
         $this->fixture->file('A/.mangaignore', "/Chapter\\ 2\n");
 
         $answers = [];
-        foreach (['/settings', '/ignored', '/series/5/ignored', '/convert'] as $path) {
+        foreach (['/settings', '/ignored', '/series/5/ignored'] as $path) {
             $client->request('GET', self::url('manga.domain_name', "/api/libraries/3$path"));
             self::assertResponseIsSuccessful();
             $answers[] = self::jsonResponse($client);
@@ -251,7 +250,6 @@ class MangaRoutesTest extends WebTestCase
             ['content' => 'mixed', 'reading_mode' => 'auto', 'reading_direction' => 'auto', 'plain_number' => 'auto'],
             ['items' => []],
             ['items' => [['path' => 'A/Chapter 2', 'name' => 'Chapter 2', 'rule' => '/Chapter\ 2', 'file' => 'A/.mangaignore']]],
-            ['conversion' => null],
         ], $answers);
     }
 

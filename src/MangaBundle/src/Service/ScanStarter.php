@@ -30,7 +30,7 @@ class ScanStarter
             return $progress->get();
         }
         $scan = $progress->queue();
-        // Not tried again by the queue: a failed scan is shown by the page, and the button starts a new one
+        // Not tried again by the queue: a failed scan is in the panel, and the button starts a new one
         $this->bus->dispatch(new RunCommandMessage("manga:scan --library={$library->getId()}", throwOnFailure: false), [new TransportNamesStamp('library_async')]);
 
         return $scan;

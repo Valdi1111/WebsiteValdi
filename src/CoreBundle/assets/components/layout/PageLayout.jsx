@@ -1,5 +1,6 @@
 import { LogoutOutlined, MoonOutlined, NotificationOutlined, SunOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { ConfigProvider, Dropdown, Grid, Layout, Menu, theme as antdTheme } from "antd";
+import ActivityButton from "@CoreBundle/components/activity/ActivityButton";
 import ReleaseNotesDrawer from "@CoreBundle/components/release-notes/ReleaseNotesDrawer";
 import { useThemes } from "@CoreBundle/components/theme/ThemeContext";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
@@ -18,7 +19,8 @@ const MOBILE_HEADER_PADDING = '0 8px';
 const MOBILE_MENU_THEME = { components: { Menu: { itemPaddingInline: 10, iconMarginInlineEnd: 6 } } };
 
 /**
- * Layout of the pages of a bundle: the header with the navbar and the avatar menu, and the page below it.
+ * Layout of the pages of a bundle: the header with the navbar and the avatar menu, and the page below it. Inside an
+ * ActivityProvider the header also has the operations of the site, for its admins.
  *
  * @param {Object[]} [navbarItems] items of the horizontal menu, each with the `pathname_regex` of its pages
  * @param {React.ReactNode} [navbarExtra] shown in the header between the navbar and the avatar (a selector)
@@ -72,6 +74,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
                 />
             </ConfigProvider>
             {navbarExtra}
+            <ActivityButton/>
             <Dropdown
                 arrow
                 // With a tap, the hover trigger would open the menu again after an item closed it, over what the item

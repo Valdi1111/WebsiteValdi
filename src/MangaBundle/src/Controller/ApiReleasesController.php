@@ -20,10 +20,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/api/releases', name: 'api_releases_', format: 'json')]
 class ApiReleasesController extends AbstractController
 {
-    public function __construct(private readonly ReleaseCheckProgress $progress)
-    {
-    }
-
     /**
      * {upcoming_volumes}: by date, each with its series.
      */
@@ -34,29 +30,18 @@ class ApiReleasesController extends AbstractController
     }
 
     /**
-     * {check}: the last check (ReleaseCheckProgress), null when there was none in the last day. The page then follows it
-     * with the live updates.
-     */
-    #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
-    #[Route('/check', name: 'check', methods: ['GET'])]
-    public function check(): Response
-    {
-        return $this->json(['check' => $this->progress->get()]);
-    }
-
-    /**
      * Queues a check of every series and answers its state: the one already waiting or running, if any.
      */
     #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
     #[Route('/check', name: 'check_start', methods: ['POST'])]
-    public function start(MessageBusInterface $bus): Response
+    public function start(ReleaseCheckProgress $progress, MessageBusInterface $bus): Response
     {
-        if (!$this->progress->isActive()) {
-            $this->progress->queue();
-            // Not tried again by the queue: a failed check is shown by the page, and the button starts a new one
+        if (!$progress->isActive()) {
+            $progress->queue();
+            // Not tried again by the queue: a failed check is in the panel, and the button starts a new one
             $bus->dispatch(new RunCommandMessage('manga:releases:check', throwOnFailure: false), [new TransportNamesStamp('library_async')]);
         }
 
-        return $this->json(['check' => $this->progress->get()], Response::HTTP_ACCEPTED);
+        return $this->json(['check' => $progress->get()], Response::HTTP_ACCEPTED);
     }
 }

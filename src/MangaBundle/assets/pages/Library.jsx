@@ -1,29 +1,27 @@
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
+import { isActive } from "@CoreBundle/components/activity/activities";
+import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import LibrarySettingsDrawer from "@MangaBundle/components/library/LibrarySettingsDrawer";
-import ReleaseCheckBanner from "@MangaBundle/components/library/ReleaseCheckBanner";
-import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
 import SeriesReadingDrawer from "@MangaBundle/components/library/SeriesReadingDrawer";
 import SeriesSelectionBar from "@MangaBundle/components/library/SeriesSelectionBar";
-import { useCovers, useMetadataRefresh, useOperationChange, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
-import { useNewCovers } from "@MangaBundle/components/live/LiveProvider";
+import useNewCovers from "@MangaBundle/components/live/useNewCovers";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
-import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
-import OperationBanner from "@MangaBundle/components/shared/OperationBanner";
 import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
 import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
+import useStartOperation from "@MangaBundle/components/shared/useStartOperation";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { isActive } from "@MangaBundle/utils/operations";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import {
     CalendarOutlined, CheckSquareOutlined, CloudDownloadOutlined, EyeInvisibleOutlined, FileSearchOutlined, MoreOutlined, SettingOutlined,
@@ -64,8 +62,9 @@ const menuLabel = (label, note) => <>
  * come of every library. Admins get "Scan" and, in the menu, what else is about the library: the metadata, what is
  * ignored, the settings, and "Check new volumes", which is about every library.
  *
- * The list is loaded again while a scan or a refresh of the metadata runs, each time its state says that it went on, at
- * the end of a check, and when covers that were not there are made.
+ * The operations are followed in the header (ActivityButton). The list is loaded again while a scan or a refresh of the
+ * metadata runs, each time its state says that it went on, at the end of a check, and when covers that were not there are
+ * made.
  */
 export default function Library() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -84,19 +83,22 @@ export default function Library() {
     const selection = useSelection(list.series);
     const actions = useItemActions();
 
-    const { shown: scan, last, start, dismiss } = useScan(isAdmin);
+    const { libraryId } = useLibrary();
+    const scanKey = `manga.scan.${libraryId}`;
+    const scan = useActivity(scanKey);
     const scanning = isActive(scan);
-    const { shown: check, start: startCheck, dismiss: dismissCheck } = useReleaseCheck(isAdmin);
-    const { shown: refresh, start: startRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
-    const { shown: covers, dismiss: dismissCovers } = useCovers(isAdmin);
+    const checking = isActive(useActivity('manga.releases'));
+    const start = useStartOperation();
+    const startScan = () => start(client => client.startScan());
+    const startRefresh = data => start(client => client.refreshMetadata(data));
 
     // Stable, for the cards
     const latestReload = React.useRef(null);
     latestReload.current = list.reload;
     const reload = React.useCallback(() => latestReload.current(), []);
-    useOperationChange(scan, reload);
-    useOperationChange(refresh, reload);
-    useOperationChange(check, reload, true);
+    useActivityChange(scanKey, reload);
+    useActivityChange(`manga.metadata.${libraryId}`, reload);
+    useActivityChange('manga.releases', reload, true);
     useNewCovers(list.series.filter(series => series.cover_url === null).map(({ id }) => id), reload);
 
     const api = useBackendApi();
@@ -137,13 +139,13 @@ export default function Library() {
         : FILTERS;
     const filterProps = { options: filterOptions, value: filter, onChange: value => setParams({ filter: value }), 'aria-label': 'Filter' };
 
-    const scanButton = props => <Button icon={<SyncOutlined spin={scanning}/>} disabled={scanning} onClick={start} aria-label="Scan" {...props}/>;
+    const scanButton = props => <Button icon={<SyncOutlined spin={scanning}/>} disabled={scanning} onClick={startScan} aria-label="Scan" {...props}/>;
     const menu = [
         ...(isMobile ? [
             { key: 'upcoming', label: menuLabel('Upcoming', 'Volumes to come, every library'), icon: <CalendarOutlined/>, onClick: showUpcoming },
-            { key: 'scan', label: menuLabel('Scan', 'New and changed files'), icon: <SyncOutlined spin={scanning}/>, disabled: scanning, onClick: start },
+            { key: 'scan', label: menuLabel('Scan', 'New and changed files'), icon: <SyncOutlined spin={scanning}/>, disabled: scanning, onClick: startScan },
         ] : []),
-        { key: 'check', label: menuLabel('Check new volumes', 'Every library'), icon: <FileSearchOutlined/>, disabled: isActive(check), onClick: startCheck },
+        { key: 'check', label: menuLabel('Check new volumes', 'Every library'), icon: <FileSearchOutlined/>, disabled: checking, onClick: () => start(client => client.startReleaseCheck()) },
         {
             key: 'refresh',
             label: menuLabel('Refresh metadata', 'Every series of this library'),
@@ -182,7 +184,7 @@ export default function Library() {
     } else if (list.error) {
         content = <Alert type="error" showIcon title="The series could not be loaded" description={list.error}/>;
     } else if (list.totalCount === 0) {
-        content = <Empty description={last?.status === 'completed' ? 'The scan found no series in the folder of the library' : 'The library has no series yet'}>
+        content = <Empty description={scan?.status === 'completed' ? 'The scan found no series in the folder of the library' : 'The library has no series yet'}>
             {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the library' })}
         </Empty>;
     } else {
@@ -303,16 +305,6 @@ export default function Library() {
             />}
             {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
-        {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}
-        {refresh && <MetadataRefreshBanner refresh={refresh} onDismiss={dismissRefresh}/>}
-        {covers && <OperationBanner
-            operation={covers}
-            label="Covers"
-            running="Making the ones that are missing, of every library..."
-            noun="Done"
-            onDismiss={dismissCovers}
-        />}
-        {check && <ReleaseCheckBanner check={check} onDismiss={dismissCheck}/>}
         {content}
     </PageBody>;
 }

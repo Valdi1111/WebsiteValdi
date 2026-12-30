@@ -167,7 +167,7 @@ class ShelfViewTest extends TestCase
         $detail = $this->detail();
 
         $this->assertSame([true, 'https://example.org/saga', 'Some group'], [$detail['missing'], $detail['original_url'], $detail['translation_group']]);
-        $this->assertSame(['mangabaka_id' => 84752, 'url' => 'https://mangabaka.org/84752', 'manual' => true], $detail['match']);
+        $this->assertSame(['mangabaka_id' => 84752, 'url' => 'https://mangabaka.org/84752', 'manual' => true, 'links' => []], $detail['match']);
         $this->assertSame(['novel', MetadataStatus::Completed, 12, ['Aki Author'], 'A text.', $fetched, ['year']], [
             $detail['metadata']['type'], $detail['metadata']['status'], $detail['metadata']['total_volumes'], $detail['metadata']['authors'], $detail['metadata']['description'], $detail['metadata']['fetched'], $detail['metadata']['locked'],
         ]);

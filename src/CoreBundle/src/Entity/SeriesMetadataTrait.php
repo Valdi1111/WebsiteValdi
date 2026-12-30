@@ -54,6 +54,14 @@ trait SeriesMetadataTrait
     #[ORM\Column(nullable: true)]
     private ?float $rating = null;
 
+    /** Its entry on MyAnimeList */
+    #[ORM\Column(nullable: true)]
+    private ?int $malId = null;
+
+    /** Its entry on AniList */
+    #[ORM\Column(nullable: true)]
+    private ?int $anilistId = null;
+
     /** The last title of MangaBaka, or of where the site takes it: when the series still has it, it follows the next one */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $providerTitle = null;
@@ -86,6 +94,8 @@ trait SeriesMetadataTrait
         $this->totalChapters = $data?->totalChapters;
         $this->totalVolumes = $data?->totalVolumes;
         $this->rating = $data?->rating;
+        $this->malId = $data?->malId;
+        $this->anilistId = $data?->anilistId;
         $this->providerTitle = $data?->title;
         $this->providerCover = $data?->cover;
         $this->fetched = $fetched;
@@ -188,6 +198,16 @@ trait SeriesMetadataTrait
     public function getRating(): ?float
     {
         return $this->rating;
+    }
+
+    public function getMalId(): ?int
+    {
+        return $this->malId;
+    }
+
+    public function getAnilistId(): ?int
+    {
+        return $this->anilistId;
     }
 
     public function getProviderTitle(): ?string

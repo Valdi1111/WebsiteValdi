@@ -19,6 +19,8 @@ final readonly class MetadataSeries
      * @param list<string> $genres
      * @param ?float       $rating  from 0 to 100
      * @param ?string      $cover   CoverAddress::read()
+     * @param ?int         $malId   its entry on MyAnimeList
+     * @param ?int         $anilistId
      */
     public function __construct(
         public int             $id,
@@ -36,6 +38,8 @@ final readonly class MetadataSeries
         public array           $genres = [],
         public ?string         $description = null,
         public ?string         $cover = null,
+        public ?int            $malId = null,
+        public ?int            $anilistId = null,
     ) {
     }
 
@@ -90,6 +94,8 @@ final readonly class MetadataSeries
             genres: self::genres($row),
             description: MetadataText::plain(is_string($row['description'] ?? null) ? $row['description'] : null),
             cover: CoverAddress::read($row['cover'] ?? null),
+            malId: self::number($row['source']['my_anime_list']['id'] ?? null),
+            anilistId: self::number($row['source']['anilist']['id'] ?? null),
         );
     }
 

@@ -50,6 +50,10 @@ interface SeriesMetadataInterface extends MetadataInterface
 
     public function getRating(): ?float;
 
+    public function getMalId(): ?int;
+
+    public function getAnilistId(): ?int;
+
     /**
      * The cover of the series on MangaBaka (CoverAddress), also when the series has another one.
      */

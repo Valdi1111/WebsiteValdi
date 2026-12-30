@@ -30,6 +30,9 @@ function Details({ metadata, match, artistsLabel }) {
         {genres.length > 0 && <Text type="secondary">{genres.join(', ')}</Text>}
         {match && <Text type="secondary" style={{ fontSize: 12 }}>
             Data from <a href={match.url} target="_blank" rel="noreferrer">MangaBaka</a> and its sources
+            {match.links.map(({ name, url }, index) => <React.Fragment key={name}>
+                {index === 0 ? '. Also on ' : ', '}<a href={url} target="_blank" rel="noreferrer">{name}</a>
+            </React.Fragment>)}
         </Text>}
     </Flex>;
 }
@@ -52,7 +55,7 @@ function Details({ metadata, match, artistsLabel }) {
  * @param {?string} props.translationGroup
  * @param {?{to: string, label: string, note: string}} props.action the main button, with what it opens below it
  * @param {?Object} props.metadata
- * @param {?{url: string}} props.match
+ * @param {?{url: string, links: {name: string, url: string}[]}} props.match its page on MangaBaka, and on the other sites
  * @param {string} [props.artistsLabel]
  * @param {?() => void} props.onMatch null for who is not an admin
  */

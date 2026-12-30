@@ -22,6 +22,7 @@ class MetadataSeriesTest extends TestCase
         $this->assertSame(['Fantasy', 'Slice of Life'], $series->genres, 'Neither the other tags, nor a genre that says how it ends');
         $this->assertStringEndsWith("(Source: VIZ Media)\n\nNotes:\n- Winner of the Grand Prize at the 14th Manga Taisho Awards.", $series->description);
         $this->assertStringStartsWith('https://cdn.mangabaka.org/plain/w{width}/', $series->cover);
+        $this->assertSame([126287, 118586], [$series->malId, $series->anilistId]);
     }
 
     /**

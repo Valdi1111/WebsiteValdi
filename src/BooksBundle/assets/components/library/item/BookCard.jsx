@@ -71,9 +71,9 @@ const BookCardContent = React.memo(function BookCardContent({ book, shelfName, o
 
     const inShelf = shelfName !== null;
     const shownTitle = title && inShelf ? titleInShelf(title, shelfName) : title;
-    // What is left of a title without the name of the shelf has the volume already
+    // A title without the name of the shelf is not cut, so its number can be read
     const own = inShelf
-        ? (shownTitle === title ? volumeLabel(book) : null) ?? creator
+        ? (shownTitle !== title && /\d/.test(shownTitle) ? null : volumeLabel(book)) ?? creator
         : creator || book.book_metadata?.series;
     const secondary = missing ? 'Not on the disk' : own;
     const read = fraction >= 1;

@@ -35,6 +35,10 @@ test("the title of a book is without the name of its shelf, which would push the
         ['Saga', 'Sagas, Vol. 1', 'Sagas, Vol. 1'],
         ['Saga', 'Saga', 'Saga'],
         ['Saga', 'Saga: ', 'Saga: '],
+        ['Saga: The North', 'Saga: The North', 'Saga: The North'],
+        ['Saga: The North', 'Saga: The North Fan Book', 'Saga: The North Fan Book'],
+        ['Re:Saga', 'Re:Saga -The Long Road-, Vol. 1', 'Re:Saga -The Long Road-, Vol. 1'],
+        ['Re:Saga', 'Re:Saga, Vol. 1', 'Vol. 1'],
         ['物語', '物語: 第一巻', '第一巻'],
         ['!!!', 'Vol. 1', 'Vol. 1'],
     ];

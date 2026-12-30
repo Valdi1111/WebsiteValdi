@@ -52,14 +52,12 @@ export function ownedOf({ volumes_count: have, metadata }) {
 export function titleInShelf(title, name) {
     const words = text => [...text.matchAll(/[\p{L}\p{N}]+/gu)];
     const titleWords = words(title);
-    for (const start of [name, name.split(':')[0]]) {
+    // "Re:Saga" has no subtitle
+    for (const start of [name, name.split(/:\s/)[0]]) {
         const names = words(start);
         if (names.length > 0 && names.every(([word], index) => word.toLowerCase() === titleWords[index]?.[0].toLowerCase())) {
             const last = titleWords[names.length - 1];
-            const rest = title.slice(last.index + last[0].length).match(/^[^\p{L}\p{N}]*?(?:[,:]\s*| - |\s(?=\(|vol))(.*[\p{L}\p{N}].*)$/iu)?.[1];
-            if (rest) {
-                return rest;
-            }
+            return title.slice(last.index + last[0].length).match(/^[^\p{L}\p{N}]*?(?:[,:]\s*| - |\s(?=\(|vol))(.*[\p{L}\p{N}].*)$/iu)?.[1] ?? title;
         }
     }
     return title;

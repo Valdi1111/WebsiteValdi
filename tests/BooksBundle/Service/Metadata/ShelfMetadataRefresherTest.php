@@ -334,6 +334,56 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame(['/v1/series/1', '/v1/series/1', '/v1/series/2', '/v1/series/3'], $this->asked, 'When each one has its match nothing is looked for');
     }
 
+    /**
+     * @return iterable<string, array{array<string, string>, array<string, int>}> the titles by path below the shelf, and the
+     *         matches
+     */
+    public static function foldersOfTheMainSeries(): iterable
+    {
+        yield 'the first volume is in a sub-folder' => [
+            ['Fanbook/1.epub' => 'Saga: Fanbook 1', 'Part 1/2.epub' => 'Saga: Part 1 Volume 2', 'Part 2/1.epub' => 'Saga: Part 2 Volume 1', 'Part 3/1.epub' => 'Saga: Part 3 Volume 1'],
+            ['Part 1' => 1, 'Part 2' => 2],
+        ];
+        yield 'it is in the folder of the shelf' => [
+            ['1.epub' => 'Saga: Part 1 Volume 1', 'Fanbook/1.epub' => 'Saga: Fanbook 1', 'More/2.epub' => 'Saga: Part 1 Volume 2'],
+            [],
+        ];
+        yield 'only short stories are there' => [
+            ['Tales.epub' => 'Saga: Short Stories', 'Part 1/1.epub' => 'Saga: Part 1 Volume 1'],
+            ['Part 1' => 1],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $books
+     * @param array<string, int>    $matches
+     */
+    #[DataProvider('foldersOfTheMainSeries')]
+    public function testTheSeriesOfTheShelfIsForTheSubFolderWithItsFirstVolume(array $books, array $matches): void
+    {
+        $shelf = $this->saga($books);
+        // Every book has the words of this title
+        $this->answers['/v1/series/1'] = self::entry(1, ['Saga'], ['sequel' => [2]]);
+
+        $this->refreshSaga();
+
+        $this->assertSame($matches, self::matchesOf($shelf));
+    }
+
+    public function testTheSubFoldersAreMatchedAgainAfterTheShelfGetsAnotherSeries(): void
+    {
+        $shelf = $this->saga(['Part 1/1.epub' => 'Saga: Part 1 Volume 1', 'Part 2/1.epub' => 'Saga: Part 2 Volume 1']);
+        $this->answers['/v1/series/7'] = self::entry(7, ['Saga'], []);
+        $this->updater()->update($shelf, 7, manual: true);
+        $this->refreshSaga();
+        $this->assertSame(['Part 1' => 7], self::matchesOf($shelf), 'Another saga with the same name');
+
+        $this->updater()->update($shelf, 1, manual: true);
+        $this->refreshSaga();
+
+        $this->assertSame(['Part 1' => 1, 'Part 2' => 2], self::matchesOf($shelf));
+    }
+
     public function testWhatAnAdminDidWithASubFolder(): void
     {
         $shelf = $this->saga([
@@ -428,15 +478,20 @@ class ShelfMetadataRefresherTest extends TestCase
     }
 
     /**
-     * The shelf 5, matched with the first part of a saga of invented series.
+     * The shelf 5, matched with the first part of a saga of invented series, which is one series on RanobeDB.
      *
      * @param array<string, ?string> $books the titles by path below the shelf
      */
     private function saga(array $books): Shelf
     {
         foreach ($books as $path => $title) {
-            $this->books[5][] = new Book()->setUrl("/Saga/$path")->setBookMetadata(new BookMetadata()->setTitle($title));
+            $this->books[5][] = $book = new Book()->setUrl("/Saga/$path")->setBookMetadata(new BookMetadata()->setTitle($title));
+            new \ReflectionProperty(Book::class, 'id')->setValue($book, count($this->books[5]));
         }
+        $volumes = ['Saga: Part 1 Volume 1', 'Saga: Part 1 Volume 2', 'Saga: Part 1 Volume 3', 'Saga: Part 2 Volume 1', 'Saga: Part 3 Volume 1'];
+        $this->ranobeDb['/series/1'] = new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'en', 'title' => 'Saga', 'books' => array_map(static fn (int $index, string $title): array => [
+            'title' => $title, 'book_type' => 'main', 'sort_order' => $index + 1, 'c_release_dates' => ['en' => 20200101],
+        ], array_keys($volumes), $volumes)]]);
         $this->answers = [
             '/v1/series/1' => self::entry(1, ['Saga: Part 1'], ['sequel' => [2], 'adaptation' => [6]]),
             '/v1/series/2' => self::entry(2, ['Saga: Part 2', 'Sağa: Dai 2-bu'], ['prequel' => [1], 'side_story' => [9, 3]]),
@@ -444,7 +499,7 @@ class ShelfMetadataRefresherTest extends TestCase
             '/v1/series/9' => self::entry(9, ['Saga'], ['sequel' => [10]], 'manga'),
         ];
 
-        return $this->addShelf(5, 'Saga', 1, 677)->setRanobedbManual(true);
+        return $this->addShelf(5, 'Saga', 1, 1);
     }
 
     /**

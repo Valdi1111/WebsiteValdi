@@ -2,6 +2,7 @@
 
 namespace App\Tests\BooksBundle\Service\Metadata;
 
+use App\BooksBundle\Entity\ShelfPart;
 use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\MetadataStatus;
@@ -136,6 +137,22 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertSame(MetadataStatus::Completed, $this->metadata[5]->getStatus());
     }
 
+    public function testTheStatusOfTheOldSeriesOfAShelfWithoutAMatch(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder');
+        $series = self::addSeries($shelf, 677, self::TITLE)->fill(self::ranobeDb(677, self::TITLE, status: 'completed'));
+        $this->updater()->unmatch($shelf);
+        $this->assertSame(MetadataStatus::Completed, $this->metadata[5]->getStatus());
+
+        $series->fill(self::ranobeDb(677, self::TITLE));
+        $this->updater()->leaveUnmatched($shelf);
+        $this->assertNull($this->metadata[5]->getStatus(), 'No site gives it any more');
+
+        $this->metadata[5]->edit(null, [], [], [], MetadataStatus::Hiatus, null);
+        $this->updater()->leaveUnmatched($shelf);
+        $this->assertSame(MetadataStatus::Hiatus, $this->metadata[5]->getStatus(), 'It is locked');
+    }
+
     public function testTheMatchOfASubFolder(): void
     {
         $shelf = $this->addShelf(5, 'Folder', 85198);
@@ -157,6 +174,37 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->updater()->unmatch($shelf, 'Part 2');
         $this->assertSame([null, true, null, 2006, [$part]], [$part->getMangabakaId(), $part->isMatchManual(), $part->getDescription(), $part->getYear(), $shelf->getParts()]);
         $this->assertSame([], $this->forgotten, 'It has no cover');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function waysToDropAMatch(): iterable
+    {
+        yield 'another match' => ['match'];
+        yield 'no match' => ['unmatch'];
+        yield 'another series on RanobeDB' => ['series'];
+    }
+
+    #[DataProvider('waysToDropAMatch')]
+    public function testTheMatchesOfTheSubFoldersGoWithTheOneOfTheShelf(string $way): void
+    {
+        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9);
+        $this->updater()->update($shelf, 84752);
+        foreach (['Found', 'Written', 'Chosen'] as $folder) {
+            $this->updater()->update($shelf, 84752, manual: $folder === 'Chosen', folder: $folder);
+        }
+        $shelf->findPart('Written')->edit('Mine', [], [], [], null, 2006);
+
+        match ($way) {
+            'match' => $this->updater()->update($shelf, 85198, manual: true),
+            'unmatch' => $this->updater()->unmatch($shelf),
+            'series' => $this->updater()->forgetSeries($shelf),
+        };
+
+        $this->assertSame(['Found' => [null, null, null], 'Written' => [null, 'Mine', null], 'Chosen' => [84752, 'The life of', 2006]], array_map(static fn (ShelfPart $part): array => [
+            $part->getMangabakaId(), $part->getDescription() === null ? null : substr($part->getDescription(), 0, 11), $part->getYear(),
+        ], array_combine(['Found', 'Written', 'Chosen'], $shelf->getParts())), 'They were found in the wrong saga. What an admin wrote or chose stays');
     }
 
     public function testTheLockedFieldsStay(): void

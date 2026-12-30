@@ -37,7 +37,7 @@ class ShelfMetadata implements SeriesMetadataInterface
 
     /**
      * The status of the main series on RanobeDB, when it knows it: MangaBaka splits some series into parts, and says that the
-     * first one is over.
+     * first one is over. Without a match nothing else gives one, so an unknown status empties it.
      */
     public function takeStatus(): static
     {
@@ -48,7 +48,7 @@ class ShelfMetadata implements SeriesMetadataInterface
             'cancelled' => MetadataStatus::Cancelled,
             default => null,
         };
-        if ($status !== null && !$this->isLocked('status')) {
+        if (($status !== null || $this->shelf->getMangabakaId() === null) && !$this->isLocked('status')) {
             $this->status = $status;
         }
 

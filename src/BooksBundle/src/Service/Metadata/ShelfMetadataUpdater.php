@@ -196,12 +196,18 @@ class ShelfMetadataUpdater
     }
 
     /**
-     * Removes what came with the match: the locked fields stay, but for a cover of the wrong series.
+     * Removes what came with the match: the locked fields stay, but for a cover of the wrong series. The matches that were
+     * found for the sub-folders of a shelf go too, because they were looked for in its saga.
      */
     private function drop(Shelf|ShelfPart $owner): ShelfMetadata|ShelfPart
     {
         $metadata = $this->findOrNew($owner);
         $owner->setMangabakaId(null);
+        foreach ($owner instanceof Shelf ? $owner->getParts() : [] as $part) {
+            if (!$part->isMatchManual()) {
+                $this->drop($part);
+            }
+        }
         if ($metadata->getCoverSource() === CoverSource::Provider) {
             $metadata->setCover(CoverSource::Page)->unlock('cover');
         }

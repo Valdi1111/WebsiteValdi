@@ -45,7 +45,7 @@ class ShelfView
         $books ??= $this->bookRepository->findByShelf($shelf);
         $begun = $this->progressRepository->findBegun($user, $shelf);
         $metadata = $this->metadataRepository->find($shelf->getId());
-        $series = $this->sort($shelf, $books);
+        $series = $this->sorter->sortBooks($shelf, $books);
         $main = array_find($series, static fn (SortedSeries $row): bool => $row->series->isMain());
         $upcoming = array_merge(...array_column($series, 'upcomingVolumes'));
         usort($upcoming, NewVolumeFinder::compareDates(...));
@@ -84,7 +84,7 @@ class ShelfView
      */
     public function sections(Shelf $shelf, array $books): array
     {
-        $series = $this->sort($shelf, $books);
+        $series = $this->sorter->sortBooks($shelf, $books);
         $path = (string) $shelf->getPath();
 
         return array_map(fn (array $group): array => [
@@ -129,20 +129,6 @@ class ShelfView
             'original_url' => $part?->getOriginalUrl(),
             'translation_group' => $part?->getTranslationGroup(),
         ] + SeriesMetadataView::of($part?->getMangabakaId(), $part);
-    }
-
-    /**
-     * @param list<Book> $books
-     *
-     * @return list<SortedSeries>
-     */
-    private function sort(Shelf $shelf, array $books): array
-    {
-        return $this->sorter->sort($shelf, array_map(static fn (Book $book): array => [
-            'id' => (int) $book->getId(),
-            'title' => $book->getBookMetadata()?->getTitle(),
-            'url' => (string) $book->getUrl(),
-        ], $books));
     }
 
     /**

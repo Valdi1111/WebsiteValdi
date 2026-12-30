@@ -216,16 +216,17 @@ class ShelfMetadataRefresher
      */
     private function refreshParts(Shelf $shelf, bool $replaceLocked): void
     {
-        $groups = $this->grouper->group($this->bookRepository->findByShelf($shelf), (string) $shelf->getPath(), null);
+        $books = $this->bookRepository->findByShelf($shelf);
+        $groups = $this->grouper->group($books, (string) $shelf->getPath(), null);
         $folders = [];
-        foreach ($groups as ['name' => $name, 'books' => $books]) {
+        foreach ($groups as ['name' => $name, 'books' => $ownBooks]) {
             if ($name !== null) {
-                $folders[$name] = $books;
+                $folders[$name] = $ownBooks;
             }
         }
         if ($folders !== [] || $shelf->getParts() !== []) {
             // A shelf with a single section has everything at the top of its page
-            $series = count($groups) > 1 ? $this->matcher->findParts($shelf, $folders) : [];
+            $series = count($groups) > 1 ? $this->matcher->findParts($shelf, $folders, $books) : [];
             $this->updater->updateParts($shelf, $series, array_map(strval(...), array_keys($folders)), $replaceLocked);
         }
     }

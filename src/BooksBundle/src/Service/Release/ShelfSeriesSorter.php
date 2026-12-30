@@ -56,6 +56,22 @@ class ShelfSeriesSorter
     }
 
     /**
+     * As sort().
+     *
+     * @param list<Book> $books the ones of the shelf by path, with their metadata
+     *
+     * @return list<SortedSeries>
+     */
+    public function sortBooks(Shelf $shelf, array $books): array
+    {
+        return $this->sort($shelf, array_map(static fn (Book $book): array => [
+            'id' => (int) $book->getId(),
+            'title' => $book->getBookMetadata()?->getTitle(),
+            'url' => (string) $book->getUrl(),
+        ], $books));
+    }
+
+    /**
      * How much of its series a sub-folder has. Only the parts that its books are of count: the folder "Part 2" of a series
      * with five parts has 4 volumes of 4, not of 33.
      *
@@ -109,6 +125,20 @@ class ShelfSeriesSorter
         unset($found[0]);
 
         return count($found) === 1 ? array_key_first($found) : null;
+    }
+
+    /**
+     * The books where the main series starts in a shelf: its first volume that is there, once for each edition.
+     *
+     * @param list<SortedSeries> $series
+     *
+     * @return list<int> their ids
+     */
+    public static function findStart(array $series): array
+    {
+        $volumes = array_find($series, static fn (SortedSeries $row): bool => $row->series->isMain())->volumes ?? [];
+
+        return array_keys($volumes, array_first($volumes), true);
     }
 
     /**

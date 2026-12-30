@@ -559,7 +559,7 @@ The link to RanobeDB is **certain** when one of the titles there, or what comes 
 - it still is the name of the folder, or the last title that was taken (`provider_title`): any other name was written by an admin, also when it is the same as the title. An admin who takes the lock off makes the name follow the title again;
 - no other shelf of the library has the title. The shelf then keeps its name, and the rest is saved.
 
-**The status** is the one of the main series on RanobeDB, when it knows it (`ShelfMetadata::takeStatus()`): MangaBaka says that a series is over when only its first part is. A "stalled" one is on hiatus. Otherwise it is the one of MangaBaka. A shelf without a match gets it too, and a locked one stays.
+**The status** is the one of the main series on RanobeDB, when it knows it (`ShelfMetadata::takeStatus()`): MangaBaka says that a series is over when only its first part is. A "stalled" one is on hiatus. Otherwise it is the one of MangaBaka. A shelf without a match has only the one of RanobeDB, or none. A locked one stays.
 
 Nothing else comes from RanobeDB: its description is often about the prizes the novel won.
 
@@ -587,14 +587,14 @@ A shelf whose folder is gone is left out. When one of the two sites cannot be re
 | `GET /api/ranobedb/search?q=` | The first series of RanobeDB with these words, to choose the number from. `503` when it does not answer |
 | `GET /api/translation-groups` | The groups written for the shelves so far |
 
-On another match, or without one, the fields that are not locked are emptied. The name stays. With another RanobeDB series, a name that was taken from the old one goes back to the one of the folder until the worker finds the new title.
+On another match, or without one, the fields that are not locked are emptied. The name stays. The matches that were found for its sub-folders go too, and the next refresh of the shelf looks for them again; the ones that an admin set stay. With another RanobeDB series, a name that was taken from the old one goes back to the one of the folder until the worker finds the new title.
 
 **A sub-folder** is a small shelf (`ShelfPart`): MangaBaka has the parts and the side stories of a saga as series of their own, and one of them is what the folder is. So a sub-folder has a match, metadata with their locks, an original URL and a translation group, written by the same services as the ones of a shelf. It differs in this:
 
 - It has no name, which is the one of the folder, and no cover, which would be shown nowhere.
 - Its series on RanobeDB is the one that its books belong to by their titles (§4.10). The one that an admin chooses counts more, and can be a series that RanobeDB does not relate to the main one: this is how such a series comes into a shelf.
 - Its status is the one of MangaBaka, which is about that part, while the one of RanobeDB is about the whole series.
-- Its match is set by itself only when the shelf has one (`ShelfMatcher::findParts()`). It is looked for among the series of the shelf and the novels that MangaBaka relates to it (sequels, prequels, side stories, spin-offs), from one to the next, 15 at most. A manga is not followed. The sub-folder gets the one that its books belong to by the words of their titles, as in §4.10: all the books that belong to one must belong to the same. So "Saga: Part 2" goes to the folder "Part 2". Any other sub-folder is matched by an admin, for example when MangaBaka has the relation only on the other side, as for a fanbook.
+- Its match is set by itself only when the shelf has one (`ShelfMatcher::findParts()`). It is looked for among the series of the shelf and the novels that MangaBaka relates to it (sequels, prequels, side stories, spin-offs), from one to the next, 15 at most. A manga is not followed. The sub-folder gets the one that its books belong to by the words of their titles, as in §4.10: all the books that belong to one must belong to the same. So "Saga: Part 2" goes to the folder "Part 2". The series of the shelf itself goes only to the sub-folder with the first volume there is of the main series on RanobeDB: its title is often "Saga", which every book has. Any other sub-folder is matched by an admin, for example when MangaBaka has the relation only on the other side, as for a fanbook.
 
 **The cover** of a shelf is the one of a book (`ShelfSeriesSorter::findCoverBook()`): the lowest volume of the main series that has a cover, else the first book, by path, that has one. It is the real cover, of the edition that is there. The one of MangaBaka is only the first to choose from. A cover that an admin chooses or sends is locked, and is stored in `var/share/<env>/books-covers/shelves/{id}/`. A deploy does not touch this folder, and it is not in the database backup. A cover of MangaBaka goes with its match, one that was sent stays, and both go with the shelf. On a relink a chosen cover moves to the shelf that stays (§4.9).
 

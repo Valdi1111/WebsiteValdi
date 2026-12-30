@@ -29,6 +29,7 @@ class ShelfMatcher
         private readonly ShelfReleaseUpdater $releaseUpdater,
         private readonly MangaBakaClient     $client,
         private readonly MetadataMatcher     $matcher,
+        private readonly ShelfSeriesSorter   $sorter,
     ) {
     }
 
@@ -71,7 +72,11 @@ class ShelfMatcher
      * What MangaBaka says of the sub-folders of a shelf. One that is matched is read again. Any other one is matched when its
      * books belong to a single series of the saga, unless an admin removed its match.
      *
+     * The series of the shelf is only for the one where the main series starts: its title is often the name of the saga, and
+     * every other folder without a series of its own, such as a fanbook, has the words of it.
+     *
      * @param array<string, list<Book>> $folders the books of each sub-folder, by its name
+     * @param list<Book>                $books   every one of the shelf by path
      *
      * @return array<string, array{int, MetadataSeries}> the id that was asked and the answer, by the name of the folder
      *
@@ -79,7 +84,7 @@ class ShelfMatcher
      * @throws \UnexpectedValueException
      * @throws MetadataException when MangaBaka does not have the series of one of them any more
      */
-    public function findParts(Shelf $shelf, array $folders): array
+    public function findParts(Shelf $shelf, array $folders, array $books): array
     {
         $unmatched = array_filter($folders, static function (string $folder) use ($shelf): bool {
             $part = $shelf->findPart($folder);
@@ -88,10 +93,14 @@ class ShelfMatcher
         }, ARRAY_FILTER_USE_KEY);
         $saga = $unmatched === [] || $shelf->getMangabakaId() === null ? [] : $this->readSaga($shelf->getMangabakaId());
         $titles = array_map(static fn (MetadataSeries $series): array => $series->titles, $saga);
+        $start = ShelfSeriesSorter::findStart($this->sorter->sortBooks($shelf, $books));
 
         $found = [];
-        foreach ($folders as $folder => $books) {
-            $id = isset($unmatched[$folder]) ? ShelfSeriesSorter::findOfFolder($shelf, $books, $titles) : $shelf->findPart($folder)?->getMangabakaId();
+        foreach ($folders as $folder => $ownBooks) {
+            $id = isset($unmatched[$folder]) ? ShelfSeriesSorter::findOfFolder($shelf, $ownBooks, $titles) : $shelf->findPart($folder)?->getMangabakaId();
+            if (isset($unmatched[$folder]) && $id === $shelf->getMangabakaId() && !array_any($ownBooks, static fn (Book $book): bool => in_array($book->getId(), $start, true))) {
+                $id = null;
+            }
             if ($id !== null) {
                 $series = $saga[$id] ?? $this->client->getSeries($id);
                 $found[$folder] = [$id, $series ?? throw MetadataException::invalid(sprintf('MangaBaka does not have the series of the folder “%s”.', $folder))];

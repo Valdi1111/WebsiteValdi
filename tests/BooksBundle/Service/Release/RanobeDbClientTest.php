@@ -91,11 +91,22 @@ class RanobeDbClientTest extends TestCase
         $this->assertSame([['Saga', 'The Saga', 'SG'], null], [$series->titles, $series->anilistId]);
     }
 
-    public function testTheTitleOfASeriesThatIsNotInEnglishIsNotForAShelf(): void
+    /**
+     * @return iterable<string, array{?string, ?string}> the title in Latin letters, the one for a shelf
+     */
+    public static function titlesThatAreNotInEnglish(): iterable
     {
-        $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'ja', 'title' => '物語', 'romaji' => 'Monogatari', 'books' => []]]))->getSeries(1);
+        yield 'in Latin letters' => ['Monogatari', 'Monogatari'];
+        yield 'only in the original ones' => [null, null];
+        yield 'empty' => ['', null];
+    }
 
-        $this->assertSame([null, ['物語', 'Monogatari']], [$series->title, $series->titles]);
+    #[DataProvider('titlesThatAreNotInEnglish')]
+    public function testTheTitleOfASeriesThatIsNotInEnglish(?string $latin, ?string $expected): void
+    {
+        $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'ja', 'title' => '物語', 'romaji' => $latin, 'books' => []]]))->getSeries(1);
+
+        $this->assertSame($expected, $series->title);
     }
 
     public function testTheSearchOfAnAdmin(): void

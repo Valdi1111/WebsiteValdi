@@ -92,7 +92,7 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame([['id' => 5, 'name' => 'Spice and Wolf Series']], $run['unmatched']);
     }
 
-    public function testASeriesThatIsNotInEnglishGivesTheMatchButNotTheName(): void
+    public function testASeriesWithoutATitleInLatinLettersGivesTheMatchButNotTheName(): void
     {
         $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9)->setRanobedbManual(true);
         $this->ranobeDb['/series/9'] = new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'ja', 'title' => '狼と香辛料', 'anilist_id' => 39115, 'books' => []]]);

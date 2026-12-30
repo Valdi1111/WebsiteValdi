@@ -117,7 +117,7 @@ class RanobeDbClient
 
         return new RanobeDbSeries(
             id: $id,
-            title: self::isInEnglish($series) ? mb_substr((string) $series['title'], 0, self::MAX_TITLE) : null,
+            title: mb_substr((string) ($series[self::isInEnglish($series) ? 'title' : 'romaji'] ?? ''), 0, self::MAX_TITLE) ?: null,
             titles: self::titles($series),
             anilistId: $series['anilist_id'] ?? null,
             volumes: array_map(static fn (array $book): array => [

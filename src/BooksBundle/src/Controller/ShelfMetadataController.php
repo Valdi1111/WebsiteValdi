@@ -66,7 +66,13 @@ class ShelfMetadataController extends AbstractController
         ShelfMetadataRepository                         $metadataRepository,
         EntityManagerInterface                          $entityManager,
     ): Response {
-        SeriesMetadataEditor::edit($metadataRepository->findOrNew($shelf), $input);
+        $metadata = $metadataRepository->findOrNew($shelf);
+        $isNameLocked = $metadata->isLocked('title');
+        SeriesMetadataEditor::edit($metadata, $input);
+        if ($isNameLocked && !$metadata->isLocked('title')) {
+            // Without its lock the name follows the title of RanobeDB, also one that an admin wrote
+            $metadata->setProviderTitle($shelf->getName());
+        }
         $entityManager->flush();
 
         return $this->json($this->view->detail($user, $shelf));

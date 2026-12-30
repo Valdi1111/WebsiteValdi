@@ -523,10 +523,10 @@ What the series of a shelf is about comes from [MangaBaka](https://mangabaka.org
 
 The link to RanobeDB is **certain** when one of the titles there, or what comes before its subtitle (a colon, a comma, a bracket, " - ", or a "!" or "?" before a space), is the name of the shelf or of its folder. A shelf is also linked to a series whose title only holds its name ("Saga" in "The Saga of the North"): its volumes are read, but not its title. A series that an admin chose in **Edit** is always certain (`ranobedb_manual`), also when it is the one that was there already.
 
-**The title** of the series on RanobeDB is the name of the shelf (`ShelfMetadataUpdater::rename()`). MangaBaka never gives it, because it splits some series into parts or gives them the title of one volume, so a match does not change the name. A series without an English title does not give it either. The name changes only when all of these are true:
+**The title** of the series on RanobeDB is the name of the shelf (`ShelfMetadataUpdater::rename()`). MangaBaka never gives it, because it splits some series into parts or gives them the title of one volume, so a match does not change the name. Of a series without an English title it is the one in Latin letters, and one without that either gives none. The name changes only when all of these are true:
 
 - it is not locked;
-- it still is the name of the folder, or the last title that was taken (`provider_title`): any other name was written by an admin, also when it is the same as the title;
+- it still is the name of the folder, or the last title that was taken (`provider_title`): any other name was written by an admin, also when it is the same as the title. An admin who takes the lock off makes the name follow the title again;
 - no other shelf of the library has the title. The shelf then keeps its name, and the rest is saved.
 
 Nothing else comes from RanobeDB: its description is often about the prizes the novel won.

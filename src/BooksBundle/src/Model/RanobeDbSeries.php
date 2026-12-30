@@ -8,7 +8,8 @@ namespace App\BooksBundle\Model;
 final readonly class RanobeDbSeries
 {
     /**
-     * @param ?string                                $title     the English one, null for a series that has none
+     * @param ?string                                $title     the English one, else the one in Latin letters, null for a series
+     *                                                          that has neither
      * @param list<string>                           $titles    every title, also the main one
      * @param ?int                                   $anilistId its entry on AniList, the one of the novel
      * @param list<array{title: string, date: int}> $volumes   the main volumes that have an English release, also a future

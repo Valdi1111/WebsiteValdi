@@ -139,7 +139,7 @@ class ShelfMetadataRoutesTest extends WebTestCase
 
     public function testAnEdit(): void
     {
-        $shelf = new Shelf();
+        $shelf = new Shelf()->setName('My name');
         $metadata = new ShelfMetadata($shelf)->lock('title');
         $entityManager = $this->createMock(EntityManagerInterface::class);
         $entityManager->expects($this->exactly(2))->method('flush');
@@ -151,9 +151,11 @@ class ShelfMetadataRoutesTest extends WebTestCase
 
         $this->assertSame('{"id":5}', $response->getContent());
         $this->assertSame(['A text.', 2006, ['title', 'description', 'year']], [$metadata->getDescription(), $metadata->getYear(), $metadata->getLockedFields()], 'What changes is locked');
+        $this->assertNull($metadata->getProviderTitle());
 
         $controller->edit(new User(), $shelf, new SeriesMetadataInput('A text.', year: 2006, locked: ['year', 'path']), $repository, $entityManager);
         $this->assertSame(['year'], $metadata->getLockedFields(), 'A lock can be taken off');
+        $this->assertTrue($metadata->followsTitle('My name', 'Folder'), 'The next title takes the place of the name');
     }
 
     public function testMetadataThatAreNotSaved(): void

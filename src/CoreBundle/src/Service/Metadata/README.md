@@ -26,7 +26,7 @@ Each site has its own table and its own update. The parts below are common:
 
 **The automatic match** is set only when it is certain. One of the names of the series (its title, its folder) must be one of the titles of exactly one result, among the ones of a type the series can have. Upper case, accents, punctuation and what is in brackets do not count (`MetadataTitle`).
 
-**The locks.** Changing a field locks it, and `fill()` never changes a locked field. The title is in the row of the series: it follows MangaBaka only when it is not locked, and still is the name of the folder or the last title that was taken (`followsTitle()`). The books take the title of RanobeDB first.
+**The locks.** Changing a field locks it, and `fill()` never changes a locked field. The title is in the row of the series: it follows MangaBaka only when it is not locked, and still is the name of the folder or the last title that was taken (`followsTitle()`). For the books that title is the one of RanobeDB, never the one of MangaBaka (§4.12 of their [guide](../../../../BooksBundle/README.md)).
 
 **Two rows that become one**, when a file or a folder is relinked (`AbstractRelinkedMetadata`): what an admin corrected in the one that goes passes to the one that stays, with its stored cover. Where both were corrected, the one that stays counts.
 
@@ -54,7 +54,7 @@ In `assets/components/metadata/`:
 | `ReplaceLockedCheckbox` | "Replace the locked fields too", in the question of a refresh |
 | `metadata.js` | The values of the form (`metadataValues()`) and what to save of it (`changedMetadata()`): a refresh can run while the drawer is open, so only what the user changed replaces what the server has now |
 
-The ones that show a cover are in `BooksBundle`, in `assets/components/library/series/`, next to the cover of a card (`ItemCover`): `SeriesOverview` (the top of the page of a series), `MatchDrawer` and `CoverPicker`. A site gives them its requests as functions.
+The ones that show a cover are in `BooksBundle`, in `assets/components/library/series/`, next to the cover of a card (`ItemCover`): `SeriesOverview` (the top of the page of a series), `MatchDrawer`, `CoverPicker` and `SeriesSearch` (the search of a series on another site, which the books also use for RanobeDB). A site gives them its requests as functions.
 
 ## 5. Tests
 

@@ -32,14 +32,13 @@ class ShelfMatcher
      * Reads the series of a shelf on RanobeDB, and saves its volumes. A shelf without one is first linked to the one with
      * its name: before anything else, because a new title would change the name it is looked for with.
      *
-     * @param bool $sure an admin gave the shelf this series
-     *
-     * @return RanobeDbSeries|false|null null also when it may be the series of another shelf. False when an admin gave the
+     * @return RanobeDbSeries|false|null null also when it may be the series of another shelf: no admin chose it, and its
+     *                                   titles are not the name of this one. False when an admin gave the
      *                                   shelf another one meanwhile, which queued it again, or deleted it: nothing is saved
      *
      * @throws MetadataException when RanobeDB does not answer
      */
-    public function readSeries(Shelf $shelf, bool $sure = false): RanobeDbSeries|false|null
+    public function readSeries(Shelf $shelf): RanobeDbSeries|false|null
     {
         $ranobedbId = $shelf->getRanobedbId();
         try {
@@ -53,7 +52,7 @@ class ShelfMatcher
         $this->releaseUpdater->write($shelf, $series);
         $this->entityManager->flush();
 
-        return $series !== null && ($sure || self::isCertain($shelf, $series)) ? $series : null;
+        return $series !== null && ($shelf->isRanobedbManual() || self::isCertain($shelf, $series)) ? $series : null;
     }
 
     /**

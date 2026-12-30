@@ -57,7 +57,8 @@ class ShelfMatcherTest extends TestCase
         $this->ranobeDb = ['/series/9' => new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'en', 'title' => $titles[0], 'titles' => array_map(static fn (string $title): array => ['title' => $title, 'romaji' => null], $titles), 'anilist_id' => 39115, 'books' => []]])];
 
         $this->assertSame($isCertain ? $titles[0] : null, $this->matcher()->readSeries($shelf)?->title);
-        $this->assertSame($titles[0], $this->matcher()->readSeries($shelf, true)?->title, 'An admin gave it this one');
+        $shelf->setRanobedbManual(true);
+        $this->assertSame($titles[0], $this->matcher()->readSeries($shelf)?->title, 'An admin chose this one');
     }
 
     public function testASeriesThatOnlyHoldsTheNameIsNotTrusted(): void

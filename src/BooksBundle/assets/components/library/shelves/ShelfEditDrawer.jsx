@@ -11,10 +11,12 @@ import { Form, Input } from "antd";
 import React from "react";
 
 /** The fields that are not in the metadata */
-const SETTINGS = ['title', 'ranobedb_id', 'original_url', 'translation_group'];
+const SETTINGS = ['title', 'ranobedb_id', 'ranobedb_manual', 'original_url', 'translation_group'];
 
 /** The lock of the name is called `title`, as the one of a series of the manga, and so is the field */
-const settingsOf = ({ name, ranobedb_id, original_url, translation_group }) => ({ title: name, ranobedb_id, original_url, translation_group });
+const settingsOf = ({ name, ranobedb_id, ranobedb_manual, original_url, translation_group }) => ({
+    title: name, ranobedb_id, ranobedb_manual, original_url, translation_group,
+});
 
 /**
  * "Edit shelf": the name, its series on RanobeDB, where its files come from, the cover, and the metadata with their locks.
@@ -39,7 +41,7 @@ export default function ShelfEditDrawer({ shelf, onSaved, ...props }) {
             answer = await api.edit(shelf.id, { name, ...settings });
             // The next request can fail: this one is done
             onSaved(answer.data);
-            if (edited.includes('ranobedb_id')) {
+            if (edited.includes('ranobedb_id') || edited.includes('ranobedb_manual')) {
                 // The worker looks for the match again
                 refreshActivities();
             }

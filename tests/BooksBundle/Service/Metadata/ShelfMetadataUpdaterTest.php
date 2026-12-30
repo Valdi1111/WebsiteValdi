@@ -283,6 +283,16 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertSame([$isManual, $isManual], [$this->metadata[5]->isMatchManual(), $this->metadata[5]->getMatchTried() !== null]);
     }
 
+    public function testTheFirstSeriesOnRanobeDbOfAShelfThatWasNotFound(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder')->setName('A title from before');
+        $this->metadataRepository()->findOrNew($shelf)->setProviderTitle('A title from before')->setMatch(false, $this->clock->now());
+
+        $this->updater()->forgetSeries($shelf);
+
+        $this->assertSame(['Folder', null, null], [$shelf->getName(), $this->metadata[5]->getProviderTitle(), $this->metadata[5]->getMatchTried()], 'It is looked for again, also when the first run fails');
+    }
+
     public function testTheNameOfTheFolderWasTakenMeanwhile(): void
     {
         $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9);

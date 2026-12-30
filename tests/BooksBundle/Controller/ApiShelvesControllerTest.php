@@ -297,7 +297,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $response = $this->add('/Overlord', 'Overlord', $this->serializerContainer());
 
         // Not flushed for real: no id, and no creation date, which the database sets and Doctrine does not read back
-        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'missing' => false, 'ranobedb_id' => null, 'mangabaka_id' => null, 'original_url' => null, 'translation_group' => null, 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
+        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'missing' => false, 'ranobedb_id' => null, 'ranobedb_manual' => false, 'mangabaka_id' => null, 'original_url' => null, 'translation_group' => null, 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
     }
 
     public function testAnEmptyFolderMakesAShelfWithoutBooks(): void
@@ -409,11 +409,11 @@ class ApiShelvesControllerTest extends KernelTestCase
     /**
      * @param list<MockResponse> $answers of RanobeDB, in order: one request more fails the test
      */
-    private function editSeries(Shelf $shelf, string $name, ?int $series, array $answers): Response
+    private function editSeries(Shelf $shelf, string $name, ?int $series, array $answers, bool $isChosen = false): Response
     {
         $client = new RanobeDbClient(new MockHttpClient($answers), new MockClock());
 
-        return $this->controller()->apiShelvesEdit(new User(), $shelf, new ShelfEditInput($name, $series, ' https://example.org/saga ', '  '), new ShelfReleaseUpdater($client), $this->metadataRepository(), $this->metadataUpdater(), $this->shelfRefresher(), $this->shelfView());
+        return $this->controller()->apiShelvesEdit(new User(), $shelf, new ShelfEditInput($name, $series, $isChosen, ' https://example.org/saga ', '  '), new ShelfReleaseUpdater($client), $this->metadataRepository(), $this->metadataUpdater(), $this->shelfRefresher(), $this->shelfView());
     }
 
     private function metadataUpdater(): ShelfMetadataUpdater
@@ -430,9 +430,9 @@ class ApiShelvesControllerTest extends KernelTestCase
         $refresher->method('start')->willReturnCallback(function (Library $library, ?int $shelf): void {
             $this->matched[] = [$library->getId(), $shelf];
         });
-        $refresher->method('startAgain')->willReturnCallback(function (Shelf $shelf, bool $sure): void {
-            $this->assertSame(1, $this->flushes, 'After it is saved');
-            $this->matched[] = [$shelf->getId(), $sure];
+        $refresher->method('startAgain')->willReturnCallback(function (Shelf $shelf): void {
+            $this->assertGreaterThan(count($this->matched), $this->flushes, 'After it is saved');
+            $this->matched[] = $shelf->getId();
         });
 
         return $refresher;
@@ -471,6 +471,35 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame(1, $this->flushes);
     }
 
+    public function testASeriesThatAnAdminChoosesGivesItsTitleAtOnce(): void
+    {
+        $shelf = $this->shelf(5, 'My folder', '/My folder');
+        $answer = new MockResponse('{"series": {"lang": "en", "title": "Overlord", "books": []}}');
+
+        $data = self::decode($this->editSeries($shelf, 'My folder', 2405, [$answer]));
+
+        $this->assertSame(['Overlord', 2405, true], [$data['name'], $data['ranobedb_id'], $data['ranobedb_manual']]);
+        $this->assertSame([5], $this->matched);
+
+        $this->editSeries($shelf, 'My name', 1, [$answer]);
+        $this->assertSame(['My name', ['title']], [$shelf->getName(), $this->metadata[5]->getLockedFields()], 'Not over a name in the same request');
+    }
+
+    public function testTheSameSeriesIsConfirmed(): void
+    {
+        $shelf = $this->shelf(5, 'Lord', '/Lord')->setRanobedbId(2405);
+        $answer = new MockResponse('{"series": {"lang": "en", "title": "Overlord", "books": []}}');
+
+        $this->editSeries($shelf, 'Lord', 2405, []);
+        $this->assertSame([false, 'Lord', []], [$shelf->isRanobedbManual(), $shelf->getName(), $this->matched], 'Another field was edited');
+
+        $this->editSeries($shelf, 'Lord', 2405, [$answer], true);
+        $this->assertSame([true, 'Overlord', [5]], [$shelf->isRanobedbManual(), $shelf->getName(), $this->matched]);
+
+        $this->editSeries($shelf, 'Overlord', 2405, []);
+        $this->assertSame([true, [5]], [$shelf->isRanobedbManual(), $this->matched], 'It stays');
+    }
+
     public function testAnotherSeriesOfAShelfDropsItsAutomaticMatch(): void
     {
         $shelf = $this->shelf(5, 'Wrong saga', '/Overlord')->setRanobedbId(1)->setMangabakaId(7);
@@ -481,7 +510,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame([2405, null, 'Overlord'], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $shelf->getName()], 'The title of the wrong series goes too');
         $this->assertSame([null, null], [$this->metadata[5]->getYear(), $this->metadata[5]->getMatchTried()]);
         $this->assertSame(['Overlord', null], [$data['name'], $data['match']]);
-        $this->assertSame([[5, true]], $this->matched, 'Looked for again, with the series an admin wrote');
+        $this->assertSame([5], $this->matched, 'Looked for again, with the series an admin wrote');
     }
 
     public function testEmptyingTheSeriesDoesNotLookForTheTitleOfTheOldOne(): void
@@ -503,7 +532,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->editSeries($shelf, 'Overlord', 2405, [self::ranobeDbSeries('Overlord, Vol. 1')]);
 
         $this->assertSame([2405, 7], [$shelf->getRanobedbId(), $shelf->getMangabakaId()]);
-        $this->assertSame([[5, true]], $this->matched, 'For the title of the new one');
+        $this->assertSame([5], $this->matched, 'For the title of the new one');
     }
 
     public function testTheFirstSeriesOfAShelfKeepsItsMatch(): void
@@ -512,7 +541,7 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->editSeries($shelf, 'Overlord', 2405, [self::ranobeDbSeries('Overlord, Vol. 1')]);
 
-        $this->assertSame([2405, 7, [[5, true]]], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $this->matched]);
+        $this->assertSame([2405, 7, [5]], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $this->matched]);
     }
 
     public function testEmptyingTheSeriesOfAShelfFindsItByName(): void
@@ -525,8 +554,8 @@ class ApiShelvesControllerTest extends KernelTestCase
         ]);
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $this->assertSame(2405, $shelf->getRanobedbId());
-        $this->assertSame([[5, false]], $this->matched, 'Nobody says that it is the right one');
+        $this->assertSame([2405, false], [$shelf->getRanobedbId(), $shelf->isRanobedbManual()], 'Nobody says that it is the right one');
+        $this->assertSame([5], $this->matched);
     }
 
     public function testEmptyingTheSeriesOfAShelfWithoutOneByItsNameIsFine(): void

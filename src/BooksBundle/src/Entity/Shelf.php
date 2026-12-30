@@ -45,6 +45,10 @@ class Shelf
     #[ORM\Column(name: 'ranobedb_id', nullable: true)]
     private ?int $ranobedbId = null;
 
+    /** An admin chose that series: it is certain, also when its titles are not the name of the shelf */
+    #[ORM\Column(name: 'ranobedb_manual', options: ['default' => false])]
+    private bool $ranobedbManual = false;
+
     /**
      * The volumes of that series with an English release, in order, as RanobeDbSeries::$volumes has them
      *
@@ -158,6 +162,18 @@ class Shelf
     public function setRanobedbId(?int $ranobedbId): static
     {
         $this->ranobedbId = $ranobedbId;
+
+        return $this;
+    }
+
+    public function isRanobedbManual(): bool
+    {
+        return $this->ranobedbManual;
+    }
+
+    public function setRanobedbManual(bool $ranobedbManual): static
+    {
+        $this->ranobedbManual = $ranobedbManual;
 
         return $this;
     }

@@ -63,12 +63,10 @@ class ShelfMetadataRefresher
 
     /**
      * Queues a shelf whose series on RanobeDB an admin changed.
-     *
-     * @param bool $sure the admin wrote which one it is
      */
-    public function startAgain(Shelf $shelf, bool $sure): void
+    public function startAgain(Shelf $shelf): void
     {
-        $this->add($shelf->getLibrary(), [(int) $shelf->getId()], sure: $sure ? $shelf->getRanobedbId() : null);
+        $this->add($shelf->getLibrary(), [(int) $shelf->getId()], ranobedbId: $shelf->getRanobedbId());
     }
 
     /**
@@ -128,10 +126,10 @@ class ShelfMetadataRefresher
     /**
      * @param list<int> $shelves
      */
-    private function add(Library $library, array $shelves, bool $replaceLocked = false, ?int $sure = null): void
+    private function add(Library $library, array $shelves, bool $replaceLocked = false, ?int $ranobedbId = null): void
     {
         if ($shelves !== []) {
-            $this->runner->start($this->progress->of($library), array_map(static fn (int $id): array => ['shelf' => $id, 'replace_locked' => $replaceLocked, 'sure' => $sure], $shelves));
+            $this->runner->start($this->progress->of($library), array_map(static fn (int $id): array => ['shelf' => $id, 'replace_locked' => $replaceLocked, 'ranobedb_id' => $ranobedbId], $shelves));
         }
     }
 
@@ -186,7 +184,7 @@ class ShelfMetadataRefresher
      */
     private function refresh(Shelf $shelf, array $item): bool
     {
-        $series = $this->matcher->readSeries($shelf, $item['sure'] !== null && $item['sure'] === $shelf->getRanobedbId());
+        $series = $this->matcher->readSeries($shelf);
         if ($series === false) {
             return true;
         }

@@ -9,10 +9,9 @@ use App\BooksBundle\Service\BookWorkProgress;
  * How far ShelfMetadataRefresher is with the shelves of a library. In its state, `unmatched` has the ones without a match at
  * the end, {id, name}, and the `path` of an error is the name of the shelf.
  *
- * `sure`: the series on RanobeDB that an admin gave the shelf (ShelfMatcher::readSeries()). The shelf can have another one
- * when its turn comes.
+ * `ranobedb_id`: the series that an admin gave the shelf, so that another one given while the first is read is another item.
  *
- * @phpstan-type Item array{shelf: int, replace_locked: bool, sure: ?int}
+ * @phpstan-type Item array{shelf: int, replace_locked: bool, ranobedb_id: ?int}
  *
  * @extends BookWorkProgress<Item>
  */

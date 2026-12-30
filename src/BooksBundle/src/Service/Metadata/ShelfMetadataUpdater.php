@@ -129,16 +129,14 @@ class ShelfMetadataUpdater
 
     /**
      * For a shelf that gets another series on RanobeDB: the title of the old one goes, so the name is again the one of the
-     * folder, and so does an automatic match, which may come from it. Nothing came from a shelf that had none.
+     * folder, and so does an automatic match, which may come from it. The match stays when there was no old one. A shelf
+     * without a match is looked for again.
      *
      * The caller calls it before the change, flushes, then queues the shelf (ShelfMetadataRefresher::startAgain()): that
      * also removes the file of a cover that goes with the match.
      */
     public function forgetSeries(Shelf $shelf): void
     {
-        if ($shelf->getRanobedbId() === null) {
-            return;
-        }
         $metadata = $this->metadataRepository->findOrNew($shelf);
         $title = $metadata->getProviderTitle();
         if (!$metadata->isLocked('title') && $shelf->getName() === $title && $this->shelfCreator->isNameFree($shelf->getLibrary(), $shelf->getFolderName(), $shelf)) {
@@ -146,7 +144,7 @@ class ShelfMetadataUpdater
         }
         // A name that could not go back to the one of the folder still follows the next title
         $metadata->setProviderTitle($shelf->getName() === $title ? $title : null);
-        if (!$metadata->isMatchManual()) {
+        if (!$metadata->isMatchManual() && ($shelf->getRanobedbId() !== null || $shelf->getMangabakaId() === null)) {
             $this->drop($shelf)->setMatch(false, null);
         }
     }

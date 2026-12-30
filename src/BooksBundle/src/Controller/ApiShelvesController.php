@@ -163,7 +163,8 @@ class ApiShelvesController extends AbstractController
      * Changes the name of a shelf, which is then locked: no refresh of the metadata changes it. Also its series on
      * RanobeDB, whose volumes are read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
      * name of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved
-     * then. With another series, the worker takes its title, and looks again for a match that no admin chose.
+     * then. A series that the admin chooses gives its title at once, and the worker looks again for a match that no admin
+     * chose.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]
@@ -188,10 +189,14 @@ class ApiShelvesController extends AbstractController
             $shelf->setOriginalUrl(SeriesMetadataEditor::text($input->originalUrl))
                 ->setTranslationGroup(SeriesMetadataEditor::text($input->translationGroup));
             $isSeriesChanged = $input->ranobedbId !== $shelf->getRanobedbId();
+            $isSeriesChosen = $input->ranobedbId !== null && ($isSeriesChanged || ($input->ranobedbManual && !$shelf->isRanobedbManual()));
             if ($isSeriesChanged) {
                 // First: without a number the series is found by the name, which may be the title of the old one
                 $metadataUpdater->forgetSeries($shelf);
                 $shelf->setRanobedbId($input->ranobedbId);
+            }
+            if ($isSeriesChanged || $isSeriesChosen) {
+                $shelf->setRanobedbManual($isSeriesChosen);
                 try {
                     $found = $releaseUpdater->update($shelf);
                 } catch (HttpClientException) {
@@ -200,10 +205,13 @@ class ApiShelvesController extends AbstractController
                 if ($found === null && $input->ranobedbId !== null) {
                     return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'RanobeDB has no series with this id.');
                 }
+                if ($isSeriesChosen && $found->title !== null) {
+                    $metadataUpdater->rename($shelf, $found->title);
+                }
             }
             $this->entityManager->flush();
-            if ($isSeriesChanged) {
-                $refresher->startAgain($shelf, $input->ranobedbId !== null);
+            if ($isSeriesChanged || $isSeriesChosen) {
+                $refresher->startAgain($shelf);
             }
             return $this->json($view->detail($user, $shelf));
         });

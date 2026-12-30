@@ -116,7 +116,7 @@ class ShelfRelinker
             }
             if ($other !== null) {
                 if ($gone->getRanobedbId() === null) {
-                    $gone->setRanobedbId($other->getRanobedbId())->setReleases($other->getReleases());
+                    $gone->setRanobedbId($other->getRanobedbId())->setRanobedbManual($other->isRanobedbManual())->setReleases($other->getReleases());
                 }
                 $gone->setOriginalUrl($gone->getOriginalUrl() ?? $other->getOriginalUrl())
                     ->setTranslationGroup($gone->getTranslationGroup() ?? $other->getTranslationGroup());

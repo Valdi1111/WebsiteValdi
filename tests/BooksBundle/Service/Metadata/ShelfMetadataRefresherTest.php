@@ -94,26 +94,37 @@ class ShelfMetadataRefresherTest extends TestCase
 
     public function testASeriesThatIsNotInEnglishGivesTheMatchButNotTheName(): void
     {
-        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9);
+        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9)->setRanobedbManual(true);
         $this->ranobeDb['/series/9'] = new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'ja', 'title' => '狼と香辛料', 'anilist_id' => 39115, 'books' => []]]);
 
-        $this->refresher()->startAgain($shelf, true);
+        $this->refresher()->startAgain($shelf);
         $this->refresher()->run($this->library);
 
         $this->assertSame([84752, 'Folder'], [$shelf->getMangabakaId(), $shelf->getName()]);
     }
 
-    public function testTheSeriesThatAnAdminWroteIsTrusted(): void
+    public function testTheSeriesThatAnAdminChoseIsTrustedInEveryRun(): void
     {
-        $shelf = $this->addShelf(5, 'My folder', ranobedbId: 677);
+        $shelf = $this->addShelf(5, 'My folder', ranobedbId: 677)->setRanobedbManual(true);
+        $answers = $this->answers;
+        $this->answers = ['/' => new MockResponse('', ['error' => 'Host unreachable'])];
+        $this->refresher()->startAgain($shelf);
+        $this->assertSame('failed', $this->refresher()->run($this->library)['status']);
+        $this->answers = $answers;
 
-        $this->refresher()->startAgain($shelf, true);
+        $this->refresher()->startNew($this->library);
         $this->refresher()->run($this->library);
 
-        $this->assertSame([84752, 'Spice and Wolf'], [$shelf->getMangabakaId(), $shelf->getName()]);
+        $this->assertSame([84752, 'Spice and Wolf'], [$shelf->getMangabakaId(), $shelf->getName()], 'Also in the next night');
+
+        $this->metadata[5]->lock('title');
+        $shelf->setName('My name');
+        $this->refresher()->start($this->library, 5, true);
+        $this->refresher()->run($this->library);
+        $this->assertSame('Spice and Wolf', $shelf->getName(), 'With the locked fields too');
 
         $other = $this->addShelf(6, 'Another folder', ranobedbId: 677);
-        $this->refresher()->startAgain($other, false);
+        $this->refresher()->startAgain($other);
         $this->refresher()->run($this->library);
 
         $this->assertSame([null, 'Another folder'], [$other->getMangabakaId(), $other->getName()]);
@@ -133,10 +144,10 @@ class ShelfMetadataRefresherTest extends TestCase
 
     public function testTheTitleOfTheSeriesThatAnAdminWroteForAMatchOfTheirs(): void
     {
-        $shelf = $this->addShelf(5, 'Folder', 84752, 677)->setName('Folder: A Side Story');
+        $shelf = $this->addShelf(5, 'Folder', 84752, 677)->setName('Folder: A Side Story')->setRanobedbManual(true);
         $this->metadataRepository()->findOrNew($shelf)->setProviderTitle('Folder: A Side Story')->setMatch(true, $this->clock->now());
 
-        $this->refresher()->startAgain($shelf, true);
+        $this->refresher()->startAgain($shelf);
         $this->refresher()->run($this->library);
 
         $this->assertSame([84752, 'Spice and Wolf', true], [$shelf->getMangabakaId(), $shelf->getName(), $this->metadata[5]->isMatchManual()]);
@@ -144,11 +155,11 @@ class ShelfMetadataRefresherTest extends TestCase
 
     public function testANumberThatWasEmptiedIsNotTrusted(): void
     {
-        $shelf = $this->addShelf(5, 'Wolf', ranobedbId: 9);
-        $this->refresher()->startAgain($shelf, true);
+        $shelf = $this->addShelf(5, 'Wolf', ranobedbId: 9)->setRanobedbManual(true);
+        $this->refresher()->startAgain($shelf);
         // Found by the name, which its title only holds
-        $shelf->setRanobedbId(677);
-        $this->refresher()->startAgain($shelf, false);
+        $shelf->setRanobedbId(677)->setRanobedbManual(false);
+        $this->refresher()->startAgain($shelf);
 
         $this->refresher()->run($this->library);
 
@@ -158,15 +169,15 @@ class ShelfMetadataRefresherTest extends TestCase
 
     public function testAnotherNumberWhileTheFirstOneIsRead(): void
     {
-        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9);
+        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9)->setRanobedbManual(true);
         $this->ranobeDb['/series/9'] = new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'en', 'title' => 'Another saga', 'anilist_id' => null, 'books' => []]]);
         $this->meanwhile['/series/9'] = function () use ($shelf): void {
             $this->updater()->forgetSeries($shelf);
             $shelf->setRanobedbId(677);
-            $this->refresher()->startAgain($shelf, true);
+            $this->refresher()->startAgain($shelf);
         };
 
-        $this->refresher()->startAgain($shelf, true);
+        $this->refresher()->startAgain($shelf);
         $run = $this->refresher()->run($this->library);
 
         $this->assertSame([677, 84752, 'Spice and Wolf'], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $shelf->getName()]);

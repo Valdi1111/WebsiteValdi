@@ -152,7 +152,7 @@ class ShelfViewTest extends TestCase
     {
         $detail = $this->detail();
 
-        $this->assertSame(['id' => 5, 'name' => 'Saga', 'path' => '/Saga', 'missing' => false, 'ranobedb_id' => null, 'original_url' => null, 'translation_group' => null], array_slice($detail, 0, 7));
+        $this->assertSame(['id' => 5, 'name' => 'Saga', 'path' => '/Saga', 'missing' => false, 'ranobedb_id' => null, 'ranobedb_manual' => false, 'original_url' => null, 'translation_group' => null], array_slice($detail, 0, 8));
         $this->assertSame([0, null, 0, null, null], [$detail['read_count'], $detail['last_read'], $detail['volumes_count'], $detail['match'], $detail['metadata']]);
     }
 

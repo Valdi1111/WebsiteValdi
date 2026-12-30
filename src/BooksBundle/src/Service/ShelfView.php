@@ -51,6 +51,7 @@ class ShelfView
             'path' => $shelf->getPath(),
             'missing' => $shelf->isMissing(),
             'ranobedb_id' => $shelf->getRanobedbId(),
+            'ranobedb_manual' => $shelf->isRanobedbManual(),
             'original_url' => $shelf->getOriginalUrl(),
             'translation_group' => $shelf->getTranslationGroup(),
             'cover_url' => $coverBook === null ? $stored : $this->coverUrlGenerator->url((int) $coverBook->getId(), $coverBook->getBookMetadata()->getCoverVersion(), BookMetadataNormalizer::FILTER_COVER),

@@ -18,6 +18,9 @@ readonly class ShelfEditInput
         #[Assert\Positive]
         public ?int    $ranobedbId = null,
 
+        /** An admin chose the series that the shelf has already, which was found by name. Another number is always a choice */
+        public bool    $ranobedbManual = false,
+
         #[Assert\Url(normalizer: 'trim')]
         #[Assert\Length(max: 2000)]
         public ?string $originalUrl = null,

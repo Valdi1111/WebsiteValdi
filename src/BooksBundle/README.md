@@ -521,7 +521,7 @@ What the series of a shelf is about comes from [MangaBaka](https://mangabaka.org
 3. Otherwise it is the only novel with exactly the name of the shelf, or of its folder.
 4. Otherwise it is not matched, and an admin chooses the series.
 
-The link to RanobeDB is **certain** when one of the titles there, or what comes before its subtitle (a colon, a bracket, " - "), is the name of the shelf or of its folder. A shelf is also linked to a series whose title only holds its name ("World" in "World End"): before it could only give wrong volumes, now it would also give a wrong name. By the titles of their volumes, 51 of the 56 linked shelves of dev would be certain (2026-12-30).
+The link to RanobeDB is **certain** when one of the titles there, or what comes before its subtitle (a colon, a bracket, " - "), is the name of the shelf or of its folder. A shelf is also linked to a series whose title only holds its name ("Saga" in "The Saga of the North"): before it could only give wrong volumes, now it would also give a wrong name. By the titles of their volumes, 51 of the 56 linked shelves of dev would be certain (2026-12-30).
 
 **The title** of the series is the name of the shelf (`ShelfMetadataUpdater`). It is the one of RanobeDB when the link is certain, else the one of MangaBaka, which splits some series into parts or gives them the title of their first volume. The name changes only when all of these are true:
 

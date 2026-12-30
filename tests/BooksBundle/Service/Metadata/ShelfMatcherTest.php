@@ -40,7 +40,7 @@ class ShelfMatcherTest extends TestCase
         yield 'before a dash' => ['Saga', 'Folder', ['Saga - The Long Road'], true];
         yield 'a final "series" in the name' => ['Saga Series', 'Folder', ['Saga'], true];
         yield 'a final "series" in the title' => ['Saga', 'Folder', ['Saga Series'], true];
-        yield 'the title only holds the name' => ['World', 'World', ['World End Saga'], false];
+        yield 'the title only holds the name' => ['Saga', 'Saga', ['The Saga of the North'], false];
         yield 'the name is after the colon' => ['The Long Road', 'Folder', ['Saga: The Long Road'], false];
         yield 'neither letters nor numbers' => ['!!!', '…', ['???'], false];
     }

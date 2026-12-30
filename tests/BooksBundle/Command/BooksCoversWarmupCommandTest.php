@@ -6,6 +6,7 @@ use App\BooksBundle\Command\BooksCoversWarmupCommand;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\BookMetadata;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Service\CoverWarmup;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Service\FilterService;
@@ -16,9 +17,10 @@ use Symfony\Component\Console\Tester\CommandTester;
 /**
  * books:covers:warmup run with CommandTester, the repository, LiipImagine's FilterService and the entity manager being
  * stubs that record their calls:
- * - every book with a cover gets both filters by default, in id order, and the images already cached are counted
- *   apart; --filter keeps only the filters asked for, and an unknown one is refused before anything is generated;
- * - --force asks LiipImagine to generate the images again;
+ * - without options it is a run of CoverWarmup (CoverWarmupTest), and it says how far the covers are;
+ * - --filter keeps only the filters asked for, in id order, and an unknown one is refused before anything is generated.
+ *   The images already cached are counted apart;
+ * - --force asks LiipImagine to generate the images again, with both filters by default;
  * - a cover that cannot be generated is listed and the other books are still processed; the exit code is FAILURE as
  *   soon as one image failed;
  * - --book limits the run to one book, and fails for an unknown id or a book without a cover;
@@ -43,6 +45,9 @@ class BooksCoversWarmupCommandTest extends TestCase
 
     private int $clears = 0;
 
+    /** @var array<string, mixed> what the run of CoverWarmup answers */
+    private array $run = [];
+
     private function tester(): CommandTester
     {
         $repository = $this->createStub(BookRepository::class);
@@ -65,7 +70,10 @@ class BooksCoversWarmupCommandTest extends TestCase
             ++$this->clears;
         });
 
-        return new CommandTester(new BooksCoversWarmupCommand($repository, $filterService, $entityManager));
+        $warmup = $this->createStub(CoverWarmup::class);
+        $warmup->method('run')->willReturnCallback(fn (): array => $this->run);
+
+        return new CommandTester(new BooksCoversWarmupCommand($repository, $filterService, $entityManager, $warmup));
     }
 
     private function book(int $id, bool $cover): Book
@@ -89,13 +97,28 @@ class BooksCoversWarmupCommandTest extends TestCase
         return (string) preg_replace('/\s+/', ' ', $display);
     }
 
-    public function testEveryBookWithACoverGetsBothFilters(): void
+    public function testWithoutOptionsItIsARunOfTheWorker(): void
+    {
+        $this->idsWithCover = [3, 5];
+        $this->run = ['status' => 'queued', 'total' => 120, 'processed' => 80, 'errors' => [['id' => 5, 'path' => '/Gone.epub', 'library_id' => 1, 'shelf_id' => null, 'error' => 'The file is missing']], 'error' => null];
+        $tester = $this->tester();
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $this->assertSame([], $this->warmUps, 'CoverWarmup makes them');
+        $display = self::display($tester);
+        $this->assertStringContainsString('/Gone.epub The file is missing', $display);
+        $this->assertStringContainsString('40 image(s) left for the next run, which is queued.', $display);
+        $this->assertStringContainsString('80 of 120 missing image(s) done, 1 error(s).', $display);
+    }
+
+    public function testTheImagesAlreadyCachedAreCountedApart(): void
     {
         $this->idsWithCover = [3, 5, 8];
         $this->cachedImages = ['5:books_thumb' => true];
         $tester = $this->tester();
 
-        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--filter' => ['books_thumb', 'books_cover']]));
 
         $this->assertSame([
             ['3', 'books_thumb', false], ['3', 'books_cover', false],
@@ -211,7 +234,7 @@ class BooksCoversWarmupCommandTest extends TestCase
     {
         $tester = $this->tester();
 
-        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--force' => true]));
 
         $this->assertSame([], $this->warmUps);
         $this->assertStringContainsString('0 book(s)', self::display($tester));

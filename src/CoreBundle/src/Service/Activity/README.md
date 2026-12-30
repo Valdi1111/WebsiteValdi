@@ -1,6 +1,6 @@
 # Operations in the Header
 
-The long operations of a site (a scan, a refresh of the metadata, a check for new volumes) run on the `library_async` worker. An icon in the header shows them to the admins of the site: what waits or runs, how far it is, and how the last ones ended. Each site shows only its own. Today `MangaBundle` ([its operations](../../../../MangaBundle/README.md#65-live-updates)) and `AnimeBundle` ([the refresh of its lists](../../../../AnimeBundle/README.md#31-how-a-refresh-is-followed)) use it.
+The long operations of a site (a scan, a refresh of the metadata, a check for new volumes) run on the `library_async` worker. An icon in the header shows them to the admins of the site: what waits or runs, how far it is, and how the last ones ended. Each site shows only its own. Today `MangaBundle` ([its operations](../../../../MangaBundle/README.md#65-live-updates)), `AnimeBundle` ([the refresh of its lists](../../../../AnimeBundle/README.md#31-how-a-refresh-is-followed)) and `BooksBundle` ([its operations](../../../../BooksBundle/README.md#44-lists-and-real-time-updates)) use it.
 
 ---
 

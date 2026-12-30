@@ -4,6 +4,7 @@ namespace App\BooksBundle\Command;
 
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Service\CoverWarmup;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Service\FilterService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -12,9 +13,11 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Generates the cached cover images (LiipImagine) of every book whose metadata declare a cover, or of one book, so
- * that the library pages do not generate them on their first view. Images already cached are left alone unless
- * --force. The images are written by whoever runs the command: run it as the PHP-FPM user.
+ * Runs CoverWarmup, for a minute at most: the library_async worker does it, and by hand it says how far the covers are.
+ *
+ * With an option it generates the cached cover images (LiipImagine) of every book whose metadata declare a cover, or of
+ * one book, until the end and out of the panel. Images already cached are left alone unless --force. The images are
+ * written by whoever runs the command: run it as the PHP-FPM user.
  */
 #[AsCommand(name: 'books:covers:warmup', description: 'Generate the cached cover images of the books that have a cover')]
 class BooksCoversWarmupCommand extends Command
@@ -26,6 +29,7 @@ class BooksCoversWarmupCommand extends Command
         private readonly BookRepository         $bookRepository,
         private readonly FilterService          $filterService,
         private readonly EntityManagerInterface $entityManager,
+        private readonly CoverWarmup            $warmup,
     ) {
         parent::__construct();
     }
@@ -42,6 +46,10 @@ class BooksCoversWarmupCommand extends Command
         #[Option('Generate the images again, also the ones already cached')]
         bool $force = false,
     ): int {
+        if ($filter === [] && $book === null && !$force) {
+            return $this->warmUp($io);
+        }
+
         $filters = $filter === [] ? BookMetadataNormalizer::FILTERS : array_values(array_unique($filter));
         $unknown = array_diff($filters, BookMetadataNormalizer::FILTERS);
         if ($unknown !== []) {
@@ -106,5 +114,20 @@ class BooksCoversWarmupCommand extends Command
         $errors === [] ? $io->success($summary) : $io->note($summary);
 
         return $errors === [] ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    private function warmUp(SymfonyStyle $io): int
+    {
+        $run = $this->warmup->run();
+
+        if ($run['errors'] !== []) {
+            $io->table(['Book', 'Path', 'Error'], array_map(static fn (array $error): array => [$error['id'], $error['path'], $error['error']], $run['errors']));
+        }
+        if ($run['status'] === 'queued') {
+            $io->note(sprintf('%d image(s) left for the next run, which is queued.', $run['total'] - $run['processed']));
+        }
+        $io->success(sprintf('%d of %d missing image(s) done, %d error(s).', $run['processed'], $run['total'], count($run['errors'])));
+
+        return Command::SUCCESS;
     }
 }

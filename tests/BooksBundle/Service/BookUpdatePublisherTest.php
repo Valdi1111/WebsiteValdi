@@ -5,25 +5,20 @@ namespace App\Tests\BooksBundle\Service;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
-use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
-use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
- * The Mercure update sent when a book is added, re-read or removed: private, on "All books" of its library plus the
- * topic of its shelf (or "Not in shelves" of that library), with the book as the library lists show it; a removed book is only its id.
+ * The Mercure updates of the books: private, on the topic of the site, with the library and the shelf of the book, which
+ * tell each page whether it shows it, or with the books whose covers were made.
  */
 class BookUpdatePublisherTest extends TestCase
 {
     /** @var list<Update> */
     private array $updates = [];
-
-    /** @var list<array{mixed, ?string, array<string, mixed>}> arguments of NormalizerInterface::normalize() */
-    private array $normalized = [];
 
     private function publisher(): BookUpdatePublisher
     {
@@ -33,14 +28,8 @@ class BookUpdatePublisherTest extends TestCase
 
             return 'urn:uuid:test';
         });
-        $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturnCallback(function (mixed $data, ?string $format = null, array $context = []): array {
-            $this->normalized[] = [$data, $format, $context];
 
-            return ['id' => $data->getId(), 'url' => $data->getUrl()];
-        });
-
-        return new BookUpdatePublisher($hub, $normalizer);
+        return new BookUpdatePublisher($hub);
     }
 
     private function book(?int $shelfId = null): Book
@@ -58,31 +47,29 @@ class BookUpdatePublisherTest extends TestCase
         return $book;
     }
 
-    public function testAnAddedBookGoesToItsShelfAndToAllBooks(): void
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function assertPublished(array $data): void
     {
-        $book = $this->book(5);
-
-        $this->publisher()->publish($book, BookUpdatePublisher::ADD);
-
         $this->assertCount(1, $this->updates);
-        $update = $this->updates[0];
-        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all', 'https://books.valdi.ovh/libraries'], $update->getTopics());
-        $this->assertTrue($update->isPrivate());
-        $this->assertSame(['action' => 'book:add', 'book' => ['id' => 7, 'url' => '/Saga/Vol 1.epub']], json_decode($update->getData(), true, 512, JSON_THROW_ON_ERROR));
-
-        $this->assertCount(1, $this->normalized);
-        $this->assertSame($book, $this->normalized[0][0]);
-        $this->assertSame(['book:list'], $this->normalized[0][2]['groups'] ?? null);
-        $this->assertSame(BookMetadataNormalizer::FILTER_THUMB, $this->normalized[0][2][BookMetadataNormalizer::FILTER_TYPE] ?? null);
+        $this->assertSame(['https://books.valdi.ovh/libraries'], $this->updates[0]->getTopics());
+        $this->assertTrue($this->updates[0]->isPrivate());
+        $this->assertSame($data, json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR));
     }
 
-    public function testABookWithoutShelfGoesToNotInShelves(): void
+    public function testAnAddedBook(): void
+    {
+        $this->publisher()->publish($this->book(5), BookUpdatePublisher::ADD);
+
+        $this->assertPublished(['action' => 'book:add', 'book' => ['id' => 7, 'library_id' => 3, 'shelf_id' => 5]]);
+    }
+
+    public function testABookWithoutShelf(): void
     {
         $this->publisher()->publish($this->book(), BookUpdatePublisher::RECREATE);
 
-        $this->assertSame(['https://books.valdi.ovh/libraries/3/not-in-shelves', 'https://books.valdi.ovh/libraries/3/all', 'https://books.valdi.ovh/libraries'], $this->updates[0]->getTopics());
-        $this->assertTrue($this->updates[0]->isPrivate());
-        $this->assertSame('book:recreate', json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR)['action']);
+        $this->assertPublished(['action' => 'book:recreate', 'book' => ['id' => 7, 'library_id' => 3, 'shelf_id' => null]]);
     }
 
     public function testABookInNoLibraryIsOnNoPage(): void
@@ -92,7 +79,7 @@ class BookUpdatePublisherTest extends TestCase
         $this->assertSame([], $this->updates);
     }
 
-    public function testARemovedBookIsOnlyItsId(): void
+    public function testARemovedBook(): void
     {
         // After the flush the entity has lost its id: the caller passes it
         $book = $this->book(5);
@@ -100,9 +87,14 @@ class BookUpdatePublisherTest extends TestCase
 
         $this->publisher()->publish($book, BookUpdatePublisher::REMOVE, 7);
 
-        $this->assertSame(['action' => 'book:remove', 'book' => ['id' => 7]], json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR));
-        $this->assertSame(['https://books.valdi.ovh/libraries/3/shelves/5', 'https://books.valdi.ovh/libraries/3/all', 'https://books.valdi.ovh/libraries'], $this->updates[0]->getTopics());
-        $this->assertSame([], $this->normalized, 'A removed book is not normalized');
+        $this->assertPublished(['action' => 'book:remove', 'book' => ['id' => 7, 'library_id' => 3, 'shelf_id' => 5]]);
+    }
+
+    public function testTheCoversThatWereMade(): void
+    {
+        $this->publisher()->covers([7, 9]);
+
+        $this->assertPublished(['action' => 'covers', 'books' => [7, 9]]);
     }
 
     public function testAHubThatFailsNeverFailsTheChange(): void
@@ -110,22 +102,13 @@ class BookUpdatePublisherTest extends TestCase
         // The book is already saved: the request (or the metadata command) must not answer an error for the update
         $hub = $this->createStub(HubInterface::class);
         $hub->method('publish')->willThrowException(new \RuntimeException('Failed to send an update.'));
-        $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturn([]);
         $logger = new BufferingLogger();
 
-        new BookUpdatePublisher($hub, $normalizer, $logger)->publish($this->book(3), BookUpdatePublisher::ADD);
+        new BookUpdatePublisher($hub, $logger)->publish($this->book(3), BookUpdatePublisher::ADD);
 
         [[$level, $message, $context]] = $logger->cleanLogs();
         $this->assertSame('warning', $level);
         $this->assertStringContainsString('could not be published', $message);
-        $this->assertSame(7, $context['book']);
-    }
-
-    public function testARemovedBookFallsBackToTheIdOfTheEntity(): void
-    {
-        $this->publisher()->publish($this->book(), BookUpdatePublisher::REMOVE);
-
-        $this->assertSame(['id' => 7], json_decode($this->updates[0]->getData(), true, 512, JSON_THROW_ON_ERROR)['book']);
+        $this->assertSame(7, $context['book']['id']);
     }
 }

@@ -5,11 +5,11 @@ import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/Boo
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
-import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
 import BookGroupSections from "@BooksBundle/components/library/shelves/BookGroupSections";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfEditDrawer from "@BooksBundle/components/library/shelves/ShelfEditDrawer";
 import ShelfNewVolumes, { ShelfNextVolume } from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
+import useBookUpdates, { useDebouncedCallback, useNewCovers, withoutThumbnail } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
@@ -68,9 +68,9 @@ const SORTS = {
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
  * - The volumes of the series that came out after the last one of the shelf are next to the count (ShelfNewVolumes),
  *   and so is the first one to come (ShelfNextVolume), which on a phone goes below the controls.
- * - The page follows the Mercure updates of its shelf (or of "Not in shelves"): a book update reloads the shelf once
- *   the updates stop for half a second, and so does a reconnection to the hub (updates may have been missed while the
- *   stream was down). While an action runs on the selected books they wait: the shelf reloads once at its end.
+ * - The page follows the Mercure updates of its books: one of them reloads the shelf once the updates stop for half a
+ *   second, and so do the covers it waits for, once they are made, and a connection to the hub that opens (updates may
+ *   have been missed before it). While an action runs on the selected books they wait: the shelf reloads once at its end.
  */
 export default function LibraryShelf() {
     const { shelfId } = useParams();
@@ -124,12 +124,8 @@ export default function LibraryShelf() {
     }, [load]);
 
     const reload = useDebouncedCallback(load, 500);
-    const topics = libraryTopics(libraryId);
-    useMercureTopic(notInShelves ? topics.notInShelves : topics.shelf(shelfId), payload => {
-        if (BOOK_ACTIONS.includes(payload.action) && !running) {
-            reload();
-        }
-    }, data !== null, () => running || reload());
+    const follow = () => data !== null && !running && reload();
+    useBookUpdates(book => book.library_id === libraryId && book.shelf_id === (notInShelves ? null : Number(shelfId)), follow);
 
     const shelf = data?.shelf ?? null;
 
@@ -138,6 +134,7 @@ export default function LibraryShelf() {
         books: [...group.books].sort(SORTS[sort].compare),
     })), [data, sort]);
     const books = React.useMemo(() => groups.flatMap(group => group.books), [groups]);
+    useNewCovers(withoutThumbnail(books), follow);
     const selection = useSelection(books, { scope: shelfId, ready: data !== null });
 
     const confirmDelete = () => modal.confirm({

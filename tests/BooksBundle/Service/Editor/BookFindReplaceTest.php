@@ -16,6 +16,7 @@ use App\BooksBundle\Repository\BookEditSessionRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Editor\BookEditor;
 use App\BooksBundle\Service\Editor\BookFindReplace;
 use App\BooksBundle\Service\Editor\EpubPacker;
@@ -500,6 +501,7 @@ class BookFindReplaceTest extends TestCase
             $treeBuilder,
             new BookMetadataUpdater(new EpubMetadataExtractor(new EpubPackageReader()), new BookFileLocator(), $this->createStub(CacheManager::class)),
             $publisher,
+            $this->createStub(CoverWarmup::class),
             new LockFactory(new InMemoryStore()),
         );
         $editor->open($this->book, new User());

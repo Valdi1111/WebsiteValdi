@@ -1,5 +1,6 @@
 cache:
     pools:
-        # Progress of the checks for new volumes, one per library (ReleaseCheckProgress)
-        books.release_check.cache:
+        # State of the last check for new volumes of each library, and of the last run of the covers
+        # (BooksOperationProgress)
+        books.operations.cache:
             adapter: cache.adapter.filesystem

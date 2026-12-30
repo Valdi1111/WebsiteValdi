@@ -15,6 +15,7 @@ use App\BooksBundle\Repository\BookEditSessionRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Editor\BookEditor;
 use App\BooksBundle\Service\Editor\EpubPacker;
 use App\BooksBundle\Service\Editor\EpubTreeBuilder;
@@ -53,6 +54,8 @@ class BookEditorTest extends TestCase
     /** @var list<string> */
     private array $published = [];
     private bool $hubFails = false;
+    /** How many times the worker was asked for the cover */
+    private int $coverRuns = 0;
 
     protected function setUp(): void
     {
@@ -278,6 +281,7 @@ class BookEditorTest extends TestCase
         $this->assertSame(0, $result['state']['modified_count']);
         $this->assertFalse($result['state']['source_changed']);
         $this->assertSame(['recreate'], $this->published);
+        $this->assertSame(1, $this->coverRuns);
 
         // A second Save of the session keeps the .bak of the book as it was before the session
         $opf = $editor->readFile($this->book, EditorBook::OPF_PATH);
@@ -324,6 +328,7 @@ class BookEditorTest extends TestCase
         $this->assertFileDoesNotExist($this->epub . '.bak');
         $this->assertNull($this->session->getLastSaved());
         $this->assertSame([], $this->published);
+        $this->assertSame(0, $this->coverRuns);
     }
 
     public function testABrokenPackageIsNotSavedAndTheBookIsUntouched(): void
@@ -523,6 +528,11 @@ class BookEditorTest extends TestCase
             $this->published[] = substr($action, strlen('book:'));
         });
 
+        $covers = $this->createStub(CoverWarmup::class);
+        $covers->method('start')->willReturnCallback(function (): void {
+            ++$this->coverRuns;
+        });
+
         return new BookEditor(
             $entityManager,
             $sessions,
@@ -533,6 +543,7 @@ class BookEditorTest extends TestCase
             new EpubTreeBuilder(),
             new BookMetadataUpdater(new EpubMetadataExtractor(new EpubPackageReader()), new BookFileLocator(), $cacheManager),
             $publisher,
+            $covers,
             new LockFactory(new InMemoryStore()),
         );
     }

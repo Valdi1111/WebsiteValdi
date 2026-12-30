@@ -9,6 +9,7 @@ use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
 use App\Tests\BooksBundle\Epub\EpubFixture;
@@ -24,7 +25,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  * - --dry-run prints the differences and writes nothing: no entity change, no flush, no Mercure update;
  * - a file that cannot be read is listed and the other books are still processed; the exit code is FAILURE as soon
  *   as one book failed;
- * - only the books that changed are flushed and published ("book:recreate"), in batches of 50;
+ * - only the books that changed are flushed and published ("book:recreate"), in batches of 50, and the worker is asked
+ *   for their covers once, at the end;
  * - --book limits the run to one book, and fails for an unknown id.
  */
 class BooksMetadataRefreshCommandTest extends TestCase
@@ -39,6 +41,9 @@ class BooksMetadataRefreshCommandTest extends TestCase
 
     /** @var list<array{int, string}> book id and action of every published update */
     private array $published = [];
+
+    /** @var list<list<Book>> the books of each time the covers were asked for */
+    private array $covers = [];
 
     /** @var list<string> repository methods called */
     private array $lookups = [];
@@ -79,7 +84,12 @@ class BooksMetadataRefreshCommandTest extends TestCase
         });
         $updater = new BookMetadataUpdater(new EpubMetadataExtractor(new EpubPackageReader()), new BookFileLocator(), $this->createStub(CacheManager::class));
 
-        return new CommandTester(new BooksMetadataRefreshCommand($repository, $updater, $publisher, $entityManager));
+        $covers = $this->createStub(CoverWarmup::class);
+        $covers->method('start')->willReturnCallback(function (Book ...$books): void {
+            $this->covers[] = $books;
+        });
+
+        return new CommandTester(new BooksMetadataRefreshCommand($repository, $updater, $publisher, $covers, $entityManager));
     }
 
     /**
@@ -129,6 +139,7 @@ class BooksMetadataRefreshCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $exitCode);
         $this->assertSame(0, $this->flushes);
         $this->assertSame([], $this->published);
+        $this->assertSame([], $this->covers);
         $this->assertNull($this->books[1]->getBookMetadata(), 'The entity is untouched');
         $this->assertNull($this->books[3]->getBookMetadata());
         $display = self::display($tester);
@@ -270,6 +281,7 @@ class BooksMetadataRefreshCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $exitCode);
         $this->assertSame(3, $this->flushes);
         $this->assertSame(range(1, 120), array_column($this->published, 0), 'Every changed book is published once');
+        $this->assertSame([array_values($this->books)], $this->covers, 'Once for all of them');
         $this->assertStringContainsString('120 book(s) read, 120 changed, 0 unchanged, 0 error(s).', self::display($tester));
     }
 

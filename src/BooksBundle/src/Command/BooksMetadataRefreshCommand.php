@@ -9,6 +9,7 @@ use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\CoverWarmup;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -29,6 +30,7 @@ class BooksMetadataRefreshCommand extends Command
         private readonly BookRepository         $bookRepository,
         private readonly BookMetadataUpdater    $metadataUpdater,
         private readonly BookUpdatePublisher    $publisher,
+        private readonly CoverWarmup            $covers,
         private readonly EntityManagerInterface $entityManager,
     ) {
         parent::__construct();
@@ -84,6 +86,7 @@ class BooksMetadataRefreshCommand extends Command
         }
         if (!$dryRun) {
             $this->flush($pending);
+            $this->covers->start(...$changed);
         }
 
         if ($errors !== []) {

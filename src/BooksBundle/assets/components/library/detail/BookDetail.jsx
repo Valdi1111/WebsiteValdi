@@ -1,5 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
+import { useNewCovers } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import missingCoverUrl from "@BooksBundle/images/books-missing-cover.png";
 import {
@@ -100,13 +101,13 @@ function valueOrDash(value) {
 /**
  * The cover of the detail, in a 2:3 box that keeps its place while the image loads.
  *
- * - Without a cover (the file has none, cover_url is null) it shows the "missing cover" picture.
- * - With one, a spinner covers the box until the thumbnail has loaded: the first request of a thumbnail that is not
- *   cached yet makes LiipImagine read the EPUB and resize the cover, which can take a second or two. A thumbnail
- *   that fails to load is replaced by the "missing cover" picture.
+ * - Without a cover (the file has none, or the worker has not made the thumbnail yet) it shows the "missing cover"
+ *   picture.
+ * - With one, a spinner covers the box until the thumbnail has loaded. A thumbnail that fails to load is replaced by the
+ *   "missing cover" picture.
  * - A click opens the preview of the original image (GET …/cover), with zoom and rotation.
  *
- * @param {?string} coverUrl the books_cover thumbnail, null without a cover
+ * @param {?string} coverUrl the books_cover thumbnail
  * @param {string} fullUrl the original cover image
  */
 function BookDetailCover({ coverUrl, fullUrl }) {
@@ -153,7 +154,7 @@ function BookDetailCover({ coverUrl, fullUrl }) {
 export default function BookDetail({ id, onClose }) {
     const [data, setData] = React.useState(null);
     const [error, setError] = React.useState(null);
-    // Bumped after Recreate (the metadata and the cover were read again) and by "Check again"
+    // Bumped after Recreate (the metadata and the cover were read again), when the cover is made, and by "Check again"
     const [version, setVersion] = React.useState(0);
 
     const api = useBackendApi();
@@ -189,6 +190,7 @@ export default function BookDetail({ id, onClose }) {
 
     const metadata = data?.book_metadata ?? {};
     const title = metadata.title || null;
+    useNewCovers(metadata.cover && metadata.cover_url === null ? [id] : [], reload);
 
     const fileProblem = FILE_PROBLEMS[data?.file_status] ?? null;
     const unreadable = fileProblem !== null;

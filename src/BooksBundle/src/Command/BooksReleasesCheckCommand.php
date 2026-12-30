@@ -30,20 +30,16 @@ class BooksReleasesCheckCommand extends Command
         #[Option('Only the library with this id')]
         ?int $library = null,
     ): int {
-        // The ids and the names now: the check clears the entity manager
-        $libraries = [];
-        foreach ($library === null ? $this->libraryRepository->findBy([], ['name' => 'ASC']) : array_filter([$this->libraryRepository->find($library)]) as $item) {
-            $libraries[$item->getId()] = $item->getName();
-        }
+        $libraries = $library === null ? $this->libraryRepository->findBy([], ['name' => 'ASC']) : array_filter([$this->libraryRepository->find($library)]);
         if ($library !== null && $libraries === []) {
             $io->error(sprintf('Library %d not found.', $library));
 
             return Command::FAILURE;
         }
 
-        foreach ($libraries as $id => $name) {
-            $check = $this->checker->check($id);
-            $io->section($name);
+        foreach ($libraries as $item) {
+            $check = $this->checker->check($item);
+            $io->section($item->getName());
             foreach (['unlinked' => 'Without a series on RanobeDB (set it in "Edit shelf")', 'errors' => 'RanobeDB answered with an error'] as $list => $label) {
                 if ($check[$list] !== []) {
                     $io->text($label . ':');

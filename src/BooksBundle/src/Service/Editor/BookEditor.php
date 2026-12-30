@@ -19,6 +19,7 @@ use App\BooksBundle\Repository\BookEditSessionRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
 use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -49,6 +50,7 @@ class BookEditor
         private readonly EpubTreeBuilder           $treeBuilder,
         private readonly BookMetadataUpdater       $metadataUpdater,
         private readonly BookUpdatePublisher       $publisher,
+        private readonly CoverWarmup               $covers,
         private readonly LockFactory               $lockFactory,
         private readonly ?LoggerInterface          $logger = null,
     ) {
@@ -268,8 +270,9 @@ class BookEditor
      *    replaced on disk meanwhile ($overwrite: that version would be lost otherwise).
      * 4. The session takes the new fingerprint and entries, and is no longer dirty: saved first, so that whatever
      *    happens next, the next Save does not report the file as changed on disk.
-     * 5. Then the metadata and the cover are read again from the new file (as "Recreate" does), and Mercure tells
-     *    the library pages. A failure there does not undo the Save: it comes back as a warning.
+     * 5. Then the metadata and the cover are read again from the new file (as "Recreate" does), a cover that changed is
+     *    made again by the worker (CoverWarmup), and Mercure tells the library pages. A failure there does not undo the
+     *    Save: it comes back as a warning.
      *
      * @return array{state: array, warnings: list<string>, saved: bool} saved is false when there was nothing to write
      *
@@ -323,6 +326,7 @@ class BookEditor
             try {
                 $this->metadataUpdater->update($book);
                 $this->entityManager->flush();
+                $this->covers->start($book);
             } catch (\Throwable $e) {
                 // The file is saved and the session knows it: nothing here may turn the Save into an error
                 $warnings[] = 'The book was saved, but its metadata could not be read again: ' . $e->getMessage();

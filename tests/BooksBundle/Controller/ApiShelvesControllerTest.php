@@ -36,7 +36,6 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
@@ -141,6 +140,7 @@ class ApiShelvesControllerTest extends KernelTestCase
     private function coverUrlGenerator(): BookCoverUrlGenerator
     {
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturn(true);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "https://books.test/media/cache/resolve/$filter/$path");
 
         return new BookCoverUrlGenerator($cacheManager);
@@ -470,7 +470,7 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     private function checkProgress(): ReleaseCheckProgress
     {
-        return new ReleaseCheckProgress($this->cache ??= new ArrayAdapter(), $this->createStub(HubInterface::class));
+        return new ReleaseCheckProgress($this->cache ??= new ArrayAdapter());
     }
 
     public function testACheckForNewVolumesIsQueuedOnceOnTheSharedWorker(): void
@@ -635,7 +635,6 @@ class ApiShelvesControllerTest extends KernelTestCase
         $user = new User();
         (new \ReflectionProperty(User::class, 'id'))->setValue($user, 1);
         $statisticsLookups = [];
-        $check = $this->checkProgress()->queue(self::LIBRARY_ID);
         $bookRepository = $this->createStub(BookRepository::class);
         $bookRepository->method('shelfStatistics')->willReturnCallback(static function (Library $library, User $forUser) use (&$statisticsLookups): array {
             $statisticsLookups[] = [$library, $forUser];
@@ -645,16 +644,15 @@ class ApiShelvesControllerTest extends KernelTestCase
                 ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'title' => null, 'cover' => false, 'coverVersion' => null, 'fraction' => null, 'lastRead' => null],
             ];
         });
-        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->newVolumeFinder()), $this->checkProgress());
+        $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->newVolumeFinder()));
 
         $this->assertSame([
             'shelves' => [
-                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_url' => null, 'new_volumes_count' => 0],
-                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes_count' => 0],
+                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0],
+                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_book_id' => 12, 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes_count' => 0],
             ],
-            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_url' => null, 'new_volumes_count' => 0],
+            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0],
             'upcoming_volumes' => [],
-            'release_check' => $check,
         ], self::decode($response));
         $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');
     }

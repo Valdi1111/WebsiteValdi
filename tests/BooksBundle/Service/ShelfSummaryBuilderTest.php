@@ -16,20 +16,26 @@ use Symfony\Component\Clock\MockClock;
  * The shelves index (ShelfSummaryBuilder) from the rows of BookRepository::shelfStatistics():
  * - per shelf and for the books in no shelf: the books, the finished ones (fraction 1), the started ones (between
  *   0 and 1), the sub-folders holding books, the last reading (only a progress beyond the start counts), the last
- *   book added, the thumbnail of the first book that has a cover with its cover version;
+ *   book added, the thumbnail of the first book that has a cover with its cover version, never the one of another book
+ *   while it is not made;
  * - the shelves in the order given, a shelf without books with zeros and no dates, a shelf id as the string the
  *   database may give;
  * - the volumes to come of all the shelves together, by date;
- * - BookCoverUrlGenerator: the version appended with "?" or "&", encoded, and no version for a cover without one.
+ * - BookCoverUrlGenerator: the version appended with "?" or "&", encoded, no version for a cover without one, and no
+ *   address for an image that is not made.
  */
 class ShelfSummaryBuilderTest extends TestCase
 {
     /** @var list<array{string, string}> path and filter of each thumbnail URL asked for */
     private array $thumbnails = [];
 
+    /** @var list<string> the books without their images */
+    private array $waiting = [];
+
     private function builder(string $query = ''): ShelfSummaryBuilder
     {
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturnCallback(fn (string $path): bool => !in_array($path, $this->waiting, true));
         $cacheManager->method('getBrowserPath')->willReturnCallback(function (string $path, string $filter) use ($query): string {
             $this->thumbnails[] = [$path, $filter];
 
@@ -105,6 +111,7 @@ class ShelfSummaryBuilderTest extends TestCase
                 foldersCount: 2,
                 lastRead: new \DateTimeImmutable('2026-06-01'),
                 lastAdded: new \DateTimeImmutable('2026-03-01'),
+                coverBookId: 12,
                 coverUrl: 'https://books.test/media/cache/resolve/books_thumb/12?v=abc',
             ),
             new ShelfSummary(id: 7, name: 'Saga', path: '/Saga'),
@@ -118,6 +125,7 @@ class ShelfSummaryBuilderTest extends TestCase
                 foldersCount: 0,
                 lastRead: new \DateTimeImmutable('2026-02-03'),
                 lastAdded: new \DateTimeImmutable('2026-02-02'),
+                coverBookId: 21,
                 coverUrl: 'https://books.test/media/cache/resolve/books_thumb/21?v=0000beef',
             ),
         ], $result['shelves'], 'The shelves in the order given');
@@ -133,10 +141,24 @@ class ShelfSummaryBuilderTest extends TestCase
             foldersCount: 2,
             lastRead: new \DateTimeImmutable('2026-08-01'),
             lastAdded: new \DateTimeImmutable('2026-09-01'),
+            coverBookId: 32,
             coverUrl: 'https://books.test/media/cache/resolve/books_thumb/32?v=v%201%2F2',
         ), $result['not_in_shelves']);
 
         $this->assertSame([['12', 'books_thumb'], ['21', 'books_thumb'], ['32', 'books_thumb']], $this->thumbnails, 'One thumbnail per summary, of the first book with a cover, in the order of the summaries');
+    }
+
+    public function testACoverThatWaitsIsNotTheOneOfAnotherVolume(): void
+    {
+        $this->waiting = ['12'];
+
+        [$summary] = $this->builder()->build([$this->shelf(5, 'Overlord', '/Overlord')], [
+            self::row(5, 11, '/Overlord/Vol 0.epub', '2026-01-01'),
+            self::row(5, 12, '/Overlord/Vol 1.epub', '2026-01-01', true, 'abc'),
+            self::row(5, 13, '/Overlord/Vol 2.epub', '2026-01-01', true, 'def'),
+        ])['shelves'];
+
+        $this->assertSame([12, null], [$summary->coverBookId, $summary->coverUrl]);
     }
 
     public function testAShelfWithoutBooks(): void
@@ -224,6 +246,7 @@ class ShelfSummaryBuilderTest extends TestCase
     public function testTheCoverVersionIsAppendedToTheThumbnailUrl(): void
     {
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturnCallback(static fn (string $path, string $filter): bool => "$path $filter" !== '3 books_cover');
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => match ($path) {
             '1' => "https://books.test/media/cache/resolve/$filter/1",
             default => "https://books.test/media/cache/resolve/$filter/$path?hash=x",
@@ -233,5 +256,7 @@ class ShelfSummaryBuilderTest extends TestCase
         $this->assertSame('https://books.test/media/cache/resolve/books_cover/1?v=0a1b2c3d', $generator->url(1, '0a1b2c3d', BookMetadataNormalizer::FILTER_COVER));
         $this->assertSame('https://books.test/media/cache/resolve/books_thumb/2?hash=x&v=a%26b%3Dc', $generator->url(2, 'a&b=c', BookMetadataNormalizer::FILTER_THUMB), 'After a query string, encoded');
         $this->assertSame('https://books.test/media/cache/resolve/books_thumb/1', $generator->url(1, null, BookMetadataNormalizer::FILTER_THUMB), 'No version, nothing appended');
+        $this->assertNull($generator->url(3, 'abc', BookMetadataNormalizer::FILTER_COVER), 'The browser would make it');
+        $this->assertNotNull($generator->url(3, 'abc', BookMetadataNormalizer::FILTER_THUMB), 'Each image on its own');
     }
 }

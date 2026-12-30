@@ -5,6 +5,8 @@ namespace App\BooksBundle\Service;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Repository\LibraryRepository;
 use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Model\Activity\ActivitySite;
+use App\CoreBundle\Service\Activity\ActivityLog;
 use App\CoreBundle\Service\Library\AbstractLibraryManager;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,6 +24,7 @@ class LibraryManager extends AbstractLibraryManager
         private readonly LibraryRepository $libraries,
         LibraryRoots                       $roots,
         LockFactory                        $lockFactory,
+        private readonly ActivityLog       $activityLog,
     ) {
         parent::__construct($entityManager, $roots, $lockFactory);
     }
@@ -37,6 +40,8 @@ class LibraryManager extends AbstractLibraryManager
      */
     public function delete(Library $library): void
     {
+        // The entity has none once it is deleted
+        $id = (int) $library->getId();
         [$books, $shelves] = $this->entityManager->wrapInTransaction(function (EntityManagerInterface $entityManager) use ($library): array {
             $entityManager->lock($library, LockMode::PESSIMISTIC_WRITE);
             $content = $this->libraries->countContent($library);
@@ -55,6 +60,7 @@ class LibraryManager extends AbstractLibraryManager
                 $shelves === 1 ? 'shelf' : 'shelves',
             ));
         }
+        $this->activityLog->forgetLibrary(ActivitySite::Books, $id);
     }
 
     protected function summaries(): array

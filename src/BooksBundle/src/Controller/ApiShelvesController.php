@@ -86,40 +86,37 @@ class ApiShelvesController extends AbstractController
 
     /**
      * The shelves index: every shelf of the library by name, and the books in no shelf, each with its counts, the
-     * progress of the user and a cover (ShelfSummary), `upcoming_volumes`, the ones of every shelf by date, and
-     * `release_check`, the last check for new volumes. The page also listens to "All books" to refresh the counts.
+     * progress of the user and a cover (ShelfSummary), and `upcoming_volumes`, the ones of every shelf by date.
      */
     #[Route('/shelves', name: 'shelves', methods: ['GET'])]
     public function apiShelves(
         #[CurrentUser] ?User $user,
         BookRepository $bookRepo,
         ShelfSummaryBuilder $summaryBuilder,
-        ReleaseCheckProgress $checkProgress,
     ): Response
     {
         return $this->json($summaryBuilder->build(
             $this->getLibrary()->getShelves(),
             $bookRepo->shelfStatistics($this->getLibrary(), $user),
-        ) + ['release_check' => $checkProgress->get($this->getLibrary()->getId())]);
+        ));
     }
 
     /**
      * Queues a check for new volumes of every shelf of the library (books:releases:check, on the library_async worker) and
-     * answers its progress, then published on the topic of the library. The one already waiting or running, if any.
+     * answers its state: the one already waiting or running, if any.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/check-releases', name: 'shelves_check_releases', methods: ['POST'])]
     public function apiShelvesCheckReleases(ReleaseCheckProgress $checkProgress, MessageBusInterface $bus): Response
     {
-        $id = $this->getLibrary()->getId();
-        $check = $checkProgress->get($id);
-        if (!ReleaseCheckProgress::isActive($check)) {
-            $check = $checkProgress->queue($id);
-            // Not tried again by the queue: a failed check is shown in the banner, and the button starts a new one
-            $bus->dispatch(new RunCommandMessage("books:releases:check --library=$id", throwOnFailure: false), [new TransportNamesStamp('library_async')]);
+        $progress = $checkProgress->of($this->getLibrary());
+        if (!$progress->isActive()) {
+            $progress->queue();
+            // Not tried again by the queue: a failed check is in the panel, and the button starts a new one
+            $bus->dispatch(new RunCommandMessage("books:releases:check --library={$this->getLibrary()->getId()}", throwOnFailure: false), [new TransportNamesStamp('library_async')]);
         }
 
-        return $this->json($check, Response::HTTP_ACCEPTED);
+        return $this->json($progress->get(), Response::HTTP_ACCEPTED);
     }
 
     /**

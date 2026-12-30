@@ -3,6 +3,7 @@ import { LAST_LIBRARY_PATHS } from "@BooksBundle/components/libraries/libraryPat
 import BookAddDrawer from "@BooksBundle/components/library/add/BookAddDrawer";
 import { BookAddContext } from "@BooksBundle/components/library/BookAddContext";
 import BookDetailProvider from "@BooksBundle/components/library/detail/BookDetailProvider";
+import BooksLive from "@BooksBundle/components/live/BooksLive";
 import DashboardLayout from "@CoreBundle/components/dashboard/DashboardLayout";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
@@ -51,7 +52,8 @@ const navbarItems = paths => [
 ];
 
 /**
- * On a phone the names fit side by side only without their icons, closer to each other, and with Home as an icon.
+ * On a phone the names fit side by side only without their icons, closer to each other, with Home as an icon and a
+ * shorter "All books": 360 px also have the library selector and the operations of the admins.
  *
  * @param {{all: string, shelves: string, notes: string, files: string}} paths with a stable reference
  */
@@ -62,8 +64,12 @@ function useNavbarItems(paths) {
         if (!isMobile) {
             return items;
         }
-        const [home, ...others] = items.map(({ icon, ...item }) => ({ ...item, style: { paddingInline: 6 } }));
-        return [{ ...home, label: <Link to="/" aria-label="Home"><HomeOutlined/></Link> }, ...others];
+        const [home, all, ...others] = items.map(({ icon, ...item }) => ({ ...item, style: { paddingInline: 5 } }));
+        return [
+            { ...home, label: <Link to="/" aria-label="Home"><HomeOutlined/></Link> },
+            { ...all, label: <Link to={paths.all}>Books</Link> },
+            ...others,
+        ];
     }, [paths, isMobile]);
 }
 
@@ -71,7 +77,7 @@ function useNavbarItems(paths) {
  * Layout of the home page, which is in no library: the navbar leads to the library shown last.
  */
 export function HomeLayout({ children }) {
-    return <DashboardLayout navbarItems={useNavbarItems(LAST_LIBRARY_PATHS)}>{children}</DashboardLayout>;
+    return <BooksLive><DashboardLayout navbarItems={useNavbarItems(LAST_LIBRARY_PATHS)}>{children}</DashboardLayout></BooksLive>;
 }
 
 /**
@@ -101,19 +107,21 @@ export default function MainLayout({ children }) {
     }), []);
 
     // The book detail drawer wraps the page: the cards open it (BookDetailProvider)
-    return <BookAddContext value={bookAdd}>
-        <BookDetailProvider>
-            <PageLayout
-                navbarItems={items}
-                navbarExtra={<LibrarySelector/>}
-                dropdownItems={manageItem}
-                childrenPre={<BookAddDrawer
-                    open={addTarget !== null}
-                    folder={addTarget?.folder ?? null}
-                    onClose={() => setAddTarget(null)}
-                />}
-                children={children}
-            />
-        </BookDetailProvider>
-    </BookAddContext>;
+    return <BooksLive>
+        <BookAddContext value={bookAdd}>
+            <BookDetailProvider>
+                <PageLayout
+                    navbarItems={items}
+                    navbarExtra={<LibrarySelector/>}
+                    dropdownItems={manageItem}
+                    childrenPre={<BookAddDrawer
+                        open={addTarget !== null}
+                        folder={addTarget?.folder ?? null}
+                        onClose={() => setAddTarget(null)}
+                    />}
+                    children={children}
+                />
+            </BookDetailProvider>
+        </BookAddContext>
+    </BooksLive>;
 }

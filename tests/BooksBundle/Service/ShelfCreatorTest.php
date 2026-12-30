@@ -178,6 +178,7 @@ class ShelfCreatorTest extends TestCase
         });
 
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturn(true);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/media/$filter/$path");
 
         return new ShelfCreator($entityManager, new BookFileLocator(), new BookRepository($registry), $shelves, new BookCoverUrlGenerator($cacheManager));

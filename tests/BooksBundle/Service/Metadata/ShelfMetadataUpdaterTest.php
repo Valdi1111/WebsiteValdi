@@ -62,6 +62,21 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertStringStartsWith('The life of', (string) $this->metadata[5]->getDescription(), 'Only the title');
     }
 
+    public function testTheTitleOfRanobeDbStaysWithoutAMatch(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 677);
+        $this->updater()->update($shelf, 84752, self::ranobeDb());
+
+        $this->updater()->unmatch($shelf, self::ranobeDb());
+
+        $metadata = $this->metadata[5];
+        $this->assertSame([null, 'Spice and Wolf', 'Spice and Wolf', null], [$shelf->getMangabakaId(), $shelf->getName(), $metadata->getProviderTitle(), $metadata->getDescription()]);
+
+        $this->updater()->unmatch($shelf);
+
+        $this->assertSame('Folder', $shelf->getName(), 'RanobeDB does not answer: the next refresh gives the title back');
+    }
+
     public function testANameFromBeforeTheLocksThatIsAlsoTheTitle(): void
     {
         $shelf = $this->addShelf(5, 'Folder')->setName('Spice and Wolf');

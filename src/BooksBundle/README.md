@@ -551,7 +551,7 @@ A shelf whose folder is gone is left out. When one of the two sites cannot be re
 | `GET /api/metadata/search?q=` | The first novels of MangaBaka with these words, to choose from. The address of any series is accepted as a match, also one that is not a novel |
 | `GET /api/translation-groups` | The groups written for the shelves so far |
 
-On another match, or without one, what came from the old series goes: the fields that are not locked are emptied, and a name that was taken from a title goes back to the one of the folder. Without a match, the next refresh gives the shelf the title of RanobeDB again.
+On another match, or without one, what came from the old series goes: the fields that are not locked are emptied, and a name that was taken from a title goes back to the one of the folder. Without a match, a shelf that is linked to RanobeDB keeps the title it has there.
 
 **The cover** of a shelf stays the one of its first book: for a book it is the real cover, of the edition that is there. The one of MangaBaka is only the first to choose from. A cover that an admin chooses or sends is locked, and is stored in `var/share/<env>/books-covers/shelves/{id}/`. A deploy does not touch this folder, and it is not in the database backup. A cover of MangaBaka goes with its match, one that was sent stays, and both go with the shelf. On a relink a chosen cover moves to the shelf that stays (§4.9).
 

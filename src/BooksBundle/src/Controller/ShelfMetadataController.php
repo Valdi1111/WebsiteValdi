@@ -53,14 +53,17 @@ class ShelfMetadataController extends AbstractController
         ShelfMatcher                                    $matcher,
         ShelfMetadataUpdater                            $updater,
     ): Response {
-        if ($input->mangabakaId === null) {
-            $updater->unmatch($shelf);
-        } else {
+        $series = null;
+        // Without a match no series is looked for: the name may be the title of the wrong one
+        if ($input->mangabakaId !== null || $shelf->getRanobedbId() !== null) {
             try {
                 $series = $matcher->readSeries($shelf) ?: null;
             } catch (MetadataException) {
-                $series = null;
             }
+        }
+        if ($input->mangabakaId === null) {
+            $updater->unmatch($shelf, $series);
+        } else {
             $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, $series, manual: true));
         }
 

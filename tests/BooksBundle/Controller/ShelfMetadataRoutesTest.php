@@ -6,6 +6,7 @@ use App\BooksBundle\Controller\ShelfMetadataController;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfMetadata;
+use App\BooksBundle\Model\RanobeDbSeries;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\Metadata\CoverManager;
@@ -18,6 +19,7 @@ use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -134,6 +136,24 @@ class ShelfMetadataRoutesTest extends WebTestCase
         self::assertResponseIsSuccessful();
     }
 
+    #[TestWith([677, 1])]
+    #[TestWith([null, 0], 'it would be looked for with the title of the wrong match')]
+    public function testNoMatchReadsOnlyTheSeriesItHas(?int $ranobedbId, int $reads): void
+    {
+        $client = $this->client('ROLE_ADMIN_BOOKS', $ranobedbId);
+        $series = new RanobeDbSeries(677, 'Spice and Wolf', ['Spice and Wolf'], null, []);
+        $matcher = $this->createMock(ShelfMatcher::class);
+        $matcher->expects($this->exactly($reads))->method('readSeries')->willReturn($series);
+        static::getContainer()->set(ShelfMatcher::class, $matcher);
+        $updater = $this->createMock(ShelfMetadataUpdater::class);
+        $updater->expects($this->once())->method('unmatch')->with(self::anything(), $reads === 0 ? null : $series);
+        static::getContainer()->set(ShelfMetadataUpdater::class, $updater);
+
+        $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/match'), ['mangabaka_id' => null]);
+
+        self::assertResponseIsSuccessful();
+    }
+
     public function testAnEdit(): void
     {
         $shelf = new Shelf();
@@ -204,7 +224,7 @@ class ShelfMetadataRoutesTest extends WebTestCase
         static::getContainer()->set(MangaBakaClient::class, new MangaBakaClient(new MockHttpClient($answer, 'https://api.mangabaka.org'), new MockClock(), new RequestStack()));
     }
 
-    private function client(string $role): KernelBrowser
+    private function client(string $role, ?int $ranobedbId = null): KernelBrowser
     {
         $user = self::role('ROLE_USER_BOOKS', 'Books', 'Books');
         $this->roles = ['ROLE_USER_BOOKS' => $user, 'ROLE_ADMIN_BOOKS' => self::role('ROLE_ADMIN_BOOKS', 'Books admin', 'Books', $user)];
@@ -214,12 +234,12 @@ class ShelfMetadataRoutesTest extends WebTestCase
         $view->method('detail')->willReturnCallback(static fn (object $user, Shelf $shelf): array => ['detail' => 'of shelf ' . $shelf->getId()]);
         static::getContainer()->set(ShelfView::class, $view);
         // At each request: Doctrine is reset before
-        static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, static function (RequestEvent $event): void {
+        static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, static function (RequestEvent $event) use ($ranobedbId): void {
             if (!$event->isMainRequest()) {
                 return;
             }
             $library = new Library()->setName('Novels');
-            foreach ([[$library, 3], [new Shelf()->setName('Saga')->setPath('/Saga')->setLibrary($library), 5]] as [$entity, $id]) {
+            foreach ([[$library, 3], [new Shelf()->setName('Saga')->setPath('/Saga')->setLibrary($library)->setRanobedbId($ranobedbId), 5]] as [$entity, $id]) {
                 new \ReflectionProperty($entity, 'id')->setValue($entity, $id);
                 static::getContainer()->get('doctrine')->getManager()->getUnitOfWork()->registerManaged($entity, ['id' => $id], []);
             }

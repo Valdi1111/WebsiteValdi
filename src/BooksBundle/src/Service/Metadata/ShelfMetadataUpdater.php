@@ -106,11 +106,17 @@ class ShelfMetadataUpdater
     }
 
     /**
-     * Removes the match, which the automatic one does not set again.
+     * Removes the match, which the automatic one does not set again. The title of RanobeDB stays.
+     *
+     * @param ?RanobeDbSeries $series what ShelfMatcher::readSeries() gave
      */
-    public function unmatch(Shelf $shelf): void
+    public function unmatch(Shelf $shelf, ?RanobeDbSeries $series = null): void
     {
-        $this->save($this->drop($shelf)->setMatch(true, $this->clock->now()));
+        $metadata = $this->drop($shelf);
+        if ($series !== null) {
+            $metadata->setProviderTitle($this->setTitle($shelf, $metadata, $series->title, false));
+        }
+        $this->save($metadata->setMatch(true, $this->clock->now()));
     }
 
     /**

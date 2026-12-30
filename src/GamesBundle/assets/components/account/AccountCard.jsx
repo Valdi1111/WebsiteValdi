@@ -103,7 +103,7 @@ export default function AccountCard({
             ) : (
                 <Row gutter={[16, isMobile ? 8 : 16]}>
                     {account.game_profiles.map((profile) => (
-                        <Col xs={24} sm={12} md={8} lg={6} key={profile.id}>
+                        <Col xs={24} sm={12} lg={8} xl={6} key={profile.id}>
                             <GameProfileCard
                                 profile={profile}
                                 account={account}

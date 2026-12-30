@@ -113,7 +113,9 @@ class ApiSeriesController extends AbstractController
             $series->setTitle($title);
             $metadataRepository->findOrNew($series)->lock('title');
         }
-        $series->setReadingMode($input->readingMode)->setReadingDirection($input->readingDirection);
+        $series->setReadingMode($input->readingMode)
+            ->setReadingDirection($input->readingDirection)
+            ->setOriginalUrl(trim($input->originalUrl ?? '') ?: null);
         if ($input->plainNumber !== $series->getPlainNumber()) {
             $updater->updateSeries($series->setPlainNumber($input->plainNumber));
         }

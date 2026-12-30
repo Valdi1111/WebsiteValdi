@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { editedFields, hasMetadata, isChanged, mangaBakaId, mergeFields, mergeLocks, touchedFields, withLock } from "../../../src/MangaBundle/assets/utils/metadata.js";
+import { editedFields, hasMetadata, isChanged, mangaBakaId, mergeFields, mergeLocks, siteOf, touchedFields, withLock } from "../../../src/MangaBundle/assets/utils/metadata.js";
 
 test("the id of an address of MangaBaka", () => {
     assert.equal(mangaBakaId('https://mangabaka.org/1995'), 1995);
@@ -12,6 +12,12 @@ test("a title, or an address without the id, has none", () => {
     assert.equal(mangaBakaId('Solo Leveling'), null);
     assert.equal(mangaBakaId('86'), null);
     assert.equal(mangaBakaId('https://mangabaka.org/series/9ptzg09/sousou-no-frieren'), null);
+});
+
+test("the site of an address, or all of it when the browser cannot read it", () => {
+    assert.equal(siteOf('https://www.example.com/title/1?page=2'), 'example.com');
+    assert.equal(siteOf('https://read.example.com'), 'read.example.com');
+    assert.equal(siteOf('https://example.com:99999/title/1'), 'https://example.com:99999/title/1');
 });
 
 const EMPTY = {

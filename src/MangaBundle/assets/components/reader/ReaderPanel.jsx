@@ -1,8 +1,8 @@
 import BookFullscreen from "@BooksBundle/components/books/BookFullscreen";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
-import { BarButton, PartButton, StartButton, useOpenPart } from "@MangaBundle/components/reader/ReaderButtons";
+import PartSelect, { Selector } from "@MangaBundle/components/reader/PartSelect";
+import { BarButton, PartButton, StartButton } from "@MangaBundle/components/reader/ReaderButtons";
 import useSeriesParts from "@MangaBundle/components/reader/useSeriesParts";
-import partOptions from "@MangaBundle/utils/partOptions";
 import {
     BookOutlined,
     CloseOutlined,
@@ -16,26 +16,12 @@ import {
     StepForwardOutlined,
     UpOutlined,
 } from "@ant-design/icons";
-import { Flex, Select, theme as antdTheme, Typography } from "antd";
+import { Flex, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
 
 /** Pixels, also taken from the pages when the panel is pinned */
 export const PANEL_WIDTH = 320;
-
-/** A selector keeps the focus after a choice or Escape, and with it the arrows and the space bar, which are for the pages */
-const leaveSelector = () => document.activeElement?.blur();
-
-const Selector = ({ onSelect, ...props }) => <Select
-    showSearch={{ optionFilterProp: 'label' }}
-    style={{ flex: 1, minWidth: 0 }}
-    onSelect={value => {
-        leaveSelector();
-        onSelect(value);
-    }}
-    onKeyDown={event => event.key === 'Escape' && leaveSelector()}
-    {...props}
-/>;
 
 /**
  * The page on the screen, between the buttons that turn: the left one goes to the page on the left. In the vertical
@@ -67,9 +53,7 @@ function PageSelector({ blocks, shown, count, rtl, vertical, act, goTo }) {
 }
 
 /** The part being read, among the ones of its series, between the buttons for the ones before and after it */
-function PartSelector({ part, partId, parts, loading, load, rtl }) {
-    const openPart = useOpenPart();
-    const options = React.useMemo(() => partOptions(parts ?? []), [parts]);
+function PartSelector({ part, partId, rtl, ...list }) {
     const isOpen = part.id === partId;
 
     const previous = { other: isOpen ? part.previous : null, name: 'Previous' };
@@ -78,16 +62,11 @@ function PartSelector({ part, partId, parts, loading, load, rtl }) {
 
     return <Flex gap={8}>
         <PartButton {...left} icon={<StepBackwardOutlined/>}/>
-        <Selector
-            aria-label="Volume or chapter"
-            loading={loading}
-            value={partId}
-            options={options}
+        <PartSelect
+            partId={partId}
             // Before the list is there
             labelRender={({ label }) => label ?? (isOpen ? part.label : '')}
-            notFoundContent={parts ? undefined : loading ? 'Loading...' : 'The list could not be loaded'}
-            onOpenChange={open => open && load()}
-            onSelect={openPart}
+            {...list}
         />
         <PartButton {...right} icon={<StepForwardOutlined/>}/>
     </Flex>;

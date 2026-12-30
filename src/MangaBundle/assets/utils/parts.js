@@ -22,14 +22,14 @@ const NOTICE_PAGES = 5;
 
 /**
  * Whether a part can be the notice of a delay, which has a number between two chapters and few pages. Some are true
- * extras: only the user can tell.
+ * extras: only the user can tell, and one that was left out of the count was already looked at.
  *
  * @param {Object} part Part
  * @returns {boolean}
  */
 export function isNotice(part) {
     const { number, page_count: pages } = part;
-    return isReadable(part) && number !== null && !Number.isInteger(number) && pages > 0 && pages <= NOTICE_PAGES;
+    return isReadable(part) && part.counted && number !== null && !Number.isInteger(number) && pages > 0 && pages <= NOTICE_PAGES;
 }
 
 /**

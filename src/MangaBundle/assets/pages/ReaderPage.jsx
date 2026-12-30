@@ -70,7 +70,7 @@ export default function ReaderPage() {
     const sizes = React.useMemo(() => knownSizes(reading?.sizes ?? []), [reading?.sizes]);
     const count = sizes.length;
 
-    // While another part loads, the panel goes on with the one before it
+    // While another part loads, the panel and the bar go on with the one before it
     const lastPart = React.useRef(null);
     lastPart.current = part ?? lastPart.current;
     const series = lastPart.current?.series;
@@ -201,7 +201,7 @@ export default function ReaderPage() {
             zoomed={zoomed}
             pageUrl={pageUrl}
             onSize={onSize}
-            end={<PartEnd part={part} onStart={toStart}/>}
+            end={<PartEnd part={part} rtl={rtl}/>}
             onMiddle={onMiddle}
             onTurn={hideBars}
             onIdle={idle => setIdlePart(idle ? part.id : null)}
@@ -256,11 +256,14 @@ export default function ReaderPage() {
             : <>
                 <ReaderHeader
                     part={part}
+                    partId={Number(partId)}
+                    series={series}
                     hidden={Boolean(part) && !barsShown}
                     settings={part && <ReaderSettings><SettingsFields settings={settings}/></ReaderSettings>}
                 />
                 {part && <ReaderFooter
                     part={part}
+                    blocks={blocks}
                     shown={shown}
                     count={count}
                     rtl={rtl}

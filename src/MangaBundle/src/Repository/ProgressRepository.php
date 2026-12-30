@@ -48,12 +48,12 @@ class ProgressRepository extends ServiceEntityRepository
      *
      * @param list<int> $series
      *
-     * @return list<array{id: int, series: int, error: ?string, page: ?int, finished: ?bool, lastRead: ?\DateTimeImmutable}>
+     * @return list<array{id: int, series: int, error: ?string, counted: bool, page: ?int, finished: ?bool, lastRead: ?\DateTimeImmutable}>
      */
     public function findBySeries(User $user, array $series): array
     {
         return $this->getEntityManager()->createQueryBuilder()
-            ->select('p.id', 'IDENTITY(p.series) AS series', 'p.error', 'pr.page', 'pr.finished', 'pr.lastRead')
+            ->select('p.id', 'IDENTITY(p.series) AS series', 'p.error', 'p.counted', 'pr.page', 'pr.finished', 'pr.lastRead')
             ->from(Part::class, 'p')
             ->leftJoin(Progress::class, 'pr', Join::ON, 'pr.part = p AND pr.user = :user')
             ->andWhere('p.series IN (:series)')

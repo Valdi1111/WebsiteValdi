@@ -10,6 +10,14 @@ export function mangaBakaId(text) {
 }
 
 /**
+ * What to show for the address of a web page: its site.
+ *
+ * @param {string} url
+ * @returns {string} the whole address when the browser cannot read it, which is stricter than the server
+ */
+export const siteOf = url => URL.parse(url)?.hostname.replace(/^www\./, '') ?? url;
+
+/**
  * A type or a status of MangaBaka: "manhwa" as "Manhwa"
  *
  * @param {string} name

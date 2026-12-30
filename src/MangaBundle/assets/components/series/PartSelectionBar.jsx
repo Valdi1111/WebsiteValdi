@@ -2,7 +2,8 @@ import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import { isMissing } from "@MangaBundle/utils/parts";
 import {
-    CheckOutlined, CloudDownloadOutlined, DeleteOutlined, EyeInvisibleOutlined, FileZipOutlined, TagOutlined, UndoOutlined,
+    CheckOutlined, CloudDownloadOutlined, DeleteOutlined, EyeInvisibleOutlined, FileZipOutlined, MinusCircleOutlined, PlusCircleOutlined,
+    TagOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import React from "react";
 
@@ -25,6 +26,7 @@ export default function PartSelectionBar({ selection, parts, actions, admin, rel
     const { items } = selection;
     const present = items.filter(part => !isMissing(part));
     const convertible = present.filter(part => part.convertible);
+    const counted = present.some(part => part.counted);
     const done = () => {
         selection.stop();
         reload();
@@ -48,6 +50,13 @@ export default function PartSelectionBar({ selection, parts, actions, admin, rel
                     onClick: () => admin.onConvert(convertible),
                 },
                 { key: 'refresh', label: 'Refresh', icon: <CloudDownloadOutlined/>, disabledReason: noFile, onClick: () => admin.onRefresh(present) },
+                {
+                    key: 'count',
+                    label: counted || noFile ? 'Leave out of the count' : 'Count again',
+                    icon: counted || noFile ? <MinusCircleOutlined/> : <PlusCircleOutlined/>,
+                    disabledReason: noFile,
+                    onClick: () => actions.count(present, !counted, done),
+                },
                 { key: 'ignore', label: 'Ignore', icon: <EyeInvisibleOutlined/>, disabledReason: noFile, onClick: () => actions.ignore('parts', present, done) },
                 { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, disabledReason: nothing, onClick: () => actions.remove('parts', items, done, reload) },
             ].filter(Boolean) : []),

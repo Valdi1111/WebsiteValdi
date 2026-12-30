@@ -22,6 +22,7 @@ use App\MangaBundle\Service\ScanProgress;
 use App\Tests\MangaBundle\MangaDatabaseTrait;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Filesystem\Filesystem;
@@ -81,6 +82,23 @@ class SeriesRelinkerTest extends TestCase
         $this->assertSame([1, 2], [$gone->getPosition(), $this->part('A', 'Chapter 1.zip')->getPosition()]);
         $this->assertSame([[1, true], [2, false]], array_map(fn (User $user): array => [$this->progressOf($user, $gone)->getPage(), $this->progressOf($user, $gone)->isFinished()], [$this->user, $this->other]));
         $this->assertCount(2, $this->progress);
+    }
+
+    #[TestWith([true, false])]
+    #[TestWith([false, true])]
+    #[TestWith([true, true])]
+    public function testAPartLeftOutOfTheCountStaysOut(bool $old, bool $new): void
+    {
+        $this->fixture->archive('A/Notes.zip', ['1.jpg']);
+        $this->scan(1);
+        $gone = $this->part('A', 'Notes.zip')->setCounted($old);
+        rename($this->fixture->root . '/A/Notes.zip', $this->fixture->root . '/A/The end.zip');
+        $this->scan(1);
+        $target = $this->part('A', 'The end.zip')->setCounted($new);
+
+        $this->seriesRelinker()->relinkPart($gone, $target->getId());
+
+        $this->assertSame($old && $new, $this->part('A', 'The end.zip')->isCounted());
     }
 
     /**
@@ -211,6 +229,28 @@ class SeriesRelinkerTest extends TestCase
 
         $scan = $this->scan(2);
         $this->assertSame([0, 0, 0], [$scan['added'], $scan['updated'], $scan['missing']]);
+    }
+
+    #[DataProvider('originalUrls')]
+    public function testWhereASeriesComesFrom(?string $old, ?string $new, string $expected): void
+    {
+        [$gone, $series] = $this->movedSeries();
+        $gone->setOriginalUrl($old);
+        $series->setOriginalUrl($new);
+
+        $this->seriesRelinker()->relinkSeries($gone, $series->getId());
+
+        $this->assertSame($expected, $gone->getOriginalUrl());
+    }
+
+    /**
+     * @return iterable<string, array{?string, ?string, string}> of the series that is gone, of the new one, after it
+     */
+    public static function originalUrls(): iterable
+    {
+        yield 'only the old one says it' => ['https://example.com/old', null, 'https://example.com/old'];
+        yield 'only the new one says it' => [null, 'https://example.com/new', 'https://example.com/new'];
+        yield 'both say it' => ['https://example.com/old', 'https://example.com/new', 'https://example.com/old'];
     }
 
     public function testTheMetadataOfASeries(): void

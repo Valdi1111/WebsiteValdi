@@ -166,12 +166,13 @@ function SeriesContent({ seriesId }) {
             edit: part => openPart('part', [part]),
             refresh: part => latest.current.refresh(part),
             convert: part => latest.current.convert(part),
+            count: part => itemActions.count([part], !part.counted, load),
             ignore: part => itemActions.ignore('parts', [part], reload),
             relink: part => openPart('relinkPart', [part]),
             remove: part => itemActions.remove('parts', [part], reload, reload),
             converting,
         } : null,
-    }), [mark, describe, isAdmin, openPart, itemActions, reload, converting]);
+    }), [mark, describe, isAdmin, openPart, itemActions, load, reload, converting]);
 
     if (error?.missing) {
         return <Flex style={{ width: '100%' }} justify="center" align="center">

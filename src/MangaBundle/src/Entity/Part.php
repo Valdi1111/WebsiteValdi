@@ -73,6 +73,10 @@ class Part
     #[ORM\Column(length: 20, enumType: DiskState::class, options: ['default' => DiskState::Present])]
     private DiskState $state = DiskState::Present;
 
+    /** Not for what an admin leaves out, such as the notes of the author: it is read as the others, and is in no count */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $counted = true;
+
     /**
      * The fields an admin corrected, which nothing changes by itself. Null for none
      *
@@ -254,6 +258,18 @@ class Part
     public function isPresent(): bool
     {
         return $this->state === DiskState::Present;
+    }
+
+    public function isCounted(): bool
+    {
+        return $this->counted;
+    }
+
+    public function setCounted(bool $counted): static
+    {
+        $this->counted = $counted;
+
+        return $this;
     }
 
     /**

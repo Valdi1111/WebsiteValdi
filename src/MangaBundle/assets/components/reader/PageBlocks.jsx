@@ -6,6 +6,40 @@ import React from "react";
 /** Also seen over a white page */
 const NOT_READ = 'rgb(128 128 128 / 45%)';
 
+/** Filled up to the page on the screen, which is brighter */
+const colorOfBlock = (index, current, { colorPrimary }) => {
+    if (index === current) {
+        return { background: colorPrimary };
+    }
+    return index < current ? { background: colorPrimary, opacity: 0.6 } : { background: NOT_READ };
+};
+
+const blockShown = (blocks, shown) => blocks.findIndex(([first]) => first === shown[0]);
+
+/**
+ * The progress on a phone: a very thin line with the same blocks, without numbers, only to be looked at. It is on top of
+ * the bar at the bottom, and stays at the bottom of the screen when that bar hides (Reader.css).
+ *
+ * @param {Object} props the ones of PageBlocks
+ */
+export function ThinBlocks({ blocks, shown, rtl }) {
+    const { token } = antdTheme.useToken();
+    const line = React.useRef(null);
+    const size = useElementSize(line);
+    const current = blockShown(blocks, shown);
+    // In pixels of the screen, which are smaller on a phone: many pages have a gap too
+    const ratio = window.devicePixelRatio;
+
+    return <div
+        ref={line}
+        className="manga-thin-blocks"
+        style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: blockGap((size?.width ?? 0) * ratio, blocks.length) / ratio }}
+        aria-hidden="true"
+    >
+        {blocks.map(([first], index) => <div key={first} style={colorOfBlock(index, current, token)}/>)}
+    </div>;
+}
+
 /**
  * The progress on a desktop: a line of blocks at the bottom of the pages, or on a side, one for each page or for the two
  * side by side. The pointer near its side sees which page a block is, and a click on the line goes there. The keyboard has
@@ -39,7 +73,7 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
     const reversed = rtl && !onSide;
     const withLights = style === LIGHT;
     const open = pointed !== null && !withLights;
-    const current = blocks.findIndex(([first]) => first === shown[0]);
+    const current = blockShown(blocks, shown);
     const length = (onSide ? size?.height : size?.width) ?? 0;
 
     const blockOf = ({ clientX, clientY }) => {
@@ -65,15 +99,9 @@ export default function PageBlocks({ blocks, shown, count, rtl, style, position,
         };
     }, []);
 
-    const colorOf = index => {
-        if (index === current) {
-            return { background: token.colorPrimary };
-        }
-        if (withLights) {
-            return { background: index === pointed ? '#fff' : index < current ? token.colorPrimary : 'rgb(255 255 255 / 45%)' };
-        }
-        return index < current ? { background: token.colorPrimary, opacity: 0.6 } : { background: NOT_READ };
-    };
+    const colorOf = index => (withLights && index !== current
+        ? { background: index === pointed ? '#fff' : index < current ? token.colorPrimary : 'rgb(255 255 255 / 45%)' }
+        : colorOfBlock(index, current, token));
     // The numbers have the same room for every page: the blocks do not move
     const digits = String(count).length;
     const numberStyle = { minWidth: `${blocks.some(block => block.length > 1) ? digits * 2 + 1 : digits}ch` };

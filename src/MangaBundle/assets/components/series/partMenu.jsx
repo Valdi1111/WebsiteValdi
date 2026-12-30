@@ -1,7 +1,7 @@
 import { isMissing, isReadable } from "@MangaBundle/utils/parts";
 import {
     CheckOutlined, CloudDownloadOutlined, DeleteOutlined, EditOutlined, EyeInvisibleOutlined, FileTextOutlined, FileZipOutlined, LinkOutlined,
-    ReadOutlined, UndoOutlined,
+    MinusCircleOutlined, PlusCircleOutlined, ReadOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import React from "react";
 
@@ -18,6 +18,7 @@ import React from "react";
  * @property {(part: Object) => void} edit
  * @property {(part: Object) => void} refresh
  * @property {(part: Object) => void} convert
+ * @property {(part: Object) => void} count takes the part out of the count, or back in
  * @property {(part: Object) => void} ignore
  * @property {(part: Object) => void} relink
  * @property {(part: Object) => void} remove
@@ -52,6 +53,9 @@ export default function partMenu(part, actions) {
             part.convertible && { key: 'convert', label: 'Convert to CBZ', icon: <FileZipOutlined/>, disabled: admin.converting, onClick: () => admin.convert(part) },
             { key: 'edit', label: 'Edit', icon: <EditOutlined/>, onClick: () => admin.edit(part) },
             { key: 'refresh', label: 'Refresh', icon: <CloudDownloadOutlined/>, onClick: () => admin.refresh(part) },
+            part.counted
+                ? { key: 'count', label: 'Leave out of the count', icon: <MinusCircleOutlined/>, onClick: () => admin.count(part) }
+                : { key: 'count', label: 'Count again', icon: <PlusCircleOutlined/>, onClick: () => admin.count(part) },
             { key: 'ignore', label: 'Ignore', icon: <EyeInvisibleOutlined/>, onClick: () => admin.ignore(part) },
             remove,
         ] : []),

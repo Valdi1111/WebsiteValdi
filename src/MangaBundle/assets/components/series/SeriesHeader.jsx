@@ -3,7 +3,7 @@ import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { formatDateFromIso } from "@CoreBundle/format-utils";
 import { LastKnownVolume } from "@MangaBundle/components/series/SeriesReleases";
-import { hasMetadata, readable } from "@MangaBundle/utils/metadata";
+import { hasMetadata, readable, siteOf } from "@MangaBundle/utils/metadata";
 import { isReadable, ownedOf } from "@MangaBundle/utils/parts";
 import { seriesProgress } from "@MangaBundle/utils/progress";
 import { LinkOutlined, ReadOutlined, StarFilled } from "@ant-design/icons";
@@ -25,7 +25,7 @@ function mainAction({ continue: next, last_read: lastRead, parts }) {
         return { partId, label: lastRead ? 'Continue' : 'Start reading', note: page > 1 ? `${label}, page ${page}` : label };
     }
     const first = parts.find(isReadable);
-    return first ? { partId: first.id, label: 'Read again', note: first.label } : null;
+    return first ? { partId: first.id, label: lastRead ? 'Read again' : 'Start reading', note: first.label } : null;
 }
 
 function People({ label, names }) {
@@ -67,7 +67,7 @@ export default function SeriesHeader({ series, onMatch }) {
     const isMobile = useIsMobile();
     const action = mainAction(series);
     const owned = ownedOf(series);
-    const { metadata, match, releases } = series;
+    const { metadata, match, releases, original_url: originalUrl } = series;
     const described = hasMetadata(metadata);
 
     return <Flex gap={isMobile ? 12 : '16px 32px'} wrap style={{ marginBottom: isMobile ? 12 : 24 }}>
@@ -85,6 +85,9 @@ export default function SeriesHeader({ series, onMatch }) {
             {owned && <Text>You have {owned.have} of {owned.total} {owned.noun}</Text>}
             {series.last_read && <Text type="secondary">Last read on {formatDateFromIso(series.last_read)}</Text>}
             {releases && <LastKnownVolume releases={releases}/>}
+            {originalUrl && <Text type="secondary">
+                Taken from <a href={originalUrl} target="_blank" rel="noreferrer">{siteOf(originalUrl)}</a>
+            </Text>}
             {action && <Link to={paths.part(action.partId)} style={{ marginTop: 8, maxWidth: '100%' }}>
                 <Button type="primary" size="large" icon={<ReadOutlined/>}>{action.label}</Button>
             </Link>}

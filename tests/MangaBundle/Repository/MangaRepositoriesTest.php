@@ -71,6 +71,7 @@ class MangaRepositoriesTest extends KernelTestCase
                 $this->assertStringContainsString('s.state = :present', $dql, 'A series that is gone is neither read nor unread');
                 $this->assertStringContainsString('bpr.user = :user', $dql);
                 $this->assertSame($left, substr_count($dql, 'lpr.user = :user AND lpr.finished = :finished'));
+                $this->assertSame($left, substr_count($dql, 'lp.counted = :counted'), 'What is left, among the parts that count');
             }
             $this->assertSame($filter === SeriesListFilter::Unread, str_contains($this->recordedDql[0], 'NOT EXISTS (SELECT bp.id'));
             $this->assertSame($filter === SeriesListFilter::Read, str_contains($this->recordedDql[0], 'NOT EXISTS (SELECT lp.id'));
@@ -82,6 +83,7 @@ class MangaRepositoriesTest extends KernelTestCase
         new SeriesRepository($this->recordingRegistry(Series::class))->statistics(new User(), [1, 2]);
 
         $this->assertCompiles();
+        $this->assertSame(3, substr_count($this->recordedDql[0], 'p.state = :present AND p.counted = :counted'), 'The parts, the volumes and the ones that were read');
     }
 
     public function testTheSeriesWithVolumes(): void

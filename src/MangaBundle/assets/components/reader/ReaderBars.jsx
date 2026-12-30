@@ -1,24 +1,27 @@
 import BookFullscreen from "@BooksBundle/components/books/BookFullscreen";
-import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
+import { ThinBlocks } from "@MangaBundle/components/reader/PageBlocks";
+import PartSelect from "@MangaBundle/components/reader/PartSelect";
 import { BarButton, PartButton, StartButton } from "@MangaBundle/components/reader/ReaderButtons";
+import useSeriesParts from "@MangaBundle/components/reader/useSeriesParts";
 import { typedPage } from "@MangaBundle/utils/place";
-import { ArrowLeftOutlined, StepBackwardOutlined, StepForwardOutlined } from "@ant-design/icons";
-import { Flex, Input, Slider, theme as antdTheme, Typography } from "antd";
-import { useNavigate } from "react-router";
+import { StepBackwardOutlined, StepForwardOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { Flex, Input, theme as antdTheme, Typography } from "antd";
 import React from "react";
 
 /**
- * The bar over the top of the page: back to the series, the name of the part, the parts before and after it, the full
- * screen and the settings. It is there also while a part loads, so that the full screen stays from one to the next.
+ * The bar over the top of the page: the full screen, the name of the part, the list of the parts and the settings. It is
+ * there also while a part loads, so that the full screen stays from one to the next.
  *
  * @param {?Object} part PartDetail
+ * @param {number} partId the part of the address
+ * @param {?{id: number}} series while another part loads, the one of the part before it
  * @param {boolean} hidden
  * @param {React.ReactNode} settings
  */
-export function ReaderHeader({ part, hidden, settings }) {
+export function ReaderHeader({ part, partId, series, hidden, settings }) {
     const { token } = antdTheme.useToken();
-    const navigate = useNavigate();
-    const { paths } = useLibrary();
+    const list = useSeriesParts(series?.id ?? null, !hidden);
+    const select = React.useRef(null);
 
     return <Flex
         component="header"
@@ -27,19 +30,29 @@ export function ReaderHeader({ part, hidden, settings }) {
         className={`manga-bar is-top${hidden ? ' is-hidden' : ''}`}
         style={{ background: token.colorBgContainer, borderBottom: `1px solid ${token.colorBorderSecondary}` }}
     >
-        <BarButton
-            type="text"
-            icon={<ArrowLeftOutlined/>}
-            label="Back to the series"
-            onClick={() => navigate(part ? paths.series(part.series.id) : paths.library)}
-        />
+        <BookFullscreen/>
         <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
             <Typography.Text strong ellipsis style={{ display: 'block' }}>{part?.label}</Typography.Text>
             <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{part?.series.title}</Typography.Text>
         </div>
-        <PartButton other={part?.previous} name="Previous" icon={<StepBackwardOutlined/>}/>
-        <PartButton other={part?.next} name="Next" icon={<StepForwardOutlined/>}/>
-        <BookFullscreen/>
+        <PartSelect
+            // A turn of the page closes it
+            key={String(hidden)}
+            ref={select}
+            className="manga-part-list"
+            style={{ width: 32, height: 32 }}
+            partId={partId}
+            {...list}
+            // Closed with its button it would keep the focus, and the keys are for the pages
+            onOpenChange={open => (open ? list.load() : select.current?.blur())}
+            disabled={!series}
+            // The keyboard would cover the list
+            showSearch={false}
+            suffixIcon={<UnorderedListOutlined/>}
+            // A long name is cut: a wider list would go out of the screen
+            popupMatchSelectWidth={260}
+            placement="bottomRight"
+        />
         {settings}
     </Flex>;
 }
@@ -86,22 +99,21 @@ function PageCounter({ text, count, goTo }) {
 }
 
 /**
- * The bar over the bottom of the page: the slider, whose page is shown when it is released, and below it the page
- * between the parts before and after.
+ * The bar over the bottom of the page: the page, between the buttons for the parts before and after. The line of the
+ * progress is on top of it, and stays when the bar hides.
  *
  * @param {Object} part PartDetail
+ * @param {number[][]} blocks the pages shown together
  * @param {number[]} shown the pages on the screen
  * @param {number} count
- * @param {boolean} rtl the slider goes from right to left, and the next part is on the left
+ * @param {boolean} rtl the next part is on the left
  * @param {boolean} hidden
  * @param {boolean} atStart
  * @param {(page: number) => void} goTo
  * @param {() => void} onStart
  */
-export function ReaderFooter({ part, shown, count, rtl, hidden, atStart, goTo, onStart }) {
+export function ReaderFooter({ part, blocks, shown, count, rtl, hidden, atStart, goTo, onStart }) {
     const { token } = antdTheme.useToken();
-    // The page under the finger
-    const [dragged, setDragged] = React.useState(null);
 
     const previous = { other: part.previous, name: 'Previous' };
     const next = { other: part.next, name: 'Next' };
@@ -109,36 +121,17 @@ export function ReaderFooter({ part, shown, count, rtl, hidden, atStart, goTo, o
 
     return <Flex
         component="footer"
-        vertical
+        align="center"
+        justify="space-between"
         gap={8}
         className={`manga-bar is-bottom${hidden ? ' is-hidden' : ''}`}
-        style={{ background: token.colorBgContainer, borderTop: `1px solid ${token.colorBorderSecondary}` }}
+        style={{ background: token.colorBgContainer }}
     >
+        <ThinBlocks blocks={blocks} shown={shown} rtl={rtl}/>
         {!atStart && <StartButton onClick={onStart}/>}
-        <Slider
-            min={1}
-            max={count}
-            value={dragged ?? shown[0]}
-            onChange={setDragged}
-            onChangeComplete={value => {
-                setDragged(null);
-                if (value !== shown[0]) {
-                    goTo(value);
-                }
-            }}
-            disabled={count < 2}
-            // The arrows turn the pages, also with the focus on the handle
-            keyboard={false}
-            reverse={rtl}
-            tooltip={{ open: dragged !== null }}
-            ariaLabelForHandle="Page"
-            style={{ margin: '4px 10px' }}
-        />
-        <Flex align="center" justify="space-between" gap={8}>
-            <PartButton {...left} icon={<StepBackwardOutlined/>}>{left.name}</PartButton>
-            {/* A turn of the page closes the field */}
-            <PageCounter key={String(hidden)} text={String(dragged ?? shown.join('-'))} count={count} goTo={goTo}/>
-            <PartButton {...right} icon={<StepForwardOutlined/>} iconPlacement="end">{right.name}</PartButton>
-        </Flex>
+        <PartButton {...left} icon={<StepBackwardOutlined/>}/>
+        {/* A turn of the page closes the field */}
+        <PageCounter key={String(hidden)} text={shown.join('-')} count={count} goTo={goTo}/>
+        <PartButton {...right} icon={<StepForwardOutlined/>}/>
     </Flex>;
 }

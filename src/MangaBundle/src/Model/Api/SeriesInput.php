@@ -22,6 +22,10 @@ readonly class SeriesInput
 
         /** Null: as the library */
         public ?PlainNumber     $plainNumber = null,
+
+        #[Assert\Url(normalizer: 'trim')]
+        #[Assert\Length(max: 2000)]
+        public ?string          $originalUrl = null,
     ) {
     }
 }

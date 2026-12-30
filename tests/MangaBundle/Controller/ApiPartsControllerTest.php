@@ -210,10 +210,23 @@ class ApiPartsControllerTest extends KernelTestCase
         $this->save($series = new Series($this->library(2), 'B'));
         $this->save($other = new Part($series, 'Chapter 1.zip', PartType::Archive));
 
-        $this->assertSame(['parts' => [3, 5]], $this->json($this->controller()->editSeveral(new PartsBulkInput(PartKind::Volume, [3, 5, $other->getId(), 99]))));
+        $this->assertSame(['parts' => [3, 5]], $this->json($this->controller()->editSeveral(new PartsBulkInput([3, 5, $other->getId(), 99], PartKind::Volume))));
 
         $this->assertSame([3 => 1, 5 => 2, 2 => 3, 4 => 4], array_map(static fn (Part $part): int => $part->getPosition(), array_replace([3 => null, 5 => null, 2 => null, 4 => null], array_intersect_key($this->parts, [2 => 0, 3 => 0, 4 => 0, 5 => 0]))), 'The volumes are first');
         $this->assertSame([['kind'], [], PartKind::Chapter], [$this->parts[3]->getLockedFields(), $this->parts[2]->getLockedFields(), $other->getKind()]);
+        $this->assertTrue($this->parts[3]->isCounted());
+    }
+
+    public function testSeveralLeftOutOfTheCount(): void
+    {
+        $counted = fn (): array => array_map(fn (int $id): bool => $this->parts[$id]->isCounted(), [2, 3, 5]);
+
+        $this->controller()->editSeveral(new PartsBulkInput([3, 5], counted: false));
+        $this->assertSame([true, false, false], $counted());
+        $this->assertSame([PartKind::Chapter, []], [$this->parts[3]->getKind(), $this->parts[3]->getLockedFields()], 'The kind stays, without a lock');
+
+        $this->controller()->editSeveral(new PartsBulkInput([3], counted: true));
+        $this->assertSame([true, true, false], $counted());
     }
 
     /**

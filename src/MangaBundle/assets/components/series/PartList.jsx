@@ -27,10 +27,12 @@ function columnsOf(compact, selecting, dated) {
  */
 const PartRow = React.memo(function PartRow({ part, actions, onSelect, selecting, selected, compact, dated }) {
     const { paths } = useLibrary();
-    const { id, label, path, name, error, page_count: count, size, created, release_date: released, progress } = part;
+    const { id, label, path, name, error, page_count: count, size, created, release_date: released, counted, progress } = part;
     const missing = isMissing(part);
     const { text, problem } = readingState(part);
     const file = path || name;
+    // The end of a long name is cut
+    const note = [!counted && 'not counted', file !== label && file].filter(Boolean).join(', ');
     const pages = count > 0 ? count.toLocaleString() : '';
     const menu = partMenu(part, actions);
 
@@ -55,7 +57,7 @@ const PartRow = React.memo(function PartRow({ part, actions, onSelect, selecting
         />}
         <div className="manga-parts-name">
             {isReadable(part) ? <Link className="manga-parts-link" to={paths.part(id)}>{label}</Link> : label}
-            {file !== label && <div className="manga-parts-note" title={file}>{file}</div>}
+            {note && <div className="manga-parts-note" title={note}>{note}</div>}
             {compact && <div className="manga-parts-note">
                 {[
                     count > 0 && formatCount(count, 'page'),

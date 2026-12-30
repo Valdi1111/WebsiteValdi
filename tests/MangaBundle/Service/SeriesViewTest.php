@@ -92,6 +92,18 @@ class SeriesViewTest extends TestCase
         $this->assertNull($this->toContinue());
     }
 
+    public function testAPartLeftOutOfTheCount(): void
+    {
+        $this->parts[4]->setCounted(false);
+        $this->read(2, 20, true, '-1 day');
+        $this->assertSame('Chapter 3', $this->toContinue()['label'], 'It keeps its place in the reading');
+        $this->assertSame([true, true, false, true], array_column($this->view()->detail($this->user, $this->manga)['parts'], 'counted'));
+
+        $this->read(1, 20, true, '-2 days');
+        $this->read(4, 20, true, '-1 hour');
+        $this->assertNull($this->toContinue(), 'Everything that counts is read');
+    }
+
     public function testTheListHasItForTheSeriesBegun(): void
     {
         $this->read(2, 7, false, '-1 day');
@@ -145,6 +157,14 @@ class SeriesViewTest extends TestCase
         $keys = array_flip(['reading_mode', 'library_reading_mode', 'reading_direction', 'library_reading_direction', 'plain_number', 'library_plain_number']);
 
         $this->assertEquals(['reading_mode' => ReadingMode::Automatic, 'library_reading_mode' => ReadingMode::Strip, 'reading_direction' => ReadingDirection::Automatic, 'library_reading_direction' => ReadingDirection::LeftToRight, 'plain_number' => null, 'library_plain_number' => PlainNumber::Chapter], array_intersect_key($this->view()->detail($this->user, $this->manga), $keys));
+    }
+
+    public function testWhereTheSeriesComesFrom(): void
+    {
+        $this->assertNull($this->view()->detail($this->user, $this->manga)['original_url']);
+
+        $this->manga->setOriginalUrl('https://example.com/title/1');
+        $this->assertSame('https://example.com/title/1', $this->view()->detail($this->user, $this->manga)['original_url']);
     }
 
     public function testTheReleases(): void

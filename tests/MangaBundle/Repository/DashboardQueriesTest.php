@@ -29,7 +29,7 @@ class DashboardQueriesTest extends KernelTestCase
         $this->assertStringContainsString('op.part = o AND op.user = :user', $dql, 'What is left is of the same user');
         $this->assertStringContainsString('p.state = :present', $dql);
         $this->assertStringContainsString('s.state = :present', $dql);
-        $this->assertStringContainsString('o.state = :present', $dql);
+        $this->assertStringContainsString('o.state = :present AND o.counted = :counted', $dql);
         $this->assertStringEndsWith('ORDER BY lastRead DESC, s.id DESC', $dql);
     }
 
@@ -52,7 +52,7 @@ class DashboardQueriesTest extends KernelTestCase
 
         $repository->findAdditions([1, 2]);
         $dql = $this->assertOneQueryCompiles();
-        $this->assertStringContainsString('p.state = :present', $dql);
+        $this->assertStringContainsString('p.state = :present AND p.counted = :counted', $dql);
         $this->assertStringEndsWith('GROUP BY p.series, p.created ORDER BY p.created DESC', $dql, 'The newest addition is the first one');
     }
 

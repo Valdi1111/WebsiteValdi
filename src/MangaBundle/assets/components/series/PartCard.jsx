@@ -22,7 +22,7 @@ import React from "react";
  */
 function PartCard({ part, repeated, actions, onSelect, selecting, selected }) {
     const { paths } = useLibrary();
-    const { id, label, path, name, folder, error, page_count: count, progress } = part;
+    const { id, label, path, name, folder, error, page_count: count, counted, progress } = part;
     const read = Boolean(progress?.finished);
     const missing = isMissing(part);
     const readable = isReadable(part);
@@ -38,7 +38,7 @@ function PartCard({ part, repeated, actions, onSelect, selecting, selected }) {
         coverUrl={error && part.cover_source === 'page' ? null : part.cover_url}
         title={label}
         hint={path || undefined}
-        subtitle={<>{problem || (progress && !read) ? text : formatCount(count, 'page')}{place && <><br/><span style={placeStyle}>{place}</span></>}</>}
+        subtitle={<>{problem || (progress && !read) ? text : formatCount(count, 'page')}{!counted && <><br/>not counted</>}{place && <><br/><span style={placeStyle}>{place}</span></>}</>}
         fraction={progress ? progress.page / Math.max(count, 1) : 0}
         read={read}
         missing={missing}

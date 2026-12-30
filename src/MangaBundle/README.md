@@ -119,7 +119,7 @@ A folder of the library that is empty is taken for a disk that is not mounted: "
 The row of a part holds the progress of the users, the corrections, the locks and the metadata. When its file is replaced, the row goes on with the new one, and the image of its first page and its page sizes are made again (`Relinker`). A saved page after the last one becomes the last one.
 
 - **Only the format changes** (folder, `.zip`, `.cbz`, `.cbr`, in every direction): the scan does it. The path without the extension must be the same, in the same series. The old file must be gone, and exactly one file can be the new one.
-- **Both formats were there for a while:** when the old one goes, its row takes the place of the new one. A user who has a progress in both keeps the one in the new file. What an admin corrected in either of the two rows stays (kind, number, metadata, cover). Where both were corrected the old one counts.
+- **Both formats were there for a while:** when the old one goes, its row takes the place of the new one. A user who has a progress in both keeps the one in the new file. What an admin corrected in either of the two rows stays (kind, number, metadata, cover, left out of the counts). Where both were corrected the old one counts.
 - **The name changes:** an admin says what the part is now ("Relink", `SeriesRelinker`). The kind and the number come from the new name, except the locked ones.
 - **A series that was renamed, or moved to another library:** an admin chooses the new one. The parts are matched by path, then by path without the extension, then by kind and number, when only one part of each side has them (`PartMatcher`). What only one side has stays: the old parts as missing, the new ones as they are. The old series keeps its title, its settings and its metadata. What it does not have comes from the new one: a title that is not only the name of the folder, a setting, the match with MangaBaka, a field or a cover that an admin changed.
 
@@ -141,8 +141,8 @@ After an error the `.cbr` is as it was, the reason is in the state of the conver
 | Table | Entity | Content |
 | :--- | :--- | :--- |
 | `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `content`, `reading_mode`, `reading_direction` and `plain_number` (§1), `created` |
-| `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
-| `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes, the missing parts last), `fixed_position`, `page_count`, `size`, `modified`, `error`, `state`, `locked_fields` (what no setting and no refresh changes: `kind`, `number`), `created` |
+| `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `original_url` (the page an admin says the files come from), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
+| `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes, the missing parts last), `fixed_position`, `page_count`, `size`, `modified`, `error`, `state`, `counted` (`false`: an admin left it out of the counts, §6.3), `locked_fields` (what no setting and no refresh changes: `kind`, `number`), `created` |
 | `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `total_chapters`, `total_volumes`, `rating` (0 to 100), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_part_metadata` | `PartMetadata` | One row for a part that has any of it: `description`, `release_date`, `isbn`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_progress` | `Progress` | For a user and a part: `page` (from 1), `page_offset` (how much of the page is above the screen, from 0 to 1, for the vertical mode), `finished`, `last_read`. No row: never opened |
@@ -199,10 +199,10 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `PUT` | `…/series` | admin | Body `{series: [ids], reading_mode, reading_direction}`; the one that is `null` or not there stays as it is. Answers `{series: [ids]}` |
 | `PUT` | `…/series/mark-read`, `…/series/mark-unread` | user | Body `{series: [ids]}`: every part of them, also the missing ones. Answers `{series: [ids]}` |
 | `GET` | `…/series/{series}` | user | `SeriesDetail` |
-| `PUT` | `…/series/{series}` | admin | Body `{title, reading_mode, reading_direction, plain_number}`, where `plain_number: null` is "as the library". A title that changes is locked. Answers `SeriesDetail` |
+| `PUT` | `…/series/{series}` | admin | Body `{title, reading_mode, reading_direction, plain_number, original_url}`, where `plain_number: null` is "as the library" and `original_url: null` removes the address. A title that changes is locked. Answers `SeriesDetail` |
 | `GET` | `…/parts/{part}` | user | `PartDetail`, for the reader |
 | `PUT` | `…/parts/{part}` | admin | Body `{kind, number, fixed_position, locked?}`, where `null` is "no number" and "automatic place". A kind or a number that changes is locked. `locked`, when it is there, says which of `kind` and `number` are locked after it: any other name is dropped, and the locks of the other fields stay. Answers `SeriesDetail`, because the other parts move too |
-| `PUT` | `…/parts` | admin | Body `{parts: [ids], kind}`: the same kind for several parts, which is locked. Answers `{parts: [ids]}` |
+| `PUT` | `…/parts` | admin | Body `{parts: [ids], kind, counted}`: the same kind for several parts, which is locked, and whether they are in the counts. The one that is `null` or not there stays as it is. Answers `{parts: [ids]}` |
 | `GET` | `…/parts/{part}/pages/{page}?v={version}&small=1` | user | The image of a page, from 1. `small`: the one for a phone (§5) |
 | `PUT` | `…/parts/{part}/progress` | user | Body `{page, offset, finished}`: `offset` is how much of the page is above the screen, from 0 to 1. The reader sends `finished: true` at the last page. A finished part stays finished when it is opened again |
 | `PUT` | `…/parts/mark-read`, `…/parts/mark-unread` | user | Body `{parts: [ids]}`. Unread deletes the progress |
@@ -264,22 +264,23 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 **`SeriesDetail`**: a `Series` with:
 - `parts`: `[Part]` in their order, with the missing ones where they were;
 - `library_reading_mode`, `library_reading_direction`, `plain_number` (`null`: as the library) and `library_plain_number`;
+- `original_url`: the page the files come from (`http` or `https`), `null` when no admin wrote it. MangaBaka never changes it;
 - `match`: `{mangabaka_id, url, manual}` or `null` (§7);
 - `metadata`: `{description, authors, artists, genres, status, year, type, total_chapters, total_volumes, rating, fetched, locked}`, or `null` when there is nothing at all. It can also hold locks only. `locked` can have `title`, `description`, `authors`, `artists`, `genres`, `status`, `year` and `cover`;
 - `releases` (§8): `{mangabaka_id, checked, last_volume, new_volumes, upcoming_volumes}`, `null` for a series without numbered volumes, or that was never looked for. A volume is `{title: "Volume 15", date: "2026-12-08"}`. `last_volume` is the last one MangaBaka knows, `null` when it has no data.
 
-**`Continue`**: `{part_id, label, page}`, where the button "Continue" leads: the part read last at its page, or the next one that is not finished, then the ones before it that are not. The first part when nothing was read, `null` when every part that can be read is finished.
+**`Continue`**: `{part_id, label, page}`, where the button "Continue" leads: the part read last at its page, or the next one that is not finished, then the ones before it that are not. `null` when no part that counts and can be read is left, else the first part when nothing was read.
 
 **`Dashboard`**: `{continue: [item], libraries: [{id, name, items: [item]}]}`, at most 20 items in a row, one for each series.
 - An item of `continue`: `{series_id, library_id, title, cover_url, part_id, label, page, page_count, last_read}`, the series read last first. `part_id`, `label` and `page` are the ones of `Continue`. A series with nothing left to read is not there.
-- An item of a library: `{series_id, library_id, title, cover_url, parts_count, volumes_count, label, created}`, the newest addition first. The counts are of the parts added within a day of the newest one of the series, whose date is `created`. `label` is the one of the part when it is alone, else `null`.
+- An item of a library: `{series_id, library_id, title, cover_url, parts_count, volumes_count, label, created}`, the newest addition first. The counts are of the parts added within a day of the newest one of the series, whose date is `created`, without the ones left out of the counts. `label` is the one of the part when it is alone, else `null`.
 - `libraries` has the library with the newest addition first, without the ones that have no series. `cover_url` is the one of the series, as in the list.
 
 **`Part`**
 ```json
 {
   "id": 18, "series_id": 6, "path": "Season 1/Ch. 2.zip", "name": "Ch. 2", "folder": "Season 1", "type": "archive",
-  "state": "present", "kind": "chapter", "number": 2, "label": "Chapter 2", "position": 2, "fixed_position": null,
+  "state": "present", "counted": true, "kind": "chapter", "number": 2, "label": "Chapter 2", "position": 2, "fixed_position": null,
   "page_count": 40, "size": 229464, "error": null, "convertible": false, "created": "2026-12-26T22:58:03+01:00",
   "progress": {"page": 2, "offset": 0, "finished": false, "last_read": "2026-12-26T23:00:20+01:00"},
   "locked": [], "release_date": null, "has_description": false, "cover_url": "https://…", "cover_source": "page"
@@ -287,6 +288,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 ```
 - `label`: what to show, the kind and the number, or the name.
 - `state`: `present` or `missing`. The first page of a missing part cannot be read any more, but `cover_url` may still give the image in the cache.
+- `counted`: `false` for a part that an admin left out of the counts. It is in none of `parts_count`, `volumes_count`, `chapters_count` and `finished_count`, nor in what was added to a library.
 - `error`: why it cannot be read. Such a part has no cover, unless an admin chose one, and `GET …/parts/{part}` answers `422`, as for a folder whose images are gone since the scan.
 - `convertible`: a `.cbr` that is a RAR archive, and `error` says so.
 - `locked`: the fields that no setting and no refresh changes: `kind`, `number`, `description`, `release_date`, `cover`.
@@ -389,26 +391,28 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 ### 6.3 A series
 
 - **At the top** (`SeriesHeader`), side by side on a desktop and one below the other on a phone:
-  - the cover, and where to go on: the progress; "You have 40 of 201 chapters"; the last volume known in English (§8); and the button "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left;
+  - the cover, and where to go on: the progress; "You have 40 of 201 chapters"; the last volume known in English (§8); "Taken from" with the site of the original URL, a link to it; and the button "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left;
   - the description, cut after some lines with "more";
   - type, status, year, rating (out of 100), authors, artists and genres, with the link and the credit to MangaBaka.
 
   Without metadata only the first block is there, and the admins get "Match".
 - **Next to the title:** "2 new" and "Next: 16 Mar 2027, Volume 17", as on the shelves of the books. Each opens the list of its volumes (§8).
-- **The volumes and the chapters**, in their order, as covers or as a list. The choice is kept in this browser (`manga.partsView` in localStorage).
+- **The volumes and the chapters**, in their order, as covers or as a list. The choice is kept in this browser (`manga.partsView` in localStorage). On a phone the switch has only its icons.
   - **Covers** (`PartCard`): the page reached or the number of pages. The name of the sub-folder is under it, since the numbers can start again in each one. When two parts of the same folder have the same label (`S1 Ep. 1`, `S2 Ep. 1`), the name of the file is there too.
   - **List** (`PartList`): name and file, pages, release date when some part has one, size, when it was added, and what was read. It loads no cover of the parts. The rows out of the window are not drawn (`content-visibility`). On a narrow window the columns go below the name.
 - **The menu of a part** marks it as read or as unread. For a volume that has one it also shows the description, with the release date and the ISBN.
 - **What cannot be read** says why, and does not open. For a RAR the admins have "Convert to CBZ", which goes on in the background with a banner.
 - **Missing on the disk:** the part stays, with the bin and the red. The admins have "Relink", which lists the parts that are there, the ones with the same number first, and "Delete". When the folder of the whole series is gone, the page says it at the top, with the same two actions.
 - **"3 ignored"** (admins) opens the list of what is ignored in the series, with "Restore".
-- **"Select"** (every user) selects several parts in both views, to mark them as read or as unread. Both clear the place saved. The admins also have kind, convert, refresh, ignore and delete. While they select, "Select the notices" selects the parts with a decimal number and 5 pages or less: they are often only the notice of a delay. Some are true extras, so it only selects them.
-- **"Edit"** (admins) of the series: title, cover, reading mode, what a file named with a number only is, and the metadata. Of a part: kind, number, place, cover, and for a volume description and release date.
+- **"Leave out of the count"** (admins) is for what is not a chapter but stays, such as the notes of the author. The part is in the list and in the reading as before, with "not counted" under it. It is in no total, neither of the parts nor of the ones that were read, so a series is read without it. "Count again" is in the same place. The line above the parts says how many there are.
+- **On a phone** that line has the numbers with their icons only: missing, not counted, ignored.
+- **"Select"** (every user) selects several parts in both views, to mark them as read or as unread. Both clear the place saved. The admins also have kind, convert, refresh, the count, ignore and delete. While they select, "Select the missing" selects what is gone from the disk, to delete it together. "Select the notices" selects the parts with a decimal number and 5 pages or less, but the ones left out of the count: they are often only the notice of a delay. Some are true extras, so it only selects them.
+- **"Edit"** (admins) of the series: title, original URL, cover, reading mode, what a file named with a number only is, and the metadata. Of a part: kind, number, place, cover, and for a volume description and release date.
   - **The locks** (`LockableItem`): a field that is changed gets its lock (§7). A click on the lock takes it off, or puts it. Only what the user changed is saved. The rest stays as the server has it, because a refresh can run while the drawer is open.
   - **The cover** (`CoverPicker`) is one of MangaBaka, an uploaded image, or the automatic one (§5). A choice is saved at once, not with "Save".
 - **The menu of the series** (admins): "Match" (a search on MangaBaka, or the address of a series pasted there), "Refresh metadata", "Ignore" and "Delete".
 
-**What the two pages share** is in `components/shared/`. `useItemActions` asks the confirmation of each action:
+**What the two pages share** is in `components/shared/`. `useItemActions` asks the confirmation of each action, but not of "Leave out of the count" and "Count again", which are saved at once:
 
 - **"Delete"** says how many parts go, how large they are and how many users have a progress there. "Also delete the files from the disk" is not checked at first. Without it the parts get a line in the `.mangaignore`. The checkbox is not there when everything is already gone from the disk. For a series it says that the whole folder goes, and how many files in it the site does not list.
 - **"Ignore"** also writes the `.mangaignore`, but the progress stays.
@@ -458,14 +462,16 @@ A tap in the middle has its effect at once. The second one of a double tap shows
 
 **On a phone** (a window less than 576 px wide, or a device used with the fingers, such as a tablet) there are two bars over the pages (`ReaderBars`). The pages have the whole window, so showing the bars moves nothing. They show when a part opens, until the first turn.
 
-- At the top: back to the series, the parts before and after, full screen (it goes on in the next part), settings.
-- At the bottom: the slider, whose page is shown when it is released; below it the previous part, "12 / 153" and the next part. A tap on "12 / 153" opens a field to type a page. From right to left the slider and the two buttons are mirrored: the next part is on the left.
+- At the top: full screen (it goes on in the next part), the name of the part, the list of the parts (`PartSelect`, the same as on a desktop, without the search), settings.
+- At the bottom: the previous part, "12 / 153" and the next part. A tap on "12 / 153" opens a field to type a page. From right to left the two buttons are mirrored: the next part is on the left.
+- On top of the bar at the bottom: the progress (`ThinBlocks`), a line 2 px high with one block for each page, without numbers. It stays at the bottom of the screen when the bars hide, and a tap goes through it.
+- There is no button back to the series: the end of the part has one, and the back button of the browser leads to the page the reader was opened from.
 
 **On a desktop** there is a panel on the right (`ReaderPanel`), with the page and the part to go to and the settings. The full screen is a round button at the top right of the pages, which shows with the panel.
 
 - Not pinned, it is over the pages. It shows when a part opens and with a click in the middle, and hides when the user turns a page or scrolls.
 - Pinned (`manga.panelPinned` in localStorage), it stays, and the pages have the rest of the window. "Close" also takes the pin away.
-- The list of the parts comes from the series, the first time the panel is shown, and is asked again when the selector is opened after an error. It leaves out the ones that cannot be read. Parts with the same label have their folder next to it, or their name when they are in the same folder.
+- The list of the parts comes from the series, the first time the panel (or the bar of a phone) is shown, and is asked again when the selector is opened after an error. It leaves out the ones that cannot be read. Parts with the same label have their folder next to it, or their name when they are in the same folder.
 - A click on a field of the panel does not leave the focus there, nor does Escape in a selector: the arrows and the space bar go on turning the pages. A field reached with the Tab key keeps it.
 
 **The progress bar** of a desktop (`PageBlocks`) is a line of blocks, one for each page, or for the two side by side. At the bottom it follows the direction, on a side it goes from the top down. With the pointer 72 px or less from its side of the pages, it shows the page of the block next to it. A click on the bar goes there.
@@ -480,7 +486,7 @@ The pointer is followed on the whole area of the pages (`isNearBar`), and not wi
 
 **"Back to the start"** is a round button at the bottom right, higher when the progress bar is below it. It shows with the bars or the panel, and not at the start.
 
-**After the last page** there are buttons for the next part, the previous one, the start of this one and the series. Another turn opens the next part too, except with the wheel and in the vertical mode. The parts replace each other in the history of the browser, so its back button leads to the series.
+**After the last page** (`PartEnd`) there are buttons for the next part, the previous one and the series, one below the other. The one without a part to go to is disabled. On a phone the first two are side by side, with the same icons and in the same places as in the bar at the bottom. Another turn opens the next part too, except with the wheel and in the vertical mode. The parts replace each other in the history of the browser, so its back button leads to the page the reader was opened from.
 
 **Images** (`usePageLoader`). The page shown loads first, then the next 3 or 4, two at a time, and the ones just behind stay. The others lose their image, also while it is loading: a volume can be 250 MB. A page that cannot be loaded says so in its place, with "Try again". A phone (a screen less than 600 px wide) asks for the smaller pages (§5), also when they are zoomed.
 
@@ -598,7 +604,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Controller/MangaRoutesTest` | Over HTTP: every route refused without the role, the routes of the admins refused to a user, the image of a page with its type and cache headers, what is not served, a library whose folder is not there |
 | `Controller/LibraryRoutesTest` | Every route of a series or a part below its library: the ones of another library, and the ignored ones, are not found; every controller below a library resolves it |
 | `Controller/ApiLibrariesControllerTest`, `Service/LibraryManagerTest` | The libraries for a user and for an admin, `MANGA_LIBRARY_ROOTS`, each refusal with its message, the scan of a new library, the library of a series and of a part; a library deleted with its covers, never the covers of the others, and not while it is scanned |
-| `Controller/ApiSeriesControllerTest` | The title that is locked, `plain_number` of a series and of a library, several series together, each user marks their own |
+| `Controller/ApiSeriesControllerTest` | The title that is locked, the original URL, `plain_number` of a series and of a library, several series together, each user marks their own |
 | `Controller/ApiPartsControllerTest`, `ApiScanControllerTest` | What the reader gets, the progress, the parts of another library not marked, the corrections and their locks; one scan of each library queued at a time |
 | `Controller/ApiDashboardControllerTest` | Over HTTP: the row of the user who is logged in |
 | `Controller/MetadataRoutesTest`, `Repository/MetadataRepositoriesTest` | Over HTTP: the roles, the bodies that are refused, the errors of MangaBaka, the uploads; the queries compile |

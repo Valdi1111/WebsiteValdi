@@ -188,7 +188,8 @@ class ApiPartsController extends AbstractController
     }
 
     /**
-     * Gives several parts the same kind, and locks it: the setting of the library does not change it any more.
+     * Gives several parts the same kind, and locks it: the setting of the library does not change it any more. Or takes
+     * them out of the counts, or back in.
      */
     #[IsGranted('ROLE_ADMIN_MANGA', null, 'Access Denied.')]
     #[Route('', name: 'edit', methods: ['PUT'])]
@@ -197,8 +198,11 @@ class ApiPartsController extends AbstractController
         $parts = $this->partRepository->findInLibrary($this->library, $input->parts);
         $series = [];
         foreach ($parts as $part) {
-            $part->setKind($input->kind)->setLockedFields([...$part->getLockedFields(), 'kind']);
-            $series[$part->getSeries()->getId()] = $part->getSeries();
+            $part->setCounted($input->counted ?? $part->isCounted());
+            if ($input->kind !== null) {
+                $part->setKind($input->kind)->setLockedFields([...$part->getLockedFields(), 'kind']);
+                $series[$part->getSeries()->getId()] = $part->getSeries();
+            }
         }
         foreach ($series as $item) {
             PartOrder::apply($this->partRepository->findBySeries($item));

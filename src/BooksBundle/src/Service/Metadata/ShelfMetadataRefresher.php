@@ -14,6 +14,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 /**
  * Reads the series of the shelves again from RanobeDB and MangaBaka, on the worker, one shelf after the other. A shelf
@@ -75,8 +76,8 @@ class ShelfMetadataRefresher
     /**
      * It clears the entity manager: the library given is no longer managed after it.
      *
-     * An error on one shelf keeps what it had and does not stop the others. When MangaBaka cannot be reached, or asks to
-     * wait longer, the refresh fails.
+     * An error on one shelf keeps what it had and does not stop the others. When one of the two sites cannot be reached, or
+     * MangaBaka asks to wait longer, the refresh fails.
      *
      * @return array<string, mixed>|null its state, null when nothing was queued
      */
@@ -97,6 +98,9 @@ class ShelfMetadataRefresher
                 $result = $this->process((int) $library->getId(), $run['work'][0]);
             } catch (HttpClientException) {
                 $error = 'MangaBaka cannot be reached: try again later.';
+                break;
+            } catch (MetadataException) {
+                $error = 'RanobeDB cannot be reached: try again later.';
                 break;
             }
             $run = $progress->change(static fn (?array $run): ?array => $run === null ? null : [
@@ -143,6 +147,7 @@ class ShelfMetadataRefresher
      * @return array{errors: list<array{path: string, library_id: int, shelf_id: int, error: string}>, unmatched: list<array{id: int, name: string}>}
      *
      * @throws HttpClientException when MangaBaka cannot be reached
+     * @throws MetadataException   when RanobeDB cannot be reached
      */
     private function process(int $libraryId, array $item): array
     {
@@ -166,6 +171,9 @@ class ShelfMetadataRefresher
             }
             $error = 'MangaBaka answered with an error.';
         } catch (MetadataException $e) {
+            if ($e->getPrevious() instanceof TransportExceptionInterface) {
+                throw $e;
+            }
             $error = $e->getMessage();
         } catch (\Throwable $e) {
             // Another shelf can take the same name in this moment

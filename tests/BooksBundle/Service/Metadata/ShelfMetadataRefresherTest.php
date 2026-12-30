@@ -246,7 +246,7 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->addShelf(8, 'Mine', 84752);
         $this->answers['/v1/series/7'] = new MockResponse('', ['http_code' => 500]);
         $this->answers['/v1/series/8'] = new MockResponse('', ['http_code' => 404]);
-        $this->ranobeDb['/series/9'] = new MockResponse('', ['error' => 'Host unreachable']);
+        $this->ranobeDb['/series/9'] = new MockResponse('', ['http_code' => 500]);
 
         $this->refresher()->start($this->library);
         $run = $this->refresher()->run($this->library);
@@ -286,6 +286,21 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame([[self::COMMAND], 0], [$this->queued, $this->told]);
         $this->refresher()->startNew($this->library);
         $this->assertSame(['queued', 2, 0], $this->state(), 'The next night looks for both');
+    }
+
+    public function testRanobeDbIsNotAskedAgain(): void
+    {
+        $this->addShelf(5, 'Matched', 84752);
+        $this->addShelf(6, 'A', ranobedbId: 9);
+        $this->addShelf(7, 'B', ranobedbId: 9);
+        $this->ranobeDb['/series/9'] = new MockResponse('', ['error' => 'Host unreachable']);
+        $this->refresher()->start($this->library);
+
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame(['failed', 1, 'RanobeDB cannot be reached: try again later.', [], []], [$run['status'], $run['processed'], $run['error'], $run['errors'], $run['work']]);
+        $this->assertSame([[self::COMMAND], 1], [$this->queued, $this->told], 'The pages are told of the first one');
+        $this->assertSame([5], array_keys($this->metadata), 'The next night looks for the other ones');
     }
 
     public function testANameThatIsTakenInTheSameMoment(): void

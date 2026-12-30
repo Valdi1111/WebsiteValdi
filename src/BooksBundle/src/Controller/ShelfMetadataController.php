@@ -10,6 +10,7 @@ use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Controller\MetadataRequestTrait;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\CoverInput;
 use App\CoreBundle\Model\Metadata\MetadataMatchInput;
 use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
@@ -41,7 +42,8 @@ class ShelfMetadataController extends AbstractController
     }
 
     /**
-     * Matches the shelf with a series of MangaBaka and reads its metadata, or removes the match.
+     * Matches the shelf with a series of MangaBaka and reads its metadata, or removes the match. RanobeDB only gives the
+     * title and the volumes: when it does not answer, the next refresh takes them.
      */
     #[Route('/match', name: 'match', methods: ['PUT'])]
     public function match(
@@ -54,7 +56,12 @@ class ShelfMetadataController extends AbstractController
         if ($input->mangabakaId === null) {
             $updater->unmatch($shelf);
         } else {
-            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, $matcher->readSeries($shelf) ?: null, manual: true));
+            try {
+                $series = $matcher->readSeries($shelf) ?: null;
+            } catch (MetadataException) {
+                $series = null;
+            }
+            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, $series, manual: true));
         }
 
         return $this->json($this->view->detail($user, $shelf));

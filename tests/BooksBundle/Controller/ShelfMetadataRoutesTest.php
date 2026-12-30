@@ -107,25 +107,31 @@ class ShelfMetadataRoutesTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
-    public function testAMatchWhenASiteDoesNotAnswer(): void
+    public function testAMatchWhenMangaBakaDoesNotAnswer(): void
     {
         $client = $this->client('ROLE_ADMIN_BOOKS');
-        $error = null;
-        $matcher = $this->createStub(ShelfMatcher::class);
-        $matcher->method('readSeries')->willReturnCallback(static function () use (&$error): null {
-            return $error === null ? null : throw $error;
-        });
-        static::getContainer()->set(ShelfMatcher::class, $matcher);
-
+        static::getContainer()->set(ShelfMatcher::class, $this->createStub(ShelfMatcher::class));
         $this->mangaBaka(new MockResponse('', ['http_code' => 500]));
 
-        foreach (['MangaBaka does not answer as it should: try again later.', 'RanobeDB does not answer: try again later.'] as $message) {
-            $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/match'), ['mangabaka_id' => 84752]);
+        $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/match'), ['mangabaka_id' => 84752]);
 
-            self::assertResponseStatusCodeSame(Response::HTTP_SERVICE_UNAVAILABLE);
-            $this->assertSame($message, self::jsonResponse($client)['detail']);
-            $error = MetadataException::unavailable('RanobeDB does not answer: try again later.');
-        }
+        self::assertResponseStatusCodeSame(Response::HTTP_SERVICE_UNAVAILABLE);
+        $this->assertSame('MangaBaka does not answer as it should: try again later.', self::jsonResponse($client)['detail']);
+    }
+
+    public function testAMatchWithoutRanobeDb(): void
+    {
+        $client = $this->client('ROLE_ADMIN_BOOKS');
+        $matcher = $this->createStub(ShelfMatcher::class);
+        $matcher->method('readSeries')->willThrowException(MetadataException::unavailable('RanobeDB does not answer: try again later.'));
+        static::getContainer()->set(ShelfMatcher::class, $matcher);
+        $updater = $this->createMock(ShelfMetadataUpdater::class);
+        $updater->expects($this->once())->method('update')->with(self::anything(), 84752, null, false, true);
+        static::getContainer()->set(ShelfMetadataUpdater::class, $updater);
+
+        $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/match'), ['mangabaka_id' => 84752]);
+
+        self::assertResponseIsSuccessful();
     }
 
     public function testAnEdit(): void

@@ -538,13 +538,13 @@ A shelf that only RanobeDB knows takes the title too. Nothing else comes from Ra
 - every night after the check for new volumes, and after "Check new volumes", for the shelves that were never looked for. After a run that failed the next night goes on with what is left;
 - for a shelf whose RanobeDB series an admin changed. The old match may come from the wrong series, so it goes at once with its title. It stays when an admin chose it, or when the shelf had no series on RanobeDB before. A number that an admin wrote counts as certain in that run, as long as the shelf still has it.
 
-A shelf whose folder is gone is left out. When MangaBaka cannot be reached, or still answers `429`, the operation fails and the rest of its list is dropped. When RanobeDB does not answer, it is an error of that shelf, which stays as it was. A shelf whose RanobeDB series an admin changes during the requests is left to its next turn. The open pages load again every 3 seconds at most (`library`, §4.4). A shelf takes 2 requests, or 3 to 6 the first time, and each site gets one a second at most: a few minutes for 64 shelves (an estimate, not measured).
+A shelf whose folder is gone is left out. When one of the two sites cannot be reached, or MangaBaka still answers `429`, the operation fails and the rest of its list is dropped. Any other error of a site is an error of that shelf, which stays as it was. A shelf whose RanobeDB series an admin changes during the requests is left to its next turn. The open pages load again every 3 seconds at most (`library`, §4.4). A shelf takes 2 requests, or 3 to 6 the first time, and each site gets one a second at most: a few minutes for 64 shelves (an estimate, not measured).
 
 **What an admin does** on the page of the shelf (§4.6), through these routes, which all answer the shelf (§4.3):
 
 | Route | Behaviour |
 | :--- | :--- |
-| `PUT /shelves/{shelf}/match` `{mangabaka_id}` | Matches the shelf with a series and reads it at once. `null` removes the match, which is then never set again by itself. `422` when MangaBaka does not have the series, `503` when one of the two sites does not answer |
+| `PUT /shelves/{shelf}/match` `{mangabaka_id}` | Matches the shelf with a series and reads it at once. `null` removes the match, which is then never set again by itself. `422` when MangaBaka does not have the series, `503` when it does not answer. Without an answer of RanobeDB the shelf is matched all the same, with the title of MangaBaka until the next refresh |
 | `PUT /shelves/{shelf}/metadata` `{description, authors, artists, genres, status, year, locked}` | Writes them. A field that changes is locked, and `locked` replaces the list of the locked fields (`title` is the name) |
 | `GET /shelves/{shelf}/covers` | The covers of its series on MangaBaka, `{covers: [{id, url, label}]}`: the one of the series, then the ones of the volumes, English and Japanese. None without a match |
 | `PUT /shelves/{shelf}/cover` `{cover}`, `POST` (multipart `file`), `DELETE` | Chooses one of them, by its id; sends an image (JPEG, PNG or WebP, 10 MB at most); goes back to the cover of the first book |

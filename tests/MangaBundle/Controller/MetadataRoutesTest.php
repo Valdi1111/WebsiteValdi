@@ -86,7 +86,7 @@ class MetadataRoutesTest extends WebTestCase
         unset($results[0]['cover_url'], $results[0]['description']);
         $this->assertSame([
             'id' => 3397, 'title' => 'Solo Leveling', 'native_title' => '나 혼자만 레벨업', 'type' => 'manhwa', 'status' => 'completed', 'year' => 2018,
-            'total_chapters' => 201, 'authors' => ['Chu-Gong'], 'url' => 'https://mangabaka.org/3397',
+            'total_volumes' => 15, 'total_chapters' => 201, 'authors' => ['Chu-Gong'], 'url' => 'https://mangabaka.org/3397',
         ], $results[0]);
     }
 

@@ -216,7 +216,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `POST` | `…/series/{series}/relink` | admin | Body `{target}`. Answers `{library_id, id}`: where the series is now |
 | `POST` | `…/convert` | admin | Body `{parts: [ids]}`. Queues the conversion of the ones that are `convertible`, `202` with `{conversion}`. `409` while another one of the library waits or runs, `422` when there is nothing to convert or `unrar` is not installed |
 | `POST` | `…/scan` | admin | Queues a scan of the library, `202` with `{scan}`: the one that is already waiting or running, if any |
-| `GET` | `/api/metadata/search?q=` | admin | `{results: [{id, title, native_title, type, status, year, total_chapters, authors, description, cover_url, url}]}`: the first 10 results of MangaBaka, without the novels |
+| `GET` | `/api/metadata/search?q=` | admin | `{results: [{id, title, native_title, type, status, year, total_volumes, total_chapters, authors, description, cover_url, url}]}`: the first 10 results of MangaBaka, without the novels |
 | `PUT` | `…/series/{series}/match` | admin | Body `{mangabaka_id}`. Matches the series and reads its metadata at once, or removes the match with `null` (§7). Answers `SeriesDetail` |
 | `PUT` | `…/series/{series}/metadata` | admin | Body `{description, authors, artists, genres, status, year, locked}`. `locked` is the list of the locked fields after it. Without it, the fields that change are locked and the other locks stay. Answers `SeriesDetail` |
 | `GET` | `…/parts/{part}/metadata` | user | `{description, release_date, isbn, locked}` |

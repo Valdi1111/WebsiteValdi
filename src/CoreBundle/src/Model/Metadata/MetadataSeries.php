@@ -113,6 +113,7 @@ final readonly class MetadataSeries
             'type' => $this->type,
             'status' => $this->status,
             'year' => $this->year,
+            'total_volumes' => $this->totalVolumes,
             'total_chapters' => $this->totalChapters,
             'authors' => $this->authors,
             'description' => $this->description,

@@ -1364,7 +1364,7 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 | `PUT` | `/shelves/{shelf}/metadata` | admin | Write the metadata of the series and their locks (§4.12): the shelf; `422` |
 | `GET` | `/shelves/{shelf}/covers` | admin | The covers on MangaBaka, to choose from (§4.12): `{covers: [{id, url, label}]}`; `503` |
 | `PUT`/`POST`/`DELETE` | `/shelves/{shelf}/cover` | admin | Choose one `{cover: id}` / upload one (`file`) / back to the one of the first book (§4.12): the shelf; `422`, `503` |
-| `GET` | `/api/metadata/search?q` | admin | Novels of MangaBaka: `{results: [{id, title, native_title, type, status, year, total_chapters, authors, description, cover_url, url}]}`; `400`, `503` (§4.12) |
+| `GET` | `/api/metadata/search?q` | admin | Novels of MangaBaka: `{results: [{id, title, native_title, type, status, year, total_volumes, total_chapters, authors, description, cover_url, url}]}`; `400`, `503` (§4.12) |
 | `GET` | `/api/ranobedb/search?q` | admin | Series of RanobeDB: `{results: [{id, title, native_title, in_english, books_count, year, cover_url, url}]}`; `400`, `503` (§4.12) |
 | `GET` | `/api/translation-groups` | admin | `{translation_groups: [name]}` of the shelves of every library |
 | `POST` | `/shelves/check-releases` | admin | Queue a check for new volumes of the library: `202` with its state (§4.10) |

@@ -8,9 +8,10 @@ import React from "react";
 const { Text } = Typography;
 
 function SeriesResult({ result, current, button }) {
-    const { title, native_title: nativeTitle, type, year, status, authors = [], total_chapters: chapters, books_count: books, in_english: inEnglish, cover_url: coverUrl, url } = result;
+    const { title, native_title: nativeTitle, type, year, status, authors = [], total_volumes: volumes, total_chapters: chapters, books_count: books, in_english: inEnglish, cover_url: coverUrl, url } = result;
     const details = [
-        type && readable(type), year, status && readable(status), chapters && `${chapters} chapters`, books > 0 && formatCount(books, 'book'),
+        type && readable(type), year, status && readable(status), volumes && formatCount(volumes, 'volume'),
+        chapters && formatCount(chapters, 'chapter'), books > 0 && formatCount(books, 'book'),
         inEnglish === false && 'not in English',
     ].filter(Boolean);
 

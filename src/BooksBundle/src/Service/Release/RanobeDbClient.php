@@ -72,8 +72,8 @@ class RanobeDbClient
      * The first series with these words in a title, for an admin who chooses one. Also the ones that are not in English,
      * which findSeries() leaves out: they have no volumes for a shelf, but many are on MangaBaka through their AniList entry.
      *
-     * A search does not give the status. A series with an end date is over; the ones that go on are asked for with a second
-     * search, and the other ones have none.
+     * A search does not give the status, but a series with an end date is over. For the ones that go on it would take a second
+     * search, a second later.
      *
      * @return list<array{id: int, title: string, native_title: ?string, in_english: bool, status: ?string, books_count: int, year: ?int, cover_url: ?string, url: string}>
      *
@@ -81,12 +81,7 @@ class RanobeDbClient
      */
     public function search(string $words): array
     {
-        $query = ['q' => $words, 'limit' => 10];
-        $found = $this->get('/series', $query)['series'] ?? [];
-        $isOver = static fn (array $series): bool => ($series['c_end_date'] ?? self::NO_DATE) < self::NO_DATE;
-        $ongoing = array_all($found, $isOver) ? [] : array_column($this->get('/series', $query + ['pubStatus' => 'ongoing'])['series'] ?? [], 'id');
-
-        return array_map(static function (array $series) use ($isOver, $ongoing): array {
+        return array_map(static function (array $series): array {
             $names = [(string) $series['title'], $series['romaji'] ?? $series['romaji_orig'] ?? $series['title_orig'] ?? null];
             // In Latin letters first, as on the pages of the site
             [$title, $native] = self::isInEnglish($series) || $names[1] === null ? $names : array_reverse($names);
@@ -98,19 +93,15 @@ class RanobeDbClient
                 'title' => $title,
                 'native_title' => $native === $title ? null : $native,
                 'in_english' => self::isInEnglish($series),
-                // The words of MangaBaka
-                'status' => match (true) {
-                    $isOver($series) => 'completed',
-                    in_array($series['id'], $ongoing, true) => 'releasing',
-                    default => null,
-                },
+                // As MangaBaka calls it
+                'status' => ($series['c_end_date'] ?? self::NO_DATE) < self::NO_DATE ? 'completed' : null,
                 'books_count' => (int) ($series['c_num_books'] ?? 0),
                 // 9999 when it is not known
                 'year' => $year > 0 && $year < 9999 ? $year : null,
                 'cover_url' => $image === null ? null : self::IMAGES . '/' . $image,
                 'url' => self::SITE . '/series/' . $series['id'],
             ];
-        }, $found);
+        }, $this->get('/series', ['q' => $words, 'limit' => 10])['series'] ?? []);
     }
 
     /**

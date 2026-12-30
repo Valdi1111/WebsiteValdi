@@ -28,6 +28,11 @@ import axios from "axios";
  *           answers the shelf, as the ones below; without ranobedb_id the series is found by the name of the shelf
  * @property {(id: string|number, mangabakaId: ?number) => Promise<axios.AxiosResponse<any>>} match null: no match
  * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} editMetadata every field, with `locked`
+ * @property {(id: string|number, data: {folder: string, ranobedb_id: ?number, original_url: ?string, translation_group: ?string}) => Promise<axios.AxiosResponse<any>>} editPart
+ *           a sub-folder, by its name. It answers its group as getBooks() does, without the books, as the next two;
+ *           without ranobedb_id the series is the one of the titles of its books
+ * @property {(id: string|number, folder: string, mangabakaId: ?number) => Promise<axios.AxiosResponse<any>>} matchPart null: no match
+ * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} editPartMetadata as editMetadata(), with `folder`
  * @property {(id: string|number, cover: number) => Promise<axios.AxiosResponse<any>>} chooseCover one of getCovers()
  * @property {(id: string|number, file: File) => Promise<axios.AxiosResponse<any>>} uploadCover
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} resetCover back to the one of a book
@@ -153,6 +158,9 @@ export default function (apiUrl, libraryId, { message }) {
     api._shelves.edit = async (id, data) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}`, data);
     api._shelves.match = async (id, mangabakaId) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/match`, { mangabaka_id: mangabakaId });
     api._shelves.editMetadata = async (id, data) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/metadata`, data);
+    api._shelves.editPart = async (id, data) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/part`, data);
+    api._shelves.matchPart = async (id, folder, mangabakaId) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/part/match`, { folder, mangabaka_id: mangabakaId });
+    api._shelves.editPartMetadata = async (id, data) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/part/metadata`, data);
     api._shelves.getCovers = async (id) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}/covers`);
     api._shelves.chooseCover = async (id, cover) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/cover`, { cover });
     api._shelves.uploadCover = async (id, file) => axiosInstance.postForm(`/libraries/${libraryId}/shelves/${id}/cover`, { file });

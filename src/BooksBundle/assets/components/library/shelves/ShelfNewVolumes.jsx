@@ -66,7 +66,11 @@ export function NextVolume({ volumes, source }) {
     </VolumesButton>;
 }
 
-const ranobeDb = shelf => ({ name: 'RanobeDB', url: ranobeDbUrl(shelf.ranobedb_id) });
+/**
+ * @param {number} id of a series
+ * @returns {VolumesSource}
+ */
+export const ranobeDb = id => ({ name: 'RanobeDB', url: ranobeDbUrl(id) });
 
 /**
  * The new volumes of the series of a shelf
@@ -74,7 +78,7 @@ const ranobeDb = shelf => ({ name: 'RanobeDB', url: ranobeDbUrl(shelf.ranobedb_i
  * @param {{ranobedb_id: number, new_volumes: {title: string, date: string}[]}} shelf
  */
 export default function ShelfNewVolumes({ shelf }) {
-    return <NewVolumes volumes={shelf.new_volumes} source={ranobeDb(shelf)}/>;
+    return <NewVolumes volumes={shelf.new_volumes} source={ranobeDb(shelf.ranobedb_id)}/>;
 }
 
 /**
@@ -83,5 +87,5 @@ export default function ShelfNewVolumes({ shelf }) {
  * @param {{ranobedb_id: number, upcoming_volumes: {title: string, date: string}[]}} shelf
  */
 export function ShelfNextVolume({ shelf }) {
-    return <NextVolume volumes={shelf.upcoming_volumes} source={ranobeDb(shelf)}/>;
+    return <NextVolume volumes={shelf.upcoming_volumes} source={ranobeDb(shelf.ranobedb_id)}/>;
 }

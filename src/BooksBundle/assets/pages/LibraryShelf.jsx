@@ -252,7 +252,7 @@ function ShelfContent({ shelfId }) {
                     {isMobile ? 'Shelf' : 'Create shelf'}
                 </Button>
                 : undefined}
-            cardProps={{ onRefresh: refreshMetadata, onRelink: relinkBook, ...(notInShelves ? {} : { subtitle: 'volume', hideShelf: true, onMarked: load }) }}
+            cardProps={{ onRefresh: refreshMetadata, onRelink: relinkBook, ...(notInShelves ? {} : { shelfName: shelf.name, onMarked: load }) }}
             selection={selection}
             // Each folder of "Not in shelves" is a shelf to create, even when it is the only one
             alwaysShowHeaders={notInShelves}

@@ -4,6 +4,7 @@ import ItemCover from "@BooksBundle/components/library/item/ItemCover";
 import { MissingCover } from "@BooksBundle/components/library/item/Missing";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import { titleInShelf } from "@BooksBundle/utils/shelf";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import {
     CheckOutlined,
@@ -50,7 +51,7 @@ export function volumeLabel(book) {
  *
  * Memoized apart from the selection: the menus are what a card costs, and "Select all" changes every card of the page.
  */
-const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, onMarked, onRefresh, onRelink }) {
+const BookCardContent = React.memo(function BookCardContent({ book, shelfName, onMarked, onRefresh, onRelink }) {
     const { id, url, missing, shelf_id } = book;
     const { cover, cover_url, title, creator } = book.book_metadata ?? {};
     const propFraction = book.book_progress?.fraction ?? 0;
@@ -68,8 +69,11 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
     const { openBookDetail } = useBookDetail();
     const { confirmDelete, markRead, markUnread } = useBookActions();
 
-    const own = subtitle === 'volume'
-        ? volumeLabel(book) ?? creator
+    const inShelf = shelfName !== null;
+    const shownTitle = title && inShelf ? titleInShelf(title, shelfName) : title;
+    // What is left of a title without the name of the shelf has the volume already
+    const own = inShelf
+        ? (shownTitle === title ? volumeLabel(book) : null) ?? creator
         : creator || book.book_metadata?.series;
     const secondary = missing ? 'Not on the disk' : own;
     const read = fraction >= 1;
@@ -97,7 +101,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
                 ? { key: 'unread', label: 'Mark as unread', icon: <UndoOutlined/>, onClick: () => markUnread(id, mark(0)) }
                 : { key: 'markRead', label: 'Mark as read', icon: <CheckOutlined/>, onClick: () => markRead(id, mark(1)) },
         ];
-        if (!hideShelf && shelf_id) {
+        if (!inShelf && shelf_id) {
             items.push({
                 key: 'shelf',
                 label: 'Go to shelf',
@@ -119,7 +123,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
             );
         }
         return { items };
-    }, [book, id, url, title, missing, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, onMarked, onRefresh, onRelink, confirmDelete]);
+    }, [book, id, url, title, missing, read, inShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, onMarked, onRefresh, onRelink, confirmDelete]);
 
     const menuButton = (className, extra = {}) => <Dropdown
         menu={menu}
@@ -200,7 +204,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
         <div className="books-card-meta">
             <div className="books-card-text">
                 <Typography.Text className="books-card-title" title={title ?? undefined}>
-                    {title || "Untitled"}
+                    {shownTitle || "Untitled"}
                 </Typography.Text>
                 <Typography.Text className="books-card-subtitle" type="secondary" title={secondary ?? undefined}>
                     {secondary || ' '}
@@ -228,9 +232,8 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
  * Memoized: selecting a book renders its card only, not the hundreds around it.
  *
  * @param {BookListItem} book
- * @param {'author'|'volume'} [subtitle] what the line under the title shows: the authors (the default), or the volume
- *        number when the book has one (inside a shelf, where the authors are all the same)
- * @param {boolean} [hideShelf] hides "Go to shelf" (inside a shelf)
+ * @param {?string} [shelfName] on the page of a shelf: the title is without it, the line under the title is the volume
+ *        number when the title does not say it (the authors are all the same), and there is no "Go to shelf"
  * @param {boolean} [selecting] the page is in selection mode (useSelection)
  * @param {boolean} [selected]
  * @param {(id: number, options: {range: boolean}) => void} [onSelect] must be stable
@@ -239,7 +242,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
  * @param {(book: BookListItem) => void} onRelink must be stable, see useRelinkBook
  */
 function BookCard({
-    book, subtitle = 'author', hideShelf = false, selecting = false, selected = false, onSelect, onMarked, onRefresh, onRelink,
+    book, shelfName = null, selecting = false, selected = false, onSelect, onMarked, onRefresh, onRelink,
 }) {
     const { token } = antdTheme.useToken();
 
@@ -263,7 +266,7 @@ function BookCard({
             onChange={event => onSelect(book.id, { range: event.nativeEvent.shiftKey })}
             aria-label={`Select ${book.book_metadata?.title ?? 'this book'}`}
         />}
-        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} onMarked={onMarked} onRefresh={onRefresh} onRelink={onRelink}/>
+        <BookCardContent book={book} shelfName={shelfName} onMarked={onMarked} onRefresh={onRefresh} onRelink={onRelink}/>
     </div>;
 }
 

@@ -33,7 +33,9 @@ class RelinkedMetadata extends AbstractRelinkedMetadata
         $own = $this->metadataRepository->find($kept->getId());
         $metadata = $this->metadataRepository->find($dropped->getId());
         $isMatchTaken = $kept->getMangabakaId() === null && $dropped->getMangabakaId() !== null;
-        $isNameTaken = !$own?->isLocked('title') && ($isMatchTaken || $metadata?->isLocked('title'));
+        // Not of a name that an admin wrote before there were locks
+        $isTitleTaken = $isMatchTaken && ($own ?? new ShelfMetadata($kept))->followsTitle((string) $kept->getName(), $kept->getFolderName());
+        $isNameTaken = $isTitleTaken || ($metadata?->isLocked('title') && !$own?->isLocked('title'));
         if ($isMatchTaken) {
             $kept->setMangabakaId($dropped->getMangabakaId());
         }

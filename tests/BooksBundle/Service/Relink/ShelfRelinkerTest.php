@@ -101,19 +101,22 @@ class ShelfRelinkerTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{bool, string}> whether the name of the shelf that stays is locked, and its name after
+     * @return iterable<string, array{string, bool, string}> the name of the shelf that stays, whether it is locked, and its
+     *         name after
      */
     public static function names(): iterable
     {
-        yield 'the title goes with the match' => [false, 'Spice and Wolf'];
-        yield 'a locked name stays' => [true, 'My saga'];
+        yield 'the one of the folder' => ['Saga', false, 'Spice and Wolf'];
+        yield 'a title that was taken' => ['The Saga', false, 'Spice and Wolf'];
+        yield 'one that an admin wrote before there were locks' => ['My saga', false, 'My saga'];
+        yield 'a locked one' => ['Saga', true, 'Saga'];
     }
 
     #[DataProvider('names')]
-    public function testTheMatchOfTheOtherShelfWhenThisOneHasNone(bool $isLocked, string $name): void
+    public function testTheMatchOfTheOtherShelfWhenThisOneHasNone(string $old, bool $isLocked, string $name): void
     {
-        $gone = $this->shelf('My saga', '/Saga');
-        $own = $this->metadata($gone)->edit(null, ['Me'], [], [], null, null)->setMatch(false, new \DateTimeImmutable('2026-01-01'));
+        $gone = $this->shelf($old, '/Saga');
+        $own = $this->metadata($gone)->edit(null, ['Me'], [], [], null, null)->setProviderTitle('The Saga')->setMatch(false, new \DateTimeImmutable('2026-01-01'));
         if ($isLocked) {
             $own->lock('title');
         }

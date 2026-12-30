@@ -69,7 +69,7 @@ class ShelfMetadataRefresher
      */
     public function startAgain(Shelf $shelf, bool $sure): void
     {
-        $this->add($shelf->getLibrary(), [(int) $shelf->getId()], sure: $sure);
+        $this->add($shelf->getLibrary(), [(int) $shelf->getId()], sure: $sure ? $shelf->getRanobedbId() : null);
     }
 
     /**
@@ -130,7 +130,7 @@ class ShelfMetadataRefresher
     /**
      * @param list<int> $shelves
      */
-    private function add(Library $library, array $shelves, bool $replaceLocked = false, bool $sure = false): void
+    private function add(Library $library, array $shelves, bool $replaceLocked = false, ?int $sure = null): void
     {
         if ($shelves !== []) {
             $this->runner->start($this->progress->of($library), array_map(static fn (int $id): array => ['shelf' => $id, 'replace_locked' => $replaceLocked, 'sure' => $sure], $shelves));
@@ -184,12 +184,14 @@ class ShelfMetadataRefresher
      */
     private function refresh(Shelf $shelf, array $item): bool
     {
-        $id = $shelf->getMangabakaId();
-        if ($id === null && $this->metadataRepository->find($item['shelf'])?->isMatchManual()) {
-            return false;
+        $series = $this->matcher->readSeries($shelf, $item['sure'] !== null && $item['sure'] === $shelf->getRanobedbId());
+        if ($series === false) {
+            return true;
         }
-        $series = $this->matcher->readSeries($shelf, $item['sure']);
-        $id ??= $this->matcher->find($shelf, $series);
+        $id = $shelf->getMangabakaId();
+        if ($id === null && !$this->metadataRepository->find($item['shelf'])?->isMatchManual()) {
+            $id = $this->matcher->find($shelf, $series);
+        }
         if ($id === null) {
             return !$this->updater->leaveUnmatched($shelf, $series, $item['replace_locked']);
         }

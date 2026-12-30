@@ -115,21 +115,17 @@ class ShelfMetadataUpdater
 
     /**
      * For a shelf that gets another series on RanobeDB: an automatic match may come from the old one, so it goes, and is
-     * looked for again.
+     * looked for again. It stays when there was no old one, and when an admin set it or removed it.
      *
-     * The caller flushes, then queues the shelf (ShelfMetadataRefresher::startAgain()): that also removes the file of a
-     * cover that goes with the match.
-     *
-     * @return bool false when an admin set the match, or removed it: it stays as it is
+     * The caller calls it before the change, flushes, then queues the shelf (ShelfMetadataRefresher::startAgain()): that
+     * also removes the file of a cover that goes with the match.
      */
-    public function forgetMatch(Shelf $shelf): bool
+    public function forgetMatch(Shelf $shelf): void
     {
-        if ($this->metadataRepository->find($shelf->getId())?->isMatchManual()) {
-            return false;
+        $isFoundByName = $shelf->getRanobedbId() === null && $shelf->getMangabakaId() !== null;
+        if (!$isFoundByName && !$this->metadataRepository->find($shelf->getId())?->isMatchManual()) {
+            $this->drop($shelf)->setMatch(false, null);
         }
-        $this->drop($shelf)->setMatch(false, null);
-
-        return true;
     }
 
     /**
@@ -161,12 +157,13 @@ class ShelfMetadataUpdater
      * Gives a shelf the title of its series, unless an admin wrote its name, or another shelf of the library has the title.
      *
      * @return ?string the title to remember as the last one: still the old one when another shelf has the new one, or the
-     *                 name would not follow any more
+     *                 name would not follow any more. None when an admin wrote the same name before there were locks: it
+     *                 would go with the match
      */
     private function setTitle(Shelf $shelf, ShelfMetadata $metadata, string $title, bool $replaceLocked): ?string
     {
         if (!$replaceLocked && !$metadata->followsTitle((string) $shelf->getName(), $shelf->getFolderName())) {
-            return $title;
+            return $metadata->isLocked('title') || $title !== $shelf->getName() ? $title : null;
         }
         if (!$this->shelfCreator->isNameFree($shelf->getLibrary(), $title, $shelf)) {
             return $metadata->getProviderTitle();

@@ -502,7 +502,17 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->editSeries($shelf, 'Overlord', 2405, [self::ranobeDbSeries('Overlord, Vol. 1')]);
 
-        $this->assertSame([2405, 7, []], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $this->matched]);
+        $this->assertSame([2405, 7], [$shelf->getRanobedbId(), $shelf->getMangabakaId()]);
+        $this->assertSame([[5, true]], $this->matched, 'For the title of the new one');
+    }
+
+    public function testTheFirstSeriesOfAShelfKeepsItsMatch(): void
+    {
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setMangabakaId(7);
+
+        $this->editSeries($shelf, 'Overlord', 2405, [self::ranobeDbSeries('Overlord, Vol. 1')]);
+
+        $this->assertSame([2405, 7, [[5, true]]], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $this->matched]);
     }
 
     public function testEmptyingTheSeriesOfAShelfFindsItByName(): void

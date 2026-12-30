@@ -163,7 +163,7 @@ class ApiShelvesController extends AbstractController
      * Changes the name of a shelf, which is then locked: no refresh of the metadata changes it. Also its series on
      * RanobeDB, whose volumes are read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
      * name of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved
-     * then. With another series, the worker looks again for a match that no admin chose.
+     * then. With another series, the worker takes its title, and looks again for a match that no admin chose.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]
@@ -187,10 +187,10 @@ class ApiShelvesController extends AbstractController
             }
             $shelf->setOriginalUrl(SeriesMetadataEditor::text($input->originalUrl))
                 ->setTranslationGroup(SeriesMetadataEditor::text($input->translationGroup));
-            $isMatchedAgain = false;
-            if ($input->ranobedbId !== $shelf->getRanobedbId()) {
+            $isSeriesChanged = $input->ranobedbId !== $shelf->getRanobedbId();
+            if ($isSeriesChanged) {
                 // First: without a number the series is found by the name, which may be the title of the old one
-                $isMatchedAgain = $metadataUpdater->forgetMatch($shelf);
+                $metadataUpdater->forgetMatch($shelf);
                 $shelf->setRanobedbId($input->ranobedbId);
                 try {
                     $found = $releaseUpdater->update($shelf);
@@ -202,7 +202,7 @@ class ApiShelvesController extends AbstractController
                 }
             }
             $this->entityManager->flush();
-            if ($isMatchedAgain) {
+            if ($isSeriesChanged) {
                 $refresher->startAgain($shelf, $input->ranobedbId !== null);
             }
             return $this->json($view->detail($user, $shelf));

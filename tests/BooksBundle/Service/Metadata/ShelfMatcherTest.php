@@ -124,6 +124,26 @@ class ShelfMatcherTest extends TestCase
         $this->assertSame([677, []], [$shelf->getRanobedbId(), $shelf->getReleases()]);
     }
 
+    public function testAnotherSeriesOnRanobeDbDuringTheRequests(): void
+    {
+        $shelf = $this->addShelf(5, 'Spice and Wolf');
+        $volumes = [['title' => 'Vol. 1', 'date' => 20200101]];
+        $this->meanwhile['/series/677'] = static fn () => $shelf->setRanobedbId(9)->setReleases($volumes);
+
+        $this->assertFalse($this->matcher()->readSeries($shelf));
+        $this->assertSame([9, $volumes], [$shelf->getRanobedbId(), $shelf->getReleases()], 'The one an admin wrote stays');
+    }
+
+    public function testAShelfThatIsDeletedDuringTheRequests(): void
+    {
+        $shelf = $this->addShelf(5, 'Spice and Wolf');
+        $this->meanwhile['/series/677'] = function (): void {
+            unset($this->shelves[5]);
+        };
+
+        $this->assertFalse($this->matcher()->readSeries($shelf));
+    }
+
     private function find(): ?int
     {
         $matcher = $this->matcher();

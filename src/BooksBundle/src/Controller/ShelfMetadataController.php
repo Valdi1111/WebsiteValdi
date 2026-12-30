@@ -54,7 +54,7 @@ class ShelfMetadataController extends AbstractController
         if ($input->mangabakaId === null) {
             $updater->unmatch($shelf);
         } else {
-            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, $matcher->readSeries($shelf), manual: true));
+            $this->ask(static fn () => $updater->update($shelf, $input->mangabakaId, $matcher->readSeries($shelf) ?: null, manual: true));
         }
 
         return $this->json($this->view->detail($user, $shelf));

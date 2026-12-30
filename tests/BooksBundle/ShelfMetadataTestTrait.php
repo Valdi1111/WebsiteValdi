@@ -142,6 +142,7 @@ trait ShelfMetadataTestTrait
     {
         $ranobeDb = new RanobeDbClient(new MockHttpClient(function (string $method, string $url): MockResponse {
             $path = str_replace('https://ranobedb.org/api/v0', '', $url);
+            $this->saveMeanwhile($path);
             $key = array_find_key($this->ranobeDb, static fn (MockResponse $answer, string $start): bool => str_starts_with($path, $start));
             $this->assertNotNull($key, "A request more than expected: $path");
 
@@ -149,7 +150,7 @@ trait ShelfMetadataTestTrait
         }), $this->clock);
         $mangaBaka = $this->client();
 
-        return new ShelfMatcher(new ShelfReleaseUpdater($ranobeDb), $mangaBaka, new MetadataMatcher($mangaBaka), $this->createStub(EntityManagerInterface::class));
+        return new ShelfMatcher(new ShelfReleaseUpdater($ranobeDb), $mangaBaka, new MetadataMatcher($mangaBaka), $this->metadataRepository(), $this->createStub(EntityManagerInterface::class));
     }
 
     private function cacheManager(): CacheManager

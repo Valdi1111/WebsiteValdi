@@ -4,6 +4,7 @@ namespace App\BooksBundle\Service\Metadata;
 
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\RanobeDbSeries;
+use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
 use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\MetadataTitle;
@@ -19,10 +20,11 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExcep
 class ShelfMatcher
 {
     public function __construct(
-        private readonly ShelfReleaseUpdater    $releaseUpdater,
-        private readonly MangaBakaClient        $client,
-        private readonly MetadataMatcher        $matcher,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly ShelfReleaseUpdater     $releaseUpdater,
+        private readonly MangaBakaClient         $client,
+        private readonly MetadataMatcher         $matcher,
+        private readonly ShelfMetadataRepository $metadataRepository,
+        private readonly EntityManagerInterface  $entityManager,
     ) {
     }
 
@@ -32,17 +34,23 @@ class ShelfMatcher
      *
      * @param bool $sure an admin gave the shelf this series
      *
-     * @return RanobeDbSeries|null null also when it may be the series of another shelf
+     * @return RanobeDbSeries|false|null null also when it may be the series of another shelf. False when an admin gave the
+     *                                   shelf another one meanwhile, which queued it again, or deleted it: nothing is saved
      *
      * @throws MetadataException when RanobeDB does not answer
      */
-    public function readSeries(Shelf $shelf, bool $sure = false): ?RanobeDbSeries
+    public function readSeries(Shelf $shelf, bool $sure = false): RanobeDbSeries|false|null
     {
+        $ranobedbId = $shelf->getRanobedbId();
         try {
-            $series = $this->releaseUpdater->update($shelf);
+            $series = $this->releaseUpdater->read($shelf);
         } catch (HttpClientException $e) {
             throw MetadataException::unavailable('RanobeDB does not answer: try again later.', $e);
         }
+        if (!$this->metadataRepository->reload($shelf) || $shelf->getRanobedbId() !== $ranobedbId) {
+            return false;
+        }
+        $this->releaseUpdater->write($shelf, $series);
         $this->entityManager->flush();
 
         return $series !== null && ($sure || self::isCertain($shelf, $series)) ? $series : null;

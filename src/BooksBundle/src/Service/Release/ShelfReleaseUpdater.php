@@ -26,13 +26,30 @@ class ShelfReleaseUpdater
      */
     public function update(Shelf $shelf): ?RanobeDbSeries
     {
+        $series = $this->read($shelf);
+        $this->write($shelf, $series);
+
+        return $series;
+    }
+
+    /**
+     * The first half of update(), which waits for RanobeDB and changes nothing: for who reads the shelf again before
+     * write().
+     *
+     * @throws ExceptionInterface when RanobeDB does not answer
+     */
+    public function read(Shelf $shelf): ?RanobeDbSeries
+    {
         $id = $shelf->getRanobedbId() ?? $this->client->findSeries((string) $shelf->getName());
-        $series = $id === null ? null : $this->client->getSeries($id);
+
+        return $id === null ? null : $this->client->getSeries($id);
+    }
+
+    public function write(Shelf $shelf, ?RanobeDbSeries $series): void
+    {
         $shelf->setReleases($series?->volumes);
         if ($series !== null) {
             $shelf->setRanobedbId($series->id);
         }
-
-        return $series;
     }
 }

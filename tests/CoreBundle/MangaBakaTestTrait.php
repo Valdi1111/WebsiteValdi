@@ -18,7 +18,7 @@ trait MangaBakaTestTrait
     /** @var array<string, list<MockResponse>|MockResponse> by the start of the path, or of the address of an image: the longest one counts */
     private array $answers = [];
 
-    /** @var array<string, \Closure> what somebody else saves while MangaBaka answers, by the start of the path */
+    /** @var array<string, \Closure> what somebody else saves while a site answers, by the start of the path */
     private array $meanwhile = [];
 
     /** @var list<\Closure> what is in the database, but not yet in the rows that were read before */
@@ -45,12 +45,7 @@ trait MangaBakaTestTrait
         return new MangaBakaClient(new MockHttpClient(function (string $method, string $url): MockResponse {
             $path = str_replace('https://api.mangabaka.org', '', $url);
             $this->asked[] = $path;
-            foreach ($this->meanwhile as $start => $change) {
-                if (str_starts_with($path, $start)) {
-                    $this->saved[] = $change;
-                    unset($this->meanwhile[$start]);
-                }
-            }
+            $this->saveMeanwhile($path);
             $keys = array_filter(array_keys($this->answers), static fn (string $start): bool => str_starts_with($path, $start));
             // "/v1/series/1/works" before "/v1/series/1"
             usort($keys, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
@@ -61,5 +56,15 @@ trait MangaBakaTestTrait
 
             return clone $this->answers[$key];
         }, 'https://api.mangabaka.org'), $this->clock, new RequestStack());
+    }
+
+    private function saveMeanwhile(string $path): void
+    {
+        foreach ($this->meanwhile as $start => $change) {
+            if (str_starts_with($path, $start)) {
+                $this->saved[] = $change;
+                unset($this->meanwhile[$start]);
+            }
+        }
     }
 }

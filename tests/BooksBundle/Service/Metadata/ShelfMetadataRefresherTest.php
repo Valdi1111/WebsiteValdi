@@ -108,6 +108,61 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame([null, 'Another folder'], [$other->getMangabakaId(), $other->getName()]);
     }
 
+    public function testTheTitleOfRanobeDbForAShelfWhoseMatchWasRemoved(): void
+    {
+        $shelf = $this->addShelf(5, 'Spice and Wolf Series');
+        $this->metadataRepository()->findOrNew($shelf)->setMatch(true, $this->clock->now());
+
+        $this->refresher()->start($this->library, 5);
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame(['Spice and Wolf', null, true], [$shelf->getName(), $shelf->getMangabakaId(), $this->metadata[5]->isMatchManual()]);
+        $this->assertSame([[], [['id' => 5, 'name' => 'Spice and Wolf Series']]], [$this->asked, $run['unmatched']], 'It is not looked for on MangaBaka');
+    }
+
+    public function testTheTitleOfTheSeriesThatAnAdminWroteForAMatchOfTheirs(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder', 84752, 677)->setName('Folder: A Side Story');
+        $this->metadataRepository()->findOrNew($shelf)->setProviderTitle('Folder: A Side Story')->setMatch(true, $this->clock->now());
+
+        $this->refresher()->startAgain($shelf, true);
+        $this->refresher()->run($this->library);
+
+        $this->assertSame([84752, 'Spice and Wolf', true], [$shelf->getMangabakaId(), $shelf->getName(), $this->metadata[5]->isMatchManual()]);
+    }
+
+    public function testANumberThatWasEmptiedIsNotTrusted(): void
+    {
+        $shelf = $this->addShelf(5, 'Wolf', ranobedbId: 9);
+        $this->refresher()->startAgain($shelf, true);
+        // Found by the name, which its title only holds
+        $shelf->setRanobedbId(677);
+        $this->refresher()->startAgain($shelf, false);
+
+        $this->refresher()->run($this->library);
+
+        $this->assertSame([null, 'Wolf'], [$shelf->getMangabakaId(), $shelf->getName()]);
+        $this->assertSame(['completed', 2, 2], $this->state());
+    }
+
+    public function testAnotherNumberWhileTheFirstOneIsRead(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder', ranobedbId: 9);
+        $this->ranobeDb['/series/9'] = new JsonMockResponse(['series' => ['id' => 9, 'title' => 'Another saga', 'anilist_id' => null, 'books' => []]]);
+        $this->meanwhile['/series/9'] = function () use ($shelf): void {
+            $this->updater()->forgetMatch($shelf);
+            $shelf->setRanobedbId(677);
+            $this->refresher()->startAgain($shelf, true);
+        };
+
+        $this->refresher()->startAgain($shelf, true);
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame([677, 84752, 'Spice and Wolf'], [$shelf->getRanobedbId(), $shelf->getMangabakaId(), $shelf->getName()]);
+        $this->assertSame([['completed', 2, 2], [], []], [$this->state(), $run['errors'], $run['unmatched']]);
+        $this->assertSame(['/v1/source/anilist/39115', '/v1/series/84752'], $this->asked, 'Nothing is looked for with the first one');
+    }
+
     public function testWithTheLockedFieldsToo(): void
     {
         $shelf = $this->addShelf(5, 'My name', 84752);

@@ -62,6 +62,23 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertStringStartsWith('The life of', (string) $this->metadata[5]->getDescription(), 'Only the title');
     }
 
+    public function testANameFromBeforeTheLocksThatIsAlsoTheTitle(): void
+    {
+        $shelf = $this->addShelf(5, 'Folder')->setName('Spice and Wolf');
+
+        $this->updater()->update($shelf, 84752, self::ranobeDb());
+        $this->updater()->unmatch($shelf);
+
+        $this->assertSame('Spice and Wolf', $shelf->getName(), 'It did not come from the match');
+
+        $this->metadata[5]->lock('title');
+        $this->updater()->update($shelf, 84752, self::ranobeDb(), manual: true);
+        $this->metadata[5]->unlock('title');
+        $this->updater()->update($shelf, 84752);
+
+        $this->assertSame(self::TITLE, $shelf->getName(), 'Without its lock it follows the title');
+    }
+
     public function testALockedNameStays(): void
     {
         $shelf = $this->addShelf(5, 'Folder');
@@ -143,7 +160,7 @@ class ShelfMetadataUpdaterTest extends TestCase
     {
         $shelf = $this->addShelf(5, 'Folder', ranobedbId: 677);
         $this->meanwhile['/v1/series/84752'] = function () use ($shelf): void {
-            $this->assertTrue($this->updater()->forgetMatch($shelf));
+            $this->updater()->forgetMatch($shelf);
             $shelf->setRanobedbId(9);
         };
 
@@ -214,6 +231,24 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertSame([CoverSource::Page, []], [$this->metadata[6]->getCoverSource(), $this->storedCovers()], 'Back to the first volume');
     }
 
+    public function testTheFirstSeriesOnRanobeDbKeepsAMatchByName(): void
+    {
+        $this->answers['https://cdn'] = self::image();
+        $shelf = $this->addShelf(5, 'Folder');
+        $this->updater()->update($shelf, 84752);
+        $this->coverManager()->choose($shelf, 0);
+        $cover = $this->storedCovers();
+        $this->assertCount(1, $cover);
+
+        $this->updater()->forgetMatch($shelf);
+        $shelf->setRanobedbId(677);
+        $this->assertSame([84752, self::TITLE, 2006], [$shelf->getMangabakaId(), $shelf->getName(), $this->metadata[5]->getYear()], 'It cannot come from another series there');
+        $this->updater()->update($shelf, 84752, self::ranobeDb());
+
+        $this->assertSame([84752, 'Spice and Wolf', false], [$shelf->getMangabakaId(), $shelf->getName(), $this->metadata[5]->isMatchManual()]);
+        $this->assertSame([CoverSource::Provider, ['cover'], $cover], [$this->metadata[5]->getCoverSource(), $this->metadata[5]->getLockedFields(), $this->storedCovers()]);
+    }
+
     public function testTheMatchIsRemoved(): void
     {
         $shelf = $this->addShelf(5, 'Folder');
@@ -225,7 +260,8 @@ class ShelfMetadataUpdaterTest extends TestCase
         $this->assertSame([null, 'Folder', null], [$shelf->getMangabakaId(), $shelf->getName(), $metadata->getProviderTitle()]);
         $this->assertSame([true, true], [$metadata->isMatchManual(), $metadata->isEmpty()]);
         $this->assertNotNull($metadata->getMatchTried());
-        $this->assertFalse($this->updater()->forgetMatch($shelf), 'It is not looked for again');
+        $this->updater()->forgetMatch($shelf);
+        $this->assertSame([true, true], [$metadata->isMatchManual(), $metadata->getMatchTried() !== null], 'It is not looked for again');
     }
 
     public function testTheNameOfTheFolderWasTakenMeanwhile(): void

@@ -5,8 +5,10 @@ namespace App\BooksBundle\Service\Metadata;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\RanobeDbSeries;
+use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
+use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\BookWorkRunner;
 use App\CoreBundle\Exception\MetadataException;
@@ -19,7 +21,7 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 /**
  * Reads the series of the shelves again from RanobeDB and MangaBaka, on the worker, one shelf after the other. A shelf
- * without a match is looked for first, unless an admin removed its match.
+ * without a match is looked for first, unless an admin removed its match. Its sub-folders come after it.
  *
  * It is not a part of "Refresh metadata" of the books (MetadataRefresher): when MangaBaka cannot be reached the rest of
  * the shelves is dropped, and the books must not be.
@@ -36,6 +38,8 @@ class ShelfMetadataRefresher
         private readonly ShelfMetadataProgress   $progress,
         private readonly ShelfRepository         $shelfRepository,
         private readonly ShelfMetadataRepository $metadataRepository,
+        private readonly BookRepository          $bookRepository,
+        private readonly BookFolderGrouper       $grouper,
         private readonly ShelfMatcher            $matcher,
         private readonly ShelfMetadataUpdater    $updater,
         private readonly BookWorkRunner          $runner,
@@ -160,6 +164,7 @@ class ShelfMetadataRefresher
                 if (!$this->refresh($shelf, $reading->certain(), $item)) {
                     $result['unmatched'][] = ['id' => $item['shelf'], 'name' => $name];
                 }
+                $this->refreshParts($shelf, $item['replace_locked']);
             }
         } catch (HttpClientException|\UnexpectedValueException $e) {
             if (MangaBakaClient::isOutOfReach($e)) {
@@ -204,5 +209,24 @@ class ShelfMetadataRefresher
         $this->updater->update($shelf, $id, $item['replace_locked']);
 
         return true;
+    }
+
+    /**
+     * Everything is read before anything changes: an error leaves all the sub-folders as they were.
+     */
+    private function refreshParts(Shelf $shelf, bool $replaceLocked): void
+    {
+        $groups = $this->grouper->group($this->bookRepository->findByShelf($shelf), (string) $shelf->getPath(), null);
+        $folders = [];
+        foreach ($groups as ['name' => $name, 'books' => $books]) {
+            if ($name !== null) {
+                $folders[$name] = $books;
+            }
+        }
+        if ($folders !== [] || $shelf->getParts() !== []) {
+            // A shelf with a single section has everything at the top of its page
+            $series = count($groups) > 1 ? $this->matcher->findParts($shelf, $folders) : [];
+            $this->updater->updateParts($shelf, $series, array_map(strval(...), array_keys($folders)), $replaceLocked);
+        }
     }
 }

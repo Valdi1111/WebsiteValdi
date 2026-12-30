@@ -11,6 +11,8 @@ final readonly class MetadataSeries
     private const int MAX_TITLE = 255;
     /** Pixels, for the results of a search */
     private const int SEARCH_COVER_WIDTH = 180;
+    /** What MangaBaka calls the other series of a saga. Not "adaptation": the manga, or the anime */
+    private const array SAGA = ['sequel', 'prequel', 'side_story', 'spin_off'];
 
     /**
      * @param list<string> $titles  every title, also the main one
@@ -21,6 +23,7 @@ final readonly class MetadataSeries
      * @param ?string      $cover   CoverAddress::read()
      * @param ?int         $malId   its entry on MyAnimeList
      * @param ?int         $anilistId
+     * @param list<int>    $related the ids of the other series of its saga
      */
     public function __construct(
         public int             $id,
@@ -40,6 +43,7 @@ final readonly class MetadataSeries
         public ?string         $cover = null,
         public ?int            $malId = null,
         public ?int            $anilistId = null,
+        public array           $related = [],
     ) {
     }
 
@@ -96,6 +100,7 @@ final readonly class MetadataSeries
             cover: CoverAddress::read($row['cover'] ?? null),
             malId: self::number($row['source']['my_anime_list']['id'] ?? null),
             anilistId: self::number($row['source']['anilist']['id'] ?? null),
+            related: self::related($row['relationships'] ?? null),
         );
     }
 
@@ -136,6 +141,19 @@ final readonly class MetadataSeries
     private static function names(mixed $names): array
     {
         return is_array($names) ? array_values(array_unique(array_filter($names, static fn (mixed $name): bool => is_string($name) && $name !== ''))) : [];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function related(mixed $relationships): array
+    {
+        $ids = [];
+        foreach (self::SAGA as $relation) {
+            array_push($ids, ...array_filter((array) ($relationships[$relation] ?? []), is_int(...)));
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**

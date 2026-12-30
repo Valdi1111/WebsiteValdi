@@ -52,6 +52,16 @@ class ShelfPart implements SeriesMetadataInterface
         return $copy;
     }
 
+    /**
+     * Whether an admin wrote or chose something here. The row then stays when its folder has no book any more: the files may
+     * come back, or be relinked.
+     */
+    public function isEdited(): bool
+    {
+        return $this->ranobedbId !== null || $this->originalUrl !== null || $this->translationGroup !== null
+            || $this->matchManual || $this->isCorrected();
+    }
+
     public function getFolder(): string
     {
         return $this->folder;

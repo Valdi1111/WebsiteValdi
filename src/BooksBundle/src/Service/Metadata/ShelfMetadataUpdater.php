@@ -9,6 +9,7 @@ use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -65,10 +66,48 @@ class ShelfMetadataUpdater
             return;
         }
         $owner = $folder === null ? $shelf : $shelf->findOrNewPart($folder);
+        if (!$manual && $owner->getMangabakaId() === null && $shelf->getRanobedbId() !== $ranobedbId) {
+            return;
+        }
+        $this->write($owner, $mangabakaId, $data, $replaceLocked, $manual);
+    }
+
+    /**
+     * Writes what MangaBaka says of the sub-folders of a shelf (ShelfMatcher::findParts()). The shelf is first read again, and
+     * nothing changes when an admin gave it another match meanwhile, or removed it: the ones of its sub-folders may come from
+     * the old one. The row of a folder without books goes, unless an admin wrote something there.
+     *
+     * @param array<string, array{int, MetadataSeries}> $series  by the name of the folder
+     * @param list<string>                              $folders the ones with books
+     */
+    public function updateParts(Shelf $shelf, array $series, array $folders, bool $replaceLocked): void
+    {
+        $mangabakaId = $shelf->getMangabakaId();
+        if (!$this->metadataRepository->reload($shelf) || $shelf->getMangabakaId() !== $mangabakaId) {
+            return;
+        }
+        foreach ($series as $folder => [$id, $data]) {
+            $this->write($shelf->findOrNewPart($folder), $id, $data, $replaceLocked);
+        }
+        foreach ($shelf->getParts() as $part) {
+            if (!in_array($part->getFolder(), $folders, true) && !$part->isEdited()) {
+                $shelf->removePart($part);
+            }
+        }
+        $this->entityManager->flush();
+    }
+
+    /**
+     * Not over another match that an admin set, or removed.
+     *
+     * @param int $mangabakaId the id that was asked for
+     */
+    private function write(Shelf|ShelfPart $owner, int $mangabakaId, MetadataSeries $data, bool $replaceLocked, bool $manual = false): void
+    {
         $old = $owner->getMangabakaId();
         // The old id of a series that was merged into another one on MangaBaka is still the same series
         $sameMatch = in_array($old, [$mangabakaId, $data->id], true);
-        if (!$manual && !$sameMatch && ($old !== null || $shelf->getRanobedbId() !== $ranobedbId || $this->find($owner)?->isMatchManual())) {
+        if (!$manual && !$sameMatch && ($old !== null || $this->find($owner)?->isMatchManual())) {
             return;
         }
 

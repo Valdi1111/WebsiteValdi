@@ -274,6 +274,11 @@ class Shelf
         return $part;
     }
 
+    public function removePart(ShelfPart $part): void
+    {
+        $this->parts->removeElement($part);
+    }
+
     /**
      * Takes what another shelf knows of a sub-folder, with the series that an admin chose for it. What this shelf knows
      * of the same one counts more.

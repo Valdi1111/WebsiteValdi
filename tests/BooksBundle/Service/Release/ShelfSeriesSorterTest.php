@@ -110,6 +110,17 @@ class ShelfSeriesSorterTest extends TestCase
         $this->assertSame([1 => 0, 2 => null, 3 => 0, 4 => 0], $this->volumes($books, 1), 'By their titles, as long as nobody read that series');
     }
 
+    public function testTheNumberOfAVolumeIsNotTheOneOfASeries(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101]);
+        self::addSeries($this->shelf, 2, 'Saga 2', ['Saga 2, Vol. 1' => 20200101], 'sequel');
+        self::addSeries($this->shelf, 3, 'Saga: Part 3', ['Saga: Part 3, Vol. 1' => 20200101], 'sequel');
+
+        $this->assertSame([[1, 2], [3], [4]], array_column($this->sort([
+            ['Saga - Volume 2', 'LN 02.epub'], ['Saga - Part 1 - Vol. 3', 'Vol 3.epub'], ['Saga 2 - Volume 1', '1.epub'], ['Saga - Part 3 - Volume 2', 'LN 02.epub'],
+        ]), 'bookIds'));
+    }
+
     /**
      * @return iterable<string, array{array<string, list<string>>, array<string, ?array{int, int, list<string>}>}> the volumes in
      *         each folder, and what each one has: owned, total, the new volumes

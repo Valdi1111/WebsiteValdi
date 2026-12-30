@@ -2,6 +2,7 @@
 
 namespace App\BooksBundle\Service\Release;
 
+use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfSeries;
 use App\BooksBundle\Model\SortedSeries;
@@ -90,6 +91,27 @@ class ShelfSeriesSorter
     }
 
     /**
+     * The series that the books of a folder belong to, by the words of its titles as in sort().
+     *
+     * @param list<Book>               $books  of a sub-folder of the shelf
+     * @param array<int, list<string>> $titles every title of each series, by its id
+     *
+     * @return ?int its id, null when they belong to none, or to more than one
+     */
+    public static function findOfFolder(Shelf $shelf, array $books, array $titles): ?int
+    {
+        $names = array_map(self::wordsOf(...), $titles);
+        $found = [];
+        foreach ($books as $book) {
+            $text = self::textOf(self::normalize((string) $book->getBookMetadata()?->getTitle()), (string) $book->getUrl(), (string) $shelf->getPath());
+            $found[self::findByWords($text, $names) ?? 0] = true;
+        }
+        unset($found[0]);
+
+        return count($found) === 1 ? array_key_first($found) : null;
+    }
+
+    /**
      * The book that gives a shelf its cover when no admin chose one: the lowest volume of the main series that has a cover,
      * else the first book.
      *
@@ -165,10 +187,9 @@ class ShelfSeriesSorter
     }
 
     /**
-     * The words of each of its titles, without the ones that tell no series. Of the main series also what comes before the
-     * subtitle, which a book often leaves out.
+     * The words of each of its titles. Of the main series also what comes before the subtitle, which a book often leaves out.
      *
-     * @return list<array<string, int>> the words are the keys
+     * @return list<array<string, int>> as wordsOf()
      */
     private static function names(ShelfSeries $series): array
     {
@@ -176,7 +197,20 @@ class ShelfSeriesSorter
         if ($series->isMain()) {
             array_push($titles, ...array_map(RanobeDbClient::withoutSubtitle(...), $titles));
         }
-        $names = array_map(static fn (string $title): array => explode(' ', self::normalize($title)), $titles);
+
+        return self::wordsOf($titles);
+    }
+
+    /**
+     * The words of each title, without the titles that tell no series.
+     *
+     * @param list<string> $titles
+     *
+     * @return list<array<string, int>> the words are the keys
+     */
+    private static function wordsOf(array $titles): array
+    {
+        $names = array_map(static fn (string $title): array => self::words(self::normalize($title)), $titles);
 
         return array_map(array_flip(...), array_values(array_filter($names, static fn (array $words): bool => array_diff($words, self::COMMON_WORDS, ['']) !== [])));
     }
@@ -206,11 +240,13 @@ class ShelfSeriesSorter
      * The series with a title whose words are all there. The title with the most words wins: "Saga Side Story" before
      * "Saga".
      *
-     * @param list<list<array<string, int>>> $names of each series, as names()
+     * @param array<int, list<array<string, int>>> $names of each series, as wordsOf()
+     *
+     * @return ?int its key in $names
      */
     private static function findByWords(string $text, array $names): ?int
     {
-        $words = array_flip(explode(' ', $text));
+        $words = array_flip(self::words($text));
         $found = null;
         $most = 0;
         foreach ($names as $index => $titles) {
@@ -223,6 +259,19 @@ class ShelfSeriesSorter
         }
 
         return $found;
+    }
+
+    /**
+     * A number is one word with what it counts, "part2": otherwise the second volume of "Saga: Part 1" would have all the
+     * words of "Saga: Part 2".
+     *
+     * @param string $text as normalize() gives it
+     *
+     * @return list<string>
+     */
+    private static function words(string $text): array
+    {
+        return explode(' ', (string) preg_replace('/(?<![^ ])(part|year|season|volume|vol|v|ln) (?=\d)/', '$1', $text));
     }
 
     private static function normalize(string $title): string

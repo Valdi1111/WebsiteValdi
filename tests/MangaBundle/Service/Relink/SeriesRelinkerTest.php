@@ -213,6 +213,28 @@ class SeriesRelinkerTest extends TestCase
         $this->assertSame([0, 0, 0], [$scan['added'], $scan['updated'], $scan['missing']]);
     }
 
+    #[DataProvider('originalUrls')]
+    public function testWhereASeriesComesFrom(?string $old, ?string $new, string $expected): void
+    {
+        [$gone, $series] = $this->movedSeries();
+        $gone->setOriginalUrl($old);
+        $series->setOriginalUrl($new);
+
+        $this->seriesRelinker()->relinkSeries($gone, $series->getId());
+
+        $this->assertSame($expected, $gone->getOriginalUrl());
+    }
+
+    /**
+     * @return iterable<string, array{?string, ?string, string}> of the series that is gone, of the new one, after it
+     */
+    public static function originalUrls(): iterable
+    {
+        yield 'only the old one says it' => ['https://example.com/old', null, 'https://example.com/old'];
+        yield 'only the new one says it' => [null, 'https://example.com/new', 'https://example.com/new'];
+        yield 'both say it' => ['https://example.com/old', 'https://example.com/new', 'https://example.com/old'];
+    }
+
     public function testTheMetadataOfASeries(): void
     {
         [$gone, $new] = $this->movedSeries();

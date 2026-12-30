@@ -10,7 +10,7 @@ import { Form, Input, InputNumber, Select } from "antd";
 import React from "react";
 
 /** The fields by the request that saves them */
-const SETTINGS = ['title', 'reading_mode', 'reading_direction', 'plain_number'];
+const SETTINGS = ['title', 'original_url', 'reading_mode', 'reading_direction', 'plain_number'];
 const METADATA = ['description', 'authors', 'artists', 'genres', 'status', 'year'];
 /** The fields with a lock; the cover has its own, see CoverPicker */
 const LOCKABLE = ['title', ...METADATA];
@@ -59,6 +59,7 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
         path={series.path}
         initialValues={{
             title: series.title,
+            original_url: series.original_url,
             reading_mode: series.reading_mode,
             reading_direction: series.reading_direction,
             plain_number: series.plain_number ?? NUMBER_AS_LIBRARY,
@@ -80,6 +81,15 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
         <LockableItem label="Title" name="title" rules={[{ required: true, whitespace: true, message: 'Enter the title.' }]}>
             <Input maxLength={255}/>
         </LockableItem>
+        <Form.Item
+            label="Original URL"
+            name="original_url"
+            normalize={value => value.trim()}
+            extra="The page the files were taken from. The series has a link to it."
+            rules={[{ pattern: /^https?:\/\//i, message: 'Enter the whole address, with https://.' }]}
+        >
+            <Input maxLength={2000} inputMode="url" placeholder="https://"/>
+        </Form.Item>
         <Form.Item label="Cover">
             <CoverPicker
                 kind="series"

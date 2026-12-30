@@ -61,6 +61,19 @@ class ApiSeriesControllerTest extends TestCase
         $this->assertSame(['title'], $this->metadata[$series->getId()]->getLockedFields());
     }
 
+    public function testWhereASeriesComesFrom(): void
+    {
+        $series = $this->series('A', []);
+        $edit = fn (?string $url) => $this->edit($series, new SeriesInput(ReadingMode::Automatic, ReadingDirection::Automatic, 'A', originalUrl: $url));
+
+        $edit(' https://example.com/title/1 ');
+        $this->assertSame('https://example.com/title/1', $series->getOriginalUrl());
+        $this->assertSame([], $this->metadata, 'Nothing to lock: MangaBaka does not change it');
+
+        $edit(null);
+        $this->assertNull($series->getOriginalUrl());
+    }
+
     public function testANameWithOnlyANumberInASeries(): void
     {
         $series = $this->series('A', ['001.cbz', '002.cbz', '003.zip', 'v04.cbz', 'Ch. 5.cbz', 'Extra.cbz', '007.cbz', '008.cbz']);

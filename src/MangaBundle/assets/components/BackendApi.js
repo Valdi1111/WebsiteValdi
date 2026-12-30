@@ -24,7 +24,7 @@ import axios from "axios";
  * @property {(params: {limit?: number, offset?: number, q?: string, filter?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
  *           {series: Series[], series_count, total_count, missing_count}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getSeries SeriesDetail
- * @property {(id: string|number, data: {title: string, reading_mode: string, reading_direction: string, plain_number: ?string}) => Promise<axios.AxiosResponse<any>>} editSeries
+ * @property {(id: string|number, data: {title: string, reading_mode: string, reading_direction: string, plain_number: ?string, original_url: ?string}) => Promise<axios.AxiosResponse<any>>} editSeries
  *           SeriesDetail (manga admins)
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getPart PartDetail, for the reader
  * @property {(id: string|number, page: number, version: string, small: boolean) => string} pageUrl URL of the image of

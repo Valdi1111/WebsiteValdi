@@ -129,6 +129,7 @@ class SeriesRelinker
                 $gone->setReadingDirection($series->getReadingDirection());
             }
             $gone->setPlainNumber($gone->getPlainNumber() ?? $series->getPlainNumber());
+            $gone->setOriginalUrl($gone->getOriginalUrl() ?? $series->getOriginalUrl());
             $this->metadata->keepSeries($gone, $series);
             $this->entityManager->flush();
             $this->rowRemover->removeSeries($series);

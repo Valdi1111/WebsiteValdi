@@ -141,7 +141,7 @@ After an error the `.cbr` is as it was, the reason is in the state of the conver
 | Table | Entity | Content |
 | :--- | :--- | :--- |
 | `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `content`, `reading_mode`, `reading_direction` and `plain_number` (§1), `created` |
-| `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
+| `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `original_url` (the page an admin says the files come from), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
 | `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes, the missing parts last), `fixed_position`, `page_count`, `size`, `modified`, `error`, `state`, `locked_fields` (what no setting and no refresh changes: `kind`, `number`), `created` |
 | `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `total_chapters`, `total_volumes`, `rating` (0 to 100), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_part_metadata` | `PartMetadata` | One row for a part that has any of it: `description`, `release_date`, `isbn`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
@@ -199,7 +199,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `PUT` | `…/series` | admin | Body `{series: [ids], reading_mode, reading_direction}`; the one that is `null` or not there stays as it is. Answers `{series: [ids]}` |
 | `PUT` | `…/series/mark-read`, `…/series/mark-unread` | user | Body `{series: [ids]}`: every part of them, also the missing ones. Answers `{series: [ids]}` |
 | `GET` | `…/series/{series}` | user | `SeriesDetail` |
-| `PUT` | `…/series/{series}` | admin | Body `{title, reading_mode, reading_direction, plain_number}`, where `plain_number: null` is "as the library". A title that changes is locked. Answers `SeriesDetail` |
+| `PUT` | `…/series/{series}` | admin | Body `{title, reading_mode, reading_direction, plain_number, original_url}`, where `plain_number: null` is "as the library" and `original_url: null` removes the address. A title that changes is locked. Answers `SeriesDetail` |
 | `GET` | `…/parts/{part}` | user | `PartDetail`, for the reader |
 | `PUT` | `…/parts/{part}` | admin | Body `{kind, number, fixed_position, locked?}`, where `null` is "no number" and "automatic place". A kind or a number that changes is locked. `locked`, when it is there, says which of `kind` and `number` are locked after it: any other name is dropped, and the locks of the other fields stay. Answers `SeriesDetail`, because the other parts move too |
 | `PUT` | `…/parts` | admin | Body `{parts: [ids], kind}`: the same kind for several parts, which is locked. Answers `{parts: [ids]}` |
@@ -264,6 +264,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 **`SeriesDetail`**: a `Series` with:
 - `parts`: `[Part]` in their order, with the missing ones where they were;
 - `library_reading_mode`, `library_reading_direction`, `plain_number` (`null`: as the library) and `library_plain_number`;
+- `original_url`: the page the files come from (`http` or `https`), `null` when no admin wrote it. MangaBaka never changes it;
 - `match`: `{mangabaka_id, url, manual}` or `null` (§7);
 - `metadata`: `{description, authors, artists, genres, status, year, type, total_chapters, total_volumes, rating, fetched, locked}`, or `null` when there is nothing at all. It can also hold locks only. `locked` can have `title`, `description`, `authors`, `artists`, `genres`, `status`, `year` and `cover`;
 - `releases` (§8): `{mangabaka_id, checked, last_volume, new_volumes, upcoming_volumes}`, `null` for a series without numbered volumes, or that was never looked for. A volume is `{title: "Volume 15", date: "2026-12-08"}`. `last_volume` is the last one MangaBaka knows, `null` when it has no data.
@@ -389,7 +390,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 ### 6.3 A series
 
 - **At the top** (`SeriesHeader`), side by side on a desktop and one below the other on a phone:
-  - the cover, and where to go on: the progress; "You have 40 of 201 chapters"; the last volume known in English (§8); and the button "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left;
+  - the cover, and where to go on: the progress; "You have 40 of 201 chapters"; the last volume known in English (§8); "Taken from" with the site of the original URL, a link to it; and the button "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left;
   - the description, cut after some lines with "more";
   - type, status, year, rating (out of 100), authors, artists and genres, with the link and the credit to MangaBaka.
 
@@ -403,7 +404,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 - **Missing on the disk:** the part stays, with the bin and the red. The admins have "Relink", which lists the parts that are there, the ones with the same number first, and "Delete". When the folder of the whole series is gone, the page says it at the top, with the same two actions.
 - **"3 ignored"** (admins) opens the list of what is ignored in the series, with "Restore".
 - **"Select"** (every user) selects several parts in both views, to mark them as read or as unread. Both clear the place saved. The admins also have kind, convert, refresh, ignore and delete. While they select, "Select the notices" selects the parts with a decimal number and 5 pages or less: they are often only the notice of a delay. Some are true extras, so it only selects them.
-- **"Edit"** (admins) of the series: title, cover, reading mode, what a file named with a number only is, and the metadata. Of a part: kind, number, place, cover, and for a volume description and release date.
+- **"Edit"** (admins) of the series: title, original URL, cover, reading mode, what a file named with a number only is, and the metadata. Of a part: kind, number, place, cover, and for a volume description and release date.
   - **The locks** (`LockableItem`): a field that is changed gets its lock (§7). A click on the lock takes it off, or puts it. Only what the user changed is saved. The rest stays as the server has it, because a refresh can run while the drawer is open.
   - **The cover** (`CoverPicker`) is one of MangaBaka, an uploaded image, or the automatic one (§5). A choice is saved at once, not with "Save".
 - **The menu of the series** (admins): "Match" (a search on MangaBaka, or the address of a series pasted there), "Refresh metadata", "Ignore" and "Delete".
@@ -598,7 +599,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Controller/MangaRoutesTest` | Over HTTP: every route refused without the role, the routes of the admins refused to a user, the image of a page with its type and cache headers, what is not served, a library whose folder is not there |
 | `Controller/LibraryRoutesTest` | Every route of a series or a part below its library: the ones of another library, and the ignored ones, are not found; every controller below a library resolves it |
 | `Controller/ApiLibrariesControllerTest`, `Service/LibraryManagerTest` | The libraries for a user and for an admin, `MANGA_LIBRARY_ROOTS`, each refusal with its message, the scan of a new library, the library of a series and of a part; a library deleted with its covers, never the covers of the others, and not while it is scanned |
-| `Controller/ApiSeriesControllerTest` | The title that is locked, `plain_number` of a series and of a library, several series together, each user marks their own |
+| `Controller/ApiSeriesControllerTest` | The title that is locked, the original URL, `plain_number` of a series and of a library, several series together, each user marks their own |
 | `Controller/ApiPartsControllerTest`, `ApiScanControllerTest` | What the reader gets, the progress, the parts of another library not marked, the corrections and their locks; one scan of each library queued at a time |
 | `Controller/ApiDashboardControllerTest` | Over HTTP: the row of the user who is logged in |
 | `Controller/MetadataRoutesTest`, `Repository/MetadataRepositoriesTest` | Over HTTP: the roles, the bodies that are refused, the errors of MangaBaka, the uploads; the queries compile |

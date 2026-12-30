@@ -46,6 +46,10 @@ class Series
     #[ORM\Column(length: 20, nullable: true, enumType: PlainNumber::class)]
     private ?PlainNumber $plainNumber = null;
 
+    /** The web page an admin says the files come from */
+    #[ORM\Column(length: 2000, nullable: true)]
+    private ?string $originalUrl = null;
+
     #[ORM\Column(length: 20, enumType: DiskState::class, options: ['default' => DiskState::Present])]
     private DiskState $state = DiskState::Present;
 
@@ -179,6 +183,18 @@ class Series
     public function resolvePlainNumber(): PlainNumber
     {
         return $this->plainNumber ?? $this->library->getPlainNumber();
+    }
+
+    public function getOriginalUrl(): ?string
+    {
+        return $this->originalUrl;
+    }
+
+    public function setOriginalUrl(?string $originalUrl): static
+    {
+        $this->originalUrl = $originalUrl;
+
+        return $this;
     }
 
     public function getState(): DiskState

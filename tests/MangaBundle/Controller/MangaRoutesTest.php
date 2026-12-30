@@ -198,6 +198,8 @@ class MangaRoutesTest extends WebTestCase
         yield 'no part' => ['PUT', '/parts', ['parts' => [], 'kind' => 'volume'], 'parts'];
         yield 'an unknown reading mode' => ['PUT', '/series', ['series' => [5], 'reading_mode' => 'down'], 'reading_mode'];
         yield 'an unknown direction' => ['PUT', '/series', ['series' => [5], 'reading_direction' => 'down'], 'reading_direction'];
+        yield 'an original address without its protocol' => ['PUT', '/series/5', ['title' => 'A', 'reading_mode' => 'auto', 'reading_direction' => 'auto', 'original_url' => 'example.com/title/1'], 'original_url'];
+        yield 'an original address that runs a script' => ['PUT', '/series/5', ['title' => 'A', 'reading_mode' => 'auto', 'reading_direction' => 'auto', 'original_url' => 'javascript:alert(1)'], 'original_url'];
         yield 'an unknown setting' => ['PUT', '/settings', ['content' => 'mixed', 'reading_mode' => 'auto', 'reading_direction' => 'auto', 'plain_number' => 'page'], 'plain_number'];
         yield 'an unknown content' => ['PUT', '/settings', ['content' => 'novel', 'reading_mode' => 'auto', 'reading_direction' => 'auto', 'plain_number' => 'auto'], 'content'];
         yield 'a setting that is not there' => ['PUT', '/settings', ['content' => 'mixed', 'reading_mode' => 'auto', 'reading_direction' => 'auto'], 'plain_number'];

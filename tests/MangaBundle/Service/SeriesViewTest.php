@@ -147,6 +147,14 @@ class SeriesViewTest extends TestCase
         $this->assertEquals(['reading_mode' => ReadingMode::Automatic, 'library_reading_mode' => ReadingMode::Strip, 'reading_direction' => ReadingDirection::Automatic, 'library_reading_direction' => ReadingDirection::LeftToRight, 'plain_number' => null, 'library_plain_number' => PlainNumber::Chapter], array_intersect_key($this->view()->detail($this->user, $this->manga), $keys));
     }
 
+    public function testWhereTheSeriesComesFrom(): void
+    {
+        $this->assertNull($this->view()->detail($this->user, $this->manga)['original_url']);
+
+        $this->manga->setOriginalUrl('https://example.com/title/1');
+        $this->assertSame('https://example.com/title/1', $this->view()->detail($this->user, $this->manga)['original_url']);
+    }
+
     public function testTheReleases(): void
     {
         $this->assertNull($this->releases(), 'Only chapters');

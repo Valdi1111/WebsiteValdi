@@ -26,6 +26,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 class MangaBakaClient
 {
+    /** The type of the novels */
+    public const string NOVEL = 'novel';
+
     private const string LANGUAGE = 'en';
     private const string EDITION = 'Standard Edition';
     /** The most rows it gives in one page */
@@ -62,20 +65,36 @@ class MangaBakaClient
     }
 
     /**
-     * The series with these words in one of their titles, the best results first, without the novels: a title is often
-     * both a manga and the novel it comes from.
+     * The series with these words in one of their titles, the best results first. Either the novels or the other ones: a
+     * title is often both a manga and the novel it comes from.
      *
      * @return list<MetadataSeries>
      *
      * @throws ExceptionInterface
      * @throws \UnexpectedValueException
      */
-    public function search(string $text): array
+    public function search(string $text, bool $novels = false): array
     {
-        $answer = $this->get('/v1/series/search', ['q' => $text, 'type_not' => 'novel', 'limit' => self::SEARCH_LIMIT], 2);
-        $series = array_filter($answer['data'] ?? throw self::unexpected(), static fn (array $row): bool => ($row['state'] ?? null) === 'active' && ($row['type'] ?? null) !== 'novel');
+        $answer = $this->get('/v1/series/search', ['q' => $text, $novels ? 'type' : 'type_not' => self::NOVEL, 'limit' => self::SEARCH_LIMIT], 2);
+        $series = array_filter($answer['data'] ?? throw self::unexpected(), static fn (array $row): bool => ($row['state'] ?? null) === 'active' && (($row['type'] ?? null) === self::NOVEL) === $novels);
 
         return array_map(MetadataSeries::read(...), array_values($series));
+    }
+
+    /**
+     * The novels that are this entry of AniList: one, as a rule.
+     *
+     * @return list<int> their ids
+     *
+     * @throws ExceptionInterface
+     * @throws \UnexpectedValueException
+     */
+    public function findByAnilist(int $id): array
+    {
+        $answer = $this->get('/v1/source/anilist/' . $id) ?? ['data' => ['series' => []]];
+        $series = array_filter($answer['data']['series'] ?? throw self::unexpected(), static fn (array $row): bool => ($row['state'] ?? null) === 'active' && ($row['type'] ?? null) === self::NOVEL);
+
+        return array_map(static fn (array $row): int => MetadataSeries::read($row)->id, array_values($series));
     }
 
     /**

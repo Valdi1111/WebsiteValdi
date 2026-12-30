@@ -14,6 +14,7 @@ use App\BooksBundle\Model\Api\ShelfPreviewQuery;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
@@ -23,6 +24,7 @@ use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Service\Metadata\SeriesMetadataEditor;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -147,21 +149,31 @@ class ApiShelvesController extends AbstractController
     }
 
     /**
-     * Renames a shelf, or changes its series on RanobeDB: the volumes of the new one are read at once. 409 for the name
-     * of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved then.
+     * Changes the name of a shelf, which is then locked: no refresh of the metadata changes it. Also its series on
+     * RanobeDB, whose volumes are read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
+     * name of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved
+     * then.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]
     public function apiShelvesEdit(
+        #[CurrentUser] User $user,
         #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
         #[MapRequestPayload] ShelfEditInput $input,
         ShelfReleaseUpdater $releaseUpdater,
+        ShelfMetadataRepository $metadataRepository,
+        ShelfView $view,
     ): Response
     {
-        return $this->handle(function () use ($shelf, $input, $releaseUpdater): Response {
+        return $this->handle(function () use ($user, $shelf, $input, $releaseUpdater, $metadataRepository, $view): Response {
             $name = trim($input->name);
             $this->shelfCreator->assertNameIsFree($this->getLibrary(), $name, $shelf);
-            $shelf->setName($name);
+            if ($name !== $shelf->getName()) {
+                $shelf->setName($name);
+                $metadataRepository->findOrNew($shelf)->lock('title');
+            }
+            $shelf->setOriginalUrl(SeriesMetadataEditor::text($input->originalUrl))
+                ->setTranslationGroup(SeriesMetadataEditor::text($input->translationGroup));
             if ($input->ranobedbId !== $shelf->getRanobedbId()) {
                 $shelf->setRanobedbId($input->ranobedbId);
                 try {
@@ -169,12 +181,12 @@ class ApiShelvesController extends AbstractController
                 } catch (HttpClientException) {
                     return $this->problem(Response::HTTP_BAD_GATEWAY, 'RanobeDB does not answer: try again later.');
                 }
-                if (!$found && $input->ranobedbId !== null) {
+                if ($found === null && $input->ranobedbId !== null) {
                     return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'RanobeDB has no series with this id.');
                 }
             }
             $this->entityManager->flush();
-            return $this->json($shelf);
+            return $this->json($view->detail($user, $shelf));
         });
     }
 

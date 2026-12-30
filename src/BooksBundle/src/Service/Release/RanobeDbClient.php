@@ -2,6 +2,7 @@
 
 namespace App\BooksBundle\Service\Release;
 
+use App\BooksBundle\Model\RanobeDbSeries;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -19,6 +20,10 @@ class RanobeDbClient
     /** Language of the releases */
     private const string LANGUAGE = 'en';
     private const int TIMEOUT = 15;
+    /** The titles of a series, the same in a search */
+    private const array TITLES = ['title', 'romaji', 'title_orig', 'romaji_orig'];
+    /** Shelf::$name */
+    private const int MAX_TITLE = 255;
 
     private bool $asked = false;
 
@@ -45,7 +50,7 @@ class RanobeDbClient
 
         $found = null;
         foreach ($this->get('/series', ['q' => $name, 'rl' => self::LANGUAGE, 'limit' => 10])['series'] ?? [] as $series) {
-            foreach (['title', 'romaji', 'title_orig', 'romaji_orig'] as $field) {
+            foreach (self::TITLES as $field) {
                 $title = self::normalize((string) ($series[$field] ?? ''));
                 if ($title === $wanted) {
                     return (int) $series['id'];
@@ -60,30 +65,50 @@ class RanobeDbClient
     }
 
     /**
-     * The main volumes of a series that have an English release, also a future one, in order. Null when there is no
-     * such series.
-     *
-     * @return list<array{title: string, date: int}>|null `date` as RanobeDB writes it: 20261226, with 99 for a day or a
-     *                                                    month not known yet
+     * @return RanobeDbSeries|null null when there is no such series
      *
      * @throws ExceptionInterface
      */
-    public function getVolumes(int $series): ?array
+    public function getSeries(int $id): ?RanobeDbSeries
     {
-        $data = $this->get('/series/' . $series);
+        $data = $this->get('/series/' . $id);
         if ($data === null) {
             return null;
         }
+        $series = $data['series'] ?? $data;
         $books = array_filter(
-            ($data['series'] ?? $data)['books'] ?? [],
+            $series['books'] ?? [],
             static fn (array $book): bool => $book['book_type'] === 'main' && isset($book['c_release_dates'][self::LANGUAGE]),
         );
         usort($books, static fn (array $a, array $b): int => $a['sort_order'] <=> $b['sort_order']);
 
-        return array_map(static fn (array $book): array => [
-            'title' => (string) $book['title'],
-            'date' => (int) $book['c_release_dates'][self::LANGUAGE],
-        ], $books);
+        return new RanobeDbSeries(
+            id: $id,
+            title: mb_substr((string) ($series['title'] ?? ''), 0, self::MAX_TITLE),
+            titles: self::titles($series),
+            anilistId: $series['anilist_id'] ?? null,
+            volumes: array_map(static fn (array $book): array => [
+                'title' => (string) $book['title'],
+                'date' => (int) $book['c_release_dates'][self::LANGUAGE],
+            ], $books),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $series
+     *
+     * @return list<string>
+     */
+    private static function titles(array $series): array
+    {
+        $titles = array_map(static fn (string $field): string => (string) ($series[$field] ?? ''), self::TITLES);
+        foreach ($series['titles'] ?? [] as $title) {
+            array_push($titles, (string) $title['title'], (string) ($title['romaji'] ?? ''));
+        }
+        // One text. When what separates them is not a line break, they are one title that no shelf has
+        array_push($titles, ...explode("\n", (string) ($series['aliases'] ?? '')));
+
+        return array_values(array_unique(array_filter(array_map(trim(...), $titles), static fn (string $title): bool => $title !== '')));
     }
 
     /**

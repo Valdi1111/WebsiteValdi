@@ -172,7 +172,7 @@ A shelf is a **folder** of the library with a display name. Shelves are managed 
 | `GET /shelves` | The shelves index: `{shelves: [...], not_in_shelves: {...}, upcoming_volumes}` (`upcoming_volumes`: the volumes to come of every shelf, §4.10), the shelves by name, each a `ShelfSummary` `{id, name, path, books_count, read_count, reading_count, folders_count, last_read, last_added, cover_book_id, cover_url, new_volumes_count, missing, missing_count}` (`new_volumes_count`: §4.10; `missing`: the folder of the shelf is gone, `missing_count`: the books without file, §4.9), and the same summary for the books in no shelf (`id`, `name`, `path` null). Counts and progress are the current user's (`read`: fraction 1, `reading`: between 0 and 1); `last_read` ignores a progress at the very start (such as the row "Add book" creates for the admin); `cover_book_id` is the first book, by path, that has a cover, and `cover_url` its thumbnail: `null` until it is made (§4.8), never the one of another volume; `folders_count` counts the sub-folders that hold books (below the library root for the books in no shelf). One query reads one row per book, without hydrating them (`BookRepository::shelfStatistics()`), and `ShelfSummaryBuilder` aggregates them |
 | `GET /shelves/preview?path=/Overlord` (`ShelfPreviewQuery`, admin) | What creating a shelf on that folder would do, without changing anything (`ShelfPreview`): `{path, name, name_available, books, unregistered_count}`. `name` is the suggested name, the one of the folder, and `name_available` tells whether no shelf has it yet. `books` are the registered books that will join, by path, each `{id, title, url, cover_url, shelf}`: `cover_url` is the `books_thumb` thumbnail as in the lists, `shelf` (`{id, name}` or `null`) the shelf the book will leave. `unregistered_count` counts the `.epub` files of the folder that are not registered, so they will not join; `null` when the server cannot read the folder. The same errors as `POST` for the path |
 | `POST /shelves` `{path, name}` (`ShelfInput`) | Creates the shelf and immediately attaches every book of the library below the folder, also the ones that are in another shelf. The folder must be at the root of the library, since new books get the shelf of their first-level folder (a shelf on `/A/B` would never get them, and would take its books from the shelf of `/A`). The path is normalized like a book path; `400` for one that could leave the library or a deeper folder, `404` for a folder that does not exist, `409` when the folder or the name already has a shelf in the library, `422` for an empty path or name |
-| `PUT /shelves/{shelf}` `{name, ranobedb_id}` (`ShelfEditInput`) | Renames it (the path cannot change); `409` when another shelf of the library has the name. A `ranobedb_id` other than the current one is read from RanobeDB at once (§4.10): `422` when there is no such series, `502` when RanobeDB does not answer, and nothing is saved then. `null` finds the series by the name of the shelf |
+| `PUT /shelves/{shelf}` `{name, ranobedb_id, original_url, translation_group}` (`ShelfEditInput`) | Changes the shelf, and answers it as `GET` does (the path cannot change). A new name is locked (§4.12); `409` when another shelf of the library has it. A `ranobedb_id` other than the current one is read from RanobeDB at once (§4.10): `422` when there is no such series, `502` when RanobeDB does not answer, and nothing is saved then. `null` finds the series by the name of the shelf |
 | `POST /shelves/check-releases` | Queues a check for new volumes of the whole library (§4.10); `202` with its state, the one already waiting or running if any |
 | `DELETE /shelves/{shelf}` | Deletes it; its books go back to "not in shelves" (`shelf_id` `SET NULL`). When its folder is gone from the disk, its books without file are deleted with it (`ShelfRemover`), with the positions, the bookmarks and the notes of every user; `503` when the library cannot be reached to look at it again |
 | `GET /shelves/{shelf}` | One shelf for the current user (`ShelfView`), with the fields below |
@@ -472,7 +472,7 @@ A shelf tells how many volumes of its series came out in English after the last 
 **Progress** (`ReleaseCheckProgress`): the admins follow the check of each library in the panel of the header (§4.4), which at the end links the shelves without a series. The shelves index is then loaded again, on the pages of the admins; the other users see the new volumes when they open the page.
 
 - **The series** (`ShelfReleaseUpdater`, `RanobeDbClient::findSeries()`): a shelf without `ranobedb_id` is linked to the series whose title (or romaji, or Japanese title) is its name, else to the first result that holds the name as whole words, without regard to letter case, accents and punctuation. The first result alone is not enough: for "World End" it is another series. A shelf that finds none is tried again at each check; an admin can give the number of the series in "Edit shelf", which also corrects a wrong one.
-- **The volumes** (`getVolumes()`): the `main` books of the series with an English date, future ones included: they are the upcoming ones, and count as new from their day on.
+- **The volumes** (`getSeries()`): the `main` books of the series with an English date, future ones included: they are the upcoming ones, and count as new from their day on.
 - The requests are a second apart (`RanobeDbClient`): 64 shelves took just under 3 minutes the first time (two requests each) and about a minute and a half afterwards (one each), measured on 2026-12-26. The other messages of `library_async` wait meanwhile.
 - An error on one series leaves its shelf as it was and goes on with the others. When the site cannot be reached the check fails; the queue tries the one of the night again, while the button starts a new one.
 
@@ -492,6 +492,38 @@ A shelf tells how many volumes of its series came out in English after the last 
 - **How long**: a run of the command (`books:add <library>`, `books:metadata:refresh <library>`) stops after a minute and queues itself again, so the other tasks of the worker do not wait.
 - **An error** on one book is in the errors of the operation, and the next one is done. After an error of the database the run stops, because Doctrine closes its entity manager: the next run has a new one, and goes on.
 - **The pages** are told every 3 seconds (§4.4), and the images of the covers are asked for once at the end of each run (§4.8), before the next one.
+
+### 4.12 The series of a shelf
+
+What the series of a shelf is about comes from [MangaBaka](https://mangabaka.org): description, authors, illustrators, genres, status, year, rating and number of volumes. RanobeDB stays for the volumes that come out (§4.10), because it has many more of them. What this has in common with the manga (the requests, the locks) is in the [guide](../CoreBundle/src/Service/Metadata/README.md) of CoreBundle. The reading mode, the direction and the plain numbers of the manga are not here.
+
+**The match** (`ShelfMatcher`) is set by itself only when it is certain:
+
+1. The shelf is linked to its series on RanobeDB, by name if it has none (§4.10), and its volumes are saved. This comes first, because a new title changes the name it is looked for with.
+2. When RanobeDB gives the entry of the novel on AniList, and the link to RanobeDB is certain, the shelf is the only novel of MangaBaka with that entry.
+3. Otherwise it is the only novel with exactly the name of the shelf, or of its folder.
+4. Otherwise it is not matched, and an admin chooses the series.
+
+The link to RanobeDB is **certain** when one of the titles there, or what comes before its subtitle (a colon, a bracket, " - "), is the name of the shelf or of its folder. A shelf is also linked to a series whose title only holds its name ("World" in "World End"): before it could only give wrong volumes, now it would also give a wrong name. By the titles of their volumes, 51 of the 56 linked shelves of dev would be certain (2026-12-30).
+
+**The title** of the series is the name of the shelf (`ShelfMetadataUpdater`). It is the one of RanobeDB when the link is certain, else the one of MangaBaka, which splits some series into parts or gives them the title of their first volume. The name changes only when all of these are true:
+
+- it is not locked;
+- it still is the name of the folder, or the last title that was taken (`provider_title`): any other name was written by an admin;
+- no other shelf of the library has the title. The shelf then keeps its name, and the rest is saved.
+
+A shelf that only RanobeDB knows takes the title too. Nothing else comes from RanobeDB: its description is often about the prizes the novel won.
+
+**What an admin does**, through these routes, which all answer the shelf (§4.3):
+
+| Route | Behaviour |
+| :--- | :--- |
+| `PUT /shelves/{shelf}/match` `{mangabaka_id}` | Matches the shelf with a series and reads it at once. `null` removes the match, which is then never set again by itself. `422` when MangaBaka does not have the series, `503` when one of the two sites does not answer |
+| `PUT /shelves/{shelf}/metadata` `{description, authors, artists, genres, status, year, locked}` | Writes them. A field that changes is locked, and `locked` replaces the list of the locked fields (`title` is the name) |
+| `GET /api/metadata/search?q=` | The first novels of MangaBaka with these words, to choose from. The address of any series is accepted as a match, also one that is not a novel |
+| `GET /api/translation-groups` | The groups written for the shelves so far |
+
+On another match, or without one, what came from the old series goes: the fields that are not locked are emptied, and a name that was taken from a title goes back to the one of the folder.
 
 ---
 
@@ -1296,7 +1328,11 @@ All routes are on `books.<domain>`; except `/manifest`, the SPA catch-all and th
 | `GET` | `/shelves` | user | The shelves index with counts, progress and covers, plus "not in shelves" (§4.3), and `upcoming_volumes: [{title, date, shelf: {id, name}}]` (§4.10) |
 | `GET` | `/shelves/preview?path` | admin | What a shelf on the folder would hold, nothing changed: `{path, name, name_available, books, unregistered_count}`; `400`, `404`, `409`, `422`, `503` as the creation (§4.3) |
 | `POST` | `/shelves` | admin | Create `{path, name}` and attach the books under it; `400`, `404`, `409`, `422`, `503` library folder missing (§4.3) |
-| `PUT`/`DELETE` | `/shelves/{shelf}` | admin | Rename (`409` for a name in use) and set the RanobeDB series (`422` unknown, `502` no answer; §4.10) / delete |
+| `PUT`/`DELETE` | `/shelves/{shelf}` | admin | Change `{name, ranobedb_id, original_url, translation_group}` (`409` for a name in use, `422` an unknown RanobeDB series, `502` no answer; §4.3): the shelf / delete |
+| `PUT` | `/shelves/{shelf}/match` | admin | Match with a series of MangaBaka `{mangabaka_id}`, or none with `null` (§4.12): the shelf; `422`, `503` |
+| `PUT` | `/shelves/{shelf}/metadata` | admin | Write the metadata of the series and their locks (§4.12): the shelf; `422` |
+| `GET` | `/api/metadata/search?q` | admin | Novels of MangaBaka: `{results: [{id, title, native_title, type, status, year, total_chapters, authors, description, cover_url, url}]}`; `400`, `503` (§4.12) |
+| `GET` | `/api/translation-groups` | admin | `{translation_groups: [name]}` of the shelves of every library |
 | `POST` | `/shelves/check-releases` | admin | Queue a check for new volumes of the library: `202` with its state (§4.10) |
 | `GET` | `/shelves/{shelf}` | user | One shelf: its series, its cover, the progress of the user, where to go on, and `new_volumes` and `upcoming_volumes` (`[{title, date}]`) (§4.3) |
 | `GET` | `/shelves/{shelf}/books?withSubShelves` | user | Books grouped by sub-folder: `{shelf, groups, books_count}`, where `shelf` is as above (§4.3) |
@@ -1387,6 +1423,8 @@ Console: `books:add <library>` and `books:metadata:refresh <library>` do what th
 | `Service/BookFolderGrouperTest` | Groups of a shelf and of the library root: root group first, natural order, no empty group, deeper paths, books outside the base folder |
 | `Service/ShelfSummaryBuilderTest` | Shelf summaries: counts, `last_read` ignoring a progress at the start, `last_added`, the cover of the first book that has one (not another one while it is not made), folder counts, empty shelves, order kept, the count of new volumes, the upcoming ones of every shelf by date; `BookCoverUrlGenerator` |
 | `Service/Release/NewVolumeFinderTest`, `Service/Release/RanobeDbClientTest`, `Service/Release/ReleaseCheckerTest`, `Command/BooksReleasesCheckCommandTest` | The new and upcoming volumes (§4.10): parts, half volumes, series without numbers, short stories, dates to come or not fully known; the series found by name or not, the volumes kept, the second between two requests; a check with a failing series, an unreachable site, a shelf deleted meanwhile, how many have new volumes; the command for every library or one, and its exit codes |
+| `Service/Metadata/ShelfMatcherTest`, `ShelfMetadataUpdaterTest` | The series of a shelf (§4.12) with the answers of RanobeDB and MangaBaka in `ShelfMetadataTestTrait`: when a match and a link are certain, which title counts, a name that is locked, written by an admin or taken, an edit or another match saved during a request, a match that changes or is removed |
+| `Controller/ShelfMetadataRoutesTest` | The routes of §4.12 over HTTP: admins only, the bodies, the answers when a site does not answer |
 | `Controller/ApiBooksFindNewTest` | `find-new` on a temporary library: the flat list, registered, queued and non-EPUB files left out, `.EPUB` kept, folders, the shelf of the first-level folder, size and mtime in RFC 3339 UTC |
 | `Service/Editor/EpubWorkspaceTest` | Extraction: zip order, sizes and sha1, a second extraction replacing the first, unsafe names, a file and a folder with one name, zip-encrypted entries, too many or too large entries (nothing left behind), CP437 names; the working copy's name lookup (exact, NFC, other case, never an unknown name), atomic writes, modified files, snapshots, the read cap |
 | `Service/Editor/EpubPackerTest` | An unchanged copy rebuilt with the same entries, order and bytes; `mimetype` first, stored, exact, checked on the raw bytes (also from a bad original); stored versus deflated entries; `.bak` and `0664`; no temporary file left after a failure; the check refusing a deflated `mimetype` or other entries |

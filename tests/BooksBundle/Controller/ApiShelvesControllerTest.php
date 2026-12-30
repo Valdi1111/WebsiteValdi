@@ -7,6 +7,7 @@ use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\BookMetadata;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Model\Api\ShelfEditInput;
 use App\BooksBundle\Model\Api\ShelfInput;
 use App\BooksBundle\Model\Api\ShelfPreviewQuery;
@@ -52,7 +53,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  *   with the normalized path, the trimmed name and this library, with every book below its folder;
  * - preview: the same answers as add for the folder, and the books that would join (ShelfCreatorTest covers which ones,
  *   ApiShelvesPreviewTest the route over HTTP);
- * - edit: 409 when another shelf has the name, its own name is fine; a new RanobeDB series is read at once, 422 when it
+ * - edit: 409 when another shelf has the name, its own name is fine, a new one is locked; a new RanobeDB series is read at once, 422 when it
  *   does not exist, 502 for an error of RanobeDB, nothing saved then;
  * - check releases: books:releases:check queued on library_async, once while it waits or runs;
  * - delete;
@@ -100,6 +101,8 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     private ?ArrayAdapter $cache = null;
 
+    /** @var array<int, ShelfMetadata> by the id of the shelf */
+    private array $metadata = [];
 
     protected function setUp(): void
     {
@@ -400,7 +403,16 @@ class ApiShelvesControllerTest extends KernelTestCase
     {
         $client = new RanobeDbClient(new MockHttpClient($answers), new MockClock());
 
-        return $this->controller()->apiShelvesEdit($shelf, new ShelfEditInput($name, $series), new ShelfReleaseUpdater($client));
+        return $this->controller()->apiShelvesEdit(new User(), $shelf, new ShelfEditInput($name, $series, ' https://example.org/saga ', '  '), new ShelfReleaseUpdater($client), $this->metadataRepository(), $this->shelfView());
+    }
+
+    private function metadataRepository(): ShelfMetadataRepository
+    {
+        $repository = $this->createStub(ShelfMetadataRepository::class);
+        $repository->method('find')->willReturnCallback(fn (int $id): ?ShelfMetadata => $this->metadata[$id] ?? null);
+        $repository->method('findOrNew')->willReturnCallback(fn (Shelf $shelf): ShelfMetadata => $this->metadata[$shelf->getId()] ??= new ShelfMetadata($shelf));
+
+        return $repository;
     }
 
     private function newVolumeFinder(): NewVolumeFinder
@@ -521,6 +533,9 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('The Overlord', $shelf->getName());
+        $this->assertTrue($this->metadata[5]->isLocked('title'), 'No refresh of the metadata changes it');
+        $this->assertSame(['https://example.org/saga', null], [$shelf->getOriginalUrl(), $shelf->getTranslationGroup()]);
+        $this->assertSame([5, 'The Overlord', 'https://example.org/saga', ['title']], [self::decode($response)['id'], self::decode($response)['name'], self::decode($response)['original_url'], self::decode($response)['metadata']['locked']]);
         $this->assertSame('/Overlord', $shelf->getPath(), 'The folder never changes');
         $this->assertSame(1, $this->flushes);
         $this->assertSame([['library' => $this->library, 'name' => 'The Overlord']], $this->shelfLookups);
@@ -535,6 +550,7 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('Overlord', $shelf->getName());
+        $this->assertSame([], $this->metadata, 'Nothing is locked');
         $this->assertSame(1, $this->flushes);
         $this->assertSame([['library' => $this->library, 'name' => 'Overlord']], $this->shelfLookups);
     }
@@ -560,7 +576,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         return new ShelfView(
             $this->bookRepository(),
             $this->createStub(BookProgressRepository::class),
-            $this->createStub(ShelfMetadataRepository::class),
+            $this->metadataRepository(),
             new NextBookFinder($this->bookRepository(), new BookFolderGrouper()),
             $this->newVolumeFinder(),
             $this->coverUrlGenerator(),

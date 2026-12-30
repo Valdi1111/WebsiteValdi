@@ -54,7 +54,7 @@ trait SeriesMetadataTrait
     #[ORM\Column(nullable: true)]
     private ?float $rating = null;
 
-    /** The title MangaBaka gave last: when the series still has it, it follows the next one */
+    /** The last title of MangaBaka, or of where the site takes it: when the series still has it, it follows the next one */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $providerTitle = null;
 
@@ -193,6 +193,16 @@ trait SeriesMetadataTrait
     public function getProviderTitle(): ?string
     {
         return $this->providerTitle;
+    }
+
+    /**
+     * For a title that does not come from MangaBaka.
+     */
+    public function setProviderTitle(?string $title): static
+    {
+        $this->providerTitle = $title;
+
+        return $this;
     }
 
     public function getProviderCover(): ?string

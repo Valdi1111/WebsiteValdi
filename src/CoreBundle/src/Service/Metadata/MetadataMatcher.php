@@ -19,13 +19,14 @@ class MetadataMatcher
     /**
      * @param list<string>            $names   of the series on the site, the first one that finds something counts
      * @param \Closure(?string): bool $accepts whether the series can have this type of MangaBaka
+     * @param bool                    $novels  look among the novels, and not among the other types
      *
      * @return int|null its id, null when it is not certain
      *
      * @throws HttpClientException
      * @throws \UnexpectedValueException
      */
-    public function find(array $names, \Closure $accepts): ?int
+    public function find(array $names, \Closure $accepts, bool $novels = false): ?int
     {
         $searched = [];
         foreach ($names as $name) {
@@ -37,7 +38,7 @@ class MetadataMatcher
             $searched = [...$searched, ...$wanted];
 
             $found = array_values(array_filter(
-                $this->client->search($text),
+                $this->client->search($text, $novels),
                 static fn (MetadataSeries $result): bool => $accepts($result->type) && array_intersect(array_map(MetadataTitle::normalize(...), $result->titles), $wanted) !== [],
             ));
             if ($found !== []) {

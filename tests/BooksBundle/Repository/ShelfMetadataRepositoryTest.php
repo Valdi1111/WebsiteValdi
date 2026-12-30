@@ -6,6 +6,7 @@ use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
+use App\BooksBundle\Repository\ShelfRepository;
 use App\Tests\CoreBundle\Doctrine\MemoryDriver;
 use App\Tests\CoreBundle\Doctrine\RepositoryDqlTrait;
 use Doctrine\DBAL\Connection;
@@ -40,6 +41,14 @@ class ShelfMetadataRepositoryTest extends KernelTestCase
         $this->assertStringNotContainsString(':id', $this->recordedDql[0]);
         $this->assertStringContainsString('s.id = :id', $this->recordedDql[1]);
         $this->assertStringContainsString('s.mangabakaId IS NULL AND m.matchTried IS NULL', $this->recordedDql[2]);
+    }
+
+    public function testTheTranslationGroups(): void
+    {
+        new ShelfRepository($this->recordingRegistry(Shelf::class))->findTranslationGroups();
+
+        $this->assertStringStartsWith('SELECT DISTINCT s.translationGroup', $this->recordedDql[0]);
+        $this->assertCompiles($this->recordedDql[0]);
     }
 
     public function testAShelfIsReadAgainWithItsMetadata(): void

@@ -1,6 +1,6 @@
 # Metadata of a Series
 
-What a series is about (description, authors, genres, status...) comes from [MangaBaka](https://mangabaka.org). `CoreBundle` has what does not depend on the site that shows it. [`MangaBundle`](../../../../MangaBundle/README.md#7-metadata) uses it for its series.
+What a series is about (description, authors, genres, status...) comes from [MangaBaka](https://mangabaka.org). `CoreBundle` has what does not depend on the site that shows it. [`MangaBundle`](../../../../MangaBundle/README.md#7-metadata) uses it for its series, [`BooksBundle`](../../../../BooksBundle/README.md#412-the-series-of-a-shelf) for its shelves.
 
 ---
 
@@ -20,13 +20,13 @@ Each site has its own table and its own update. The parts below are common:
 | :--- | :--- |
 | `Entity/SeriesMetadataTrait` | The columns of the entity of a site, what MangaBaka changes in them (`fill()`) and what an admin does (`edit()`). The entity adds the series it is about, and implements `SeriesMetadataInterface`, the type that the other classes know |
 | `Entity/MetadataFieldsTrait` | The locks and the cover, also for a row that is about a part of a series |
-| `MetadataMatcher` | Looks for the match of a series |
+| `MetadataMatcher` | Looks for the match of a series, among the novels or among the other types |
 | `SeriesMetadataEditor` | Saves what an admin writes: `Model/Metadata/SeriesMetadataInput` is the body of the request |
 | `Model/Metadata/SeriesMetadataView` | The match and the metadata as the API answers them |
 
 **The automatic match** is set only when it is certain. One of the names of the series (its title, its folder) must be one of the titles of exactly one result, among the ones of a type the series can have. Upper case, accents, punctuation and what is in brackets do not count (`MetadataTitle`).
 
-**The locks.** Changing a field locks it, and `fill()` never changes a locked field. The title is in the row of the series: it follows MangaBaka only when it is not locked, and still is the name of the folder or the last title of MangaBaka (`followsTitle()`).
+**The locks.** Changing a field locks it, and `fill()` never changes a locked field. The title is in the row of the series: it follows MangaBaka only when it is not locked, and still is the name of the folder or the last title that was taken (`followsTitle()`). The books take the title of RanobeDB first.
 
 **Two rows that become one**, when a file or a folder is relinked (`AbstractRelinkedMetadata`): what an admin corrected in the one that goes passes to the one that stays, with its stored cover. Where both were corrected, the one that stays counts.
 
@@ -67,4 +67,4 @@ The ones that show a cover are in `BooksBundle`, in `assets/components/library/s
 | `tests/CoreBundle/Model/Metadata/*` | Which titles are the same, the plain text, what is read of a series, which images are refused |
 | `tests/CoreBundle/assets/metadata.test.js` (`npm test`) | The address of a series on MangaBaka, the locks, what is saved after a form |
 
-The rest is covered by the tests of the manga: the locks, what an admin writes and what the pages get (`MetadataUpdaterTest`, `MetadataViewTest`), the stored covers (`CoverManagerTest`, `CoverStoreTest`), two rows that become one (`SeriesRelinkerTest`).
+The rest is covered by the tests of the two sites, mostly of the manga: the locks, what an admin writes and what the pages get (`MetadataUpdaterTest`, `MetadataViewTest`), the stored covers (`CoverManagerTest`, `CoverStoreTest`), two rows that become one (`SeriesRelinkerTest`).

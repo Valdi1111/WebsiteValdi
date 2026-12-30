@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "data": {
+    "source_response": null,
+    "series": [
+      {"id": 84752, "state": "active", "merged_with": null, "title": "Spice & Wolf", "native_title": "狼と香辛料", "romanized_title": "Ookami to Koushinryou", "authors": ["Isuna Hasekura"], "artists": ["Juu Ayakura"], "year": 2006, "published": {"start_date": "2006-02-10", "end_date": null, "start_date_is_estimated": false, "end_date_is_estimated": null}, "status": "releasing", "type": "novel", "rating": 86.995, "final_volume": "24", "total_chapters": "113", "description": "The life of a traveling merchant is a lonely one, a fact with which Kraft Lawrence is well acquainted.\n\n*Source: Yen Press, Vol. 1*", "cover": {"url_template": "https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9pbWFnZXMubWFuZ2FiYWthLmRldi8xLzYvNi83L2YvMC8xLzYvYzVmZC80YzUzL2E3MzIvYjFjYzhlZmQzYTIz.{format}", "raw": {"url": "https://images.mangabaka.dev/1/6/6/7/f/0/1/6/c5fd/4c53/a732/b1cc8efd3a23", "width": 1120, "height": 1600}}, "titles": [{"language": "ja-Latn", "traits": ["native"], "title": "Ookami to Koushinryou", "note": null, "is_primary": true}, {"language": "en", "traits": ["alternative"], "title": "Spice and Wolf", "note": "alt. & and used as website titles", "is_primary": false}, {"language": "fr", "traits": ["official"], "title": "Spice & Wolf", "note": null, "is_primary": true}, {"language": "en", "traits": ["official"], "title": "Spice & Wolf", "note": "Yen Press", "is_primary": true}, {"language": "ja", "traits": ["native"], "title": "狼と香辛料", "note": null, "is_primary": true}], "genres": ["adventure", "drama", "fantasy"], "tags_v2": [{"id": 36, "is_spoiler": false, "is_genre": true, "name": "Fantasy"}, {"id": 22, "is_spoiler": false, "is_genre": true, "name": "Supernatural"}]}
+    ]
+  }
+}

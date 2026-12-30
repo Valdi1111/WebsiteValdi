@@ -139,6 +139,30 @@ class MangaBakaClientTest extends TestCase
         $this->assertSame('10:00:02', $clock->now()->format('H:i:s'), 'It allows fewer searches than other requests');
     }
 
+    public function testASearchAmongTheNovels(): void
+    {
+        $answer = json_decode((string) file_get_contents(self::FIXTURES . 'search-novel.json'), true, flags: JSON_THROW_ON_ERROR);
+        $answer['data'][] = ['type' => 'manga'] + $answer['data'][0];
+
+        $this->assertSame([84752, 85198], array_column($this->client(new JsonMockResponse($answer))->search('Spice and Wolf', true), 'id'));
+        $this->assertSame('https://api.mangabaka.org/v1/series/search?q=Spice%20and%20Wolf&type=novel&limit=10', $this->urls[0]);
+    }
+
+    public function testTheNovelsOfAnEntryOfAnilist(): void
+    {
+        $answer = json_decode((string) file_get_contents(self::FIXTURES . 'source-anilist.json'), true, flags: JSON_THROW_ON_ERROR);
+        $answer['data']['series'][] = ['id' => 1, 'type' => 'manga'] + $answer['data']['series'][0];
+        $answer['data']['series'][] = ['id' => 2, 'state' => 'merged'] + $answer['data']['series'][0];
+        $client = $this->client(new JsonMockResponse($answer), new JsonMockResponse(['status' => 404, 'message' => 'NOT_FOUND'], ['http_code' => 404]), new JsonMockResponse(['data' => []]));
+
+        $this->assertSame([84752], $client->findByAnilist(39115));
+        $this->assertSame([], $client->findByAnilist(1), 'It does not know it');
+        $this->assertSame('https://api.mangabaka.org/v1/source/anilist/39115', $this->urls[0]);
+
+        $this->expectException(\UnexpectedValueException::class);
+        $client->findByAnilist(2);
+    }
+
     public function testASeriesThatWasMergedIsTheOtherOne(): void
     {
         $merged = new JsonMockResponse(['data' => ['id' => 7, 'state' => 'merged', 'merged_with' => 1995]]);

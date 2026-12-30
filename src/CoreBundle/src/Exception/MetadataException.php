@@ -22,6 +22,11 @@ class MetadataException extends \RuntimeException implements UserFacingHttpExcep
         return new self($message, Response::HTTP_SERVICE_UNAVAILABLE, $previous);
     }
 
+    public static function notFound(string $message): self
+    {
+        return new self($message, Response::HTTP_NOT_FOUND);
+    }
+
     /**
      * What the user sent cannot be used.
      */

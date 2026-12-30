@@ -2,11 +2,13 @@
 
 namespace App\Tests\BooksBundle\Service\Release;
 
+use App\BooksBundle\Model\RanobeDbSeries;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\Exception\ServerExceptionInterface;
 
@@ -60,7 +62,7 @@ class RanobeDbClientTest extends TestCase
         );
 
         $client->findSeries('86 & more');
-        $this->assertSame([['title' => 'Vol. 1', 'date' => 20190326], ['title' => 'Vol. 2', 'date' => 20190723]], $client->getVolumes(6547));
+        $this->assertSame([['title' => 'Vol. 1', 'date' => 20190326], ['title' => 'Vol. 2', 'date' => 20190723]], $client->getSeries(6547)->volumes);
 
         $this->assertSame([
             'https://ranobedb.org/api/v0/series?q=86%20%26%20more&rl=en&limit=10',
@@ -69,15 +71,35 @@ class RanobeDbClientTest extends TestCase
         $this->assertSame('10:00:01', $clock->now()->format('H:i:s'), 'A second between two requests, none before the first');
     }
 
+    public function testASeries(): void
+    {
+        $series = $this->client(new MockResponse((string) file_get_contents(__DIR__ . '/../../Fixtures/ranobedb/series-677.json')))->getSeries(677);
+
+        $this->assertEquals(new RanobeDbSeries(
+            677,
+            'Spice and Wolf',
+            ['Spice and Wolf', '狼と香辛料', 'Ookami to Koushinryou', 'Sói và Gia Vị'],
+            39115,
+            [['title' => 'Spice and Wolf, Vol. 1', 'date' => 20091215], ['title' => 'Spice and Wolf, Vol. 2', 'date' => 20100615]],
+        ), $series);
+    }
+
+    public function testASeriesWithoutAnEntryOnAnilist(): void
+    {
+        $series = $this->client(new JsonMockResponse(['series' => ['id' => 1, 'title' => 'Saga', 'aliases' => "The Saga\nSG", 'anilist_id' => null, 'titles' => [], 'books' => []]]))->getSeries(1);
+
+        $this->assertSame([['Saga', 'The Saga', 'SG'], null], [$series->titles, $series->anilistId]);
+    }
+
     public function testAnUnknownSeries(): void
     {
-        $this->assertNull($this->client(new MockResponse('', ['http_code' => 404]))->getVolumes(1));
+        $this->assertNull($this->client(new MockResponse('', ['http_code' => 404]))->getSeries(1));
     }
 
     public function testAnErrorOfTheSiteIsNotAnUnknownSeries(): void
     {
         $this->expectException(ServerExceptionInterface::class);
-        $this->client(new MockResponse('', ['http_code' => 500]))->getVolumes(1);
+        $this->client(new MockResponse('', ['http_code' => 500]))->getSeries(1);
     }
 
     private function client(MockResponse|MockClock ...$answers): RanobeDbClient

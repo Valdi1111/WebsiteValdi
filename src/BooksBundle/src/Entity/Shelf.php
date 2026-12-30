@@ -46,7 +46,7 @@ class Shelf
     private ?int $ranobedbId = null;
 
     /**
-     * The volumes of that series with an English release, in order, as RanobeDbClient::getVolumes() reads them
+     * The volumes of that series with an English release, in order, as RanobeDbSeries::$volumes has them
      *
      * @var list<array{title: string, date: int}>|null
      */

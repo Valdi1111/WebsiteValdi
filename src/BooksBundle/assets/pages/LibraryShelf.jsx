@@ -96,7 +96,7 @@ export default function LibraryShelf() {
     const { modal } = App.useApp();
     const isMobile = useIsMobile();
     // A phone or a tablet: no room for the name next to every action
-    const isNarrow = Grid.useBreakpoint().lg === false;
+    const isNarrow = Grid.useBreakpoint().xl === false;
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
     const { missingFiles, checking, checkFiles, forgetMissing } = useFileCheck();
@@ -277,7 +277,8 @@ export default function LibraryShelf() {
         />
         <BooksToolbar
             before={back}
-            title={title}
+            // On a phone it takes the lines it needs, instead of being cut
+            title={<span style={{ whiteSpace: isMobile ? 'normal' : undefined }}>{title}</span>}
             count={data && <>
                 <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>
                 {shelf && <ShelfNewVolumes shelf={shelf}/>}

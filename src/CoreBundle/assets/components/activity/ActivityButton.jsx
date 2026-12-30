@@ -2,14 +2,14 @@ import { hasTrouble, isActive } from "@CoreBundle/components/activity/activities
 import ActivityPanel from "@CoreBundle/components/activity/ActivityPanel";
 import { ActivityContext } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { ThunderboltOutlined } from "@ant-design/icons";
+import { LoadingOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { Badge, Button, Popover, theme as antdTheme } from "antd";
 import React from "react";
 
 /**
- * The operations of the worker in the header, for the admins of a site that has them (ActivityProvider): coloured while
- * one waits or runs, with a red dot when one went wrong since the panel was opened last in this browser. A click opens
- * the panel.
+ * The operations of the worker in the header, for the admins of a site that has them (ActivityProvider): with an
+ * arc that turns around the icon while one waits or runs, and a red dot when one went wrong since the panel was opened
+ * last in this browser. A click opens the panel.
  */
 export default function ActivityButton() {
     const activity = React.useContext(ActivityContext);
@@ -58,7 +58,10 @@ function SiteActivityButton({ site, activities, refresh }) {
     >
         <Button
             type="text"
-            icon={<Badge dot={isNew}><ThunderboltOutlined style={{ fontSize: 16, color: count > 0 ? colorPrimary : undefined }}/></Badge>}
+            icon={<>
+                <Badge dot={isNew}><ThunderboltOutlined style={{ fontSize: 16, color: count > 0 ? colorPrimary : undefined }}/></Badge>
+                {count > 0 && <LoadingOutlined style={{ position: 'absolute', inset: 1, fontSize: 28, color: colorPrimary }}/>}
+            </>}
             aria-label={label}
             title={label}
             style={{ flexShrink: 0, marginInlineEnd: isMobile ? 4 : 12 }}

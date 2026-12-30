@@ -50,7 +50,7 @@ export function volumeLabel(book) {
  *
  * Memoized apart from the selection: the menus are what a card costs, and "Select all" changes every card of the page.
  */
-const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, onRefresh, onRelink }) {
+const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, onMarked, onRefresh, onRelink }) {
     const { id, url, missing, shelf_id } = book;
     const { cover, cover_url, title, creator } = book.book_metadata ?? {};
     const propFraction = book.book_progress?.fraction ?? 0;
@@ -86,12 +86,16 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
                 ] : [details],
             };
         }
+        const mark = value => () => {
+            setFraction(value);
+            onMarked?.();
+        };
         const items = [
             { key: 'read', label: 'Read', icon: <ReadOutlined/>, onClick: () => navigate(paths.book(id)) },
             details,
             read
-                ? { key: 'unread', label: 'Mark as unread', icon: <UndoOutlined/>, onClick: () => markUnread(id, () => setFraction(0)) }
-                : { key: 'markRead', label: 'Mark as read', icon: <CheckOutlined/>, onClick: () => markRead(id, () => setFraction(1)) },
+                ? { key: 'unread', label: 'Mark as unread', icon: <UndoOutlined/>, onClick: () => markUnread(id, mark(0)) }
+                : { key: 'markRead', label: 'Mark as read', icon: <CheckOutlined/>, onClick: () => markRead(id, mark(1)) },
         ];
         if (!hideShelf && shelf_id) {
             items.push({
@@ -115,7 +119,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
             );
         }
         return { items };
-    }, [book, id, url, title, missing, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, onRefresh, onRelink, confirmDelete]);
+    }, [book, id, url, title, missing, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, onMarked, onRefresh, onRelink, confirmDelete]);
 
     const menuButton = (className, extra = {}) => <Dropdown
         menu={menu}
@@ -230,11 +234,12 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
  * @param {boolean} [selecting] the page is in selection mode (useSelection)
  * @param {boolean} [selected]
  * @param {(id: number, options: {range: boolean}) => void} [onSelect] must be stable
+ * @param {() => void} [onMarked] after "Mark as read" or "Mark as unread"; must be stable
  * @param {(name: string, what: {books: number[]}) => void} onRefresh see useRefreshMetadata
  * @param {(book: BookListItem) => void} onRelink must be stable, see useRelinkBook
  */
 function BookCard({
-    book, subtitle = 'author', hideShelf = false, selecting = false, selected = false, onSelect, onRefresh, onRelink,
+    book, subtitle = 'author', hideShelf = false, selecting = false, selected = false, onSelect, onMarked, onRefresh, onRelink,
 }) {
     const { token } = antdTheme.useToken();
 
@@ -258,7 +263,7 @@ function BookCard({
             onChange={event => onSelect(book.id, { range: event.nativeEvent.shiftKey })}
             aria-label={`Select ${book.book_metadata?.title ?? 'this book'}`}
         />}
-        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} onRefresh={onRefresh} onRelink={onRelink}/>
+        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} onMarked={onMarked} onRefresh={onRefresh} onRelink={onRelink}/>
     </div>;
 }
 

@@ -17,12 +17,23 @@ import axios from "axios";
  * @typedef {Object} ShelvesAPI
  * @property {() => Promise<axios.AxiosResponse<any>>} get {shelves: ShelfSummary[], not_in_shelves: ShelfSummary,
  *           upcoming_volumes: [{title, date, shelf: {id, name}}]}
- * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks {shelf, groups, books_count}
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getOne the shelf with its series, its cover and the
+ *           progress of the user (README §4.3)
+ * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks {shelf, groups,
+ *           books_count}, where shelf is the one of getOne()
  * @property {(path: string) => Promise<axios.AxiosResponse<any>>} preview what a shelf on a folder would hold:
  *           {path, name, name_available, books: [{id, title, url, cover_url, shelf}], unregistered_count}
  * @property {(path:string, name: string) => Promise<axios.AxiosResponse<any>>} add
- * @property {(id: string|number, name: string, ranobedbId: ?number) => Promise<axios.AxiosResponse<any>>} edit null: the
- *           series is found by the name of the shelf
+ * @property {(id: string|number, data: {name: string, ranobedb_id: ?number, original_url: ?string, translation_group: ?string}) => Promise<axios.AxiosResponse<any>>} edit
+ *           answers the shelf, as the ones below; without ranobedb_id the series is found by the name of the shelf
+ * @property {(id: string|number, mangabakaId: ?number) => Promise<axios.AxiosResponse<any>>} match null: no match
+ * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} editMetadata every field, with `locked`
+ * @property {(id: string|number, cover: number) => Promise<axios.AxiosResponse<any>>} chooseCover one of getCovers()
+ * @property {(id: string|number, file: File) => Promise<axios.AxiosResponse<any>>} uploadCover
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} resetCover back to the one of the first book
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getCovers {covers: [{id, url, label}]} on MangaBaka
+ * @property {(q: string) => Promise<axios.AxiosResponse<any>>} searchSeries {results}: novels of MangaBaka
+ * @property {() => Promise<axios.AxiosResponse<any>>} getTranslationGroups {translation_groups: string[]}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getRelinkCandidates {candidates: [{id, title,
  *           path, files_count, matches}]}, the folders that a missing shelf can be now; the id is the path
  * @property {(id: string|number, folder: string) => Promise<axios.AxiosResponse<any>>} relink {id}
@@ -65,8 +76,9 @@ import axios from "axios";
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
  * @property {(files: string[]) => Promise<axios.AxiosResponse<any>>} add queues the files, by path in the library, which
  *           the panel in the header then shows; to the list of the run that waits or goes on, if any
- * @property {(what: {books?: number[], shelf?: string}) => Promise<axios.AxiosResponse<any>>} refreshMetadata queues some
- *           books, a shelf ("none": in no shelf) or, without either, the whole library, in the same way
+ * @property {(what: {books?: number[], shelf?: string, replace_locked?: boolean}) => Promise<axios.AxiosResponse<any>>} refreshMetadata
+ *           queues some books, a shelf ("none": in no shelf) or, without either, the whole library, in the same way.
+ *           replace_locked: also the locked fields of the shelves
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getBookmarks
  * @property {(id: string|number, data: Object) => Promise<axios.AxiosResponse<any>>} addBookmark
  * @property {(id: string|number, bookmarkId: string|number) => Promise<axios.AxiosResponse<any>>} deleteBookmark
@@ -133,10 +145,19 @@ export default function (apiUrl, libraryId, { message }) {
 
     api._shelves = {};
     api._shelves.get = async () => axiosInstance.get(`/libraries/${libraryId}/shelves`);
+    api._shelves.getOne = async (id) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}`);
     api._shelves.getBooks = async (id, withSubShelves = true) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}/books`, { params: { withSubShelves } });
     api._shelves.preview = async (path) => axiosInstance.get(`/libraries/${libraryId}/shelves/preview`, { params: { path } });
     api._shelves.add = async (path, name) => axiosInstance.post(`/libraries/${libraryId}/shelves`, { path, name });
-    api._shelves.edit = async (id, name, ranobedbId) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}`, { name, ranobedb_id: ranobedbId });
+    api._shelves.edit = async (id, data) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}`, data);
+    api._shelves.match = async (id, mangabakaId) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/match`, { mangabaka_id: mangabakaId });
+    api._shelves.editMetadata = async (id, data) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/metadata`, data);
+    api._shelves.getCovers = async (id) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}/covers`);
+    api._shelves.chooseCover = async (id, cover) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}/cover`, { cover });
+    api._shelves.uploadCover = async (id, file) => axiosInstance.postForm(`/libraries/${libraryId}/shelves/${id}/cover`, { file });
+    api._shelves.resetCover = async (id) => axiosInstance.delete(`/libraries/${libraryId}/shelves/${id}/cover`);
+    api._shelves.searchSeries = async (q) => axiosInstance.get('/metadata/search', { params: { q } });
+    api._shelves.getTranslationGroups = async () => axiosInstance.get('/translation-groups');
     api._shelves.getRelinkCandidates = async (id) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}/relink`);
     api._shelves.relink = async (id, target) => axiosInstance.post(`/libraries/${libraryId}/shelves/${id}/relink`, { target });
     api._shelves.checkReleases = async () => axiosInstance.post(`/libraries/${libraryId}/shelves/check-releases`);

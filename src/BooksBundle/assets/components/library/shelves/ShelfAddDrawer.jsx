@@ -1,6 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import ShelfPreview from "@BooksBundle/components/library/shelves/ShelfPreview";
 import { errorDetail } from "@CoreBundle/api-utils";
+import { useRefreshActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
 import FileManagerTreeSelect from "@CoreBundle/components/file-manager/FileManagerTreeSelect";
 import { FolderOpenOutlined, PlusOutlined } from "@ant-design/icons";
@@ -43,6 +44,7 @@ export default function ShelfAddDrawer({ open, onClose, initialPath = null, onAd
     const [form] = Form.useForm();
     const api = useBackendApi();
     const { message } = App.useApp();
+    const refreshActivities = useRefreshActivities();
     // 720px until the edge is dragged; the dragged width is kept while the page stays open
     const { size, resizable } = useDrawerSize("min(720px, 95vw)");
 
@@ -136,11 +138,13 @@ export default function ShelfAddDrawer({ open, onClose, initialPath = null, onAd
             .add(values.path, values.name.trim())
             .then(res => {
                 message.success('Shelf added');
+                // The worker looks for its series
+                refreshActivities();
                 onClose();
                 onAdded?.(res.data);
             }, err => setAddError(errorDetail(err)))
             .finally(() => setAdding(false));
-    }, [api, message, onClose, onAdded]);
+    }, [api, message, refreshActivities, onClose, onAdded]);
 
     const close = () => {
         if (!adding) {

@@ -8,6 +8,7 @@ test("the id of an address of MangaBaka", () => {
     assert.equal(mangaBakaId('https://mangabaka.org/1995'), 1995);
     assert.equal(mangaBakaId(' mangabaka.org/manga/1995/Frieren-Beyond-Journey-s-End '), 1995);
     assert.equal(mangaBakaId('https://mangabaka.org/1995?tab=works'), 1995);
+    assert.equal(mangaBakaId('https://mangabaka.org/novel/84752/Spice-Wolf'), 84752);
 });
 
 test("a title, or an address without the id, has none", () => {

@@ -10,7 +10,7 @@ const MAX_LIMIT = 100;
 /**
  * `count` books from `offset`, in requests of at most MAX_LIMIT sent together
  *
- * @returns {Promise<{books: Object[], books_count: number, total_count: number}>}
+ * @returns {Promise<{books: Object[], books_count: number, total_count: number, missing_count: number}>}
  */
 function fetchRange(api, query, offset, count) {
     const requests = [];
@@ -22,6 +22,7 @@ function fetchRange(api, query, offset, count) {
         // The last answer is the most recent count
         books_count: responses[responses.length - 1].data.books_count,
         total_count: responses[responses.length - 1].data.total_count,
+        missing_count: responses[responses.length - 1].data.missing_count,
     }));
 }
 
@@ -46,7 +47,7 @@ function fetchRange(api, query, offset, count) {
  *
  * @param {{q?: string, sort?: string, order?: string, status?: string, shelf?: string}} params empty values are not sent
  * @param {{hold?: boolean}} [options]
- * @returns {{books: Object[], booksCount: number, totalCount: number, loading: boolean, loadingMore: boolean,
+ * @returns {{books: Object[], booksCount: number, totalCount: number, missingCount: number, loading: boolean, loadingMore: boolean,
  *            hasMore: boolean, stalled: boolean, loadMore: () => void, reload: () => void,
  *            error: ?{message: string, kind: string}}}
  *          `error.kind` is `reset` (the first page), `more` or `reload`
@@ -54,7 +55,7 @@ function fetchRange(api, query, offset, count) {
 export default function useBookList(params, { hold = false } = {}) {
     const api = useBackendApi();
     const { libraryId } = useLibrary();
-    const [state, setState] = React.useState({ books: [], booksCount: 0, totalCount: 0 });
+    const [state, setState] = React.useState({ books: [], booksCount: 0, totalCount: 0, missingCount: 0 });
     const [loading, setLoading] = React.useState(true);
     const [loadingMore, setLoadingMore] = React.useState(false);
     const [stalled, setStalled] = React.useState(false);
@@ -91,6 +92,7 @@ export default function useBookList(params, { hold = false } = {}) {
                     books: offset > 0 ? [...previous.books, ...data.books] : data.books,
                     booksCount: data.books_count,
                     totalCount: data.total_count,
+                    missingCount: data.missing_count,
                 }));
                 setError(null);
                 setStalled(false);
@@ -146,6 +148,7 @@ export default function useBookList(params, { hold = false } = {}) {
         books: state.books,
         booksCount: state.booksCount,
         totalCount: state.totalCount,
+        missingCount: state.missingCount,
         loading,
         loadingMore,
         hasMore: !loading && state.books.length < state.booksCount,

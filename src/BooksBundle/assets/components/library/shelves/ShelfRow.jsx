@@ -1,6 +1,7 @@
+import { MissingCover, MissingTag } from "@BooksBundle/components/library/item/Missing";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
-import { FolderOpenOutlined, InboxOutlined } from "@ant-design/icons";
-import { Flex, Progress, Tag, theme as antdTheme, Typography } from "antd";
+import { DeleteOutlined, FolderOpenOutlined, InboxOutlined, LinkOutlined, MoreOutlined } from "@ant-design/icons";
+import { Button, Dropdown, Flex, Progress, Tag, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
 
@@ -20,6 +21,8 @@ const { Text } = Typography;
  * @property {?number} cover_book_id the first book that has a cover
  * @property {?string} cover_url its thumbnail, null until it is made
  * @property {number} new_volumes_count volumes of the series that came out after the last one of the shelf
+ * @property {boolean} missing its folder is gone from the disk
+ * @property {number} missing_count books whose file is gone from the disk
  */
 
 /**
@@ -51,18 +54,26 @@ function progressLabel(shelf) {
 
 /**
  * One shelf of the shelves index: its cover (the first book that has one), name, new volumes, counts and what the user
- * has read of it, as a link to the shelf page. The books in no shelf get the same row, with an inbox icon.
+ * has read of it, as a link to the shelf page. The books in no shelf get the same row, with an inbox icon. One that is
+ * missing on the disk offers "Relink" and "Delete" to the admins.
  *
  * @param {ShelfSummary} shelf
+ * @param {(shelf: ShelfSummary) => void} [onRelink]
+ * @param {?(shelf: ShelfSummary) => void} [onRemove] null for who is not an admin
  */
-export default function ShelfRow({ shelf }) {
+export default function ShelfRow({ shelf, onRelink, onRemove = null }) {
     const { token } = antdTheme.useToken();
     const { paths } = useLibrary();
     const [hover, setHover] = React.useState(false);
     const notInShelves = shelf.id === null;
+    const { missing, missing_count: missingBooks } = shelf;
+    const menu = missing && onRemove ? [
+        { key: 'relink', label: 'Relink', icon: <LinkOutlined/>, onClick: () => onRelink(shelf) },
+        { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => onRemove(shelf) },
+    ] : null;
     const percent = shelf.books_count ? Math.round(shelf.read_count / shelf.books_count * 100) : 0;
 
-    return <Link
+    const row = <Link
         to={paths.shelf(notInShelves ? 'none' : shelf.id)}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
@@ -71,6 +82,8 @@ export default function ShelfRow({ shelf }) {
             gap: 12,
             alignItems: 'center',
             padding: 8,
+            // The room of the menu
+            paddingInlineEnd: menu ? 40 : 8,
             minWidth: 0,
             color: 'inherit',
             borderRadius: token.borderRadiusLG,
@@ -80,6 +93,7 @@ export default function ShelfRow({ shelf }) {
         }}
     >
         <div style={{
+            position: 'relative',
             flex: 'none',
             width: 48,
             aspectRatio: '2 / 3',
@@ -97,6 +111,7 @@ export default function ShelfRow({ shelf }) {
                 : shelf.cover_url
                     ? <img src={shelf.cover_url} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }}/>
                     : <FolderOpenOutlined/>}
+            {missing && <MissingCover size={20}/>}
         </div>
         <Flex vertical style={{ minWidth: 0, flex: 1 }}>
             <Flex align="center" gap={8}>
@@ -110,9 +125,10 @@ export default function ShelfRow({ shelf }) {
                 >
                     {shelf.new_volumes_count} new
                 </Tag>}
+                {!missing && missingBooks > 0 && <MissingTag count={missingBooks} title="Books that are not on the disk any more"/>}
             </Flex>
             <Text type="secondary" ellipsis style={{ fontSize: 12 }}>
-                {notInShelves ? `${countsLabel(shelf)} without a shelf` : countsLabel(shelf)}
+                {missing ? 'Not on the disk' : notInShelves ? `${countsLabel(shelf)} without a shelf` : countsLabel(shelf)}
             </Text>
             <Flex align="center" gap={8}>
                 <Progress
@@ -126,4 +142,18 @@ export default function ShelfRow({ shelf }) {
             </Flex>
         </Flex>
     </Link>;
+
+    // Not in the link
+    return menu ? <div style={{ position: 'relative', minWidth: 0 }}>
+        {row}
+        <Dropdown menu={{ items: menu }} trigger={['click']} placement="bottomRight" destroyOnHidden>
+            <Button
+                type="text"
+                size="small"
+                icon={<MoreOutlined/>}
+                aria-label={`Actions on ${shelf.name}`}
+                style={{ position: 'absolute', top: '50%', insetInlineEnd: 8, transform: 'translateY(-50%)' }}
+            />
+        </Dropdown>
+    </div> : row;
 }

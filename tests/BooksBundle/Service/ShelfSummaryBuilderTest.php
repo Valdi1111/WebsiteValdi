@@ -20,6 +20,7 @@ use Symfony\Component\Clock\MockClock;
  *   while it is not made;
  * - the shelves in the order given, a shelf without books with zeros and no dates, a shelf id as the string the
  *   database may give;
+ * - a shelf whose folder is missing, and how many books of each one have no file;
  * - the volumes to come of all the shelves together, by date;
  * - BookCoverUrlGenerator: the version appended with "?" or "&", encoded, no version for a cover without one, and no
  *   address for an image that is not made.
@@ -54,9 +55,9 @@ class ShelfSummaryBuilderTest extends TestCase
     }
 
     /**
-     * @return array{shelfId: int|string|null, id: int, url: string, created: \DateTimeImmutable, title: ?string, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeImmutable}
+     * @return array{shelfId: int|string|null, id: int, url: string, created: \DateTimeImmutable, title: ?string, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeImmutable}
      */
-    private static function row(int|string|null $shelfId, int $id, string $url, string $created, ?bool $cover = false, ?string $coverVersion = null, ?float $fraction = null, ?string $lastRead = null): array
+    private static function row(int|string|null $shelfId, int $id, string $url, string $created, ?bool $cover = false, ?string $coverVersion = null, ?float $fraction = null, ?string $lastRead = null, bool $missing = false): array
     {
         return [
             'shelfId' => $shelfId,
@@ -66,6 +67,7 @@ class ShelfSummaryBuilderTest extends TestCase
             'title' => null,
             'cover' => $cover,
             'coverVersion' => $coverVersion,
+            'missing' => $missing,
             'fraction' => $fraction,
             'lastRead' => $lastRead === null ? null : new \DateTimeImmutable($lastRead),
         ];
@@ -219,6 +221,23 @@ class ShelfSummaryBuilderTest extends TestCase
             ['title' => 'Overlord, Vol. 3', 'date' => '2027-06-01', 'shelf' => ['id' => 5, 'name' => 'Overlord']],
         ], $result['upcoming_volumes']);
         $this->assertSame(0, $result['shelves'][0]->newVolumesCount);
+    }
+
+    public function testWhatIsMissingOnTheDisk(): void
+    {
+        $rows = [
+            self::row(5, 11, '/Gone/Vol 1.epub', '2026-01-01', fraction: 1.0, missing: true),
+            self::row(5, 12, '/Gone/Vol 2.epub', '2026-01-01', missing: true),
+            self::row(7, 21, '/Saga/Vol 1.epub', '2026-01-01'),
+            self::row(7, 22, '/Saga/Vol 2.epub', '2026-01-01', missing: true),
+            self::row(null, 31, '/Alone.epub', '2026-01-01', missing: true),
+        ];
+
+        $result = $this->builder()->build([$this->shelf(5, 'Gone', '/Gone')->setMissing(true), $this->shelf(7, 'Saga', '/Saga')], $rows);
+
+        $state = static fn (ShelfSummary $shelf): array => [$shelf->missing, $shelf->missingCount, $shelf->booksCount, $shelf->readCount];
+        $this->assertSame([[true, 2, 2, 1], [false, 1, 2, 0]], array_map($state, $result['shelves']), 'They count as before');
+        $this->assertSame([false, 1, 1, 0], $state($result['not_in_shelves']));
     }
 
     public function testBooksWithoutAnyCoverHaveNoCover(): void

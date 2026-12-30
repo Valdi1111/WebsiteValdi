@@ -1,6 +1,7 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookDetail } from "@BooksBundle/components/library/detail/BookDetailContext";
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
+import { MissingCover } from "@BooksBundle/components/library/item/Missing";
 import useBookActions from "@BooksBundle/components/library/item/useBookActions";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
@@ -10,14 +11,14 @@ import {
     DownloadOutlined,
     EditOutlined,
     ExportOutlined,
-    FileExclamationOutlined,
     InfoCircleOutlined,
+    LinkOutlined,
     MoreOutlined,
     ReadOutlined,
     RedoOutlined,
     UndoOutlined,
 } from "@ant-design/icons";
-import { Button, Checkbox, Dropdown, Flex, theme as antdTheme, Typography } from "antd";
+import { Button, Checkbox, Dropdown, theme as antdTheme, Typography } from "antd";
 import { Link, useNavigate } from "react-router";
 import React from "react";
 import "./BookCard.css";
@@ -26,6 +27,7 @@ import "./BookCard.css";
  * @typedef {Object} BookListItem a book as the library lists give it (serializer group book:list)
  * @property {number} id
  * @property {string} url
+ * @property {boolean} missing its file is gone from the disk
  * @property {string} created
  * @property {?number} shelf_id
  * @property {{title: ?string, creator: ?string, series: ?string, series_index: ?string, cover: boolean, cover_url: ?string}} book_metadata
@@ -48,8 +50,8 @@ export function volumeLabel(book) {
  *
  * Memoized apart from the selection: the menus are what a card costs, and "Select all" changes every card of the page.
  */
-const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, fileMissing, onRefresh }) {
-    const { id, url, shelf_id } = book;
+const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, onRefresh, onRelink }) {
+    const { id, url, missing, shelf_id } = book;
     const { cover, cover_url, title, creator } = book.book_metadata ?? {};
     const propFraction = book.book_progress?.fraction ?? 0;
     // Mark as read / unread change it here: nothing is published for them. Every time the list is loaded again (new
@@ -66,15 +68,27 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
     const { openBookDetail } = useBookDetail();
     const { confirmDelete, markRead, markUnread } = useBookActions();
 
-    const secondary = subtitle === 'volume'
+    const own = subtitle === 'volume'
         ? volumeLabel(book) ?? creator
         : creator || book.book_metadata?.series;
+    const secondary = missing ? 'Not on the disk' : own;
     const read = fraction >= 1;
 
     const menu = React.useMemo(() => {
+        const details = { key: 'details', label: 'Details', icon: <InfoCircleOutlined/>, onClick: () => openBookDetail(id) };
+        const remove = { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => confirmDelete(id, title) };
+        if (missing) {
+            return {
+                items: isAdmin ? [
+                    details,
+                    { key: 'relink', label: 'Relink', icon: <LinkOutlined/>, onClick: () => onRelink(book) },
+                    remove,
+                ] : [details],
+            };
+        }
         const items = [
             { key: 'read', label: 'Read', icon: <ReadOutlined/>, onClick: () => navigate(paths.book(id)) },
-            { key: 'details', label: 'Details', icon: <InfoCircleOutlined/>, onClick: () => openBookDetail(id) },
+            details,
             read
                 ? { key: 'unread', label: 'Mark as unread', icon: <UndoOutlined/>, onClick: () => markUnread(id, () => setFraction(0)) }
                 : { key: 'markRead', label: 'Mark as read', icon: <CheckOutlined/>, onClick: () => markRead(id, () => setFraction(1)) },
@@ -97,26 +111,11 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
                 { type: 'divider' },
                 { key: 'edit', label: 'Edit EPUB', icon: <EditOutlined/>, onClick: () => navigate(paths.bookEdit(id)) },
                 { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, onClick: () => onRefresh(`“${title || url}”`, { books: [id] }) },
-                { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => confirmDelete(id, title) },
+                remove,
             );
         }
         return { items };
-    }, [id, url, title, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, onRefresh, confirmDelete]);
-
-    const badge = (icon, text, title, color) => <span
-        title={title}
-        style={{
-            padding: '0 6px',
-            borderRadius: token.borderRadiusSM,
-            fontSize: 11,
-            lineHeight: '18px',
-            color: '#fff',
-            background: color,
-            boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.35)',
-        }}
-    >
-        {icon} {text}
-    </span>;
+    }, [book, id, url, title, missing, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, onRefresh, onRelink, confirmDelete]);
 
     const menuButton = (className, extra = {}) => <Dropdown
         menu={menu}
@@ -138,6 +137,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
         <div className={`books-card-cover${menuOpen ? ' is-menu-open' : ''}`} style={{ background: token.colorFillQuaternary }}>
             <Link to={paths.book(id)} aria-label={`Read ${title ?? 'this book'}`}>
                 <ItemCover coverUrl={cover ? cover_url : null} title={title} creator={creator}/>
+                {missing && <MissingCover/>}
             </Link>
             {read && <span
                 title="Read"
@@ -159,25 +159,21 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
             >
                 <CheckOutlined/>
             </span>}
-            {(fileMissing || book.edit_dirty) && <Flex
-                vertical
-                align="flex-start"
-                gap={4}
+            {book.edit_dirty && <span
                 className="books-card-badges"
+                title="Open in the EPUB editor with changes not saved into the .epub"
+                style={{
+                    padding: '0 6px',
+                    borderRadius: token.borderRadiusSM,
+                    fontSize: 11,
+                    lineHeight: '18px',
+                    color: '#fff',
+                    background: token.colorWarning,
+                    boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.35)',
+                }}
             >
-                {fileMissing && badge(
-                    <FileExclamationOutlined/>,
-                    "File missing",
-                    "The .epub is no longer in the library: it was moved, renamed or deleted",
-                    token.colorError,
-                )}
-                {book.edit_dirty && badge(
-                    <EditOutlined/>,
-                    "Unsaved changes",
-                    "Open in the EPUB editor with changes not saved into the .epub",
-                    token.colorWarning,
-                )}
-            </Flex>}
+                <EditOutlined/> Unsaved changes
+            </span>}
             {fraction > 0 && fraction < 1 && <div
                 title={`${Math.round(fraction * 100)}% read`}
                 style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, background: 'rgba(0, 0, 0, 0.55)' }}
@@ -185,7 +181,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
                 <div style={{ width: `${Math.max(fraction * 100, 2)}%`, height: '100%', background: token.colorPrimary }}/>
             </div>}
             <div className="books-card-overlay">
-                <span className="books-card-overlay-read" aria-hidden="true"><ReadOutlined/></span>
+                {!missing && <span className="books-card-overlay-read" aria-hidden="true"><ReadOutlined/></span>}
                 <Button
                     className="books-card-overlay-button is-start"
                     type="text"
@@ -220,7 +216,8 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
  * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Edit EPUB, Refresh metadata and Delete
  *   for the admins.
  * - A book open in the EPUB editor with changes not saved into its file yet shows "Unsaved changes" on its cover.
- * - After "Check files" found no file for the book, "File missing" on its cover.
+ * - One whose file is gone from the disk (the last "Check files") has a bin over a red tint, and in its menu only Details
+ *   and, for the admins, Relink and Delete. Its cover still opens the reader, which reads the file if it is back.
  * - With `onSelect`, a checkbox at the top left of the cover: shown on hover, and on every card while the page is
  *   selecting. The whole card then selects the book (shift+click: up to this one) and its other buttons are hidden.
  *
@@ -230,14 +227,14 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
  * @param {'author'|'volume'} [subtitle] what the line under the title shows: the authors (the default), or the volume
  *        number when the book has one (inside a shelf, where the authors are all the same)
  * @param {boolean} [hideShelf] hides "Go to shelf" (inside a shelf)
- * @param {boolean} [fileMissing] the last "Check files" did not find the file
  * @param {boolean} [selecting] the page is in selection mode (useSelection)
  * @param {boolean} [selected]
  * @param {(id: number, options: {range: boolean}) => void} [onSelect] must be stable
  * @param {(name: string, what: {books: number[]}) => void} onRefresh see useRefreshMetadata
+ * @param {(book: BookListItem) => void} onRelink must be stable, see useRelinkBook
  */
 function BookCard({
-    book, subtitle = 'author', hideShelf = false, fileMissing = false, selecting = false, selected = false, onSelect, onRefresh,
+    book, subtitle = 'author', hideShelf = false, selecting = false, selected = false, onSelect, onRefresh, onRelink,
 }) {
     const { token } = antdTheme.useToken();
 
@@ -261,7 +258,7 @@ function BookCard({
             onChange={event => onSelect(book.id, { range: event.nativeEvent.shiftKey })}
             aria-label={`Select ${book.book_metadata?.title ?? 'this book'}`}
         />}
-        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} fileMissing={fileMissing} onRefresh={onRefresh}/>
+        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} onRefresh={onRefresh} onRelink={onRelink}/>
     </div>;
 }
 

@@ -24,22 +24,25 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * The queries of the library lists (BookRepository) as Doctrine reads them, without a database:
  * - search() ("All books"): for every sort in both directions, every read status, the books in no shelf or in one
- *   shelf, with and without search words, the three queries (the page, the count of the books that match, the count
- *   of the library) compile against the mapping without Doctrine deprecations; the progress is joined on the current
- *   user in the join condition (a WHERE would drop the books only other users have read); the bound parameters match
+ *   shelf, with and without search words, the four queries (the page, the count of the books that match, the count
+ *   of the library, the count of its missing books) compile against the mapping without Doctrine deprecations; the
+ *   progress is joined on the current user in the join condition (a WHERE would drop the books only other users have read); the bound parameters match
  *   the placeholders of each DQL; LIKE wildcards in a search word are escaped; the page has the offset and the limit;
  * - getWithPath() (the books of a new shelf): LIKE wildcards of the folder are escaped, the metadata and the shelf come
  *   with the books, and the books the collation takes for the folder ("/abc" for "/Abc") are left out;
  * - findByShelf(), findNotInShelves(), shelfStatistics(), findIdsWithCover() (the books with a cover, by id), findIds()
- *   (the books to refresh) and getFilePaths() (the id and path of every book of the library) compile too.
+ *   (the books to refresh), getFilePaths() (the id and path of every book of the library), setMissing() and
+ *   getRelinkKeys() compile too;
+ * - findByPath(): the book of a folder that the collation takes for another one is not the one of the file.
  */
 class BookRepositoryTest extends KernelTestCase
 {
     use RepositoryDqlTrait;
 
-    /** Results of the two counts, told apart by their DQL */
+    /** Results of the counts, told apart by their DQL */
     private const string MATCHING_COUNT = '5';
     private const string LIBRARY_COUNT = '9';
+    private const string MISSING_COUNT = '2';
 
     /** @var array<int, array<string, mixed>> bound parameters (name => value) of each recorded DQL, by index */
     private array $recordedParameters = [];
@@ -52,7 +55,7 @@ class BookRepositoryTest extends KernelTestCase
 
     /**
      * Like RepositoryDqlTrait::recordingRegistry(), and also records the parameters, the offset and the limit given to
-     * each query, and answers the two counts of search() with different numbers.
+     * each query, and answers the counts of search() with different numbers.
      */
     private function searchRegistry(): ManagerRegistry
     {
@@ -87,7 +90,11 @@ class BookRepositoryTest extends KernelTestCase
             $query->method('setHint')->willReturnSelf();
             $query->method('getResult')->willReturn($this->foundBooks);
             $query->method('getArrayResult')->willReturn([]);
-            $query->method('getSingleScalarResult')->willReturn(str_contains($dql, 'COUNT(DISTINCT') ? self::MATCHING_COUNT : self::LIBRARY_COUNT);
+            $query->method('getSingleScalarResult')->willReturn(match (true) {
+                str_contains($dql, 'COUNT(DISTINCT') => self::MATCHING_COUNT,
+                str_contains($dql, 'b.missing') => self::MISSING_COUNT,
+                default => self::LIBRARY_COUNT,
+            });
 
             return $query;
         });
@@ -115,8 +122,8 @@ class BookRepositoryTest extends KernelTestCase
     }
 
     /**
-     * Runs search() on the recording registry and checks what every combination shares: the three queries in their
-     * order, the user in the join, the parameters, the counts and the page limits. Returns the three DQL.
+     * Runs search() on the recording registry and checks what every combination shares: the four queries in their
+     * order, the user in the join, the parameters, the counts and the page limits. Returns the first three DQL.
      *
      * @return array{page: string, count: string, total: string}
      */
@@ -127,9 +134,9 @@ class BookRepositoryTest extends KernelTestCase
 
         $result = (new BookRepository($this->searchRegistry()))->search($library, $user, $query);
 
-        $this->assertSame(['books' => [], 'books_count' => 5, 'total_count' => 9], $result, 'Each count comes from its own query, as an int');
-        $this->assertCount(3, $this->recordedDql, 'The page, the count of the matching books, the count of the library');
-        [$page, $count, $total] = $this->recordedDql;
+        $this->assertSame(['books' => [], 'books_count' => 5, 'total_count' => 9, 'missing_count' => 2], $result, 'Each count comes from its own query, as an int');
+        $this->assertCount(4, $this->recordedDql, 'The page, the count of the matching books, the count of the library, the count of its missing books');
+        [$page, $count, $total, $missing] = $this->recordedDql;
 
         // The page
         $this->assertStringStartsWith('SELECT b, bm', $page);
@@ -153,6 +160,8 @@ class BookRepositoryTest extends KernelTestCase
         // The library: no join, no filter
         $this->assertSame('SELECT COUNT(b.id) FROM App\BooksBundle\Entity\Book b WHERE b.library = :library', $total);
         $this->assertSame(['library' => $library], $this->recordedParameters[2]);
+        $this->assertSame("$total AND b.missing = :missing", $missing, 'Whatever the filters');
+        $this->assertSame(['library' => $library, 'missing' => true], $this->recordedParameters[3]);
 
         foreach ($this->recordedDql as $index => $dql) {
             $this->assertParametersMatchPlaceholders($dql, $this->recordedParameters[$index]);
@@ -300,10 +309,12 @@ class BookRepositoryTest extends KernelTestCase
             BookReadStatus::Unread => '(bp.fraction IS NULL OR bp.fraction <= 0)',
             BookReadStatus::Reading => 'bp.fraction > 0 AND bp.fraction < 1',
             BookReadStatus::Read => 'bp.fraction >= 1',
+            BookReadStatus::Missing => 'b.missing = :missing',
             null => null,
         };
         if ($statusCondition === null) {
             $this->assertStringNotContainsString('bp.fraction', $where);
+            $this->assertStringNotContainsString('b.missing', $where, 'The missing books are in the list');
         } else {
             $this->assertStringContainsString($statusCondition, $where);
         }
@@ -454,11 +465,46 @@ class BookRepositoryTest extends KernelTestCase
 
         $this->assertCount(1, $this->recordedDql);
         $dql = $this->recordedDql[0];
-        $this->assertSame('SELECT b.id, b.url FROM App\BooksBundle\Entity\Book b WHERE b.library = :library ORDER BY b.id ASC', $dql);
+        $this->assertSame('SELECT b.id, b.url, b.missing FROM App\BooksBundle\Entity\Book b WHERE b.library = :library ORDER BY b.id ASC', $dql);
         $this->assertSame(['library' => $library], $this->recordedParameters[0]);
         $compiled = $this->compile($dql);
         $this->assertSame([], $compiled['deprecations']);
         $this->assertStringContainsString('FROM book ', $compiled['sql']);
+    }
+
+    public function testTheBooksWhoseFileIsMissing(): void
+    {
+        $repository = new BookRepository($this->searchRegistry());
+
+        $repository->setMissing([], true);
+        $this->assertSame([], $this->recordedDql, 'Nothing to write');
+
+        $repository->setMissing([7, 9], true);
+        $this->assertSame(['UPDATE App\BooksBundle\Entity\Book b SET b.missing = :missing WHERE b.id IN (:ids)'], $this->recordedDql);
+        $this->assertSame([], $this->compile($this->recordedDql[0])['deprecations']);
+    }
+
+    public function testWhatTellsTheFileOfABookCompiles(): void
+    {
+        $library = $this->library();
+
+        $this->assertSame([], new BookRepository($this->searchRegistry())->getRelinkKeys($library));
+
+        $this->assertSame(['SELECT b.id, b.url, bm.title, bm.identifier FROM App\BooksBundle\Entity\Book b LEFT JOIN b.bookMetadata bm WHERE b.library = :library'], $this->recordedDql);
+        $this->assertSame(['library' => $library], $this->recordedParameters[0]);
+        $this->assertSame([], $this->compile($this->recordedDql[0])['deprecations']);
+    }
+
+    public function testTheBookOfAFileIsNotTheOneOfAnotherFolder(): void
+    {
+        $library = $this->library();
+        // MySQL finds both for each of them: the collation of the column ignores letter case and accents
+        $books = [new Book()->setUrl('/Café/Vol 1.epub'), new Book()->setUrl('/Cafe/Vol 1.epub')];
+        $repository = self::getStubBuilder(BookRepository::class)->disableOriginalConstructor()->onlyMethods(['findBy'])->getStub();
+        $repository->method('findBy')->willReturn($books);
+
+        $this->assertSame($books[1], $repository->findByPath($library, '/Cafe/Vol 1.epub'));
+        $this->assertNull($repository->findByPath($library, '/cafe/Vol 1.epub'));
     }
 
     public function testTheShelfStatisticsCompile(): void
@@ -471,7 +517,7 @@ class BookRepositoryTest extends KernelTestCase
 
         $this->assertCount(1, $this->recordedDql);
         $dql = $this->recordedDql[0];
-        $this->assertStringStartsWith('SELECT IDENTITY(b.shelf) AS shelfId, b.id, b.url, b.created, bm.title, bm.cover, bm.coverVersion, bp.fraction, bp.lastRead FROM', $dql);
+        $this->assertStringStartsWith('SELECT IDENTITY(b.shelf) AS shelfId, b.id, b.url, b.created, bm.title, bm.cover, bm.coverVersion, b.missing, bp.fraction, bp.lastRead FROM', $dql);
         $this->assertStringContainsString('LEFT JOIN b.bookProgresses bp WITH bp.user = :user', $dql);
         $this->assertStringNotContainsString('bp.user', $this->whereOf($dql));
         $this->assertStringEndsWith('ORDER BY b.url ASC', $dql);

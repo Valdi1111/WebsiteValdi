@@ -30,6 +30,10 @@ class Shelf
     #[ORM\Column(length: 255)]
     private ?string $name = null;
 
+    /** The folder was not there at the last "Check files" (FileChecker). The row stays, with its books */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $missing = false;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, insertable: false, updatable: false, options: ["default" => new CurrentTimestamp()])]
     private ?\DateTimeInterface $created = null;
 
@@ -86,6 +90,18 @@ class Shelf
     public function setName(string $name): static
     {
         $this->name = $name;
+
+        return $this;
+    }
+
+    public function isMissing(): bool
+    {
+        return $this->missing;
+    }
+
+    public function setMissing(bool $missing): static
+    {
+        $this->missing = $missing;
 
         return $this;
     }

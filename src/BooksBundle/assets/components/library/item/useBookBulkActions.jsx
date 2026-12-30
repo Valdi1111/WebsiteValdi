@@ -19,10 +19,9 @@ import React from "react";
  * @param {import("@CoreBundle/components/selection/useSelection").Selection} options.selection
  * @param {(action: import("@CoreBundle/components/selection/useBulkAction").BulkAction) => void} options.run
  * @param {() => void} options.reload loads the list of the page again
- * @param {(ids: number[]) => void} options.forgetMissing see useFileCheck
  * @returns {import("@CoreBundle/components/selection/SelectionBar").BarAction[]}
  */
-export default function useBookBulkActions({ selection, run, reload, forgetMissing }) {
+export default function useBookBulkActions({ selection, run, reload }) {
     const api = useBackendApi();
     const isAdmin = useIsBooksAdmin();
     const refreshMetadata = useRefreshMetadata();
@@ -31,16 +30,14 @@ export default function useBookBulkActions({ selection, run, reload, forgetMissi
     const count = formatCount(items.length, 'book');
     const them = items.length === 1 ? 'it' : 'them';
 
-    const start = ({ onDone, ...action }) => run({
+    const start = action => run({
         items,
         atOnce: BOOK_REQUESTS_AT_ONCE,
         noun: 'book',
         nameOf: book => book.book_metadata?.title || book.url,
         ...action,
         onFinish: ({ done }) => {
-            const ids = done.map(book => book.id);
-            selection.finish(ids);
-            onDone?.(ids);
+            selection.finish(done.map(book => book.id));
             reload();
         },
     });
@@ -81,7 +78,6 @@ export default function useBookBulkActions({ selection, run, reload, forgetMissi
                     </>}
                 />,
             },
-            onDone: forgetMissing,
         });
     };
 

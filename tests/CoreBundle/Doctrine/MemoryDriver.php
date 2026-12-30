@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\MangaBundle;
+namespace App\Tests\CoreBundle\Doctrine;
 
 use Doctrine\DBAL\Driver\AbstractMySQLDriver;
 use Doctrine\DBAL\Driver\Connection;
@@ -9,29 +9,25 @@ use Doctrine\DBAL\Driver\Statement;
 use Doctrine\DBAL\ParameterType;
 
 /**
- * A MySQL driver without a server: it applies what Doctrine writes to tables in memory, with the unique keys of the manga
- * and the deletion of what hangs on a row, and every query finds nothing. With it a test sees whether the order in which
+ * A MySQL driver without a server: it applies what Doctrine writes to tables in memory, with their unique keys and the
+ * deletion of what hangs on a row, and every query finds nothing. With it a test sees whether the order in which
  * the real unit of work writes is one that MySQL takes.
  */
 final class MemoryDriver extends AbstractMySQLDriver implements Connection
 {
-    private const array UNIQUE = [
-        'manga_series' => ['library_id', 'path'],
-        'manga_part' => ['series_id', 'path'],
-        'manga_progress' => ['part_id', 'user_id'],
-        'manga_part_metadata' => ['part_id'],
-        'manga_series_metadata' => ['series_id'],
-    ];
-    /** Tables and column of the rows that go with one */
-    private const array CASCADE = [
-        'manga_series' => ['series_id', ['manga_part', 'manga_series_metadata']],
-        'manga_part' => ['part_id', ['manga_progress', 'manga_part_metadata']],
-    ];
-
     /** @var array<string, list<array<string, mixed>>> by table */
     public array $rows = [];
 
     private int $lastId = 0;
+
+    /**
+     * @param array<string, list<list<string>>>            $unique  the columns of the unique keys, by table
+     * @param array<string, array{string, list<string>}> $cascade the column and the tables of the rows that go with one,
+     *                                                            by table
+     */
+    public function __construct(private readonly array $unique, private readonly array $cascade)
+    {
+    }
 
     public function connect(array $params): Connection
     {
@@ -42,7 +38,8 @@ final class MemoryDriver extends AbstractMySQLDriver implements Connection
     {
         if (preg_match('/^INSERT INTO `?(\w+)`? \((.+?)\) VALUES/', $sql, $match) === 1) {
             $row = array_combine(explode(', ', $match[2]), $params);
-            $this->rows[$match[1]][] = isset($row['part_id']) || (isset($row['series_id']) && $match[1] !== 'manga_part') ? $row : $row + ['id' => ++$this->lastId];
+            // Also for a table without this column: it does no harm there
+            $this->rows[$match[1]][] = $row + ['id' => ++$this->lastId];
             $this->assertUnique($match[1]);
         } elseif (preg_match('/^UPDATE `?(\w+)`? SET (.+) WHERE (.+)$/', $sql, $match) === 1) {
             $values = array_combine(self::columns($match[2], ', '), array_slice($params, 0, substr_count($match[2], '?')));
@@ -127,7 +124,7 @@ final class MemoryDriver extends AbstractMySQLDriver implements Connection
     {
         $id = $this->rows[$table][$index]['id'] ?? null;
         unset($this->rows[$table][$index]);
-        [$column, $others] = self::CASCADE[$table] ?? ['', []];
+        [$column, $others] = $this->cascade[$table] ?? ['', []];
         foreach ($others as $other) {
             foreach (array_keys(array_filter($this->rows[$other] ?? [], static fn (array $row): bool => $row[$column] === $id)) as $child) {
                 $this->delete($other, $child);
@@ -137,12 +134,11 @@ final class MemoryDriver extends AbstractMySQLDriver implements Connection
 
     private function assertUnique(string $table): void
     {
-        if (!isset(self::UNIQUE[$table])) {
-            return;
-        }
-        $keys = array_map(static fn (array $row): string => implode(' ', array_map(static fn (string $column): string => (string) $row[$column], self::UNIQUE[$table])), $this->rows[$table]);
-        if (count($keys) !== count(array_unique($keys))) {
-            throw new \RuntimeException(sprintf('Duplicate entry in %s: %s', $table, implode(', ', array_diff_assoc($keys, array_unique($keys)))));
+        foreach ($this->unique[$table] ?? [] as $columns) {
+            $keys = array_map(static fn (array $row): string => implode(' ', array_map(static fn (string $column): string => (string) $row[$column], $columns)), $this->rows[$table]);
+            if (count($keys) !== count(array_unique($keys))) {
+                throw new \RuntimeException(sprintf('Duplicate entry in %s: %s', $table, implode(', ', array_diff_assoc($keys, array_unique($keys)))));
+            }
         }
     }
 

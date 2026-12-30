@@ -1,3 +1,4 @@
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { OPENED, useLive } from "@CoreBundle/components/live/LiveProvider";
 import React from "react";
 
@@ -6,22 +7,24 @@ import React from "react";
  * production host on dev too. The server side is Model/Channel: keep both in step.
  *
  * Its updates (BookUpdatePublisher) are {action: "book:add"|"book:recreate"|"book:remove", book: {id, library_id,
- * shelf_id}}, and {action: "covers", books: number[]}, the books with covers that were not there before.
+ * shelf_id}}, {action: "library", library: number} when many books or shelves of a library changed together, and
+ * {action: "covers", books: number[]}, the books with covers that were not there before.
  */
 export const BOOKS_TOPIC = "https://books.valdi.ovh/libraries";
 
 const BOOK_ACTIONS = ['book:add', 'book:recreate', 'book:remove'];
 
 /**
- * Loads a list again when one of its books was added, read again or removed, and when the connection opens: what was
- * published before it is lost.
+ * Loads a list of the library shown again when one of its books was added, read again or removed, when many things of the
+ * library changed, and when the connection opens: what was published before it is lost.
  *
  * @param {(book: {id: number, library_id: number, shelf_id: ?number}) => boolean} isInList
  * @param {() => void} reload it can change at every render, as isInList
  */
 export default function useBookUpdates(isInList, reload) {
-    useLive(({ type, action, book }) => {
-        if (type === OPENED || (BOOK_ACTIONS.includes(action) && isInList(book))) {
+    const { libraryId } = useLibrary();
+    useLive(({ type, action, book, library }) => {
+        if (type === OPENED || (action === 'library' && library === libraryId) || (BOOK_ACTIONS.includes(action) && isInList(book))) {
             reload();
         }
     });

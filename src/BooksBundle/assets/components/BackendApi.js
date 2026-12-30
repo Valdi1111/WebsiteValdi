@@ -23,6 +23,9 @@ import axios from "axios";
  * @property {(path:string, name: string) => Promise<axios.AxiosResponse<any>>} add
  * @property {(id: string|number, name: string, ranobedbId: ?number) => Promise<axios.AxiosResponse<any>>} edit null: the
  *           series is found by the name of the shelf
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getRelinkCandidates {candidates: [{id, title,
+ *           path, files_count, matches}]}, the folders that a missing shelf can be now; the id is the path
+ * @property {(id: string|number, folder: string) => Promise<axios.AxiosResponse<any>>} relink {id}
  * @property {() => Promise<axios.AxiosResponse<any>>} checkReleases queues a check for new volumes of the library, which
  *           the panel in the header then shows; not a second one while it waits or runs
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
@@ -40,11 +43,16 @@ import axios from "axios";
 /**
  * @typedef {Object} BooksAPI
  * @property {(params: {limit: number, offset: number, q?: string, sort?: string, order?: string, status?: string, shelf?: string}) => Promise<axios.AxiosResponse<any>>} getAll
- *           one page of the library, searched, filtered and sorted on the server: {books, books_count, total_count}
+ *           one page of the library, searched, filtered and sorted on the server: {books, books_count, total_count, missing_count}
  * @property {() => Promise<axios.AxiosResponse<any>>} getNotInShelf every book in no shelf, by first-level folder:
  *           {groups, books_count}
  * @property {() => Promise<axios.AxiosResponse<any>>} findNew {files: [{path, folder, file, size, modified, shelf}]}
- * @property {() => Promise<axios.AxiosResponse<any>>} fileStatus {library_available, missing: [ids of the books without file]}
+ * @property {() => Promise<axios.AxiosResponse<any>>} checkFiles looks for the file of every book and the folder of every
+ *           shelf, and saves which ones are missing: {library_available, missing: [ids of the books without file]}
+ * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getRelinkCandidates {candidates: [{id, title,
+ *           path}]}, the files that a missing book can be now; the id is the one of a book, or the path of a file that is
+ *           not registered
+ * @property {(id: string|number, target: string|number) => Promise<axios.AxiosResponse<any>>} relink {id}
  * @property {(id: string|number) => string} epubUrl
  * @property {(id: string|number) => string} coverUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} markUnread
@@ -129,6 +137,8 @@ export default function (apiUrl, libraryId, { message }) {
     api._shelves.preview = async (path) => axiosInstance.get(`/libraries/${libraryId}/shelves/preview`, { params: { path } });
     api._shelves.add = async (path, name) => axiosInstance.post(`/libraries/${libraryId}/shelves`, { path, name });
     api._shelves.edit = async (id, name, ranobedbId) => axiosInstance.put(`/libraries/${libraryId}/shelves/${id}`, { name, ranobedb_id: ranobedbId });
+    api._shelves.getRelinkCandidates = async (id) => axiosInstance.get(`/libraries/${libraryId}/shelves/${id}/relink`);
+    api._shelves.relink = async (id, target) => axiosInstance.post(`/libraries/${libraryId}/shelves/${id}/relink`, { target });
     api._shelves.checkReleases = async () => axiosInstance.post(`/libraries/${libraryId}/shelves/check-releases`);
     api._shelves.delete = async (id) => axiosInstance.delete(`/libraries/${libraryId}/shelves/${id}`);
 
@@ -140,7 +150,9 @@ export default function (apiUrl, libraryId, { message }) {
     api._books.getAll = async (params) => axiosInstance.get(`/libraries/${libraryId}/books/all`, { params });
     api._books.getNotInShelf = async () => axiosInstance.get(`/libraries/${libraryId}/books/not-in-shelves`);
     api._books.findNew = async () => axiosInstance.get(`/libraries/${libraryId}/books/find-new`)
-    api._books.fileStatus = async () => axiosInstance.get(`/libraries/${libraryId}/books/file-status`);
+    api._books.checkFiles = async () => axiosInstance.post(`/libraries/${libraryId}/books/file-status`);
+    api._books.getRelinkCandidates = async (id) => axiosInstance.get(`/libraries/${libraryId}/books/${id}/relink`);
+    api._books.relink = async (id, target) => axiosInstance.post(`/libraries/${libraryId}/books/${id}/relink`, { target });
     api._books.epubUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/book.epub` });
     api._books.coverUrl = (id) => axiosInstance.getUri({ url: `/libraries/${libraryId}/books/${id}/cover` });
     api._books.markUnread = async (id) => axiosInstance.put(`/libraries/${libraryId}/books/${id}/mark-unread`);

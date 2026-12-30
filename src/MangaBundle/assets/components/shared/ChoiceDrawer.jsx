@@ -1,4 +1,4 @@
-import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
 import { Form, Radio } from "antd";
 import React from "react";
 

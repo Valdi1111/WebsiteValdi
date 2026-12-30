@@ -31,6 +31,10 @@ class Book
     #[ORM\Column(length: 255)]
     private ?string $url = null;
 
+    /** The file was not there at the last look: "Check files" (FileChecker), or a reading of the file. The row stays */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $missing = false;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, insertable: false, updatable: false, options: ["default" => new CurrentTimestamp()])]
     private ?\DateTimeInterface $created = null;
 
@@ -79,6 +83,19 @@ class Book
     public function setUrl(string $url): static
     {
         $this->url = $url;
+
+        return $this;
+    }
+
+    #[Groups(['book:list'])]
+    public function isMissing(): bool
+    {
+        return $this->missing;
+    }
+
+    public function setMissing(bool $missing): static
+    {
+        $this->missing = $missing;
 
         return $this;
     }

@@ -1,5 +1,5 @@
 import { errorDetail } from "@CoreBundle/api-utils";
-import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
 import { Alert, Empty, Flex, Form, Input, Radio, Skeleton, Typography } from "antd";
 import React from "react";
 
@@ -8,15 +8,16 @@ const SHOWN = 100;
 const SEARCH_FROM = 10;
 
 /**
- * @typedef {{id: number, title: string, note: string}} RelinkCandidate
+ * @typedef {{id: number|string, title: string, note: string}} RelinkCandidate
  */
 
 /**
  * The candidates, as a field of the form
  *
  * @param {() => Promise<RelinkCandidate[]>} load
+ * @param {string} empty what is said without any
  */
-function CandidatesInput({ load, value, onChange }) {
+function CandidatesInput({ load, empty, value, onChange }) {
     const [candidates, setCandidates] = React.useState(null);
     const [error, setError] = React.useState(null);
     const [search, setSearch] = React.useState('');
@@ -37,7 +38,7 @@ function CandidatesInput({ load, value, onChange }) {
         return <Skeleton active/>;
     }
     if (candidates.length === 0) {
-        return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nothing it could be linked to. A new file or folder shows here after a scan."/>;
+        return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty}/>;
     }
 
     const words = search.trim().toLowerCase();
@@ -66,18 +67,22 @@ function CandidatesInput({ load, value, onChange }) {
 }
 
 /**
- * "Relink": what replaces a series or a part that is gone from the disk, because it was renamed or moved.
+ * "Relink": what replaces something of a library that is gone from the disk, because it was renamed or moved.
  *
  * @param {Object} props the other ones are of EditDrawer
  * @param {string} props.note what the chosen one gets
  * @param {() => Promise<RelinkCandidate[]>} props.load the likely ones first
- * @param {(target: number) => Promise<{data: Object}>} props.relink
+ * @param {(target: number|string) => Promise<{data: Object}>} props.relink with the id of the chosen one
+ * @param {string} [props.empty]
  */
-export default function RelinkDrawer({ note, load, relink, ...props }) {
-    return <EditDrawer initialValues={{}} save={({ target }) => relink(target)} okText="Relink" doneText="Relinked" {...props}>
+export default function RelinkDrawer({ note, load, relink, empty = 'Nothing it could be linked to.', ...props }) {
+    // Not a rule of the form: its message would be below a list that can be long
+    const save = ({ target }) => (target === undefined ? Promise.reject(new Error('Choose one.')) : relink(target));
+
+    return <EditDrawer initialValues={{}} save={save} okText="Relink" doneText="Relinked" {...props}>
         <Typography.Paragraph type="secondary">{note}</Typography.Paragraph>
-        <Form.Item label="It is now" name="target" rules={[{ required: true, message: 'Choose one.' }]}>
-            <CandidatesInput load={load}/>
+        <Form.Item label="It is now" name="target" required>
+            <CandidatesInput load={load} empty={empty}/>
         </Form.Item>
     </EditDrawer>;
 }

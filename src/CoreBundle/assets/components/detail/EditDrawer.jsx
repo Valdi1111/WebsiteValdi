@@ -1,11 +1,10 @@
 import { errorDetail } from "@CoreBundle/api-utils";
 import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
-import { withLock } from "@MangaBundle/utils/metadata";
 import { Alert, App, Button, Drawer, Flex, Form, Input, Skeleton, Space } from "antd";
 import React from "react";
 
 /** Name of the form, and so its id: the Save button sits in the footer, outside it */
-const FORM_NAME = 'manga_edit';
+const FORM_NAME = 'edit_drawer';
 
 /**
  * The form, new at each opening. It keeps the values it started with, `opened`, also when the page gets newer ones.
@@ -16,11 +15,8 @@ function OpenedForm({ initialValues, onFinish, ...props }) {
 }
 
 /**
- * A drawer with a form, like "Edit shelf" of the books: the path, read-only, and the fields in `children`. When the save
- * fails its reason is above the form, which stays as it was.
- *
- * The locks of the fields are the value `locked` of the form: changing one of the `lockable` fields locks it, and
- * LockableItem shows its lock.
+ * A drawer with a form about something of a library: its path, read-only, and the fields in `children`. When the save fails
+ * its reason is above the form, which stays as it was.
  *
  * @param {Object} props
  * @param {string} props.title
@@ -28,7 +24,7 @@ function OpenedForm({ initialValues, onFinish, ...props }) {
  * @param {boolean} props.open
  * @param {Object} props.initialValues
  * @param {() => Promise<Object>} [props.load] asked at each opening, for the initial values the page does not have
- * @param {string[]} [props.lockable]
+ * @param {(changed: Object, form: Object) => void} [props.onEdit] the fields the user changed, and the form of antd
  * @param {(values: Object, opened: Object) => Promise<{data: Object}>} props.save `opened`: the values the form started
  *        with
  * @param {boolean} [props.busy] nothing can be saved now
@@ -39,13 +35,14 @@ function OpenedForm({ initialValues, onFinish, ...props }) {
  * @param {React.ReactNode} props.children
  */
 export default function EditDrawer({
-    title, path, open, initialValues, load, lockable = [], save, busy = false, onSaved, onClose, okText = 'Save', doneText = 'Saved', children,
+    title, path, open, initialValues, load, onEdit, save, busy = false, onSaved, onClose, okText = 'Save', doneText = 'Saved', children,
 }) {
     const [form] = Form.useForm();
     const [saving, setSaving] = React.useState(false);
     // {title, detail}
     const [error, setError] = React.useState(null);
     const [loaded, setLoaded] = React.useState(null);
+    const errorRef = React.useRef(null);
     const { message } = App.useApp();
     const { size, resizable } = useDrawerSize("min(720px, 95vw)");
     const waiting = Boolean(load) && loaded === null;
@@ -67,6 +64,13 @@ export default function EditDrawer({
         };
     }, [open]);
 
+    // The button is in the footer, always on the screen, while a long form scrolls the top of the drawer away
+    React.useEffect(() => {
+        if (error) {
+            errorRef.current?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [error]);
+
     const onFinish = (values, opened) => {
         setSaving(true);
         setError(null);
@@ -81,10 +85,7 @@ export default function EditDrawer({
 
     const onValuesChange = changed => {
         setError(null);
-        const fields = lockable.filter(field => field in changed);
-        if (fields.length > 0) {
-            form.setFieldValue('locked', withLock(form.getFieldValue('locked'), fields, true));
-        }
+        onEdit?.(changed, form);
     };
 
     const close = () => {
@@ -109,7 +110,9 @@ export default function EditDrawer({
             </Space>
         </Flex>}
     >
-        {error && <Alert type="error" showIcon title={error.title} description={error.detail} style={{ marginBottom: 16 }}/>}
+        {error && <div ref={errorRef} style={{ marginBottom: 16 }}>
+            <Alert type="error" showIcon title={error.title} description={error.detail}/>
+        </div>}
         {waiting ? !error && <Skeleton active paragraph={{ rows: 6 }}/> : <OpenedForm
             form={form}
             disabled={saving}

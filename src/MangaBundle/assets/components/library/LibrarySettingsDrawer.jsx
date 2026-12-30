@@ -1,6 +1,6 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
-import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
 import { LIBRARY_CONTENTS } from "@MangaBundle/utils/libraryContents";
 import { PLAIN_NUMBERS } from "@MangaBundle/utils/plainNumbers";
 import { AS_AUTOMATIC, DIRECTIONS, MODES } from "@MangaBundle/utils/readingModes";

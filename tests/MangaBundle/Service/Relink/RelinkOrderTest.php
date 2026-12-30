@@ -27,8 +27,8 @@ use App\MangaBundle\Service\Relink\Relinker;
 use App\MangaBundle\Service\Relink\SeriesRelinker;
 use App\MangaBundle\Service\RowRemover;
 use App\MangaBundle\Service\ScanProgress;
+use App\Tests\CoreBundle\Doctrine\MemoryDriver;
 use App\Tests\MangaBundle\MangaFixture;
-use App\Tests\MangaBundle\MemoryDriver;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -51,7 +51,16 @@ class RelinkOrderTest extends KernelTestCase
     protected function setUp(): void
     {
         $this->fixture = new MangaFixture();
-        $this->driver = new MemoryDriver();
+        $this->driver = new MemoryDriver([
+            'manga_series' => [['library_id', 'path']],
+            'manga_part' => [['series_id', 'path']],
+            'manga_progress' => [['part_id', 'user_id']],
+            'manga_part_metadata' => [['part_id']],
+            'manga_series_metadata' => [['series_id']],
+        ], [
+            'manga_series' => ['series_id', ['manga_part', 'manga_series_metadata']],
+            'manga_part' => ['part_id', ['manga_progress', 'manga_part_metadata']],
+        ]);
         $this->entityManager = new EntityManager(new Connection([], $this->driver), static::getContainer()->get('doctrine')->getManager()->getConfiguration());
         $this->entityManager->persist($this->library = new Library('Manga', $this->fixture->root));
         $this->entityManager->persist($this->user = new User()->setEmail('a@example.org')->setPassword('x'));

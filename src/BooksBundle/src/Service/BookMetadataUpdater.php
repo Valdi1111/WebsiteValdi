@@ -31,8 +31,9 @@ class BookMetadataUpdater
     }
 
     /**
-     * Writes the metadata read from the file into the book (its BookMetadata is created when missing); does not
-     * flush. The cached thumbnails are removed when the cover changed, or always with $refreshCover ("Refresh metadata").
+     * Writes the metadata read from the file into the book (its BookMetadata is created when missing), which is not missing
+     * on the disk then; does not flush. The cached thumbnails are removed when the cover changed, or always with
+     * $refreshCover ("Refresh metadata").
      *
      * @return array<string, array{old: ?string, new: ?string}> the fields that changed, as text
      *
@@ -40,12 +41,10 @@ class BookMetadataUpdater
      */
     public function update(Book $book, bool $refreshCover = false): array
     {
-        $metadata = $book->getBookMetadata();
-        if ($metadata === null) {
-            $metadata = new BookMetadata();
-            $book->setBookMetadata($metadata);
-        }
+        $metadata = $book->getBookMetadata() ?? new BookMetadata();
         $changes = $this->applyAndCompare($book, $metadata, self::snapshot($metadata));
+        // Only now: the caller saves the book also when its file cannot be read
+        $book->setBookMetadata($metadata)->setMissing(false);
         if ($book->getId() !== null && ($refreshCover || isset($changes['cover']))) {
             $this->cacheManager->remove((string) $book->getId(), BookMetadataNormalizer::FILTERS);
         }

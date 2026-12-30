@@ -8,6 +8,9 @@ use App\BooksBundle\Exception\BookFileNotFoundException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Model\BookFileStatus;
+use League\Flysystem\FileAttributes;
+use League\Flysystem\FilesystemReader;
+use League\Flysystem\StorageAttributes;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -128,6 +131,38 @@ class BookFileLocator
         }
 
         return $missing;
+    }
+
+    /**
+     * Whether a folder of the library is there: the one of a shelf.
+     *
+     * @param string $path as Shelf::$path
+     *
+     * @throws LibraryUnavailableException when the folder of the library cannot be reached
+     */
+    public function hasFolder(Library $library, string $path): bool
+    {
+        $baseDir = $this->baseDir($library);
+        if (is_dir($baseDir . $path)) {
+            return true;
+        }
+        $this->refuseEmptyFolder($library, $baseDir);
+
+        return false;
+    }
+
+    /**
+     * The .epub files of a folder of the library, at any depth (any letter case of the extension), with their size and
+     * modification time. Symbolic links are left out (Library::getFilesystem()).
+     *
+     * @return list<FileAttributes>
+     */
+    public function findEpubs(Library $library, string $folder = '/'): array
+    {
+        return $library->getFilesystem()
+            ->listContents($folder, FilesystemReader::LIST_DEEP)
+            ->filter(static fn (StorageAttributes $item): bool => $item->isFile() && strtolower(pathinfo($item->path(), PATHINFO_EXTENSION)) === 'epub')
+            ->toArray();
     }
 
     /**

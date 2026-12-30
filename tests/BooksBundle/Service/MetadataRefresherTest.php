@@ -128,7 +128,10 @@ class MetadataRefresherTest extends TestCase
         $this->assertSame('The file is not in the library any more: it was moved, renamed or deleted.', $run['errors'][0]['error']);
         $this->assertStringStartsWith('The file is not a readable EPUB: ', $run['errors'][1]['error']);
         $this->assertSame('Invalid book path: directory traversal is forbidden.', $run['errors'][2]['error']);
-        $this->assertSame([$this->books[9]], $this->saved);
+        $this->assertSame([$this->books[5], $this->books[7], $this->books[9]], $this->saved, 'Two of them are missing now');
+        $this->assertSame([5 => true, 6 => false, 7 => true, 9 => false], array_map(static fn (Book $book): bool => $book->isMissing(), $this->books));
+        $this->assertNull($this->books[5]->getBookMetadata(), 'Not empty ones');
+        $this->assertSame([[6, BookUpdatePublisher::RECREATE], [null, BookUpdatePublisher::RECREATE]], $this->told, 'The page of the shelf shows that a file is missing');
         $this->assertSame([[$this->books[9]]], $this->covers);
         $this->assertSame(['9'], $this->removedImages);
     }
@@ -136,7 +139,7 @@ class MetadataRefresherTest extends TestCase
     public function testALibraryWhoseDiskIsNotMounted(): void
     {
         // Its folder is there, and empty
-        $this->addBook(7, '/Vol 1.epub');
+        $this->addBook(7, '/Vol 1.epub')->setMissing(true);
         $this->addBook(8, '/Vol 2.epub');
         $this->refresher()->start($this->library, null, null);
 
@@ -144,7 +147,20 @@ class MetadataRefresherTest extends TestCase
 
         $this->assertSame(['completed', 2, 2], self::state($run));
         $this->assertSame(array_fill(0, 2, 'The folder of the library cannot be reached: its disk may not be mounted.'), array_column($run['errors'], 'error'));
-        $this->assertSame([[], []], [$this->saved, $this->told]);
+        $this->assertSame([], $this->saved);
+        $this->assertSame([true, false], [$this->books[7]->isMissing(), $this->books[8]->isMissing()], 'As before');
+    }
+
+    public function testAFileThatIsBack(): void
+    {
+        $this->writeEpub('Vol 1.epub');
+        $this->addBook(7, '/Vol 1.epub')->setMissing(true);
+        $this->refresher()->start($this->library, [7], null);
+
+        $this->refresher()->run($this->library);
+
+        $this->assertFalse($this->books[7]->isMissing());
+        $this->assertSame([$this->books[7]], $this->saved);
     }
 
     public function testAnErrorOfTheDatabase(): void

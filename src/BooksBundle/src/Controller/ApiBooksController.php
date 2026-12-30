@@ -31,15 +31,12 @@ use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\Editor\BookEditor;
+use App\BooksBundle\Service\FileChecker;
 use App\BooksBundle\Service\MetadataRefresher;
 use App\BooksBundle\Service\NextBookFinder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
-use League\Flysystem\FileAttributes;
-use League\Flysystem\Filesystem;
-use League\Flysystem\FilesystemReader;
-use League\Flysystem\StorageAttributes;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -78,11 +75,6 @@ class ApiBooksController extends AbstractController
     public function setLibrary(#[MapEntity(id: 'library', message: "Library not found.")] Library $library): void
     {
         $this->library = $library;
-    }
-
-    protected function getFilesystem(): Filesystem
-    {
-        return $this->getLibrary()->getFilesystem();
     }
 
     #[Route('/books/{book}/book.epub', name: 'books_id_epub_extension', requirements: ['book' => '\d+'], methods: ['GET'], priority: 10)]
@@ -146,7 +138,8 @@ class ApiBooksController extends AbstractController
 
     /**
      * One page of the library, searched, filtered and sorted on the server (BookListQuery). Answers
-     * {books, books_count, total_count}: the books of the page, how many match, how many the library has.
+     * {books, books_count, total_count, missing_count}: the books of the page, how many match, how many the library has,
+     * how many of them are missing on the disk.
      */
     #[Route('/books/all', name: 'books_all', methods: ['GET'])]
     public function apiBooksAll(
@@ -182,20 +175,6 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * The .epub files of the library (any letter case of the extension), with their size and modification time.
-     * Symbolic links are left out (Library::getFilesystem()).
-     *
-     * @return list<FileAttributes>
-     */
-    protected function searchFiles(): array
-    {
-        return $this->getFilesystem()
-            ->listContents("/", FilesystemReader::LIST_DEEP)
-            ->filter(fn (StorageAttributes $item): bool => $item->isFile() && strtolower(pathinfo($item->path(), PATHINFO_EXTENSION)) === 'epub')
-            ->toArray();
-    }
-
-    /**
      * The .epub files of the library that are not registered yet, by path, without the ones that "Add books" still has
      * to do. Each comes with its folder ("/" at the root), size, modification time (RFC 3339, UTC) and the shelf it will
      * join when it is added: the shelf of its first-level folder, as POST /books picks it. 503 when the folder of the
@@ -217,7 +196,7 @@ class ApiBooksController extends AbstractController
         }
 
         $files = [];
-        foreach ($this->searchFiles() as $item) {
+        foreach ($this->locator->findEpubs($this->getLibrary()) as $item) {
             $path = '/' . ltrim($item->path(), '/');
             if (isset($known[$path])) {
                 continue;
@@ -279,16 +258,17 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * "Check files": the registered books whose file is missing, looked for on disk one by one, only when an admin asks
-     * (the lists never look at the disk). Answers {library_available, missing: [ids]}; when the library cannot be
-     * reached no book is reported, since nothing can be said of their files.
+     * "Check files": looks for the file of every registered book and for the folder of every shelf, only when an admin asks
+     * (the lists never look at the disk), and saves which ones are missing (FileChecker). Answers {library_available,
+     * missing: [ids of the books]}; when the library cannot be reached no book is reported and nothing changes, since
+     * nothing can be said of their files.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
-    #[Route('/books/file-status', name: 'books_file_status', methods: ['GET'])]
-    public function apiBooksFileStatus(BookRepository $bookRepo): Response
+    #[Route('/books/file-status', name: 'books_file_status', methods: ['POST'])]
+    public function apiBooksFileStatus(FileChecker $checker): Response
     {
         try {
-            $missing = $this->locator->findMissing($this->getLibrary(), $bookRepo->getFilePaths($this->getLibrary()));
+            $missing = $checker->check($this->getLibrary());
         } catch (LibraryUnavailableException) {
             return $this->json(['library_available' => false, 'missing' => []]);
         }

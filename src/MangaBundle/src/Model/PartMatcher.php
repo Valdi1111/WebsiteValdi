@@ -2,6 +2,7 @@
 
 namespace App\MangaBundle\Model;
 
+use App\CoreBundle\Model\Library\FileMatcher;
 use App\MangaBundle\Entity\Part;
 
 /**
@@ -20,23 +21,11 @@ final class PartMatcher
      */
     public static function match(array $old, array $new): array
     {
-        $matches = $taken = [];
-        foreach ([
+        return FileMatcher::match(array_column($old, null, 'id'), array_column($new, null, 'id'), [
             static fn (array $part): string => $part['path'],
             static fn (array $part): string => $part['type']->stem($part['path']),
             static fn (array $part): ?string => $part['number'] === null ? null : $part['kind']->value . $part['number'],
-        ] as $key) {
-            // Among all of them, not among the ones that are left: "Chapter 1" of two seasons are not the same one
-            $ofOld = self::unique($old, $key);
-            foreach (self::unique($new, $key) as $value => $id) {
-                if (isset($ofOld[$value]) && !isset($matches[$ofOld[$value]]) && !isset($taken[$id])) {
-                    $matches[$ofOld[$value]] = $id;
-                    $taken[$id] = true;
-                }
-            }
-        }
-
-        return $matches;
+        ]);
     }
 
     /**
@@ -45,25 +34,5 @@ final class PartMatcher
     public static function key(Part $part): array
     {
         return ['id' => (int) $part->getId(), 'path' => $part->getPath(), 'type' => $part->getType(), 'kind' => $part->getKind(), 'number' => $part->getNumber()];
-    }
-
-    /**
-     * @param list<Key>              $parts
-     * @param callable(Key): ?string $key
-     *
-     * @return array<string, int> the id by the key, for the keys that one part has
-     */
-    private static function unique(array $parts, callable $key): array
-    {
-        $ids = [];
-        foreach ($parts as $part) {
-            $value = $key($part);
-            if ($value !== null) {
-                // With a letter in front: PHP turns the key "12" into a number
-                $ids['k' . $value][] = $part['id'];
-            }
-        }
-
-        return array_map(static fn (array $found): int => $found[0], array_filter($ids, static fn (array $found): bool => count($found) === 1));
     }
 }

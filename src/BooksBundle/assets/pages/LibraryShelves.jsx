@@ -4,9 +4,11 @@ import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/Boo
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { ListControls } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
+import RelinkShelfDrawer from "@BooksBundle/components/library/shelves/RelinkShelfDrawer";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
+import useDeleteShelf from "@BooksBundle/components/library/shelves/useDeleteShelf";
 import useStartOperation from "@BooksBundle/components/library/useStartOperation";
 import useBookUpdates, { useDebouncedCallback, useNewCovers } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
@@ -65,6 +67,9 @@ export default function LibraryShelves() {
     const [error, setError] = React.useState(null);
     const [addOpen, setAddOpen] = React.useState(false);
     const [upcomingOpen, setUpcomingOpen] = React.useState(false);
+    const [relinkOpen, setRelinkOpen] = React.useState(false);
+    // The missing shelf the drawer is about: it stays there while the drawer closes
+    const [relinked, setRelinked] = React.useState(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const q = searchParams.get('q') ?? '';
     const sort = COMPARATORS[searchParams.get('sort')] ? searchParams.get('sort') : 'name';
@@ -91,6 +96,11 @@ export default function LibraryShelves() {
     }, [load]);
 
     const reload = useDebouncedCallback(load, 500);
+    const deleteShelf = useDeleteShelf();
+    const relink = shelf => {
+        setRelinked(shelf);
+        setRelinkOpen(true);
+    };
     const follow = () => data !== null && reload();
     useBookUpdates(book => book.library_id === libraryId, follow);
     useNewCovers((data?.shelves ?? []).filter(shelf => shelf.cover_url === null && shelf.cover_book_id !== null).map(shelf => shelf.cover_book_id), follow);
@@ -133,7 +143,12 @@ export default function LibraryShelves() {
             gap: 8,
         }}>
             {showNotInShelves && <ShelfRow shelf={notInShelves}/>}
-            {shelves.map(shelf => <ShelfRow key={shelf.id} shelf={shelf}/>)}
+            {shelves.map(shelf => <ShelfRow
+                key={shelf.id}
+                shelf={shelf}
+                onRelink={relink}
+                onRemove={isAdmin ? removed => deleteShelf(removed, load) : null}
+            />)}
         </div>;
     }
 
@@ -144,6 +159,7 @@ export default function LibraryShelves() {
             onClose={() => setAddOpen(false)}
             onAdded={shelf => navigate(paths.shelf(shelf.id))}
         />
+        {relinked && <RelinkShelfDrawer shelf={relinked} open={relinkOpen} onClose={() => setRelinkOpen(false)} onSaved={load}/>}
         <UpcomingVolumesDrawer
             open={upcomingOpen}
             onClose={() => setUpcomingOpen(false)}

@@ -188,7 +188,7 @@ class ApiShelvesController extends AbstractController
 
     /**
      * The books of a shelf by path. With `withSubShelves` (the default) they are grouped by the first folder below
-     * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path, ranobedb_id,
+     * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path, missing, ranobedb_id,
      * new_volumes, upcoming_volumes}, groups, books_count}, where the volumes are the ones of NewVolumeFinder.
      * Without it, a plain list of books.
      */
@@ -213,6 +213,7 @@ class ApiShelvesController extends AbstractController
                     'id' => $shelf->getId(),
                     'name' => $shelf->getName(),
                     'path' => $shelf->getPath(),
+                    'missing' => $shelf->isMissing(),
                     'ranobedb_id' => $shelf->getRanobedbId(),
                     'new_volumes' => $volumes['new'],
                     'upcoming_volumes' => $volumes['upcoming'],

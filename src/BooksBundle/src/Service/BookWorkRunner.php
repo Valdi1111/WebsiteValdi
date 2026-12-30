@@ -74,8 +74,8 @@ class BookWorkRunner
      *
      * @param BookWorkProgress<Item> $progress
      * @param string                 $action what the pages are told of the books that are done (BookUpdatePublisher)
-     * @param \Closure(Item): (Book|array{path: string, library_id: ?int, shelf_id: ?int, error: string}|null) $do gives
-     *        the book that is done, why it cannot be, or null for an item that is left out
+     * @param \Closure(Item): ?array{Book, ?string} $do gives the book and why it could not be done, or null for an item
+     *        that is left out
      *
      * @return Work|null its state, null when nothing was queued
      */
@@ -91,17 +91,27 @@ class BookWorkRunner
             // Read again: it takes minutes, and an admin may change a book meanwhile
             $this->entityManager->clear();
             $result = $do($run['work'][0]);
+            [$book, $error] = $result ?? [null, null];
+            // Not for a new book that was refused: it has no row
+            $hasRow = $book?->getId() !== null;
             $run = $progress->change(static fn (?array $run): ?array => $run === null ? null : [
                 'status' => count($run['work']) === 1 ? 'completed' : 'running',
                 'processed' => $run['processed'] + ($result === null ? 0 : 1),
                 'total' => $run['total'] - ($result === null ? 1 : 0),
-                'errors' => is_array($result) ? [...$run['errors'], $result] : $run['errors'],
+                'errors' => $error === null ? $run['errors'] : [...$run['errors'], [
+                    'path' => (string) $book->getUrl(),
+                    'library_id' => $hasRow ? $book->getLibraryId() : null,
+                    'shelf_id' => $hasRow ? $book->getShelfId() : null,
+                    'error' => $error,
+                ]],
                 'work' => array_slice($run['work'], 1),
             ] + $run);
-            if ($result instanceof Book) {
-                $done[] = $result;
+            if ($book !== null && $error === null) {
+                $done[] = $book;
+            }
+            if ($hasRow && ($error === null || $book->isMissing())) {
                 // One for each shelf: a page only looks at the library and the shelf of an update
-                $untold[$result->getShelfId() ?? 0] = $result;
+                $untold[$book->getShelfId() ?? 0] = $book;
             }
             if ($this->clock->now() >= $told->modify(sprintf('+%d seconds', self::TELL_AFTER))) {
                 $this->tell($untold, $action);
@@ -123,30 +133,47 @@ class BookWorkRunner
 
     /**
      * Reads the metadata and the cover of a book from its file, and saves it. The images of its cover are removed, to be
-     * made again.
+     * made again. For a book that has a row it also saves that the file is missing.
      *
      * @return string|null why it cannot be done
      */
     public function read(Book $book): ?string
     {
         try {
+            $wasMissing = $book->isMissing();
+            $error = $this->update($book);
+            if ($error === null || ($book->getId() !== null && !$wasMissing && $book->isMissing())) {
+                $this->entityManager->persist($book);
+                $this->entityManager->flush();
+            }
+
+            return $error;
+        } catch (\Throwable $e) {
+            $this->logger?->error('The book {path} could not be saved: {error}', ['path' => $book->getUrl(), 'error' => $e->getMessage(), 'exception' => $e]);
+
+            return 'It could not be saved: the reason is in the log of the site.';
+        }
+    }
+
+    private function update(Book $book): ?string
+    {
+        try {
             $this->metadataUpdater->update($book, refreshCover: true);
-            $this->entityManager->persist($book);
-            $this->entityManager->flush();
 
             return null;
         } catch (LibraryUnavailableException) {
             return 'The folder of the library cannot be reached: its disk may not be mounted.';
         } catch (BookFileNotFoundException) {
+            $book->setMissing(true);
+
             return 'The file is not in the library any more: it was moved, renamed or deleted.';
         } catch (InvalidBookPathException $e) {
+            // Never served: "Check files" counts it as missing too
+            $book->setMissing(true);
+
             return $e->getMessage();
         } catch (EpubReadException $e) {
             return 'The file is not a readable EPUB: ' . $e->getMessage();
-        } catch (\Throwable $e) {
-            $this->logger?->error('The book {path} could not be saved: {error}', ['path' => $book->getUrl(), 'error' => $e->getMessage(), 'exception' => $e]);
-
-            return 'It could not be saved: the reason is in the log of the site.';
         }
     }
 

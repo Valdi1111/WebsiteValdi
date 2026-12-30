@@ -1,7 +1,10 @@
 import { formatCount } from "@CoreBundle/format-utils";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
-import RelinkDrawer from "@MangaBundle/components/shared/RelinkDrawer";
+import RelinkDrawer from "@CoreBundle/components/libraries/RelinkDrawer";
 import React from "react";
+
+/** Of the series and of the parts */
+export const NO_CANDIDATES = 'Nothing it could be linked to. A new file or folder shows here after a scan.';
 
 /**
  * "Relink" of a series whose folder was renamed, or moved to another library
@@ -25,6 +28,7 @@ export default function RelinkSeriesDrawer({ series, ...props }) {
         path={series.path}
         note="The folder is gone from the disk. The chosen series gets the progress of every user and the corrections, then this one goes from the site."
         load={load}
+        empty={NO_CANDIDATES}
         relink={target => api.relinkSeries(series.id, target)}
         {...props}
     />;

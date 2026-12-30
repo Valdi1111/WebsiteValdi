@@ -21,8 +21,8 @@ import SeriesHeader from "@MangaBundle/components/series/SeriesHeader";
 import { SeriesNewVolumes, SeriesNextVolume } from "@MangaBundle/components/series/SeriesReleases";
 import ChoiceDrawer from "@MangaBundle/components/shared/ChoiceDrawer";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
-import RelinkDrawer from "@MangaBundle/components/shared/RelinkDrawer";
-import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
+import RelinkDrawer from "@CoreBundle/components/libraries/RelinkDrawer";
+import RelinkSeriesDrawer, { NO_CANDIDATES } from "@MangaBundle/components/shared/RelinkSeriesDrawer";
 import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import useStartOperation from "@MangaBundle/components/shared/useStartOperation";
@@ -302,6 +302,7 @@ function SeriesContent({ seriesId }) {
                 path={edited[0].path || edited[0].name}
                 note="The file is gone from the disk. The chosen one gets the progress of every user and the corrections, then this one goes from the site."
                 load={() => Promise.resolve(relinkTargets(edited[0], parts).map(({ id, label, path, name }) => ({ id, title: label, note: path || name })))}
+                empty={NO_CANDIDATES}
                 relink={target => api.relinkPart(edited[0].id, target)}
                 open={drawer === 'relinkPart'}
                 onClose={closeDrawer('relinkPart')}

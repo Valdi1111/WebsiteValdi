@@ -2,6 +2,7 @@
 
 namespace App\BooksBundle\Repository;
 
+use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -21,4 +22,20 @@ class ShelfRepository extends ServiceEntityRepository
         parent::__construct($registry, Shelf::class);
     }
 
+    /**
+     * The shelf that a file of the library belongs to: the one of its first folder.
+     *
+     * @param string $path as Book::$url
+     */
+    public function findOfFile(Library $library, string $path): ?Shelf
+    {
+        $folders = explode('/', $path, -1);
+        if (count($folders) < 2) {
+            return null;
+        }
+        $shelf = $this->findOneBy(['library' => $library, 'path' => '/' . $folders[1]]);
+
+        // MySQL ignores letter case and accents: the shelf of "/Café" is not the one of "/Cafe"
+        return $shelf?->getPath() === '/' . $folders[1] ? $shelf : null;
+    }
 }

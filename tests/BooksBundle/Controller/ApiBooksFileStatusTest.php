@@ -10,8 +10,10 @@ use App\BooksBundle\Normalizer\BookNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Service\BookCoverLoader;
 use App\BooksBundle\Service\BookFileLocator;
+use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
+use App\BooksBundle\Service\FileChecker;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,8 +29,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 /**
  * What the API says of a book whose file is not there, on a temporary library with the real locator:
- * - GET …/books/file-status ("Check files", admins): the ids of the books whose file is missing, and whether the
- *   library can be reached; when it cannot, no book is reported;
+ * - POST …/books/file-status ("Check files", admins): the ids of the books whose file is missing, and whether the
+ *   library can be reached; when it cannot, no book is reported (FileCheckerTest has what is saved);
  * - GET …/books/{book} and …/metadata give `file_status` to the serializer (BookNormalizerTest: it is in the answer);
  * - GET …/cover: 404 for a missing file, 503 when the library cannot be reached, with a message for the user.
  *
@@ -85,16 +87,18 @@ class ApiBooksFileStatusTest extends KernelTestCase
     }
 
     /**
-     * @param list<array{id: int, url: string}> $books
+     * @param array<int, string> $books paths by id
      *
      * @return array<string, mixed>
      */
     private function check(array $books): array
     {
         $repository = $this->createMock(BookRepository::class);
-        $repository->expects($this->once())->method('getFilePaths')->with($this->library)->willReturn($books);
+        $repository->expects($this->once())->method('getFilePaths')->with($this->library)
+            ->willReturn(array_map(static fn (int $id, string $url): array => ['id' => $id, 'url' => $url, 'missing' => false], array_keys($books), $books));
+        $checker = new FileChecker($repository, new BookFileLocator(), $this->createStub(BookUpdatePublisher::class), $this->createStub(EntityManagerInterface::class));
 
-        $response = $this->controller()->apiBooksFileStatus($repository);
+        $response = $this->controller()->apiBooksFileStatus($checker);
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
 
@@ -103,16 +107,12 @@ class ApiBooksFileStatusTest extends KernelTestCase
 
     public function testCheckFilesAnswersTheBooksWithoutFile(): void
     {
-        $this->assertSame(['library_available' => true, 'missing' => [8, 9]], $this->check([
-            ['id' => 7, 'url' => '/Saga/Vol 1.epub'],
-            ['id' => 8, 'url' => '/Saga/Vol 2.epub'],
-            ['id' => 9, 'url' => '/Gone/Vol 1.epub'],
-        ]));
+        $this->assertSame(['library_available' => true, 'missing' => [8, 9]], $this->check([7 => '/Saga/Vol 1.epub', 8 => '/Saga/Vol 2.epub', 9 => '/Gone/Vol 1.epub']));
     }
 
     public function testCheckFilesWithEveryFileInPlace(): void
     {
-        $this->assertSame(['library_available' => true, 'missing' => []], $this->check([['id' => 7, 'url' => '/Saga/Vol 1.epub']]));
+        $this->assertSame(['library_available' => true, 'missing' => []], $this->check([7 => '/Saga/Vol 1.epub']));
     }
 
     /**
@@ -129,7 +129,7 @@ class ApiBooksFileStatusTest extends KernelTestCase
     {
         $this->library->setBasePath($this->fixture->path($folder));
 
-        $this->assertSame(['library_available' => false, 'missing' => []], $this->check([['id' => 7, 'url' => '/Saga/Vol 1.epub']]));
+        $this->assertSame(['library_available' => false, 'missing' => []], $this->check([7 => '/Saga/Vol 1.epub']));
     }
 
     public function testCheckFilesIsForTheAdminsAndIsNotTakenForABook(): void
@@ -140,7 +140,7 @@ class ApiBooksFileStatusTest extends KernelTestCase
 
         $router = self::getContainer()->get(RouterInterface::class);
         $host = parse_url($router->generate('books_api_libraries_id_books_file_status', ['library' => 1], RouterInterface::ABSOLUTE_URL), PHP_URL_HOST);
-        $router->setContext(new RequestContext(host: (string) $host));
+        $router->setContext(new RequestContext(method: 'POST', host: (string) $host));
         try {
             $match = $router->match('/api/libraries/1/books/file-status');
         } catch (ResourceNotFoundException) {

@@ -2,7 +2,6 @@
 
 namespace App\BooksBundle\Service;
 
-use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Repository\BookRepository;
 
@@ -41,15 +40,14 @@ class MetadataRefresher
     {
         $libraryId = (int) $library->getId();
 
-        return $this->runner->run($this->progress->of($library), BookUpdatePublisher::RECREATE, function (int $id) use ($libraryId): Book|array|null {
+        return $this->runner->run($this->progress->of($library), BookUpdatePublisher::RECREATE, function (int $id) use ($libraryId): ?array {
             $book = $this->bookRepository->find($id);
             if ($book === null || $book->getLibraryId() !== $libraryId) {
                 // Deleted since it was queued
                 return null;
             }
-            $error = $this->runner->read($book);
 
-            return $error === null ? $book : ['path' => (string) $book->getUrl(), 'library_id' => $libraryId, 'shelf_id' => $book->getShelfId(), 'error' => $error];
+            return [$book, $this->runner->read($book)];
         });
     }
 }

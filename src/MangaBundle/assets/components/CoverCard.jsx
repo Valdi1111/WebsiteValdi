@@ -1,5 +1,6 @@
 import ItemCover from "@BooksBundle/components/library/item/ItemCover";
-import { CheckOutlined, DeleteOutlined, MoreOutlined } from "@ant-design/icons";
+import { MissingCover } from "@BooksBundle/components/library/item/Missing";
+import { CheckOutlined, MoreOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Dropdown, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
@@ -19,18 +20,6 @@ const READ_STYLE = {
     fontSize: 12,
     color: '#fff',
     boxShadow: '0 0 0 2px rgba(0, 0, 0, 0.35)',
-};
-
-/** Over the cover of what is gone from the disk */
-const MISSING_STYLE = {
-    position: 'absolute',
-    inset: 0,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: 36,
-    color: '#fff',
-    background: 'rgba(140, 0, 0, 0.55)',
 };
 
 /**
@@ -77,7 +66,7 @@ export default function CoverCard({
 
     const cover = <>
         <ItemCover coverUrl={coverUrl} title={title}/>
-        {missing && <span title="Not on the disk" style={MISSING_STYLE}><DeleteOutlined/></span>}
+        {missing && <MissingCover/>}
     </>;
 
     return <div

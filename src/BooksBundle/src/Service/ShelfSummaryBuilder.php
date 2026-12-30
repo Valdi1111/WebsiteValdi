@@ -22,7 +22,7 @@ class ShelfSummaryBuilder
 
     /**
      * @param iterable<Shelf> $shelves in the order to return them
-     * @param list<array{shelfId: int|string|null, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows ordered by path
+     * @param list<array{shelfId: int|string|null, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows ordered by path
      * @return array{shelves: list<ShelfSummary>, not_in_shelves: ShelfSummary, upcoming_volumes: list<array{title: string, date: string, shelf: array{id: int, name: string}}>}
      *         the volumes by date
      */
@@ -38,7 +38,7 @@ class ShelfSummaryBuilder
         foreach ($shelves as $shelf) {
             $books = $buckets[$shelf->getId()] ?? [];
             $volumes = $this->newVolumeFinder->find($shelf, $books);
-            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, count($volumes['new']));
+            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, count($volumes['new']), $shelf->isMissing());
             foreach ($volumes['upcoming'] as $volume) {
                 $upcoming[] = $volume + ['shelf' => ['id' => $shelf->getId(), 'name' => $shelf->getName()]];
             }
@@ -53,11 +53,11 @@ class ShelfSummaryBuilder
     }
 
     /**
-     * @param list<array{id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows
+     * @param list<array{id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows
      */
-    private function summary(?int $id, ?string $name, ?string $path, array $rows, int $newVolumes = 0): ShelfSummary
+    private function summary(?int $id, ?string $name, ?string $path, array $rows, int $newVolumes = 0, bool $missing = false): ShelfSummary
     {
-        $read = $reading = 0;
+        $read = $reading = $missingBooks = 0;
         $lastRead = $lastAdded = $coverBook = $coverUrl = null;
         $folders = [];
         // The books in no shelf are counted in the folders of the library root
@@ -68,6 +68,9 @@ class ShelfSummaryBuilder
                 ++$read;
             } elseif ($fraction > 0) {
                 ++$reading;
+            }
+            if ($row['missing']) {
+                ++$missingBooks;
             }
             // A progress at the very start is only the row "Add books" creates for the admin
             if ($fraction > 0 && $row['lastRead'] !== null && ($lastRead === null || $row['lastRead'] > $lastRead)) {
@@ -102,6 +105,8 @@ class ShelfSummaryBuilder
             coverBookId: $coverBook,
             coverUrl: $coverUrl,
             newVolumesCount: $newVolumes,
+            missing: $missing,
+            missingCount: $missingBooks,
         );
     }
 }

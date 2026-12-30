@@ -53,11 +53,10 @@ export function JumpButton({ groups, label, onJump }) {
  * @param {(group: BookGroup) => string} label
  * @param {(group: BookGroup) => React.ReactNode} [extra] buttons at the end of a header (e.g. "Create shelf")
  * @param {Object} [cardProps] props of every BookCard
- * @param {Set<number>} [missingFiles] the books without file (useFileCheck)
  * @param {import("@CoreBundle/components/selection/useSelection").Selection} selection of the books of every group
  * @param {boolean} [alwaysShowHeaders] a header (with `extra`) even for a single group
  */
-export default function BookGroupSections({ ref, groups, label, extra, cardProps = {}, missingFiles, selection, alwaysShowHeaders = false }) {
+export default function BookGroupSections({ ref, groups, label, extra, cardProps = {}, selection, alwaysShowHeaders = false }) {
     const { token } = antdTheme.useToken();
     const isMobile = useIsMobile();
     const [folded, setFolded] = React.useState({});
@@ -80,7 +79,6 @@ export default function BookGroupSections({ ref, groups, label, extra, cardProps
         {group.books.map(book => <BookCard
             key={book.id}
             book={book}
-            fileMissing={missingFiles?.has(book.id)}
             selecting={selection.selecting}
             selected={selection.keys.has(book.id)}
             onSelect={onSelect}

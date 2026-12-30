@@ -76,10 +76,10 @@ function seriesLabel(series, index) {
  */
 const FILE_PROBLEMS = {
     missing: {
-        tag: 'File missing',
+        tag: 'Not on the disk',
         color: 'error',
         text: "The .epub is no longer at the path below: it was moved, renamed or deleted. Put it back and the book works again, with every reader's position, bookmarks and notes.",
-        adminText: "If it is gone for good, Delete removes the book from the library.",
+        adminText: "If it was moved or renamed, press “Check files”: Relink in the menu of the book then gives it the new file. If it is gone for good, Delete removes the book from the library.",
     },
     library_unavailable: {
         tag: 'Library unavailable',

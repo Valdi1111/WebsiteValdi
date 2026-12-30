@@ -394,7 +394,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
   - type, status, year, rating (out of 100), authors, artists and genres, with the link and the credit to MangaBaka.
 
   Without metadata only the first block is there, and the admins get "Match".
-- **Next to the title:** "2 new" and "Next: 16 Mar 2027, Volume 17", as on the shelves of the books. Each opens the list of its volumes (§8).
+- **Next to the title:** "2 new" and "Next: 16 Mar 2027", as on the shelves of the books. Each opens the list of its volumes (§8).
 - **The volumes and the chapters**, in their order, as covers or as a list. The choice is kept in this browser (`manga.partsView` in localStorage). On a phone the switch has only its icons.
   - **Covers** (`PartCard`): the page reached or the number of pages. The name of the sub-folder is under it, since the numbers can start again in each one. When two parts of the same folder have the same label (`S1 Ep. 1`, `S2 Ep. 1`), the name of the file is there too.
   - **List** (`PartList`): name and file, pages, release date when some part has one, size, when it was added, and what was read. It loads no cover of the parts. The rows out of the window are not drawn (`content-visibility`). On a narrow window the columns go below the name.

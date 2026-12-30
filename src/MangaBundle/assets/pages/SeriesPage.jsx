@@ -264,6 +264,10 @@ function SeriesContent({ seriesId }) {
         </>;
     }
 
+    const folder = series && series.path !== series.title ? series.path : null;
+    // On a phone the counts are next to the folder, when there is one
+    const nextBelow = isMobile && folder === null;
+
     return <PageBody padding="16px 24px" footer={bar}>
         <title>{series?.title ?? 'Series'}</title>
         {series && isAdmin && <>
@@ -317,9 +321,9 @@ function SeriesContent({ seriesId }) {
             title={<span style={{ whiteSpace: isMobile ? 'normal' : undefined }}>{series?.title ?? 'Series'}</span>}
             count={series?.releases && <>
                 <SeriesNewVolumes releases={series.releases}/>
-                {!isMobile && <SeriesNextVolume releases={series.releases}/>}
+                {!nextBelow && <SeriesNextVolume releases={series.releases}/>}
             </>}
-            subtitle={series && series.path !== series.title ? series.path : null}
+            subtitle={folder}
             actions={series && <>
                 <Button
                     icon={<CheckSquareOutlined/>}
@@ -338,7 +342,7 @@ function SeriesContent({ seriesId }) {
             </>}
         >
             {/* No room next to the title */}
-            {isMobile && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
+            {nextBelow && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
         </BooksToolbar>
         {content}
     </PageBody>;

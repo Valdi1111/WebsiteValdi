@@ -1,5 +1,5 @@
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { Flex, Tag, Typography } from "antd";
+import { Flex, Grid, Tag, Typography } from "antd";
 import React from "react";
 
 const { Text } = Typography;
@@ -38,8 +38,8 @@ export function CountTag({ total, filtered = null, compact = false, noun = null 
  */
 export default function BooksToolbar({ title, before, count, subtitle, actions, children }) {
     const isMobile = useIsMobile();
-    // On a phone the title takes the whole row, when there is another one for the count
-    const countBelow = isMobile && Boolean(subtitle);
+    // On a phone or a tablet the title takes the whole row, when there is another one for the count
+    const countBelow = Grid.useBreakpoint().xl === false && Boolean(subtitle);
 
     return <Flex vertical gap={isMobile ? 8 : 10} style={{ marginBottom: isMobile ? 8 : 16 }}>
         <Flex align="center" justify="space-between" gap={8}>

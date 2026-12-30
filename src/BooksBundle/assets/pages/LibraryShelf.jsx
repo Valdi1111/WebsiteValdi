@@ -77,7 +77,7 @@ const groupLabel = group => group.name ?? 'Library root';
  *   gone has them in its menu.
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
  * - The volumes of the series that came out after the last one of the shelf are next to the count (ShelfNewVolumes),
- *   and so is the first one to come (ShelfNextVolume), which on a phone or a tablet goes below the controls.
+ *   and so is the date of the next one to come (ShelfNextVolume). On a phone or a tablet they are below the name.
  * - The page follows the Mercure updates of its books: one of them reloads the shelf once the updates stop for half a
  *   second, and so do the covers it waits for, once they are made, and a connection to the hub that opens (updates may
  *   have been missed before it). While an action runs on the selected books they wait: the shelf reloads once at its end.
@@ -273,7 +273,7 @@ export default function LibraryShelf() {
                 <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>
                 {!shelf?.missing && missingCount > 0 && <MissingTag count={missingCount} title="Books that are not on the disk any more"/>}
                 {shelf && <ShelfNewVolumes shelf={shelf}/>}
-                {shelf && !isNarrow && <ShelfNextVolume shelf={shelf}/>}
+                {shelf && <ShelfNextVolume shelf={shelf}/>}
             </>}
             subtitle={notInShelves ? 'Books whose folder has no shelf' : shelf?.path}
             actions={data && <>
@@ -290,8 +290,6 @@ export default function LibraryShelf() {
             />
             {isMobile && groups.length > 1 && <JumpButton groups={groups} label={groupLabel} onJump={folder => sections.current?.jump(folder)}/>}
             <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>
-            {/* No room next to the name */}
-            {shelf && isNarrow && <ShelfNextVolume shelf={shelf}/>}
         </BooksToolbar>
         {shelf?.missing && <Alert
             type="error"

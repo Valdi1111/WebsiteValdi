@@ -9,11 +9,8 @@ const { Text } = Typography;
 
 function SeriesResult({ result, current, button }) {
     const { title, native_title: nativeTitle, type, year, status, authors = [], total_volumes: volumes, total_chapters: chapters, books_count: books, in_english: inEnglish, cover_url: coverUrl, url } = result;
-    const details = [
-        type && readable(type), year, status && readable(status), volumes && formatCount(volumes, 'volume'),
-        chapters && formatCount(chapters, 'chapter'), books > 0 && formatCount(books, 'book'),
-        inEnglish === false && 'not in English',
-    ].filter(Boolean);
+    const details = [type && readable(type), year, status && readable(status), inEnglish === false && 'not in English'].filter(Boolean);
+    const size = [(volumes ?? books) > 0 && formatCount(volumes ?? books, 'volume'), chapters && formatCount(chapters, 'chapter')].filter(Boolean);
 
     return <Flex gap={12} align="flex-start">
         <div className="books-card-cover" style={{ width: 72, flexShrink: 0 }}><ItemCover coverUrl={coverUrl} title={title}/></div>
@@ -21,6 +18,7 @@ function SeriesResult({ result, current, button }) {
             <a href={url} target="_blank" rel="noreferrer">{title}</a> {current && <Tag color="green">Current</Tag>}
             {nativeTitle && <div><Text type="secondary">{nativeTitle}</Text></div>}
             <div>{details.join(', ')}</div>
+            {size.length > 0 && <div>{size.join(', ')}</div>}
             {authors.length > 0 && <div><Text type="secondary">{authors.join(', ')}</Text></div>}
         </div>
         {button}

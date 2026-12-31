@@ -270,7 +270,8 @@ class ShelfSeriesSorter
 
     /**
      * The series with a title whose words are all there. The title with the most words wins: "Saga Side Story" before
-     * "Saga".
+     * "Saga". Then the one whose main title starts with these words, because a series can have the title of another one
+     * among its other titles.
      *
      * @param array<int, list<array<string, int>>> $names of each series, as wordsOf()
      *
@@ -280,12 +281,13 @@ class ShelfSeriesSorter
     {
         $words = array_flip(self::words($text));
         $found = null;
-        $most = 0;
+        $best = [0, false];
         foreach ($names as $index => $titles) {
             foreach ($titles as $title) {
-                if (count($title) > $most && array_diff_key($title, $words) === []) {
+                $rank = [count($title), array_slice($titles[0], 0, count($title), true) === $title];
+                if ($rank > $best && array_diff_key($title, $words) === []) {
                     $found = $index;
-                    $most = count($title);
+                    $best = $rank;
                 }
             }
         }

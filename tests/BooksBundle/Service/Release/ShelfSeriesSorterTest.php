@@ -2,6 +2,8 @@
 
 namespace App\Tests\BooksBundle\Service\Release;
 
+use App\BooksBundle\Entity\BookMetadata;
+use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfSeries;
 use App\BooksBundle\Model\RanobeDbSeries;
@@ -211,6 +213,14 @@ class ShelfSeriesSorterTest extends TestCase
         [$series] = $this->sort([['Saga, Vol. 1', '1.epub'], ['Saga, Vol. 2', '2.epub'], ['Saga! Bonus Story, Vol. 1', 'b1.epub'], ['Saga! Bonus Story, Vol. 2', 'b2.epub'], ['Saga', 'Extra.epub']]);
 
         $this->assertSame([4, 4, [1, 2, 3, 4, 5]], [$series->owned, $series->total, $series->bookIds], 'The bonus stories count from 1 again. "Saga" is the start of every title, so of none');
+    }
+
+    public function testTheSeriesWhoseMainTitleStartsLikeThatCountsMore(): void
+    {
+        $book = new Book()->setUrl('/Spice and Wolf/Landgatari/1.epub')->setBookMetadata(new BookMetadata()->setTitle('Landgatari'));
+
+        // MangaBaka also gives a novel the titles of the ones after it
+        $this->assertSame(2, ShelfSeriesSorter::findOfFolder($this->shelf, [$book], [1 => ['Seagatari: Sea Tale', 'Landgatari'], 2 => ['Landgatari: Land Tale', 'Landgatari']]));
     }
 
     public function testATitleWithoutItsSubtitleIsEnoughForTheMainSeriesOnly(): void

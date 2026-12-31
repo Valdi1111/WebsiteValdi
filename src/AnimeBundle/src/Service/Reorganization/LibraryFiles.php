@@ -223,6 +223,17 @@ readonly class LibraryFiles
     }
 
     /**
+     * Whether link() accepts the file: with fs.protected_hardlinks (the Linux default) the web server must own it, or be
+     * able to read and write it. A download is always writable, a file copied by hand may not be.
+     */
+    public function canBeMoved(Library $library, string $folder, string $name): bool
+    {
+        $path = $this->absolute($library, $folder, $name);
+
+        return (is_readable($path) && is_writable($path)) || (function_exists('posix_geteuid') && @fileowner($path) === posix_geteuid());
+    }
+
+    /**
      * @return array{dev: int, ino: int, size: int, mtime: int, nlink: int}|null
      */
     public function stat(Library $library, string $folder, string $name): ?array

@@ -92,12 +92,7 @@ readonly class FolderEpisodeNumbers
     public function withoutRecord(array $entries, array $owned): array
     {
         $taken = [];
-        $names = array_map('strval', array_keys($entries));
-        natcasesort($names);
-        foreach ($names as $name) {
-            if ($entries[$name]->link || !LibraryScanner::isVideoName($name) || isset($owned[$name]) || isset($entries[$name . '.part'])) {
-                continue;
-            }
+        foreach ($this->namesWithoutRecord($entries, $owned) as $name) {
             $numbers = $this->calculator->parsePlausibleEpisodes($this->calculator->parseFileName($name)?->number);
             if ($numbers !== []) {
                 // The name goes in preview messages, which are JSON: a name in another encoding must not break them
@@ -106,6 +101,24 @@ readonly class FolderEpisodeNumbers
         }
 
         return $taken;
+    }
+
+    /**
+     * The video files of a folder that no record uses: not a link, not being downloaded.
+     *
+     * @param array<string, LibraryEntry> $entries the names of the folder (LibraryScanner::listFolder())
+     * @param array<string, true> $owned the file names of its records, as keys
+     * @return list<string> in natural order
+     */
+    public function namesWithoutRecord(array $entries, array $owned): array
+    {
+        $names = array_filter(
+            array_map('strval', array_keys($entries)),
+            static fn(string $name): bool => !$entries[$name]->link && LibraryScanner::isVideoName($name) && !isset($owned[$name]) && !isset($entries[$name . '.part']),
+        );
+        natcasesort($names);
+
+        return array_values($names);
     }
 
     /**

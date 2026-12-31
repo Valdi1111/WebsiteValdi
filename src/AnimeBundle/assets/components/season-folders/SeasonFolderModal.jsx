@@ -51,6 +51,10 @@ const PLEXMATCH_DEFAULTS = { write: true, title: "" };
  * The replace tick belongs to one anime and one series folder: changing either, or turning writing off, clears it.
  * A title typed or picked for one anime is cleared when another anime is entered (create only).
  *
+ * An edit that changes the folder or the offset lists the video files without a record of the current folder, with a
+ * tick on the ones that move and are renumbered with the season. The server ticks the ones of the anime; from the first
+ * tick the user changes, the choice is the user's, also when the folder or the offset changes again.
+ *
  * Two libraries (when the films library exists, ANIME_FILM_FOLDER): "Series library" (the folders above, with the
  * temp folder) or "Films library" (one "Title (Year)" folder per film). The choice is shown when the suggestions say
  * there is a films library, or when the season folder is already in it. In the films library there is no offset (0)
@@ -158,6 +162,8 @@ export default function SeasonFolderModal({
         setReplaceFor(null);
     }
     const plexmatchReplace = plexmatch.write && replaceFor === replaceKey;
+    // The files without a record to take along (edit only), by name: null until the user changes a tick
+    const [unownedFiles, setUnownedFiles] = React.useState(null);
 
     // Body of the preview and of the execution; null while the inputs are incomplete or out of range
     const request = React.useMemo(() => {
@@ -175,9 +181,9 @@ export default function SeasonFolderModal({
             plexmatch_replace: !isFilm && plexmatchReplace,
         };
         return isEdit
-            ? { folder, episode_offset: sentOffset, ...fields }
+            ? { folder, episode_offset: sentOffset, unowned_files: unownedFiles, ...fields }
             : { id: animeId, folder, episode_offset: sentOffset, ...fields };
-    }, [open, isEdit, animeId, folder, offset, library, isFilm, parts, plexmatch, plexmatchReplace]);
+    }, [open, isEdit, animeId, folder, offset, library, isFilm, parts, plexmatch, plexmatchReplace, unownedFiles]);
 
     const fetchPreview = React.useCallback(data => isEdit
         ? api.seasonFolders().editPreview(tracker, season.id, data)
@@ -244,6 +250,7 @@ export default function SeasonFolderModal({
                 setPlexmatch(PLEXMATCH_DEFAULTS);
                 setReplaceFor(null);
                 setTitleAnimeId(null);
+                setUnownedFiles(null);
                 setSuggestions(null);
                 setLibraryChosen(false);
                 autoFolder.current = null;
@@ -391,6 +398,8 @@ export default function SeasonFolderModal({
                 preview={preview}
                 applyError={applyError}
                 onDismissApplyError={clearApplyError}
+                unownedFiles={unownedFiles}
+                onUnownedFilesChange={setUnownedFiles}
                 incompleteText={isFilm
                     ? (isEdit
                         ? "Choose the film folder to see what happens to the downloads of the anime."

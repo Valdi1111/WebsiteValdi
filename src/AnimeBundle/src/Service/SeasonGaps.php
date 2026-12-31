@@ -361,7 +361,7 @@ readonly class SeasonGaps
      * @param int $lowest its lowest known episode
      * @param int $highest its highest one
      */
-    private static function firstEpisode(int $offset, int $total, int $lowest, int $highest): int
+    public static function firstEpisode(int $offset, int $total, int $lowest, int $highest): int
     {
         return match (true) {
             $total === 0 || $highest <= $offset + $total => $offset + 1,

@@ -2,6 +2,9 @@
 
 namespace App\Tests\AnimeBundle\Controller;
 
+use App\AnimeBundle\Controller\ApiController;
+use App\AnimeBundle\Entity\SeasonFolder;
+use App\AnimeBundle\Model\Api\SeasonFolderInput;
 use App\AnimeBundle\Model\Library\Library;
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\AnimeBundle\Exception\AnimeLibraryRecoveryNeededException;
@@ -97,6 +100,29 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->post($client, '/api/myanimelist/season-folders/preview', ['id' => 1, 'folder' => '/Show/Stagione 1', 'episode_offset' => 0]);
         self::assertSame(Library::series, $this->requests[1]->getLibrary());
+    }
+
+    public function testAnEditSaysWhichFilesWithoutRecordMoveWithTheSeason(): void
+    {
+        $client = $this->client();
+        $this->reorganizer->method('preview')->willReturnCallback(function (ReorganizationRequest $request): ReorganizationPlan {
+            $this->requests[] = $request;
+            return $this->plan($request);
+        });
+        $season = new SeasonFolder()->setId(1)->setTracker('myanimelist')->setFolder('/Show/Stagione 1')->setEpisodeOffset(0);
+
+        // Called directly: #[MapEntity] would need the database
+        foreach ([null, [], ['Show_Ep_01.mp4']] as $names) {
+            static::getContainer()->get(ApiController::class)->apiSeasonFoldersIdPreview(
+                $season, new SeasonFolderInput(folder: '/Show/Stagione 2', unownedFiles: $names), $this->reorganizer, static::getContainer()->get(SeasonOneResolver::class),
+            );
+        }
+        self::assertSame([null, [], ['Show_Ep_01.mp4']], array_map(static fn(ReorganizationRequest $request): ?array => $request->getUnownedFiles(), $this->requests));
+
+        $this->post($client, '/api/myanimelist/season-folders/preview', ['id' => 1, 'folder' => '/Show/Stagione 2', 'episode_offset' => 0, 'unowned_files' => ['Show_Ep_01.mp4']]);
+        self::assertResponseIsSuccessful();
+        $this->post($client, '/api/myanimelist/season-folders/preview', ['id' => 1, 'folder' => '/Show/Stagione 2', 'episode_offset' => 0, 'unowned_files' => [['name' => 'Show_Ep_01.mp4']]]);
+        self::assertResponseStatusCodeSame(422);
     }
 
     public function testTheFilmsFileManagerExistsOnlyWithAFilmsLibrary(): void

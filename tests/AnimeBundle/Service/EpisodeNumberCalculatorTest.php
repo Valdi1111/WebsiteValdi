@@ -6,6 +6,7 @@ use App\AnimeBundle\Exception\InvalidEpisodeNumberException;
 use App\AnimeBundle\Model\EpisodeNumberingWarning;
 use App\AnimeBundle\Service\EpisodeNumberCalculator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 class EpisodeNumberCalculatorTest extends TestCase
@@ -172,6 +173,30 @@ class EpisodeNumberCalculatorTest extends TestCase
         self::assertSame('07-08', $calculator->parseFileName('Show_Ep_07-08_SUB_ITA.mp4')->number);
         self::assertNull($calculator->parseFileName('Show_Movie_SUB_ITA.mp4'));
         self::assertNull($calculator->parseFileName(null));
+    }
+
+    /**
+     * A file without record is numbered from its own name.
+     */
+    #[TestWith(['By hand - Episode 1.mkv', 24, '25', 'By hand - Episode 25.mkv'])]
+    #[TestWith(['Show_Ep_07-08_SUB_ITA.mp4', 12, '19-20', 'Show_Ep_19-20_SUB_ITA.mp4'])]
+    #[TestWith(['Show_Ep_14.5.mp4', -12, '2.5', 'Show_Ep_02.5.mp4'])]
+    #[TestWith(['Show_Ep_05-1080p.mp4', 12, '17', 'Show_Ep_17-1080p.mp4'])]
+    #[TestWith(['Show_Ep_01-20241231.mp4', 1, '2', 'Show_Ep_02-20241231.mp4'])]
+    #[TestWith(['Show_Ep_03.mp4', 0, '3', 'Show_Ep_03.mp4'])]
+    public function testAFileWithoutRecordIsNumberedFromItsName(string $file, int $shift, string $episode, string $expected): void
+    {
+        $numbering = $this->calculator->shiftFileName($file, $shift);
+
+        self::assertSame([$episode, $expected], [$numbering?->getEpisode(), $numbering?->getFile()]);
+    }
+
+    public function testAFileWithoutRecordNeedsANumberThatStaysPositive(): void
+    {
+        self::assertNull($this->calculator->shiftFileName('Trailer.mp4', 12));
+
+        $this->expectException(InvalidEpisodeNumberException::class);
+        $this->calculator->shiftFileName('Show_Ep_03.mp4', -4);
     }
 
     /**

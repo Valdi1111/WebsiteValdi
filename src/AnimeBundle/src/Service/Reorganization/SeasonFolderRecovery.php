@@ -349,6 +349,10 @@ readonly class SeasonFolderRecovery
      */
     private function missing(array $move): string
     {
+        if ($move['download_id'] === null) {
+            return sprintf('%s (a file without record) was not found under its source, temporary or target name.', self::path($move, 'source'));
+        }
+
         return sprintf('%s (download #%d) was not found under its source, temporary or target name: its record points to a missing file.', self::path($move, 'source'), $move['download_id']);
     }
 

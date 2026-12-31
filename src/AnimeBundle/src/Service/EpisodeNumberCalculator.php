@@ -102,6 +102,27 @@ readonly class EpisodeNumberCalculator
     }
 
     /**
+     * Number a file without record, which has no provider originals: $shift is added to the number of its own name. An
+     * implausible range (see parsePlausibleEpisodes()) keeps its second number: "Show_Ep_05-1080p.mp4" +12 ->
+     * "Show_Ep_17-1080p.mp4".
+     *
+     * @return EpisodeNumbering|null null when the name has no episode number
+     * @throws InvalidEpisodeNumberException when the shift makes a number negative
+     */
+    public function shiftFileName(string $file, int $shift): ?EpisodeNumbering
+    {
+        $parsed = $this->parseFileName($file);
+        $numbers = $this->parsePlausibleEpisodes($parsed?->number);
+        if ($numbers === []) {
+            return null;
+        }
+        $number = count($numbers) === 1 ? explode('-', $parsed->number)[0] : $parsed->number;
+        $numbering = $this->compute($number, $parsed->head . $parsed->marker . $parsed->separator . $number, $shift);
+
+        return new EpisodeNumbering($numbering->getNumbers(), $numbering->getEpisode(), $numbering->getFile() . substr($parsed->number, strlen($number)) . $parsed->tail);
+    }
+
+    /**
      * The name of part $part of a film in parts, as Plex joins them: the provider name without its last
      * "marker + number" token, separators left doubled by the cut reduced to one (and none at the ends of the name),
      * then "_part<N>" before the extension. "Name_Ep_01_SUB_ITA.mp4" part 1 -> "Name_SUB_ITA_part1.mp4"; a name

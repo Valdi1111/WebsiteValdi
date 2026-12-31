@@ -49,6 +49,15 @@ readonly class SeasonFolderInput
 
         /** A film in parts: each file named "<name>_part<N>" (films library only, ignored in the series one) */
         public bool    $parts = false,
+
+        /**
+         * Edit only: names of the files without record that move with the season; null: the ones that are of the anime
+         *
+         * @var list<string>|null
+         */
+        #[SerializedName('unowned_files')]
+        #[Assert\All([new Assert\Type('string'), new Assert\Length(max: 255)])]
+        public ?array  $unownedFiles = null,
     ) {
     }
 }

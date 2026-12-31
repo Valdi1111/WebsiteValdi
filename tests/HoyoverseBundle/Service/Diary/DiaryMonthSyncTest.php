@@ -2,7 +2,7 @@
 
 namespace App\Tests\HoyoverseBundle\Service\Diary;
 
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseDiaryEntry;
 use App\HoyoverseBundle\Entity\HoyoverseDiaryMonth;
@@ -108,7 +108,7 @@ class DiaryMonthSyncTest extends TestCase
             $this->parsingCookieUtils(),
             new ServiceLocator([GenshinImpactService::GAME_ID => fn () => $this->game]),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
         );
         $this->handler->setMonthRepository($monthRepository);
         $this->handler->setMonthSync($this->sync);

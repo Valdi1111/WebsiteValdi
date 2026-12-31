@@ -3,7 +3,7 @@
 namespace App\ElementagamesBundle\MessageHandler\Batch;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\ElementagamesBundle\Exception\ElementagamesUnavailableException;
 use App\ElementagamesBundle\Message\Batch\SessionKeepAliveMessage;
@@ -27,7 +27,7 @@ class SessionKeepAliveHandler
         private readonly ElementagamesAccountRepository $accountRepository,
         private readonly ElementagamesSessionKeepAliveService $keepAliveService,
         private readonly EntityManagerInterface $entityManager,
-        private readonly UnifiedNotificationService $notificationService,
+        private readonly GamesNotifier $notificationService,
         #[Target('elementagames')]
         private readonly LoggerInterface $logger,
     ) {

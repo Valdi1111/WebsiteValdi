@@ -3,7 +3,7 @@
 namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Service\DurationFormatter;
@@ -56,8 +56,7 @@ class ProfileTaskMaintenanceTest extends TestCase
             ->setGameName('Honkai: Star Rail')
             ->setNickname('Trailblazer')
             ->setLevel(70)
-            ->setStaminaCheck(true)
-            ->setNotificationPlatforms(['telegram']);
+            ->setStaminaCheck(true);
     }
 
     private function locator(object $gameService): ServiceCollectionInterface
@@ -84,7 +83,7 @@ class ProfileTaskMaintenanceTest extends TestCase
             new RetrieveNotesDataException("API returned error retcode [{$retcode}]: ")->setHoyolabRetcode($retcode)
         );
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $handler = new StaminaCheckProfileHandler($this->repository(), $this->parsingCookieUtils(), $this->locator($hsr), new NullLogger(), $notificationService);
@@ -130,7 +129,7 @@ class ProfileTaskMaintenanceTest extends TestCase
             $this->parsingCookieUtils(),
             $this->locator($hsr),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
         );
         $handler->setEmbedFactory(new GameProfileEmbedFactory(new MockClock()));
 
@@ -151,7 +150,7 @@ class ProfileTaskMaintenanceTest extends TestCase
             $this->parsingCookieUtils(),
             $this->locator($hsr),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
         );
         $monthRepository = $this->createStub(HoyoverseDiaryMonthRepository::class);
         $monthRepository->method('findMonth')->willReturn(new HoyoverseDiaryMonth(self::profile(), GameDiaryCurrency::STELLAR_JADE, '2026-11'));

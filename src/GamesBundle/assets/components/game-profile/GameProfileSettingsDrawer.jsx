@@ -8,7 +8,6 @@ import {
     Form,
     InputNumber,
     Switch,
-    Select,
     Button,
     Space,
     Divider,
@@ -24,12 +23,11 @@ const COMMON_DEFAULTS = {
     active: true,
     pulls_reminder: true,
     pulls_reminder_days: 30,
-    notification_platforms: [],
 };
 
 /**
- * Profile details and settings drawer. Loading, header, profile status, pulls import reminder, notification
- * platforms and saving are shared; the provider renders its own setting sections via provider.profileSettings.Sections,
+ * Profile details and settings drawer. Loading, header, profile status, pulls import reminder and saving
+ * are shared; the provider renders its own setting sections via provider.profileSettings.Sections,
  * which receives { supports, hasAny, isProfileActive, profile, account }.
  */
 export default function GameProfileSettingsDrawer({ open, account, profileId, onClose, onSaved }) {
@@ -241,29 +239,6 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
                                         <InputNumber min={1} max={180} precision={0} suffix="days" style={{ width: 120 }} disabled={!isProfileActive} />
                                     </Form.Item>
                                 </SettingRow>
-                            </>
-                        )}
-
-                        {/* Notification Platforms */}
-                        {supports("notification_platforms") && (
-                            <>
-                                <Divider titlePlacement="start">
-                                    <strong>Notification Platforms</strong>
-                                </Divider>
-                                <div style={{ marginBottom: 16 }}>
-                                    <Form.Item name="notification_platforms" noStyle>
-                                        <Select
-                                            mode="multiple"
-                                            placeholder="Select notification platforms"
-                                            style={{ width: "100%" }}
-                                            disabled={!isProfileActive}
-                                            options={[
-                                                { label: "Telegram", value: "telegram" },
-                                                { label: "Discord", value: "discord" },
-                                            ]}
-                                        />
-                                    </Form.Item>
-                                </div>
                             </>
                         )}
                     </Form>

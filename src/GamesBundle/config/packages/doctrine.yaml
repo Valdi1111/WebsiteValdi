@@ -1,0 +1,8 @@
+doctrine:
+    orm:
+        mappings:
+            App\GamesBundle:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/GamesBundle/src/Entity'
+                prefix: 'App\GamesBundle\Entity'

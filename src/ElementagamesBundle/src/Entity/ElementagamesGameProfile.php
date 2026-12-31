@@ -78,9 +78,6 @@ class ElementagamesGameProfile implements PullsReminderProfileInterface
     #[ORM\Column(length: 250, nullable: true)]
     private ?string $iconUrl = null;
 
-    #[ORM\Column]
-    private array $notificationPlatforms = [];
-
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, insertable: false, updatable: false, options: ['default' => new CurrentTimestamp()])]
     private ?\DateTimeInterface $addedAt = null;
 
@@ -280,18 +277,6 @@ class ElementagamesGameProfile implements PullsReminderProfileInterface
     public function getStaminaThreshold(): ?int
     {
         return null;
-    }
-
-    public function getNotificationPlatforms(): array
-    {
-        return $this->notificationPlatforms;
-    }
-
-    public function setNotificationPlatforms(array $notificationPlatforms): static
-    {
-        $this->notificationPlatforms = $notificationPlatforms;
-
-        return $this;
     }
 
     public function getAddedAt(): ?\DateTimeInterface

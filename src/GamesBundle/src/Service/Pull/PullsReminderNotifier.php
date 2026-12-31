@@ -2,7 +2,7 @@
 
 namespace App\GamesBundle\Service\Pull;
 
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\Game\PullsReminderProfileInterface;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,7 +16,7 @@ class PullsReminderNotifier
 {
     public function __construct(
         private readonly GameProfileEmbedFactory $embedFactory,
-        private readonly UnifiedNotificationService $notificationService,
+        private readonly GamesNotifier $notificationService,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
     ) {
@@ -25,7 +25,7 @@ class PullsReminderNotifier
     /**
      * Notifies the profiles whose last import and last reminder are both as old as the days they have chosen. Skipped: a
      * profile without a recorded import (its age is unknown), and one that no notification can reach, which gets its
-     * reminder at the first run after the player picks a platform and links its account.
+     * reminder at the first run that can reach the player.
      *
      * @param iterable<PullsReminderProfileInterface> $profiles active, with the reminder on and without automatic sync
      */
@@ -40,7 +40,7 @@ class PullsReminderNotifier
         foreach ($profiles as $profile) {
             $importedAt = $profile->getLastPullsImportAt();
             $user = $profile->getAccount()?->getUser();
-            if ($importedAt === null || $user === null || !UnifiedNotificationService::isReachable($user, $profile->getNotificationPlatforms())) {
+            if ($importedAt === null || $user === null || !$this->notificationService->isReachable($user)) {
                 continue;
             }
             if ($daysSince(max($importedAt, $profile->getPullsReminderSentAt() ?? $importedAt)) < $profile->getPullsReminderDays()) {
@@ -52,7 +52,7 @@ class PullsReminderNotifier
                     $profile,
                     'Pulls Import Reminder',
                     sprintf('The pulls were last imported %d days ago. The game deletes the old history after about six months: import the pulls again on the site.', $daysSince($importedAt)),
-                ), $profile->getNotificationPlatforms());
+                ));
 
                 // Saved after each notification: a run that fails halfway does not notify the first profiles again
                 $profile->setPullsReminderSentAt($now);

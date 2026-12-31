@@ -18,8 +18,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * Elementa Games game profiles have no automations: only "active", the pulls import reminder and its notification
- * platforms are writable. Codes are redeemed by hand (`supports_code_redeem`), never automatically. The pull tracker is
+ * Elementa Games game profiles have no automations: only "active" and the pulls import reminder are writable.
+ * Codes are redeemed by hand (`supports_code_redeem`), never automatically. The pull tracker is
  * fed by file imports only (no sync).
  */
 class ElementagamesGameProfileNormalizer extends AbstractGameProfileNormalizer

@@ -5,7 +5,7 @@ namespace App\Tests\GryphlineBundle\MessageHandler;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\EmbedField;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\GameNotes\GameNotesDailies;
 use App\GamesBundle\Model\GameNotes\GameNotesMetricCheckType;
 use App\GamesBundle\Model\GameNotes\GameNotesProgressMetric;
@@ -62,8 +62,7 @@ class NotesReminderEmbedTest extends TestCase
             ->setGameName('Arknights: Endfield')
             ->setNickname('Endministrator')
             ->setRegion('Asia')
-            ->setLevel(40)
-            ->setNotificationPlatforms(['telegram']);
+            ->setLevel(40);
     }
 
     /**
@@ -82,9 +81,8 @@ class NotesReminderEmbedTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($gameService);
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
-        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed, array $platforms): void {
-            $this->assertSame(['telegram'], $platforms);
+        $notificationService = $this->createStub(GamesNotifier::class);
+        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             $this->sent[] = $embed;
         });
 

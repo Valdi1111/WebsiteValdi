@@ -80,9 +80,6 @@ class PerfectworldGameProfile implements PullsReminderProfileInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $firstLoginAt = null;
 
-    #[ORM\Column]
-    private array $notificationPlatforms = [];
-
     /**
      * @var Collection<int, PerfectworldPull>
      */
@@ -306,18 +303,6 @@ class PerfectworldGameProfile implements PullsReminderProfileInterface
     public function getStaminaThreshold(): ?int
     {
         return null;
-    }
-
-    public function getNotificationPlatforms(): array
-    {
-        return $this->notificationPlatforms;
-    }
-
-    public function setNotificationPlatforms(array $notificationPlatforms): static
-    {
-        $this->notificationPlatforms = $notificationPlatforms;
-
-        return $this;
     }
 
     /**

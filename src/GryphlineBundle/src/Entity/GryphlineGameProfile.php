@@ -100,9 +100,6 @@ class GryphlineGameProfile implements PullsReminderProfileInterface
     #[ORM\OneToMany(targetEntity: GryphlinePull::class, mappedBy: 'gameProfile', cascade: ['persist', 'remove'])]
     private Collection $pulls;
 
-    #[ORM\Column]
-    private array $notificationPlatforms = [];
-
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, insertable: false, updatable: false, options: ["default" => new CurrentTimestamp()])]
     private ?\DateTimeInterface $addedAt = null;
 
@@ -366,17 +363,6 @@ class GryphlineGameProfile implements PullsReminderProfileInterface
     public function setWeekliesCheck(bool $weekliesCheck): static
     {
         $this->weekliesCheck = $weekliesCheck;
-        return $this;
-    }
-
-    public function getNotificationPlatforms(): array
-    {
-        return $this->notificationPlatforms;
-    }
-
-    public function setNotificationPlatforms(array $notificationPlatforms): static
-    {
-        $this->notificationPlatforms = $notificationPlatforms;
         return $this;
     }
 

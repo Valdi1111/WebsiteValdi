@@ -4,9 +4,9 @@ namespace App\Tests\KurogamesBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Exception\KurogamesException;
@@ -18,6 +18,7 @@ use App\KurogamesBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
 use App\KurogamesBundle\Service\Code\RedeemCodeNotifier;
 use App\KurogamesBundle\Service\WutheringWavesService;
+use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -33,6 +34,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 class CodeRedeemHandlersTest extends TestCase
 {
+    use GamesNotifierTestTrait;
+
     /** The answer of api.ennead.cc/codes/wuwa on 2026-11-28 */
     private const array GIFT = ['code' => 'WUTHERINGGIFT', 'rewards' => ['Astrite x50', 'Medium Energy Bag x2', 'Medium Revival Inhaler x2', 'Premium Resonance Potion x2', 'Shell Credit x15000']];
 
@@ -69,15 +72,14 @@ class CodeRedeemHandlersTest extends TestCase
             return $answer instanceof MockResponse ? $answer : new MockResponse(json_encode($answer, \JSON_THROW_ON_ERROR), ['response_headers' => ['content-type' => 'application/json']]);
         }, 'https://api.ennead.cc');
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
-        $notificationService->method('sendToUsers')->willReturnCallback(function (array $recipients, UniversalEmbed $embed): void {
+        $notifier = $this->gamesNotifier(function (array $recipients, UniversalEmbed $embed): void {
             if ($this->sendingFails) {
                 throw new \RuntimeException('Queue not available.');
             }
             $this->sent[] = [array_map(fn (array $recipient): int => $this->userIds[$recipient[0]], $recipients), $embed];
         });
 
-        $this->notifier = new RedeemCodeNotifier($client, $this->cache, new ManualCodeNotifier($notificationService, new GameProfileEmbedFactory(new MockClock('2026-11-28 18:00:00', 'UTC'))));
+        $this->notifier = new RedeemCodeNotifier($client, $this->cache, new ManualCodeNotifier($notifier, new GameProfileEmbedFactory(new MockClock('2026-11-28 18:00:00', 'UTC'))));
     }
 
     private function profile(int $id): KurogamesGameProfile
@@ -90,8 +92,7 @@ class CodeRedeemHandlersTest extends TestCase
             ->setGameBiz(WutheringWavesService::GAME_BIZ)
             ->setGameName('Wuthering Waves')
             ->setGameUid('60000000'.$id)
-            ->setNickname('Rover')
-            ->setNotificationPlatforms(['discord']);
+            ->setNickname('Rover');
         (new \ReflectionProperty(KurogamesGameProfile::class, 'id'))->setValue($profile, $id);
 
         return $profile;
@@ -266,7 +267,7 @@ class CodeRedeemHandlersTest extends TestCase
         $repository->method('find')->willReturn($profile);
         $game = $this->game;
 
-        $handler = new CodeRedeemProfileHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), new NullLogger(), $this->createStub(UnifiedNotificationService::class));
+        $handler = new CodeRedeemProfileHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), new NullLogger(), $this->createStub(GamesNotifier::class));
         $handler->setRedeemCodeNotifier($this->notifier);
 
         $this->answers = [[self::GIFT], [self::GIFT], new MockResponse('', ['http_code' => 503])];

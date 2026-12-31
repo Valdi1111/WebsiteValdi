@@ -3,7 +3,7 @@
 namespace App\GryphlineBundle\Service;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
@@ -42,7 +42,7 @@ class SkportAuthService
         private readonly EntityManagerInterface $entityManager,
         #[Target('gryphline')]
         private readonly LoggerInterface $logger,
-        private readonly UnifiedNotificationService $notificationService,
+        private readonly GamesNotifier $notificationService,
         private readonly GryphlineAccountRepository $accountRepository,
     ) {
     }

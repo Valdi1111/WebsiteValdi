@@ -6,7 +6,7 @@ use App\GamesBundle\Exception\PullProfileLockedException;
 use App\GamesBundle\Model\Pull\PullImportSummary;
 use App\GamesBundle\Model\Pull\Manual\FillerPlan;
 use App\GamesBundle\Model\Pull\PullOperationKind;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Entity\GryphlinePull;
@@ -158,7 +158,7 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
             $profileRepo,
             new ServiceLocator([ArknightsEndfieldService::GAME_BIZ => static fn () => $endfield]),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
             $this->createStub(SkportAuthService::class),
             $pullRepo,
             $em,
@@ -217,7 +217,7 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
                 $profileRepo,
                 new ServiceLocator([ArknightsEndfieldService::GAME_BIZ => static fn () => $endfield]),
                 new NullLogger(),
-                $this->createStub(UnifiedNotificationService::class),
+                $this->createStub(GamesNotifier::class),
                 $this->createStub(SkportAuthService::class),
                 $this->createStub(GryphlinePullRepository::class),
                 $this->createStub(EntityManagerInterface::class),
@@ -248,7 +248,7 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
             $profileRepo,
             new ServiceLocator([ArknightsEndfieldService::GAME_BIZ => static fn () => $endfield]),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
             $this->createStub(SkportAuthService::class),
             $this->createStub(GryphlinePullRepository::class),
             $this->createStub(EntityManagerInterface::class),
@@ -487,7 +487,7 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
             $profileRepo,
             new ServiceLocator([ArknightsEndfieldService::GAME_BIZ => static fn () => $endfield]),
             $logger ?? new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
             $this->createStub(SkportAuthService::class),
             $pullRepo ?? $this->createStub(GryphlinePullRepository::class),
             $em,

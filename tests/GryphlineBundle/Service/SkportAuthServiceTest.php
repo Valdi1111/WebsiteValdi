@@ -4,7 +4,7 @@ namespace App\Tests\GryphlineBundle\Service;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
@@ -30,9 +30,9 @@ class SkportAuthServiceTest extends TestCase
     /** Flag of the account in the database, null until something is saved */
     private ?bool $savedFlag = null;
 
-    private function notificationService(): UnifiedNotificationService
+    private function notificationService(): GamesNotifier
     {
-        $service = $this->createStub(UnifiedNotificationService::class);
+        $service = $this->createStub(GamesNotifier::class);
         $service->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             if ($this->notificationsFail) {
                 throw new \RuntimeException('Discord is down');

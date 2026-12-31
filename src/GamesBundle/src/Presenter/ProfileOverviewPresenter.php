@@ -13,6 +13,7 @@ use App\GamesBundle\Model\Profile\AccountHealth;
 use App\GamesBundle\Model\Profile\GameProfileContext;
 use App\GamesBundle\Model\Profile\ProfileSettingKind;
 use App\GamesBundle\Model\Profile\ProfileSettingValue;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\GamesBundle\Service\Profile\ProfileSettingsReader;
 use Psr\Log\LoggerInterface;
@@ -36,7 +37,7 @@ class ProfileOverviewPresenter
     /** Room left in a field value for the icon the Discord transformer prepends to it */
     private const int MAX_VALUE = DiscordEmbedLimiter::MAX_FIELD_VALUE - 16;
 
-    /** Values of the notification platforms of a profile (UnifiedNotificationService), lowercase */
+    /** Values of the notification platforms of a user (UnifiedNotificationService) */
     private const array PLATFORMS = ['discord' => 'Discord', 'telegram' => 'Telegram'];
 
     public function __construct(
@@ -44,6 +45,7 @@ class ProfileOverviewPresenter
         private readonly GameProfileRegistry $registry,
         private readonly ProfileSettingsReader $settingsReader,
         private readonly LoggerInterface $logger,
+        private readonly GamesNotifier $notifier,
     ) {
     }
 
@@ -163,16 +165,9 @@ class ProfileOverviewPresenter
      */
     private function platformsOf(GameProfileInterface $profile): array
     {
-        $labels = [];
-        foreach ($profile->getNotificationPlatforms() as $platform) {
-            if (!is_string($platform) || trim($platform) === '') {
-                continue;
-            }
-            $key = strtolower(trim($platform));
-            $labels[$key] = self::PLATFORMS[$key] ?? ucfirst($key);
-        }
+        $user = $profile->getAccount()?->getUser();
 
-        return array_values($labels);
+        return $user === null ? [] : array_map(static fn (string $platform): string => self::PLATFORMS[$platform] ?? ucfirst($platform), $this->notifier->getPlatforms($user));
     }
 
     /**

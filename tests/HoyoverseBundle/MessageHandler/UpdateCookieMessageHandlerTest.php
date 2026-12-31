@@ -3,7 +3,7 @@
 namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Exception\HoyolabUnavailableException;
 use App\HoyoverseBundle\Message\UpdateCookieMessage;
@@ -26,7 +26,7 @@ class UpdateCookieMessageHandlerTest extends TestCase
     /**
      * @param list<HoyoverseAccount> $accounts
      */
-    private function createHandler(\Closure $renew, UnifiedNotificationService $notificationService, array $accounts = [], ?EntityManagerInterface $entityManager = null): UpdateCookieMessageHandler
+    private function createHandler(\Closure $renew, GamesNotifier $notificationService, array $accounts = [], ?EntityManagerInterface $entityManager = null): UpdateCookieMessageHandler
     {
         $accountRepository = $this->createStub(HoyoverseAccountRepository::class);
         $accountRepository->method('findAll')->willReturn($accounts);
@@ -64,7 +64,7 @@ class UpdateCookieMessageHandlerTest extends TestCase
     #[DataProvider('previousStateProvider')]
     public function testOutageKeepsTheAccountStateAndSendsNothing(bool $refreshFailed): void
     {
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
         $account = self::account($refreshFailed);
 
@@ -78,7 +78,7 @@ class UpdateCookieMessageHandlerTest extends TestCase
 
     public function testRefusalFlagsTheAccountAndNotifiesOnce(): void
     {
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())->method('sendToUser');
         $account = self::account(false);
 
@@ -94,7 +94,7 @@ class UpdateCookieMessageHandlerTest extends TestCase
         $entityManager->method('flush')->willReturnCallback(static function () use (&$steps): void {
             $steps[] = 'save';
         });
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(static function () use (&$steps): void {
             $steps[] = 'notify';
         });
@@ -113,7 +113,7 @@ class UpdateCookieMessageHandlerTest extends TestCase
     {
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $entityManager->method('flush')->willThrowException(new \RuntimeException('Connection lost.'));
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         // A retry of the message would renew and notify every account again

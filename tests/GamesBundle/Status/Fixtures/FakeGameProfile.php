@@ -116,11 +116,6 @@ class FakeGameProfile implements GameProfileInterface
         return null;
     }
 
-    public function getNotificationPlatforms(): array
-    {
-        return [];
-    }
-
     public function getAccount(): ?GameAccountInterface
     {
         return $this->account;

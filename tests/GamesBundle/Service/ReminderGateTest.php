@@ -105,7 +105,6 @@ class ReminderGateTest extends TestCase
         yield 'realm currency switch and threshold' => [['realmCurrencyCheck', 'realmCurrencyThreshold'], [ReminderGate::REALM_CURRENCY]];
         yield 'shop switch' => [['shopStatusCheck'], [ReminderGate::SHOP_STATUS]];
         yield 'profile switch' => [['active'], self::REMINDERS];
-        yield 'notification platforms' => [['notificationPlatforms'], self::REMINDERS];
         yield 'other fields' => [['nickname', 'dailiesCheck'], []];
     }
 

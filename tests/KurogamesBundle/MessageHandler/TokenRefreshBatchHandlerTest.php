@@ -4,7 +4,7 @@ namespace App\Tests\KurogamesBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
 use App\KurogamesBundle\Exception\KurogamesException;
@@ -81,7 +81,7 @@ class TokenRefreshBatchHandlerTest extends TestCase
             $account->setTokenExpiresAt($this->clock->now()->modify('+72 hours'))->setTokenRefreshFailed(false);
         });
 
-        $notifier = $this->createStub(UnifiedNotificationService::class);
+        $notifier = $this->createStub(GamesNotifier::class);
         $notifier->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             if ($this->notificationsDown) {
                 throw new \RuntimeException('Notification platform down.');

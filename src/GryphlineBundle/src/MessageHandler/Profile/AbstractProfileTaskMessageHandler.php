@@ -3,7 +3,7 @@
 namespace App\GryphlineBundle\MessageHandler\Profile;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GryphlineBundle\Exception\GryphlineException;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
@@ -27,7 +27,7 @@ abstract class AbstractProfileTaskMessageHandler
         protected readonly ServiceCollectionInterface $locatorByGameBiz,
         #[Target('gryphline')]
         protected readonly LoggerInterface $logger,
-        protected readonly UnifiedNotificationService $notificationService,
+        protected readonly GamesNotifier $notificationService,
     ) {
     }
 
@@ -112,10 +112,6 @@ abstract class AbstractProfileTaskMessageHandler
 
     public function sendNotificationToAccountData(RuntimeAccountData $accountData, UniversalEmbed $notification): void
     {
-        $this->notificationService->sendToUser(
-            $accountData->getUser(),
-            $notification,
-            $accountData->getGameProfile()->getNotificationPlatforms()
-        );
+        $this->notificationService->sendToUser($accountData->getUser(), $notification);
     }
 }

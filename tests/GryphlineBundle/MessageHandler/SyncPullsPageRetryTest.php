@@ -2,7 +2,7 @@
 
 namespace App\Tests\GryphlineBundle\MessageHandler;
 
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\Pull\Manual\FillerPlan;
 use App\GamesBundle\Model\Pull\PullOperationKind;
 use App\GryphlineBundle\Entity\GryphlineAccount;
@@ -245,7 +245,7 @@ class SyncPullsPageRetryTest extends TestCase
             $profileRepo,
             new ServiceLocator([ArknightsEndfieldService::GAME_BIZ => static fn () => $endfield]),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
             $authService ?? $this->createStub(SkportAuthService::class),
             $pullRepo,
             $em,

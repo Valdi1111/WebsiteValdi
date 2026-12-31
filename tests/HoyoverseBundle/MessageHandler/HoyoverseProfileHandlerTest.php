@@ -17,7 +17,7 @@ use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Presenter\WeekliesPresenter;
 use App\GamesBundle\Service\DurationFormatter;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Service\ReminderGate;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
@@ -67,8 +67,7 @@ class HoyoverseProfileHandlerTest extends TestCase
             ->setGameUid('100000001')
             ->setGameName('Honkai: Star Rail')
             ->setNickname('Trailblazer')
-            ->setLevel(70)
-            ->setNotificationPlatforms(['telegram']);
+            ->setLevel(70);
     }
 
     public function testStaminaCheckProfileHandlerNotifiesWhenAboveThreshold(): void
@@ -91,7 +90,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -99,8 +98,7 @@ class HoyoverseProfileHandlerTest extends TestCase
                 $this->callback(function (UniversalEmbed $embed) {
                     $this->assertStringContainsString('Stamina Reminder', $embed->getTitle());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $cookieUtils = $this->parsingCookieUtils();
@@ -130,7 +128,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $cookieUtils = $this->parsingCookieUtils();
@@ -153,7 +151,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($gameService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $cookieUtils = $this->parsingCookieUtils();
@@ -185,7 +183,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -193,8 +191,7 @@ class HoyoverseProfileHandlerTest extends TestCase
                 $this->callback(function (UniversalEmbed $embed) {
                     $this->assertStringContainsString('Dailies Reminder', $embed->getTitle());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $cookieUtils = $this->parsingCookieUtils();
@@ -225,7 +222,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $cookieUtils = $this->parsingCookieUtils();
@@ -256,7 +253,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -264,8 +261,7 @@ class HoyoverseProfileHandlerTest extends TestCase
                 $this->callback(function (UniversalEmbed $embed) {
                     $this->assertStringContainsString('Weeklies Reminder', $embed->getTitle());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $cookieUtils = $this->parsingCookieUtils();
@@ -297,7 +293,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -306,8 +302,7 @@ class HoyoverseProfileHandlerTest extends TestCase
                     $this->assertStringContainsString('Daily Check-In', $embed->getTitle());
                     $this->assertStringContainsString('Check-in successful!', $embed->getDescription());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $cookieUtils = $this->parsingCookieUtils();
@@ -346,7 +341,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -362,8 +357,7 @@ class HoyoverseProfileHandlerTest extends TestCase
                         array_map(static fn (EmbedField $field): ?string => $field->getName(), $embed->getFields())
                     );
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $handler = new $handlerClass($repo, $this->parsingCookieUtils(), $locator, new NullLogger(), $notificationService);
@@ -401,7 +395,7 @@ class HoyoverseProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($hsrService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->exactly($expectedSends))
             ->method('sendToUser')
             ->with(
@@ -411,8 +405,7 @@ class HoyoverseProfileHandlerTest extends TestCase
                         $assertEmbed($embed);
                     }
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $handler = new $handlerClass($repo, $this->parsingCookieUtils(), $locator, new NullLogger(), $notificationService);

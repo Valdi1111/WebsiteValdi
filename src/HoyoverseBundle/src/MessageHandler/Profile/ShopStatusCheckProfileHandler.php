@@ -63,6 +63,8 @@ class ShopStatusCheckProfileHandler extends AbstractProfileTaskMessageHandler
         );
 
         $this->sendNotificationToAccountData($accountData, $notification);
-        $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::SHOP_STATUS, $amount);
+        if ($this->notificationService->isReachable($accountData->getUser())) {
+            $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::SHOP_STATUS, $amount);
+        }
     }
 }

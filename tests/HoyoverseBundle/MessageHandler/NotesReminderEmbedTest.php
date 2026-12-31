@@ -5,7 +5,7 @@ namespace App\Tests\HoyoverseBundle\MessageHandler;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\EmbedField;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\GameNotes\GameNotesDailies;
 use App\GamesBundle\Model\GameNotes\GameNotesProgressMetric;
 use App\GamesBundle\Model\GameNotes\GameNotesStamina;
@@ -81,8 +81,7 @@ class NotesReminderEmbedTest extends TestCase
             ->setGameUid('100000001')
             ->setGameName($gameName)
             ->setNickname('Traveler')
-            ->setLevel(60)
-            ->setNotificationPlatforms(['discord']);
+            ->setLevel(60);
     }
 
     /**
@@ -101,9 +100,8 @@ class NotesReminderEmbedTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($gameService);
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
-        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed, array $platforms): void {
-            $this->assertSame(['discord'], $platforms);
+        $notificationService = $this->createStub(GamesNotifier::class);
+        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             $this->sent[] = $embed;
         });
 

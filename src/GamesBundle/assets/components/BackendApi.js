@@ -48,10 +48,10 @@ import axios from "axios";
 /**
  * Settings of the user for every game: only on the client of "/api". `linked` tells the accounts linked in the profile.
  *
- * @typedef {{ notification_platforms: string[], linked: { discord: boolean, telegram: boolean } }} GamesSettings
+ * @typedef {{ notification_platforms: string[], check_in_notification: "always"|"problems", linked: { discord: boolean, telegram: boolean } }} GamesSettings
  * @typedef {Object} GamesSettingsAPI
  * @property {() => Promise<axios.AxiosResponse<GamesSettings>>} get
- * @property {(data: { notification_platforms: string[] }) => Promise<axios.AxiosResponse<GamesSettings>>} update
+ * @property {(data: { notification_platforms: string[], check_in_notification: "always"|"problems" }) => Promise<axios.AxiosResponse<GamesSettings>>} update
  */
 
 /**

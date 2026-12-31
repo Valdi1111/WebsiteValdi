@@ -1,6 +1,6 @@
 import SettingRow from "@GamesBundle/components/SettingRow";
 import createBackendApi from "@GamesBundle/components/BackendApi";
-import { App, Button, Drawer, Form, Spin, Switch, Typography } from "antd";
+import { App, Button, Drawer, Form, Select, Spin, Switch, Typography } from "antd";
 import React from "react";
 
 // Core page, outside of the router of this app
@@ -9,10 +9,14 @@ const PLATFORMS = [
     { key: "discord", label: "Discord" },
     { key: "telegram", label: "Telegram" },
 ];
+const CHECK_IN_OPTIONS = [
+    { value: "always", label: "Every evening" },
+    { value: "problems", label: "Only problems" },
+];
 
 /**
  * Where the user gets the notifications of every game: reminders, check-ins, codes and the state of the accounts. Which
- * ones to get is chosen in each game profile.
+ * ones to get is chosen in each game profile, except for the check-ins: every evening or only for a problem.
  */
 export default function NotificationSettingsDrawer({ open, onClose }) {
     const app = App.useApp();
@@ -45,6 +49,7 @@ export default function NotificationSettingsDrawer({ open, onClose }) {
             // The switch of an account that is not linked is not shown: its choice stays for when it is linked
             notification_platforms: PLATFORMS.map(({ key }) => key)
                 .filter((key) => values[key] ?? settings.notification_platforms.includes(key)),
+            check_in_notification: values.check_in_notification,
         })
             .then(onClose)
             .catch(() => {})
@@ -92,6 +97,18 @@ export default function NotificationSettingsDrawer({ open, onClose }) {
                                 )}
                             </SettingRow>
                         ))}
+                        <SettingRow
+                            label="Daily check-in"
+                            description="One message with all your games, when the last check-in has ended"
+                        >
+                            <Form.Item
+                                name="check_in_notification"
+                                initialValue={settings.check_in_notification}
+                                noStyle
+                            >
+                                <Select options={CHECK_IN_OPTIONS} style={{ width: 160 }} aria-label="Daily check-in"/>
+                            </Form.Item>
+                        </SettingRow>
                     </Form>
                 )}
             </Spin>

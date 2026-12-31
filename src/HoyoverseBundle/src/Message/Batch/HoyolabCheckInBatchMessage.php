@@ -7,7 +7,7 @@ use App\GamesBundle\Message\TaskMessageInterface;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * Run daily check-in every day at midnight or your specified time
+ * Claims the daily HoYoLAB check-in reward of every eligible game profile ("hoyolab_check_in" task).
  */
 #[AsMessage('hoyoverse')]
 class HoyolabCheckInBatchMessage implements TaskMessageInterface, FeatureFlagMessageInterface

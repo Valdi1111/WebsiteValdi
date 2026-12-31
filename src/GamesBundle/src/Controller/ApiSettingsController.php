@@ -36,7 +36,9 @@ class ApiSettingsController extends AbstractController
         #[MapRequestPayload] UpdateGamesSettingsRequest $request,
     ): JsonResponse
     {
-        $settings = $this->settingsRepository->getOrDefault($user)->setNotificationPlatforms($request->notificationPlatforms);
+        $settings = $this->settingsRepository->getOrDefault($user)
+            ->setNotificationPlatforms($request->notificationPlatforms)
+            ->setCheckInNotification($request->checkInNotification);
         $this->settingsRepository->save($settings);
 
         return $this->json(self::view($settings));
@@ -51,6 +53,7 @@ class ApiSettingsController extends AbstractController
 
         return [
             'notification_platforms' => $settings->getNotificationPlatforms(),
+            'check_in_notification' => $settings->getCheckInNotification()->value,
             // Nothing is sent to a platform whose account is not linked on the profile page
             'linked' => [
                 'discord' => !empty($user->getDiscordUserId()),

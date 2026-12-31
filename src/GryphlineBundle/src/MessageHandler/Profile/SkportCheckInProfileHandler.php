@@ -2,6 +2,8 @@
 
 namespace App\GryphlineBundle\MessageHandler\Profile;
 
+use App\GamesBundle\Model\CheckIn\CheckInOutcome;
+use App\GamesBundle\MessageHandler\CheckInProfileTrait;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GryphlineBundle\Message\Profile\SkportCheckInProfileMessage;
@@ -17,6 +19,8 @@ use Symfony\Contracts\Service\Attribute\Required;
 #[AsMessageHandler]
 class SkportCheckInProfileHandler extends AbstractProfileTaskMessageHandler
 {
+    use CheckInProfileTrait;
+
     private GameProfileEmbedFactory $embedFactory;
 
     #[Required]
@@ -27,7 +31,7 @@ class SkportCheckInProfileHandler extends AbstractProfileTaskMessageHandler
 
     public function __invoke(SkportCheckInProfileMessage $message): void
     {
-        $this->handleProfile($message);
+        $this->handleCheckIn($message);
     }
 
     protected function processProfile(
@@ -40,6 +44,10 @@ class SkportCheckInProfileHandler extends AbstractProfileTaskMessageHandler
         }
 
         $checkInResult = $gameService->checkIn($accountData);
+
+        if ($this->closeSlot($message, CheckInOutcome::fromResult($checkInResult))) {
+            return;
+        }
 
         $notification = $this->embedFactory->create($accountData->getGameProfile(), 'Daily Check-In')
             ->setDescription($checkInResult->getResult())

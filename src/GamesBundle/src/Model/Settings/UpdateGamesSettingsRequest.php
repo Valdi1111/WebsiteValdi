@@ -2,6 +2,7 @@
 
 namespace App\GamesBundle\Model\Settings;
 
+use App\GamesBundle\Model\CheckIn\CheckInNotification;
 use App\GamesBundle\Entity\GamesSettings;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -18,6 +19,7 @@ final readonly class UpdateGamesSettingsRequest
         #[Assert\Unique]
         #[Assert\Type('list')]
         public array $notificationPlatforms,
+        public CheckInNotification $checkInNotification,
     ) {
     }
 }

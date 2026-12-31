@@ -7,7 +7,7 @@ use App\GamesBundle\Message\TaskMessageInterface;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * This check if all accounts successfully checked in today before daily reset.
+ * Second check-in pass over every eligible profile: claims a reward still unclaimed before the daily reset.
  */
 #[AsMessage('hoyoverse')]
 class HoyolabMissedCheckInBatchMessage implements TaskMessageInterface, FeatureFlagMessageInterface

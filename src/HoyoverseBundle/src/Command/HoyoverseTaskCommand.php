@@ -110,12 +110,12 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
             'hoyolab_check_in' => new ManualTask(
                 'HoYoLAB daily check-in: claims the reward and notifies the result',
                 $when(HasHoyolabCheckInInterface::class, HoyolabCheckInProfileMessage::class),
-                'Notifies also when the reward was already claimed',
+                'With --profile-id, notifies also when the reward was already claimed. Without it, one message for all the games of a user, as chosen in "Notifications"',
             ),
             'hoyolab_missed_check_in' => new ManualTask(
                 'Second check-in pass: claims the reward if it is still unclaimed',
                 $when(HasHoyolabCheckInInterface::class, HoyolabMissedCheckInProfileMessage::class),
-                'Notifies only a reward claimed by this run',
+                'Does not notify a reward claimed before. Without --profile-id, one message for all the games of a user, as chosen in "Notifications"',
             ),
             'code_redeem' => new ManualTask(
                 'Redeem the new promo codes on every eligible profile',

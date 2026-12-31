@@ -2,6 +2,7 @@
 
 namespace App\GamesBundle\Entity;
 
+use App\GamesBundle\Model\CheckIn\CheckInNotification;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GamesBundle\Repository\GamesSettingsRepository;
@@ -28,6 +29,9 @@ class GamesSettings
     #[ORM\Column]
     private array $notificationPlatforms = self::DEFAULT_PLATFORMS;
 
+    #[ORM\Column(length: 16, options: ['default' => CheckInNotification::Always->value])]
+    private CheckInNotification $checkInNotification = CheckInNotification::Always;
+
     public function __construct(User $user)
     {
         $this->user = $user;
@@ -52,6 +56,18 @@ class GamesSettings
     public function setNotificationPlatforms(array $notificationPlatforms): static
     {
         $this->notificationPlatforms = $notificationPlatforms;
+
+        return $this;
+    }
+
+    public function getCheckInNotification(): CheckInNotification
+    {
+        return $this->checkInNotification;
+    }
+
+    public function setCheckInNotification(CheckInNotification $checkInNotification): static
+    {
+        $this->checkInNotification = $checkInNotification;
 
         return $this;
     }

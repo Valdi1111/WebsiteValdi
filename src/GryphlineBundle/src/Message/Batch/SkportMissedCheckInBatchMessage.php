@@ -7,7 +7,7 @@ use App\GamesBundle\Message\TaskMessageInterface;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * Checks if all accounts successfully checked in today before daily reset.
+ * Second check-in pass over every eligible profile: claims a reward still unclaimed before the daily reset.
  */
 #[AsMessage('gryphline')]
 class SkportMissedCheckInBatchMessage implements TaskMessageInterface, FeatureFlagMessageInterface

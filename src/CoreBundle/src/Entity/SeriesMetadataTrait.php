@@ -2,6 +2,7 @@
 
 namespace App\CoreBundle\Entity;
 
+use App\CoreBundle\Model\Metadata\ContentRating;
 use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Model\Metadata\MetadataStatus;
 use Doctrine\DBAL\Types\Types;
@@ -42,6 +43,13 @@ trait SeriesMetadataTrait
     /** "manga", "manhwa", "manhua", "novel"... */
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $type = null;
+
+    #[ORM\Column(length: 20, nullable: true, enumType: ContentRating::class)]
+    private ?ContentRating $contentRating = null;
+
+    /** In English */
+    #[ORM\Column(nullable: true)]
+    private ?bool $licensed = null;
 
     #[ORM\Column(nullable: true)]
     private ?int $totalChapters = null;
@@ -91,6 +99,8 @@ trait SeriesMetadataTrait
         $this->status = $this->isLocked('status') ? $this->status : $data?->status;
         $this->year = $this->isLocked('year') ? $this->year : $data?->year;
         $this->type = $data?->type;
+        $this->contentRating = $data?->contentRating;
+        $this->licensed = $data?->licensed;
         $this->totalChapters = $data?->totalChapters;
         $this->totalVolumes = $data?->totalVolumes;
         $this->rating = $data?->rating;
@@ -183,6 +193,16 @@ trait SeriesMetadataTrait
     public function getType(): ?string
     {
         return $this->type;
+    }
+
+    public function getContentRating(): ?ContentRating
+    {
+        return $this->contentRating;
+    }
+
+    public function isLicensed(): ?bool
+    {
+        return $this->licensed;
     }
 
     public function getTotalChapters(): ?int

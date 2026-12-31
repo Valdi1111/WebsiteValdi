@@ -2,6 +2,7 @@
 
 namespace App\Tests\CoreBundle\Model\Metadata;
 
+use App\CoreBundle\Model\Metadata\ContentRating;
 use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Model\Metadata\MetadataStatus;
 use PHPUnit\Framework\TestCase;
@@ -18,6 +19,7 @@ class MetadataSeriesTest extends TestCase
         $this->assertSame([1995, "Frieren: Beyond Journey's End", '葬送のフリーレン'], [$series->id, $series->title, $series->nativeTitle]);
         $this->assertSame(['Frieren: Beyond Journey’s End', 'Frieren', "Frieren: Beyond Journey's End", 'Sousou no Frieren', '葬送のフリーレン'], $series->titles);
         $this->assertSame(['manga', MetadataStatus::Hiatus, 2020, 147, 15, 87.1], [$series->type, $series->status, $series->year, $series->totalChapters, $series->totalVolumes, $series->rating]);
+        $this->assertSame([ContentRating::Safe, true], [$series->contentRating, $series->licensed]);
         $this->assertSame([['Kanehito Yamada'], ['Tsukasa Abe']], [$series->authors, $series->artists]);
         $this->assertSame(['Fantasy', 'Slice of Life'], $series->genres, 'Neither the other tags, nor a genre that says how it ends');
         $this->assertStringEndsWith("(Source: VIZ Media)\n\nNotes:\n- Winner of the Grand Prize at the 14th Manga Taisho Awards.", $series->description);
@@ -49,7 +51,7 @@ class MetadataSeriesTest extends TestCase
 
     public function testWhatIsNotKnown(): void
     {
-        $series = MetadataSeries::read(['id' => 1, 'title' => 'A', 'type' => 'other', 'status' => 'unknown', 'total_chapters' => null, 'rating' => null, 'cover' => ['url_template' => 'https://example.com/{width}.jpg']]);
+        $series = MetadataSeries::read(['id' => 1, 'title' => 'A', 'type' => 'other', 'status' => 'unknown', 'content_rating' => 'new_value', 'is_licensed' => null, 'total_chapters' => null, 'rating' => null, 'cover' => ['url_template' => 'https://example.com/{width}.jpg']]);
 
         $this->assertEquals(new MetadataSeries(1, 'A', ['A'], type: 'other'), $series, 'Nor an image of another site');
     }

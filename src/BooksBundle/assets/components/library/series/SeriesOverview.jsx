@@ -43,10 +43,12 @@ export function Origin({ originalUrl, translationGroup }) {
 /**
  * The facts of a series that take a word, as tags
  */
-export function SeriesTags({ type, status, year, rating }) {
+export function SeriesTags({ type, status, year, content_rating: contentRating, licensed, rating }) {
     return <>
         {[type, status].filter(name => name && name !== 'unknown').map(name => <Tag key={name} style={{ marginInlineEnd: 0 }}>{readable(name)}</Tag>)}
         {year > 0 && <Tag style={{ marginInlineEnd: 0 }}>{year}</Tag>}
+        {contentRating && <Tag style={{ marginInlineEnd: 0 }}>{readable(contentRating)}</Tag>}
+        {licensed && <Tag style={{ marginInlineEnd: 0 }}>Licensed in English</Tag>}
         {rating > 0 && <Tag icon={<StarFilled/>} color="gold" title="Rating, out of 100" style={{ marginInlineEnd: 0 }}>{Math.round(rating)}</Tag>}
     </>;
 }

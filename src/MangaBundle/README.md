@@ -144,7 +144,7 @@ After an error the `.cbr` is as it was, the reason is in the state of the conver
 | `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `content`, `reading_mode`, `reading_direction` and `plain_number` (§1), `created` |
 | `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `original_url` (the page an admin says the files come from), `translation_group` (who translated it, as an admin writes it), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
 | `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes, the missing parts last), `fixed_position`, `page_count`, `size`, `modified`, `error`, `state`, `counted` (`false`: an admin left it out of the counts, §6.3), `locked_fields` (what no setting and no refresh changes: `kind`, `number`), `created` |
-| `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `total_chapters`, `total_volumes`, `rating` (0 to 100), `mal_id` and `anilist_id` (its entries on MyAnimeList and AniList), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
+| `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `content_rating`, `licensed` (in English), `total_chapters`, `total_volumes`, `rating` (0 to 100), `mal_id` and `anilist_id` (its entries on MyAnimeList and AniList), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_part_metadata` | `PartMetadata` | One row for a part that has any of it: `description`, `release_date`, `isbn`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_progress` | `Progress` | For a user and a part: `page` (from 1), `page_offset` (how much of the page is above the screen, from 0 to 1, for the vertical mode), `finished`, `last_read`. No row: never opened |
 
@@ -267,7 +267,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 - `original_url`: the page the files come from (`http` or `https`), `null` when no admin wrote it. MangaBaka never changes it;
 - `translation_group`: who translated it, a free text, `null` when no admin wrote it;
 - `match`: `{mangabaka_id, url, manual, links}` or `null` (§7), where the links are its entries on MyAnimeList and AniList, `{name, url}`;
-- `metadata`: `{description, authors, artists, genres, status, year, type, total_chapters, total_volumes, rating, fetched, locked}`, or `null` when there is nothing at all. It can also hold locks only. `locked` can have `title`, `description`, `authors`, `artists`, `genres`, `status`, `year` and `cover`;
+- `metadata`: `{description, authors, artists, genres, status, year, type, content_rating, licensed, total_chapters, total_volumes, rating, fetched, locked}`, or `null` when there is nothing at all. It can also hold locks only. `locked` can have `title`, `description`, `authors`, `artists`, `genres`, `status`, `year` and `cover`;
 - `releases` (§8): `{mangabaka_id, checked, last_volume, upcoming_volumes}`, `null` for a series without numbered volumes, or that was never looked for. The volumes are as in `new_volumes`. `last_volume` is the last one MangaBaka knows, `null` when it has no data.
 
 **`Continue`**: `{part_id, label, page}`, where the button "Continue" leads: the part read last at its page, or the next one that is not finished, then the ones before it that are not. `null` when no part that counts and can be read is left, else the first part when nothing was read.
@@ -396,7 +396,7 @@ The top of the page and the drawers "Edit" and "Match" are made of components th
 - **At the top** (`SeriesHeader`), side by side on a desktop and one below the other on a phone:
   - the cover, and where to go on: the progress; "You have 40 of 201 chapters"; the last volume known in English (§8); "Taken from" with the site of the original URL, a link to it; "Translated by" with the translation group; and the button "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left;
   - the description, cut after some lines with "more";
-  - type, status, year, rating (out of 100), authors, artists and genres, with the link and the credit to MangaBaka, and the links to MyAnimeList and AniList.
+  - type, status, year, content rating, "Licensed in English" when it is, rating (out of 100), authors, artists and genres, with the link and the credit to MangaBaka, and the links to MyAnimeList and AniList.
 
   Without metadata only the first block is there, and the admins get "Match".
 - **Next to the title:** "2 new, 1 skipped", each number only when it is not 0, and "Next: 16 Mar 2027", with the component of the shelves of the books. The list of the volumes opens on hover, when the button gets the focus of the keyboard, and on a tap. It has one group for the new volumes and one for the skipped ones, with their dates, and a link to the series on MangaBaka when its volumes were looked for (§8).
@@ -531,7 +531,7 @@ To add another update, add a method to `LivePublisher` with its `type`, on the t
 
 ## 7. Metadata
 
-A series has a description, authors, artists, genres, a status, a year and the number of its chapters and volumes. A volume has a description, a release date and an ISBN. They come from [MangaBaka](https://mangabaka.org), and an admin can change most of them.
+A series has a description, authors, artists, genres, a status, a year, a type, a content rating, whether it is licensed in English, and the number of its chapters and volumes. A volume has a description, a release date and an ISBN. They come from [MangaBaka](https://mangabaka.org), and an admin can change most of them (not the type, the content rating, the licence and the numbers).
 
 **The source** (`MangaBakaClient`), its limits and its credit are in CoreBundle: see the [guide](../CoreBundle/src/Service/Metadata/README.md). MangaBaka has nothing on the single chapters.
 

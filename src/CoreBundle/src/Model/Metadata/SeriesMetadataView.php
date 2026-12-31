@@ -27,6 +27,8 @@ final class SeriesMetadataView
                 'status' => $metadata->getStatus(),
                 'year' => $metadata->getYear(),
                 'type' => $metadata->getType(),
+                'content_rating' => $metadata->getContentRating(),
+                'licensed' => $metadata->isLicensed(),
                 'total_chapters' => $metadata->getTotalChapters(),
                 'total_volumes' => $metadata->getTotalVolumes(),
                 'rating' => $metadata->getRating(),

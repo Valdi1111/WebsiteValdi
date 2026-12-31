@@ -47,7 +47,9 @@ class ShelfSeriesSorter
                 ?? self::findByWords(self::textOf($title, $book['url'], $path), $names);
             if ($index !== null) {
                 $number = NewVolumeFinder::numberOf((string) $book['title'], $book['url']);
-                $volume = $titles[$index][$title] ?? ($number === null ? null : $numbers[$index][implode(' ', $number)] ?? null);
+                $volume = $titles[$index][$title]
+                    ?? self::findByStart($title, $titles[$index])
+                    ?? ($number === null ? null : $numbers[$index][implode(' ', $number)] ?? null);
                 $found[$index][] = ['volume' => $volume] + $book;
             }
         }
@@ -302,6 +304,19 @@ class ShelfSeriesSorter
     private static function words(string $text): array
     {
         return explode(' ', (string) preg_replace('/(?<![^ ])(part|year|season|volume|vol|v|ln) (?=\d)/', '$1', $text));
+    }
+
+    /**
+     * The only volume whose title goes on after the one of the book: "Saga, Bonus Story, Vol. 1: The Sky" for "Saga! Bonus
+     * Story, Vol. 1". Its number alone would be the one of another volume.
+     *
+     * @param array<string, int> $titles as titles()
+     */
+    private static function findByStart(string $title, array $titles): ?int
+    {
+        $found = $title === '' ? [] : array_filter($titles, static fn (string $other): bool => str_starts_with($other, $title . ' '), ARRAY_FILTER_USE_KEY);
+
+        return count($found) === 1 ? current($found) : null;
     }
 
     private static function normalize(string $title): string

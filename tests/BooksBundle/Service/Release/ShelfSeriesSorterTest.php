@@ -204,6 +204,15 @@ class ShelfSeriesSorterTest extends TestCase
         $this->assertSame([4, 4, []], [$row->owned, $row->total, $row->newVolumes]);
     }
 
+    public function testAVolumeWhoseTitleGoesOnAfterTheOneOfTheBook(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1: The Sea' => 20200101, 'Saga, Vol. 2: The Land' => 20200201, 'Saga, Bonus Story, Vol. 1: The Sky' => 20200301, 'Saga, Bonus Story, Vol. 2: The Stars' => 20200401]);
+
+        [$series] = $this->sort([['Saga, Vol. 1', '1.epub'], ['Saga, Vol. 2', '2.epub'], ['Saga! Bonus Story, Vol. 1', 'b1.epub'], ['Saga! Bonus Story, Vol. 2', 'b2.epub'], ['Saga', 'Extra.epub']]);
+
+        $this->assertSame([4, 4, [1, 2, 3, 4, 5]], [$series->owned, $series->total, $series->bookIds], 'The bonus stories count from 1 again. "Saga" is the start of every title, so of none');
+    }
+
     public function testATitleWithoutItsSubtitleIsEnoughForTheMainSeriesOnly(): void
     {
         self::addSeries($this->shelf, 1, 'Saga: The Long Road', ['Saga: The Long Road, Vol. 1' => 20200101]);

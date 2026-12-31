@@ -42,7 +42,7 @@ class ShelfSummaryBuilder
         foreach ($shelves as $shelf) {
             $books = $buckets[$shelf->getId()] ?? [];
             $series = $this->sorter->sort($shelf, $books);
-            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, $series, $shelf->isMissing(), $this->coverUrlGenerator->stored($metadata[$shelf->getId()] ?? null, BookMetadataNormalizer::FILTER_THUMB));
+            $summaries[] = $this->summary($shelf->getId(), $shelf->getName(), $shelf->getPath(), $books, $series, $shelf->isMissing(), $metadata[$shelf->getId()] ?? null);
             foreach (array_merge(...array_column($series, 'upcomingVolumes')) as $volume) {
                 $upcoming[] = $volume + ['shelf' => ['id' => $shelf->getId(), 'name' => $shelf->getName()]];
             }
@@ -59,10 +59,11 @@ class ShelfSummaryBuilder
     /**
      * @param list<array{id: int, url: string, created: \DateTimeInterface, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeInterface}> $rows
      * @param list<SortedSeries> $series
-     * @param ?string $coverUrl the cover an admin chose, null for the one of a book (ShelfSeriesSorter::findCoverBook())
+     * @param ?ShelfMetadata $metadata also with the cover an admin chose. Else it is the one of a book (ShelfSeriesSorter::findCoverBook())
      */
-    private function summary(?int $id, ?string $name, ?string $path, array $rows, array $series = [], bool $missing = false, ?string $coverUrl = null): ShelfSummary
+    private function summary(?int $id, ?string $name, ?string $path, array $rows, array $series = [], bool $missing = false, ?ShelfMetadata $metadata = null): ShelfSummary
     {
+        $coverUrl = $this->coverUrlGenerator->stored($metadata, BookMetadataNormalizer::FILTER_THUMB);
         $read = $reading = $missingBooks = 0;
         $lastRead = $lastAdded = null;
         $coverBook = $coverUrl === null ? ShelfSeriesSorter::findCoverBook($series, array_column($rows, 'cover', 'id')) : null;
@@ -112,6 +113,11 @@ class ShelfSummaryBuilder
             coverUrl: $coverUrl,
             newVolumes: array_merge(...array_column($series, 'newVolumes')),
             skippedVolumes: array_merge(...array_column($series, 'skippedVolumes')),
+            authors: $metadata?->getAuthors() ?? [],
+            genres: $metadata?->getGenres() ?? [],
+            status: $metadata?->getStatus(),
+            contentRating: $metadata?->getContentRating(),
+            licensed: $metadata?->isLicensed(),
             missing: $missing,
             missingCount: $missingBooks,
         );

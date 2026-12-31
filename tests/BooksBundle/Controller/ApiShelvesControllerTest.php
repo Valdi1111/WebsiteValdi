@@ -35,7 +35,9 @@ use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\ContentRating;
 use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use App\Tests\BooksBundle\ShelfSeriesTestTrait;
@@ -450,6 +452,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $repository = $this->createStub(ShelfMetadataRepository::class);
         $repository->method('find')->willReturnCallback(fn (int $id): ?ShelfMetadata => $this->metadata[$id] ?? null);
         $repository->method('findOrNew')->willReturnCallback(fn (Shelf $shelf): ShelfMetadata => $this->metadata[$shelf->getId()] ??= new ShelfMetadata($shelf));
+        $repository->method('findByShelves')->willReturnCallback(fn (array $ids): array => array_intersect_key($this->metadata, array_flip($ids)));
 
         return $repository;
     }
@@ -843,14 +846,15 @@ class ApiShelvesControllerTest extends KernelTestCase
                 ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'title' => null, 'cover' => false, 'coverVersion' => null, 'missing' => false, 'fraction' => null, 'lastRead' => null],
             ];
         });
+        $this->metadata[5] = new ShelfMetadata($this->shelf(5, 'Overlord', '/Overlord'))->fill(new MetadataSeries(7, 'Overlord', status: MetadataStatus::Releasing, contentRating: ContentRating::Safe, licensed: true, authors: ['Aki Author'], genres: ['Comedy', 'Drama']));
         $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, $shelves, $this->metadataRepository(), new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->sorter()));
 
         $this->assertSame([
             'shelves' => [
-                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_book_id' => null, 'cover_url' => null, 'new_volumes' => [], 'skipped_volumes' => [], 'missing' => true, 'missing_count' => 0],
-                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_book_id' => 12, 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes' => [], 'skipped_volumes' => [], 'missing' => false, 'missing_count' => 1],
+                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_book_id' => null, 'cover_url' => null, 'new_volumes' => [], 'skipped_volumes' => [], 'authors' => [], 'genres' => [], 'status' => null, 'content_rating' => null, 'licensed' => null, 'missing' => true, 'missing_count' => 0],
+                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_book_id' => 12, 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes' => [], 'skipped_volumes' => [], 'authors' => ['Aki Author'], 'genres' => ['Comedy', 'Drama'], 'status' => 'releasing', 'content_rating' => 'safe', 'licensed' => true, 'missing' => false, 'missing_count' => 1],
             ],
-            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_book_id' => null, 'cover_url' => null, 'new_volumes' => [], 'skipped_volumes' => [], 'missing' => false, 'missing_count' => 0],
+            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_book_id' => null, 'cover_url' => null, 'new_volumes' => [], 'skipped_volumes' => [], 'authors' => [], 'genres' => [], 'status' => null, 'content_rating' => null, 'licensed' => null, 'missing' => false, 'missing_count' => 0],
             'upcoming_volumes' => [],
         ], self::decode($response));
         $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');

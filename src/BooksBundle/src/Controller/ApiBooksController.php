@@ -37,6 +37,7 @@ use App\BooksBundle\Service\MetadataRefresher;
 use App\BooksBundle\Service\NextBookFinder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\MetadataFilter;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -138,7 +139,7 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * One page of the library, searched, filtered and sorted on the server (BookListQuery). Answers
+     * One page of the library, searched, filtered and sorted on the server (BookListQuery, MetadataFilter). Answers
      * {books, books_count, total_count, missing_count}: the books of the page, how many match, how many the library has,
      * how many of them are missing on the disk.
      */
@@ -146,10 +147,11 @@ class ApiBooksController extends AbstractController
     public function apiBooksAll(
         #[CurrentUser] ?User $user,
         #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] BookListQuery $query,
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] MetadataFilter $metadata,
         BookRepository $bookRepo,
     ): Response
     {
-        return $this->json($bookRepo->search($this->getLibrary(), $user, $query), context: [
+        return $this->json($bookRepo->search($this->getLibrary(), $user, $query, $metadata), context: [
             BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
             'groups' => ['book:list']
         ]);

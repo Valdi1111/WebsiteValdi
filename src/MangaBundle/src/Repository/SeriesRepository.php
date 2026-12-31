@@ -3,10 +3,12 @@
 namespace App\MangaBundle\Repository;
 
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\MetadataFilter;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
 use App\MangaBundle\Entity\Series;
+use App\MangaBundle\Entity\SeriesMetadata;
 use App\MangaBundle\Model\Api\SeriesListQuery;
 use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
@@ -35,23 +37,24 @@ class SeriesRepository extends ServiceEntityRepository
     /**
      * One page of the list of a library, without the ignored series.
      *
-     * @return array{series: Series[], series_count: int, total_count: int, missing_count: int, translation_groups: list<string>}
+     * @return array{series: Series[], series_count: int, total_count: int, missing_count: int, translation_groups: list<string>, metadata_values: array<string, list<string|bool>>}
      *         `series_count` counts the series that match, `total_count` all of them, `missing_count` the ones of
-     *         SeriesListFilter::Missing. The missing series are in the list, so they are counted here. The groups are the
-     *         ones of the whole library
+     *         SeriesListFilter::Missing. The missing series are in the list, so they are counted here. The groups and the
+     *         values of the metadata (MetadataFilter::values()) are the ones of the whole library
      */
-    public function search(Library $library, User $user, SeriesListQuery $query): array
+    public function search(Library $library, User $user, SeriesListQuery $query, MetadataFilter $metadata = new MetadataFilter()): array
     {
         $all = $this->createQueryBuilder('s')
             ->andWhere('s.library = :library')
             ->andWhere('s.state <> :ignored')
             ->setParameter('library', $library)
             ->setParameter('ignored', DiskState::Ignored);
-        $filtered = clone $all;
+        $filtered = (clone $all)->leftJoin(SeriesMetadata::class, 'm', Join::ON, 'm.series = s');
         foreach ($query->terms() as $i => $term) {
-            // The collation of the path tells upper and lower case apart
-            $filtered->andWhere("(s.title LIKE :term$i OR LOWER(s.path) LIKE LOWER(:term$i))")
-                ->setParameter("term$i", '%' . addcslashes($term, '%_\\') . '%');
+            // The path and the JSON of the authors tell upper and lower case apart
+            $filtered->andWhere("(s.title LIKE :term$i OR LOWER(s.path) LIKE LOWER(:term$i) OR LOWER(m.authors) LIKE LOWER(:author$i))")
+                ->setParameter("term$i", '%' . addcslashes($term, '%_\\') . '%')
+                ->setParameter("author$i", MetadataFilter::contains($term));
         }
         if ($query->filter !== null) {
             self::filter($filtered, $query->filter, $user);
@@ -60,6 +63,11 @@ class SeriesRepository extends ServiceEntityRepository
             $filtered->andWhere('s.translationGroup = :group')
                 ->setParameter('group', $query->group);
         }
+        if ($query->type !== null) {
+            $filtered->andWhere('m.type = :type')
+                ->setParameter('type', $query->type);
+        }
+        $metadata->apply($filtered, 'm');
 
         $page = (clone $filtered)
             ->setFirstResult($query->offset)
@@ -87,7 +95,24 @@ class SeriesRepository extends ServiceEntityRepository
             'total_count' => $this->countSeries($all),
             'missing_count' => $this->countSeries($missing),
             'translation_groups' => $this->findTranslationGroups($library),
+            'metadata_values' => $this->findMetadataValues($library),
         ];
+    }
+
+    /**
+     * @return array<string, list<string|bool>> MetadataFilter::values() of the series of a library, without the ignored ones
+     */
+    private function findMetadataValues(Library $library): array
+    {
+        return MetadataFilter::values($this->createQueryBuilder('s')
+            ->select('m.genres', 'm.authors', 'm.status', 'm.contentRating', 'm.licensed', 'm.type')
+            ->innerJoin(SeriesMetadata::class, 'm', Join::ON, 'm.series = s')
+            ->andWhere('s.library = :library')
+            ->andWhere('s.state <> :ignored')
+            ->setParameter('library', $library)
+            ->setParameter('ignored', DiskState::Ignored)
+            ->getQuery()
+            ->getArrayResult());
     }
 
     private static function filter(QueryBuilder $qb, SeriesListFilter $filter, User $user): void

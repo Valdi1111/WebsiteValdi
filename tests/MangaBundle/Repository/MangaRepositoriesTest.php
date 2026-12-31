@@ -3,6 +3,9 @@
 namespace App\Tests\MangaBundle\Repository;
 
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\ContentRating;
+use App\CoreBundle\Model\Metadata\MetadataFilter;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\MangaBundle\Entity\Library;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Progress;
@@ -27,7 +30,7 @@ class MangaRepositoriesTest extends KernelTestCase
     use RepositoryDqlTrait;
 
     /**
-     * @return iterable<string, array{SeriesListQuery}>
+     * @return iterable<string, array{0: SeriesListQuery, 1?: MetadataFilter}>
      */
     public static function queries(): iterable
     {
@@ -39,14 +42,16 @@ class MangaRepositoriesTest extends KernelTestCase
             yield $filter->value => [new SeriesListQuery(filter: $filter)];
         }
         yield 'a translation group' => [new SeriesListQuery(group: 'Some Scans')];
+        yield 'a type' => [new SeriesListQuery(type: 'manga')];
+        yield 'the metadata' => [new SeriesListQuery(), new MetadataFilter('Comedy,Drama', 'Aki Author', MetadataStatus::Releasing, ContentRating::Safe, true)];
     }
 
     #[DataProvider('queries')]
-    public function testSearch(SeriesListQuery $query): void
+    public function testSearch(SeriesListQuery $query, MetadataFilter $metadata = new MetadataFilter()): void
     {
-        new SeriesRepository($this->recordingRegistry(Series::class))->search(MangaFixture::library(), new User(), $query);
+        new SeriesRepository($this->recordingRegistry(Series::class))->search(MangaFixture::library(), new User(), $query, $metadata);
 
-        $this->assertCount(5, $this->recordedDql, 'The page, the count of the series that match, the count of all, the count of the missing ones, the groups');
+        $this->assertCount(6, $this->recordedDql, 'The page, the count of the series that match, the count of all, the count of the missing ones, the groups, the values of the metadata');
         $this->assertCompiles();
         foreach ($this->recordedDql as $dql) {
             $this->assertStringContainsString('s.library = :library', $dql);
@@ -55,7 +60,11 @@ class MangaRepositoriesTest extends KernelTestCase
         $this->assertSame($query->q === null ? 0 : 2, substr_count($this->recordedDql[1], 's.title LIKE'), 'One condition for each word');
         // The collation of the path tells upper and lower case apart
         $this->assertSame($query->q === null ? 0 : 2, substr_count($this->recordedDql[1], 'LOWER(s.path) LIKE LOWER('));
+        $this->assertSame($query->q === null ? 0 : 2, substr_count($this->recordedDql[1], 'LOWER(m.authors) LIKE LOWER('));
         $this->assertStringNotContainsString('LIKE', $this->recordedDql[2]);
+        foreach (['m.genres LIKE :genre1' => !$metadata->isEmpty(), 'm.licensed = :licensed' => !$metadata->isEmpty(), 'm.type = :type' => $query->type !== null] as $condition => $expected) {
+            $this->assertSame($expected ? [0, 1] : [], array_keys(array_filter($this->recordedDql, static fn (string $dql): bool => str_contains($dql, $condition))), 'Only in the page and in its count');
+        }
         $this->assertStringNotContainsString('EXISTS', $this->recordedDql[2]);
         $this->assertStringContainsString('s.state = :missing OR EXISTS', $this->recordedDql[3]);
         $this->assertSame($query->group === null ? [] : [0, 1], array_keys(array_filter($this->recordedDql, static fn (string $dql): bool => str_contains($dql, 's.translationGroup = :group'))), 'Not in the counts of the library, nor in the list of the groups');

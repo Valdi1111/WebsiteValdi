@@ -196,7 +196,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `GET`, `PUT` | `…/settings` | user, admin to write | `{content, reading_mode, reading_direction, plain_number}` (§1) |
 | `GET` | `/api/series/{series}/library`, `/api/parts/{part}/library` | user | `{library_id}`, for the addresses without a library (§6) |
 | `GET` | `/api/dashboard` | user | `Dashboard`, the rows of the home page over every library (§6.1) |
-| `GET` | `…/series?q=&filter=&group=&sort=&order=&limit=&offset=` | user | `{series: [Series], series_count, total_count, missing_count, translation_groups}`: one page of the list (see "The list of the series" below) |
+| `GET` | `…/series?q=&filter=&group=&genre=&author=&series_status=&content_rating=&licensed=&type=&sort=&order=&limit=&offset=` | user | `{series: [Series], series_count, total_count, missing_count, translation_groups, metadata_values}`: one page of the list (see "The list of the series" below) |
 | `PUT` | `…/series` | admin | Body `{series: [ids], reading_mode, reading_direction}`; the one that is `null` or not there stays as it is. Answers `{series: [ids]}` |
 | `PUT` | `…/series/mark-read`, `…/series/mark-unread` | user | Body `{series: [ids]}`: every part of them, also the missing ones. Answers `{series: [ids]}` |
 | `GET` | `…/series/{series}` | user | `SeriesDetail` |
@@ -234,12 +234,14 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 
 **The list of the series:**
 
-- `q`: words in the title or in the name of the folder, in upper or lower case (in the folder the accents count).
+- `q`: words in the title, in the authors or in the name of the folder, in upper or lower case (in the authors and in the folder the accents count).
 - `filter`: `unread` (nothing read), `reading` (begun, not finished), `read`, `missing` (the series is gone, or some of its parts are).
 - `sort`: `recent` (last read, the default), `updated` (last part found), `title`. `order`: `asc` or `desc`.
 - `limit`: 1 to 100, 20 by default.
 - `series_count` counts the series that match, `total_count` all of them, `missing_count` the ones the filter `missing` would give in the library. **Missing series are in the list and in its counts, missing parts are in no count.** `translation_groups` has the groups of the whole library, by name.
 - `group`: only the series with this translation group.
+- `genre`, `author`, `series_status`, `content_rating`, `licensed`: the filters by the metadata (`MetadataFilter`, [rules](../CoreBundle/src/Service/Metadata/README.md#2-the-row-of-a-series)). `type`: `manga`, `manhwa`, `manhua`..., as MangaBaka says it.
+- `metadata_values`: `{genres, authors, statuses, content_ratings, licensed, types}`, the values that the series of the whole library have, for the choices of these filters.
 
 **`Series`**
 ```json

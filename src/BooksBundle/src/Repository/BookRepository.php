@@ -5,10 +5,12 @@ namespace App\BooksBundle\Repository;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfMetadata;
 use App\BooksBundle\Model\Api\BookListQuery;
 use App\BooksBundle\Model\BookListSort;
 use App\BooksBundle\Model\BookReadStatus;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\MetadataFilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
@@ -44,15 +46,20 @@ class BookRepository extends ServiceEntityRepository
     }
 
     /**
-     * One page of the "All books" list: searched, filtered and sorted as the query asks.
+     * One page of the "All books" list: searched, filtered and sorted as the query asks. The filters of the metadata are
+     * about the shelf of a book.
      *
      * @return array{books: Book[], books_count: int, total_count: int, missing_count: int} `books_count` counts the books
      *         that match, `total_count` every book of the library, `missing_count` the ones without file
      */
-    public function search(Library $library, User $user, BookListQuery $query): array
+    public function search(Library $library, User $user, BookListQuery $query, MetadataFilter $metadata = new MetadataFilter()): array
     {
         $filtered = $this->libraryBooks($library, $user);
         $this->applyFilters($filtered, $query);
+        if (!$metadata->isEmpty()) {
+            $filtered->innerJoin(ShelfMetadata::class, 'sm', Join::ON, 'sm.shelf = b.shelf');
+            $metadata->apply($filtered, 'sm');
+        }
         $all = $this->createQueryBuilder('b')
             ->select('COUNT(b.id)')
             ->andWhere('b.library = :library')

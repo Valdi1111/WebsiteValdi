@@ -17,7 +17,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * With an option it generates the cached cover images (LiipImagine) of every book whose metadata declare a cover, or of
  * one book, until the end and out of the panel. Images already cached are left alone unless --force. The images are
- * written by whoever runs the command: run it as the PHP-FPM user.
+ * written by whoever runs the command: README §4.8 says who can.
  */
 #[AsCommand(name: 'books:covers:warmup', description: 'Generate the cached cover images of the books that have a cover')]
 class BooksCoversWarmupCommand extends Command

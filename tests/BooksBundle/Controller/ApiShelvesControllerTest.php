@@ -66,7 +66,7 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
  * - edit: 409 when another shelf has the name, its own name is fine, a new one is locked; a new RanobeDB series is read at once, 422 when it
  *   does not exist, 502 for an error of RanobeDB, nothing saved then; an automatic match goes with the old series;
  * - check releases: books:releases:check queued on library_async, once while it waits or runs;
- * - delete;
+ * - a sub-folder: its series and its sources, 404 for a folder without books, 422 and 502 as above;
  * - books: {shelf, groups, books_count} grouped by BookFolderGrouper, or a plain list without `withSubShelves` (the
  *   Mercure cookie is set by the page, see the CoreBundle Mercure README);
  * - the shelf alone, as with its books (ShelfViewTest);

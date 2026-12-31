@@ -44,9 +44,9 @@ export function ownedOf(series) {
 }
 
 /**
- * The metadata of a shelf that the top of its page shows. A shelf with books right in its folder has a main series, which
- * they are. Without them each section has the description, the rating and the year of its own part, and the top has none,
- * unless an admin wrote the description of the shelf. With a single section everything is at the top.
+ * The metadata of a shelf that the top of its page shows. The books right in its folder are usually its main series, which
+ * the top is about. Without them each section has the description, the rating and the year of its own part, and the top
+ * has none, unless an admin wrote the description of the shelf. With a single section everything is at the top.
  *
  * @param {{metadata: ?Object}} shelf
  * @param {{part: ?Object}[]} groups the sections of the page; `part` is null for the books right in the folder

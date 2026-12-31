@@ -67,6 +67,7 @@ class PullCardSectionFactory
             upCount: $upCount,
             upKnown: $upKnown,
             pullLabel: is_string($pullLabel) && $pullLabel !== '' ? $pullLabel : null,
+            sSoftPity: isset($summary['s_soft_pity']) ? (int) $summary['s_soft_pity'] : null,
         );
     }
 }

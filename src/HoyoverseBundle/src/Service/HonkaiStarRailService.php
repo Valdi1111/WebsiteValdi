@@ -268,11 +268,11 @@ class HonkaiStarRailService extends GameService implements HasNotesInterface, Ha
         return new GachaConfig(
             defaultEndpointUrl: self::GACHA_ENDPOINT_URL,
             banners: [
-                new GachaBannerConfig('11', 'Character Event Warp', ['11'], 90, 10),
-                new GachaBannerConfig('12', 'Light Cone Event Warp', ['12'], 80, 10),
-                new GachaBannerConfig('21', 'Collaboration Character Warp', ['21'], 90, 10, self::COLLAB_GACHA_ENDPOINT_URL),
-                new GachaBannerConfig('22', 'Collaboration Light Cone Warp', ['22'], 80, 10, self::COLLAB_GACHA_ENDPOINT_URL),
-                new GachaBannerConfig('1', 'Regular Warp', ['1'], 90, 10),
+                new GachaBannerConfig('11', 'Character Event Warp', ['11'], 90, 10, sSoftPity: 74),
+                new GachaBannerConfig('12', 'Light Cone Event Warp', ['12'], 80, 10, sSoftPity: 66),
+                new GachaBannerConfig('21', 'Collaboration Character Warp', ['21'], 90, 10, self::COLLAB_GACHA_ENDPOINT_URL, sSoftPity: 74),
+                new GachaBannerConfig('22', 'Collaboration Light Cone Warp', ['22'], 80, 10, self::COLLAB_GACHA_ENDPOINT_URL, sSoftPity: 66),
+                new GachaBannerConfig('1', 'Regular Warp', ['1'], 90, 10, sSoftPity: 74),
                 new GachaBannerConfig('2', 'Departure Warp', ['2'], 50, 10),
             ],
         );

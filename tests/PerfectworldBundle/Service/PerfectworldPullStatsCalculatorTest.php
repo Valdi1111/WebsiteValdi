@@ -153,7 +153,7 @@ class PerfectworldPullStatsCalculatorTest extends TestCase
 
     private const array SUMMARY_KEYS = [
         'key', 'name', 'categories', 'pull_label', 'pull_singular_label', 'total_pulls', 's_count', 'a_count', 'b_count',
-        's_pity', 's_max_pity', 'a_pity', 'a_max_pity', 'avg_s_pity', 'avg_a_pity', 'recent_s_pulls',
+        's_pity', 's_max_pity', 's_soft_pity', 'a_pity', 'a_max_pity', 'avg_s_pity', 'avg_a_pity', 'recent_s_pulls',
     ];
 
     private const array ITEM_KEYS = [

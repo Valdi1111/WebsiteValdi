@@ -299,6 +299,7 @@ For games implementing `HasStokenPullImportInterface` (**Genshin Impact** and **
 2. **Configured Banners**:
    - **Genshin Impact**: *Character Event Wish* (`301` + `400`, pity 90/10), *Weapon Event Wish* (`302`, pity 80/10), *Standard Wish* (`200`, pity 90/10), *Beginners' Wish* (`100`, pity 20/10), *Chronicled Wish* (`500`, pity 90/10).
    - **Zenless Zone Zero**: *Exclusive Channel* (`2`, pity 90/10), *W-Engine Channel* (`3`, pity 80/10), *Standard Channel* (`1`, pity 90/10), *Bangboo Channel* (`5`, pity 80/10), *Exclusive Rescreening* (`12`, pity 90/10), *W-Engine Reverberation* (`13`, pity 80/10).
+   - **Soft pity** (`sSoftPity`, the first pull with a raised S chance): 74 on the banners with the limit of 90; on those with the limit of 80, 63 for Genshin Impact, 66 for Honkai: Star Rail and 65 for Zenless Zone Zero; not set on the beginner banners. The values come from players: the rate sheets of HoYoverse give the base rate, the overall rate and the limit only. With a rise of ten times the base rate at every pull, the official overall rates give 74 for the limit of 90, and 64 to 66 for the limit of 80.
 3. **Execution Modes**:
    - **Nightly Auto Sync (`SyncPullsBatchMessage`)**: runs daily at `01:00` (`0 1 * * *`) for all profiles with `syncPulls = true` enabled in `GameProfileSettingsDrawer`.
    - **1-Click Manual UI Sync**: click **Sync Pulls** on `PullsPage`.

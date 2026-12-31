@@ -30,6 +30,8 @@ final class WwConveneBanners
     public const int RARITY_B = 3;
 
     public const int S_MAX_PITY = 80;
+    /** First convene with a raised 5-star chance, on every type with the limit of 80 */
+    public const int S_SOFT_PITY = 66;
     public const int BEGINNER_S_MAX_PITY = 50;
     public const int A_MAX_PITY = 10;
 
@@ -124,7 +126,7 @@ final class WwConveneBanners
     {
         $banners = [];
         foreach (self::NAMES as $type => $name) {
-            $banners[] = new GachaBannerConfig((string) $type, $name, [(string) $type], self::getSMaxPity($type), self::A_MAX_PITY);
+            $banners[] = new GachaBannerConfig((string) $type, $name, [(string) $type], self::getSMaxPity($type), self::A_MAX_PITY, sSoftPity: self::BEGINNER === $type ? null : self::S_SOFT_PITY);
         }
 
         return new GachaConfig('', $banners);
@@ -133,7 +135,7 @@ final class WwConveneBanners
     /**
      * Banner groups by banner key, in the shape the stats calculator and the shared pages read.
      *
-     * @return array<string, array{key: string, name: string, categories: list<string>, s_max_pity: int, a_max_pity: int}>
+     * @return array<string, array{key: string, name: string, categories: list<string>, s_max_pity: int, s_soft_pity: ?int, a_max_pity: int}>
      */
     public static function getBannerGroups(): array
     {

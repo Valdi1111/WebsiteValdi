@@ -8,6 +8,7 @@ class GachaBannerConfig
 {
     /**
      * @param list<string> $gachaTypes Underlying API banner/pool type IDs grouped under this banner (defaults to [$key]).
+     * @param ?int         $sSoftPity  First pull with a raised S chance; null when the banner has none, or it is not known.
      */
     public function __construct(
         private string $key = '',
@@ -16,6 +17,7 @@ class GachaBannerConfig
         private int $sMaxPity = 90,
         private int $aMaxPity = 10,
         private ?string $endpointUrl = null,
+        private ?int $sSoftPity = null,
     ) {
         if ($this->gachaTypes === [] && $this->key !== '') {
             $this->gachaTypes = [$this->key];
@@ -107,6 +109,18 @@ class GachaBannerConfig
         return $this;
     }
 
+    public function getSSoftPity(): ?int
+    {
+        return $this->sSoftPity;
+    }
+
+    public function setSSoftPity(?int $sSoftPity): static
+    {
+        $this->sSoftPity = $sSoftPity;
+
+        return $this;
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -117,6 +131,7 @@ class GachaBannerConfig
             'name' => $this->name,
             $typesKey => $this->getGachaTypes(),
             's_max_pity' => $this->sMaxPity,
+            's_soft_pity' => $this->sSoftPity,
             'a_max_pity' => $this->aMaxPity,
         ];
     }

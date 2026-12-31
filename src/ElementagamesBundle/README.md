@@ -164,7 +164,7 @@ The `unknown` pool is always labelled as such ("Unknown banner (<name of its rec
 
 | Kind | 5★ base chance | Soft pity (`s_soft_pity`) | 5★ hard pity | Rate-up |
 | :--- | :--- | :--- | :--- | :--- |
-| Debut Performance | not published | not known | 50 | no |
+| Debut Performance | not published | none | 50 | no |
 | Standard Repertoire | 0.8% | from the 66th pull, 35.8% on the 79th | 80 | no |
 | Standard Monologue | 0.8% | from the 66th pull, 35.8% on the 79th | 80 | no |
 | Limited-Time Monologue | 0.4% featured + 0.4% other | featured only, from the 66th pull, 14.4% on the 79th | 80, towards the featured Motive | yes |
@@ -177,9 +177,11 @@ From the game's published drop rates ("Progressive Drop Rates", 2026-12-19), whi
 - the count is never reset between banners: it carries over to the next banner of the same kind. A pool id is a tab of the game's records, one per kind (its records carry the kind's name, such as "Limited-Time Repertoire", never the rotation's), so every rotation lands in the same pool and the count goes on. Should a later rotation ever come with a new pool id, its count would start again at 0: check it at the next rotation;
 - Standard Repertoire also gives a 5★ Standard Repertoire character of the player's choice once per account, after 200 pulls on it ("Opening Act Curation"). It is a selector, expected not to appear in the records, so the tracker neither counts it nor shows the progress towards it.
 
-The soft pity is in the banner groups (`s_soft_pity`) but not shown yet: the shared pulls JSON has no field for it.
+The soft pity goes to the pulls page and the card as `s_soft_pity`: the pity of a 5★ is red from there.
 
-> ⚠️ **Still open**: the shape of the soft pity rise, the soft pity of Debut Performance, and the 4★ guarantee (10, "a 4★ or better", the usual value; the published rates say nothing about 4★).
+The published rates say nothing about 4★. On 108 real pulls of the four record banners, two "4★ or better" are never more than 10 pulls apart, and five times exactly 10.
+
+> ⚠️ **Still open**: the shape of the soft pity rise, and whether a 5★ restarts the 4★ count (`sResetsAPity`, the usual rule).
 
 Implementation (`Service/Pull/SilverPalacePullStatsCalculator`, same JSON shape as the other providers so the shared pulls page and card work unchanged):
 - every record is one Revelation; the 4★ pity is the number of pulls since the last 4★ or 5★;
@@ -356,7 +358,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 - **Undocumented SDK**: constants live in `ElementaSdkClient` and `ElementaEnvelopeCipher` (server key, platform, header values) and may change with an SDK update. Automated account access may be against the game terms of service: the bundle limits itself to login, the weekly keep-alive and the on-demand role list for the user's own account.
 - **Captcha from another IP**: the production server egresses on the same public IP as development, so the captcha behaviour seen in development should apply.
 - **Pull export format**: implemented from the exporter's description. The real files imported so far come from our PowerShell script. To confirm on the first file of silver-palace-exporter itself: the header keys, that records are newest first and that a 10-pull shares one second, the `level` values (and other `item_type_name` values), whether an incomplete download always misses the oldest pages, the time zone of `date` (server time: the player's clock on a Europe role, unlike the UTC+8 code history), and how often the `unknown` pool occurs (its records move to their real pool when a later file has them there).
-- **Pity rules**: the shape of the soft pity rise, Debut's soft pity and the 4★ guarantee still open, the soft pity not shown on the pulls page; a new pool id for a later rotation would restart its count (see [§3](#banners-and-pity-rules)); keyword matching of banner names (pool ids other than the five known ones) is English only.
+- **Pity rules**: the shape of the soft pity rise and whether a 5★ restarts the 4★ count still open; a new pool id for a later rotation would restart its count (see [§3](#banners-and-pity-rules)); keyword matching of banner names (pool ids other than the five known ones) is English only.
 - **History window**: the game keeps about 6 months; export at least every few months (the pulls import reminder tells after 30 days, or the ones chosen in the profile).
 
 ### Possible future work

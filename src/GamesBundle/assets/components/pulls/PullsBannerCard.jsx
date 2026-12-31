@@ -1,5 +1,6 @@
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
+import { getPityColor } from "@GamesBundle/components/pulls/pityColor";
 import PullItemImage, { usePreviewTooltip } from "@GamesBundle/components/pulls/PullItemImage";
 import { Card, Button, Space, Typography, Tooltip, Progress } from "antd";
 import { RightOutlined, RocketOutlined } from "@ant-design/icons";
@@ -9,20 +10,6 @@ const { Text, Title } = Typography;
 
 // Label of free pulls (Endfield Urgent Recruitment), flagged by is_free on the row
 const FREE_PULL_LABEL = "Urgent Recruitment";
-
-/**
- * Computes color for a pull pity badge (green for early, gold/orange for mid/soft, red for late/hard pity).
- */
-export function getPityColor(pity, maxPity = 90) {
-    const ratio = pity / maxPity;
-    if (ratio <= 0.45) {
-        return { border: "#52c41a", bg: "rgba(82, 196, 26, 0.14)", badgeBg: "#389e0d", text: "#52c41a" };
-    }
-    if (ratio <= 0.78) {
-        return { border: "#faad14", bg: "rgba(250, 173, 20, 0.14)", badgeBg: "#d48806", text: "#faad14" };
-    }
-    return { border: "#ff4d4f", bg: "rgba(255, 77, 79, 0.14)", badgeBg: "#cf1322", text: "#ff4d4f" };
-}
 
 /**
  * "UP" badge of a rate-up item, on the top-left corner of its image circle (the positioned parent), the same on the
@@ -52,8 +39,8 @@ export function RateUpBadge({ style, ...props }) {
     );
 }
 
-export function PullsRecentBadge({ pull, maxPity = 90, pullSingularLabel = "Pull" }) {
-    const colorScheme = getPityColor(pull.pity, maxPity);
+export function PullsRecentBadge({ pull, maxPity = 90, softPity = null, pullSingularLabel = "Pull" }) {
+    const colorScheme = getPityColor(pull.pity, maxPity, softPity);
     // Details on hover, artwork on click
     const { tooltipProps, onPreviewOpenChange } = usePreviewTooltip();
     // Manual S (added by the user), official S (from the official S-rank history) and S with a declared pity
@@ -353,6 +340,7 @@ export default function PullsBannerCard({ banner, rarityConfig, onViewDetails })
                                     key={pull.id}
                                     pull={pull}
                                     maxPity={banner.s_max_pity}
+                                    softPity={banner.s_soft_pity}
                                     pullSingularLabel={pullSingularLabel}
                                 />
                             ))}

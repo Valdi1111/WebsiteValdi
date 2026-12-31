@@ -3,7 +3,8 @@ import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import DeclarePityModal from "@GamesBundle/components/pulls/DeclarePityModal";
 import ManualSPullDrawer from "@GamesBundle/components/pulls/ManualSPullDrawer";
-import { PullsRecentBadge, RateUpBadge, getPityColor } from "@GamesBundle/components/pulls/PullsBannerCard";
+import { PullsRecentBadge, RateUpBadge } from "@GamesBundle/components/pulls/PullsBannerCard";
+import { getPityColor } from "@GamesBundle/components/pulls/pityColor";
 import PullItemImage, { usePreviewTooltip } from "@GamesBundle/components/pulls/PullItemImage";
 import {
     Row,
@@ -523,7 +524,7 @@ export default function PullsBannerDetail({
                     return <Text type="secondary">{pity}</Text>;
                 }
                 if (record.rarity >= sRarity) {
-                    const scheme = getPityColor(pity, sMaxPity);
+                    const scheme = getPityColor(pity, sMaxPity, banner?.s_soft_pity);
                     const pityTag = (
                         <Tag
                             style={{
@@ -858,6 +859,7 @@ export default function PullsBannerDetail({
                             key={pull.id}
                             pull={pull}
                             maxPity={sMaxPity}
+                            softPity={banner?.s_soft_pity}
                             pullSingularLabel={pullSingularLabel}
                         />
                     ))}

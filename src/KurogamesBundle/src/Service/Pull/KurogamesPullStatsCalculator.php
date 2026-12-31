@@ -95,7 +95,7 @@ class KurogamesPullStatsCalculator
 
     /**
      * @param list<array<string, mixed>>                                                                    $rows           Chronologically sorted rows of one banner type (oldest first)
-     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int} $bannerGroup
+     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int} $bannerGroup
      * @param \DateTimeZone|null                                                                            $serverTimezone Fixed-offset timezone of the profile's server; null leaves the catalog out (no rate-up, no pools)
      * @param \DateTimeImmutable|null                                                                       $now            Upper limit of the suggested dates (server wall clock); null = current server time
      *
@@ -231,6 +231,7 @@ class KurogamesPullStatsCalculator
                 'b_count' => $bCount,
                 's_pity' => $sPity,
                 's_max_pity' => $bannerGroup['s_max_pity'],
+                's_soft_pity' => $bannerGroup['s_soft_pity'] ?? null,
                 'a_pity' => $aPity,
                 'a_max_pity' => $bannerGroup['a_max_pity'],
                 'avg_s_pity' => $sCount > 0 ? round($sPitySum / $sCount, 2) : 0.0,

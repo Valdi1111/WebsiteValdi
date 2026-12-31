@@ -196,6 +196,7 @@ class PullCardSectionFactoryTest extends TestCase
             'avg_s_pity' => 71.25,
             's_pity' => 42,
             's_max_pity' => 90,
+            's_soft_pity' => 74,
             'recent_s_pulls' => [self::sRow('Kafka', 71)],
         ];
 
@@ -207,6 +208,7 @@ class PullCardSectionFactoryTest extends TestCase
         $this->assertSame(71.25, $section->avgSPity);
         $this->assertSame(42, $section->sPity);
         $this->assertSame(90, $section->sMaxPity);
+        $this->assertSame(74, $section->sSoftPity);
     }
 
     public function testAnEmptySummaryGivesAnEmptySection(): void
@@ -219,6 +221,7 @@ class PullCardSectionFactoryTest extends TestCase
         $this->assertSame([], $section->items);
         $this->assertSame(0, $section->hiddenCount);
         $this->assertSame(90, $section->sMaxPity, 'The max pity defaults to 90');
+        $this->assertNull($section->sSoftPity);
         $this->assertNull($section->pullLabel);
     }
 

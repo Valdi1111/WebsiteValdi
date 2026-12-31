@@ -107,9 +107,10 @@ class HoyoversePullStatsCalculatorTest extends TestCase
         $this->assertSame(0.0, $summary['avg_a_pity']);
         $this->assertSame(['301', '400'], $summary['gacha_types']);
         $this->assertSame(90, $summary['s_max_pity']);
+        $this->assertSame(74, $summary['s_soft_pity']);
         $this->assertSame(10, $summary['a_max_pity']);
         $this->assertSame(
-            ['key', 'name', 'gacha_types', 'total_pulls', 'currency_spent', 's_count', 'a_count', 'b_count', 's_pity', 's_max_pity', 'a_pity', 'a_max_pity', 'avg_s_pity', 'avg_a_pity', 'recent_s_pulls', 'unknown_count', 'open_window', 'oldest_s'],
+            ['key', 'name', 'gacha_types', 'total_pulls', 'currency_spent', 's_count', 'a_count', 'b_count', 's_pity', 's_max_pity', 's_soft_pity', 'a_pity', 'a_max_pity', 'avg_s_pity', 'avg_a_pity', 'recent_s_pulls', 'unknown_count', 'open_window', 'oldest_s'],
             array_keys($summary),
         );
 

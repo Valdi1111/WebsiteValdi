@@ -48,7 +48,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
 
     /**
      * Banner kinds of the "Revelation" gacha (Repertoire = characters, Monologue = Motives) and their pity limits:
-     * "s_max_pity" is the 5★ hard pity, "s_soft_pity" the first pull whose 5★ chance is raised (null when not known),
+     * "s_max_pity" is the 5★ hard pity, "s_soft_pity" the first pull whose 5★ chance is raised (null when there is none),
      * "rate_up" whether the banner has a featured item.
      *
      * From the game's published drop rates (2026-12-19), which confirm the hard pities the user had checked in game:
@@ -64,8 +64,8 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
      *   kind, its records carry the kind's name only), so every rotation of a kind lands in one pool and its count goes
      *   on.
      * The rise between the 66th pull and the last raised one is known only at its two ends, so no per-pull chance is
-     * kept. Debut Performance is not in the published rates: its hard pity of 50 was checked in game, its soft pity is
-     * not known.
+     * kept. Debut Performance is not in the published rates: it has a hard pity of 50, checked in game, and no soft
+     * pity.
      */
     private const array BANNER_KINDS = [
         self::KIND_DEBUT => ['name' => 'Debut Performance', 's_max_pity' => 50, 's_soft_pity' => null, 'rate_up' => false],
@@ -102,7 +102,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
 
     /** Limits of a pool of unknown kind (UNVERIFIED, the usual values) */
     private const int DEFAULT_S_MAX_PITY = 80;
-    /** 4★ guarantee: one 4★ or better every 10 pulls (UNVERIFIED, the usual value) */
+    /** 4★ guarantee: one 4★ or better every 10 pulls (108 real pulls: never more than 10 apart, five times exactly 10) */
     private const int A_MAX_PITY = 10;
 
     /**

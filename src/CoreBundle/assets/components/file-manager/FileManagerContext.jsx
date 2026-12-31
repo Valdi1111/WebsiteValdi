@@ -30,9 +30,10 @@ import React from "react";
  * @property {Array.<Object>} [folders]
  * @property {() => Promise<axios.AxiosResponse<any>>} [reloadFolders]
  * @property {Array.<Object>} [files]
- * @property {() => Promise<?Array.<Object>>} [reloadFiles] loads the open folder again (the one open when it is called):
- *           resolves to its files, or to null when they could not be loaded or a newer request took their place. During a
- *           search it only marks them as old: they are loaded when the folder is shown again
+ * @property {(options?: {quiet?: boolean}) => Promise<?Array.<Object>>} [reloadFiles] loads the open folder again (the one
+ *           open when it is called): resolves to its files, or to null when they could not be loaded or a newer request
+ *           took their place. With `quiet` the table keeps its rows meanwhile. During a search it only marks them as old:
+ *           they are loaded when the folder is shown again
  * @property {boolean} [filesLoading]
  * @property {import("@CoreBundle/components/file-manager/playback/usePositions").Positions} [positions] where the user
  *           left the videos of the open folder

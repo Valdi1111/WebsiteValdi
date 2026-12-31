@@ -1,4 +1,4 @@
-import { isActive, withActivity } from "@CoreBundle/components/activity/activities";
+import { endedSince, isActive, withActivity } from "@CoreBundle/components/activity/activities";
 import { OPENED, useLive } from "@CoreBundle/components/live/LiveProvider";
 import axios from "axios";
 import React from "react";
@@ -21,12 +21,16 @@ ActivityContext.displayName = 'ActivityContext';
 
 const NOTHING = { activities: null, refresh: () => {} };
 
+/** Its refresh() alone, which stays the same while the operations go on */
+const RefreshContext = React.createContext(NOTHING.refresh);
+RefreshContext.displayName = 'ActivityRefreshContext';
+
 /**
  * The operations of the worker of a site, for the panel in the header (ActivityButton) and for the pages. It reads them
  * once, then follows them with the live updates: it goes inside a LiveProvider with operationsTopic(site), above
  * PageLayout.
  *
- * @param {'anime'|'books'|'manga'} site
+ * @param {'anime'|'books'|'manga'|'videos'} site
  * @param {boolean} enabled whether the user is an admin of the site: nobody else gets them
  * @param {React.ReactNode} children
  */
@@ -77,7 +81,11 @@ export default function ActivityProvider({ site, enabled, children }) {
 
     const value = React.useMemo(() => (enabled ? { site, activities, refresh } : null), [enabled, site, activities, refresh]);
 
-    return <ActivityContext value={value}>{children}</ActivityContext>;
+    return (
+        <ActivityContext value={value}>
+            <RefreshContext value={enabled ? refresh : NOTHING.refresh}>{children}</RefreshContext>
+        </ActivityContext>
+    );
 }
 
 /**
@@ -87,6 +95,14 @@ export default function ActivityProvider({ site, enabled, children }) {
 export function useActivities() {
     return React.useContext(ActivityContext) ?? NOTHING;
 }
+
+/**
+ * The refresh() of useActivities(), for a component that must not render again at each step of an operation: the rows of
+ * a long table
+ *
+ * @returns {() => void}
+ */
+export const useRefreshActivities = () => React.useContext(RefreshContext);
 
 /**
  * The last run of an operation, null when there is none in the last day
@@ -127,4 +143,25 @@ export function useActivityChange(key, onChange, atEnd = false) {
             latest.current();
         }
     }, [known, step, running, atEnd]);
+}
+
+/**
+ * Calls `onEnd` with each operation that ends while the page is open, whoever started it: for a page that finds in
+ * `pages` whether it is about what it shows.
+ *
+ * @param {(activity: Activity) => void} onEnd it can change at every render
+ */
+export function useActivityEnd(onEnd) {
+    const { activities } = useActivities();
+    const latest = React.useRef(onEnd);
+    latest.current = onEnd;
+    // Null until the operations are known
+    const last = React.useRef(null);
+
+    React.useEffect(() => {
+        if (activities !== null && last.current !== null) {
+            endedSince(last.current, activities).forEach(activity => latest.current(activity));
+        }
+        last.current = activities;
+    }, [activities]);
 }

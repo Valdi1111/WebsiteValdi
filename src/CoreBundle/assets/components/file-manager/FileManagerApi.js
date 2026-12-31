@@ -29,8 +29,8 @@ import axios from "axios";
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDeleteFolder
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmRenameFile
  * @property {(id: string|number, name: string|number) => Promise<axios.AxiosResponse<any>>} fmRenameFolder
- * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmCopy
- * @property {(id: string|number, to: string|number) => Promise<axios.AxiosResponse<any>>} fmMove
+ * @property {(action: 'copy'|'move', files: string[], to: string) => Promise<axios.AxiosResponse<any>>} fmPaste files into a
+ *           folder: {moved: [{id, file}], refused: [{id, reason}], queued}, the worker does what is `queued`
  * @property {(id: string, data: {file: Blob, original_path: string}, config?: axios.AxiosRequestConfig) => Promise<axios.AxiosResponse<any>>} fmUpload
  *           a whole file into the folder `id`
  * @property {(id: string, data: {file: Blob, original_path: string, upload: string, offset: number, size: number}, config?: axios.AxiosRequestConfig) => Promise<axios.AxiosResponse<any>>} fmUploadPart
@@ -78,8 +78,7 @@ export default function (apiUrl, { message }) {
     api.fmDeleteFolder = async (id) => axiosInstance.post(`/delete-folder`, { id });
     api.fmRenameFile = async (id, name) => axiosInstance.post(`/rename-file`, { id, name });
     api.fmRenameFolder = async (id, name) => axiosInstance.post(`/rename-folder`, { id, name });
-    api.fmCopy = async (id, to) => axiosInstance.post(`/copy`, { id, to });
-    api.fmMove = async (id, to) => axiosInstance.post(`/move`, { id, to });
+    api.fmPaste = async (action, files, to) => axiosInstance.post(`/paste`, { action, files, to });
     api.fmUpload = async (id, data, config) => axiosInstance.postForm(`/upload`, data, { params: { id }, ...config });
     api.fmUploadPart = async (id, data, config) => axiosInstance.postForm(`/upload-part`, data, { params: { id }, ...config });
     api.fmUploadCancel = async (upload) => axiosInstance.post(`/upload-cancel`, { upload });

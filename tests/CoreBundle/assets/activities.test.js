@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeProgress, hasTrouble, withActivity } from "../../../src/CoreBundle/assets/components/activity/activities.js";
+import { describeAmount, describeProgress, endedSince, hasTrouble, withActivity } from "../../../src/CoreBundle/assets/components/activity/activities.js";
 
 const run = (id, status, processed = 0, key = id) => ({
     id, key, status, processed, total: null, errors_count: 0,
@@ -15,6 +15,8 @@ test("a late state does not take an operation back", () => {
     assert.equal(withActivity(completed, run('a', 'running', 5)), completed);
     // The server read it before its end
     assert.equal(withActivity(completed, run('a', 'interrupted', 5)), completed);
+    const stopped = [run('a', 'stopped')];
+    assert.equal(withActivity(stopped, run('a', 'running')), stopped);
 });
 
 test("an operation goes on", () => {
@@ -59,6 +61,7 @@ test("what went wrong", () => {
     assert.equal(hasTrouble(run('a', 'interrupted')), true);
     assert.equal(hasTrouble({ ...run('a', 'completed'), errors_count: 1 }), true);
     assert.equal(hasTrouble(run('a', 'completed')), false);
+    assert.equal(hasTrouble({ ...run('a', 'stopped'), errors_count: 1 }), false, 'Somebody wanted it');
     assert.equal(hasTrouble({ ...run('a', 'running'), errors_count: 1 }), false, 'Its details come at the end');
 });
 
@@ -71,4 +74,21 @@ test("how far an operation is", () => {
     assert.equal(describe('queued', 34, 120), '34 / 120', 'It waits for its next turn on the worker');
     assert.equal(describe('running', 34, null), '34');
     assert.equal(describe('running', 0, null), 'Running');
+});
+
+test("the numbers of a copy are bytes", () => {
+    const copy = { ...run('a', 'running', 3.2 * 1024 ** 3), total: 20 * 1024 ** 3, in_bytes: true };
+
+    assert.equal(describeProgress(copy), '3.2 GB / 20 GB');
+    assert.equal(describeProgress({ ...copy, status: 'queued', processed: 0 }), 'Waiting');
+    assert.equal(describeAmount({ ...copy, status: 'stopped', processed: 0 }), '0 B / 20 GB');
+});
+
+test("the operations that ended meanwhile", () => {
+    const before = [run('a', 'running'), run('b', 'queued'), run('c', 'completed'), run('d', 'interrupted')];
+    const now = [run('b', 'running'), run('a', 'stopped'), run('c', 'completed'), run('d', 'completed'), run('e', 'failed'), run('f', 'queued')];
+
+    // `e` began and ended between two answers of the server, the worker of `d` was only slow
+    assert.deepEqual(endedSince(before, now).map(({ id }) => id), ['a', 'd', 'e']);
+    assert.deepEqual(endedSince(now, now), []);
 });

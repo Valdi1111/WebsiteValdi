@@ -10,7 +10,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * GET /api/activity/{site} and its details through the whole HTTP stack, without a database.
+ * GET /api/activity/{site}, its details and "Stop" through the whole HTTP stack, without a database.
  */
 class ApiActivityTest extends WebTestCase
 {
@@ -23,8 +23,8 @@ class ApiActivityTest extends WebTestCase
         $client = $this->client(['ROLE_ADMIN_MANGA']);
         $row = $this->logOperation(ActivitySite::Manga);
 
-        $this->assertSame(['activities' => [$row]], $this->get($client, '/api/activity/manga'));
-        $this->assertSame(['groups' => [['title' => 'Errors', 'items' => [['text' => 'A: It is broken.', 'link' => null]]]]], $this->get($client, '/api/activity/manga/' . self::ID));
+        $this->assertSame(['activities' => [$row]], $this->ask($client, '/api/activity/manga'));
+        $this->assertSame(['groups' => [['title' => 'Errors', 'items' => [['text' => 'A: It is broken.', 'link' => null]]]]], $this->ask($client, '/api/activity/manga/' . self::ID));
     }
 
     public function testEachSiteHasItsOwn(): void
@@ -32,8 +32,8 @@ class ApiActivityTest extends WebTestCase
         $client = $this->client(['ROLE_ADMIN_MANGA', 'ROLE_ADMIN_BOOKS']);
         $this->logOperation(ActivitySite::Manga);
 
-        $this->assertSame(['activities' => []], $this->get($client, '/api/activity/books'));
-        $this->get($client, '/api/activity/books/' . self::ID, Response::HTTP_NOT_FOUND);
+        $this->assertSame(['activities' => []], $this->ask($client, '/api/activity/books'));
+        $this->ask($client, '/api/activity/books/' . self::ID, Response::HTTP_NOT_FOUND);
     }
 
     /**
@@ -53,14 +53,36 @@ class ApiActivityTest extends WebTestCase
         $client = $this->client(['ROLE_USER_MANGA', 'ROLE_ADMIN', 'ROLE_ADMIN_BOOKS']);
         $this->logOperation(ActivitySite::Manga);
 
-        $this->get($client, $path, $status);
+        $this->ask($client, $path, $status);
+    }
+
+    public function testARunIsStopped(): void
+    {
+        $client = $this->client(['ROLE_ADMIN_MANGA']);
+        $stop = '/api/activity/manga/' . self::ID . '/stop';
+        $this->logOperation(ActivitySite::Manga, ['status' => 'queued', 'ended_at' => null, 'can_stop' => true]);
+
+        $this->ask($client, $stop, method: 'POST');
+        $this->assertSame(['stopped'], array_column($this->ask($client, '/api/activity/manga')['activities'], 'status'));
+
+        $this->ask($client, $stop, Response::HTTP_CONFLICT, 'POST');
+    }
+
+    public function testOnlyTheAdminsOfTheSiteStopARun(): void
+    {
+        $client = $this->client(['ROLE_USER_MANGA', 'ROLE_ADMIN', 'ROLE_ADMIN_BOOKS']);
+        $this->logOperation(ActivitySite::Manga, ['status' => 'running', 'ended_at' => null, 'can_stop' => true]);
+
+        $this->ask($client, '/api/activity/manga/' . self::ID . '/stop', Response::HTTP_FORBIDDEN, 'POST');
+
+        $this->assertFalse(static::getContainer()->get(ActivityLog::class)->isStopping(ActivitySite::Manga, self::ID));
     }
 
     public function testAnswers401WhenNotLoggedIn(): void
     {
         $client = $this->createClientWithoutDatabase();
 
-        $this->get($client, '/api/activity/manga', Response::HTTP_UNAUTHORIZED);
+        $this->ask($client, '/api/activity/manga', Response::HTTP_UNAUTHORIZED);
     }
 
     /**
@@ -79,20 +101,25 @@ class ApiActivityTest extends WebTestCase
     }
 
     /**
+     * @param array<string, mixed> $values
+     *
      * @return array<string, mixed> as the panel gets it
      */
-    private function logOperation(ActivitySite $site): array
+    private function logOperation(ActivitySite $site, array $values = []): array
     {
         $now = new \DateTimeImmutable()->format(\DATE_ATOM);
-        $row = [
+        $row = $values + [
             'id' => self::ID,
             'key' => "$site->value.scan.3",
             'title' => 'Scan',
             'library' => ['id' => 3, 'name' => 'Manga'],
             'link' => '/libraries/3',
+            'pages' => [],
+            'can_stop' => false,
             'status' => 'completed',
             'processed' => 2,
             'total' => 2,
+            'in_bytes' => false,
             'errors_count' => 1,
             'error' => null,
             'result' => '2 series: no changes',
@@ -109,9 +136,9 @@ class ApiActivityTest extends WebTestCase
     /**
      * @return array<mixed>
      */
-    private function get(KernelBrowser $client, string $path, int $status = Response::HTTP_OK): array
+    private function ask(KernelBrowser $client, string $path, int $status = Response::HTTP_OK, string $method = 'GET'): array
     {
-        $client->request('GET', self::url('manga.domain_name', $path));
+        $client->request($method, self::url('manga.domain_name', $path));
         self::assertResponseStatusCodeSame($status);
 
         return self::jsonResponse($client);

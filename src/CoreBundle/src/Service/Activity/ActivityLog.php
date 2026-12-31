@@ -13,7 +13,7 @@ use Symfony\Component\Lock\LockFactory;
  *
  * It is only for the panel. Whether an operation runs is up to its OperationProgress.
  *
- * @phpstan-type Row array{id: string, key: string, title: string, library: array{id: int, name: string}|null, link: ?string, status: 'queued'|'running'|'completed'|'failed'|'interrupted', processed: int, total: ?int, errors_count: int, error: ?string, result: ?string, has_details: bool, queued_at: string, started_at: ?string, ended_at: ?string}
+ * @phpstan-type Row array{id: string, key: string, title: string, library: array{id: int, name: string}|null, link: ?string, pages: list<string>, can_stop: bool, status: 'queued'|'running'|'completed'|'failed'|'stopped'|'interrupted', processed: int, total: ?int, in_bytes: bool, errors_count: int, error: ?string, result: ?string, has_details: bool, queued_at: string, started_at: ?string, ended_at: ?string}
  * @phpstan-type Group array{title: string, items: list<array{text: string, link: ?string}>}
  * @phpstan-type Entry array{row: Row, saved_at: string, ttl: int}
  */
@@ -86,6 +86,37 @@ class ActivityLog
             // One that goes on keeps its place, one that ended is before the others of the same second
             return $goesOn ? array_replace($entries, [$row['id'] => $new]) : [$row['id'] => $new] + $entries;
         });
+    }
+
+    /**
+     * Asks a run to stop. The worker of one that goes on looks at isStopping(). One that waits is over at once: the worker
+     * can be busy for hours with the one before.
+     *
+     * @return bool false when there is nothing to stop: it is over, or it has no "Stop"
+     */
+    public function stop(ActivitySite $site, string $id): bool
+    {
+        $entry = $this->settle($this->read($site))[$id] ?? null;
+        if ($entry === null || !self::isActive($entry) || !$entry['row']['can_stop']) {
+            return false;
+        }
+        // Before the look at whether it waits: a worker that starts it after that look finds it
+        $this->cache->save($this->cache->getItem(self::stopKey($site, $id))->set(true)->expiresAfter(self::KEPT_FOR));
+        $this->change($site, function (array $entries) use ($id): ?array {
+            if (($entries[$id]['row']['status'] ?? null) !== 'queued') {
+                return null;
+            }
+            $entries[$id]['row'] = ['status' => 'stopped', 'ended_at' => $this->clock->now()->format(\DATE_ATOM)] + $entries[$id]['row'];
+
+            return $entries;
+        });
+
+        return true;
+    }
+
+    public function isStopping(ActivitySite $site, string $id): bool
+    {
+        return $this->cache->hasItem(self::stopKey($site, $id));
     }
 
     /**
@@ -190,6 +221,11 @@ class ActivityLog
     private static function detailsKey(ActivitySite $site, string $id): string
     {
         return "details.$site->value.$id";
+    }
+
+    private static function stopKey(ActivitySite $site, string $id): string
+    {
+        return "stop.$site->value.$id";
     }
 
     private static function deletedKey(ActivitySite $site, int $library): string

@@ -9,13 +9,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Cookie;
 
 /**
  * The videos site through HTTP: who opens the pages and the API with the roles as they are in the database (an admin has
- * only ROLE_ADMIN_VIDEOS), what a user and an admin may do, the listing and the streaming of a video.
+ * only ROLE_ADMIN_VIDEOS), what a user and an admin may do, the panel of the admins, the listing and the streaming of a
+ * video.
  *
  * The actions of the file manager one by one, its paths and its uploads are tried on this same host by the CoreBundle
- * tests (FileManagerConfinementTest, FileManagerUploadTest), and the missing folder by the ApiFilesControllerTest of the
+ * tests (FileManagerConfinementTest, FileManagerUploadTest, FileManagerPasteTest), and the missing folder by the ApiFilesControllerTest of the
  * books.
  */
 class VideosSiteTest extends WebTestCase
@@ -152,6 +154,47 @@ class VideosSiteTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame('/Trips/Mare.mp4', self::jsonResponse($client)['id']);
         self::assertSame($this->content, file_get_contents($this->root . '/Trips/Mare.mp4'));
+    }
+
+    /**
+     * The files that the worker copies: their live updates are in the Mercure cookie of the admins only.
+     */
+    public function testOnlyAnAdminHasThePanel(): void
+    {
+        $previousHub = $_SERVER['MERCURE_PUBLIC_URL'];
+        // The one of the test environment cannot give a cookie to the hosts of the site
+        $_SERVER['MERCURE_PUBLIC_URL'] = $_ENV['MERCURE_PUBLIC_URL'] = 'https://mercure.valdi.ovh/.well-known/mercure';
+        try {
+            foreach (['ROLE_ADMIN_VIDEOS' => [['https://videos.valdi.ovh/operations'], 200], 'ROLE_USER_VIDEOS' => [[], 403]] as $role => [$topics, $status]) {
+                $client = $this->client($role);
+                $client->request('GET', self::url('videos.domain_name', '/files/Trips'));
+                self::assertSame($topics, self::mercureTopics($client), $role);
+
+                $client->request('GET', self::url('videos.domain_name', '/api/activity/videos'));
+                self::assertResponseStatusCodeSame($status, $role);
+                $client->request('POST', self::url('videos.domain_name', '/api/activity/videos/0b7a3f0e-5f0c-4a55-9d0a-3d0f6a1c2b11/stop'));
+                // An admin: there is nothing to stop
+                self::assertResponseStatusCodeSame($status === 200 ? 409 : 403, $role);
+                self::ensureKernelShutdown();
+            }
+        } finally {
+            $_SERVER['MERCURE_PUBLIC_URL'] = $_ENV['MERCURE_PUBLIC_URL'] = $previousHub;
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function mercureTopics(KernelBrowser $client): array
+    {
+        $cookie = array_find($client->getResponse()->headers->getCookies(), static fn (Cookie $cookie): bool => $cookie->getName() === '__Secure-mercure_access_token');
+        self::assertNotNull($cookie);
+        if ($cookie->isCleared()) {
+            return [];
+        }
+        $claims = json_decode(base64_decode(strtr(explode('.', (string) $cookie->getValue())[1], '-_', '+/')), true, 512, JSON_THROW_ON_ERROR);
+
+        return array_column($claims['authorization_details'][0]['topics'], 'match');
     }
 
     public function testTheListingTellsTheVideosFromTheRest(): void

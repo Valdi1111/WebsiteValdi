@@ -4,8 +4,8 @@
 #   messenger        -> website-messenger-<name>  (messenger.conf.tpl, one worker)
 #   messenger-multi  -> website-messenger-<name>  (messenger-multi.conf.tpl, <numprocs> workers)
 #   messenger-download -> website-messenger-<name> (messenger-download.conf.tpl, <numprocs> workers of long jobs
-#                       (downloads, EPUBCheck runs): a stop waits for the running job; a final kill reaches the whole
-#                       process group)
+#                       (downloads, EPUBCheck runs, copies of files): a stop waits for the running job; a final kill
+#                       reaches the whole process group)
 #   scheduler        -> website-scheduler-<name>  (scheduler.conf.tpl)
 # queue: the argument of messenger:consume, one or more queues or a regular expression (without "|"). The worker reads
 # several queues in their order and starts again from the first one after each message: the first ones have priority.
@@ -19,6 +19,9 @@ node|node-services|||
 messenger|core|core_chat core_async|--limit=100 --time-limit=3600|
 # The operations of the anime, the books and the manga, which can take minutes: scans, metadata, covers, conversions
 messenger|library|library_async|--limit=100 --time-limit=3600|
+# The files copied by the file managers. One worker: a disk copies two large files slower than one after the other.
+# "messenger-download" so that a deploy does not wait for a long copy, and a stop or restart does not cut it
+messenger-download|files|files_async|--limit=100 --time-limit=3600|1
 # The tasks of every game provider, then their pulls: one worker each, to save memory. HoYoverse is last because it has
 # the most messages: when HoYoLAB does not answer, the other providers wait for one message only
 messenger|games|elementagames perfectworld kurogames gryphline hoyoverse|--limit=100 --time-limit=3600|

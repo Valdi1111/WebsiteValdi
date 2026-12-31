@@ -5,6 +5,7 @@ namespace App\BooksBundle\Controller;
 use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Controller\FileManagerTrait;
+use App\CoreBundle\Model\Activity\ActivitySite;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Routing\Attribute\Route;
@@ -47,6 +48,21 @@ class ApiFilesController extends AbstractController
     protected function getFileManagerWriteRole(): ?string
     {
         return 'ROLE_ADMIN_BOOKS';
+    }
+
+    protected function getFileManagerSite(): ActivitySite
+    {
+        return ActivitySite::Books;
+    }
+
+    protected function getFileManagerAddress(): string
+    {
+        return "/libraries/{$this->library->getId()}/files";
+    }
+
+    protected function getFileManagerLibrary(): array
+    {
+        return ['id' => (int) $this->library->getId(), 'name' => (string) $this->library->getName()];
     }
 
 }

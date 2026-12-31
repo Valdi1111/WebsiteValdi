@@ -15,8 +15,8 @@ use Symfony\Component\Process\Process;
  *
  * - A thumbnail is made at the first request and kept by path, size and modification time of the file: a file that
  *   changes gets a new one. The entries that expired are removed by cache:pool:prune, which every deploy runs.
- * - The server is a Raspberry Pi: two are made at the same time at most, whoever asks for them. The other requests wait
- *   for their turn, and give up after a while.
+ * - The server is a Raspberry Pi: two are made at the same time at most, whoever asks for them. The other requests are
+ *   refused at once, and the page asks again: one that waited would keep a PHP process of the site busy.
  * - A file that gives no thumbnail (broken, in a format the tools do not read, too large) is remembered for a day, so
  *   that a folder does not try it again at every view.
  */
@@ -54,7 +54,6 @@ class ThumbnailMaker
         private readonly string $ffmpegPath = 'ffmpeg',
         private readonly string $ffprobePath = 'ffprobe',
         private readonly int $processTimeout = 15,
-        private readonly float $maxWait = 20.0,
     ) {
     }
 
@@ -64,7 +63,7 @@ class ThumbnailMaker
      *
      * @return ?string null when this file has no thumbnail
      *
-     * @throws FileManagerException 503 when the thumbnails of other files take too long
+     * @throws FileManagerException 503 while two others are being made
      */
     public function get(string $path, string $type): ?string
     {
@@ -77,7 +76,7 @@ class ThumbnailMaker
             return $item->get();
         }
 
-        $turn = $this->waitForTurn();
+        $turn = $this->takeTurn();
         try {
             // Another request may have made it meanwhile
             $item = $this->thumbnails->getItem($key);
@@ -96,20 +95,16 @@ class ThumbnailMaker
     /**
      * @throws FileManagerException
      */
-    private function waitForTurn(): SharedLockInterface
+    private function takeTurn(): SharedLockInterface
     {
-        $deadline = microtime(true) + $this->maxWait;
-        do {
-            for ($i = 0; $i < self::AT_ONCE; ++$i) {
-                $lock = $this->lockFactory->createLock('file_manager_thumbnail_' . $i);
-                if ($lock->acquire()) {
-                    return $lock;
-                }
+        for ($i = 0; $i < self::AT_ONCE; ++$i) {
+            $lock = $this->lockFactory->createLock('file_manager_thumbnail_' . $i);
+            if ($lock->acquire()) {
+                return $lock;
             }
-            usleep(50_000);
-        } while (microtime(true) < $deadline);
+        }
 
-        throw FileManagerException::unavailable('Too many thumbnails are being made: try again later.');
+        throw FileManagerException::busy('Too many thumbnails are being made: try again later.', 1);
     }
 
     private function fromImage(string $path): ?string

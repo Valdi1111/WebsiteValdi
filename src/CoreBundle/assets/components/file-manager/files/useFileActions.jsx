@@ -1,5 +1,8 @@
+import { errorDetail } from "@CoreBundle/api-utils";
+import { useRefreshActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import { parentId } from "@CoreBundle/components/file-manager/address";
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
+import { clipboardAfterPaste, describeRefused } from "@CoreBundle/components/file-manager/files/clipboard";
 import { formatCount } from "@CoreBundle/format-utils";
 import { FolderFilled } from "@ant-design/icons";
 import { Alert, App } from "antd";
@@ -14,9 +17,6 @@ import React from "react";
 
 // Deletions running at once: the libraries are on a hard disk, which gets slower with more
 const DELETIONS_AT_ONCE = 2;
-// One file at a time: a disk copies two large files slower than one after the other, and the server looks for a free
-// name before it writes, so two files with the same name sent together could end up on the same one
-const TRANSFERS_AT_ONCE = 1;
 
 export const isFolder = entry => entry.type === 'folder';
 
@@ -46,11 +46,11 @@ function entryName(entry) {
  * - `remove` asks first, then deletes a few at a time with the progress (useBulkAction). `onFinish` tells what is left.
  * - `copy` and `cut` put the files in the clipboard; the folders among the entries are left out, with a message that
  *   names them.
- * - `paste` copies or moves the clipboard into the open folder. What fails goes back to the clipboard, to paste it
- *   somewhere else or try again. A single file is pasted in the background, with a toast: copying a large one takes
- *   minutes. Several show the progress dialog, which can stop between one file and the next.
+ * - `paste` copies or moves the clipboard into the open folder, with one request. The server moves at once what stays on
+ *   the same disk, and its worker does the rest: the panel in the header shows it, and the folder is loaded again when it
+ *   ends (FileManager). What the server refuses goes back to the clipboard, to paste it somewhere else.
  *
- * Every action loads the open folder again once, at its end, and the tree when folders were deleted.
+ * What is done at once loads the open folder again at its end, and the tree when folders were deleted.
  *
  * @returns {{
  *     open: (entry: FileEntry) => void,
@@ -64,6 +64,7 @@ export default function useFileActions() {
     const {
         api, selectedFolder, setSelectedFolder, setSelectedFile, reloadFolders, reloadFiles, clipboard, setClipboard, entryChanged, runBulkAction,
     } = useFileManager();
+    const refreshActivities = useRefreshActivities();
     const { message } = App.useApp();
     const folderId = selectedFolder?.id ?? null;
 
@@ -132,54 +133,44 @@ export default function useFileActions() {
     const copy = React.useCallback(entries => putInClipboard('copy', entries), [putInClipboard]);
     const cut = React.useCallback(entries => putInClipboard('cut', entries), [putInClipboard]);
 
-    const paste = React.useCallback(() => {
+    const paste = React.useCallback(async () => {
         if (!clipboard || folderId === null) {
             return;
         }
         const { action, items } = clipboard;
-        const copying = action === 'copy';
-        const transfer = client => entry => copying
-            ? client.fmCopy(entry.id, folderId)
-            : client.fmMove(entry.id, folderId).then(res => {
-                entryChanged(entry.id, res.data);
-                return res;
-            });
-
-        if (items.length === 1) {
-            // Out of the clipboard at once, so that it is not pasted twice while a large file is being copied
-            setClipboard(null);
-            transfer(api.withLoadingMessage({
-                key: 'file-paste-loader',
-                loadingContent: copying ? 'Copying file...' : 'Moving file...',
-                successContent: `File ${copying ? 'copied' : 'moved'} successfully`,
-            }))(items[0]).then(
-                res => reloadFiles().then(shown => {
-                    // Another folder may be open by now
-                    const pasted = shown?.find(file => file.id === res.data.id);
-                    if (pasted) {
-                        setSelectedFile(pasted);
-                    }
-                }),
-                // The toast says why; not over something copied meanwhile
-                () => setClipboard(newer => newer ?? clipboard),
-            );
+        // Out of the clipboard at once, so that it is not pasted twice
+        setClipboard(null);
+        let result;
+        try {
+            result = (await api.fmPaste(action === 'copy' ? 'copy' : 'move', items.map(({ id }) => id), folderId)).data;
+        } catch (error) {
+            message.error(errorDetail(error));
+            // Not over something copied meanwhile
+            setClipboard(newer => newer ?? clipboard);
             return;
         }
 
-        runBulkAction({
-            items,
-            atOnce: TRANSFERS_AT_ONCE,
-            task: transfer(api),
-            noun: 'file',
-            past: copying ? 'copied' : 'moved',
-            doing: count => `${copying ? 'Copying' : 'Moving'} ${formatCount(count, 'file')} to ${selectedFolder.title}`,
-            nameOf: entryName,
-            onFinish: ({ left }) => {
-                setClipboard(left.length > 0 ? { ...clipboard, items: left } : null);
-                reloadFiles();
-            },
-        });
-    }, [api, clipboard, folderId, selectedFolder?.title, setClipboard, setSelectedFile, entryChanged, reloadFiles, runBulkAction]);
+        const { moved, refused, queued } = result;
+        moved.forEach(({ id, file }) => entryChanged(id, file));
+        if (refused.length > 0) {
+            message.warning(describeRefused(refused), 6);
+            setClipboard(newer => newer ?? clipboardAfterPaste(clipboard, refused));
+        }
+        if (queued) {
+            const count = formatCount(items.length - moved.length - refused.length, 'file');
+            message.info(`${action === 'copy' ? 'Copying' : 'Moving'} ${count}: you can close the page`);
+            refreshActivities();
+        }
+        if (moved.length > 0) {
+            message.success(`${formatCount(moved.length, 'file')} moved`);
+            const shown = await reloadFiles();
+            // Another folder may be open by now
+            const pasted = items.length === 1 && shown?.find(file => file.id === moved[0].file.id);
+            if (pasted) {
+                setSelectedFile(pasted);
+            }
+        }
+    }, [api, clipboard, folderId, message, setClipboard, setSelectedFile, entryChanged, reloadFiles, refreshActivities]);
 
     return { open, remove, copy, cut, paste };
 }

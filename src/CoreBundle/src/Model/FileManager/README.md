@@ -10,7 +10,15 @@
 | `MangaBundle` `ApiFilesController` | `/api/libraries/{library}/files/*` | `Library::$basePath` | `ROLE_USER_MANGA` | `ROLE_ADMIN_MANGA` |
 | `VideosBundle` `ApiFilesController` | `/api/files/*` | `VIDEOS_BASE_FOLDER` | `ROLE_USER_VIDEOS` | `ROLE_ADMIN_VIDEOS` |
 
-A controller that uses the trait implements three methods: `getBaseFolder()`, `getFileManagerWriteRole()` and `getFileManagerKey()`. The second has no default, so that a new file manager has to choose who may write (`null`: everyone who can open it). The third names the root in the database (see [What each user opened](#what-each-user-opened)).
+A controller that uses the trait implements these methods:
+
+| Method | Content |
+| :--- | :--- |
+| `getBaseFolder()` | The root |
+| `getFileManagerWriteRole()` | Who may write. It has no default, so that a new file manager has to choose (`null`: everyone who can open it) |
+| `getFileManagerKey()` | The name of the root in the database (see [What each user opened](#what-each-user-opened)) |
+| `getFileManagerSite()`, `getFileManagerAddress()` | The site whose panel shows what the worker copies, and the page of the file manager (see [Copy and move](#copy-and-move)) |
+| `getFileManagerLibrary()` | The library it is of, for the panel. `null` by default |
 
 ## Routes
 
@@ -22,7 +30,7 @@ A controller that uses the trait implements three methods: `getBaseFolder()`, `g
 | `GET` | `/info` | | Free and total space of the disk, features |
 | `GET` | `/meta` | `id` | Metadata of an image, video or audio file (`FileMetadataReader`) |
 | `GET` | `/direct`, `/preview` | `id`, `download` (`/direct`) | The file itself (`Range` requests, `X-Accel-Redirect` behind Caddy) |
-| `GET` | `/thumbnail` | `id`, `v` (size and time of the file, only to have a new address when it changes) | The thumbnail of an image or a video as WebP, a `404` without a body when it has none (see [Grid](#as-a-list-or-as-a-grid)) |
+| `GET` | `/thumbnail` | `id`, `v` (size and time of the file, only to have a new address when it changes) | The thumbnail of an image or a video as WebP, a `404` without a body when it has none, a `503` with a `Retry-After` while the server makes others (see [Grid](#as-a-list-or-as-a-grid)) |
 | `GET` | `/text` | `id` | The content of a text file |
 | `GET` | `/icons/…` | | The icons of the file types |
 | `GET` | `/position` | `id` | Where the user left a video or an audio: `{position, duration}` in seconds, both `null` when it was never played |
@@ -34,7 +42,7 @@ A controller that uses the trait implements three methods: `getBaseFolder()`, `g
 | `POST` | `/text` | `id`, `content` | Write a text file |
 | `POST` | `/make-folder`, `/make-file` | `id`, `name` | Create a folder or an empty file in the folder `id` |
 | `POST` | `/rename-folder`, `/rename-file` | `id`, `name` | Rename in place |
-| `POST` | `/copy`, `/move` | `id`, `to` | Copy or move one file into the folder `to`. A copy whose name is taken gets a number ("file (1).txt"), a move answers `409` |
+| `POST` | `/paste` | `action` (`copy` or `move`), `files` (their paths), `to` | Copy or move files into the folder `to`: `{moved: [{id, file}], refused: [{id, reason}], queued}` (see [Copy and move](#copy-and-move)) |
 | `POST` | `/delete-folder`, `/delete-file` | `id` | Delete a file, or a folder with its content |
 | `POST` | `/upload` | `id` (query), `file`, `original_path` | Upload a file into the folder `id`; `original_path` holds its sub-folders when a whole folder is uploaded. `409` for a name in use, `413` for a request over the limits of PHP (`upload_max_filesize`, `post_max_size`), `400` for a file that did not arrive whole |
 | `POST` | `/upload-part` | `id` (query), `file`, `original_path`, `upload`, `offset`, `size` | A part of a large file (see [Uploads](#uploads)): the name of the upload (32 hexadecimal digits, chosen by the page), the place of the part and the size of the whole file |
@@ -80,14 +88,14 @@ The button next to the path changes between the list and a grid of cards with th
 - **The same table** (`files/FilesTable.jsx`): in the grid it draws its rows as cards (`files/FilesGrid.jsx`, with `renderRows` of the [standard table](../../../assets/components/standard-table/README.md)) under its own header, which sorts and filters as in the list. Folders first, then files. Clicks, ctrl and shift, "Select" on a phone, double click, the menu, the preview, the file of a link and the bar under the rows are the code of the list. Changing the view keeps the sorting, the filters and the selection.
 - **A card** has the thumbnail of an image or a video, or the icon of the others, the name, and the size of a file or the date of a folder. A drawing (`.svg`) is shown by the browser itself. The results of a search have the thumbnails too while the grid is on.
 - **Long folders**: menus, checkboxes and thumbnails are only on the cards near the view, the others have their name. A folder of 2,000 photos opens in 2 s with the assets of the development, where the list takes 12 s.
-- **Requests** (`files/thumbnailQueue.js`): the page asks for three thumbnails at a time, and forgets the ones that left the view before their turn. The browser keeps each one, and also a `404`, by the size and the time of the file.
+- **Requests** (`files/thumbnailQueue.js`): the page asks for two thumbnails at a time, and forgets the ones that left the view before their turn. While the server is busy with the ones of somebody else (`503` with a `Retry-After`) a refused one keeps its turn for a second, so the server gets two of these requests a second at most. Then it goes behind the others, which the server may have already, and is asked for again as long as it is in view. It asks with `fetch()`, because an `<img>` cannot tell a `503` from a `404`. The browser keeps each one, and also a `404`, by the size and the time of the file: the `<img>` that shows it finds it there.
 
 `Service/FileManager/ThumbnailMaker` makes them, 320 px on the longest side:
 
 - **When**: at the first request, then from the cache pool `core.file_thumbnails.cache` (`var/share`, 90 days), by path, size and modification time. The deploy removes the ones that expired (`cache:pool:prune`).
 - **Images**: Imagick, with the orientation of a photo and the first frame of an animation. JPEG, PNG, GIF, WebP, AVIF and TIFF, by the content of the file and not by its name. Nothing can stop Imagick while it reads, so an image over 32 megapixels has no thumbnail (200 for a JPEG, which is reduced while it is read).
 - **Videos**: the key frame at a fifth of the length, with `ffprobe` and `ffmpeg`, 15 seconds each at most.
-- **Two at a time**, whoever asks (a lock). The other requests wait up to 20 seconds, then answer `503` and the card keeps its icon until the next view. The session is closed before the work, as in a search.
+- **Two at a time**, whoever asks (a lock). The other requests answer `503` at once, with a `Retry-After` of a second: one that waited would keep a PHP process busy, and there are few of them for all the sites. The session is closed before the work, as in a search.
 - **No thumbnail** (a broken file, a format that is not read, too large, too slow, `ffmpeg` missing): the icon. The failure is remembered for a day, in the cache and in the browser.
 
 ## Search
@@ -121,20 +129,46 @@ Files and folders are uploaded from the "+" of the tree, into the open folder (`
 - **Never over another file**: the name is checked at every part, and again before the move: `409` when something took it meanwhile. Two uploads with the same name that end together take turns (a lock for each name), so the second one gets the `409`.
 - **Refused before it starts**, a small file too: a folder the server cannot write in (`409`), and a name over 255 bytes, of the file or of one of its folders (`400`).
 - **Free space** is checked before the first part, for the whole file: `409`. The page also checks the files chosen together, with the ones still on their way, before any of them starts (`add/useFreeSpaceCheck.js`): when they do not fit none is sent, with a message.
-- **Hidden**: `.fm-uploads` does not exist for the file manager: not in the listings, the tree or the search, `404` on every route. The folder goes away with the last upload in it.
+- **Hidden**: `.fm-uploads` does not exist for the file manager, wherever it is (a [copy](#copy-and-move) has one in the folder it goes to): not in the listings, the tree or the search, `404` on every route. The folder goes away with the last upload in it.
 - **Abandoned uploads** (the page was closed, the network did not come back) are removed after a day, by the next upload in the same root.
 - **Lost answers**: when the answer to the last part does not arrive, the page sends that part again and the file is already in its place. The server answers `200` when the temporary file of this upload is gone, and the file with that name has the size of the upload and ends with that part (`PartialUpload::isFinished()`). A small file is not sent again: the page shows the upload as failed, and the listing, read again at the end, has the file when it arrived.
 
+## Copy and move
+
+"Paste" is one request, `POST /paste`, whatever the number of files. Folders are not copied or moved.
+
+- **At once**: a move to a folder on the same disk is a rename, so the request does it. `moved` has the new entry of each file.
+- **On the worker**: every copy, and a move to another disk (the root of the videos holds several), which is a copy and a deletion. They are one operation (`PasteFilesMessage`) on the `files_async` queue, which has a worker of its own. Two pastes wait one behind the other. The page can be closed.
+- **Refused**: a file that is not there, and a file to move whose name is in use, are in `refused` with the reason. The others go on. A path that is not accepted, a destination that is not there or cannot be written, and too little free space for what is to be copied refuse the whole request, before anything is moved.
+- **Name in use**: a copy gets a number ("file (1).txt"), a move is refused. Nothing is ever replaced. Both are decided when the file takes its name, under the lock that the uploads use too.
+
+**The copy of a file** (`Service/FileManager/FileMover`):
+
+1. All that the request checked is checked again, since hours can have passed: the root (its disk may not be mounted any more), the paths, the links, the free space. The folder it goes to must still be on the disk it was on (`PasteFilesMessage::$disk`): the folder a disk is mounted on is there also without it, and the files would go to the disk of the system.
+2. It goes in chunks of 32 MB to a temporary file, `.fm-uploads/{id of the run}` in the folder it goes to, so on its disk.
+3. When it is whole it takes its name with a rename. It has the rights of an uploaded file (`0664`).
+4. The original of a move is deleted only after that, once the disk has written the copy. One that was saved again meanwhile stays, with an error, and so does the copy. The new file keeps its time, and what each user [opened](#what-each-user-opened) follows it. When the database does not answer, only that is lost: the file is moved.
+
+A file that changes while it is copied is an error, so a file that is still being written is never moved by half. A copy that fails or is stopped leaves nothing, and the original stays. Only when the folder it goes to is renamed meanwhile an empty `.fm-uploads/{id of the run}` stays in it.
+
+**The panel** of the site ([guide](../../Service/Activity/README.md)) shows the paste to the admins (`PasteProgress`): "Copy 3 files", how many bytes are done, a link to the folder, and the files that could not be copied with the reason. "Stop" stops it before the next chunk: the files already copied or moved stay. A disk that is not there ends the run.
+
+**A worker that is killed** (a server that restarts, a stop that waited for more than 30 minutes): the panel says "Interrupted", and the rest is not copied by itself. The temporary file is deleted a day later, when the queue gives the message again (`redeliver_timeout`).
+
+On dev there is no worker: `php bin/console messenger:consume files_async --limit=1` does a paste.
+
+**In the page**: what was accepted leaves the clipboard. What was refused stays there, with a message that says why. When a paste of the worker ends, whoever started it, the pages that have one of its folders open load it again (`pages` of its row): the table keeps its place and its selection, and a file that was moved away leaves the preview. The results of a search do not change: they show a file that the worker moved where it was, until the next search.
+
 ## Several files at once
 
-There is no route for many entries: the page sends one request per entry to the routes above, so each keeps its own rules, checks and answer. Only who may write sees any of it (`readOnly` hides the checkboxes too).
+A paste is one request. For the deletions there is no route for many entries: the page sends one request per entry, so each keeps its own rules, checks and answer. Only who may write sees any of it (`readOnly` hides the checkboxes too).
 
 - **Selection** (`files/FilesTable.jsx`, `useSelection`), in the list and in the grid: checkboxes, ctrl+click and shift+click on a computer, where a plain click still opens the preview; on a phone "Select" in the header of the table shows the checkboxes, and until it is over a tap on a row selects it instead of opening it. The selection survives sorting, filters, the preview and a reload, and ends when another folder is opened. Rows hidden by a filter stay selected: the bar says how many they are.
 - **Actions** (`files/useFileActions.jsx`): `remove`, `copy`, `cut` and `paste` work on a list of entries, wherever it comes from. The menu of a row passes its own row (always only that one), the bar under the table the selected rows.
   - **Delete** counts files and folders apart in its confirmation, and says that a folder goes with everything inside it. Two requests at a time: the libraries are on a hard disk.
-  - **Copy and cut** take files only, as `/copy` and `/move` do. The folders of the selection are left out and named in a message; with folders alone the two actions are disabled.
-  - **Paste**: while files are in the clipboard the bar shows them, with "Paste here" for the open folder (also in one that holds only folders, or none). One request at a time: the server looks for a free name before it writes. What fails, such as a `409` for a name already in use, stays in the clipboard. A file deleted while it waits there leaves the clipboard, and one renamed follows its new name, also through their folder: whatever deletes or renames an entry calls `entryChanged()`. A single file is pasted in the background, with a toast.
-- **Progress and result**: the dialog of `useBulkAction` ([standard table guide](../../../assets/components/standard-table/README.md#selecting-rows-rowselection-bottombar)), with "Stop", the reason of each failure and "Try again". The files that failed stay selected. A missing root (`503`), a missing role or an expired session stop it at once.
+  - **Copy and cut** take files only, as `/paste` does. The folders of the selection are left out and named in a message; with folders alone the two actions are disabled.
+  - **Paste**: while files are in the clipboard the bar shows them, with "Paste here" for the open folder (also in one that holds only folders, or none). What happens then is in [Copy and move](#copy-and-move). A file deleted while it waits there leaves the clipboard, and one renamed follows its new name, also through their folder: whatever deletes or renames an entry calls `entryChanged()`. A single file that was moved at once is selected.
+- **Progress and result** of a deletion: the dialog of `useBulkAction` ([standard table guide](../../../assets/components/standard-table/README.md#selecting-rows-rowselection-bottombar)), with "Stop", the reason of each failure and "Try again". The files that failed stay selected. A missing root (`503`), a missing role or an expired session stop it at once.
 - At the end the open folder is loaded again once, and the folder tree when folders were deleted. An action that ends after another folder was opened shows that folder.
 
 ## What each user opened
@@ -183,11 +217,11 @@ The example is `AnimeBundle`, with its series and its films (`FilesPage.jsx`, se
 
 ## Missing root
 
-A root folder that does not exist (typically an unmounted disk) answers `503` on every route that uses it, with a message that asks whether the disk is mounted, without the path of the server. It is not a `404`, which speaks of one path: here nothing can work, and the pages stop an action on several files at the first such answer. It is not logged, like every `FileManagerException`: the page shows the reason. The file manager never creates it: a folder made again under the mount point would take the next files. An unmounted disk whose root is the mount point itself cannot be told from an empty folder.
+A root folder that does not exist (typically an unmounted disk) answers `503` on every route that uses it, with a message that asks whether the disk is mounted, without the path of the server. It is not a `404`, which speaks of one path: here nothing can work, and the pages stop an action on several files at the first such answer. It is not logged, like every `FileManagerException`: the page shows the reason. The file manager never creates it: a folder made again under the mount point would take the next files. An unmounted disk whose root is the mount point itself cannot be told from an empty folder, except by a [paste](#copy-and-move) that was sent before.
 
 ## Errors
 
-`FileManagerException` (`400`, `404`, `409`, `413`, `503`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination, a name already in use, whatever uses it (a file, a folder or a link), or an upload that cannot go on: a folder the server cannot write in, no free space, or its first parts are gone.
+`FileManagerException` (`400`, `404`, `409`, `413`, `503`) is a `UserFacingHttpExceptionInterface`: its message reaches the page also in production. `409` means a missing source, a missing destination, a name already in use, whatever uses it (a file, a folder or a link), or an upload or a paste that cannot go on: a folder the server cannot write in, no free space, or the first parts of the upload are gone. A `503` with a `Retry-After` is not about the root: the server makes the thumbnails of others.
 
 ## Cost of a listing
 
@@ -198,14 +232,18 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | Test | Covers |
 | :--- | :--- |
 | `tests/CoreBundle/Model/FileManager/FileManagerRootTest` | Accepted and refused paths and names, links, a root that is a link, a missing root |
-| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, copy and move with links, uploads that did not arrive, search and thumbnails (also with the session closed), roles |
-| `tests/CoreBundle/Controller/FileManagerOpenedFilesTest` | The positions and the recent files through HTTP: of the user who asks and of that file manager only, refused values, the order and the limit of the list, the files that are gone, what a rename, a move and a deletion do to them, the keys of the five file managers |
+| `tests/CoreBundle/Controller/FileManagerConfinementTest` | Every action of the trait (found by reflection: a new one fails the test until it is described there) through HTTP: refused paths and names, the root, links, with the disk unchanged; listings, folder tree, deletions, uploads that did not arrive, search and thumbnails (also with the session closed), roles |
+| `tests/CoreBundle/Controller/FileManagerOpenedFilesTest` | The positions and the recent files through HTTP: of the user who asks and of that file manager only, refused values, the order and the limit of the list, the files that are gone, what a rename, a move and a deletion do to them, the keys of the five file managers, their sites and their pages |
 | `tests/CoreBundle/Repository/OpenedFileRepositoryTest` | The queries, compiled without a database |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the five controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
 | `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads; free space |
+| `tests/CoreBundle/Controller/FileManagerPasteTest` | A paste through HTTP and on the worker: what is moved at once, what is queued, what is refused and why, the free space, the row of the panel, "Stop" while it waits. The other disk is simulated: the test answers whether the folder is on the same one |
+| `tests/CoreBundle/Service/FileManager/FileMoverTest` | The copy of a file: its chunks, its rights and its time, stopped in the middle, a file that changes, a name that is taken or a folder that is renamed meanwhile, links, an original that cannot be deleted or that changes before it is, a destination on another disk than before (simulated), a database that fails, what a killed worker left. A move between two real disks (`/tmp` and `/dev/shm`, skipped where they are one) |
+| `tests/CoreBundle/MessageHandler/FileManager/PasteFilesMessageHandlerTest` | A paste of several files on the worker: its steps in bytes, the errors, "Stop", a disk that goes away, a message that is given again |
+| `tests/CoreBundle/assets/fileManager.test.js` (`npm test`) | The folder a link of the panel opens, the clipboard after a paste, the queue of the thumbnails |
 | `tests/CoreBundle/Service/FileManager/FileMetadataReaderTest` | The metadata of images, videos and audios (with a script in place of `ffprobe`), broken files, `ffprobe` missing or too slow, the answers of `/info` and `/meta` |
 | `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on every page of a file manager, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |
 | `tests/CoreBundle/Controller/FileManagerDirectFileTest` | Files served by Caddy or by PHP, `Range` requests |
-| `tests/VideosBundle/Controller/VideosSiteTest` | The videos site as its users have it: pages and API with the roles of the database, a write as a user and as an admin, a listing, a video sent whole and in pieces (`Range`) |
+| `tests/VideosBundle/Controller/VideosSiteTest` | The videos site as its users have it: pages and API with the roles of the database, a write as a user and as an admin, the panel and its live updates for the admins only, a listing, a video sent whole and in pieces (`Range`) |

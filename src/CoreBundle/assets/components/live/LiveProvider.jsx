@@ -12,7 +12,7 @@ export const OPENED = 'opened';
  * The live updates of a page, on one connection for all its components: useLive() listens to it. It is in the layouts,
  * above PageLayout, whose header shows the operations. A page outside of them, such as a reader, has none.
  *
- * @param {string|string[]} topics of the Mercure hub
+ * @param {?string|string[]} topics of the Mercure hub; without any there is no connection
  * @param {React.ReactNode} children
  */
 export default function LiveProvider({ topics, children }) {

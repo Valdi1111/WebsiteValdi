@@ -1,6 +1,6 @@
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import EntryIcon from "@CoreBundle/components/file-manager/files/EntryIcon";
-import { isLoaded, loadThumbnail } from "@CoreBundle/components/file-manager/files/thumbnailQueue";
+import { fetchThumbnail, isLoaded, loadImage, loadThumbnail } from "@CoreBundle/components/file-manager/files/thumbnailQueue";
 import React from "react";
 
 /**
@@ -12,19 +12,20 @@ import React from "react";
  */
 export default function EntryThumbnail({ entry, size }) {
     const { api } = useFileManager();
+    // The server makes no thumbnail of a drawing, which the browser shows at any size
+    const isDrawing = entry.type === "image" && entry.extension.toLowerCase() === "svg";
     let url = null;
     if (entry.type === "image" || entry.type === "video") {
-        // The server makes no thumbnail of a drawing, which the browser shows at any size
-        url = entry.extension.toLowerCase() === "svg" ? api.fmDirectUrl(entry.id) : api.fmThumbnailUrl(entry);
+        url = isDrawing ? api.fmDirectUrl(entry.id) : api.fmThumbnailUrl(entry);
     }
 
     const [shown, setShown] = React.useState(() => isLoaded(url) ? url : null);
     React.useEffect(() => {
         if (url !== null && !isLoaded(url)) {
-            return loadThumbnail(url, () => setShown(url));
+            return loadThumbnail(url, isDrawing ? loadImage : fetchThumbnail, () => setShown(url));
         }
         setShown(url);
-    }, [url]);
+    }, [url, isDrawing]);
 
     return url !== null && shown === url
         ? <img src={url} alt="" draggable={false} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}/>

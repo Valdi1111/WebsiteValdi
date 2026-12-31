@@ -10,6 +10,7 @@ enum ActivitySite: string
     case Anime = 'anime';
     case Books = 'books';
     case Manga = 'manga';
+    case Videos = 'videos';
 
     /**
      * Who sees the operations: their errors have the names of the files.

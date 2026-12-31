@@ -3,6 +3,7 @@
 namespace App\VideosBundle\Controller;
 
 use App\CoreBundle\Controller\FileManagerTrait;
+use App\CoreBundle\Model\Activity\ActivitySite;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Routing\Attribute\Route;
@@ -33,6 +34,16 @@ class ApiFilesController extends AbstractController
     protected function getFileManagerWriteRole(): ?string
     {
         return 'ROLE_ADMIN_VIDEOS';
+    }
+
+    protected function getFileManagerSite(): ActivitySite
+    {
+        return ActivitySite::Videos;
+    }
+
+    protected function getFileManagerAddress(): string
+    {
+        return '/files';
     }
 
 }

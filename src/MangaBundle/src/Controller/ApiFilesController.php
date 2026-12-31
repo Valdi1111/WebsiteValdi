@@ -4,6 +4,7 @@ namespace App\MangaBundle\Controller;
 
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Controller\FileManagerTrait;
+use App\CoreBundle\Model\Activity\ActivitySite;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -32,5 +33,20 @@ class ApiFilesController extends AbstractController
     protected function getFileManagerWriteRole(): ?string
     {
         return 'ROLE_ADMIN_MANGA';
+    }
+
+    protected function getFileManagerSite(): ActivitySite
+    {
+        return ActivitySite::Manga;
+    }
+
+    protected function getFileManagerAddress(): string
+    {
+        return "/libraries/{$this->library->getId()}/files";
+    }
+
+    protected function getFileManagerLibrary(): array
+    {
+        return ['id' => (int) $this->library->getId(), 'name' => $this->library->getName()];
     }
 }

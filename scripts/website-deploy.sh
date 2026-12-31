@@ -56,8 +56,9 @@ echo "2) Stop the Messenger workers and the schedulers"
 # From the pull to the cache warmup the code on disk changes piece by piece: a worker still running would mix the old
 # classes it has in memory with the new ones. Not stopped here:
 # - node-services, restarted further on;
-# - the workers of the long jobs (type "messenger-download" in programs.list): a stop waits for the running download or
-#   EPUBCheck run, up to 30 minutes. They restart with the new code after their job ("messenger:stop-workers").
+# - the workers of the long jobs (type "messenger-download" in programs.list): a stop waits for the running download,
+#   EPUBCheck run or copy of files, up to 30 minutes. They restart with the new code after their job
+#   ("messenger:stop-workers").
 LONG_JOBS="$(awk -F'|' '$1 == "messenger-download" { print ":website-messenger-" $2 }' scripts/supervisor/programs.list)"
 # "status" exits with an error when a program is not running: the list matters, not the exit status
 mapfile -t WORKERS < <(sudo supervisorctl status "$SUPERVISOR_GROUP:*" | awk -v group="$SUPERVISOR_GROUP:" 'index($1, group) == 1 && $1 !~ /:$/ { print $1 }' \

@@ -21,7 +21,8 @@ class ActivityTopicProviderTest extends TestCase
             ['https://anime.valdi.ovh/operations', 'https://books.valdi.ovh/operations'],
             $provider->topicsFor(new User(), ['ROLE_ADMIN_BOOKS', 'ROLE_ADMIN_ANIME']),
         );
-        $this->assertSame([], $provider->topicsFor(new User(), ['ROLE_ADMIN', 'ROLE_USER_MANGA', 'ROLE_USER']));
+        $this->assertSame(['https://videos.valdi.ovh/operations'], $provider->topicsFor(new User(), ['ROLE_ADMIN_VIDEOS']));
+        $this->assertSame([], $provider->topicsFor(new User(), ['ROLE_ADMIN', 'ROLE_USER_MANGA', 'ROLE_USER_VIDEOS', 'ROLE_USER']));
     }
 
     public function testThePagesListenToTheSameTopics(): void

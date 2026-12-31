@@ -247,11 +247,19 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         [openFolder],
     );
 
-    // Initialize the storage statistics on mount
     React.useEffect(() => {
         setClipboard(null);
-        api.withErrorHandling().fmInfo().then(res => setInfo(res.data), () => {});
     }, [api]);
+
+    // The space of the disk of the open folder: a root can have folders on several disks. The one before stays until the
+    // answer. A failure is not told here: the listing, or the search, has the same one
+    React.useEffect(() => {
+        let isOpen = true;
+        api.fmInfo(selectedFolder.id).then(({ data }) => isOpen && setInfo(data), () => {});
+        return () => {
+            isOpen = false;
+        };
+    }, [api, selectedFolder.id]);
 
     // Another folder was opened, here or with the browser's back button
     React.useEffect(() => {

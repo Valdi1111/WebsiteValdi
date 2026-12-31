@@ -72,6 +72,7 @@ The open folder of a file manager is the one in the address of its page, and is 
 | `/files?path=/old.php/x` | A folder with `.php` in its path. Caddy answers `404` to every address whose path contains `.php` (`docker/caddy/Caddyfile`, `scripts/setup-server.sh`), so this one goes in the search |
 
 - **History**: opening a folder, from anywhere, adds an entry to the browser's history: Back and Forward move between folders, and a reload stays there. The tree unfolds down to the open folder and brings it into view. In a window of less than 992 px the tree is hidden at first, and the first button of the header shows it (below 768 px in a drawer). A link to a deep folder costs one request for its files and one for the tree, at the same time.
+- **The space** under the tree is the one of the disk of the open folder (`GET /info`), asked again when another folder is opened.
 - **Copy link**: in the menu of a row (files and folders), in the menu of the tree and in the header of the preview, for every user. It copies the absolute address, with a toast; where the page cannot write the clipboard (no HTTPS, or refused) it shows the address to copy. The copied address also encodes what a chat would cut off (`Suzume (2022)` would lose its bracket).
 - **A link gives no access**: the login and the role of the site come first, as for any page. After the login the browser goes on to the link.
 - **`?file=`** goes away, in place, once another file is chosen or the preview is closed. Another folder has an address of its own; going back shows the file again if it was still open.
@@ -139,7 +140,7 @@ Files and folders are uploaded from the "+" of the tree, into the open folder (`
 
 - **At once**: a move to a folder on the same disk is a rename, so the request does it. `moved` has the new entry of each file.
 - **On the worker**: every copy, and a move to another disk (the root of the videos holds several), which is a copy and a deletion. They are one operation (`PasteFilesMessage`) on the `files_async` queue, which has a worker of its own. Two pastes wait one behind the other. The page can be closed.
-- **Refused**: a file that is not there, and a file to move whose name is in use, are in `refused` with the reason. The others go on. Some things refuse the whole request, before anything is moved: a path that is not accepted, a destination that is not there and, when the worker has something to copy, a destination that cannot be written or has too little free space. When every file only needs a rename, a destination that cannot be written puts each of them in `refused`, and the reason is in the log of the site.
+- **Refused**: a file that is not there, a file to move whose name is in use, and a file to rename when its folder or the destination cannot be written are in `refused` with the reason. The others go on. Some things refuse the whole request, before anything is moved: a path that is not accepted, a destination that is not there and, when the worker has something to copy, a destination that cannot be written or has too little free space.
 - **Name in use**: a copy gets a number ("file (1).txt"), a move is refused. Nothing is ever replaced. Both are decided when the file takes its name, under the lock that the uploads use too.
 
 **The copy of a file** (`Service/FileManager/FileMover`):

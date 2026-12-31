@@ -66,9 +66,7 @@ class FileMover
      */
     public function checkRoom(FileManagerRoot $root, string $folder, int $size): void
     {
-        if (!is_writable($root->absolute($folder))) {
-            throw FileManagerException::conflict(sprintf('The server cannot write in the folder "%s".', $folder));
-        }
+        self::checkWritable($root, $folder);
         if (disk_free_space($root->absolute($folder)) < $size) {
             throw FileManagerException::conflict('There is not enough free space on the disk.');
         }
@@ -89,6 +87,8 @@ class FileMover
         if ($newPath === $path) {
             return $path;
         }
+        self::checkWritable($root, Path::getDirectory($path));
+        self::checkWritable($root, $folder);
         try {
             $isMoved = $this->take($root, $newPath, static fn () => $root->filesystem()->move($path, $newPath));
         } catch (FilesystemException $e) {
@@ -301,6 +301,13 @@ class FileMover
         return Path::join($folder, $number === 0
             ? basename($path)
             : sprintf('%s (%d)%s', Path::getFilenameWithoutExtension($path), $number, $extension === '' ? '' : ".$extension"));
+    }
+
+    private static function checkWritable(FileManagerRoot $root, string $folder): void
+    {
+        if (!is_writable($root->absolute($folder))) {
+            throw FileManagerException::conflict(sprintf('The server cannot write in the folder "%s".', $folder));
+        }
     }
 
     private static function nameInUse(): FileManagerException

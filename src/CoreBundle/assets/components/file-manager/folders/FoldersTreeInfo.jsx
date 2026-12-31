@@ -4,7 +4,7 @@ import { Flex, Progress } from "antd";
 import React from "react";
 
 /**
- * Disk usage progress bar and capacity indicator displayed at the bottom of the tree sidebar.
+ * Usage and capacity of the disk of the open folder, at the bottom of the tree sidebar.
  */
 export default function FoldersTreeInfo() {
     const { info } = useFileManager();

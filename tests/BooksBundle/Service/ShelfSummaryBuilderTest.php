@@ -8,8 +8,10 @@ use App\BooksBundle\Model\ShelfSummary;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\CoreBundle\Model\Metadata\CoverSource;
+use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -29,6 +31,8 @@ use Symfony\Component\Clock\MockClock;
  */
 class ShelfSummaryBuilderTest extends TestCase
 {
+    use ShelfSeriesTestTrait;
+
     /** @var list<array{string, string}> path and filter of each thumbnail URL asked for */
     private array $thumbnails = [];
 
@@ -45,7 +49,7 @@ class ShelfSummaryBuilderTest extends TestCase
             return "https://books.test/media/cache/resolve/$filter/$path$query";
         });
 
-        return new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager), new NewVolumeFinder(new MockClock('2026-12-26')));
+        return new ShelfSummaryBuilder(new BookCoverUrlGenerator($cacheManager), new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-26'))));
     }
 
     private function shelf(int $id, string $name, string $path): Shelf
@@ -165,6 +169,19 @@ class ShelfSummaryBuilderTest extends TestCase
         $this->assertSame([12, null], [$summary->coverBookId, $summary->coverUrl]);
     }
 
+    public function testTheCoverOfTheMainSeries(): void
+    {
+        $shelf = $this->shelf(5, 'Saga', '/Saga');
+        self::addSeries($shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101]);
+
+        [$summary] = $this->builder()->build([$shelf], [
+            self::row(5, 11, '/Saga/Fanbook.epub', '2026-01-01', true, 'abc'),
+            self::row(5, 12, '/Saga/Part 1/Saga - Vol 1.epub', '2026-01-01', true, 'def'),
+        ])['shelves'];
+
+        $this->assertSame([12, 'https://books.test/media/cache/resolve/books_thumb/12?v=def'], [$summary->coverBookId, $summary->coverUrl], 'As on the page of the shelf (ShelfViewTest)');
+    }
+
     public function testAShelfWithoutBooks(): void
     {
         $result = $this->builder()->build([$this->shelf(7, 'Saga', '/Saga')], []);
@@ -186,31 +203,30 @@ class ShelfSummaryBuilderTest extends TestCase
 
     public function testTheNewVolumesOfAShelfAreCounted(): void
     {
-        $overlord = $this->shelf(5, 'Overlord', '/Overlord')->setReleases([
-            ['title' => 'Overlord, Vol. 1', 'date' => 20160524],
-            ['title' => 'Overlord, Vol. 2', 'date' => 20160927],
-            ['title' => 'Overlord, Vol. 3', 'date' => 20170131],
-        ]);
+        $overlord = $this->shelf(5, 'Overlord', '/Overlord');
+        self::addSeries($overlord, 2405, 'Overlord', ['Overlord, Vol. 1' => 20160524, 'Overlord, Vol. 2' => 20160927, 'Overlord, Vol. 3' => 20170131]);
+        self::addSeries($overlord, 2406, 'Fanbook', ['Fanbook, Vol. 1' => 20160524, 'Fanbook, Vol. 2' => 20160927], 'side story');
         $saga = $this->shelf(7, 'Saga', '/Saga');
 
         $result = $this->builder()->build([$overlord, $saga], [
             self::row(5, 1, '/Overlord/Overlord - LN 01.epub', '2026-01-01'),
+            self::row(5, 4, '/Overlord/Side/Fanbook 1.epub', '2026-01-01'),
+            self::row(5, 5, '/Overlord/Side/Fanbook - Vol. 1.epub', '2026-01-01'),
             self::row(7, 2, '/Saga/Saga - LN 01.epub', '2026-01-01'),
             self::row(null, 3, '/Overlord - LN 02.epub', '2026-01-01'),
         ]);
 
-        $this->assertSame(2, $result['shelves'][0]->newVolumesCount, 'A book in no shelf does not count for it');
+        $this->assertSame(3, $result['shelves'][0]->newVolumesCount, 'Of both series. A book in no shelf does not count for it');
         $this->assertSame(0, $result['shelves'][1]->newVolumesCount, 'A shelf without a series');
         $this->assertSame(0, $result['not_in_shelves']->newVolumesCount);
     }
 
     public function testTheUpcomingVolumesOfEveryShelfByDate(): void
     {
-        $overlord = $this->shelf(5, 'Overlord', '/Overlord')->setReleases([
-            ['title' => 'Overlord, Vol. 2', 'date' => 20270199],
-            ['title' => 'Overlord, Vol. 3', 'date' => 20270601],
-        ]);
-        $saga = $this->shelf(7, 'Saga', '/Saga')->setReleases([['title' => 'Saga, Vol. 2', 'date' => 20270131]]);
+        $overlord = $this->shelf(5, 'Overlord', '/Overlord');
+        self::addSeries($overlord, 2405, 'Overlord', ['Overlord, Vol. 2' => 20270199, 'Overlord, Vol. 3' => 20270601]);
+        $saga = $this->shelf(7, 'Saga', '/Saga');
+        self::addSeries($saga, 1, 'Saga', ['Saga, Vol. 2' => 20270131]);
 
         $result = $this->builder()->build([$overlord, $saga], [
             self::row(5, 1, '/Overlord/Overlord - LN 01.epub', '2026-01-01'),

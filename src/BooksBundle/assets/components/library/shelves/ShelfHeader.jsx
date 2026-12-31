@@ -1,5 +1,6 @@
 import SeriesOverview from "@BooksBundle/components/library/series/SeriesOverview";
-import { mainAction, ownedOf, ranobeDbUrl } from "@BooksBundle/utils/shelf";
+import { ranobeDb } from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
+import { mainAction, metadataAtTop, ownedOf } from "@BooksBundle/utils/shelf";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { formatCount } from "@CoreBundle/format-utils";
 import React from "react";
@@ -24,14 +25,14 @@ export default function ShelfHeader({ shelf, groups, total, onMatch }) {
         progress={`${read > 0 ? `${read} / ` : ''}${formatCount(total, 'book')}${read > 0 ? ' read' : ''}`}
         read={read}
         total={total}
-        owned={ownedOf(shelf)}
+        owned={ownedOf(shelf.main_series)}
         lastRead={shelf.last_read}
         originalUrl={shelf.original_url}
         translationGroup={shelf.translation_group}
         action={action && { to: paths.book(action.bookId), label: action.label, note: action.note }}
-        metadata={shelf.metadata}
+        metadata={metadataAtTop(shelf, groups)}
         match={shelf.match}
-        source={shelf.ranobedb_id && { name: 'RanobeDB', url: ranobeDbUrl(shelf.ranobedb_id) }}
+        source={shelf.ranobedb_id && ranobeDb(shelf.ranobedb_id)}
         artistsLabel="Illustrators"
         onMatch={onMatch}
     />;

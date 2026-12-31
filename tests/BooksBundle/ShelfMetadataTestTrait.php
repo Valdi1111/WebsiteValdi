@@ -14,8 +14,10 @@ use App\BooksBundle\Service\Metadata\CoverManager;
 use App\BooksBundle\Service\Metadata\CoverStore;
 use App\BooksBundle\Service\Metadata\ShelfMatcher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
+use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Service\Metadata\MetadataMatcher;
 use App\Tests\CoreBundle\MangaBakaTestTrait;
@@ -36,6 +38,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 trait ShelfMetadataTestTrait
 {
     use MangaBakaTestTrait;
+    use ShelfSeriesTestTrait;
 
     private Library $library;
 
@@ -67,6 +70,7 @@ trait ShelfMetadataTestTrait
             '/series?q=Spice%20and%20Wolf&' => new JsonMockResponse(['series' => [['id' => 677, 'title' => 'Spice and Wolf']]]),
             '/series?' => new JsonMockResponse(['series' => []]),
             '/series/677' => new MockResponse((string) file_get_contents(__DIR__ . '/Fixtures/ranobedb/series-677.json')),
+            '/series/6039' => new MockResponse((string) file_get_contents(__DIR__ . '/Fixtures/ranobedb/series-6039.json')),
         ];
         $this->answers = [
             '/v1/source/anilist/39115' => self::fixture('source-anilist.json'),
@@ -150,7 +154,7 @@ trait ShelfMetadataTestTrait
         }), $this->clock);
         $mangaBaka = $this->client();
 
-        return new ShelfMatcher(new ShelfReleaseUpdater($ranobeDb), $mangaBaka, new MetadataMatcher($mangaBaka), $this->metadataRepository(), $this->createStub(EntityManagerInterface::class));
+        return new ShelfMatcher(new ShelfReleaseUpdater($ranobeDb, $this->metadataRepository(), $this->createStub(EntityManagerInterface::class)), $mangaBaka, new MetadataMatcher($mangaBaka), new ShelfSeriesSorter(new NewVolumeFinder($this->clock)));
     }
 
     private function cacheManager(): CacheManager

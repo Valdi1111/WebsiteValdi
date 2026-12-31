@@ -10,6 +10,10 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
+/**
+ * A folder of the library with a name. Its main series on RanobeDB is getRanobedbId(), null until one is found by name or
+ * given by an admin, and its metadata are in ShelfMetadata.
+ */
 #[ORM\UniqueConstraint(name: 'IDX_library_name', columns: ['library_id', 'name'])]
 #[ORM\UniqueConstraint(name: 'IDX_library_path', columns: ['library_id', 'path'])]
 #[ORM\Index(name: 'FK_shelf_library', columns: ['library_id'])]
@@ -17,6 +21,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\Entity(repositoryClass: ShelfRepository::class)]
 class Shelf
 {
+    use SeriesSourcesTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -41,33 +47,9 @@ class Shelf
     #[ORM\JoinColumn(name: 'library_id', referencedColumnName: 'id', onDelete: 'SET NULL')]
     private ?Library $library = null;
 
-    /** The series of the shelf on RanobeDB, null until one is found by name or given by an admin */
-    #[ORM\Column(name: 'ranobedb_id', nullable: true)]
-    private ?int $ranobedbId = null;
-
-    /** An admin chose that series: it is certain, also when its titles are not the name of the shelf */
+    /** An admin chose its series on RanobeDB: it is certain, also when its titles are not the name of the shelf */
     #[ORM\Column(name: 'ranobedb_manual', options: ['default' => false])]
     private bool $ranobedbManual = false;
-
-    /**
-     * The volumes of that series with an English release, in order, as RanobeDbSeries::$volumes has them
-     *
-     * @var list<array{title: string, date: int}>|null
-     */
-    #[ORM\Column(type: Types::JSON, nullable: true)]
-    private ?array $releases = null;
-
-    /** The series of the shelf on MangaBaka, null when it is not matched with any (ShelfMetadata) */
-    #[ORM\Column(name: 'mangabaka_id', nullable: true)]
-    private ?int $mangabakaId = null;
-
-    /** The web page an admin says the files come from */
-    #[ORM\Column(length: 2000, nullable: true)]
-    private ?string $originalUrl = null;
-
-    /** Who translated it, as an admin writes it */
-    #[ORM\Column(length: 255, nullable: true)]
-    private ?string $translationGroup = null;
 
     /**
      * @var Collection<int, Book>
@@ -76,9 +58,19 @@ class Shelf
     #[ORM\OrderBy(['url' => \SortDirection::Ascending])]
     private Collection $books;
 
+    /** @var Collection<int, ShelfSeries> */
+    #[ORM\OneToMany(targetEntity: ShelfSeries::class, mappedBy: 'shelf', cascade: ['persist'], orphanRemoval: true)]
+    private Collection $series;
+
+    /** @var Collection<int, ShelfPart> */
+    #[ORM\OneToMany(targetEntity: ShelfPart::class, mappedBy: 'shelf', cascade: ['persist'], orphanRemoval: true)]
+    private Collection $parts;
+
     public function __construct()
     {
         $this->books = new ArrayCollection();
+        $this->series = new ArrayCollection();
+        $this->parts = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -154,18 +146,6 @@ class Shelf
         return $this->getLibrary()?->getId();
     }
 
-    public function getRanobedbId(): ?int
-    {
-        return $this->ranobedbId;
-    }
-
-    public function setRanobedbId(?int $ranobedbId): static
-    {
-        $this->ranobedbId = $ranobedbId;
-
-        return $this;
-    }
-
     public function isRanobedbManual(): bool
     {
         return $this->ranobedbManual;
@@ -174,64 +154,6 @@ class Shelf
     public function setRanobedbManual(bool $ranobedbManual): static
     {
         $this->ranobedbManual = $ranobedbManual;
-
-        return $this;
-    }
-
-    /**
-     * @return list<array{title: string, date: int}>|null
-     */
-    #[Ignore]
-    public function getReleases(): ?array
-    {
-        return $this->releases;
-    }
-
-    /**
-     * @param list<array{title: string, date: int}>|null $releases
-     */
-    public function setReleases(?array $releases): static
-    {
-        $this->releases = $releases;
-
-        return $this;
-    }
-
-    public function getMangabakaId(): ?int
-    {
-        return $this->mangabakaId;
-    }
-
-    /**
-     * The releases stay: they are the ones of RanobeDB.
-     */
-    public function setMangabakaId(?int $mangabakaId): static
-    {
-        $this->mangabakaId = $mangabakaId;
-
-        return $this;
-    }
-
-    public function getOriginalUrl(): ?string
-    {
-        return $this->originalUrl;
-    }
-
-    public function setOriginalUrl(?string $originalUrl): static
-    {
-        $this->originalUrl = $originalUrl;
-
-        return $this;
-    }
-
-    public function getTranslationGroup(): ?string
-    {
-        return $this->translationGroup;
-    }
-
-    public function setTranslationGroup(?string $translationGroup): static
-    {
-        $this->translationGroup = $translationGroup;
 
         return $this;
     }
@@ -271,4 +193,104 @@ class Shelf
         return $this->getBooks()->count();
     }
 
+    /**
+     * Its series on RanobeDB, the main one first.
+     *
+     * @return list<ShelfSeries>
+     */
+    #[Ignore]
+    public function getSeries(): array
+    {
+        $series = $this->series->getValues();
+        usort($series, static fn (ShelfSeries $a, ShelfSeries $b): int => [$b->isMain(), $a->getPosition()] <=> [$a->isMain(), $b->getPosition()]);
+
+        return $series;
+    }
+
+    #[Ignore]
+    public function getMainSeries(): ?ShelfSeries
+    {
+        return $this->series->findFirst(static fn (int $key, ShelfSeries $series): bool => $series->isMain());
+    }
+
+    public function findSeries(int $ranobedbId): ?ShelfSeries
+    {
+        return $this->series->findFirst(static fn (int $key, ShelfSeries $series): bool => $series->getRanobedbId() === $ranobedbId);
+    }
+
+    /**
+     * A new one, after the others.
+     */
+    public function addSeries(int $ranobedbId): ShelfSeries
+    {
+        $series = new ShelfSeries($this, $ranobedbId, (array_last($this->getSeries())?->getPosition() ?? -1) + 1);
+        $this->series->add($series);
+
+        return $series;
+    }
+
+    /**
+     * Takes a series of another shelf. One that this shelf has already stays as it is, unless it is the main one there.
+     */
+    public function copySeries(ShelfSeries $series): void
+    {
+        $own = $this->findSeries($series->getRanobedbId());
+        if ($own === null || $series->isMain()) {
+            ($own ?? $this->addSeries($series->getRanobedbId()))->copyFrom($series);
+        }
+    }
+
+    public function removeSeries(ShelfSeries $series): void
+    {
+        $this->series->removeElement($series);
+    }
+
+    /**
+     * What is known of its sub-folders. Not each of them has a row, and one whose books are gone can still have it.
+     *
+     * @return list<ShelfPart>
+     */
+    #[Ignore]
+    public function getParts(): array
+    {
+        return $this->parts->getValues();
+    }
+
+    public function findPart(string $folder): ?ShelfPart
+    {
+        return $this->parts->findFirst(static fn (int $key, ShelfPart $part): bool => $part->getFolder() === $folder);
+    }
+
+    /**
+     * The row of a sub-folder, a new one when it has none yet.
+     */
+    public function findOrNewPart(string $folder): ShelfPart
+    {
+        $part = $this->findPart($folder);
+        if ($part === null) {
+            $this->parts->add($part = new ShelfPart($this, $folder));
+        }
+
+        return $part;
+    }
+
+    public function removePart(ShelfPart $part): void
+    {
+        $this->parts->removeElement($part);
+    }
+
+    /**
+     * Takes what another shelf knows of a sub-folder, with the series that an admin chose for it. What this shelf knows
+     * of the same one counts more, unless an admin wrote something only in the other one.
+     */
+    public function copyPart(ShelfPart $part, ?ShelfSeries $chosen): void
+    {
+        $own = $this->findPart($part->getFolder());
+        if ($own === null || ($part->isEdited() && !$own->isEdited())) {
+            $this->findOrNewPart($part->getFolder())->takeAll($part);
+            if ($chosen !== null && $this->findSeries($chosen->getRanobedbId()) === null) {
+                $this->addSeries($chosen->getRanobedbId())->copyFrom($chosen)->setRelation(null);
+            }
+        }
+    }
 }

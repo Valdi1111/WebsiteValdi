@@ -4,24 +4,28 @@ namespace App\BooksBundle\Service\Metadata;
 
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Entity\ShelfMetadata;
+use App\BooksBundle\Entity\ShelfPart;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 /**
- * Brings the metadata of a shelf in line with MangaBaka, sets or removes its match, and gives the shelf its title.
+ * Brings the metadata of a shelf, or of one of its sub-folders, in line with MangaBaka, sets or removes its match, and gives
+ * the shelf its title.
  *
  * MangaBaka is read before anything changes, so after an error the metadata are as they were. The rows are then read
  * again, and an edit that an admin saved meanwhile counts, with its locks. A locked field stays, unless the admin asked to
  * replace the locked ones too: they are then unlocked.
  *
  * The name of the shelf is the title of its series on RanobeDB, never the one of MangaBaka, which splits some series into
- * parts or gives them the title of their first volume. So a match does not change it.
+ * parts or gives them the title of their first volume. So a match does not change it. Its status is the one of RanobeDB too,
+ * when it knows it (ShelfMetadata::takeStatus()). A sub-folder has neither, since its part can be over before the series.
  */
 class ShelfMetadataUpdater
 {
@@ -40,14 +44,15 @@ class ShelfMetadataUpdater
      * match goes first. Nothing changes when an admin gave the shelf another match meanwhile, or removed it, or gave it
      * another series on RanobeDB: the match may come from the old one.
      *
-     * @param bool $manual the match is the choice of an admin
+     * @param bool    $manual the match is the choice of an admin
+     * @param ?string $folder the name of one of its sub-folders, null for the shelf itself
      *
      * @throws HttpClientException
      * @throws \UnexpectedValueException
      * @throws MetadataException         when MangaBaka does not have the series, or an admin matches a shelf that was
      *                                   deleted meanwhile
      */
-    public function update(Shelf $shelf, int $mangabakaId, bool $replaceLocked = false, bool $manual = false): void
+    public function update(Shelf $shelf, int $mangabakaId, bool $replaceLocked = false, bool $manual = false, ?string $folder = null): void
     {
         $ranobedbId = $shelf->getRanobedbId();
         $data = $this->client->getSeries($mangabakaId) ?? throw MetadataException::invalid('MangaBaka does not have this series.');
@@ -60,14 +65,53 @@ class ShelfMetadataUpdater
 
             return;
         }
-        $old = $shelf->getMangabakaId();
+        $owner = $folder === null ? $shelf : $shelf->findOrNewPart($folder);
+        if (!$manual && $owner->getMangabakaId() === null && $shelf->getRanobedbId() !== $ranobedbId) {
+            return;
+        }
+        $this->write($owner, $mangabakaId, $data, $replaceLocked, $manual);
+    }
+
+    /**
+     * Writes what MangaBaka says of the sub-folders of a shelf (ShelfMatcher::findParts()). The shelf is first read again, and
+     * nothing changes when an admin gave it another match meanwhile, or removed it: the ones of its sub-folders may come from
+     * the old one. The row of a folder without books goes, unless an admin wrote something there.
+     *
+     * @param array<string, array{int, MetadataSeries}> $series  by the name of the folder
+     * @param list<string>                              $folders the ones with books
+     */
+    public function updateParts(Shelf $shelf, array $series, array $folders, bool $replaceLocked): void
+    {
+        $mangabakaId = $shelf->getMangabakaId();
+        if (!$this->metadataRepository->reload($shelf) || $shelf->getMangabakaId() !== $mangabakaId) {
+            return;
+        }
+        foreach ($series as $folder => [$id, $data]) {
+            $this->write($shelf->findOrNewPart($folder), $id, $data, $replaceLocked);
+        }
+        foreach ($shelf->getParts() as $part) {
+            if (!in_array($part->getFolder(), $folders, true) && !$part->isEdited()) {
+                $shelf->removePart($part);
+            }
+        }
+        $this->entityManager->flush();
+    }
+
+    /**
+     * Not over another match that an admin set, or removed.
+     *
+     * @param int $mangabakaId the id that was asked for
+     */
+    private function write(Shelf|ShelfPart $owner, int $mangabakaId, MetadataSeries $data, bool $replaceLocked, bool $manual = false): void
+    {
+        $old = $owner->getMangabakaId();
         // The old id of a series that was merged into another one on MangaBaka is still the same series
         $sameMatch = in_array($old, [$mangabakaId, $data->id], true);
-        if (!$manual && !$sameMatch && ($old !== null || $shelf->getRanobedbId() !== $ranobedbId || $this->metadataRepository->find($shelf->getId())?->isMatchManual())) {
+        if (!$manual && !$sameMatch && ($old !== null || $this->find($owner)?->isMatchManual())) {
             return;
         }
 
-        $metadata = $old === null || $sameMatch ? $this->metadataRepository->findOrNew($shelf) : $this->drop($shelf);
+        $metadata = $old === null || $sameMatch ? $this->findOrNew($owner) : $this->drop($owner);
         $now = $this->clock->now();
         if ($replaceLocked) {
             // The name has nothing to take from here, see rename()
@@ -75,7 +119,7 @@ class ShelfMetadataUpdater
         }
         $title = $metadata->getProviderTitle();
         $metadata->fill($data, $now)->setProviderTitle($title)->setMatch($manual || $metadata->isMatchManual(), $now);
-        $shelf->setMangabakaId($data->id);
+        $owner->setMangabakaId($data->id);
         $this->save($metadata);
     }
 
@@ -121,10 +165,12 @@ class ShelfMetadataUpdater
 
     /**
      * Removes the match, which the automatic one does not set again.
+     *
+     * @param ?string $folder as in update()
      */
-    public function unmatch(Shelf $shelf): void
+    public function unmatch(Shelf $shelf, ?string $folder = null): void
     {
-        $this->save($this->drop($shelf)->setMatch(true, $this->clock->now()));
+        $this->save($this->drop($folder === null ? $shelf : $shelf->findOrNewPart($folder))->setMatch(true, $this->clock->now()));
     }
 
     /**
@@ -150,12 +196,18 @@ class ShelfMetadataUpdater
     }
 
     /**
-     * Removes what came with the match: the locked fields stay, but for a cover of the wrong series.
+     * Removes what came with the match: the locked fields stay, but for a cover of the wrong series. The matches that were
+     * found for the sub-folders of a shelf go too, because they were looked for in its saga.
      */
-    private function drop(Shelf $shelf): ShelfMetadata
+    private function drop(Shelf|ShelfPart $owner): ShelfMetadata|ShelfPart
     {
-        $metadata = $this->metadataRepository->findOrNew($shelf);
-        $shelf->setMangabakaId(null);
+        $metadata = $this->findOrNew($owner);
+        $owner->setMangabakaId(null);
+        foreach ($owner instanceof Shelf ? $owner->getParts() : [] as $part) {
+            if (!$part->isMatchManual()) {
+                $this->drop($part);
+            }
+        }
         if ($metadata->getCoverSource() === CoverSource::Provider) {
             $metadata->setCover(CoverSource::Page)->unlock('cover');
         }
@@ -164,9 +216,27 @@ class ShelfMetadataUpdater
         return $metadata->fill(null)->setProviderTitle($title);
     }
 
-    private function save(ShelfMetadata $metadata): void
+    /**
+     * The metadata of a shelf have a row of their own, the ones of a sub-folder are in its row.
+     */
+    private function find(Shelf|ShelfPart $owner): ShelfMetadata|ShelfPart|null
     {
+        return $owner instanceof ShelfPart ? $owner : $this->metadataRepository->find($owner->getId());
+    }
+
+    private function findOrNew(Shelf|ShelfPart $owner): ShelfMetadata|ShelfPart
+    {
+        return $owner instanceof ShelfPart ? $owner : $this->metadataRepository->findOrNew($owner);
+    }
+
+    private function save(ShelfMetadata|ShelfPart $metadata): void
+    {
+        if ($metadata instanceof ShelfMetadata) {
+            $metadata->takeStatus();
+        }
         $this->entityManager->flush();
-        $this->covers->clean($metadata->getCoverFolder(), $metadata->getCoverVersion());
+        if ($metadata instanceof ShelfMetadata) {
+            $this->covers->clean($metadata->getCoverFolder(), $metadata->getCoverVersion());
+        }
     }
 }

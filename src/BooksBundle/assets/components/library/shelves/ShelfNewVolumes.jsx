@@ -11,8 +11,12 @@ const { Text } = Typography;
  */
 
 /**
- * A small button that lists some volumes of a series with their dates in a popover, which links to the series on the
- * site the data come from
+ * @typedef {{title: string, date: string, url: ?string}} Volume `url`: the page of its series, when they are of several ones
+ */
+
+/**
+ * A small button that lists some volumes with their dates in a popover. The link to the series is on each volume, or below
+ * them when they are all of the same one (`source`).
  */
 function VolumesButton({ title, volumes, source, color, children }) {
     const isMobile = useIsMobile();
@@ -22,11 +26,11 @@ function VolumesButton({ title, volumes, source, color, children }) {
         content={<Flex vertical gap={8} style={{ maxWidth: 'min(420px, 80vw)' }}>
             <Flex vertical gap={8} style={{ maxHeight: '50dvh', overflowY: 'auto' }}>
                 {volumes.map(volume => <div key={volume.title}>
-                    <div>{volume.title}</div>
+                    <div>{volume.url ? <a href={volume.url} target="_blank" rel="noreferrer">{volume.title}</a> : volume.title}</div>
                     <Text type="secondary" style={{ fontSize: 12 }}>{formatReleaseDate(volume.date)}</Text>
                 </div>)}
             </Flex>
-            <a href={source.url} target="_blank" rel="noreferrer">See the series on {source.name}</a>
+            {source && <a href={source.url} target="_blank" rel="noreferrer">See the series on {source.name}</a>}
         </Flex>}
     >
         <Button size="small" color={color} variant="filled" style={{ flex: 'none', ...(isMobile && { fontSize: 12, height: 22, paddingInline: 6 }) }}>
@@ -38,8 +42,8 @@ function VolumesButton({ title, volumes, source, color, children }) {
 /**
  * "3 new": the volumes of a series that came out in English after the last one of the library.
  *
- * @param {{title: string, date: string}[]} volumes
- * @param {VolumesSource} source
+ * @param {Volume[]} volumes
+ * @param {VolumesSource} [source]
  */
 export function NewVolumes({ volumes, source }) {
     if (volumes.length === 0) {
@@ -53,8 +57,8 @@ export function NewVolumes({ volumes, source }) {
 /**
  * "Next: 12 Jan 2027": when the next volume of a series comes out. The popover says which one, and lists the others too.
  *
- * @param {{title: string, date: string}[]} volumes
- * @param {VolumesSource} source
+ * @param {Volume[]} volumes
+ * @param {VolumesSource} [source]
  */
 export function NextVolume({ volumes, source }) {
     const [next] = volumes;
@@ -66,22 +70,26 @@ export function NextVolume({ volumes, source }) {
     </VolumesButton>;
 }
 
-const ranobeDb = shelf => ({ name: 'RanobeDB', url: ranobeDbUrl(shelf.ranobedb_id) });
+/**
+ * @param {number} id of a series
+ * @returns {VolumesSource}
+ */
+export const ranobeDb = id => ({ name: 'RanobeDB', url: ranobeDbUrl(id) });
 
 /**
- * The new volumes of the series of a shelf
+ * The new volumes of every series of a shelf
  *
- * @param {{ranobedb_id: number, new_volumes: {title: string, date: string}[]}} shelf
+ * @param {{new_volumes: Volume[]}} shelf
  */
 export default function ShelfNewVolumes({ shelf }) {
-    return <NewVolumes volumes={shelf.new_volumes} source={ranobeDb(shelf)}/>;
+    return <NewVolumes volumes={shelf.new_volumes}/>;
 }
 
 /**
- * The first volume to come of the series of a shelf
+ * The first volume to come of every series of a shelf
  *
- * @param {{ranobedb_id: number, upcoming_volumes: {title: string, date: string}[]}} shelf
+ * @param {{upcoming_volumes: Volume[]}} shelf
  */
 export function ShelfNextVolume({ shelf }) {
-    return <NextVolume volumes={shelf.upcoming_volumes} source={ranobeDb(shelf)}/>;
+    return <NextVolume volumes={shelf.upcoming_volumes}/>;
 }

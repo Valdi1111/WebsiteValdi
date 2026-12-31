@@ -24,17 +24,13 @@ class BookFolderGrouper
         $root = ['name' => $rootName, 'folder' => $rootFolder, 'books' => []];
         $groups = [];
         foreach ($books as $book) {
-            $url = (string) $book->getUrl();
-            $parts = str_starts_with($url, $base . '/')
-                ? explode('/', substr($url, strlen($base) + 1), 2)
-                // A book outside the base folder (its file moved, or a letter case that differs) stays at the root
-                : [];
-            if (count($parts) < 2) {
+            $name = self::folderOf((string) $book->getUrl(), $base);
+            if ($name === null) {
                 $root['books'][] = $book;
                 continue;
             }
-            $groups[$parts[0]] ??= ['name' => $parts[0], 'folder' => $base . '/' . $parts[0], 'books' => []];
-            $groups[$parts[0]]['books'][] = $book;
+            $groups[$name] ??= ['name' => $name, 'folder' => $base . '/' . $name, 'books' => []];
+            $groups[$name]['books'][] = $book;
         }
         uksort($groups, static fn (string $a, string $b): int => strnatcasecmp($a, $b));
 
@@ -44,5 +40,19 @@ class BookFolderGrouper
         }
 
         return $result;
+    }
+
+    /**
+     * The name of the first folder below the base folder that a file is in.
+     *
+     * @param string $base without a final slash
+     *
+     * @return ?string null for the base folder itself. Also for a file outside it, which was moved or has another letter case
+     */
+    public static function folderOf(string $url, string $base): ?string
+    {
+        $parts = str_starts_with($url, $base . '/') ? explode('/', substr($url, strlen($base) + 1), 2) : [];
+
+        return count($parts) === 2 ? $parts[0] : null;
     }
 }

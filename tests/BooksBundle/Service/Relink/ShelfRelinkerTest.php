@@ -13,6 +13,7 @@ use App\BooksBundle\Service\Relink\ShelfRelinker;
 use App\BooksBundle\Service\ShelfCreator;
 use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,6 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
 class ShelfRelinkerTest extends KernelTestCase
 {
     use RelinkTestTrait;
+    use ShelfSeriesTestTrait;
 
     public function testAFolderWithoutShelf(): void
     {
@@ -90,14 +92,66 @@ class ShelfRelinkerTest extends KernelTestCase
     public function testTheSeriesOfTheOtherShelfWhenThisOneHasNone(): void
     {
         $gone = $this->shelf('Saga', '/Saga');
-        $new = $this->shelf('The saga', '/The saga')->setRanobedbId(6)->setReleases([['title' => 'Volume 1', 'date' => 20200101]]);
+        $new = $this->shelf('The saga', '/The saga');
+        self::addSeries($new, 6, 'The saga', ['Volume 1' => 20200101]);
+        self::addSeries($new, 7, 'A side story', relation: 'side story');
         $this->file('/The saga/Vol 1.epub');
 
         $this->shelfRelinker()->relink($gone, '/The saga');
 
-        $this->assertSame([6, $new->getReleases()], [$gone->getRanobedbId(), $gone->getReleases()]);
+        $this->assertSame([6, [[6, 'main', ['Volume 1']], [7, 'side story', []]]], [$gone->getRanobedbId(), self::seriesOf($gone)]);
+        $this->assertSame([[$gone->getId(), 6], [$gone->getId(), 7]], $this->rows('book_shelf_series', 'shelf_id', 'ranobedb_id'));
         $this->assertSame([], $this->refreshed, 'No book was matched');
         $this->assertSame(1, $this->told);
+    }
+
+    public function testTheSubFoldersOfTheOtherShelf(): void
+    {
+        $gone = $this->shelf('Saga', '/Saga');
+        self::addSeries($gone, 5, 'Saga');
+        $gone->findOrNewPart('Part 1')->setTranslationGroup('Mine');
+        $new = $this->shelf('The saga', '/The saga');
+        self::addSeries($new, 6, 'The saga', ['Volume 1' => 20200101]);
+        self::addSeries($new, 7, 'A side story', relation: 'side story');
+        self::addSeries($new, 8, 'Of the first part', relation: '')->setRelation(null);
+        $new->findOrNewPart('Part 1')->setRanobedbId(8)->setTranslationGroup('Theirs');
+        $new->findOrNewPart('Part 2')->setRanobedbId(6)->setMangabakaId(84752)->edit('Theirs', [], [], [], null, null);
+        $new->findOrNewPart('Side')->setOriginalUrl('https://example.org/side');
+        $this->file('/The saga/Vol 1.epub');
+        $this->entityManager->flush();
+
+        $this->shelfRelinker()->relink($gone, '/The saga');
+
+        $this->assertSame([
+            [$gone->getId(), 'Part 1', null, 'Mine', null, null, '[]'],
+            [$gone->getId(), 'Part 2', 6, null, 84752, 'Theirs', '["description"]'],
+            [$gone->getId(), 'Side', null, null, null, null, '[]'],
+        ], $this->rows('book_shelf_part', 'shelf_id', 'folder', 'ranobedb_id', 'translation_group', 'mangabaka_id', 'description', 'locked_fields'));
+        $this->assertSame([[5, 'main', []], [6, null, ['Volume 1']]], self::seriesOf($gone), 'The main series of the other one is only the one of that sub-folder');
+    }
+
+    public function testASubFolderThatOnlyTheOtherShelfHasCorrected(): void
+    {
+        $gone = $this->shelf('Saga', '/Saga');
+        $new = $this->shelf('The saga', '/The saga');
+        foreach ([$gone, $new] as $index => $shelf) {
+            foreach (['Part 1', 'Part 2'] as $folder) {
+                $shelf->findOrNewPart($folder)->setMangabakaId($index + 1)->fill(new MetadataSeries($index + 1, 'Saga', year: 2006, description: 'Found'), new \DateTimeImmutable('2026-01-02'));
+            }
+        }
+        self::addSeries($new, 8, 'Of the second part', relation: '')->setRelation(null);
+        $new->findPart('Part 2')->setRanobedbId(8)->setOriginalUrl('https://example.org/theirs')->edit('Theirs', [], [], [], null, 2006);
+        $this->file('/The saga/Vol 1.epub');
+        // The first two rows are the ones of the shelf that stays
+        $ids = array_column($this->rows('book_shelf_part', 'id'), 0);
+
+        $this->shelfRelinker()->relink($gone, '/The saga');
+
+        $this->assertSame([
+            [$ids[0], $gone->getId(), 'Part 1', null, null, 1, 'Found', '[]'],
+            [$ids[1], $gone->getId(), 'Part 2', 8, 'https://example.org/theirs', 2, 'Theirs', '["description"]'],
+        ], $this->rows('book_shelf_part', 'id', 'shelf_id', 'folder', 'ranobedb_id', 'original_url', 'mangabaka_id', 'description', 'locked_fields'), 'A refresh reads again what was found here');
+        $this->assertSame([[8, null, []]], self::seriesOf($gone));
     }
 
     /**

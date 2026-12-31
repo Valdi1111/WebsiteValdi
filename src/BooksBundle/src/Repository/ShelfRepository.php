@@ -23,6 +23,29 @@ class ShelfRepository extends ServiceEntityRepository
     }
 
     /**
+     * The shelves of a library by name, with their series and what is known of their sub-folders.
+     *
+     * @return list<Shelf>
+     */
+    public function findWithSeries(Library $library): array
+    {
+        $shelves = [];
+        // The second query fills the same objects: in one, the volumes of the series would come once for each sub-folder
+        foreach (['s.parts', 's.series'] as $rows) {
+            $shelves = $this->createQueryBuilder('s')
+                ->addSelect('r')
+                ->leftJoin($rows, 'r')
+                ->andWhere('s.library = :library')
+                ->setParameter('library', $library)
+                ->addOrderBy('s.name', \SortDirection::Ascending)
+                ->getQuery()
+                ->getResult();
+        }
+
+        return $shelves;
+    }
+
+    /**
      * The translation groups written so far, by name.
      *
      * @return list<string>

@@ -4,6 +4,7 @@ namespace App\Tests\BooksBundle\Service\Release;
 
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -13,8 +14,10 @@ use Symfony\Component\Clock\MockClock;
  */
 class NewVolumeFinderTest extends TestCase
 {
+    use ShelfSeriesTestTrait;
+
     /**
-     * @param list<string|array{string, int}> $releases titles, released in the past unless a date is given
+     * @param list<string|array{string, ?int}> $releases titles, released in the past unless a date is given
      * @param list<array{?string, string}> $books title and path
      * @param list<string> $expected titles
      */
@@ -71,6 +74,11 @@ class NewVolumeFinderTest extends TestCase
             [['Saga Vol. 1', '/S/1.epub']],
             ['Saga Vol. 2'],
         ];
+        yield 'no English release' => [
+            ['Saga Vol. 1', ['Saga Vol. 2', null], 'Saga Vol. 3'],
+            [['Saga Vol. 1', '/S/1.epub']],
+            ['Saga Vol. 3'],
+        ];
         yield 'nothing to start from' => [
             ['86--EIGHTY-SIX, Vol. 1'],
             [['86—EIGHTY-SIX', '/8/86.epub'], [null, '/8/Fan book.epub']],
@@ -112,17 +120,14 @@ class NewVolumeFinderTest extends TestCase
     }
 
     /**
-     * @param list<string|array{string, int}> $releases
+     * @param list<string|array{string, ?int}> $releases
      * @param list<array{?string, string}> $books
      * @return array{new: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
      */
     private function find(array $releases, array $books): array
     {
-        $shelf = (new Shelf())->setReleases(array_map(static fn (string|array $release): array => [
-            'title' => ((array) $release)[0],
-            'date' => ((array) $release)[1] ?? 20200101,
-        ], $releases));
+        $series = self::addSeries(new Shelf(), 677, 'Saga', array_column(array_map(static fn (string|array $release): array => [...(array) $release, 20200101], $releases), 1, 0));
 
-        return (new NewVolumeFinder(new MockClock('2026-12-26 12:00')))->find($shelf, array_map(static fn (array $book): array => ['title' => $book[0], 'url' => $book[1]], $books));
+        return (new NewVolumeFinder(new MockClock('2026-12-26 12:00')))->find($series, array_map(static fn (array $book): array => ['title' => $book[0], 'url' => $book[1]], $books));
     }
 }

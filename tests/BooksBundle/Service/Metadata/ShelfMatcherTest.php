@@ -23,7 +23,7 @@ class ShelfMatcherTest extends TestCase
 
         $this->assertSame(84752, $this->find());
         $this->assertSame(['/v1/source/anilist/39115'], $this->asked, 'MangaBaka is not searched');
-        $this->assertSame([677, ['Spice and Wolf, Vol. 1', 'Spice and Wolf, Vol. 2']], [$shelf->getRanobedbId(), array_column($shelf->getReleases(), 'title')], 'It is linked, with its volumes');
+        $this->assertSame([677, [677, 6039]], [$shelf->getRanobedbId(), array_column(self::seriesOf($shelf), 0)], 'It is linked, with its series');
     }
 
     /**
@@ -56,9 +56,9 @@ class ShelfMatcherTest extends TestCase
         $shelf = $this->addShelf(5, $folder, ranobedbId: 9)->setName($name);
         $this->ranobeDb = ['/series/9' => new JsonMockResponse(['series' => ['id' => 9, 'lang' => 'en', 'title' => $titles[0], 'titles' => array_map(static fn (string $title): array => ['title' => $title, 'romaji' => null], $titles), 'anilist_id' => 39115, 'books' => []]])];
 
-        $this->assertSame($isCertain ? $titles[0] : null, $this->matcher()->readSeries($shelf)?->title);
+        $this->assertSame($isCertain ? $titles[0] : null, $this->matcher()->readSeries($shelf)->certain()?->title);
         $shelf->setRanobedbManual(true);
-        $this->assertSame($titles[0], $this->matcher()->readSeries($shelf)?->title, 'An admin chose this one');
+        $this->assertSame($titles[0], $this->matcher()->readSeries($shelf)->certain()?->title, 'An admin chose this one');
     }
 
     public function testASeriesThatOnlyHoldsTheNameIsNotTrusted(): void
@@ -113,7 +113,8 @@ class ShelfMatcherTest extends TestCase
 
     public function testRanobeDbDoesNotAnswer(): void
     {
-        $shelf = $this->addShelf(5, 'Spice and Wolf', ranobedbId: 677)->setReleases([]);
+        $shelf = $this->addShelf(5, 'Spice and Wolf');
+        self::addSeries($shelf, 677, 'Spice and Wolf', ['Vol. 1' => 20200101]);
 
         foreach ([['error' => 'Host unreachable'], ['http_code' => 500], ['http_code' => 429]] as $info) {
             $this->ranobeDb = ['/series/677' => new MockResponse('', $info)];
@@ -124,17 +125,16 @@ class ShelfMatcherTest extends TestCase
                 $this->assertSame('RanobeDB does not answer: try again later.', $e->getMessage(), 'Not an error of MangaBaka, which would stop a refresh');
             }
         }
-        $this->assertSame([677, []], [$shelf->getRanobedbId(), $shelf->getReleases()]);
+        $this->assertSame([677, [[677, 'main', ['Vol. 1']]]], [$shelf->getRanobedbId(), self::seriesOf($shelf)]);
     }
 
     public function testAnotherSeriesOnRanobeDbDuringTheRequests(): void
     {
         $shelf = $this->addShelf(5, 'Spice and Wolf');
-        $volumes = [['title' => 'Vol. 1', 'date' => 20200101]];
-        $this->meanwhile['/series/677'] = static fn () => $shelf->setRanobedbId(9)->setReleases($volumes);
+        $this->meanwhile['/series/677'] = static fn () => self::addSeries($shelf, 9, 'Saga', ['Vol. 1' => 20200101]);
 
         $this->assertFalse($this->matcher()->readSeries($shelf));
-        $this->assertSame([9, $volumes], [$shelf->getRanobedbId(), $shelf->getReleases()], 'The one an admin wrote stays');
+        $this->assertSame([9, [[9, 'main', ['Vol. 1']]]], [$shelf->getRanobedbId(), self::seriesOf($shelf)], 'The one an admin wrote stays');
     }
 
     public function testAShelfThatIsDeletedDuringTheRequests(): void
@@ -151,6 +151,6 @@ class ShelfMatcherTest extends TestCase
     {
         $matcher = $this->matcher();
 
-        return $matcher->find($this->shelves[5], $matcher->readSeries($this->shelves[5]));
+        return $matcher->find($this->shelves[5], $matcher->readSeries($this->shelves[5])->certain());
     }
 }

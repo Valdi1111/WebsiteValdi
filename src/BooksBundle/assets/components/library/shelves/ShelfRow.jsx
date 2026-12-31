@@ -18,7 +18,7 @@ const { Text } = Typography;
  * @property {number} folders_count
  * @property {?string} last_read
  * @property {?string} last_added
- * @property {?number} cover_book_id the first book that has a cover
+ * @property {?number} cover_book_id the book of the cover: the first volume of the main series, or the first book
  * @property {?string} cover_url its thumbnail, null until it is made
  * @property {number} new_volumes_count volumes of the series that came out after the last one of the shelf
  * @property {boolean} missing its folder is gone from the disk
@@ -53,9 +53,9 @@ function progressLabel(shelf) {
 }
 
 /**
- * One shelf of the shelves index: its cover (the first book that has one), name, new volumes, counts and what the user
- * has read of it, as a link to the shelf page. The books in no shelf get the same row, with an inbox icon. One that is
- * missing on the disk offers "Relink" and "Delete" to the admins.
+ * One shelf of the shelves index: its cover, name, new volumes, counts and what the user has read of it, as a link to
+ * the shelf page. The books in no shelf get the same row, with an inbox icon. One that is missing on the disk offers
+ * "Relink" and "Delete" to the admins.
  *
  * @param {ShelfSummary} shelf
  * @param {(shelf: ShelfSummary) => void} [onRelink]

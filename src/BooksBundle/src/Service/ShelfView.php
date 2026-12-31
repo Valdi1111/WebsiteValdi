@@ -4,17 +4,23 @@ namespace App\BooksBundle\Service;
 
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfSeries;
+use App\BooksBundle\Model\SortedSeries;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookProgressRepository;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\RanobeDbClient;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Exception\MetadataException;
 use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\SeriesMetadataView;
 
 /**
- * A shelf as the API answers it for its page: its series, its cover, and how far one user is.
+ * A shelf as the API answers it for its page: its series, its cover, how far one user is, and what is known of its
+ * sub-folders.
  */
 class ShelfView
 {
@@ -23,7 +29,8 @@ class ShelfView
         private readonly BookProgressRepository  $progressRepository,
         private readonly ShelfMetadataRepository $metadataRepository,
         private readonly NextBookFinder          $nextBookFinder,
-        private readonly NewVolumeFinder         $newVolumeFinder,
+        private readonly BookFolderGrouper       $grouper,
+        private readonly ShelfSeriesSorter       $sorter,
         private readonly BookCoverUrlGenerator   $coverUrlGenerator,
     ) {
     }
@@ -38,12 +45,12 @@ class ShelfView
         $books ??= $this->bookRepository->findByShelf($shelf);
         $begun = $this->progressRepository->findBegun($user, $shelf);
         $metadata = $this->metadataRepository->find($shelf->getId());
-        $volumes = $this->newVolumeFinder->find($shelf, array_map(static fn (Book $book): array => [
-            'title' => $book->getBookMetadata()?->getTitle(),
-            'url' => (string) $book->getUrl(),
-        ], $books));
+        $series = $this->sorter->sortBooks($shelf, $books);
+        $main = array_find($series, static fn (SortedSeries $row): bool => $row->series->isMain());
+        $upcoming = self::linked($series, 'upcomingVolumes');
+        usort($upcoming, NewVolumeFinder::compareDates(...));
         $stored = $this->coverUrlGenerator->stored($metadata, BookMetadataNormalizer::FILTER_COVER);
-        $coverBook = $stored === null ? array_find($books, static fn (Book $book): bool => $book->getBookMetadata()?->hasCover() ?? false) : null;
+        $coverBook = $stored === null ? self::coverBook($series, $books) : null;
 
         return [
             'id' => $shelf->getId(),
@@ -59,29 +66,127 @@ class ShelfView
             'cover_source' => $metadata?->getCoverSource() ?? CoverSource::Page,
             'read_count' => count(array_filter($begun, static fn (array $row): bool => $row['fraction'] >= 1)),
             'last_read' => $begun[0]['lastRead'] ?? null,
-            'volumes_count' => self::countVolumes($books),
             'continue' => $this->toContinue($books, $begun),
-            'new_volumes' => $volumes['new'],
-            'upcoming_volumes' => $volumes['upcoming'],
+            'main_series' => $main === null ? null : ['owned' => $main->owned, 'total' => $main->total, 'book_ids' => $main->bookIds],
+            'other_series' => self::otherSeries($series),
+            'new_volumes' => self::linked($series, 'newVolumes'),
+            'upcoming_volumes' => $upcoming,
         ] + SeriesMetadataView::of($shelf->getMangabakaId(), $metadata);
     }
 
     /**
-     * Two editions of a volume, or short stories with its number, count once.
+     * The books of a shelf by folder (BookFolderGrouper), each sub-folder with what is known of it.
      *
-     * @param list<Book> $books
+     * @param list<Book> $books the ones of the shelf by path
+     *
+     * @return list<array{name: string, folder: string, part: ?array<string, mixed>, books: list<Book>}> the fields of `part`
+     *         are in the README of the bundle (§4.3). It is null for the folder of the shelf
      */
-    private static function countVolumes(array $books): int
+    public function sections(Shelf $shelf, array $books): array
     {
-        $volumes = [];
-        foreach ($books as $book) {
-            [$part, $number] = NewVolumeFinder::numberOf((string) $book->getBookMetadata()?->getTitle(), (string) $book->getUrl()) ?? [0, 0.5];
-            if ($number === floor($number)) {
-                $volumes["$part $number"] = true;
-            }
-        }
+        $series = $this->sorter->sortBooks($shelf, $books);
+        $path = (string) $shelf->getPath();
 
-        return count($volumes);
+        return array_map(fn (array $group): array => [
+            'name' => $group['name'],
+            'folder' => $group['folder'],
+            'part' => $group['folder'] === $path ? null : $this->part($shelf, $group['name'], $this->sorter->countFolder($series, array_map(static fn (Book $book): int => (int) $book->getId(), $group['books']))),
+            'books' => $group['books'],
+        ], $this->grouper->group($books, $path, $shelf->getName()));
+    }
+
+    /**
+     * One sub-folder of a shelf, without its books.
+     *
+     * @return array{name: string, folder: string, part: array<string, mixed>}
+     *
+     * @throws MetadataException when no book of the shelf is there
+     */
+    public function section(Shelf $shelf, string $folder): array
+    {
+        $section = array_find($this->sections($shelf, $this->bookRepository->findByShelf($shelf)), static fn (array $section): bool => $section['part'] !== null && $section['name'] === $folder)
+            ?? throw MetadataException::notFound('No book of the shelf is in this folder.');
+
+        return array_diff_key($section, ['books' => true]);
+    }
+
+    /**
+     * @param ?array{series: ShelfSeries, owned: int, total: int, new_volumes: list<array{title: string, date: string}>} $count
+     *        ShelfSeriesSorter::countFolder()
+     *
+     * @return array<string, mixed>
+     */
+    private function part(Shelf $shelf, string $folder, ?array $count): array
+    {
+        $part = $shelf->findPart($folder);
+        $id = $count === null ? null : $count['series']->getRanobedbId();
+
+        return [
+            'ranobedb' => $count === null ? null : ['id' => $id, 'title' => $count['series']->getTitle(), 'url' => RanobeDbClient::url($id), 'manual' => $part?->getRanobedbId() === $id],
+            'owned' => $count['owned'] ?? null,
+            'total' => $count['total'] ?? null,
+            'new_volumes' => $count['new_volumes'] ?? [],
+            'original_url' => $part?->getOriginalUrl(),
+            'translation_group' => $part?->getTranslationGroup(),
+        ] + SeriesMetadataView::of($part?->getMangabakaId(), $part);
+    }
+
+    /**
+     * The volumes of every series, each with the page of its own one.
+     *
+     * @param list<SortedSeries>             $series
+     * @param 'newVolumes'|'upcomingVolumes' $list
+     *
+     * @return list<array{title: string, date: string, url: string}>
+     */
+    private static function linked(array $series, string $list): array
+    {
+        return array_merge(...array_map(static function (SortedSeries $row) use ($list): array {
+            $url = RanobeDbClient::url($row->series->getRanobedbId());
+
+            return array_map(static fn (array $volume): array => $volume + ['url' => $url], $row->$list);
+        }, $series));
+    }
+
+    /**
+     * @param list<SortedSeries> $series
+     * @param list<Book>         $books
+     */
+    private static function coverBook(array $series, array $books): ?Book
+    {
+        $covers = [];
+        foreach ($books as $book) {
+            $covers[(int) $book->getId()] = $book->getBookMetadata()?->hasCover();
+        }
+        $id = ShelfSeriesSorter::findCoverBook($series, $covers);
+
+        return array_find($books, static fn (Book $book): bool => $book->getId() === $id);
+    }
+
+    /**
+     * @param list<SortedSeries> $series
+     *
+     * @return list<array<string, mixed>> the ones that RanobeDB relates to the main one, and that no book belongs to
+     */
+    private static function otherSeries(array $series): array
+    {
+        $others = array_filter($series, static fn (SortedSeries $row): bool => $row->bookIds === [] && !$row->series->isMain() && $row->series->getRelation() !== null);
+
+        return array_map(static fn (SortedSeries $row): array => [
+            'ranobedb_id' => $row->series->getRanobedbId(),
+            'title' => $row->series->getTitle(),
+            'url' => RanobeDbClient::url($row->series->getRanobedbId()),
+            'relation' => $row->series->getRelation(),
+            'total' => $row->total,
+        ], array_values($others));
+    }
+
+    /**
+     * Whether some of its books are in a sub-folder.
+     */
+    public function hasSubFolders(Shelf $shelf): bool
+    {
+        return array_any($this->bookRepository->findByShelf($shelf), static fn (Book $book): bool => BookFolderGrouper::folderOf((string) $book->getUrl(), (string) $shelf->getPath()) !== null);
     }
 
     /**

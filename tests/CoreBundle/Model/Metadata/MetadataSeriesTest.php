@@ -39,6 +39,14 @@ class MetadataSeriesTest extends TestCase
         $this->assertSame([1995, 2020], [MetadataSeries::read($row)->id, MetadataSeries::read($row)->year]);
     }
 
+    public function testTheOtherSeriesOfTheSaga(): void
+    {
+        $row = ['id' => 1, 'title' => 'A', 'type' => 'novel'];
+
+        $this->assertSame([2, 3, 4, 5], MetadataSeries::read(['relationships' => ['sequel' => [2, 3], 'adaptation' => [9], 'prequel' => [4], 'side_story' => [2], 'spin_off' => [5, null], 'main_story' => [8]]] + $row)->related);
+        $this->assertSame([], MetadataSeries::read(['relationships' => null] + $row)->related);
+    }
+
     public function testWhatIsNotKnown(): void
     {
         $series = MetadataSeries::read(['id' => 1, 'title' => 'A', 'type' => 'other', 'status' => 'unknown', 'total_chapters' => null, 'rating' => null, 'cover' => ['url_template' => 'https://example.com/{width}.jpg']]);

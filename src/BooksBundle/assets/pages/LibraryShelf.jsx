@@ -15,10 +15,12 @@ import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDraw
 import ShelfEditDrawer from "@BooksBundle/components/library/shelves/ShelfEditDrawer";
 import ShelfHeader from "@BooksBundle/components/library/shelves/ShelfHeader";
 import ShelfNewVolumes, { ShelfNextVolume } from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
+import { OtherSeries, SectionMenu } from "@BooksBundle/components/library/shelves/ShelfSection";
 import useDeleteShelf from "@BooksBundle/components/library/shelves/useDeleteShelf";
 import useBookUpdates, { useDebouncedCallback, useNewCovers, withoutThumbnail } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
-import { compareVolumes, natural } from "@BooksBundle/utils/shelf";
+import { compareVolumes, natural, searchOfSection } from "@BooksBundle/utils/shelf";
+import { useRefreshActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
@@ -72,6 +74,8 @@ export default function LibraryShelf() {
  *   reading, and what MangaBaka knows of it. "Not in shelves" has none.
  * - The books are shown in one section per folder (BookGroupSections): the sub-folders of the shelf, or the
  *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
+ * - A sub-folder is a small shelf, with a series and a description of its own: its header has a menu with "Edit" and
+ *   "Match" for the admins. At the end of the page are the series of the saga that are not in the shelf (OtherSeries).
  * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
  * - Admins get "Add books" (the new files of the shelf's folder) and "Edit" in the header, and a menu with "Match" (the
  *   series on MangaBaka), "Check files" (useFileCheck), "Refresh metadata" (useRefreshMetadata) and "Delete"; on a phone
@@ -92,8 +96,10 @@ function ShelfContent({ shelfId }) {
     const sections = React.useRef(null);
     const [error, setError] = React.useState(null);
     const [notFound, setNotFound] = React.useState(false);
-    // The open drawer of the shelf: 'edit', 'match' or 'relink'
+    // The open drawer: 'edit', 'match' or 'relink' of the shelf, 'edit-section' or 'match-section' of `section`
     const [drawer, setDrawer] = React.useState(null);
+    // The group whose drawer was opened last
+    const [section, setSection] = React.useState(null);
     // Only that one: what it saved can be answered after another one was opened
     const closeDrawer = name => () => setDrawer(open => (open === name ? null : open));
     // Folder of "Not in shelves" a shelf is being created for
@@ -110,6 +116,7 @@ function ShelfContent({ shelfId }) {
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
     const refreshMetadata = useRefreshMetadata();
+    const refreshActivities = useRefreshActivities();
     const { run, running, dialog } = useBulkAction();
 
     // Only the answer to the last request is used
@@ -151,6 +158,11 @@ function ShelfContent({ shelfId }) {
         // The first section has the name of the shelf too
         load();
     };
+    const onSectionSaved = saved => {
+        setData(current => ({ ...current, groups: current.groups.map(group => (group.folder === saved.folder ? { ...group, ...saved } : group)) }));
+        // The counts at the top and the series at the end depend on the ones of the sections
+        load();
+    };
 
     const groups = React.useMemo(() => (data?.groups ?? []).map(group => ({
         ...group,
@@ -185,6 +197,16 @@ function ShelfContent({ shelfId }) {
 
     const checkShelfFiles = () => checkFiles(books.map(book => book.id));
     const refreshShelf = () => refreshMetadata(notInShelves ? 'the books in no shelf' : `the shelf “${shelf.name}”`, { shelf: shelfId });
+
+    const openSection = (name, group) => {
+        setSection(group);
+        setDrawer(name);
+    };
+    const sectionMenu = group => isAdmin && group.part && <SectionMenu
+        name={group.name}
+        onEdit={() => openSection('edit-section', group)}
+        onMatch={() => openSection('match-section', group)}
+    />;
 
     let actions = null;
     if (isAdmin && notInShelves && data) {
@@ -247,11 +269,12 @@ function ShelfContent({ shelfId }) {
             ref={sections}
             groups={groups}
             label={groupLabel}
+            shelf={shelf}
             extra={notInShelves && isAdmin
                 ? group => group.folder !== '/' && <Button size="small" icon={<PlusOutlined/>} onClick={() => setCreateFolder(group.folder)}>
                     {isMobile ? 'Shelf' : 'Create shelf'}
                 </Button>
-                : undefined}
+                : sectionMenu}
             cardProps={{ onRefresh: refreshMetadata, onRelink: relinkBook, ...(notInShelves ? {} : { shelfName: shelf.name, onMarked: load }) }}
             selection={selection}
             // Each folder of "Not in shelves" is a shelf to create, even when it is the only one
@@ -278,8 +301,24 @@ function ShelfContent({ shelfId }) {
                 match={id => api.shelves().match(shelf.id, id)}
                 open={drawer === 'match'}
                 onClose={closeDrawer('match')}
-                onSaved={onShelfSaved}
+                onSaved={saved => {
+                    onShelfSaved(saved);
+                    // The worker looks for the sub-folders in the new saga
+                    refreshActivities();
+                }}
             />
+            {section && <>
+                <ShelfEditDrawer shelf={shelf} section={section} open={drawer === 'edit-section'} onClose={closeDrawer('edit-section')} onSaved={onSectionSaved}/>
+                <MatchDrawer
+                    title={searchOfSection(section, shelf)}
+                    currentId={section.part.match?.mangabaka_id}
+                    search={api.shelves().searchSeries}
+                    match={id => api.shelves().matchPart(shelf.id, section.name, id)}
+                    open={drawer === 'match-section'}
+                    onClose={closeDrawer('match-section')}
+                    onSaved={onSectionSaved}
+                />
+            </>}
             <RelinkShelfDrawer shelf={shelf} open={drawer === 'relink'} onClose={closeDrawer('relink')} onSaved={load}/>
         </>}
         {relinkDrawer}
@@ -323,5 +362,6 @@ function ShelfContent({ shelfId }) {
         </>}
         <SelectMissingButton selection={selection} books={books}/>
         {content}
+        {shelf && <OtherSeries series={shelf.other_series}/>}
     </SelectableBooksPage>;
 }

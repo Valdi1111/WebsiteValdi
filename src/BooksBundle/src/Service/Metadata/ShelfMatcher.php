@@ -2,61 +2,56 @@
 
 namespace App\BooksBundle\Service\Metadata;
 
+use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\RanobeDbSeries;
-use App\BooksBundle\Repository\ShelfMetadataRepository;
+use App\BooksBundle\Model\ShelfReading;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\CoreBundle\Exception\MetadataException;
-use App\CoreBundle\Model\Metadata\MetadataTitle;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\CoreBundle\Service\Metadata\MetadataMatcher;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 /**
  * Finds the series of MangaBaka that a shelf is, only when it is certain: the one with the same entry of AniList as its
  * series on RanobeDB, else the only novel with exactly its name. Any other shelf is matched by an admin.
+ *
+ * Its sub-folders are looked for among the novels that MangaBaka relates to that one.
  */
 class ShelfMatcher
 {
+    /** One request each, a second apart */
+    private const int MAX_RELATED = 15;
+
     public function __construct(
-        private readonly ShelfReleaseUpdater     $releaseUpdater,
-        private readonly MangaBakaClient         $client,
-        private readonly MetadataMatcher         $matcher,
-        private readonly ShelfMetadataRepository $metadataRepository,
-        private readonly EntityManagerInterface  $entityManager,
+        private readonly ShelfReleaseUpdater $releaseUpdater,
+        private readonly MangaBakaClient     $client,
+        private readonly MetadataMatcher     $matcher,
+        private readonly ShelfSeriesSorter   $sorter,
     ) {
     }
 
     /**
-     * Reads the series of a shelf on RanobeDB, and saves its volumes. A shelf without one is first linked to the one with
-     * its name: before anything else, because a new title would change the name it is looked for with.
+     * Reads the series of a shelf on RanobeDB, and saves them (ShelfReleaseUpdater::refresh()). A shelf without one is first
+     * linked to the one with its name: before anything else, because a new title would change the name it is looked for with.
      *
-     * @return RanobeDbSeries|false|null null also when it may be the series of another shelf: no admin chose it, and its
-     *                                   titles are not the name of this one. False when an admin gave the
-     *                                   shelf another one meanwhile, which queued it again, or deleted it: nothing is saved
+     * @return ShelfReading|false false when an admin changed or deleted the shelf meanwhile: nothing is saved
      *
      * @throws MetadataException when RanobeDB does not answer
      */
-    public function readSeries(Shelf $shelf): RanobeDbSeries|false|null
+    public function readSeries(Shelf $shelf): ShelfReading|false
     {
-        $ranobedbId = $shelf->getRanobedbId();
         try {
-            $series = $this->releaseUpdater->read($shelf);
+            return $this->releaseUpdater->refresh($shelf);
         } catch (HttpClientException $e) {
             throw MetadataException::unavailable('RanobeDB does not answer: try again later.', $e);
         }
-        if (!$this->metadataRepository->reload($shelf) || $shelf->getRanobedbId() !== $ranobedbId) {
-            return false;
-        }
-        $this->releaseUpdater->write($shelf, $series);
-        $this->entityManager->flush();
-
-        return $series !== null && ($shelf->isRanobedbManual() || self::isCertain($shelf, $series)) ? $series : null;
     }
 
     /**
-     * @param ?RanobeDbSeries $series what readSeries() gave
+     * @param ?RanobeDbSeries $series the main series of the shelf, when it is certain (ShelfReading::certain())
      *
      * @return int|null its id on MangaBaka, null when it is not certain
      *
@@ -74,25 +69,65 @@ class ShelfMatcher
     }
 
     /**
-     * Whether one of its titles, or what comes before the subtitle, is the name of the shelf or of its folder. A shelf is
-     * also linked to a series whose title only holds its name: a wrong one would rename it. "Saga, the Long Road" and
-     * "Saga! The Long Road" have a subtitle too.
+     * What MangaBaka says of the sub-folders of a shelf. One that is matched is read again. Any other one is matched when its
+     * books belong to a single series of the saga, unless an admin removed its match.
+     *
+     * The series of the shelf is only for the one where the main series starts: its title is often the name of the saga, and
+     * every other folder without a series of its own, such as a fanbook, has the words of it.
+     *
+     * @param array<string, list<Book>> $folders the books of each sub-folder, by its name
+     * @param list<Book>                $books   every one of the shelf by path
+     *
+     * @return array<string, array{int, MetadataSeries}> the id that was asked and the answer, by the name of the folder
+     *
+     * @throws HttpClientException
+     * @throws \UnexpectedValueException
+     * @throws MetadataException when MangaBaka does not have the series of one of them any more
      */
-    private static function isCertain(Shelf $shelf, RanobeDbSeries $series): bool
+    public function findParts(Shelf $shelf, array $folders, array $books): array
     {
-        $names = array_diff(array_map(self::normalize(...), [(string) $shelf->getName(), $shelf->getFolderName()]), ['']);
+        $unmatched = array_filter($folders, static function (string $folder) use ($shelf): bool {
+            $part = $shelf->findPart($folder);
 
-        return array_any($series->titles, static fn (string $title): bool => array_intersect($names, [
-            self::normalize($title),
-            self::normalize((string) preg_split('/[:(\[,]|[!?] | - /', $title, 2)[0]),
-        ]) !== []);
+            return $part === null || ($part->getMangabakaId() === null && !$part->isMatchManual());
+        }, ARRAY_FILTER_USE_KEY);
+        $saga = $unmatched === [] || $shelf->getMangabakaId() === null ? [] : $this->readSaga($shelf->getMangabakaId());
+        $titles = array_map(static fn (MetadataSeries $series): array => $series->titles, $saga);
+        $start = ShelfSeriesSorter::findStart($this->sorter->sortBooks($shelf, $books));
+
+        $found = [];
+        foreach ($folders as $folder => $ownBooks) {
+            $id = isset($unmatched[$folder]) ? ShelfSeriesSorter::findOfFolder($shelf, $ownBooks, $titles) : $shelf->findPart($folder)?->getMangabakaId();
+            if (isset($unmatched[$folder]) && $id === $shelf->getMangabakaId() && !array_any($ownBooks, static fn (Book $book): bool => in_array($book->getId(), $start, true))) {
+                $id = null;
+            }
+            if ($id !== null) {
+                $series = $saga[$id] ?? $this->client->getSeries($id);
+                $found[$folder] = [$id, $series ?? throw MetadataException::invalid(sprintf('MangaBaka does not have the series of the folder “%s”.', $folder))];
+            }
+        }
+
+        return $found;
     }
 
     /**
-     * Without a final "Series", as RanobeDbClient::findSeries().
+     * A series with the novels that MangaBaka relates to it, from one to the next.
+     *
+     * @return array<int, MetadataSeries> by id
      */
-    private static function normalize(string $title): string
+    private function readSaga(int $mangabakaId): array
     {
-        return MetadataTitle::normalize((string) preg_replace('/\s+series\s*$/i', '', $title));
+        $saga = [];
+        $ids = [$mangabakaId];
+        // The list grows while it is read
+        for ($i = 0; $i < min(count($ids), self::MAX_RELATED); ++$i) {
+            $series = $this->client->getSeries($ids[$i]);
+            if ($series?->type === MangaBakaClient::NOVEL) {
+                $saga[$series->id] = $series;
+                $ids = array_values(array_unique([...$ids, ...$series->related]));
+            }
+        }
+
+        return $saga;
     }
 }

@@ -4,18 +4,21 @@ namespace App\BooksBundle\Controller;
 
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfPart;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Exception\ShelfConflictException;
 use App\BooksBundle\Exception\ShelfFolderNotFoundException;
 use App\BooksBundle\Model\Api\ShelfEditInput;
+use App\BooksBundle\Model\Api\ShelfFolderInput;
 use App\BooksBundle\Model\Api\ShelfInput;
 use App\BooksBundle\Model\Api\ShelfPreviewQuery;
+use App\BooksBundle\Model\Api\ShelfSourcesInput;
 use App\BooksBundle\Model\Channel;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
-use App\BooksBundle\Service\BookFolderGrouper;
+use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
@@ -69,7 +72,8 @@ class ApiShelvesController extends AbstractController
     }
 
     /**
-     * Runs an action and turns the refusals of ShelfCreator into answers with their message (BookProblemTrait).
+     * Runs an action and turns the refusals of ShelfCreator, and a RanobeDB that does not answer, into answers with their
+     * message (BookProblemTrait).
      *
      * @param callable(): Response $action
      */
@@ -86,7 +90,20 @@ class ApiShelvesController extends AbstractController
             return $this->problem(Response::HTTP_NOT_FOUND, $e->getMessage());
         } catch (ShelfConflictException $e) {
             return $this->problem(Response::HTTP_CONFLICT, $e->getMessage());
+        } catch (HttpClientException) {
+            return $this->problem(Response::HTTP_BAD_GATEWAY, 'RanobeDB does not answer: try again later.');
         }
+    }
+
+    private function unknownSeries(): Response
+    {
+        return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'RanobeDB has no series with this id.');
+    }
+
+    private static function writeSources(Shelf|ShelfPart $owner, ShelfSourcesInput $input): void
+    {
+        $owner->setOriginalUrl(SeriesMetadataEditor::text($input->originalUrl))
+            ->setTranslationGroup(SeriesMetadataEditor::text($input->translationGroup));
     }
 
     /**
@@ -97,11 +114,12 @@ class ApiShelvesController extends AbstractController
     public function apiShelves(
         #[CurrentUser] ?User $user,
         BookRepository $bookRepo,
+        ShelfRepository $shelfRepository,
         ShelfMetadataRepository $metadataRepository,
         ShelfSummaryBuilder $summaryBuilder,
     ): Response
     {
-        $shelves = $this->getLibrary()->getShelves()->getValues();
+        $shelves = $shelfRepository->findWithSeries($this->getLibrary());
 
         return $this->json($summaryBuilder->build(
             $shelves,
@@ -161,10 +179,10 @@ class ApiShelvesController extends AbstractController
 
     /**
      * Changes the name of a shelf, which is then locked: no refresh of the metadata changes it. Also its series on
-     * RanobeDB, whose volumes are read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
+     * RanobeDB, which is read at once, and where its files come from. Answers the shelf (ShelfView). 409 for the
      * name of another shelf, 422 for a series that does not exist, 502 when RanobeDB does not answer; nothing is saved
-     * then. A series that the admin chooses gives its title at once, and the worker looks again for a match that no admin
-     * chose.
+     * then. A series that the admin chooses gives its title at once. The worker then reads the other series of the shelf, and
+     * looks again for a match that no admin chose.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]
@@ -186,8 +204,7 @@ class ApiShelvesController extends AbstractController
                 $shelf->setName($name);
                 $metadataRepository->findOrNew($shelf)->lock('title');
             }
-            $shelf->setOriginalUrl(SeriesMetadataEditor::text($input->originalUrl))
-                ->setTranslationGroup(SeriesMetadataEditor::text($input->translationGroup));
+            self::writeSources($shelf, $input);
             $isSeriesChanged = $input->ranobedbId !== $shelf->getRanobedbId();
             $isSeriesChosen = $input->ranobedbId !== null && ($isSeriesChanged || ($input->ranobedbManual && !$shelf->isRanobedbManual()));
             if ($isSeriesChanged) {
@@ -197,13 +214,9 @@ class ApiShelvesController extends AbstractController
             }
             if ($isSeriesChanged || $isSeriesChosen) {
                 $shelf->setRanobedbManual($isSeriesChosen);
-                try {
-                    $found = $releaseUpdater->update($shelf);
-                } catch (HttpClientException) {
-                    return $this->problem(Response::HTTP_BAD_GATEWAY, 'RanobeDB does not answer: try again later.');
-                }
+                $found = $releaseUpdater->update($shelf);
                 if ($found === null && $input->ranobedbId !== null) {
-                    return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'RanobeDB has no series with this id.');
+                    return $this->unknownSeries();
                 }
                 if ($isSeriesChosen && $found->title !== null) {
                     $metadataUpdater->rename($shelf, $found->title);
@@ -214,6 +227,33 @@ class ApiShelvesController extends AbstractController
                 $refresher->startAgain($shelf);
             }
             return $this->json($view->detail($user, $shelf));
+        });
+    }
+
+    /**
+     * Changes a sub-folder of a shelf, as the action above: its series on RanobeDB, which is read at once, and where its files
+     * come from. Without a number the titles of its books say the series. Answers the section (ShelfView::section()).
+     */
+    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
+    #[Route('/shelves/{shelf}/part', name: 'shelves_id_part_edit', requirements: ['shelf' => '\d+'], methods: ['PUT'])]
+    public function apiShelvesPartEdit(
+        #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
+        #[MapRequestPayload] ShelfFolderInput $part,
+        #[MapRequestPayload] ShelfSourcesInput $input,
+        ShelfReleaseUpdater $releaseUpdater,
+        ShelfView $view,
+    ): Response
+    {
+        return $this->handle(function () use ($shelf, $part, $input, $releaseUpdater, $view): Response {
+            // A 404 for a folder without books, before anything changes
+            $view->section($shelf, $part->folder);
+            if ($input->ranobedbId !== $shelf->findPart($part->folder)?->getRanobedbId() && !$releaseUpdater->choose($shelf, $part->folder, $input->ranobedbId)) {
+                return $this->unknownSeries();
+            }
+            self::writeSources($shelf->findOrNewPart($part->folder), $input);
+            $this->entityManager->flush();
+
+            return $this->json($view->section($shelf, $part->folder));
         });
     }
 
@@ -249,7 +289,8 @@ class ApiShelvesController extends AbstractController
     /**
      * The books of a shelf by path. With `withSubShelves` (the default) they are grouped by the first folder below
      * the shelf path, the books right in the shelf folder first: {shelf, groups, books_count}, where the shelf is as
-     * GET /shelves/{shelf} answers it. Without it, a plain list of books.
+     * GET /shelves/{shelf} answers it, and each sub-folder has what is known of it (ShelfView::sections()). Without it, a
+     * plain list of books.
      */
     #[Route('/shelves/{shelf}/books', name: 'shelves_id_books', requirements: ['shelf' => '\d+'], methods: ['GET'])]
     public function apiShelvesIdBooks(
@@ -257,7 +298,6 @@ class ApiShelvesController extends AbstractController
         #[CurrentUser] User $user,
         #[MapEntity(message: "Shelf not found.")] Shelf $shelf,
         BookRepository $bookRepo,
-        BookFolderGrouper $grouper,
         ShelfView $view,
     ): Response
     {
@@ -266,7 +306,7 @@ class ApiShelvesController extends AbstractController
         if ($req->query->getBoolean('withSubShelves', true)) {
             $data = [
                 'shelf' => $view->detail($user, $shelf, $books),
-                'groups' => $grouper->group($books, (string) $shelf->getPath(), $shelf->getName()),
+                'groups' => $view->sections($shelf, $books),
                 'books_count' => count($books),
             ];
         }

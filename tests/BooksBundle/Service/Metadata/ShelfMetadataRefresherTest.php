@@ -3,14 +3,21 @@
 namespace App\Tests\BooksBundle\Service\Metadata;
 
 use App\BooksBundle\Command\BooksShelvesRefreshCommand;
+use App\BooksBundle\Entity\Book;
+use App\BooksBundle\Entity\BookMetadata;
 use App\BooksBundle\Entity\Library;
+use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfPart;
+use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\LibraryRepository;
+use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\BookWorkRunner;
 use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Metadata\ShelfMetadataProgress;
 use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\Tests\BooksBundle\ShelfMetadataTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,8 +34,8 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * A refresh of the metadata of the shelves from the button to its end: what is queued, what each shelf gets, what the pages
- * are told, and when it stops.
+ * A refresh of the metadata of the shelves from the button to its end: what is queued, what each shelf and its sub-folders
+ * get, what the pages are told, and when it stops.
  */
 class ShelfMetadataRefresherTest extends TestCase
 {
@@ -42,6 +49,9 @@ class ShelfMetadataRefresherTest extends TestCase
 
     /** @var list<string> the commands sent to the worker */
     private array $queued = [];
+
+    /** @var array<int, list<Book>> by the id of the shelf */
+    private array $books = [];
 
     /** How many times the open pages were told */
     private int $told = 0;
@@ -74,7 +84,7 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame([85198, 84752, null, null], array_values(array_map(static fn ($shelf): ?int => $shelf->getMangabakaId(), $this->shelves)));
         $this->assertSame(['Matched', 'Spice and Wolf'], [$this->shelves[5]->getName(), $this->shelves[6]->getName()], 'The link of the first one to RanobeDB is not certain');
         $this->assertSame([2016, 2006], [$this->metadata[5]->getYear(), $this->metadata[6]->getYear()]);
-        $this->assertCount(2, $this->shelves[5]->getReleases(), 'Its volumes are read too');
+        $this->assertSame([[677], [677, 6039]], array_map(fn (int $id): array => array_column(self::seriesOf($this->shelves[$id]), 0), [5, 6]), 'So it has no related ones');
         $this->assertNotNull($this->metadata[7]->getMatchTried(), 'The next night does not look for it again');
         $this->assertCount(1, array_filter($this->asked, static fn (string $path): bool => str_contains($path, 'search')), 'Not for the one whose match an admin removed');
         $this->assertSame([[self::COMMAND], true], [$this->queued, $this->told > 0]);
@@ -284,6 +294,246 @@ class ShelfMetadataRefresherTest extends TestCase
         $this->assertSame(2006, $this->metadata[8]->getYear());
     }
 
+    public function testAnErrorOnARelatedSeriesIsOneOfTheShelfWhichIsRefreshed(): void
+    {
+        $shelf = $this->addShelf(5, 'Spice and Wolf');
+        $this->ranobeDb['/series/6039'] = new MockResponse('', ['http_code' => 500]);
+
+        $this->refresher()->start($this->library);
+        $run = $this->refresher()->run($this->library);
+
+        $this->assertSame([84752, [677]], [$shelf->getMangabakaId(), array_column(self::seriesOf($shelf), 0)]);
+        $this->assertSame([['path' => 'Spice and Wolf', 'library_id' => 3, 'shelf_id' => 5, 'error' => 'RanobeDB answered with an error for one of its series.']], $run['errors']);
+    }
+
+    public function testTheSubFoldersGetTheSeriesOfTheSagaThatTheirBooksAre(): void
+    {
+        $shelf = $this->saga([
+            'Part 1/Saga - Part 1 - Vol 1.epub' => 'Saga: Part 1 Volume 1',
+            // The number of the volume is not the one of the part
+            'Part 1/Saga - Part 1 - Vol 2.epub' => 'Saga: Part 1 Volume 2',
+            'Part 2/Vol 1.epub' => 'Saga: Part 2 Volume 1',
+            'Part 2/Vol 2.epub' => null,
+            'Part 2/Extra.epub' => 'Something else',
+            'Tales/1.epub' => 'Saga: Tales of the North',
+            'Both/1.epub' => 'Saga: Part 1 Volume 3',
+            'Both/2.epub' => 'Saga: Tales of the North',
+            'Unknown/1.epub' => 'Fanbook',
+        ]);
+
+        $run = $this->refreshSaga();
+
+        $this->assertSame(['Part 1' => 1, 'Part 2' => 2, 'Tales' => 3], self::matchesOf($shelf), 'Not the one with books of two series');
+        $this->assertSame([false, true, 'About 2', MetadataStatus::Completed], [$shelf->findPart('Part 2')->isMatchManual(), $shelf->findPart('Part 2')->getMatchTried() !== null, $shelf->findPart('Part 2')->getDescription(), $shelf->findPart('Part 2')->getStatus()]);
+        $this->assertSame(['/v1/series/1', '/v1/series/1', '/v1/series/2', '/v1/series/9', '/v1/series/3'], $this->asked, 'The shelf, then each series of the saga once: the manga is not followed');
+        $this->assertSame([[], []], [$run['errors'], $run['unmatched']]);
+
+        $this->asked = [];
+        $this->books[5] = array_values(array_filter($this->books[5], static fn (Book $book): bool => !str_contains((string) $book->getUrl(), 'Both') && !str_contains((string) $book->getUrl(), 'Unknown')));
+        $this->refreshSaga();
+        $this->assertSame(['/v1/series/1', '/v1/series/1', '/v1/series/2', '/v1/series/3'], $this->asked, 'When each one has its match nothing is looked for');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, array<string, int>}> the titles by path below the shelf, and the
+     *         matches
+     */
+    public static function foldersOfTheMainSeries(): iterable
+    {
+        yield 'the first volume is in a sub-folder' => [
+            ['Fanbook/1.epub' => 'Saga: Fanbook 1', 'Part 1/2.epub' => 'Saga: Part 1 Volume 2', 'Part 2/1.epub' => 'Saga: Part 2 Volume 1', 'Part 3/1.epub' => 'Saga: Part 3 Volume 1'],
+            ['Part 1' => 1, 'Part 2' => 2],
+        ];
+        yield 'it is in the folder of the shelf' => [
+            ['1.epub' => 'Saga: Part 1 Volume 1', 'Fanbook/1.epub' => 'Saga: Fanbook 1', 'More/2.epub' => 'Saga: Part 1 Volume 2'],
+            [],
+        ];
+        yield 'only short stories are there' => [
+            ['Tales.epub' => 'Saga: Short Stories', 'Part 1/1.epub' => 'Saga: Part 1 Volume 1'],
+            ['Part 1' => 1],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $books
+     * @param array<string, int>    $matches
+     */
+    #[DataProvider('foldersOfTheMainSeries')]
+    public function testTheSeriesOfTheShelfIsForTheSubFolderWithItsFirstVolume(array $books, array $matches): void
+    {
+        $shelf = $this->saga($books);
+        // Every book has the words of this title
+        $this->answers['/v1/series/1'] = self::entry(1, ['Saga'], ['sequel' => [2]]);
+
+        $this->refreshSaga();
+
+        $this->assertSame($matches, self::matchesOf($shelf));
+    }
+
+    public function testTheSubFoldersAreMatchedAgainAfterTheShelfGetsAnotherSeries(): void
+    {
+        $shelf = $this->saga(['Part 1/1.epub' => 'Saga: Part 1 Volume 1', 'Part 2/1.epub' => 'Saga: Part 2 Volume 1']);
+        $this->answers['/v1/series/7'] = self::entry(7, ['Saga'], []);
+        $this->updater()->update($shelf, 7, manual: true);
+        $this->refreshSaga();
+        $this->assertSame(['Part 1' => 7], self::matchesOf($shelf), 'Another saga with the same name');
+
+        $this->updater()->update($shelf, 1, manual: true);
+        $this->refreshSaga();
+
+        $this->assertSame(['Part 1' => 1, 'Part 2' => 2], self::matchesOf($shelf));
+    }
+
+    public function testWhatAnAdminDidWithASubFolder(): void
+    {
+        $shelf = $this->saga([
+            'Fanbook/1.epub' => 'Saga: Fanbook 1',
+            'Part 1/1.epub' => 'Saga: Part 1 Volume 1',
+            'Part 2/1.epub' => 'Saga: Part 2 Volume 1',
+        ]);
+        $shelf->findOrNewPart('Fanbook')->setMangabakaId(7)->setMatch(true, null)->edit('Mine', [], [], [], null, null);
+        $shelf->findOrNewPart('Part 1')->setMatch(true, null);
+        $shelf->findOrNewPart('Gone')->setMangabakaId(3);
+        $shelf->findOrNewPart('Gone, but written')->setTranslationGroup('Some group');
+        // It relates the first part, which does not say it
+        $this->answers['/v1/series/7'] = self::entry(7, ['Saga: Fanbook'], ['main_story' => [1]]);
+
+        $this->refreshSaga();
+
+        $this->assertSame(['Fanbook' => 7, 'Part 1' => null, 'Gone, but written' => null, 'Part 2' => 2], self::matchesOf($shelf));
+        $this->assertSame(['Mine', 2020], [$shelf->findPart('Fanbook')->getDescription(), $shelf->findPart('Fanbook')->getYear()]);
+
+        $this->refreshSaga(true);
+        $this->assertSame(['About 7', []], [$shelf->findPart('Fanbook')->getDescription(), $shelf->findPart('Fanbook')->getLockedFields()]);
+    }
+
+    public function testWhatAnAdminDoesWhileTheSubFoldersAreRead(): void
+    {
+        $shelf = $this->saga(['Part 1/1.epub' => 'Saga: Part 1 Volume 1', 'Part 2/1.epub' => 'Saga: Part 2 Volume 1']);
+        $this->meanwhile['/v1/series/3'] = static fn () => $shelf->findOrNewPart('Part 2')->setMatch(true, null);
+
+        $this->refreshSaga();
+        $this->assertSame(['Part 2' => null, 'Part 1' => 1], self::matchesOf($shelf), 'The one whose match was removed');
+
+        $shelf->removePart($shelf->findPart('Part 1'));
+        $this->meanwhile['/v1/series/3'] = static fn () => $shelf->setMangabakaId(85198);
+        $this->refreshSaga();
+        $this->assertSame(['Part 2' => null], self::matchesOf($shelf), 'They may come from the old match of the shelf');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function partErrors(): iterable
+    {
+        yield 'an error' => [['http_code' => 500], 'MangaBaka answered with an error.'];
+        yield 'a series that is gone' => [['http_code' => 404], 'MangaBaka does not have the series of the folder “Tales”.'];
+    }
+
+    /**
+     * @param array<string, mixed> $info
+     */
+    #[DataProvider('partErrors')]
+    public function testAnErrorLeavesTheSubFoldersAsTheyWere(array $info, string $error): void
+    {
+        $shelf = $this->saga(['Part 2/1.epub' => 'Saga: Part 2 Volume 1', 'Tales/1.epub' => 'Tales']);
+        $shelf->findOrNewPart('Tales')->setMangabakaId(8);
+        $this->answers['/v1/series/8'] = new MockResponse('', $info);
+
+        $run = $this->refreshSaga();
+
+        $this->assertSame([['path' => 'Saga', 'library_id' => 3, 'shelf_id' => 5, 'error' => $error]], $run['errors']);
+        $this->assertSame(['Tales' => 8], self::matchesOf($shelf));
+        $this->assertSame('About 1', $this->metadata[5]->getDescription(), 'The shelf itself was read');
+    }
+
+    public function testAShelfWithoutAMatchOrWithASingleSection(): void
+    {
+        $shelf = $this->saga(['Part 1/1.epub' => 'Saga: Part 1 Volume 1', 'Part 2/1.epub' => 'Saga: Part 2 Volume 1']);
+        $shelf->setMangabakaId(null);
+        $this->metadataRepository()->findOrNew($shelf)->setMatch(true, null);
+        $shelf->findOrNewPart('Part 1')->setMangabakaId(2);
+
+        $this->refreshSaga();
+        $this->assertSame([['Part 1' => 2], ['/v1/series/2']], [self::matchesOf($shelf), $this->asked], 'Only the match that is there is read');
+
+        $shelf->setMangabakaId(1);
+        $this->asked = [];
+        array_pop($this->books[5]);
+        $this->refreshSaga();
+        $this->assertSame(['/v1/series/1'], $this->asked, 'It has everything at the top of its page');
+    }
+
+    public function testASagaWithoutEndIsNotFollowedForever(): void
+    {
+        $shelf = $this->saga(['Part 1/1.epub' => 'Saga: Part 1 Volume 1', '1.epub' => 'Saga']);
+        foreach (range(1, 20) as $id) {
+            $this->answers["/v1/series/$id"] = self::entry($id, ["Saga: Part $id"], ['sequel' => [$id + 1]]);
+        }
+
+        $this->refreshSaga();
+
+        $this->assertSame(['Part 1' => 1], self::matchesOf($shelf));
+        $this->assertCount(16, $this->asked, 'The shelf, and 15 of the saga');
+    }
+
+    /**
+     * The shelf 5, matched with the first part of a saga of invented series, which is one series on RanobeDB.
+     *
+     * @param array<string, ?string> $books the titles by path below the shelf
+     */
+    private function saga(array $books): Shelf
+    {
+        foreach ($books as $path => $title) {
+            $this->books[5][] = $book = new Book()->setUrl("/Saga/$path")->setBookMetadata(new BookMetadata()->setTitle($title));
+            new \ReflectionProperty(Book::class, 'id')->setValue($book, count($this->books[5]));
+        }
+        $volumes = ['Saga: Part 1 Volume 1', 'Saga: Part 1 Volume 2', 'Saga: Part 1 Volume 3', 'Saga: Part 2 Volume 1', 'Saga: Part 3 Volume 1'];
+        $this->ranobeDb['/series/1'] = new JsonMockResponse(['series' => ['id' => 1, 'lang' => 'en', 'title' => 'Saga', 'books' => array_map(static fn (int $index, string $title): array => [
+            'title' => $title, 'book_type' => 'main', 'sort_order' => $index + 1, 'c_release_dates' => ['en' => 20200101],
+        ], array_keys($volumes), $volumes)]]);
+        $this->answers = [
+            '/v1/series/1' => self::entry(1, ['Saga: Part 1'], ['sequel' => [2], 'adaptation' => [6]]),
+            '/v1/series/2' => self::entry(2, ['Saga: Part 2', 'Sağa: Dai 2-bu'], ['prequel' => [1], 'side_story' => [9, 3]]),
+            '/v1/series/3' => self::entry(3, ['Saga: Tales'], ['spin_off' => [2]]),
+            '/v1/series/9' => self::entry(9, ['Saga'], ['sequel' => [10]], 'manga'),
+        ];
+
+        return $this->addShelf(5, 'Saga', 1, 1);
+    }
+
+    /**
+     * @param list<string>             $titles
+     * @param array<string, list<int>> $relationships
+     */
+    private static function entry(int $id, array $titles, array $relationships, string $type = 'novel'): JsonMockResponse
+    {
+        return new JsonMockResponse(['data' => [
+            'id' => $id, 'state' => 'active', 'type' => $type, 'title' => $titles[0], 'titles' => array_map(static fn (string $title): array => ['title' => $title, 'language' => 'en'], $titles),
+            'description' => "About $id", 'year' => 2020, 'status' => 'completed', 'relationships' => $relationships,
+        ]]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function refreshSaga(bool $replaceLocked = false): array
+    {
+        $this->refresher()->start($this->library, 5, $replaceLocked);
+
+        return $this->refresher()->run($this->library);
+    }
+
+    /**
+     * @return array<string, ?int> the match of each sub-folder that has a row, by its name
+     */
+    private static function matchesOf(Shelf $shelf): array
+    {
+        $parts = $shelf->getParts();
+
+        return array_combine(array_map(static fn (ShelfPart $part): string => $part->getFolder(), $parts), array_map(static fn (ShelfPart $part): ?int => $part->getMangabakaId(), $parts));
+    }
+
     /**
      * @return iterable<string, array{MockResponse}>
      */
@@ -408,7 +658,10 @@ class ShelfMetadataRefresherTest extends TestCase
             $refuse();
         });
 
-        return new ShelfMetadataRefresher($this->progress, $this->shelfRepository(), $repository, $this->matcher(), $updater, $runner, $publisher, $entityManager, $this->clock);
+        $books = $this->createStub(BookRepository::class);
+        $books->method('findByShelf')->willReturnCallback(fn (Shelf $shelf): array => $this->books[$shelf->getId()] ?? []);
+
+        return new ShelfMetadataRefresher($this->progress, $this->shelfRepository(), $repository, $books, new BookFolderGrouper(), $this->matcher(), $updater, $runner, $publisher, $entityManager, $this->clock);
     }
 
     /**

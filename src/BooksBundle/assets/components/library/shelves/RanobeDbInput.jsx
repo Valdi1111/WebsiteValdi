@@ -11,7 +11,7 @@ const RANOBEDB = {
 };
 
 /**
- * The series of a shelf on RanobeDB, in a Form.Item: its number, and a search that writes the number. The field
+ * The series of a shelf, or of a section of its page, on RanobeDB, in a Form.Item: its number, and a search that writes the number. The field
  * `ranobedb_manual` of the form tells the server that an admin chose it, also when the number was there already.
  *
  * @param {Object} props the other ones are of the Form.Item, for the field

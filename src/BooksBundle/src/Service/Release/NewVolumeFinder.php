@@ -2,15 +2,18 @@
 
 namespace App\BooksBundle\Service\Release;
 
-use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfSeries;
+use App\BooksBundle\Model\RanobeDbSeries;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * The volumes of the series of a shelf after the last one the shelf has: the ones that are out, and the ones with a date
- * to come.
+ * The volumes of a series of a shelf after the last one the shelf has: the ones that are out in English, and the ones
+ * with a date to come.
  *
  * A volume is known by its part and its number: "Year 2 Vol. 4.5" comes after "Year 1 Vol. 11". Only what follows the
  * highest volume of the shelf counts, so a volume missing in the middle is not reported.
+ *
+ * @phpstan-import-type Volume from RanobeDbSeries
  */
 class NewVolumeFinder
 {
@@ -23,14 +26,14 @@ class NewVolumeFinder
     }
 
     /**
-     * @param iterable<array{title: ?string, url: string}> $books the books of the shelf
+     * @param iterable<array{title: ?string, url: string}> $books the ones of that series
      * @return array{new: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
      *               `new` in the order of the series, `upcoming` by date; `date` is "2026-12-26", "2026-12", "2026", or ""
      *               when not even the year is known
      */
-    public function find(Shelf $shelf, iterable $books): array
+    public function find(ShelfSeries $series, iterable $books): array
     {
-        $releases = $shelf->getReleases() ?? [];
+        $releases = array_values(array_filter($series->getVolumes(), static fn (array $volume): bool => $volume['date'] !== null));
         if ($releases === []) {
             return ['new' => [], 'upcoming' => []];
         }
@@ -50,17 +53,26 @@ class NewVolumeFinder
             return ['new' => [], 'upcoming' => []];
         }
 
-        $today = (int) $this->clock->now()->format('Ymd');
         $found = ['new' => [], 'upcoming' => []];
         foreach (self::numbers($releases) as $index => $number) {
             $release = $releases[$index];
             if ($number > $last && !isset($titles[RanobeDbClient::normalize($release['title'])])) {
-                $found[$release['date'] <= $today ? 'new' : 'upcoming'][] = ['title' => $release['title'], 'date' => self::date($release['date'])];
+                $found[$this->isOut($release) ? 'new' : 'upcoming'][] = ['title' => $release['title'], 'date' => self::date($release['date'])];
             }
         }
         usort($found['upcoming'], self::compareDates(...));
 
         return $found;
+    }
+
+    /**
+     * Whether a volume came out in English.
+     *
+     * @param Volume $volume
+     */
+    public function isOut(array $volume): bool
+    {
+        return $volume['date'] !== null && $volume['date'] <= (int) $this->clock->now()->format('Ymd');
     }
 
     /**
@@ -98,9 +110,9 @@ class NewVolumeFinder
 
     /**
      * The number of each release. In a series that numbers its volumes one without a number (short stories) counts as
-     * the volume before it; in a series that never does ("Rascal Does Not Dream of…") the position is the number.
+     * the volume before it; in a series that never does ("Rascal Does Not Dream of…") its place is the number.
      *
-     * @param list<array{title: string, date: int}> $releases
+     * @param list<Volume> $releases
      * @return list<array{int, float}>
      */
     private static function numbers(array $releases): array
@@ -109,7 +121,7 @@ class NewVolumeFinder
         $numbered = array_filter($numbers) !== [];
         $previous = [1, 0.0];
         foreach ($numbers as $index => $number) {
-            $previous = $numbers[$index] = $number ?? ($numbered ? $previous : [1, (float) ($index + 1)]);
+            $previous = $numbers[$index] = $number ?? ($numbered ? $previous : [1, (float) $releases[$index]['place']]);
         }
 
         return $numbers;
@@ -119,7 +131,7 @@ class NewVolumeFinder
      * @return array{int, float}|null part (1 when the text names none) and volume, null without a volume. Two of them
      *                                compare in reading order
      */
-    private static function number(string $text): ?array
+    public static function number(string $text): ?array
     {
         if (!preg_match(self::VOLUME, $text, $volume, PREG_OFFSET_CAPTURE)) {
             return null;
@@ -128,6 +140,22 @@ class NewVolumeFinder
         $before = substr($text, 0, $volume[0][1]);
 
         return [preg_match(self::PART, $before, $part) ? (int) $part[1] : 1, (float) $volume[1][0]];
+    }
+
+    /**
+     * The part of each volume of a series: the one of the volume before it when its title has no number.
+     *
+     * @param list<Volume> $volumes
+     *
+     * @return list<int>
+     */
+    public static function parts(array $volumes): array
+    {
+        $part = 1;
+
+        return array_map(static function (array $volume) use (&$part): int {
+            return $part = (self::number($volume['title']) ?? self::number($volume['latin'] ?? ''))[0] ?? $part;
+        }, $volumes);
     }
 
     private static function date(int $date): string

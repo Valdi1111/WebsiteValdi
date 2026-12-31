@@ -43,6 +43,19 @@ class ShelfMetadataRepositoryTest extends KernelTestCase
         $this->assertStringContainsString('s.mangabakaId IS NULL AND m.matchTried IS NULL', $this->recordedDql[2]);
     }
 
+    public function testTheShelvesOfALibraryWithTheirSeries(): void
+    {
+        new ShelfRepository($this->recordingRegistry(Shelf::class))->findWithSeries(new Library());
+
+        $this->assertCount(2, $this->recordedDql);
+        foreach (['s.parts', 's.series'] as $index => $rows) {
+            $this->assertStringStartsWith('SELECT s, r', $this->recordedDql[$index]);
+            $this->assertStringContainsString("LEFT JOIN $rows r", $this->recordedDql[$index]);
+            $this->assertStringEndsWith('ORDER BY s.name ASC', $this->recordedDql[$index]);
+            $this->assertCompiles($this->recordedDql[$index]);
+        }
+    }
+
     public function testTheTranslationGroups(): void
     {
         new ShelfRepository($this->recordingRegistry(Shelf::class))->findTranslationGroups();
@@ -72,7 +85,7 @@ class ShelfMetadataRepositoryTest extends KernelTestCase
 
         $this->assertTrue(new ShelfMetadataRepository($registry)->reload(new Shelf()), 'A shelf without metadata is still there');
 
-        $this->assertCount(2, $asked);
+        $this->assertCount(3, $asked, 'With the ones of its sub-folders');
         foreach ($asked as [$dql, $hint, $value]) {
             $this->assertSame([Query::HINT_REFRESH, true], [$hint, $value]);
             $this->assertCompiles($dql);

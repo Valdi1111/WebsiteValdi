@@ -7,8 +7,6 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-use function Symfony\Component\String\u;
-
 /**
  * Reads the official releases of the light novels from RanobeDB (https://ranobedb.org), an open database: public and
  * read-only API, for non-commercial use, data under the Open Database License. It asks for at most 60 requests a
@@ -99,7 +97,7 @@ class RanobeDbClient
                 // 9999 when it is not known
                 'year' => $year > 0 && $year < 9999 ? $year : null,
                 'cover_url' => $image === null ? null : self::IMAGES . '/' . $image,
-                'url' => self::SITE . '/series/' . $series['id'],
+                'url' => self::url((int) $series['id']),
             ];
         }, $this->get('/series', ['q' => $words, 'limit' => 10])['series'] ?? []);
     }
@@ -116,21 +114,29 @@ class RanobeDbClient
             return null;
         }
         $series = $data['series'] ?? $data;
-        $books = array_filter(
-            $series['books'] ?? [],
-            static fn (array $book): bool => $book['book_type'] === 'main' && isset($book['c_release_dates'][self::LANGUAGE]),
-        );
+        $all = $series['books'] ?? [];
+        // A series of short stories can have no main volume
+        $books = array_filter($all, static fn (array $book): bool => $book['book_type'] === 'main') ?: $all;
+        $leftOut = array_column(array_diff_key($all, $books), 'sort_order');
         usort($books, static fn (array $a, array $b): int => $a['sort_order'] <=> $b['sort_order']);
+        $title = mb_substr((string) ($series[self::isInEnglish($series) ? 'title' : 'romaji'] ?? ''), 0, self::MAX_TITLE) ?: null;
+        $status = $series['publication_status'] ?? 'unknown';
 
         return new RanobeDbSeries(
             id: $id,
-            title: mb_substr((string) ($series[self::isInEnglish($series) ? 'title' : 'romaji'] ?? ''), 0, self::MAX_TITLE) ?: null,
+            name: $title ?? mb_substr((string) ($series['title'] ?? ''), 0, self::MAX_TITLE),
+            title: $title,
             titles: self::titles($series),
             anilistId: $series['anilist_id'] ?? null,
             volumes: array_map(static fn (array $book): array => [
                 'title' => (string) $book['title'],
-                'date' => (int) $book['c_release_dates'][self::LANGUAGE],
+                'latin' => $book['romaji'] ?? null,
+                // The order counts the books that are left out too
+                'place' => $book['sort_order'] - count(array_filter($leftOut, static fn (int $order): bool => $order < $book['sort_order'])),
+                'date' => $book['c_release_dates'][self::LANGUAGE] ?? null,
             ], $books),
+            status: $status === 'unknown' ? null : $status,
+            related: array_map(static fn (array $other): array => ['id' => (int) $other['id'], 'relation' => (string) $other['relation_type']], $series['child_series'] ?? []),
         );
     }
 
@@ -161,11 +167,31 @@ class RanobeDbClient
     }
 
     /**
-     * Lower case, without accents, apostrophes and punctuation: "I’m in Love…" and "I'm in Love…" are the same title.
+     * Lower case, without accents, apostrophes and punctuation: "I’m in Love…" and "I'm in Love…" are the same title. The
+     * other scripts stay as they are: to write a Japanese title in Latin letters takes 0.3 ms, and the shelves index reads
+     * hundreds of them.
      */
     public static function normalize(string $title): string
     {
-        return u($title)->ascii()->lower()->replace("'", '')->replaceMatches('/[^a-z0-9]+/', ' ')->trim()->toString();
+        $title = mb_strtolower((string) \Normalizer::normalize($title, \Normalizer::FORM_KD));
+
+        return trim((string) preg_replace(['/[\'‘’]|\p{Mn}+/u', '/[^\p{L}\p{N}]+/u'], ['', ' '], $title));
+    }
+
+    /**
+     * "Saga, the Long Road" and "Saga! The Long Road" have a subtitle too.
+     */
+    public static function withoutSubtitle(string $title): string
+    {
+        return (string) preg_split('/[:(\[,]|[!?] | - /', $title, 2)[0];
+    }
+
+    /**
+     * The page of a series.
+     */
+    public static function url(int $id): string
+    {
+        return self::SITE . '/series/' . $id;
     }
 
     /**

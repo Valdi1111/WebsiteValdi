@@ -16,7 +16,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Changes the cover of a shelf. Without a choice of an admin it is the one of the first book that has any.
+ * Changes the cover of a shelf. Without a choice of an admin it is the one of a book
+ * (ShelfSeriesSorter::findCoverBook()).
  *
  * @extends AbstractCoverManager<Shelf>
  */

@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareVolumes, mainAction, ownedOf, ranobeDbId, titleInShelf } from "../../../src/BooksBundle/assets/utils/shelf.js";
+import {
+    chosenSeries, compareVolumes, mainAction, metadataAtTop, ownedOf, ranobeDbId, searchOfSection, seriesInShelf, titleInShelf,
+} from "../../../src/BooksBundle/assets/utils/shelf.js";
 
 const book = (id, number, fraction = null, changes = {}) => ({
     id, url: `/Saga/Saga ${number}.epub`, missing: false,
     book_metadata: { title: `Saga, Vol. ${number}`, series_index: `${number}.00` },
     book_progress: fraction === null ? null : { fraction }, ...changes,
 });
-const shelf = (changes = {}) => ({ name: 'Saga', continue: null, last_read: null, ...changes });
+const shelf = (changes = {}) => ({ name: 'Saga', continue: null, last_read: null, main_series: null, ...changes });
 const LAST_READ = '2026-12-30T10:00:00+00:00';
 
 test("the volumes go by their number, or by file name when one has none", () => {
@@ -43,6 +45,9 @@ test("the title of a book is without the name of its shelf, which would push the
         ['!!!', 'Vol. 1', 'Vol. 1'],
     ];
     cases.forEach(([name, title, expected]) => assert.equal(titleInShelf(title, name), expected, `${title} in ${name}`));
+    // In a sub-folder with a series of its own
+    assert.equal(titleInShelf('Saga Side Story: Year One, Vol. 1', 'Saga', 'Saga Side Story: Year One'), 'Vol. 1');
+    assert.equal(titleInShelf('Saga: Official Fanbook Volume 1', 'Saga', 'Saga: Fanbook'), 'Official Fanbook Volume 1');
 });
 
 test("a shelf that was never read starts from the first volume with its file, in whatever order the page has them", () => {
@@ -61,6 +66,14 @@ test("after the last volume it goes on with the sub-folder that has something le
     assert.deepEqual(mainAction(shelf({ last_read: LAST_READ }), groups), { bookId: 7, label: 'Continue', note: 'Vol. 1' });
 });
 
+test("the main series comes first, by volume, in whatever folder its books are", () => {
+    const groups = [{ books: [book(9, 1)] }, { books: [book(1, 1, 1), book(3, 3)] }, { books: [book(2, 2)] }];
+    const main = { owned: 3, total: 3, book_ids: [1, 2, 3] };
+    assert.equal(mainAction(shelf({ main_series: main }), groups).bookId, 2);
+    assert.equal(mainAction(shelf({ main_series: { ...main, book_ids: [1] } }), groups).bookId, 9, "Then what is left of the others");
+    assert.equal(mainAction(shelf({ main_series: main }), [{ books: [book(9, 1, 1)] }, { books: [book(2, 2, 1), book(1, 1, 1)] }]).bookId, 1, "Read again");
+});
+
 test("a shelf that is all read starts again, and one without files has no button", () => {
     const untitled = book(1, 1, 1, { book_metadata: null });
     assert.deepEqual(mainAction(shelf({ last_read: LAST_READ }), [{ books: [untitled] }]), { bookId: 1, label: 'Read again', note: 'Saga 1.epub' });
@@ -74,10 +87,47 @@ test("the number of a series is in its address on RanobeDB", () => {
     ['Saga', '86', 'https://ranobedb.org/book/4602', 'https://ranobedb.org/series/46a'].forEach(text => assert.equal(ranobeDbId(text), null, text));
 });
 
-test("how many volumes are there is said only when the total is known and not behind", () => {
-    assert.deepEqual(ownedOf({ volumes_count: 6, metadata: { total_volumes: 12 } }), { have: 6, total: 12, noun: 'volumes' });
-    assert.equal(ownedOf({ volumes_count: 13, metadata: { total_volumes: 12 } }), null);
-    assert.equal(ownedOf({ volumes_count: 6, metadata: { total_volumes: null } }), null);
-    assert.equal(ownedOf({ volumes_count: 6, metadata: null }), null);
-    assert.equal(ownedOf({ volumes_count: 0, metadata: { total_volumes: 12 } }), null);
+test("how many volumes are there is said of a series that has any", () => {
+    assert.deepEqual(ownedOf({ owned: 6, total: 12 }), { have: 6, total: 12, noun: 'volumes' });
+    [{ owned: 0, total: 12 }, { owned: null, total: null }, null].forEach(series => assert.equal(ownedOf(series), null));
+});
+
+test("the top of the page has the description when books are right in the folder of the shelf", () => {
+    const metadata = { description: 'A text.', rating: 80, year: 2020, status: 'releasing', authors: ['Aki Author'], locked: [] };
+    const [root, part] = [{ part: null }, { part: {} }];
+    [[root, part], [root], [part], []].forEach(groups => assert.equal(metadataAtTop({ metadata }, groups), metadata));
+    assert.equal(metadataAtTop({ metadata: null }, [part, part]), null);
+
+    const bare = { ...metadata, description: null, rating: null, year: null };
+    assert.deepEqual(metadataAtTop({ metadata }, [part, part]), bare);
+    const locked = ['description', 'year'];
+    assert.deepEqual(metadataAtTop({ metadata: { ...metadata, locked } }, [part, part]), { ...bare, description: 'A text.', locked }, "What an admin wrote stays");
+});
+
+test("a section names its series when the folder does not", () => {
+    const main = { name: 'Saga', ranobedb_id: 677 };
+    const cases = [
+        ['Side Story I', { id: 9, title: 'Saga: Side Story: Year One' }, 'Side Story: Year One'],
+        ['Side Story', { id: 9, title: 'Another Story' }, 'Another Story'],
+        ['side story - year one', { id: 9, title: 'Saga: Side Story: Year One' }, null],
+        ['Saga - Prequel', { id: 9, title: 'Saga: Prequel' }, null],
+        ['Part 2', { id: 677, title: 'Saga' }, null],
+        ['Others', null, null],
+    ];
+    cases.forEach(([name, ranobedb, expected]) => assert.equal(seriesInShelf({ name, part: { ranobedb } }, main), expected, name));
+});
+
+test("only a series that an admin chose is saved for a section", () => {
+    assert.equal(chosenSeries({ ranobedb_id: 9, ranobedb_manual: false }, ['original_url']), null, "The titles of its books say it");
+    assert.equal(chosenSeries({ ranobedb_id: 9, ranobedb_manual: true }, ['original_url']), 9);
+    assert.equal(chosenSeries({ ranobedb_id: 10, ranobedb_manual: false }, ['ranobedb_id']), 10, "A number written by hand");
+    assert.equal(chosenSeries({ ranobedb_id: null, ranobedb_manual: true }, ['ranobedb_id']), null, "Emptied");
+});
+
+test("a section is looked for with its own series, or as a part of the saga", () => {
+    const saga = { name: 'Saga: The Long Road', ranobedb_id: 1 };
+    const search = (name, ranobedb) => searchOfSection({ name, part: { ranobedb } }, saga);
+    assert.equal(search('Side Story I', { id: 2, title: 'Saga Side Story: Year One' }), 'Saga Side Story: Year One');
+    assert.equal(search('Part 2', { id: 1, title: 'Saga: The Long Road' }), 'Saga Part 2');
+    assert.equal(search('Fanbook', null), 'Saga Fanbook');
 });

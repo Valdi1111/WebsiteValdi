@@ -4,6 +4,7 @@ namespace App\BooksBundle\Entity;
 
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\CoreBundle\Entity\SeriesMetadataTrait;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\CoreBundle\Model\Metadata\SeriesMetadataInterface;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -32,6 +33,26 @@ class ShelfMetadata implements SeriesMetadataInterface
     public function getShelf(): Shelf
     {
         return $this->shelf;
+    }
+
+    /**
+     * The status of the main series on RanobeDB, when it knows it: MangaBaka splits some series into parts, and says that the
+     * first one is over. Without a match nothing else gives one, so an unknown status empties it.
+     */
+    public function takeStatus(): static
+    {
+        $status = match ($this->shelf->getMainSeries()?->getStatus()) {
+            'ongoing' => MetadataStatus::Releasing,
+            'hiatus', 'stalled' => MetadataStatus::Hiatus,
+            'completed' => MetadataStatus::Completed,
+            'cancelled' => MetadataStatus::Cancelled,
+            default => null,
+        };
+        if (($status !== null || $this->shelf->getMangabakaId() === null) && !$this->isLocked('status')) {
+            $this->status = $status;
+        }
+
+        return $this;
     }
 
     public function getCoverFolder(): string

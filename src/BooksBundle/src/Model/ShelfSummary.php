@@ -4,7 +4,8 @@ namespace App\BooksBundle\Model;
 
 /**
  * One row of the shelves index (GET /shelves): a shelf, or the books in no shelf (`id`, `name` and `path` null), with
- * what the current user has read of it and its cover: the one of its first book that has any, unless an admin chose another.
+ * what the current user has read of it and its cover: the one of the first volume of its main series, unless an admin chose
+ * another.
  */
 readonly class ShelfSummary
 {
@@ -23,11 +24,11 @@ readonly class ShelfSummary
         public ?\DateTimeInterface $lastRead = null,
         /** When its newest book was registered */
         public ?\DateTimeInterface $lastAdded = null,
-        /** The first book, by path, that has a cover; null when an admin chose another cover for the shelf */
+        /** ShelfSeriesSorter::findCoverBook(); null when an admin chose another cover for the shelf */
         public ?int                $coverBookId = null,
         /** The thumbnail of the cover, null until the one of that book is made (CoverWarmup) */
         public ?string             $coverUrl = null,
-        /** Volumes of its series that came out after its last one (NewVolumeFinder) */
+        /** Volumes of its series that came out after the last one it has (NewVolumeFinder) */
         public int                 $newVolumesCount = 0,
         /** Its folder is gone from the disk */
         public bool                $missing = false,

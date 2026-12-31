@@ -11,6 +11,7 @@ import {
     useReorganizationPreview,
 } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import {
+    recordHasClass,
     REMOVED_ACTION_CATALOG,
     removedActionRecords,
 } from "@AnimeBundle/components/library-check/libraryCheckCatalogs";
@@ -133,6 +134,8 @@ function RemovedConfirmSummary({ plan }) {
     );
 }
 
+const isMoved = record => recordHasClass(record, ["moved"]);
+
 const renderRemovedConfirm = plan => <RemovedConfirmSummary plan={plan} />;
 
 /**
@@ -216,8 +219,9 @@ function RemovedResult({ action, result }) {
  * is not downloaded again by itself; Redownload queues it again (the mark disappears when it completes), Unmark clears
  * the mark.
  *
- * - One row per record of the series the action is offered for (mark: file or folder missing; unmark and redownload:
- *   marked as removed), all ticked when the drawer opens.
+ * - One row per record of the series the action is offered for (mark: file or folder missing, or completed and moved;
+ *   unmark and redownload: marked as removed). All are ticked when the drawer opens, except the moved ones: a file that
+ *   could be theirs was found, so Relink is their usual fix, as a warning says.
  * - The ticked ids are previewed by the server (debounced, a late answer never replaces a newer one), merged into the
  *   same table: the record as it is now, its mark before → after, eligible (what happens) or the reason why it is
  *   excluded, and its warnings; the counters and the global errors on top. Excluded rows stay ticked: the server
@@ -240,7 +244,7 @@ export default function RemovedActionDrawer({ open, setOpen, series, action, onA
     const config = REMOVED_ACTION_CATALOG[action];
 
     const records = React.useMemo(() => removedActionRecords(series, action), [series, action]);
-    const [ticked, setTicked] = React.useState(() => records.map(record => record.id));
+    const [ticked, setTicked] = React.useState(() => records.filter(record => !isMoved(record)).map(record => record.id));
     // What the action did, once applied
     const [result, setResult] = React.useState(null);
 
@@ -277,6 +281,7 @@ export default function RemovedActionDrawer({ open, setOpen, series, action, onA
         onFailed: () => onFailed?.(),
     });
 
+    const moved = records.filter(isMoved);
     const planRows = React.useMemo(() => planRowsById(preview.plan), [preview.plan]);
     // The rows shown come from the preview of another selection, or are being loaded again: dimmed
     const stale = !preview.fresh || preview.loading;
@@ -417,6 +422,25 @@ export default function RemovedActionDrawer({ open, setOpen, series, action, onA
                         title={`What ${config.title} does`}
                         description={config.description.map((line, index) => <div key={index}>{line}</div>)}
                     />
+                    {moved.length > 0 && (
+                        <Alert
+                            type="warning"
+                            showIcon
+                            title={`These downloads start unticked, because their file may only have been moved: ${moved.map(record => `#${record.id}`).join(", ")}`}
+                            description={
+                                <>
+                                    <div>
+                                        Files that could be theirs were found elsewhere (the candidates of the record in the
+                                        report). "Relink..." is the usual fix: it points the record to its file.
+                                    </div>
+                                    <div>
+                                        Tick them if none of those files is theirs, or to leave the file where it is without
+                                        a record.
+                                    </div>
+                                </>
+                            }
+                        />
+                    )}
                     <Divider titlePlacement="start" style={{ margin: 0 }}>Preview</Divider>
                     <FixPreviewHeader
                         preview={preview}

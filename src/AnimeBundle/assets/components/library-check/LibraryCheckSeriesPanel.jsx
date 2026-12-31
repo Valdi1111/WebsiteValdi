@@ -412,7 +412,8 @@ function NoteBlock({ series, note, index, seasonFolderDialog }) {
 /**
  * The fixes offered for a series, each opening its drawer (a preview first, nothing changes until it is confirmed):
  * - "Relink..." when records are moved (candidates found) or missing with no candidate (a file picked by hand);
- * - "Mark as removed..." when files or folders are missing;
+ * - "Mark as removed..." when files or folders are missing, or completed records are moved (never highlighted: the
+ *   tooltip says that "Relink..." is their usual fix);
  * - "Unmark..." and "Redownload..." when records are marked as removed (and "Unmark..." is highlighted when the file
  *   of a marked record is back on disk).
  * Each button shows how many records it is offered for. Nothing is shown when no fix applies.
@@ -426,10 +427,11 @@ function SeriesFixActions({ series, onFix }) {
     }
     const relinkable = relinkRecords(series);
     const moved = relinkable.filter(record => recordHasClass(record, ["moved"])).length;
-    const toMark = removedActionRecords(series, "mark").length;
+    const toMark = removedActionRecords(series, "mark");
+    const movedToMark = toMark.filter(record => recordHasClass(record, ["moved"])).length;
     const marked = removedActionRecords(series, "unmark");
     const markedBack = marked.filter(record => record.file_status === "present").length;
-    if (relinkable.length === 0 && toMark === 0 && marked.length === 0) {
+    if (relinkable.length === 0 && toMark.length === 0 && marked.length === 0) {
         return null;
     }
 
@@ -447,10 +449,14 @@ function SeriesFixActions({ series, onFix }) {
                     </Button>
                 </Tooltip>
             )}
-            {toMark > 0 && (
-                <Tooltip title={REMOVED_ACTION_CATALOG.mark.buttonTooltip}>
+            {toMark.length > 0 && (
+                <Tooltip
+                    title={movedToMark > 0
+                        ? `${REMOVED_ACTION_CATALOG.mark.buttonTooltip} For ${movedToMark} of them a file that could be theirs was found: "Relink..." is the usual fix, so they start unticked.`
+                        : REMOVED_ACTION_CATALOG.mark.buttonTooltip}
+                >
                     <Button size="small" icon={<DeleteOutlined />} onClick={() => onFix("mark", series)}>
-                        {REMOVED_ACTION_CATALOG.mark.button} ({toMark})
+                        {REMOVED_ACTION_CATALOG.mark.button} ({toMark.length})
                     </Button>
                 </Tooltip>
             )}

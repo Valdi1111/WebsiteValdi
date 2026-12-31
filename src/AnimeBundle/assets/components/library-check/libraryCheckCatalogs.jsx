@@ -16,7 +16,7 @@ export const LIBRARY_CHECK_CLASS_CATALOG = {
     moved: {
         text: "Moved",
         color: "orange",
-        description: "The file is not at its place, but files that could be it were found elsewhere (see the candidates of the record). \"Relink...\" points the records to those files, with a preview first.",
+        description: "The file is not at its place, but files that could be it were found elsewhere (see the candidates of the record). \"Relink...\" points the records to those files, with a preview first; \"Mark as removed...\" is for a file that is gone on purpose all the same.",
     },
     file_missing: {
         text: "File missing",
@@ -115,10 +115,13 @@ export function relinkRecords(series) {
  * The actions on the "removed" mark of the downloads (mark, unmark, redownload): the classes of the records each one
  * is offered for, the texts of its button and drawer, and what it does. The server decides in its preview which of the
  * selected records are eligible, and says why the others are not.
+ *
+ * "mark" is offered for the moved records too, because a candidate is only a file with a fitting name: the file of the
+ * record may be gone all the same. Relink stays their usual fix, so the drawer does not tick them.
  */
 export const REMOVED_ACTION_CATALOG = {
     mark: {
-        classes: ["file_missing", "folder_missing"],
+        classes: ["file_missing", "folder_missing", "moved"],
         button: "Mark as removed...",
         buttonTooltip: "The files of these downloads are gone on purpose: mark them, so they stop being reported as missing and are not downloaded again by themselves. A preview comes first.",
         title: "Mark as removed",
@@ -171,7 +174,8 @@ export const REMOVED_ACTION_CATALOG = {
 };
 
 /**
- * The records of a series an action on the "removed" mark is offered for, ordered by id
+ * The records of a series an action on the "removed" mark is offered for, ordered by id. A moved record can be marked
+ * only when it is completed: the others are mostly downloads that never completed here, which the server refuses.
  *
  * @param {LibraryCheckSeries} series
  * @param {'mark'|'unmark'|'redownload'} action
@@ -179,7 +183,8 @@ export const REMOVED_ACTION_CATALOG = {
  */
 export function removedActionRecords(series, action) {
     const classes = REMOVED_ACTION_CATALOG[action]?.classes ?? [];
-    return (series.records ?? []).filter(record => recordHasClass(record, classes));
+    return (series.records ?? []).filter(record => recordHasClass(record, classes)
+        && (action !== "mark" || record.state === "completed" || !recordHasClass(record, ["moved"])));
 }
 
 /**

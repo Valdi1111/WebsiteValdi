@@ -14,11 +14,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * "code_redeem" task: reads the active codes of each game once, then tells every active profile with the
- * "code_redeem" setting on about the codes it has not seen (rules and first run: RedeemCodeNotifier).
+ * "code_redeem" task: reads the active codes of each game once, then tells the active profiles with the "code_redeem"
+ * setting on about the codes they have not seen (rules and first run: ManualCodeNotifier).
  *
- * Nothing is thrown: a failed read or a failed send is logged, and the run of 15 minutes later tries again
- * (profiles already notified are not notified twice).
+ * Nothing is thrown: a failed read or a failed send is logged, and the run of 15 minutes later tries again.
  */
 #[AsMessageHandler]
 class CodeRedeemBatchHandler
@@ -43,6 +42,11 @@ class CodeRedeemBatchHandler
                 continue;
             }
 
+            $profiles = $this->gameProfileRepository->findEligibleProfiles($message->getFeatureFlagField(), gameBiz: (string) $gameBiz);
+            if ([] === $profiles) {
+                continue;
+            }
+
             try {
                 $codes = $this->notifier->fetchCodes($game);
             } catch (\Throwable $e) {
@@ -54,16 +58,12 @@ class CodeRedeemBatchHandler
                 continue;
             }
 
-            $notified = 0;
-            foreach ($this->gameProfileRepository->findEligibleProfiles($message->getFeatureFlagField(), gameBiz: (string) $gameBiz) as $profile) {
-                try {
-                    $notified += $this->notifier->notifyProfile($game, $profile, $codes);
-                } catch (\Throwable $e) {
-                    $this->logger->error(\sprintf('Batch [%s]: could not notify the redeem codes to profile ID %d: %s', static::class, (int) $profile->getId(), $e->getMessage()), ['exception' => $e]);
-                }
+            try {
+                $sent = $this->notifier->notifyProfiles($game, $profiles, $codes);
+                $this->logger->info(\sprintf('Batch [%s]: %d active code(s) of "%s", %d notification(s) sent.', static::class, \count($codes), $gameBiz, $sent));
+            } catch (\Throwable $e) {
+                $this->logger->error(\sprintf('Batch [%s]: could not notify the redeem codes of "%s": %s', static::class, $gameBiz, $e->getMessage()), ['exception' => $e]);
             }
-
-            $this->logger->info(\sprintf('Batch [%s]: %d active code(s) of "%s", %d notification(s) of a code sent.', static::class, \count($codes), $gameBiz, $notified));
         }
     }
 }

@@ -35,15 +35,25 @@ class GameProfileEmbedFactory
 
     public function create(GameProfileInterface $profile, string $title, ?string $description = null): UniversalEmbed
     {
+        return $this->createForGame($profile, $title, $description)
+            ->addField('Player', sprintf('(`%s`) %s', $profile->getGameUid(), $profile->getNickname() ?? 'Player'), icon: '👤', inline: true)
+            ->addField('Region', $profile->getParsedRegion() ?? 'Global', icon: '🌍', inline: true)
+            ->addField('Rank', (string) ($profile->getLevel() ?? 1), icon: '🏆', inline: true);
+    }
+
+    /**
+     * The embed without the player, for a message about the game that several users read.
+     *
+     * @param GameProfileInterface $profile any profile of the game: only the name and the icon of the game are read
+     */
+    public function createForGame(GameProfileInterface $profile, string $title, ?string $description = null): UniversalEmbed
+    {
         return new UniversalEmbed()
             ->setTitle(sprintf('%s - %s', $profile->getGameName(), $title))
             ->setDescription($description)
             ->setColor(self::COLOR)
             ->setFooterText($profile->getGameName())
             ->setFooterIconUrl($profile->getIconUrl() ?? $profile->getProviderIconUrl())
-            ->setTimestamp($this->clock->now())
-            ->addField('Player', sprintf('(`%s`) %s', $profile->getGameUid(), $profile->getNickname() ?? 'Player'), icon: '👤', inline: true)
-            ->addField('Region', $profile->getParsedRegion() ?? 'Global', icon: '🌍', inline: true)
-            ->addField('Rank', (string) ($profile->getLevel() ?? 1), icon: '🏆', inline: true);
+            ->setTimestamp($this->clock->now());
     }
 }

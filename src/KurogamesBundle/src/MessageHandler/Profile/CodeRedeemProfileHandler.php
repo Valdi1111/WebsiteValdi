@@ -42,6 +42,6 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             return;
         }
 
-        $this->notifier->notifyProfile($gameService, $accountData->getGameProfile(), $this->notifier->fetchCodes($gameService));
+        $this->notifier->notifyProfiles($gameService, [$accountData->getGameProfile()], $this->notifier->fetchCodes($gameService));
     }
 }

@@ -43,10 +43,12 @@ class CodeRedeemProfileHandlerTest extends TestCase
     /** @var list<UniversalEmbed> */
     private array $notifications = [];
     private ArrayAdapter $cache;
+    private MockClock $clock;
 
     protected function setUp(): void
     {
         $this->cache = new ArrayAdapter();
+        $this->clock = new MockClock('2027-01-02 10:00:00');
         // Queued by the batch handler before dispatching the message
         $pending = $this->cache->getItem(self::PENDING_KEY)->set(true);
         $this->cache->save($pending);
@@ -112,7 +114,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
         );
         $handler->setCache($this->cache);
         $handler->setThrottle(new CodeRedeemThrottle($this->cache, new LockFactory(new InMemoryStore()), new MockClock()));
-        $handler->setEmbedFactory(new GameProfileEmbedFactory(new MockClock()));
+        $handler->setEmbedFactory(new GameProfileEmbedFactory($this->clock));
 
         $code = (new RedeemableCode())->setCode(self::CODE)->setRewards(['Primogem x60']);
         $handler(new CodeRedeemProfileMessage(self::PROFILE_ID, $code));
@@ -208,6 +210,65 @@ class CodeRedeemProfileHandlerTest extends TestCase
         // The next batch run queues the code again
         $this->assertFalse($this->cache->hasItem(self::REDEEMED_KEY));
         $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+    }
+
+    /**
+     * One run of the batch, which queues the code again every 15 minutes.
+     */
+    private function runWithoutAnswer(?int $retcode = null): void
+    {
+        try {
+            $this->redeem($retcode, unreachable: $retcode === null);
+        } catch (CodeRedeemFailedException) {
+        }
+        $this->clock->modify('+15 minutes');
+    }
+
+    /**
+     * @return iterable<string, array{int|null}>
+     */
+    public static function silences(): iterable
+    {
+        yield 'no answer' => [null];
+        yield 'cooldown of the account' => [-2016];
+        yield 'maintenance of the game' => [10307];
+    }
+
+    #[DataProvider('silences')]
+    public function testACodeThatHoyoverseDoesNotTakeForTwoHoursIsReportedOnce(?int $retcode): void
+    {
+        // 10:00 to 11:45
+        for ($run = 1; $run <= 8; ++$run) {
+            $this->runWithoutAnswer($retcode);
+        }
+        $this->assertSame([], $this->notifications);
+
+        // 12:00, then the rest of the day
+        for ($run = 1; $run <= 40; ++$run) {
+            $this->runWithoutAnswer($retcode);
+        }
+        $this->assertCount(1, $this->notifications);
+        $this->assertStringContainsString('Not Redeemed Yet', (string) $this->notifications[0]->getDescription());
+        $fields = implode(' ', array_map(static fn ($field): string => (string) $field->getValue(), $this->notifications[0]->getFields()));
+        $this->assertStringContainsString('?code=' . self::CODE, $fields);
+        // The next batch run still queues the code
+        $this->assertFalse($this->cache->hasItem(self::PENDING_KEY));
+
+        $this->redeem(null);
+        $this->assertCount(2, $this->notifications);
+        $this->assertSame('Code Successfully Redeemed!', $this->notifications[1]->getDescription());
+        $this->assertSame([self::REDEEMED_KEY], array_keys(array_filter($this->cache->getValues(), static fn (mixed $value, string $key): bool => str_ends_with($key, self::CODE), \ARRAY_FILTER_USE_BOTH)));
+    }
+
+    public function testAnAnswerStartsTheTwoHoursAgain(): void
+    {
+        $this->runWithoutAnswer();
+        $this->clock->modify('+1 hour');
+        $this->runWithoutAnswer(-1);
+        $this->clock->modify('+1 hour');
+        $this->runWithoutAnswer();
+
+        $this->assertSame([], $this->notifications);
     }
 
     public function testARefusedCodeNotifiesOnceAtTheThirdAttempt(): void

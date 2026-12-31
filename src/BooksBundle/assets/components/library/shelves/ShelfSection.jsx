@@ -69,7 +69,7 @@ export function SectionAbout({ part }) {
         return null;
     }
     return <Flex vertical gap={4} style={{ marginBottom: 12 }}>
-        {metadata?.description && <Description text={metadata.description} rows={isMobile ? 3 : 2}/>}
+        {metadata?.description && <Description text={metadata.description} rows={isMobile ? 3 : 2} dense/>}
         <Flex gap="0 16px" wrap style={{ fontSize: 12 }}>
             <Credit match={match} source={ranobedb && ranobeDb(ranobedb.id)}/>
             <Origin originalUrl={originalUrl} translationGroup={translationGroup}/>

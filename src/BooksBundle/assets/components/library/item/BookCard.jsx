@@ -51,7 +51,7 @@ export function volumeLabel(book) {
  *
  * Memoized apart from the selection: the menus are what a card costs, and "Select all" changes every card of the page.
  */
-const BookCardContent = React.memo(function BookCardContent({ book, shelfName, onMarked, onRefresh, onRelink }) {
+const BookCardContent = React.memo(function BookCardContent({ book, shelfName, seriesName, onMarked, onRefresh, onRelink }) {
     const { id, url, missing, shelf_id } = book;
     const { cover, cover_url, title, creator } = book.book_metadata ?? {};
     const propFraction = book.book_progress?.fraction ?? 0;
@@ -70,7 +70,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, shelfName, o
     const { confirmDelete, markRead, markUnread } = useBookActions();
 
     const inShelf = shelfName !== null;
-    const shownTitle = title && inShelf ? titleInShelf(title, shelfName) : title;
+    const shownTitle = title && inShelf ? titleInShelf(title, shelfName, seriesName) : title;
     // A title without the name of the shelf is not cut, so its number can be read
     const own = inShelf
         ? (shownTitle !== title && /\d/.test(shownTitle) ? null : volumeLabel(book)) ?? creator
@@ -234,6 +234,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, shelfName, o
  * @param {BookListItem} book
  * @param {?string} [shelfName] on the page of a shelf: the title is without it, the line under the title is the volume
  *        number when the title does not say it (the authors are all the same), and there is no "Go to shelf"
+ * @param {?string} [seriesName] the series of its sub-folder of the shelf: the title is without it too
  * @param {boolean} [selecting] the page is in selection mode (useSelection)
  * @param {boolean} [selected]
  * @param {(id: number, options: {range: boolean}) => void} [onSelect] must be stable
@@ -242,7 +243,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, shelfName, o
  * @param {(book: BookListItem) => void} onRelink must be stable, see useRelinkBook
  */
 function BookCard({
-    book, shelfName = null, selecting = false, selected = false, onSelect, onMarked, onRefresh, onRelink,
+    book, shelfName = null, seriesName = null, selecting = false, selected = false, onSelect, onMarked, onRefresh, onRelink,
 }) {
     const { token } = antdTheme.useToken();
 
@@ -266,7 +267,7 @@ function BookCard({
             onChange={event => onSelect(book.id, { range: event.nativeEvent.shiftKey })}
             aria-label={`Select ${book.book_metadata?.title ?? 'this book'}`}
         />}
-        <BookCardContent book={book} shelfName={shelfName} onMarked={onMarked} onRefresh={onRefresh} onRelink={onRelink}/>
+        <BookCardContent book={book} shelfName={shelfName} seriesName={seriesName} onMarked={onMarked} onRefresh={onRefresh} onRelink={onRelink}/>
     </div>;
 }
 

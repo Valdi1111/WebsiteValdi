@@ -53,13 +53,23 @@ export function SeriesTags({ type, status, year, rating }) {
 
 /**
  * The first lines of a description, with "more"
+ *
+ * @param {Object} props
+ * @param {string} props.text
+ * @param {number} props.rows
+ * @param {boolean} [props.dense] the paragraphs follow each other until "more": an empty line would take one of the few rows
  */
-export function Description({ text, rows }) {
+export function Description({ text, rows, dense = false }) {
+    const [expanded, setExpanded] = React.useState(false);
+
     return <Paragraph
         // Another text is measured again
         key={text}
-        ellipsis={{ rows, expandable: 'collapsible', symbol: expanded => (expanded ? 'less' : 'more') }}
-        style={{ whiteSpace: 'pre-line', marginBottom: 0 }}
+        ellipsis={{
+            rows, expandable: 'collapsible', symbol: isExpanded => (isExpanded ? 'less' : 'more'),
+            expanded, onExpand: (event, info) => setExpanded(info.expanded),
+        }}
+        style={{ whiteSpace: dense && !expanded ? 'normal' : 'pre-line', marginBottom: 0 }}
     >
         {text}
     </Paragraph>;

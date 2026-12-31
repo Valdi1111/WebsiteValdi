@@ -90,6 +90,7 @@ export default function BookGroupSections({ ref, groups, label, shelf = null, ex
             selecting={selection.selecting}
             selected={selection.keys.has(book.id)}
             onSelect={onSelect}
+            seriesName={group.part?.ranobedb?.title}
             {...cardProps}
         />)}
     </CardGrid>;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chosenSeries, compareVolumes, mainAction, metadataAtTop, ownedOf, ranobeDbId, seriesInShelf, titleInShelf } from "../../../src/BooksBundle/assets/utils/shelf.js";
+import {
+    chosenSeries, compareVolumes, mainAction, metadataAtTop, ownedOf, ranobeDbId, searchOfSection, seriesInShelf, titleInShelf,
+} from "../../../src/BooksBundle/assets/utils/shelf.js";
 
 const book = (id, number, fraction = null, changes = {}) => ({
     id, url: `/Saga/Saga ${number}.epub`, missing: false,
@@ -43,6 +45,9 @@ test("the title of a book is without the name of its shelf, which would push the
         ['!!!', 'Vol. 1', 'Vol. 1'],
     ];
     cases.forEach(([name, title, expected]) => assert.equal(titleInShelf(title, name), expected, `${title} in ${name}`));
+    // In a sub-folder with a series of its own
+    assert.equal(titleInShelf('Saga Side Story: Year One, Vol. 1', 'Saga', 'Saga Side Story: Year One'), 'Vol. 1');
+    assert.equal(titleInShelf('Saga: Official Fanbook Volume 1', 'Saga', 'Saga: Fanbook'), 'Official Fanbook Volume 1');
 });
 
 test("a shelf that was never read starts from the first volume with its file, in whatever order the page has them", () => {
@@ -117,4 +122,12 @@ test("only a series that an admin chose is saved for a section", () => {
     assert.equal(chosenSeries({ ranobedb_id: 9, ranobedb_manual: true }, ['original_url']), 9);
     assert.equal(chosenSeries({ ranobedb_id: 10, ranobedb_manual: false }, ['ranobedb_id']), 10, "A number written by hand");
     assert.equal(chosenSeries({ ranobedb_id: null, ranobedb_manual: true }, ['ranobedb_id']), null, "Emptied");
+});
+
+test("a section is looked for with its own series, or as a part of the saga", () => {
+    const saga = { name: 'Saga: The Long Road', ranobedb_id: 1 };
+    const search = (name, ranobedb) => searchOfSection({ name, part: { ranobedb } }, saga);
+    assert.equal(search('Side Story I', { id: 2, title: 'Saga Side Story: Year One' }), 'Saga Side Story: Year One');
+    assert.equal(search('Part 2', { id: 1, title: 'Saga: The Long Road' }), 'Saga Part 2');
+    assert.equal(search('Fanbook', null), 'Saga Fanbook');
 });

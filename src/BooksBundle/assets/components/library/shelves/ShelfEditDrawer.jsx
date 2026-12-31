@@ -96,7 +96,7 @@ export default function ShelfEditDrawer({ shelf, section = null, onSaved, ...pro
             name="ranobedb_id"
             extra={<>The number in the address of the series on <a href="https://ranobedb.org/series" target="_blank" rel="noreferrer">ranobedb.org</a>, {section ? 'for its volumes. Empty: found by the titles of the books.' : 'for the name and the new volumes. Empty: found by the shelf name.'}</>}
         >
-            <RanobeDbInput title={shelf.name}/>
+            <RanobeDbInput title={section ? section.part.ranobedb?.title ?? section.name : shelf.name}/>
         </Form.Item>
         <SourceFields loadGroups={api.getTranslationGroups}/>
         {!section && <Form.Item label="Cover">

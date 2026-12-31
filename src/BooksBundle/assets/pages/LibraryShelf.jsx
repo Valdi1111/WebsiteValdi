@@ -19,7 +19,7 @@ import { OtherSeries, SectionMenu } from "@BooksBundle/components/library/shelve
 import useDeleteShelf from "@BooksBundle/components/library/shelves/useDeleteShelf";
 import useBookUpdates, { useDebouncedCallback, useNewCovers, withoutThumbnail } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
-import { compareVolumes, natural } from "@BooksBundle/utils/shelf";
+import { compareVolumes, natural, searchOfSection } from "@BooksBundle/utils/shelf";
 import { useRefreshActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
@@ -310,7 +310,7 @@ function ShelfContent({ shelfId }) {
             {section && <>
                 <ShelfEditDrawer shelf={shelf} section={section} open={drawer === 'edit-section'} onClose={closeDrawer('edit-section')} onSaved={onSectionSaved}/>
                 <MatchDrawer
-                    title={`${shelf.name} ${section.name}`}
+                    title={searchOfSection(section, shelf)}
                     currentId={section.part.match?.mangabaka_id}
                     search={api.shelves().searchSeries}
                     match={id => api.shelves().matchPart(shelf.id, section.name, id)}

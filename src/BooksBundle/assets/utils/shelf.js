@@ -65,13 +65,14 @@ export function metadataAtTop({ metadata }, groups) {
  *
  * @param {string} title
  * @param {string} name
- * @returns {string} the whole title when it does not start with the name
+ * @param {?string} [series] the title of the series of its sub-folder, which counts before the name
+ * @returns {string} the whole title when it does not start with one of them
  */
-export function titleInShelf(title, name) {
+export function titleInShelf(title, name, series = null) {
     const words = text => [...text.matchAll(/[\p{L}\p{N}]+/gu)];
     const titleWords = words(title);
     // "Re:Saga" has no subtitle
-    for (const start of [name, name.split(/:\s/)[0]]) {
+    for (const start of [series ?? '', name, name.split(/:\s/)[0]]) {
         const names = words(start);
         if (names.length > 0 && names.every(([word], index) => word.toLowerCase() === titleWords[index]?.[0].toLowerCase())) {
             const last = titleWords[names.length - 1];
@@ -96,6 +97,18 @@ export function seriesInShelf({ name: folder, part: { ranobedb } }, { name, rano
     // A folder cannot have every character of a title: "Side Story - Year One"
     const isFolder = text => text.localeCompare(folder, undefined, { sensitivity: 'base', ignorePunctuation: true }) === 0;
     return isFolder(title) || isFolder(ranobedb.title) ? null : title;
+}
+
+/**
+ * What a section is looked for with on MangaBaka: the title of its own series, else the name of the shelf without its
+ * subtitle, and the one of the folder, such as "Saga Part 2".
+ *
+ * @param {{name: string, part: {ranobedb: ?{id: number, title: string}}}} group
+ * @param {{name: string, ranobedb_id: ?number}} shelf
+ * @returns {string}
+ */
+export function searchOfSection({ name: folder, part: { ranobedb } }, { name, ranobedb_id: mainId }) {
+    return ranobedb && ranobedb.id !== mainId ? ranobedb.title : `${name.split(/:\s/)[0]} ${folder}`;
 }
 
 /**

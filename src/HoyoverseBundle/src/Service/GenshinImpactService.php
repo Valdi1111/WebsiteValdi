@@ -300,11 +300,11 @@ class GenshinImpactService extends GameService implements HasNotesInterface, Has
         return new GachaConfig(
             defaultEndpointUrl: self::GACHA_ENDPOINT_URL,
             banners: [
-                new GachaBannerConfig('301', 'Character Event Wish', ['301', '400'], 90, 10),
-                new GachaBannerConfig('302', 'Weapon Event Wish', ['302'], 80, 10),
-                new GachaBannerConfig('200', 'Standard Wish', ['200'], 90, 10),
+                new GachaBannerConfig('301', 'Character Event Wish', ['301', '400'], 90, 10, sSoftPity: 74),
+                new GachaBannerConfig('302', 'Weapon Event Wish', ['302'], 80, 10, sSoftPity: 63),
+                new GachaBannerConfig('200', 'Standard Wish', ['200'], 90, 10, sSoftPity: 74),
                 new GachaBannerConfig('100', "Beginners' Wish", ['100'], 20, 10),
-                new GachaBannerConfig('500', 'Chronicled Wish', ['500'], 90, 10),
+                new GachaBannerConfig('500', 'Chronicled Wish', ['500'], 90, 10, sSoftPity: 74),
             ],
         );
     }

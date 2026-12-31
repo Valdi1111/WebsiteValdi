@@ -123,6 +123,7 @@ class KurogamesPullStatsCalculatorTest extends TestCase
         $this->assertSame(21.0, $summary['avg_s_pity']);
         $this->assertSame(9.0, $summary['avg_a_pity']);
         $this->assertSame(80, $summary['s_max_pity']);
+        $this->assertSame(66, $summary['s_soft_pity']);
 
         $pities = array_column(array_filter($computed['items'], static fn (array $item): bool => $item['rarity'] >= 4), 'pity');
         $this->assertSame([8, 10, 21], $pities);

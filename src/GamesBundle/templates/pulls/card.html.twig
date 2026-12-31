@@ -3,12 +3,13 @@
     request leaves the page, the icons come inline (icons: icon path => data URI, null when it failed to load) and so
     does the font (font_faces). Its family name is installed nowhere, so a broken embed shows as DejaVu, even on dev.
 #}
-{%- macro pity_colors(pity, max_pity) -%}
+{#- The same colors as getPityColor() of the pulls page -#}
+{%- macro pity_colors(pity, max_pity, soft_pity) -%}
     {%- if pity is null -%}
         #8c8c8c|rgba(140, 140, 140, 0.16)|#595959
     {%- elseif pity / max_pity <= 0.45 -%}
         #52c41a|rgba(82, 196, 26, 0.16)|#389e0d
-    {%- elseif pity / max_pity <= 0.78 -%}
+    {%- elseif soft_pity is null ? pity / max_pity <= 0.78 : pity < soft_pity -%}
         #faad14|rgba(250, 173, 20, 0.16)|#d48806
     {%- else -%}
         #ff4d4f|rgba(255, 77, 79, 0.16)|#cf1322
@@ -161,7 +162,7 @@
                 <div class="grid-label">{{ card.sLabel }} history · newest first</div>
                 <div class="grid">
                     {% for item in section.items %}
-                        {% set colors = _self.pity_colors(item.pity, section.sMaxPity)|split('|') %}
+                        {% set colors = _self.pity_colors(item.pity, section.sMaxPity, section.sSoftPity)|split('|') %}
                         {% set icon = item.iconPath is not null ? icons[item.iconPath] ?? null : null %}
                         <div class="cell">
                             <div class="ring{{ item.isManual ? ' manual' }}{{ item.isFree ? ' free' }}"

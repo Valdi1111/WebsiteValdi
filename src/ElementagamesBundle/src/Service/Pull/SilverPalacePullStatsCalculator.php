@@ -125,6 +125,7 @@ class SilverPalacePullStatsCalculator
                 'b_count' => $bCount,
                 's_pity' => $sPity,
                 's_max_pity' => $bannerGroup['s_max_pity'],
+                's_soft_pity' => $bannerGroup['s_soft_pity'] ?? null,
                 'a_pity' => $aPity,
                 'a_max_pity' => $bannerGroup['a_max_pity'],
                 'avg_s_pity' => $resetSCount > 0 ? round($sPitySum / $resetSCount, 2) : 0.0,

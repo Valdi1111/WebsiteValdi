@@ -63,7 +63,7 @@ class GryphlinePullStatsCalculator
 
     /**
      * @param list<array<string, mixed>> $rows Rows of one banner, in any order
-     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int} $bannerGroup
+     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int} $bannerGroup
      * @param \DateTimeImmutable|null $now Upper limit of the suggested manual dates (null: now, see self::now())
      * @return array{
      *     summary: array<string, mixed>,
@@ -262,6 +262,7 @@ class GryphlinePullStatsCalculator
                 'b_count' => $bCount,
                 's_pity' => $current['s'],
                 's_max_pity' => $bannerGroup['s_max_pity'],
+                's_soft_pity' => $bannerGroup['s_soft_pity'] ?? null,
                 'a_pity' => $current['a'],
                 'a_max_pity' => $bannerGroup['a_max_pity'],
                 'avg_s_pity' => $paidSCount > 0 ? round($sPitySum / $paidSCount, 2) : 0.0,
@@ -290,9 +291,9 @@ class GryphlinePullStatsCalculator
      * with default pity limits. Configured groups come first, in config order, even when empty.
      *
      * @param list<array<string, mixed>> $rows All rows of a profile, in any order
-     * @param array<array-key, array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int}> $bannerGroups
+     * @param array<array-key, array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int}> $bannerGroups
      * @return list<array{
-     *     group: array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int},
+     *     group: array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int},
      *     rows: list<array<string, mixed>>
      * }>
      */
@@ -339,9 +340,9 @@ class GryphlinePullStatsCalculator
      * The banner group of a key and its rows. A pool type missing from the configuration is a banner of its own,
      * with a key only the rows of the profile know.
      *
-     * @param array<array-key, array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int}> $bannerGroups Configured groups, as GachaConfig::getBannerGroups('categories')
+     * @param array<array-key, array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int}> $bannerGroups Configured groups, as GachaConfig::getBannerGroups('categories')
      *
-     * @return array{group: array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int, allow_manual?: false}, rows: list<array<string, mixed>>}
+     * @return array{group: array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int, allow_manual?: false}, rows: list<array<string, mixed>>}
      *
      * @throws \InvalidArgumentException when the profile has no banner with this key
      */

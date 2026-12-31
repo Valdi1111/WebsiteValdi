@@ -30,7 +30,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
 
     private const array SUMMARY_KEYS = [
         'key', 'name', 'categories', 'total_pulls', 'currency_spent', 's_count', 'a_count', 'b_count',
-        's_pity', 's_max_pity', 'a_pity', 'a_max_pity', 'avg_s_pity', 'avg_a_pity', 'recent_s_pulls',
+        's_pity', 's_max_pity', 's_soft_pity', 'a_pity', 'a_max_pity', 'avg_s_pity', 'avg_a_pity', 'recent_s_pulls',
         'unknown_count', 'open_window', 'oldest_s', 'pools', 'pity_pool_name', 'allow_add_s',
     ];
 
@@ -310,6 +310,7 @@ class GryphlinePullStatsCalculatorTest extends TestCase
         $this->assertSame(12, $summary['b_count']);
         $this->assertSame(4, $summary['s_pity'], 'Four headhunts since the S');
         $this->assertSame(80, $summary['s_max_pity']);
+        $this->assertSame(66, $summary['s_soft_pity']);
         $this->assertSame(1, $summary['a_pity'], 'One headhunt since the last A');
         $this->assertSame(10, $summary['a_max_pity']);
         $this->assertSame(12.0, $summary['avg_s_pity']);

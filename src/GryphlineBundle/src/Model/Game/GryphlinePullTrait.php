@@ -56,10 +56,10 @@ trait GryphlinePullTrait
         return new GachaConfig(
             self::CHAR_RECORD_ENDPOINT_URL,
             [
-                new GachaBannerConfig(self::POOL_CHARTERED, 'Chartered Headhunting', [self::POOL_CHARTERED], 80, 10),
-                new GachaBannerConfig(self::POOL_RERUN, 'RE-Factor Headhunting', [self::POOL_RERUN], 80, 10),
-                new GachaBannerConfig(self::POOL_JOINT, 'Special Headhunting', [self::POOL_JOINT], 80, 10),
-                new GachaBannerConfig(self::POOL_STANDARD, 'Basic Headhunting', [self::POOL_STANDARD], 80, 10),
+                new GachaBannerConfig(self::POOL_CHARTERED, 'Chartered Headhunting', [self::POOL_CHARTERED], 80, 10, sSoftPity: 66),
+                new GachaBannerConfig(self::POOL_RERUN, 'RE-Factor Headhunting', [self::POOL_RERUN], 80, 10, sSoftPity: 66),
+                new GachaBannerConfig(self::POOL_JOINT, 'Special Headhunting', [self::POOL_JOINT], 80, 10, sSoftPity: 66),
+                new GachaBannerConfig(self::POOL_STANDARD, 'Basic Headhunting', [self::POOL_STANDARD], 80, 10, sSoftPity: 66),
                 new GachaBannerConfig(self::POOL_WEAPON, 'Arsenal Issue', [self::POOL_WEAPON], 40, 10, self::WEAPON_RECORD_ENDPOINT_URL),
                 new GachaBannerConfig(self::POOL_WEAPON_RERUN, 'RE-Factor Issue', [self::POOL_WEAPON_RERUN], 40, 10, self::WEAPON_RECORD_ENDPOINT_URL),
                 new GachaBannerConfig(self::POOL_BEGINNER, 'Beginner Headhunting', [self::POOL_BEGINNER], 50, 10),

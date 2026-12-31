@@ -31,7 +31,7 @@ use App\HoyoverseBundle\Repository\HoyoversePullRepository;
  * across phases, so the breakdown only counts pulls and S per phase. The S of these banners also get their "outcome"
  * (PullOutcome). Without a lookup only stored flags are exposed.
  *
- * @phpstan-type BannerGroup array{key: string, name: string, gacha_types: list<string>, s_max_pity: int, a_max_pity: int, allow_manual?: false}
+ * @phpstan-type BannerGroup array{key: string, name: string, gacha_types: list<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int, allow_manual?: false}
  */
 class HoyoversePullStatsCalculator
 {
@@ -289,6 +289,7 @@ class HoyoversePullStatsCalculator
                 'b_count' => $bCount,
                 's_pity' => $sPity,
                 's_max_pity' => $bannerGroup['s_max_pity'],
+                's_soft_pity' => $bannerGroup['s_soft_pity'] ?? null,
                 'a_pity' => $aPity,
                 'a_max_pity' => $bannerGroup['a_max_pity'],
                 'avg_s_pity' => $sCount > 0 ? round($sPitySum / $sCount, 2) : 0.0,

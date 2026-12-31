@@ -355,7 +355,7 @@ class ManualPullService
     /**
      * Banner group of a configured banner key (400 when the game has no such banner).
      *
-     * @return array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int}
+     * @return array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity: ?int, a_max_pity: int}
      */
     public function getBannerGroup(HasAutoPullImportInterface $gameService, string $bannerKey): array
     {
@@ -366,7 +366,7 @@ class ManualPullService
     /**
      * Configured banner group a pull belongs to, by its pool type (or pool category), like the overview.
      *
-     * @return array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int}
+     * @return array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity: ?int, a_max_pity: int}
      */
     private function getBannerGroupOfPull(HasAutoPullImportInterface $gameService, GryphlinePull $pull): array
     {

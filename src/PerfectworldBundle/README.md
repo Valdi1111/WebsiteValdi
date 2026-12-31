@@ -77,7 +77,7 @@ Account ownership is checked by the shared `GamesBundle\Security\GameAccountOwne
 | `Arc_MiracleBox` | Arc Research Program | Arc | 60, reset by any S Arc | Arcs since the last A or S Arc |
 
 Game rules behind the table:
-- **Boards** ("Scarborough Fair" limited boards, "Strange Encounters" standard board): each **roll** moves a piece 1-6 tiles and gives the tile reward. The S chance rises after 70 rolls without an S character and the 90th roll guarantees it; a limited board's S is always its featured character.
+- **Boards** ("Scarborough Fair" limited boards, "Strange Encounters" standard board): each **roll** moves a piece 1-6 tiles and gives the tile reward. The S chance rises after 70 rolls without an S character (`s_soft_pity` 71; the [official rules](https://nte.perfectworld.com/en/article/news/gameevent/20260603/262503.html) of a limited board say so) and the 90th roll guarantees it; a limited board's S is always its featured character.
 - **Points Gift**: a bonus earned with every tenth cumulative roll (A character 20%, A Arc 80%). It is not a roll; limited boards share its progress.
 - **Slumberland**: landing on that tile starts a chase whose reward (30 Warp Pieces) is not a roll; the tile itself is reached with a normal 1-6 roll.
 - S items (Solid Dice, Warp Pieces, liveries) never reset pity: only an S character does.

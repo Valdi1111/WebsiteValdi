@@ -158,6 +158,25 @@ class PullCardRendererTest extends TestCase
         yield 'name and UID' => ['Trailblazer', '800000001', 'Trailblazer · UID 800000001'];
     }
 
+    #[DataProvider('pityColorProvider')]
+    public function testThePityIsRedFromTheSoftPity(int $pity, ?int $softPity, string $badgeColor): void
+    {
+        $html = $this->createRenderer()->renderHtml(self::card([self::section([new PullCardItem('Seele', $pity)], sSoftPity: $softPity)]));
+
+        $this->assertStringContainsString($badgeColor, $this->body($html));
+    }
+
+    /**
+     * @return iterable<string, array{int, ?int, string}> the limit is 90
+     */
+    public static function pityColorProvider(): iterable
+    {
+        yield 'before the soft pity' => [73, 74, '#d48806'];
+        yield 'at the soft pity' => [74, 74, '#cf1322'];
+        yield 'no soft pity, up to 78% of the limit' => [70, null, '#d48806'];
+        yield 'no soft pity, after 78% of the limit' => [71, null, '#cf1322'];
+    }
+
     public function testRenderHtmlPrefersThePullLabelOfTheSection(): void
     {
         $card = self::card([
@@ -509,6 +528,7 @@ class PullCardRendererTest extends TestCase
         int $upCount = 0,
         int $upKnown = 0,
         ?string $pullLabel = null,
+        ?int $sSoftPity = null,
     ): PullCardSection {
         return new PullCardSection(
             name: $name,
@@ -522,6 +542,7 @@ class PullCardRendererTest extends TestCase
             upCount: $upCount,
             upKnown: $upKnown,
             pullLabel: $pullLabel,
+            sSoftPity: $sSoftPity,
         );
     }
 

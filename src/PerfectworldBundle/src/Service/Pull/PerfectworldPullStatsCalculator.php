@@ -127,7 +127,7 @@ class PerfectworldPullStatsCalculator
 
     /**
      * @param list<array<string, mixed>> $rows Chronologically sorted rows of one banner (oldest first)
-     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, a_max_pity: int} $bannerGroup
+     * @param array{key: string, name: string, categories: array<string>, s_max_pity: int, s_soft_pity?: ?int, a_max_pity: int} $bannerGroup
      * @param array{plural: string, singular: string} $pullLabels Unit counted by the banner
      * @param (callable(?string): ?string)|null $poolNameResolver Display name of a rotation (pool id)
      * @param \DateTimeImmutable|null $now Upper limit of the suggested dates (wall clock); null = current server time
@@ -282,6 +282,7 @@ class PerfectworldPullStatsCalculator
                 'b_count' => $bCount,
                 's_pity' => $sPity,
                 's_max_pity' => $bannerGroup['s_max_pity'],
+                's_soft_pity' => $bannerGroup['s_soft_pity'] ?? null,
                 'a_pity' => $aPity,
                 'a_max_pity' => $bannerGroup['a_max_pity'],
                 'avg_s_pity' => $sCount > 0 ? round($sPitySum / $sCount, 2) : 0.0,

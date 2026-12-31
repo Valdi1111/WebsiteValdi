@@ -174,6 +174,7 @@ class SilverPalacePullStatsCalculatorTest extends TestCase
         self::assertSame('Debut Performance', $debut['summary']['name']);
         self::assertSame(30, $debut['summary']['s_pity']);
         self::assertSame(50, $debut['summary']['s_max_pity']);
+        self::assertNull($debut['summary']['s_soft_pity']);
     }
 
     public function testATenPullCountsInPullOrder(): void
@@ -202,6 +203,7 @@ class SilverPalacePullStatsCalculatorTest extends TestCase
         ], '2001', 'Limited Repertoire');
 
         self::assertSame(100, $limited['summary']['s_max_pity']);
+        self::assertSame(66, $limited['summary']['s_soft_pity']);
         self::assertSame([true, false, true, false, null], array_column($limited['items'], 'is_up'));
 
         $standard = $this->compute([

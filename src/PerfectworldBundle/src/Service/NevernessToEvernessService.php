@@ -97,8 +97,8 @@ class NevernessToEvernessService implements GameInterface, HasPullTrackerInterfa
     public function getGachaConfig(): GachaConfig
     {
         return new GachaConfig('', [
-            new GachaBannerConfig(self::BANNER_LIMITED, 'Scarborough Fair (Limited Boards)', [self::BANNER_LIMITED], 90, 10),
-            new GachaBannerConfig(self::BANNER_STANDARD, 'Strange Encounters (Standard Board)', [self::BANNER_STANDARD], 90, 10),
+            new GachaBannerConfig(self::BANNER_LIMITED, 'Scarborough Fair (Limited Boards)', [self::BANNER_LIMITED], 90, 10, sSoftPity: 71),
+            new GachaBannerConfig(self::BANNER_STANDARD, 'Strange Encounters (Standard Board)', [self::BANNER_STANDARD], 90, 10, sSoftPity: 71),
             new GachaBannerConfig(self::BANNER_ARC, 'Arc Research Program', [self::BANNER_ARC], 60, 10),
         ]);
     }

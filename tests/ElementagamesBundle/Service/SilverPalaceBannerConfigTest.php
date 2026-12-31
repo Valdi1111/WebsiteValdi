@@ -25,8 +25,8 @@ class SilverPalaceBannerConfigTest extends TestCase
 
         self::assertSame(['1001', '1002', '2001', '3001'], array_map('strval', array_keys($banners)), 'The tabs of the game\'s records');
         self::assertSame(
-            [['Standard Repertoire', 80, 10], ['Standard Monologue', 80, 10], ['Limited-Time Repertoire', 100, 10], ['Limited-Time Monologue', 80, 10]],
-            array_values(array_map(static fn (GachaBannerConfig $banner): array => [$banner->getName(), $banner->getSMaxPity(), $banner->getAMaxPity()], $banners)),
+            [['Standard Repertoire', 80, 66, 10], ['Standard Monologue', 80, 66, 10], ['Limited-Time Repertoire', 100, 66, 10], ['Limited-Time Monologue', 80, 66, 10]],
+            array_values(array_map(static fn (GachaBannerConfig $banner): array => [$banner->getName(), $banner->getSMaxPity(), $banner->getSSoftPity(), $banner->getAMaxPity()], $banners)),
         );
     }
 
@@ -47,7 +47,7 @@ class SilverPalaceBannerConfigTest extends TestCase
             array_column($groups, 'name'),
         );
         self::assertSame([80, 80, 100, 80, 50, 80, 80], array_column($groups, 's_max_pity'));
-        // The published soft pity of the four record banners; Debut Performance and unknown banners have none known
+        // The published soft pity of the four record banners. Debut Performance has none, the one of an unknown banner is not known
         self::assertSame([66, 66, 66, 66, null, null, null], array_column($groups, 's_soft_pity'));
         self::assertSame([false, false, true, true, false, false, false], array_column($groups, 'rate_up'));
         self::assertSame(['2001'], $groups['2001']['categories']);

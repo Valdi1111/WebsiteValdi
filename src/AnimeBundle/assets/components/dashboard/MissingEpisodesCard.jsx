@@ -1,11 +1,12 @@
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { TRACKER_CATALOG } from "@AnimeBundle/components/TrackerConstants";
 import { countEpisodes, downloadMissing, hasWork } from "@AnimeBundle/components/dashboard/missingDownloads";
+import useCardData from "@AnimeBundle/components/dashboard/useCardData";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
 import { describeDownloadResult } from "@AnimeBundle/components/downloads/downloadCatalogs";
 import { ANIME_STATUS_CATALOG } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
 import { firstRanges, MISSING_REASON_CATALOG, notFoundText } from "@AnimeBundle/components/season-folders/MissingEpisodes";
-import { CatalogTag, errorDetail } from "@AnimeBundle/components/season-folders/reorganizationPreview";
+import { CatalogTag } from "@AnimeBundle/components/season-folders/reorganizationPreview";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
@@ -13,7 +14,7 @@ import useSelection from "@CoreBundle/components/selection/useSelection";
 import LocalTable from "@CoreBundle/components/standard-table/LocalTable";
 import { formatCount } from "@CoreBundle/format-utils";
 import { DownloadOutlined, ExclamationCircleFilled } from "@ant-design/icons";
-import { Alert, App, Button, Checkbox, Flex, Typography } from "antd";
+import { Alert, App, Checkbox, Flex, Typography } from "antd";
 import React from "react";
 
 const { Text } = Typography;
@@ -86,22 +87,9 @@ export default function MissingEpisodesCard({ operationPending }) {
     const [onPhone] = React.useState(() => window.innerWidth < 576);
     const [wideScreen] = React.useState(() => window.innerWidth >= 1600);
 
-    // {tracker, disk_read, rows}, null until the first answer
-    const [data, setData] = React.useState(null);
-    const [error, setError] = React.useState(null);
-    const [loading, setLoading] = React.useState(true);
-    const sequence = React.useRef(0);
-    const load = React.useCallback(() => {
-        const id = ++sequence.current;
-        const ifLatest = apply => value => id === sequence.current && apply(value);
-        setLoading(true);
-        api.dashboard().missingEpisodes()
-            .then(ifLatest(res => {
-                setData(res.data);
-                setError(null);
-            }), ifLatest(err => setError(errorDetail(err))))
-            .finally(ifLatest(() => setLoading(false)));
-    }, [api]);
+    // {tracker, disk_read, rows}
+    const request = React.useCallback(() => api.dashboard().missingEpisodes(), [api]);
+    const { data, loading, load, errorAlert } = useCardData(request, "missing episodes");
     React.useEffect(load, [load, libraryVersion, downloadsVersion]);
 
     const rows = React.useMemo(() => (data?.rows ?? []).map(row => ({
@@ -201,16 +189,8 @@ export default function MissingEpisodesCard({ operationPending }) {
         },
     ];
 
-    let alert = null;
-    if (error !== null) {
-        alert = <Alert
-            type="error"
-            showIcon
-            title={rows.length > 0 ? "The missing episodes could not be loaded: these are the previous ones" : "The missing episodes could not be loaded"}
-            description={error}
-            action={<Button size="small" onClick={load}>Try again</Button>}
-        />;
-    } else if (data?.disk_read === false) {
+    let alert = errorAlert;
+    if (alert === null && data?.disk_read === false) {
         alert = <Alert
             type="warning"
             showIcon

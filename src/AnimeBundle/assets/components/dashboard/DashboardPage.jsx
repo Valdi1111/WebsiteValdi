@@ -1,4 +1,5 @@
 import MissingEpisodesCard from "@AnimeBundle/components/dashboard/MissingEpisodesCard";
+import SequelsCard from "@AnimeBundle/components/dashboard/SequelsCard";
 import { PendingOperationBanner, usePendingOperation } from "@AnimeBundle/components/season-folders/pendingOperation";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import usePageGap from "@CoreBundle/components/layout/usePageGap";
@@ -21,6 +22,7 @@ export default function DashboardPage() {
             <PendingOperationBanner pendingOperation={pendingOperation} />
             <div style={{ display: "grid", gridTemplateColumns: COLUMNS, gap, alignItems: "start" }}>
                 <MissingEpisodesCard operationPending={pendingOperation.pending !== null} />
+                <SequelsCard />
             </div>
         </PageBody>
     );

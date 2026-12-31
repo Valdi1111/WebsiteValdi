@@ -617,9 +617,24 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} Sequel a sequel of an anime completed or being watched, which is not in the list
+ * @property {number} id
+ * @property {string} title
+ * @property {?string} format key of FORMAT_CATALOG
+ * @property {?string} start_date "YYYY-MM-DD", "YYYY-MM" or "YYYY", null when it is not known
+ * @property {string} url its page on the tracker
+ * @property {string[]} after the titles of the anime of the list that it follows
+ * @property {boolean} hidden
+ */
+
+/**
  * @typedef {Object} DashboardAPI the cards of the Dashboard page (admin), always for the main tracker of the settings
  * @property {() => Promise<axios.AxiosResponse<{tracker: string, disk_read: boolean, rows: MissingAnime[]}>>} missingEpisodes
  *           disk_read false: the library could not be read, so the rows come from the download records only
+ * @property {() => Promise<axios.AxiosResponse<{tracker: string, read: boolean, rows: Sequel[]}>>} sequels read false:
+ *           the sequels of no anime were read yet
+ * @property {(tracker: string, id: number) => Promise<axios.AxiosResponse<void>>} hideSequel
+ * @property {(tracker: string, id: number) => Promise<axios.AxiosResponse<void>>} restoreSequel
  */
 
 /**
@@ -718,6 +733,9 @@ export default function (apiUrl, { message }) {
 
     api._dashboard = {};
     api._dashboard.missingEpisodes = async () => axiosInstance.get(`/dashboard/missing-episodes`);
+    api._dashboard.sequels = async () => axiosInstance.get(`/dashboard/sequels`);
+    api._dashboard.hideSequel = async (tracker, id) => axiosInstance.post(`/dashboard/sequels/${tracker}/${id}/hide`);
+    api._dashboard.restoreSequel = async (tracker, id) => axiosInstance.post(`/dashboard/sequels/${tracker}/${id}/restore`);
 
     return {
         ...api,

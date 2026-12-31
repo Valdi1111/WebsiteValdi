@@ -19,7 +19,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | **Season folders** | One tracker entry → one folder of the library with an episode offset; creating, editing or deleting one moves and renumbers the files, with a preview, a journal and a recovery. The drawer suggests the folder and the offset (continue a season, new season, new series) and the preview warns when episode numbers overlap |
 | **Films library** | An optional second root (`ANIME_FILM_FOLDER`, "Anime Film" next to "Anime"): a season folder can be a film, in its own "Title (Year)" folder, without offset nor `.plexmatch`, and a film split by the provider in parts gets "<name>_part<N>" names so that Plex joins them (§6.10) |
 | **Missing episodes** | The episodes a season folder, or an anime without one, should have and does not, from the first one to the last one that is out; counted in the Season folders and List Anime tables and listed with their reasons in the details; "Download missing" finds the ones never downloaded on the provider page and opens "Add download" with them (§6.11) |
-| **Dashboard** | The first page of the site, for the admins: the anime that miss episodes, one row each, with a selection and one "Download" for all of them (§12) |
+| **Dashboard** | The first page of the site, for the admins: the anime that miss episodes, one row each, with a selection and one "Download" for all of them, and the sequels that are not in the list (§12) |
 | **Library check** | Comparison of the download records with the files on disk, series by series, with the reasons and proposals (`anime:library:check`, "Library check" page); from the page, Relink points records to files found on disk and the removed mark keeps downloads whose file is gone on purpose |
 | **Settings** | A page for the admins (§11): main tracker and provider, user names, list statuses downloaded automatically, and the rest of the configuration, only shown |
 | **File manager** | Two pages of the menu, "Series Files" and "Film Files", browse the two libraries (just "Files" without a films library) (`/api/files` and `/api/film-files`, shared `FileManagerTrait`); only admins write (§10) |
@@ -64,7 +64,7 @@ The AnimeWorld download link is resolved by the shared `node-services` process (
 - `existsInAnimeCache(id)` tells whether an anime is in the cached list of a tracker, with any status: it is the filter "Only anime in my lists" of every download. The automatic downloads also need the main tracker and a chosen status (§4.4).
 - `GET /api/{tracker}/list-anime/search?q=` searches the cached list of a tracker by title or English title (case-insensitive, `%` and `_` taken literally) or by exact id, at most 20 results, each with the folder and offset of its season folder when it has one (`ListAnimeRepository::search()`). Results are sorted by title; when the query is a number, the anime with that id comes first. The season folder drawer uses it to pick the anime.
 - `GET /api/{tracker}/anime-title/{id}` reads a title from the tracker page (`og:title`), for anime that are not in the list.
-- `fetchAnimeEntry(id)` reads an anime with its related anime (format, start date, relation type) from the tracker API, for the `.plexmatch` (§7.1). Failures raise `TrackerApiException`.
+- `fetchAnimeEntry(id)` reads an anime with its related anime (format, start date, relation type) from the tracker API, for the `.plexmatch` (§7.1) and for the sequels of the Dashboard (`anime:sequels:check`, §12.2). Failures raise `TrackerApiException`.
 
 ### 3.1 How a refresh is followed
 
@@ -75,7 +75,7 @@ An icon in the header shows the refreshes of the lists to the admins, on every p
 - **A new user name** saved while a refresh of that tracker runs is the exception: another refresh is queued behind it, because the one that runs may be reading the list of the old user. A refresh that still waits reads the new name when it starts.
 - **Failures:** the cached list stays. The panel says that there is no user name, that the tracker has no list of that user (`404`), which error it answered, or that it does not answer. For any other error (the database) it refers to the log: `anime-cache.log` has every failure with its cause.
 - **Tries:** a refresh started from the site is not tried again, and is not in the failed messages of the **Background jobs** admin page: "Sync" starts another one. The refresh of the night is tried again up to 3 times, a few seconds apart, as every scheduled command. If all of them fail, it is also in the failed messages.
-- **In the site:** "Sync" is disabled while the refresh of the list shown waits or runs. For the admins the rows load again when a refresh ends, also one that somebody else, the Settings page or the night started. The other users see the new list the next time they load it.
+- **In the site:** "Sync" (`list-anime/SyncListButton.jsx`) is in List Anime, for the tracker shown, and in the "Sequels" card of the Dashboard, for the main tracker (§12.2). It is disabled while the refresh of that list waits or runs. For the admins the rows load again when a refresh ends, also one that somebody else, the Settings page or the night started. The other users see the new list the next time they load it.
 
 Tests: `tests/AnimeBundle/Command/AnimeCacheRefreshCommandTest` (which tracker is refreshed, whose lists, what the panel says, the reasons of a failure), `tests/AnimeBundle/Service/Tracker/ListRefreshStarterTest` (one at a time, the new user name), `tests/AnimeBundle/Controller/ApiListAnimeRefreshControllerTest` (the route, the role).
 
@@ -863,6 +863,8 @@ The session is locked while a request uses it, so the other requests of the same
 | `GET /library-check/unowned-files?folder=&library=` (admin) | Video files of a folder of a library that no record uses, for a manual pick (§8.7) |
 | `POST /library-check/removed/preview`, `POST /library-check/removed` (admin) | Mark, unmark or redownload downloads whose file is gone on purpose (§8.8) |
 | `GET /dashboard/missing-episodes` (admin) | The "Missing episodes" card of the Dashboard (§12), for the main tracker: `{tracker, disk_read, rows}`, each row `{id, title, status, count, not_out, reasons: [{reason, count, episodes}]}`; `title` and `status` are null for an anime that is no longer in the list |
+| `GET /dashboard/sequels` (admin) | The "Sequels not in the list" card of the Dashboard (§12.2), for the main tracker: `{tracker, read, rows}`, each row `{id, title, format, start_date, url, after, hidden}`; `after` has the titles of the anime it follows, `read` is false until the sequels of one anime were read |
+| `POST /dashboard/sequels/{tracker}/{id}/hide`, `POST /dashboard/sequels/{tracker}/{id}/restore` (admin) | Hide a sequel for good, and show it again (§12.2): `204` |
 | `GET /settings`, `PUT /settings` (admin) | Read and save the settings of the Settings page (§11) |
 | `GET /file-roots` | The libraries of the file manager pages (§10): `[{key, available}]`, `key` = `series` or `films` (only when it is configured), `available` = false when its folder is missing or cannot be read. Never a path |
 | `GET /files/*`, `POST /files/*` (admin, except `POST /files/position` and `POST /files/recent*`: what each user opened) | File manager of the series library (§10) |
@@ -912,7 +914,7 @@ Tests: `tests/AnimeBundle/Controller/ApiFileRootsControllerTest` (the libraries 
 
 | Choice | Without a saved value | Effect |
 | :--- | :--- | :--- |
-| Main tracker | MyAnimeList | Its list is refreshed every night (§3), and decides the automatic downloads (§4.4) |
+| Main tracker | MyAnimeList | Its list is refreshed every night (§3), and decides the automatic downloads (§4.4). The Dashboard is about it (§12) |
 | Main provider | AnimeWorld | `mainProvider()`: the only site that the 5-minute check reads and that automatic downloads come from. After a change every series continues from the new site, without downloading again the episodes it has (§4.4) |
 | User name, one per tracker | `MAL_USER`, `AL_USER` | Whose public lists are read. An empty field goes back to the one of `.env` |
 | Statuses, one group per tracker | "Watching" and "Plan To Watch" | Which anime of the list are downloaded automatically while that tracker is the main one. With no status, nothing is downloaded automatically |
@@ -967,3 +969,26 @@ Tests: `tests/AnimeBundle/Controller/ApiSettingsControllerTest` (both routes, th
 - **Off** while an operation waits for its recovery, and while the library cannot be read (an episode added by hand would look missing): the page says why. When the library stops answering during a run, the run stops.
 
 Tests: `tests/AnimeBundle/Controller/ApiDashboardControllerTest` (rows, main tracker, role), `tests/AnimeBundle/assets/missingDownloads.test.js` (what is sent for each anime, and the reasons).
+
+### 12.2 Sequels not in the list
+
+The direct sequels of the anime completed or being watched that are not in the list of the main tracker, to add them there by hand: the site never writes to a tracker, and sends no notification.
+
+**How they are found** (`anime:sequels:check [--limit=160]`, every night at 01:00 on `library_async`):
+
+- A tracker gives the relations of one anime at a time, not with the list. So the command asks for one anime after the other (`fetchAnimeEntry()`, §3) and reads a part of the list each night: first the anime never read, then the ones read longest ago. With 1,000 anime, a new announcement can take a week to appear.
+- **Which anime:** the ones of the main tracker with the status "Completed" or "Watching".
+- **Which relation:** only "sequel", in every format (series, film, OVA, special...). The other relations, such as side stories, are left out. Only direct sequels: the third season is found when the second one is watched or completed.
+- **Pace:** 1 second between two requests to MyAnimeList, which does not publish a limit, and 2 seconds to AniList, which allows 30 requests a minute.
+- **Storage:** `anime_list_sequels` (`ListAnimeSequels`), one row for each anime read, with its sequels as the tracker gives them and the time. It is saved after each anime, so a run that is cut continues at the next one. The rows of `anime_list` cannot hold them, because every refresh deletes and inserts them again.
+- **Errors:** an anime that cannot be read keeps the sequels it had, and is tried again after the others. The command stops, with the exit code 1, when the tracker does not answer, or after 3 errors one after the other. As every scheduled command, it is then tried again up to 3 times and ends in the failed messages of the **Background jobs** admin page.
+- **The whole list at once**, for the first time or after a change of the main tracker: `bin/console anime:sequels:check --limit=2000`, about 20 minutes for 1,000 anime of MyAnimeList. Run it in a console: on the queue it would hold the check for new episodes until its end.
+
+**The card** (`GET /dashboard/sequels`, `SequelsCard.jsx`): the title, with the link to its page on the tracker, the anime that it follows, the type and the start, which can be only a month or a year. First the ones without a date and the ones to come, then the newest.
+
+- What is in the list, with any status, is left out when the card is read. So a sequel added on the tracker goes away at the next refresh of the list, and "Sync" in the card starts one (§3.1).
+- **"Hide"** removes a sequel for good, for every admin (`anime_hidden_sequel`, `HiddenSequel`). "N hidden" shows the hidden ones instead of the others, with "Restore". On a phone its button has only the icon.
+- An empty card says whether nothing was read yet, or there is nothing to add.
+- **A sequel that is already out is not downloaded when it is added.** The check for new episodes (§4.1) takes only the episodes that come out after the anime is in the list, with a status downloaded automatically. The earlier ones are for "Add download", or for "Download missing" (§6.11).
+
+Tests: `tests/AnimeBundle/Command/AnimeSequelsCheckCommandTest` (what is read and saved, the pace, the errors), `tests/AnimeBundle/Repository/ListAnimeSequelsRepositoryTest` (the order), `tests/AnimeBundle/Controller/ApiDashboardControllerTest` (what is left out, "Hide", role), `tests/AnimeBundle/assets/sequelDates.test.js` (the dates and their order).

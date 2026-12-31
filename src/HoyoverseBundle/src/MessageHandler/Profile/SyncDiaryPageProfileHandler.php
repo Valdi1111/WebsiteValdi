@@ -60,6 +60,14 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
         return false;
     }
 
+    /**
+     * DiaryMonthSync marks the month as failed when the message of its page fails.
+     */
+    protected function failsWithoutSession(): bool
+    {
+        return true;
+    }
+
     protected function processProfile(
         GameInterface $gameService,
         RuntimeAccountData $accountData,

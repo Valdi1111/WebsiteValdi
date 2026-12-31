@@ -3,22 +3,25 @@
 namespace App\Tests\HoyoverseBundle;
 
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Notification\UniversalEmbed;
 use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\ConfigurationException;
-use App\HoyoverseBundle\Message\Profile\StaminaCheckProfileMessage;
+use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
 use App\HoyoverseBundle\Message\UpdateCookieMessage;
-use App\HoyoverseBundle\MessageHandler\Profile\StaminaCheckProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\HoyolabCheckInProfileHandler;
 use App\HoyoverseBundle\MessageHandler\UpdateCookieMessageHandler;
 use App\HoyoverseBundle\Repository\HoyoverseAccountRepository;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
 use App\HoyoverseBundle\Service\HoyolabManagerService;
+use App\HoyoverseBundle\Service\HoyolabSessionMonitor;
 use App\HoyoverseBundle\Service\HoyolabUtilsService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactory;
@@ -173,7 +176,7 @@ class InvalidCookieRedactionTest extends TestCase
     }
 
     #[DataProvider('unusableCookieProvider')]
-    public function testProfileTaskFailsNamingTheAccount(?string $cookie): void
+    public function testProfileTaskTellsTheOwnerNamingTheAccount(?string $cookie): void
     {
         $repository = $this->createStub(HoyoverseGameProfileRepository::class);
         $repository->method('find')->willReturn(self::profile($cookie));
@@ -182,13 +185,23 @@ class InvalidCookieRedactionTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->expects($this->never())->method('get');
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
-        $notificationService->expects($this->never())->method('sendToUser');
+        $accountRepository = $this->createStub(HoyoverseAccountRepository::class);
+        $accountRepository->method('changeCookieRefreshFailed')->willReturn(true);
+        $sent = [];
+        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService->method('sendToUser')->willReturnCallback(static function (User $user, UniversalEmbed $embed) use (&$sent): void {
+            $sent[] = (string) $embed->getDescription();
+        });
 
-        $handler = new StaminaCheckProfileHandler($repository, $this->cookieUtils(), $locator, $this->logger, $notificationService);
+        $handler = new HoyolabCheckInProfileHandler($repository, $this->cookieUtils(), $locator, $this->logger, $notificationService);
+        $handler->setSessionMonitor(new HoyolabSessionMonitor($accountRepository, $notificationService, new MockClock()));
 
-        // The exception still reaches Messenger, which retries the message as before
-        $this->assertFailsNamingTheAccount(static fn () => $handler(new StaminaCheckProfileMessage(1)));
+        // No exception: a retry finds the same cookie, and the owner is told to log in again
+        $handler(new HoyolabCheckInProfileMessage(1));
+        $this->assertCount(1, $this->assertLogsDoNotCarryTheCookie());
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('#' . self::ACCOUNT_ID, $sent[0]);
+        $this->assertStringNotContainsString(self::SECRET, $sent[0]);
     }
 
     /**
@@ -232,7 +245,7 @@ class InvalidCookieRedactionTest extends TestCase
         $repository->method('findAll')->willReturn([self::account(self::INVALID_COOKIE)]);
 
         $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->once())->method('flush');
+        $entityManager->expects($this->never())->method('flush');
 
         $notificationService = $this->createMock(UnifiedNotificationService::class);
         $notificationService->expects($this->never())->method('sendToUser');

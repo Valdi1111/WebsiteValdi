@@ -29,8 +29,7 @@ class UpdateCookieMessageHandler
     }
 
     /**
-     * Iterates over all configured accounts, executes token refresh routines,
-     * and persists changes to the database.
+     * Iterates over all configured accounts and executes token refresh routines.
      */
     public function __invoke(UpdateCookieMessage $message): void
     {
@@ -45,9 +44,6 @@ class UpdateCookieMessageHandler
                 );
             }
         }
-
-        // Persist updated cookies and status flags for all processed accounts
-        $this->entityManager->flush();
     }
 
     /**
@@ -92,6 +88,10 @@ class UpdateCookieMessageHandler
             $account->setCookieRefreshFailed(true);
         }
 
+        // Saved before the notification and before the next account: a later login of this account is not overwritten by
+        // a flush at the end of the batch, and a retry of the message does not notify twice
+        $this->entityManager->flush();
+
         if ($shouldNotify) {
             try {
                 $this->notifyStatus($account, $success);
@@ -115,7 +115,7 @@ class UpdateCookieMessageHandler
         $title = $recovered ? 'HoYoLAB Cookie Refresh Restored' : 'HoYoLAB Cookie Refresh Failed';
         $description = $recovered
             ? "Cookie refresh is working again for HoYoLAB account #{$accountId}."
-            : "Could not refresh the cookie for HoYoLAB account #{$accountId}. Automatic code redemption may stop.";
+            : "The session of HoYoLAB account #{$accountId} can no longer be renewed: log in again on the site (Re-login), or check-in, reminders and code redemption will stop.";
 
         $notification = new UniversalEmbed()
             ->setTitle($title)

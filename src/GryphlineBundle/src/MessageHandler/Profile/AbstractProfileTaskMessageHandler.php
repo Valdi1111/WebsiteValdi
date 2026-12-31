@@ -5,6 +5,8 @@ namespace App\GryphlineBundle\MessageHandler\Profile;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
 use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GryphlineBundle\Exception\GryphlineException;
+use App\GryphlineBundle\Exception\SkportAuthException;
+use App\GryphlineBundle\Exception\SkportUnavailableException;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Model\RuntimeAccountData;
@@ -74,6 +76,15 @@ abstract class AbstractProfileTaskMessageHandler
         try {
             $this->processProfile($gameService, $accountData, $message);
         } catch (\Throwable $e) {
+            // Gryphline refused the token, and SkportAuthService has told the owner: no retry, only a new login helps
+            if ($e instanceof SkportAuthException && !$e instanceof SkportUnavailableException && $gameProfile->getAccount()?->isTokenRefreshFailed()) {
+                $this->logger->warning(sprintf('[%s] skipped for profile ID %d: %s', static::class, $profileId, $e->getMessage()), [
+                    'game_profile_id' => $gameProfile->getId(),
+                ]);
+
+                return;
+            }
+
             $context = [
                 'task' => static::class,
                 'game_profile_id' => $gameProfile->getId(),

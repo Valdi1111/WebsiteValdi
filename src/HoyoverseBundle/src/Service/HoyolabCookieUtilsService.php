@@ -45,6 +45,8 @@ class HoyolabCookieUtilsService
     /** These requests do not go through hoyoverse.hoyolab.client: the same timeout, instead of 60 seconds */
     private const int TIMEOUT_SECONDS = 10;
 
+    private const int LOGIN_REQUIRED_RETCODE = -100;
+
     public function __construct(
         private readonly HttpClientInterface   $httpClient,
         #[Target('hoyoverse')]
@@ -115,6 +117,14 @@ class HoyolabCookieUtilsService
     public function canRedeemCodes(#[\SensitiveParameter] ?string $cookieString): bool
     {
         return $this->tryParseCookie($cookieString)?->canRedeemCodes() ?? false;
+    }
+
+    /**
+     * Whether the cookie carries stoken_v2, which renews the other tokens and gives the authkey of the pulls.
+     */
+    public function canAutoRenew(#[\SensitiveParameter] ?string $cookieString): bool
+    {
+        return $this->tryParseCookie($cookieString)?->canAutoRenew() ?? false;
     }
 
     /**
@@ -193,10 +203,12 @@ class HoyolabCookieUtilsService
      *
      * @param ParsedCookie $cookie The cookie model containing the refresh stoken_v2 and account IDs.
      *
-     * @return bool True if tokens were successfully refreshed, false if HoYoverse refused them (or stoken_v2 is missing).
+     * @return bool True if tokens were successfully refreshed, false if HoYoverse asks for a new login (or stoken_v2 is
+     *              missing).
      *
      * @throws HoyolabUnavailableException When HoYoverse could not be reached (network, timeout, HTTP 5xx/429,
-     *                                     unreadable body): a temporary problem that says nothing about the cookie.
+     *                                     unreadable body) or gave any other answer ("System busy"): it says nothing
+     *                                     about the cookie.
      */
     public function renew(ParsedCookie $cookie): bool
     {
@@ -225,20 +237,14 @@ class HoyolabCookieUtilsService
             if (HoyolabUnavailableException::isUnavailableStatus($statusCode)) {
                 throw new HoyolabUnavailableException(sprintf('HoYoverse passport API answered HTTP %d.', $statusCode));
             }
-            if ($statusCode !== Response::HTTP_OK) {
-                $this->getLogger()->error('HoYoAuth: HTTP request failed', [
-                    'statusCode' => $statusCode,
-                    'ltuid'      => $cookie->getLtuidV2(),
-                ]);
-                return false;
-            }
 
             $payload = $response->toArray(false);
+            $retcode = $payload['retcode'] ?? null;
 
-            if (($payload['retcode'] ?? -1) !== 0 || !isset($payload['data']['tokens']) || !is_array($payload['data']['tokens'])) {
-                // Watch out for retcode -100, which requires re-login
-                $this->getLogger()->error('HoYoAuth: Invalid API response or HoYoLAB error', [
-                    'retcode' => $payload['retcode'] ?? null,
+            // The one answer that says that stoken_v2 is not valid any more
+            if ($retcode === self::LOGIN_REQUIRED_RETCODE) {
+                $this->getLogger()->error('HoYoAuth: the renewal was refused, a new login is needed', [
+                    'retcode' => $retcode,
                     'message' => $payload['message'] ?? 'Unknown error',
                     'ltuid'   => $cookie->getLtuidV2(),
                 ]);
@@ -246,7 +252,7 @@ class HoyolabCookieUtilsService
             }
 
             $tokens = [];
-            foreach ($payload['data']['tokens'] as $item) {
+            foreach ($payload['data']['tokens'] ?? [] as $item) {
                 if (($item['token_type'] ?? null) === 2) {
                     $tokens['ltoken_v2'] = $item['token'];
                 } elseif (($item['token_type'] ?? null) === 4) {
@@ -254,9 +260,14 @@ class HoyolabCookieUtilsService
                 }
             }
 
-            if (empty($tokens['ltoken_v2']) || empty($tokens['cookie_token_v2'])) {
-                $this->getLogger()->error('HoYoAuth: Missing tokens in API response payload', ['payload' => $payload]);
-                return false;
+            if ($statusCode !== Response::HTTP_OK || $retcode !== 0 || empty($tokens['ltoken_v2']) || empty($tokens['cookie_token_v2'])) {
+                // The names of the tokens received, never the answer: it holds the ones that work
+                throw new HoyolabUnavailableException(sprintf(
+                    'HoYoverse passport API answered HTTP %d, retcode %s, tokens: %s.',
+                    $statusCode,
+                    json_encode($retcode),
+                    implode(', ', array_keys($tokens)) ?: 'none'
+                ));
             }
 
             // Persist newly acquired tokens into the model instance
@@ -281,7 +292,7 @@ class HoyolabCookieUtilsService
                 'exception' => $e,
                 'ltuid'     => $cookie->getLtuidV2(),
             ]);
-            return false;
+            throw new HoyolabUnavailableException('The answer of the HoYoverse passport API could not be used.');
         }
     }
 
@@ -402,7 +413,7 @@ class HoyolabCookieUtilsService
                 $profile->getNickname(),
                 $data['message'] ?? 'Unknown error',
                 $data['retcode'] ?? -1
-            ));
+            ))->setHoyolabRetcode($data['retcode'] ?? null);
         }
 
         if (empty($data['data']['authkey'])) {

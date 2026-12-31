@@ -3,11 +3,13 @@
 namespace App\HoyoverseBundle\MessageHandler\Profile;
 
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
+use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasPullTrackerInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
+use App\HoyoverseBundle\Model\ParsedCookie;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
 use App\HoyoverseBundle\Service\Pull\ManualPullService;
@@ -102,6 +104,15 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
     protected function skipsDuringMaintenance(): bool
     {
         return false;
+    }
+
+    /**
+     * The only session asked for here is the one of the authkey, which comes from stoken_v2: the token that renews the
+     * cookie is itself refused.
+     */
+    protected function isSessionOver(HoyoverseAccount $account, ?ParsedCookie $cookie): bool
+    {
+        return true;
     }
 
     protected function processProfile(

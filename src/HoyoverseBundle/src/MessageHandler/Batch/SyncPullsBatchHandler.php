@@ -7,6 +7,7 @@ use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
 use App\GamesBundle\Model\Pull\PullOperationKind;
+use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -26,6 +27,8 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
 
     private ?PullOperationTracker $operationTracker = null;
 
+    private HoyolabCookieUtilsService $cookieUtils;
+
     #[Required]
     public function setLocatorByGameId(
         #[AutowireLocator(services: 'hoyoverse.game.id', indexAttribute: 'key')]
@@ -38,6 +41,12 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
     public function setOperationTracker(PullOperationTracker $operationTracker): void
     {
         $this->operationTracker = $operationTracker;
+    }
+
+    #[Required]
+    public function setCookieUtils(HoyolabCookieUtilsService $cookieUtils): void
+    {
+        $this->cookieUtils = $cookieUtils;
     }
 
     public function __invoke(SyncPullsBatchMessage $message): void
@@ -60,6 +69,11 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
         $gameService = $this->locatorByGameId->get($gameId);
         // Only profiles whose game service supports automated server-side SToken pull import can run unattended
         if (!$gameService instanceof HasStokenPullImportInterface) {
+            return;
+        }
+
+        // Without stoken_v2 there is no authkey: pulls_reminder takes care of these profiles
+        if (!$this->cookieUtils->canAutoRenew($this->gameProfileRepository->find($gameProfileId)?->getAccount()?->getCookie())) {
             return;
         }
 

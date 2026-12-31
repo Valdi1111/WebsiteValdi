@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\ElementagamesBundle\Model\Gift;
+namespace App\Tests\GamesBundle\Model\Code;
 
-use App\ElementagamesBundle\Model\Gift\RedeemCodeRequest;
+use App\GamesBundle\Model\Code\RedeemCodeRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Validation;

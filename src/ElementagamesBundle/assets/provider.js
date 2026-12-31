@@ -1,7 +1,8 @@
 import AccountStatusTags, { getReloginState } from "@ElementagamesBundle/components/account/AccountStatusTags";
 import AddAccountDrawer from "@ElementagamesBundle/components/account/AddAccountDrawer";
-import CodesPage from "@ElementagamesBundle/components/codes/CodesPage";
+import RedemptionHistory from "@ElementagamesBundle/components/codes/RedemptionHistory";
 import PowershellPullImportDrawer from "@ElementagamesBundle/components/game-profile/PowershellPullImportDrawer";
+import CodesPage from "@GamesBundle/components/codes/CodesPage";
 import { CrownOutlined, GiftOutlined, WindowsOutlined } from "@ant-design/icons";
 import React from "react";
 
@@ -12,7 +13,8 @@ import React from "react";
  * from the overview (`available_backup_importers`, single "file" upload), and "Import via PowerShell", which runs the
  * site's export script on the player's PC and then uploads its file through the same importer.
  * Items have no icon (no catalog): the page shows their initials.
- * Silver Palace profiles (`supports_code_redeem`) get a code redemption page, linked from the profile card.
+ * Silver Palace profiles (`supports_code_redeem`) get the shared code page with the history of the role, linked from the
+ * profile card.
  */
 export default {
     key: "elementagames",
@@ -35,7 +37,15 @@ export default {
         },
     ],
     extraRoutes: [
-        { path: "accounts/:accountId/profiles/:gameProfileId/codes", element: <CodesPage/> },
+        {
+            path: "accounts/:accountId/profiles/:gameProfileId/codes",
+            element: <CodesPage
+                // The only refusal that is not an error (RedeemResult)
+                refusedTitle={(code) => `Code ${code} was already redeemed by this role`}
+                sessionRefusedTitle="Elementa Games refused the session of this account"
+                History={RedemptionHistory}
+            />,
+        },
     ],
     profileActions: [
         {

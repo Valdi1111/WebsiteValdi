@@ -141,28 +141,53 @@ class HoyoverseGameProfileNormalizerTest extends TestCase
         $this->assertFalse($result['supports_manual_pulls']);
     }
 
-    public function testSRankHistoryImportNeedsTheGameAndAUsableHoyolabCookie(): void
+    private function createCookieUtils(): HoyolabCookieUtilsService
     {
         $metadataFactory = new ClassMetadataFactory(new AttributeLoader());
-        $cookieUtils = new HoyolabCookieUtilsService(
+
+        return new HoyolabCookieUtilsService(
             new MockHttpClient(),
             new NullLogger(),
             new Serializer([new ObjectNormalizer($metadataFactory, new MetadataAwareNameConverter($metadataFactory))]),
             $this->createStub(HoyolabUtilsService::class),
         );
-        $flag = function (int $gameId, object $gameService, ?string $cookie, ?HoyolabCookieUtilsService $cookieUtils): bool {
-            $locator = $this->createStub(ServiceCollectionInterface::class);
-            $locator->method('has')->willReturn(true);
-            $locator->method('get')->willReturn($gameService);
-            $profile = (new HoyoverseGameProfile())->setGameId($gameId);
-            if ($cookie !== null) {
-                $profile->setAccount((new HoyoverseAccount())->setCookie($cookie));
-            }
+    }
 
-            $result = (new HoyoverseGameProfileNormalizer($this->createDummyObjectNormalizer($gameId), $locator, cookieUtils: $cookieUtils))->normalize($profile);
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeWithCookie(int $gameId, object $gameService, ?string $cookie, ?HoyolabCookieUtilsService $cookieUtils): array
+    {
+        $locator = $this->createStub(ServiceCollectionInterface::class);
+        $locator->method('has')->willReturn(true);
+        $locator->method('get')->willReturn($gameService);
+        $profile = (new HoyoverseGameProfile())->setGameId($gameId);
+        if ($cookie !== null) {
+            $profile->setAccount((new HoyoverseAccount())->setCookie($cookie));
+        }
 
-            return $result['supports_s_rank_history_import'];
-        };
+        return (new HoyoverseGameProfileNormalizer($this->createDummyObjectNormalizer($gameId), $locator, cookieUtils: $cookieUtils))->normalize($profile);
+    }
+
+    public function testCodesNeedAGameWithWebRedemptionAndTheTokensOfTheRedemption(): void
+    {
+        $flag = fn (int $gameId, object $gameService, ?string $cookie): bool
+            => $this->normalizeWithCookie($gameId, $gameService, $cookie, $this->createCookieUtils())['supports_code_redeem'];
+        $genshin = new GenshinImpactService(new NullLogger());
+        $hoyolab = 'ltoken_v2=v2_test; ltuid_v2=100000001; ltmid_v2=mid_test';
+        $redemption = $hoyolab.'; cookie_token_v2=v2_cookie; account_mid_v2=mid_test; account_id_v2=100000001';
+
+        $this->assertTrue($flag(GenshinImpactService::GAME_ID, $genshin, $redemption));
+        $this->assertFalse($flag(GenshinImpactService::GAME_ID, $genshin, $hoyolab), 'Only the tokens of HoYoLAB');
+        $this->assertFalse($flag(GenshinImpactService::GAME_ID, $genshin, null), 'No account');
+        $this->assertFalse($flag(HonkaiImpact3rdService::GAME_ID, new HonkaiImpact3rdService(new NullLogger()), $redemption), 'Codes only in the game');
+    }
+
+    public function testSRankHistoryImportNeedsTheGameAndAUsableHoyolabCookie(): void
+    {
+        $cookieUtils = $this->createCookieUtils();
+        $flag = fn (int $gameId, object $gameService, ?string $cookie, ?HoyolabCookieUtilsService $cookieUtils): bool
+            => $this->normalizeWithCookie($gameId, $gameService, $cookie, $cookieUtils)['supports_s_rank_history_import'];
         $zzz = new ZenlessZoneZeroService(new NullLogger());
         $valid = 'ltoken_v2=v2_test; ltuid_v2=100000001; ltmid_v2=mid_test';
 

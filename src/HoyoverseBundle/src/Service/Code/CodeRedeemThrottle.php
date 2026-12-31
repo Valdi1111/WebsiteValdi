@@ -13,8 +13,8 @@ use Symfony\Component\Lock\LockFactory;
 
 /**
  * Redeems a code with at least INTERVAL seconds since the last redemption of the same game, to stay below the anti-bot
- * limits of HoYoverse. Two workers redeem codes (the automatic task and the chat command /redeem): the lock makes them
- * wait for each other.
+ * limits of HoYoverse. The automatic task, the chat command /redeem and the code page redeem codes in different processes:
+ * the lock makes them wait for each other.
  */
 class CodeRedeemThrottle
 {

@@ -1,9 +1,12 @@
 <?php
 
-namespace App\ElementagamesBundle\Model\Gift;
+namespace App\GamesBundle\Model\Code;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
+/**
+ * The body of "redeem" in the code page of a profile.
+ */
 class RedeemCodeRequest
 {
     #[Assert\NotBlank(message: 'Enter a code.')]

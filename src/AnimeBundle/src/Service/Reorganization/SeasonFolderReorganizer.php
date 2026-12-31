@@ -278,6 +278,17 @@ class SeasonFolderReorganizer
             $this->selectUnownedFiles($unowned, $rows, $downloads, $request->getUnownedFiles());
         }
 
+        if ($kind === ReorganizationKind::delete_temp && $association !== null) {
+            $left = count($this->unownedFiles->of($association, $targetLibrary, $targetFolder, 0));
+            if ($left > 0) {
+                $warnings[] = new ReorganizationIssue(ReorganizationIssue::UNOWNED_FILES_LEFT, sprintf(
+                    '%s in %s: only the files of the downloads go back to the temp folder.',
+                    $left === 1 ? '1 video file without a record stays' : $left . ' video files without a record stay',
+                    $association->getLibrary()->display($this->normalizeFolder((string) $association->getFolder())),
+                ));
+            }
+        }
+
         // A deletion that keeps the files moves nothing
         if ($targetFolder !== null) {
             $this->checkConflicts($rows, $downloads, $unowned);

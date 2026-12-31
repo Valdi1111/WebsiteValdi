@@ -36,7 +36,7 @@ readonly class SeasonFolderUnownedFiles
      * @param SeasonFolder $season as it is now, before the edit
      * @param string $targetFolder normalized
      * @param int $shift added to the episode number of each file
-     * @return list<ReorganizationUnownedFile> only the ones the edit would move or rename, in natural order
+     * @return list<ReorganizationUnownedFile> only the ones that would move or change name, in natural order
      */
     public function of(SeasonFolder $season, Library $targetLibrary, string $targetFolder, int $shift): array
     {

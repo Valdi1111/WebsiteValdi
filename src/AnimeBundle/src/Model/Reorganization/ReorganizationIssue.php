@@ -44,6 +44,8 @@ readonly class ReorganizationIssue
     public const string SERIES_FOLDER_CREATED = 'series_folder_created';
     /** Warning: a new folder differs only by case from an existing one */
     public const string FOLDER_CASE = 'folder_case';
+    /** Warning: a deletion back to the temp folder leaves files without record in the folder */
+    public const string UNOWNED_FILES_LEFT = 'unowned_files_left';
     public const string MISALIGNED = 'misaligned';
     public const string PLEXMATCH_DIFFERENT = 'plexmatch_different';
     public const string MISSING_MARKER = 'missing_marker';

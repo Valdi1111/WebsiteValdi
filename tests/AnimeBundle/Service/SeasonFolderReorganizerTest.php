@@ -876,6 +876,27 @@ class SeasonFolderReorganizerTest extends AnimeDownloadTestCase
         self::assertSame([$this->association], $this->removed);
     }
 
+    public function testDeleteToTempSaysWhichFilesWithoutRecordStay(): void
+    {
+        $this->association = $this->association(0);
+        $this->series = [$this->episode('3', 'Show_Ep_03.mp4', self::SEASON)];
+        $messages = fn(ReorganizationKind $kind): array => array_values(array_map(
+            static fn($issue) => $issue->getMessage(),
+            array_filter($this->preview($kind)->getWarnings(), static fn($issue) => $issue->getCode() === ReorganizationIssue::UNOWNED_FILES_LEFT),
+        ));
+        self::assertSame([], $messages(ReorganizationKind::delete_temp));
+
+        $this->writeFile(self::SEASON, 'Show_Ep_01.mp4', 'one');
+        self::assertSame(['1 video file without a record stays in /Kusuriya/Stagione 3: only the files of the downloads go back to the temp folder.'], $messages(ReorganizationKind::delete_temp));
+        $this->writeFile(self::SEASON, 'Trailer.mp4');
+        self::assertSame(['2 video files without a record stay in /Kusuriya/Stagione 3: only the files of the downloads go back to the temp folder.'], $messages(ReorganizationKind::delete_temp));
+        self::assertSame([], $messages(ReorganizationKind::delete_keep), 'every file stays, there is nothing to say');
+
+        $this->execute($this->preview(ReorganizationKind::delete_temp));
+        self::assertSame('one', $this->readFile(self::SEASON, 'Show_Ep_01.mp4'));
+        self::assertSame('video', $this->readFile(self::TEMP, 'Show_Ep_03.mp4'));
+    }
+
     public function testDeleteKeepingTheFilesMovesNothing(): void
     {
         $this->association = $this->association(12);

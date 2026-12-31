@@ -546,7 +546,7 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
         $this->assertSame($pendingPoolIds, $message->getPendingPoolIds());
         $this->assertSame(self::TOKEN, $message->getU8Token());
         $this->assertSame($operationId, $message->getOperationId());
-        $this->assertSame([], $stamps, 'The rate limiter of the transport sets the pace');
+        $this->assertSame([], $stamps, 'PagePaceMiddleware sets the pace');
     }
 
     /**

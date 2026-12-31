@@ -19,8 +19,8 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * Imports one banner type of a pasted convene history URL, then queues the next type: the thirteen types of an import
- * form a chain, so an expired link stops it at once. The rate limiter of the "kurogames_pulls" transport sets the
- * pace of the requests, the same for the imports of all the users.
+ * form a chain, so an expired link stops it at once. PagePaceMiddleware sets the pace of the requests, the same for the
+ * imports of all the users.
  *
  * The URL (and its record id, a credential) is not in the message: it waits next to the operation in the cache
  * of the tracker, and is removed when the operation ends. The handler never throws either, whatever fails (the

@@ -155,7 +155,7 @@ class ImportConveneRecordsHandlerTest extends TestCase
         $next = $this->dispatched[0]['message'];
         $this->assertSame([$operationId, self::PROFILE_ID, 2, 0, 0], [$next->getOperationId(), $next->getGameProfileId(), $next->getCardPoolType(), $next->getLockAttempt(), $next->getExpiredAttempt()]);
         $this->assertSame(self::URL, $this->tracker->getConveneUrl($operationId), 'The URL waits next to the operation');
-        $this->assertNull($this->dispatched[0]['delay'], 'The rate limiter of the transport sets the pace');
+        $this->assertNull($this->dispatched[0]['delay'], 'PagePaceMiddleware sets the pace');
         $this->assertNothingLeaksTheRecordId($operationId);
     }
 

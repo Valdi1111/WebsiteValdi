@@ -2,6 +2,7 @@
 
 namespace App\HoyoverseBundle\Message\Profile;
 
+use App\GamesBundle\Message\PacedMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
@@ -17,7 +18,7 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * a message for another page does nothing.
  */
 #[AsMessage('hoyoverse_diary')]
-class SyncDiaryPageProfileMessage implements ProfileTaskMessageInterface
+class SyncDiaryPageProfileMessage implements ProfileTaskMessageInterface, PacedMessageInterface
 {
     public function __construct(
         private readonly int               $gameProfileId,
@@ -52,5 +53,10 @@ class SyncDiaryPageProfileMessage implements ProfileTaskMessageInterface
     public function getPage(): int
     {
         return $this->page;
+    }
+
+    public static function getPaceKey(): string
+    {
+        return 'hoyoverse_diary';
     }
 }

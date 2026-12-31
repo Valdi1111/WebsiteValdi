@@ -2,6 +2,7 @@
 
 namespace App\HoyoverseBundle\Message\Profile;
 
+use App\GamesBundle\Message\PacedMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
@@ -9,11 +10,11 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * Represents a pagination task to fetch, parse, and persist a single page
  * of gacha/pull records for a specific game profile and banner type.
  *
- * Each page queues the next one. The rate limiter of the 'hoyoverse_pulls'
- * transport sets the pace, the same for the pages of all the users.
+ * Each page queues the next one. PagePaceMiddleware sets the pace, the same
+ * for the pages of all the users.
  */
 #[AsMessage('hoyoverse_pulls')]
-class SyncPullsPageProfileMessage implements ProfileTaskMessageInterface
+class SyncPullsPageProfileMessage implements ProfileTaskMessageInterface, PacedMessageInterface
 {
     /**
      * @param array<string, mixed> $extraQueryParams
@@ -59,5 +60,10 @@ class SyncPullsPageProfileMessage implements ProfileTaskMessageInterface
     public function getOperationId(): ?string
     {
         return $this->operationId;
+    }
+
+    public static function getPaceKey(): string
+    {
+        return 'hoyoverse_pulls';
     }
 }

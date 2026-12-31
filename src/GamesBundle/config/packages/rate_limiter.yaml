@@ -11,14 +11,9 @@ rate_limiter:
         policy: sliding_window
         limit: 20
         interval: '10 minutes'
-    # Pace of the pages of the pulls and of the diary: one message every 2 seconds on average for each queue ("rate_limiter"
-    # of its transport), whoever asked for them: the nightly task, the button, or two users at the same time. No limit of
-    # the games is known: 2 seconds is an assumption. For the queues with one worker and one page in each message only,
-    # because the worker sleeps while it waits
-    hoyoverse_pulls: &one_page_every_2_seconds
+    # Pace of the pages of the pulls and of the diary (PagePaceMiddleware), per API: one every 2 seconds on average. No
+    # limit of the games is known, so 2 seconds is an assumption
+    games_page_pace:
         policy: token_bucket
         limit: 1
         rate: { interval: '2 seconds' }
-    hoyoverse_diary: *one_page_every_2_seconds
-    gryphline_pulls: *one_page_every_2_seconds
-    kurogames_pulls: *one_page_every_2_seconds

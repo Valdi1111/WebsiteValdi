@@ -169,7 +169,7 @@ class BookMetadataUpdaterTest extends TestCase
         $book = $this->book();
 
         $this->assertNotSame([], $this->updater->update($book));
-        $this->assertSame([['7', null]], $this->removed, 'The cover is new: the thumbnails of book 7 are removed');
+        $this->assertSame([['7', ['books_thumb', 'books_cover']]], $this->removed, 'The cover is new: the thumbnails of book 7 are removed');
         $metadata = $book->getBookMetadata();
 
         $this->assertSame([], $this->updater->update($book));
@@ -264,7 +264,7 @@ class BookMetadataUpdaterTest extends TestCase
         $this->assertSame('OEBPS/Images/front.png (' . sprintf('%08x', crc32(EpubFixture::PNG)) . ')', $changes['cover']['old']);
         $this->assertSame('OEBPS/Images/front.png (' . sprintf('%08x', crc32(EpubFixture::PNG . 'changed')) . ')', $changes['cover']['new']);
         $this->assertSame(sprintf('%08x', crc32(EpubFixture::PNG . 'changed')), $book->getBookMetadata()?->getCoverVersion());
-        $this->assertSame([['7', null]], $this->removed);
+        $this->assertSame([['7', ['books_thumb', 'books_cover']]], $this->removed);
     }
 
     public function testARemovedCoverClearsTheCoverEntry(): void
@@ -283,7 +283,7 @@ class BookMetadataUpdaterTest extends TestCase
         $this->assertFalse($metadata?->hasCover());
         $this->assertNull($metadata?->getCoverPath());
         $this->assertNull($metadata?->getCoverVersion());
-        $this->assertSame([['7', null]], $this->removed);
+        $this->assertSame([['7', ['books_thumb', 'books_cover']]], $this->removed);
     }
 
     public function testRefreshCoverRemovesTheThumbnailsOfAnUnchangedCover(): void
@@ -294,7 +294,7 @@ class BookMetadataUpdaterTest extends TestCase
         $this->removed = [];
 
         $this->assertSame([], $this->updater->update($book, refreshCover: true));
-        $this->assertSame([['7', null]], $this->removed);
+        $this->assertSame([['7', ['books_thumb', 'books_cover']]], $this->removed);
     }
 
     public function testRefreshCoverOfABookWithoutIdRemovesNothing(): void

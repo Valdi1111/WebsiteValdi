@@ -13,6 +13,8 @@ class BookMetadataNormalizer implements NormalizerInterface
     const string FILTER_TYPE = 'filter_type';
     const string FILTER_THUMB = 'books_thumb';
     const string FILTER_COVER = 'books_cover';
+    /** To remove the thumbnails of a book: without them the ones of the manga with the same id would go too */
+    const array FILTERS = [self::FILTER_THUMB, self::FILTER_COVER];
 
     public function __construct(
         #[Autowire(service: 'serializer.normalizer.object')]

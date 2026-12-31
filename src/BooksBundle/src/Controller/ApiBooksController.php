@@ -391,7 +391,7 @@ class ApiBooksController extends AbstractController
         $this->assertBookInLibrary($book);
         $id = $book->getId();
         if ($book->getBookMetadata()?->hasCover()) {
-            $cacheManager->remove((string) $id);
+            $cacheManager->remove((string) $id, BookMetadataNormalizer::FILTERS);
         }
 
         $this->entityManager->remove($book);

@@ -20,7 +20,9 @@ final readonly class PartName
     private const string NUMBER = '(\d+' . self::DECIMALS . ')';
     /** Not inside a word, nor inside a number */
     private const string START = '(?<![\p{L}\p{N}])';
-    private const string VOLUME = '/' . self::START . '(?:v\.?|vol(?:umes?|s)?[\s._#-]*)' . self::NUMBER . '/iu';
+    /** The last volume of a file with several: "v01-03", "Vol. 1 - Vol. 3" */
+    private const string UP_TO = '\s*[-–~+&]\s*(?:v\.?|vol(?:umes?|s)?[\s._#-]*)?(\d+)';
+    private const string VOLUME = '/' . self::START . '(?:v\.?|vol(?:umes?|s)?[\s._#-]*)' . self::NUMBER . '(?:' . self::UP_TO . ')?/iu';
     private const string CHAPTER = '/' . self::START . '(?:c\.?|(?:ch(?:ap(?:ters?|s)?|s)?|cap(?:itolo)?|ep(?:isode|isodio|s)?)[\s._#-]*)' . self::NUMBER . '(\s*[-–~]\s*c?\d)?/iu';
     private const string BRACKETS = '/\([^()]*\)|\[[^\[\]]*]|\{[^{}]*}/u';
     /** Between dots: the "(2020)" of a name without spaces */
@@ -29,7 +31,10 @@ final readonly class PartName
     /** At most 4 digits: a longer number is a date or an id */
     private const string PLAIN = '(?<![\p{L}\d])(?<!\d\.)(\d{1,4}' . self::DECIMALS . ')(?![\d]|st\b|nd\b|rd\b|th\b)';
 
-    private function __construct(public ?PartKind $kind, public ?float $number)
+    /**
+     * @param bool $several whether the file holds more volumes than the one of the number
+     */
+    private function __construct(public ?PartKind $kind, public ?float $number, public bool $several = false)
     {
     }
 
@@ -40,23 +45,25 @@ final readonly class PartName
     public static function read(string $name, string $series = ''): self
     {
         $volume = preg_match(self::VOLUME, $name, $match) === 1 ? (float) $match[1] : null;
+        $several = ($match[2] ?? 0) > $volume;
         if (preg_match(self::CHAPTER, $name, $match) === 1 && ($volume === null || !isset($match[2]))) {
             return new self(PartKind::Chapter, (float) $match[1]);
         }
         if ($volume !== null) {
-            return new self(PartKind::Volume, $volume);
+            return new self(PartKind::Volume, $volume, $several);
         }
 
         if ($series !== '' && mb_stripos($name, $series) === 0) {
             $name = mb_substr($name, mb_strlen($series));
         }
         $name = (string) preg_replace([self::BRACKETS, self::YEAR, self::SEASON], ' ', $name);
+        $several = preg_match('/' . self::PLAIN . self::UP_TO . '/iu', $name, $match) === 1 && $match[2] > $match[1];
         if (preg_match('/^[^\p{L}\p{N}]*' . self::PLAIN . '/iu', $name, $match) === 1) {
-            return new self(null, (float) $match[1]);
+            return new self(null, (float) $match[1], $several);
         }
         $count = (int) preg_match_all('/' . self::PLAIN . '/iu', $name, $matches);
 
-        return new self(null, $count > 0 ? (float) $matches[1][$count - 1] : null);
+        return new self(null, $count > 0 ? (float) $matches[1][$count - 1] : null, $several);
     }
 
     /**

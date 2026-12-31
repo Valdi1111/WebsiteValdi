@@ -18,7 +18,7 @@ readonly class SeriesListQuery
         #[Assert\PositiveOrZero]
         public int               $offset = 0,
 
-        /** Words searched in the title and in the name of the folder; each one must be in one of them */
+        /** Words searched in the title, the authors and the name of the folder; each one must be in one of them */
         #[Assert\Length(max: 255)]
         public ?string           $q = null,
 
@@ -33,6 +33,10 @@ readonly class SeriesListQuery
         /** Only the series of this translation group */
         #[Assert\Length(max: 255)]
         public ?string           $group = null,
+
+        /** "manga", "manhwa"..., as SeriesMetadata::getType() */
+        #[Assert\Length(max: 20)]
+        public ?string           $type = null,
     ) {
     }
 

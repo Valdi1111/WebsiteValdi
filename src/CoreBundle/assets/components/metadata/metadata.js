@@ -25,7 +25,7 @@ export function mangaBakaId(text) {
 export const siteOf = url => URL.parse(url)?.hostname.replace(/^www\./, '') ?? url;
 
 /**
- * A type or a status of MangaBaka: "manhwa" as "Manhwa"
+ * A type, a status or a content rating of MangaBaka: "manhwa" as "Manhwa"
  *
  * @param {string} name
  * @returns {string}

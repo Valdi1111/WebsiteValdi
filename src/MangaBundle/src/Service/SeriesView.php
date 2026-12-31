@@ -36,13 +36,15 @@ class SeriesView
         $ids = array_map(static fn (Series $item): int => (int) $item->getId(), $series);
         $statistics = $this->seriesRepository->statistics($user, $ids);
         $first = $this->partRepository->findFirst($ids);
-        $lastVolumes = $this->seriesRepository->lastVolumes($ids);
+        $volumes = $this->seriesRepository->volumes($ids);
         $metadata = $this->metadataView->series($series, $first, $filter);
 
-        return array_map(function (Series $item) use ($statistics, $lastVolumes, $metadata): array {
+        return array_map(function (Series $item) use ($statistics, $volumes, $metadata): array {
             $id = $item->getId();
             $counts = $statistics[$id] ?? null;
             $lastRead = $counts['lastRead'] ?? null;
+            $chapters = (int) ($counts['parts'] ?? 0) - (int) ($counts['volumes'] ?? 0);
+            $releases = $this->newVolumeFinder->find($item, $volumes[$id] ?? [], $chapters > 0);
 
             return [
                 'id' => $id,
@@ -57,10 +59,11 @@ class SeriesView
                 'updated' => $item->getUpdated(),
                 'parts_count' => (int) ($counts['parts'] ?? 0),
                 'volumes_count' => (int) ($counts['volumes'] ?? 0),
-                'chapters_count' => (int) ($counts['parts'] ?? 0) - (int) ($counts['volumes'] ?? 0),
+                'chapters_count' => $chapters,
                 'finished_count' => (int) ($counts['finished'] ?? 0),
                 'last_read' => $lastRead === null ? null : new \DateTimeImmutable($lastRead),
-                'new_volumes_count' => count($this->newVolumeFinder->find($item->getReleases(), $lastVolumes[$id] ?? null)['new']),
+                'new_volumes' => $releases['new'],
+                'skipped_volumes' => $releases['skipped'],
             ] + $metadata[$id];
         }, $series);
     }
@@ -90,26 +93,24 @@ class SeriesView
     }
 
     /**
-     * What is known of the volumes in English: the last one, which tells how old the data are, and the ones that follow
-     * the last volume of the library. Null for a series without numbered volumes, or never looked for.
+     * What is known of the volumes in English: the last one, which tells how old the data are, and the ones to come. Null
+     * for a series without numbered volumes, or never looked for.
      *
      * @return array<string, mixed>|null
      */
     private function releases(Series $series): ?array
     {
-        $last = $this->seriesRepository->lastVolumes([(int) $series->getId()])[$series->getId()] ?? null;
-        if ($last === null || $series->getReleasesChecked() === null) {
+        $volumes = $this->seriesRepository->volumes([(int) $series->getId()])[$series->getId()] ?? [];
+        if (NewVolumeFinder::last($volumes) === null || $series->getReleasesChecked() === null) {
             return null;
         }
         $releases = $series->getReleases() ?? [];
-        $volumes = $this->newVolumeFinder->find($releases, $last);
 
         return [
             'mangabaka_id' => $series->getMangabakaId(),
             'checked' => $series->getReleasesChecked(),
             'last_volume' => $releases === [] ? null : NewVolumeFinder::volume(array_last($releases)),
-            'new_volumes' => $volumes['new'],
-            'upcoming_volumes' => $volumes['upcoming'],
+            'upcoming_volumes' => $this->newVolumeFinder->find($series, $volumes)['upcoming'],
         ];
     }
 
@@ -121,10 +122,10 @@ class SeriesView
     public function upcomingVolumes(): array
     {
         $series = $this->seriesRepository->findInLibraries();
-        $lastVolumes = $this->seriesRepository->lastVolumes(array_map(static fn (Series $item): int => (int) $item->getId(), $series));
+        $volumes = $this->seriesRepository->volumes(array_map(static fn (Series $item): int => (int) $item->getId(), $series));
         $upcoming = [];
         foreach ($series as $item) {
-            foreach ($this->newVolumeFinder->find($item->getReleases(), $lastVolumes[$item->getId()] ?? null)['upcoming'] as $volume) {
+            foreach ($this->newVolumeFinder->find($item, $volumes[$item->getId()] ?? [])['upcoming'] as $volume) {
                 $upcoming[] = $volume + ['series' => ['id' => (int) $item->getId(), 'library_id' => (int) $item->getLibraryId(), 'title' => $item->getTitle()]];
             }
         }

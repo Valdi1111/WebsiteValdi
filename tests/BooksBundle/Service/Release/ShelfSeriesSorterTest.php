@@ -13,6 +13,7 @@ use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -174,13 +175,50 @@ class ShelfSeriesSorterTest extends TestCase
         $this->assertSame(['First' => [2, 5, []], 'Then' => [1, 5, ['Saga, Vol. 4']]], $this->countFolders(['First' => ['Saga, Vol. 1', 'Saga: Tales'], 'Then' => ['Saga, Vol. 3']]));
     }
 
+    public function testTheSkippedVolumesOfASubFolderAreOfItsParts(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', array_fill_keys(['Saga: Part 1 Vol. 1', 'Saga: Part 1 Vol. 2', 'Saga: Part 1 Vol. 3', 'Saga: Part 2 Vol. 1', 'Saga: Part 3 Vol. 1', 'Saga: Part 3 Vol. 2'], 20200101));
+        $sorted = $this->sort([['Saga: Part 1 Vol. 1', 'One/1.epub'], ['Saga: Part 1 Vol. 3', 'One/3.epub'], ['Saga: Part 3 Vol. 2', 'Three/2.epub']]);
+        $titles = fn (array $ids): array => array_column($this->sorter()->countFolder($sorted, $ids)['skipped_volumes'], 'title');
+
+        $this->assertSame(['Saga: Part 1 Vol. 2', 'Saga: Part 2 Vol. 1', 'Saga: Part 3 Vol. 1'], array_column($sorted[0]->skippedVolumes, 'title'));
+        $this->assertSame([['Saga: Part 1 Vol. 2'], ['Saga: Part 3 Vol. 1']], [$titles([1, 2]), $titles([3])], 'No folder has the second part');
+    }
+
+    /**
+     * @param list<array{string, string}> $books
+     */
+    #[TestWith([[['Saga, Vol. 1-2', '1.epub'], ['Saga, Vol. 4', '4.epub']]])]
+    #[TestWith([[['Saga Volumes 1 & 2 Collection', '1.epub'], ['Saga, Vol. 4', '4.epub']]])]
+    #[TestWith([[['Saga, Vol. 1', 'Saga - LN 01-02.epub'], ['Saga, Vol. 4', '4.epub']]], 'only the file name says it')]
+    public function testABookWithSeveralVolumesHidesTheSkippedOnes(array $books): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', array_fill_keys(['Saga, Vol. 1', 'Saga, Vol. 2', 'Saga, Vol. 3', 'Saga, Vol. 4', 'Saga, Vol. 5'], 20200101));
+
+        [$series] = $this->sort($books);
+
+        $this->assertSame([[], ['Saga, Vol. 5']], [$series->skippedVolumes, array_column($series->newVolumes, 'title')]);
+    }
+
+    /**
+     * A series can have two volumes with one title. The books are the first of the two.
+     */
+    public function testAVolumeWithTheTitleOfAnotherOneThatIsThere(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', array_fill_keys(['Saga, Vol. 1', 'Saga Vol. 1', 'Saga, Vol. 2', 'Saga Vol. 2', 'Saga, Vol. 3'], 20200101));
+
+        [$series] = $this->sort([['Saga, Vol. 1', '1.epub'], ['Saga, Vol. 2', '2.epub']]);
+
+        $this->assertSame([[], ['Saga, Vol. 3']], [$series->skippedVolumes, array_column($series->newVolumes, 'title')]);
+    }
+
     public function testASubFolderWithSeveralSeriesHasNoCount(): void
     {
         self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101]);
         self::addSeries($this->shelf, 2, 'Fanbook', ['Fanbook 1' => 20200101, 'Fanbook 2' => 20200101], 'side story');
         $folders = ['Others' => ['Saga, Vol. 1', 'Fanbook 1'], 'Fanbooks' => ['Fanbook 1', 'Unknown'], 'Unknown' => ['Unknown']];
 
-        $this->assertSame(['Others' => null, 'Fanbooks' => [1, 2, []], 'Unknown' => null], $this->countFolders($folders));
+        $this->assertSame(['Others' => null, 'Fanbooks' => [1, 2, ['Fanbook 2']], 'Unknown' => null], $this->countFolders($folders));
 
         $this->shelf->findOrNewPart('Others')->setRanobedbId(2);
         $this->assertSame([1, 2, ['Fanbook 2']], $this->countFolders($folders)['Others'], 'An admin chose one');

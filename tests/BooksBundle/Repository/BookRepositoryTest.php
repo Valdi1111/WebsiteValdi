@@ -10,6 +10,9 @@ use App\BooksBundle\Model\BookListSort;
 use App\BooksBundle\Model\BookReadStatus;
 use App\BooksBundle\Repository\BookRepository;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\ContentRating;
+use App\CoreBundle\Model\Metadata\MetadataFilter;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\Tests\CoreBundle\Doctrine\RepositoryDqlTrait;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +31,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *   of the library, the count of its missing books) compile against the mapping without Doctrine deprecations; the
  *   progress is joined on the current user in the join condition (a WHERE would drop the books only other users have read); the bound parameters match
  *   the placeholders of each DQL; LIKE wildcards in a search word are escaped; the page has the offset and the limit;
+ *   the metadata of the shelf are joined only for a filter that needs them;
  * - getWithPath() (the books of a new shelf): LIKE wildcards of the folder are escaped, the metadata and the shelf come
  *   with the books, and the books the collation takes for the folder ("/abc" for "/Abc") are left out;
  * - findByShelf(), findNotInShelves(), shelfStatistics(), findIdsWithCover() (the books with a cover, by id), findIds()
@@ -127,12 +131,12 @@ class BookRepositoryTest extends KernelTestCase
      *
      * @return array{page: string, count: string, total: string}
      */
-    private function assertSearch(BookListQuery $query): array
+    private function assertSearch(BookListQuery $query, MetadataFilter $metadata = new MetadataFilter()): array
     {
         $library = $this->library();
         $user = $this->user();
 
-        $result = (new BookRepository($this->searchRegistry()))->search($library, $user, $query);
+        $result = (new BookRepository($this->searchRegistry()))->search($library, $user, $query, $metadata);
 
         $this->assertSame(['books' => [], 'books_count' => 5, 'total_count' => 9, 'missing_count' => 2], $result, 'Each count comes from its own query, as an int');
         $this->assertCount(4, $this->recordedDql, 'The page, the count of the matching books, the count of the library, the count of its missing books');
@@ -338,6 +342,20 @@ class BookRepositoryTest extends KernelTestCase
             $this->assertSame('%over%', $parameters['term0']);
             $this->assertSame('%lord%', $parameters['term1']);
         }
+    }
+
+    public function testTheMetadataOfTheShelf(): void
+    {
+        $filter = new MetadataFilter('Comedy,100%', 'Aki Author', MetadataStatus::Releasing, ContentRating::Safe, false);
+        foreach ($this->assertSearch(new BookListQuery(q: 'lord', status: BookReadStatus::Read), $filter) as $name => $dql) {
+            $this->assertSame($name !== 'total', str_contains($dql, 'INNER JOIN App\BooksBundle\Entity\ShelfMetadata sm ON sm.shelf = b.shelf'));
+        }
+
+        $this->assertStringContainsString('bp.fraction >= 1 AND sm.genres LIKE :genre0 AND sm.genres LIKE :genre1 AND sm.authors LIKE :author AND sm.status = :seriesStatus AND sm.contentRating = :contentRating AND sm.licensed = :licensed', $this->whereOf($this->recordedDql[0]));
+        $this->assertSame('%"100\%"%', $this->recordedParameters[0]['genre1']);
+
+        $this->recordedDql = [];
+        $this->assertStringNotContainsString('ShelfMetadata', $this->assertSearch(new BookListQuery(q: 'lord'))['page'], 'A book in no shelf stays in the list');
     }
 
     public function testTheLikeWildcardsOfASearchWordAreEscaped(): void

@@ -51,9 +51,10 @@ export default function CoverCard({
     const { token } = antdTheme.useToken();
     const [menuOpen, setMenuOpen] = React.useState(false);
 
-    // While selecting, a click anywhere on the card is for the selection (the checkbox answers by itself)
+    // While selecting, a click anywhere on the card is for the selection (the checkbox answers by itself). What the card
+    // opens over the page is not in it, and React sends its clicks here all the same
     const selectInstead = event => {
-        if (!event.target.closest('.books-card-select')) {
+        if (event.currentTarget.contains(event.target) && !event.target.closest('.books-card-select')) {
             event.preventDefault();
             event.stopPropagation();
             onSelect(event.shiftKey);

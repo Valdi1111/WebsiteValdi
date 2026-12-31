@@ -27,7 +27,7 @@ import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import useStartOperation from "@MangaBundle/components/shared/useStartOperation";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { isMissing, isReadable, relinkTargets } from "@MangaBundle/utils/parts";
+import { doublesOf, isMissing, isReadable, relinkTargets } from "@MangaBundle/utils/parts";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import usePreference from "@MangaBundle/utils/usePreference";
 import {
@@ -131,7 +131,13 @@ function SeriesContent({ seriesId }) {
         const current = new Map(parts.map(part => [part.id, part]));
         return editedParts.map(part => current.get(part.id) ?? part);
     }, [parts, editedParts]);
-    const selection = useSelection(parts, { ready: series !== null });
+    // Only the admins can take one of the files away. When none is left, the page shows every part again
+    const doubles = React.useMemo(() => (isAdmin ? doublesOf(parts) : []), [isAdmin, parts]);
+    const [onlyDoubles, setOnlyDoubles] = React.useState(false);
+    const filtered = onlyDoubles && doubles.length > 0;
+    const shown = React.useMemo(() => (filtered ? doubles.flat() : parts), [filtered, doubles, parts]);
+    // What is not shown cannot be selected
+    const selection = useSelection(shown, { ready: series !== null });
 
     const mark = React.useCallback((part, read) => {
         const status = read ? 'read' : 'unread';
@@ -192,7 +198,7 @@ function SeriesContent({ seriesId }) {
     const stopAfter = start => data => start(data).then(started => started && selection.stop());
     const bar = selection.selecting && <PartSelectionBar
         selection={selection}
-        parts={parts}
+        parts={shown}
         actions={itemActions}
         admin={isAdmin ? {
             onKind: items => openPart('kind', items),
@@ -247,11 +253,14 @@ function SeriesContent({ seriesId }) {
                 onView={setView}
                 ignoredCount={ignored.items?.length ?? 0}
                 onIgnored={() => setDrawer('ignored')}
+                doublesCount={doubles.length}
+                onlyDoubles={filtered}
+                onDoubles={() => setOnlyDoubles(!filtered)}
                 selection={isAdmin ? selection : null}
             />
             {parts.length === 0 && <Empty description="No volume or chapter in this series"/>}
-            {view === LIST ? <PartList parts={parts} actions={partActions} selection={selection}/> : <CardGrid>
-                {parts.map(part => <PartCard
+            {view === LIST ? <PartList parts={shown} actions={partActions} selection={selection}/> : <CardGrid>
+                {shown.map(part => <PartCard
                     key={part.id}
                     part={part}
                     repeated={labels.get(labelInFolder(part)).length > 1}
@@ -327,9 +336,9 @@ function SeriesContent({ seriesId }) {
             </Tooltip>}
             // On a phone it takes the lines it needs, instead of being cut
             title={<span style={{ whiteSpace: isMobile ? 'normal' : undefined }}>{series?.title ?? 'Series'}</span>}
-            tags={series?.releases && <>
-                <SeriesNewVolumes releases={series.releases}/>
-                {!nextBelow && <SeriesNextVolume releases={series.releases}/>}
+            tags={series && <>
+                <SeriesNewVolumes series={series}/>
+                {!nextBelow && series.releases && <SeriesNextVolume releases={series.releases}/>}
             </>}
             subtitle={folder}
             actions={series && <>

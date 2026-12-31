@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-    chosenSeries, compareVolumes, mainAction, metadataAtTop, ownedOf, ranobeDbId, searchOfSection, seriesInShelf, titleInShelf,
+    chosenSeries, compareVolumes, mainAction, metadataAtTop, newVolumesLabel, ownedOf, ranobeDbId, searchOfSection, seriesInShelf, titleInShelf,
 } from "../../../src/BooksBundle/assets/utils/shelf.js";
 
 const book = (id, number, fraction = null, changes = {}) => ({
@@ -16,6 +16,10 @@ test("the volumes go by their number, or by file name when one has none", () => 
     const ids = books => books.sort(compareVolumes).map(({ id }) => id);
     assert.deepEqual(ids([book(10, 10), book(2, 2, null, { url: '/Saga/Z.epub' })]), [2, 10]);
     assert.deepEqual(ids([{ id: 10, url: '/Saga/LN 10.epub' }, { id: 2, url: '/Saga/LN 2.epub' }]), [2, 10]);
+});
+
+test("the button of the new volumes counts the skipped ones too", () => {
+    assert.deepEqual([[3, 0], [3, 1], [0, 1], [0, 0]].map(counts => newVolumesLabel(...counts)), ['3 new', '3 new, 1 skipped', '1 skipped', null]);
 });
 
 test("the button goes on with the book of the server, and says how far it is", () => {

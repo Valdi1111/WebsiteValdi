@@ -2,6 +2,9 @@
 
 namespace App\BooksBundle\Model;
 
+use App\CoreBundle\Model\Metadata\ContentRating;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
+
 /**
  * One row of the shelves index (GET /shelves): a shelf, or the books in no shelf (`id`, `name` and `path` null), with
  * what the current user has read of it and its cover: the one of the first volume of its main series, unless an admin chose
@@ -28,8 +31,18 @@ readonly class ShelfSummary
         public ?int                $coverBookId = null,
         /** The thumbnail of the cover, null until the one of that book is made (CoverWarmup) */
         public ?string             $coverUrl = null,
-        /** Volumes of its series that came out after the last one it has (NewVolumeFinder) */
-        public int                 $newVolumesCount = 0,
+        /** @var list<array{title: string, date: string}> of its series, after the last one it has (NewVolumeFinder) */
+        public array               $newVolumes = [],
+        /** @var list<array{title: string, date: string}> the ones it does not have, before the last one */
+        public array               $skippedVolumes = [],
+        /** @var list<string> from its metadata, like the next four: the index is filtered by them */
+        public array               $authors = [],
+        /** @var list<string> */
+        public array               $genres = [],
+        public ?MetadataStatus     $status = null,
+        public ?ContentRating      $contentRating = null,
+        /** In English */
+        public ?bool               $licensed = null,
         /** Its folder is gone from the disk */
         public bool                $missing = false,
         /** Books whose file is gone from the disk */

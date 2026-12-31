@@ -19,6 +19,7 @@ final readonly class MetadataSeries
      * @param list<string> $authors
      * @param list<string> $artists
      * @param list<string> $genres
+     * @param ?bool        $licensed in English
      * @param ?float       $rating  from 0 to 100
      * @param ?string      $cover   CoverAddress::read()
      * @param ?int         $malId   its entry on MyAnimeList
@@ -35,6 +36,8 @@ final readonly class MetadataSeries
         public ?int            $year = null,
         public ?int            $totalChapters = null,
         public ?int            $totalVolumes = null,
+        public ?ContentRating  $contentRating = null,
+        public ?bool           $licensed = null,
         public ?float          $rating = null,
         public array           $authors = [],
         public array           $artists = [],
@@ -92,6 +95,8 @@ final readonly class MetadataSeries
             totalChapters: self::number($row['total_chapters'] ?? null),
             // Only when the series is over
             totalVolumes: self::number($row['final_volume'] ?? null),
+            contentRating: ContentRating::tryFrom((string) ($row['content_rating'] ?? '')),
+            licensed: is_bool($row['is_licensed'] ?? null) ? $row['is_licensed'] : null,
             rating: is_numeric($row['rating'] ?? null) ? round((float) $row['rating'], 1) : null,
             authors: self::names($row['authors'] ?? null),
             artists: self::names($row['artists'] ?? null),

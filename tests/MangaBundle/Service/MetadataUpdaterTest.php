@@ -3,6 +3,7 @@
 namespace App\Tests\MangaBundle\Service;
 
 use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\ContentRating;
 use App\CoreBundle\Model\Metadata\CoverSource;
 use App\CoreBundle\Model\Metadata\MetadataStatus;
 use App\MangaBundle\Entity\Series;
@@ -175,7 +176,7 @@ class MetadataUpdaterTest extends TestCase
 
         $metadata = $this->seriesMetadata[5];
         $this->assertSame(['Mine', ['Me'], MetadataStatus::Completed], [$metadata->getDescription(), $metadata->getAuthors(), $metadata->getStatus()]);
-        $this->assertSame([2020, ['Tsukasa Abe'], 147], [$metadata->getYear(), $metadata->getArtists(), $metadata->getTotalChapters()], 'The other ones are read');
+        $this->assertSame([2020, ['Tsukasa Abe'], 147, ContentRating::Safe, true], [$metadata->getYear(), $metadata->getArtists(), $metadata->getTotalChapters(), $metadata->getContentRating(), $metadata->isLicensed()], 'The other ones are read');
         $this->assertSame([CoverSource::Upload, ['description', 'authors', 'status', 'cover']], [$metadata->getCoverSource(), $metadata->getLockedFields()]);
         $this->assertSame(['Mine too', '2021-03-02'], [$this->partMetadata[11]->getDescription(), $this->partMetadata[11]->getReleaseDate()]);
     }

@@ -1,7 +1,8 @@
 import { MissingCover, MissingTag } from "@BooksBundle/components/library/item/Missing";
+import ShelfNewVolumes from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { DeleteOutlined, FolderOpenOutlined, InboxOutlined, LinkOutlined, MoreOutlined } from "@ant-design/icons";
-import { Button, Dropdown, Flex, Progress, Tag, theme as antdTheme, Typography } from "antd";
+import { Button, Dropdown, Flex, Progress, theme as antdTheme, Typography } from "antd";
 import { Link } from "react-router";
 import React from "react";
 
@@ -20,7 +21,8 @@ const { Text } = Typography;
  * @property {?string} last_added
  * @property {?number} cover_book_id the book of the cover: the first volume of the main series, or the first book
  * @property {?string} cover_url its thumbnail, null until it is made
- * @property {number} new_volumes_count volumes of the series that came out after the last one of the shelf
+ * @property {{title: string, date: string}[]} new_volumes of the series, after the last one of the shelf
+ * @property {{title: string, date: string}[]} skipped_volumes the ones that the shelf does not have, before the last one
  * @property {boolean} missing its folder is gone from the disk
  * @property {number} missing_count books whose file is gone from the disk
  */
@@ -53,8 +55,8 @@ function progressLabel(shelf) {
 }
 
 /**
- * One shelf of the shelves index: its cover, name, new volumes, counts and what the user has read of it, as a link to
- * the shelf page. The books in no shelf get the same row, with an inbox icon. One that is missing on the disk offers
+ * One shelf of the shelves index: its cover, name, new and skipped volumes, counts and what the user has read of it, as a
+ * link to the shelf page. The books in no shelf get the same row, with an inbox icon. One that is missing on the disk offers
  * "Relink" and "Delete" to the admins.
  *
  * @param {ShelfSummary} shelf
@@ -66,7 +68,7 @@ export default function ShelfRow({ shelf, onRelink, onRemove = null }) {
     const { paths } = useLibrary();
     const [hover, setHover] = React.useState(false);
     const notInShelves = shelf.id === null;
-    const { missing, missing_count: missingBooks } = shelf;
+    const { missing, missing_count: missingBooks, new_volumes: newVolumes, skipped_volumes: skipped } = shelf;
     const menu = missing && onRemove ? [
         { key: 'relink', label: 'Relink', icon: <LinkOutlined/>, onClick: () => onRelink(shelf) },
         { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => onRemove(shelf) },
@@ -118,13 +120,10 @@ export default function ShelfRow({ shelf, onRelink, onRemove = null }) {
                 <Text strong ellipsis title={notInShelves ? undefined : shelf.path} style={{ minWidth: 0 }}>
                     {notInShelves ? 'Not in shelves' : shelf.name}
                 </Text>
-                {shelf.new_volumes_count > 0 && <Tag
-                    color="gold"
-                    title="Volumes that came out after the last one of this shelf"
-                    style={{ marginInlineEnd: 0, flex: 'none' }}
-                >
-                    {shelf.new_volumes_count} new
-                </Tag>}
+                {/* A click or a tap on the button or on its list does not follow the link of the row */}
+                {newVolumes.length + skipped.length > 0 && <span onClick={event => event.preventDefault()} style={{ flex: 'none', display: 'flex' }}>
+                    <ShelfNewVolumes shelf={shelf}/>
+                </span>}
                 {!missing && missingBooks > 0 && <MissingTag count={missingBooks} title="Books that are not on the disk any more"/>}
             </Flex>
             <Text type="secondary" ellipsis style={{ fontSize: 12 }}>

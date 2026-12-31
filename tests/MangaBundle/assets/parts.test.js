@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isNotice, nounOf, ownedOf, readingState, relinkTargets } from "../../../src/MangaBundle/assets/utils/parts.js";
+import { doublesOf, isNotice, nounOf, ownedOf, readingState, relinkTargets } from "../../../src/MangaBundle/assets/utils/parts.js";
 
 const part = (id, number, changes = {}) => ({
     id, number, kind: 'chapter', state: 'present', error: null, counted: true, page_count: 40, progress: null, ...changes,
@@ -27,6 +27,40 @@ test("a part left out of the count is not a notice: an admin already chose what 
 test("a part that is gone or cannot be read is not a notice", () => {
     assert.equal(isNotice(part(1, 10.5, { page_count: 1, state: 'missing' })), false);
     assert.equal(isNotice(part(1, 10.5, { page_count: 0, error: 'RAR' })), false);
+});
+
+/** As the server names a file: without its extension */
+const file = (id, path, changes = {}) => {
+    const [, folder = '', base] = /^(?:(.*)\/)?(.*)$/.exec(path);
+    return part(id, null, { path, folder, name: base.replace(/\.(cbz|zip|cbr)$/, ''), ...changes });
+};
+const doubles = (...files) => doublesOf(files).map(ids);
+
+test("a folder and an archive of the same chapter are doubled, whatever pages they have", () => {
+    assert.deepEqual(doubles(
+        file(1, 'Chapter 11.cbz'), file(2, 'Chapter 12', { page_count: 7 }), file(3, 'Chapter 12.cbz'), file(4, 'Chapter 13.cbz'),
+    ), [[2, 3]]);
+});
+
+test("the group that translated a chapter does not make it another one", () => {
+    assert.deepEqual(doubles(file(1, 'Chapter 12.cbz'), file(2, 'Chapter 12 [Tapas].cbz'), file(3, 'chapter 12 [Valir Scans].zip')), [[1, 2, 3]]);
+    assert.deepEqual(doubles(file(1, 'Chapter 90 [END].cbz'), file(2, 'Chapter 90 [END] [Tapas].cbz')), [[1, 2]]);
+});
+
+test("another number, another season and another folder are other chapters", () => {
+    assert.deepEqual(doubles(
+        file(1, 'Chapter 12.cbz'), file(2, 'Chapter 12.1.cbz'), file(3, 'Chapter 12.10.cbz'), file(4, 'Chapter 12a.cbz'),
+        file(5, 'Chapter 12 [Season 2].cbz'), file(6, 'Extra/Chapter 12.cbz'),
+    ), []);
+});
+
+test("a name that is only a group is the whole name", () => {
+    assert.deepEqual(doubles(file(1, '[Extra].cbz'), file(2, '[Notice].cbz')), []);
+});
+
+test("a file that is gone, or that an admin left out of the count, is not a double", () => {
+    assert.deepEqual(doubles(file(1, 'Chapter 12.cbz'), file(2, 'Chapter 12 [Tapas].cbz', { state: 'missing' })), []);
+    assert.deepEqual(doubles(file(1, 'Chapter 12.cbz'), file(2, 'Chapter 12 [Tapas].cbz', { counted: false })), []);
 });
 
 test("the parts with the same number and kind come first, the others keep their order", () => {

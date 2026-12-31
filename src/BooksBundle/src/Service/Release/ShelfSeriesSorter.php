@@ -80,8 +80,8 @@ class ShelfSeriesSorter
      * @param list<SortedSeries> $series  the ones of the whole shelf
      * @param list<int>          $bookIds the ones of the folder
      *
-     * @return ?array{series: ShelfSeries, owned: int, total: int, new_volumes: list<array{title: string, date: string}>} null
-     *         when its books belong to none, or to more than one
+     * @return ?array{series: ShelfSeries, owned: int, total: int, new_volumes: list<array{title: string, date: string}>, skipped_volumes: list<array{title: string, date: string}>}
+     *         null when its books belong to none, or to more than one
      */
     public function countFolder(array $series, array $bookIds): ?array
     {
@@ -99,12 +99,14 @@ class ShelfSeriesSorter
         $last = array_key_last($owned);
         $isLast = $last !== null && $last === array_key_last(array_intersect(array_intersect_key($parts, array_flip($row->volumes)), [$parts[$last]]));
         $partOf = array_combine(array_column($volumes, 'title'), $parts);
+        $ofParts = static fn (array $found, array $parts): array => array_values(array_filter($found, static fn (array $volume): bool => in_array($partOf[$volume['title']], $parts, true)));
 
         return [
             'series' => $row->series,
             'owned' => count($owned),
             'total' => count($owned + $out),
-            'new_volumes' => $isLast ? array_values(array_filter($row->newVolumes, static fn (array $volume): bool => $partOf[$volume['title']] === $parts[$last])) : [],
+            'new_volumes' => $isLast ? $ofParts($row->newVolumes, [$parts[$last]]) : [],
+            'skipped_volumes' => $ofParts($row->skippedVolumes, $owned),
         ];
     }
 
@@ -170,7 +172,7 @@ class ShelfSeriesSorter
         $out = array_filter($series->getVolumes(), $this->newVolumeFinder->isOut(...));
         $volumes = $this->newVolumeFinder->find($series, $books);
 
-        return new SortedSeries($series, array_column($books, 'id'), $ownVolumes, count($owned), count($owned + $out), $volumes['new'], $volumes['upcoming']);
+        return new SortedSeries($series, array_column($books, 'id'), $ownVolumes, count($owned), count($owned + $out), $volumes['new'], $volumes['skipped'], $volumes['upcoming']);
     }
 
     /**

@@ -70,6 +70,7 @@ class ShelfView
             'main_series' => $main === null ? null : ['owned' => $main->owned, 'total' => $main->total, 'book_ids' => $main->bookIds],
             'other_series' => self::otherSeries($series),
             'new_volumes' => self::linked($series, 'newVolumes'),
+            'skipped_volumes' => self::linked($series, 'skippedVolumes'),
             'upcoming_volumes' => $upcoming,
         ] + SeriesMetadataView::of($shelf->getMangabakaId(), $metadata);
     }
@@ -111,7 +112,7 @@ class ShelfView
     }
 
     /**
-     * @param ?array{series: ShelfSeries, owned: int, total: int, new_volumes: list<array{title: string, date: string}>} $count
+     * @param ?array{series: ShelfSeries, owned: int, total: int, new_volumes: list<array{title: string, date: string}>, skipped_volumes: list<array{title: string, date: string}>} $count
      *        ShelfSeriesSorter::countFolder()
      *
      * @return array<string, mixed>
@@ -126,6 +127,7 @@ class ShelfView
             'owned' => $count['owned'] ?? null,
             'total' => $count['total'] ?? null,
             'new_volumes' => $count['new_volumes'] ?? [],
+            'skipped_volumes' => $count['skipped_volumes'] ?? [],
             'original_url' => $part?->getOriginalUrl(),
             'translation_group' => $part?->getTranslationGroup(),
         ] + SeriesMetadataView::of($part?->getMangabakaId(), $part);
@@ -134,8 +136,8 @@ class ShelfView
     /**
      * The volumes of every series, each with the page of its own one.
      *
-     * @param list<SortedSeries>             $series
-     * @param 'newVolumes'|'upcomingVolumes' $list
+     * @param list<SortedSeries>                              $series
+     * @param 'newVolumes'|'skippedVolumes'|'upcomingVolumes' $list
      *
      * @return list<array{title: string, date: string, url: string}>
      */

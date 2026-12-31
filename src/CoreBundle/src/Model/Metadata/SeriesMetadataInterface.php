@@ -44,6 +44,13 @@ interface SeriesMetadataInterface extends MetadataInterface
 
     public function getType(): ?string;
 
+    public function getContentRating(): ?ContentRating;
+
+    /**
+     * In English. Null when it is not known.
+     */
+    public function isLicensed(): ?bool;
+
     public function getTotalChapters(): ?int;
 
     public function getTotalVolumes(): ?int;

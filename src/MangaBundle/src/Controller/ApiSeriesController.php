@@ -4,6 +4,7 @@ namespace App\MangaBundle\Controller;
 
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\MetadataFilter;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\Api\SeriesBulkInput;
 use App\MangaBundle\Model\Api\SeriesIdsInput;
@@ -44,15 +45,16 @@ class ApiSeriesController extends AbstractController
     }
 
     /**
-     * One page of the list, searched and sorted on the server: {series, series_count,
-     * total_count, missing_count, translation_groups}.
+     * One page of the list, searched, filtered and sorted on the server: {series, series_count, total_count,
+     * missing_count, translation_groups, metadata_values}.
      */
     #[Route('/series', name: 'series', methods: ['GET'])]
     public function list(
         #[CurrentUser] User $user,
         #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] SeriesListQuery $query,
+        #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] MetadataFilter $metadata,
     ): Response {
-        $result = $this->seriesRepository->search($this->library, $user, $query);
+        $result = $this->seriesRepository->search($this->library, $user, $query, $metadata);
 
         return $this->json(['series' => $this->view->list($user, $result['series'])] + $result);
     }

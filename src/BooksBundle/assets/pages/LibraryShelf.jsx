@@ -84,8 +84,9 @@ export default function LibraryShelf() {
  * - A shelf whose folder is gone from the disk says so at the top, with "Relink" and "Delete" for the admins; a book that is
  *   gone has them in its menu.
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
- * - The volumes of the series that came out after the last one of the shelf are next to the count (ShelfNewVolumes),
- *   and so is the date of the next one to come (ShelfNextVolume). On a phone or a tablet they are below the name.
+ * - The volumes of the series that came out after the last one of the shelf, and the ones skipped before it, are next to the
+ *   count (ShelfNewVolumes), and so is the date of the next one to come (ShelfNextVolume). On a phone or a tablet they are
+ *   below the name.
  * - The page follows the Mercure updates of its books: one of them reloads the shelf once the updates stop for half a
  *   second, and so do the covers it waits for, once they are made, and a connection to the hub that opens (updates may
  *   have been missed before it). While an action runs on the selected books they wait: the shelf reloads once at its end.

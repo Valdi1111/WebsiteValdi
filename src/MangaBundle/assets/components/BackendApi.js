@@ -21,8 +21,8 @@ import axios from "axios";
  * @property {LibrariesAPI} libraries
  * @property {() => Promise<axios.AxiosResponse<any>>} getDashboard {continue, libraries: {id, name, items}[]}, over every
  *           library
- * @property {(params: {limit?: number, offset?: number, q?: string, filter?: string, group?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
- *           {series: Series[], series_count, total_count, missing_count, translation_groups}
+ * @property {(params: {limit?: number, offset?: number, q?: string, filter?: string, group?: string, genre?: string, author?: string, series_status?: string, content_rating?: string, licensed?: string, type?: string, sort?: string, order?: string}) => Promise<axios.AxiosResponse<any>>} getSeriesList
+ *           {series: Series[], series_count, total_count, missing_count, translation_groups, metadata_values}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} getSeries SeriesDetail
  * @property {(id: string|number, data: {title: string, reading_mode: string, reading_direction: string, plain_number: ?string, original_url: ?string, translation_group: ?string}) => Promise<axios.AxiosResponse<any>>} editSeries
  *           SeriesDetail (manga admins)

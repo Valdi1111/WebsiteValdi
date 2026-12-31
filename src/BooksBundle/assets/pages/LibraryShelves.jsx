@@ -2,7 +2,8 @@ import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { ListControls } from "@BooksBundle/components/library/list/ListFilters";
+import { ActiveFilters, ListControls } from "@BooksBundle/components/library/list/ListFilters";
+import MetadataFilters from "@BooksBundle/components/library/list/MetadataFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import RelinkShelfDrawer from "@BooksBundle/components/library/shelves/RelinkShelfDrawer";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
@@ -15,6 +16,9 @@ import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { isActive } from "@CoreBundle/components/activity/activities";
 import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
+import {
+    filterFields, filterTags, matchesFilters, readFilters, SHELF_FILTERS, valuesOf,
+} from "@CoreBundle/components/metadata/metadataFilters";
 import { CalendarOutlined, PlusOutlined, SyncOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Flex, Select, Spin, Tooltip } from "antd";
 import { useNavigate, useSearchParams } from "react-router";
@@ -53,10 +57,11 @@ const COMPARATORS = {
 
 /**
  * The shelves index: one row per shelf with its cover, counts and the user's progress, in as many columns as fit (one
- * on a phone). "Not in shelves" comes first, while some books have no shelf. The search (name or folder) and the
- * order are applied here and kept in the URL (?q=&sort=). "Upcoming" lists the volumes to come of every shelf. Admins add shelves from the toolbar, and look for new volumes
- * of the series ("Check new volumes"): it runs in the background, the panel in the header follows it, and the index is
- * loaded again at its end.
+ * on a phone). "Not in shelves" comes first, while some books have no shelf and nothing is searched or filtered. The
+ * search (name or folder), the filters (metadataFilters.js) and the order are applied here and kept in the URL
+ * (?q=&sort=&genre=&author=&series_status=&content_rating=&licensed=). "Upcoming" lists the volumes to come of every
+ * shelf. Admins add shelves from the toolbar, and look for new volumes of the series ("Check new volumes"): it runs in
+ * the background, the panel in the header follows it, and the index is loaded again at its end.
  *
  * The counts follow the library: the page listens to the updates of its books and reloads the index once they stop for
  * half a second. So do the covers it waits for, once they are made, and a connection to the hub that opens (updates may
@@ -73,6 +78,7 @@ export default function LibraryShelves() {
     const [searchParams, setSearchParams] = useSearchParams();
     const q = searchParams.get('q') ?? '';
     const sort = COMPARATORS[searchParams.get('sort')] ? searchParams.get('sort') : 'name';
+    const metadata = readFilters(SHELF_FILTERS, searchParams);
 
     const api = useBackendApi();
     const { libraryId, paths } = useLibrary();
@@ -113,15 +119,20 @@ export default function LibraryShelves() {
         return next;
     }, { replace: true }), [setSearchParams]);
     const onSearch = React.useCallback(value => setParam('q', value), [setParam]);
+    const clearFilters = () => setSearchParams(previous => {
+        const next = new URLSearchParams(previous);
+        ['q', ...SHELF_FILTERS].forEach(name => next.delete(name));
+        return next;
+    }, { replace: true });
 
-    const shelves = React.useMemo(() => {
-        const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-        return (data?.shelves ?? [])
-            .filter(shelf => terms.every(term => `${shelf.name} ${shelf.path}`.toLowerCase().includes(term)))
-            .sort(COMPARATORS[sort]);
-    }, [data, q, sort]);
+    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const shelves = (data?.shelves ?? [])
+        .filter(shelf => terms.every(term => `${shelf.name} ${shelf.path}`.toLowerCase().includes(term)) && matchesFilters(shelf, metadata))
+        .sort(COMPARATORS[sort]);
+    const activeFilters = [...(q ? [{ key: 'q', label: `Search: ${q}` }] : []), ...filterTags(metadata)];
+    const metadataFields = filterFields(metadata, valuesOf(data?.shelves ?? []));
     const notInShelves = data?.not_in_shelves;
-    const showNotInShelves = notInShelves?.books_count > 0 && !q;
+    const showNotInShelves = notInShelves?.books_count > 0 && activeFilters.length === 0;
 
     const checkNewVolumes = () => start(client => client.shelves().checkReleases());
 
@@ -131,8 +142,10 @@ export default function LibraryShelves() {
     } else if (!data) {
         content = <Flex justify="center" style={{ padding: 48 }}><Spin size="large"/></Flex>;
     } else if (shelves.length === 0 && !showNotInShelves) {
-        content = q
-            ? <Empty description="No shelf matches the search"/>
+        content = activeFilters.length > 0
+            ? <Empty description="No shelf matches the search and filters">
+                <Button onClick={clearFilters}>Clear search and filters</Button>
+            </Empty>
             : <Empty description="No shelf yet: a shelf groups the books of a folder">
                 {isAdmin && <Button type="primary" icon={<PlusOutlined/>} onClick={() => setAddOpen(true)}>Add shelf</Button>}
             </Empty>;
@@ -170,7 +183,7 @@ export default function LibraryShelves() {
             title="Shelves"
             count={data && <CountTag
                 total={data.shelves.length}
-                filtered={q ? shelves.length : null}
+                filtered={activeFilters.length > 0 ? shelves.length : null}
                 compact={isMobile}
                 noun="shelves"
             />}
@@ -197,14 +210,21 @@ export default function LibraryShelves() {
                 delay={150}
                 style={{ flex: '1 1 200px', maxWidth: 360 }}
             />
-            <ListControls main={<Select
-                value={sort}
-                onChange={value => setParam('sort', value === 'name' ? '' : value)}
-                options={SORTS}
-                style={{ width: isMobile ? '100%' : 150 }}
-                aria-label="Sort by"
-            />}/>
+            <ListControls
+                main={<Select
+                    value={sort}
+                    onChange={value => setParam('sort', value === 'name' ? '' : value)}
+                    options={SORTS}
+                    style={{ width: isMobile ? '100%' : 150 }}
+                    aria-label="Sort by"
+                />}
+                count={activeFilters.filter(({ key }) => key !== 'q').length}
+                width={340}
+            >
+                {metadataFields.length > 0 && <MetadataFilters fields={metadataFields} onChange={setParam}/>}
+            </ListControls>
         </BooksToolbar>
+        <ActiveFilters filters={activeFilters} onRemove={setParam} onClear={clearFilters}/>
         {content}
     </PageBody>;
 }

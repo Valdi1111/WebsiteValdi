@@ -11,8 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * Written and read by FileTagRepository, without the entity manager: this class is its table.
  */
-#[ORM\UniqueConstraint(name: 'IDX_file_tag_name', columns: ['file_manager', 'name'])]
-#[ORM\Table(name: 'file_tag')]
+#[ORM\UniqueConstraint(name: 'IDX_filemanager_tag_name', columns: ['file_manager', 'name'])]
+#[ORM\Table(name: 'filemanager_tag')]
 #[ORM\Entity(repositoryClass: FileTagRepository::class)]
 class FileTag
 {

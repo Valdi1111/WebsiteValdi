@@ -49,7 +49,7 @@ class FileTagRepository extends ServiceEntityRepository
     {
         $connection = $this->getEntityManager()->getConnection();
         $connection->executeStatement(
-            'INSERT INTO file_tag (file_manager, name, color) VALUES (:file_manager, :name, :color) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)',
+            'INSERT INTO filemanager_tag (file_manager, name, color) VALUES (:file_manager, :name, :color) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)',
             ['file_manager' => $fileManager, 'name' => $name, 'color' => $color->value],
         );
 

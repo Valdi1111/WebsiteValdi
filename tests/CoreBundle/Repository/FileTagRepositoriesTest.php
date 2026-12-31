@@ -40,7 +40,7 @@ class FileTagRepositoriesTest extends KernelTestCase
         $this->assertSame([], new FileTagRepository($this->recordingRegistry(FileTag::class))->findAllOf('videos'));
 
         $this->assertSame(
-            ['SELECT id, name, color, COUNT(id) FROM file_tag LEFT JOIN tagged_file ON (tag_id = id) WHERE file_manager = ? GROUP BY id, name, color ORDER BY name ASC'],
+            ['SELECT id, name, color, COUNT(id) FROM filemanager_tag LEFT JOIN filemanager_tagged_file ON (tag_id = id) WHERE file_manager = ? GROUP BY id, name, color ORDER BY name ASC'],
             $this->sql(),
         );
     }
@@ -53,7 +53,7 @@ class FileTagRepositoriesTest extends KernelTestCase
         $repository->remove('videos', 3);
 
         $this->assertSame(
-            ['UPDATE file_tag SET name = ?, color = ? WHERE id = ? AND file_manager = ?', 'DELETE FROM file_tag WHERE id = ? AND file_manager = ?'],
+            ['UPDATE filemanager_tag SET name = ?, color = ? WHERE id = ? AND file_manager = ?', 'DELETE FROM filemanager_tag WHERE id = ? AND file_manager = ?'],
             $this->sql(),
         );
     }
@@ -68,10 +68,10 @@ class FileTagRepositoriesTest extends KernelTestCase
         $repository->remove('videos', [3], ['/a.mkv']);
 
         $this->assertSame([
-            'SELECT path, tag_id FROM tagged_file WHERE file_manager = ? AND path LIKE ? AND path NOT LIKE ?',
-            'SELECT path, tag_id FROM tagged_file WHERE file_manager = ? AND path IN (?)',
-            'SELECT path FROM tagged_file WHERE file_manager = ? AND tag_id IN (?) GROUP BY path HAVING COUNT(id) = ?',
-            'DELETE FROM tagged_file WHERE file_manager = ? AND path IN (?) AND tag_id IN (?)',
+            'SELECT path, tag_id FROM filemanager_tagged_file WHERE file_manager = ? AND path LIKE ? AND path NOT LIKE ?',
+            'SELECT path, tag_id FROM filemanager_tagged_file WHERE file_manager = ? AND path IN (?)',
+            'SELECT path FROM filemanager_tagged_file WHERE file_manager = ? AND tag_id IN (?) GROUP BY path HAVING COUNT(id) = ?',
+            'DELETE FROM filemanager_tagged_file WHERE file_manager = ? AND path IN (?) AND tag_id IN (?)',
         ], $this->sql());
     }
 
@@ -82,8 +82,8 @@ class FileTagRepositoriesTest extends KernelTestCase
         $repository->move('videos', '/old', '/new');
 
         $this->assertSame([
-            'DELETE FROM tagged_file WHERE file_manager = ? AND (path = ? OR path LIKE ?)',
-            'UPDATE tagged_file SET path = CONCAT(?, SUBSTRING(path FROM ?)) WHERE file_manager = ? AND (path = ? OR path LIKE ?)',
+            'DELETE FROM filemanager_tagged_file WHERE file_manager = ? AND (path = ? OR path LIKE ?)',
+            'UPDATE filemanager_tagged_file SET path = CONCAT(?, SUBSTRING(path FROM ?)) WHERE file_manager = ? AND (path = ? OR path LIKE ?)',
         ], $this->sql());
     }
 
@@ -105,6 +105,6 @@ class FileTagRepositoriesTest extends KernelTestCase
         new TaggedFileRepository($registry)->add('videos', [3, 7], array_map(static fn (int $number): string => "/$number.mkv", range(1, 501)));
 
         $this->assertSame([1500, 3, 1500, 3], array_map(static fn (array $statement): int => count($statement[1]), $statements));
-        $this->assertSame(['INSERT INTO tagged_file (tag_id, file_manager, path) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE tag_id = tag_id', [7, 'videos', '/501.mkv']], $statements[3]);
+        $this->assertSame(['INSERT INTO filemanager_tagged_file (tag_id, file_manager, path) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE tag_id = tag_id', [7, 'videos', '/501.mkv']], $statements[3]);
     }
 }

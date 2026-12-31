@@ -126,7 +126,7 @@ class OpenedFileRepository extends ServiceEntityRepository
 
         $this->getEntityManager()->getConnection()->executeStatement(
             sprintf(
-                'INSERT INTO opened_file (%s) VALUES (%s) ON DUPLICATE KEY UPDATE %s',
+                'INSERT INTO filemanager_opened_file (%s) VALUES (%s) ON DUPLICATE KEY UPDATE %s',
                 implode(', ', $columns),
                 implode(', ', array_map(static fn (string $column): string => ':' . $column, $columns)),
                 implode(', ', array_map(static fn (string $column): string => $column . ' = :' . $column, array_keys($values))),

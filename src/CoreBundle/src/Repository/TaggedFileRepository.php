@@ -87,7 +87,7 @@ class TaggedFileRepository extends ServiceEntityRepository
             foreach (array_chunk($paths, self::INSERT_ROWS) as $chunk) {
                 $connection->executeStatement(
                     sprintf(
-                        'INSERT INTO tagged_file (tag_id, file_manager, path) VALUES %s ON DUPLICATE KEY UPDATE tag_id = tag_id',
+                        'INSERT INTO filemanager_tagged_file (tag_id, file_manager, path) VALUES %s ON DUPLICATE KEY UPDATE tag_id = tag_id',
                         implode(', ', array_fill(0, count($chunk), '(?, ?, ?)')),
                     ),
                     array_merge(...array_map(static fn (string $path): array => [$tag, $fileManager, $path], $chunk)),
@@ -124,7 +124,7 @@ class TaggedFileRepository extends ServiceEntityRepository
             return;
         }
         $this->getEntityManager()->getConnection()->executeStatement(
-            'INSERT INTO tagged_file (tag_id, file_manager, path) SELECT tag_id, file_manager, :to FROM tagged_file WHERE file_manager = :file_manager AND path = :from',
+            'INSERT INTO filemanager_tagged_file (tag_id, file_manager, path) SELECT tag_id, file_manager, :to FROM filemanager_tagged_file WHERE file_manager = :file_manager AND path = :from',
             ['to' => $to, 'file_manager' => $fileManager, 'from' => $from],
         );
     }

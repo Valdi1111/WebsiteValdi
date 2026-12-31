@@ -12,8 +12,8 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * Written and read by TaggedFileRepository, without the entity manager: this class is its table.
  */
-#[ORM\UniqueConstraint(name: 'IDX_tagged_file_path', columns: ['file_manager', 'path', 'tag_id'])]
-#[ORM\Table(name: 'tagged_file')]
+#[ORM\UniqueConstraint(name: 'IDX_filemanager_tagged_file_path', columns: ['file_manager', 'path', 'tag_id'])]
+#[ORM\Table(name: 'filemanager_tagged_file')]
 #[ORM\Entity(repositoryClass: TaggedFileRepository::class)]
 class TaggedFile
 {

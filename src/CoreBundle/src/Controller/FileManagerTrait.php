@@ -3,10 +3,12 @@
 namespace App\CoreBundle\Controller;
 
 use App\CoreBundle\Exception\FileManagerException;
+use App\CoreBundle\Message\FileManager\ExtractArchiveMessage;
 use App\CoreBundle\Message\FileManager\PasteFilesMessage;
 use App\CoreBundle\Model\Activity\ActivitySite;
 use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use App\CoreBundle\Model\FileManager\PartialUpload;
+use App\CoreBundle\Service\FileManager\ExtractProgress;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\FileMover;
 use App\CoreBundle\Service\FileManager\FileSearcher;
@@ -72,7 +74,7 @@ trait FileManagerTrait
     protected abstract function getFileManagerWriteRole(): ?string;
 
     /**
-     * Whose panel shows the files that the worker copies.
+     * Whose panel shows what the worker copies and extracts.
      */
     protected abstract function getFileManagerSite(): ActivitySite;
 
@@ -675,6 +677,35 @@ trait FileManagerTrait
             'refused' => $refused,
             'queued' => $sizes !== [],
         ]);
+    }
+
+    /**
+     * "Extract" of a .zip file, next to it. The worker opens the archive, and the panel of the site says what is wrong
+     * with it (ArchiveExtractor).
+     */
+    #[IsGranted('ROLE_USER', null, 'Access Denied.')]
+    #[Route('/extract', name: 'extract', methods: ['POST'])]
+    public function fmExtract(Request $req, ExtractProgress $extractions, MessageBusInterface $bus): Response
+    {
+        $this->denyAccessUnlessWriteGranted();
+
+        $path = $this->root()->entry($req->getPayload()->getString('id'));
+        $this->checkFileOrException($path);
+        if (!Path::hasExtension($path, 'zip', true)) {
+            throw FileManagerException::badRequest('Only a .zip file can be extracted.');
+        }
+        $extraction = new ExtractArchiveMessage(
+            id: Uuid::v4()->toRfc4122(),
+            site: $this->getFileManagerSite(),
+            library: $this->getFileManagerLibrary(),
+            address: $this->getFileManagerAddress(),
+            folder: $this->getBaseFolder(),
+            archive: $path,
+        );
+        $extractions->of($extraction)->queue();
+        $bus->dispatch($extraction);
+
+        return $this->json([]);
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]

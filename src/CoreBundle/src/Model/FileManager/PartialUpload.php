@@ -16,6 +16,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * Nothing else is kept between two parts: the page names the upload, and each part says where it goes.
  *
  * A file that is copied has one too (FileMover), in the folder it goes to: the folders of a root can be on several disks.
+ * An archive that is extracted has a folder in place of the file (ArchiveExtractor).
  */
 final readonly class PartialUpload
 {
@@ -69,6 +70,16 @@ final readonly class PartialUpload
     }
 
     /**
+     * The temporary folder of an archive, empty.
+     *
+     * @throws FilesystemException
+     */
+    public function startFolder(): void
+    {
+        $this->filesystem->createDirectory($this->path);
+    }
+
+    /**
      * Where the temporary file is on the server.
      */
     public function file(): string
@@ -105,13 +116,14 @@ final readonly class PartialUpload
     }
 
     /**
-     * @param string $path free, and checked by FileManagerRoot
+     * @param string $path  free, and checked by FileManagerRoot
+     * @param string $entry what goes there, when it is only one entry of the temporary folder: "/Saga"
      *
      * @throws FilesystemException
      */
-    public function finish(string $path): void
+    public function finish(string $path, string $entry = ''): void
     {
-        $this->filesystem->move($this->path, $path);
+        $this->filesystem->move($this->path . $entry, $path);
         $this->removeFolder();
     }
 
@@ -136,12 +148,13 @@ final readonly class PartialUpload
      */
     public function cancel(): void
     {
-        $this->filesystem->delete($this->path);
+        self::delete($this->filesystem, $this->path);
         $this->removeFolder();
     }
 
     /**
-     * Removes the files of the uploads that nobody finished or cancelled: the page was closed.
+     * Removes the files of the uploads that nobody finished or cancelled: the page was closed. The worker leaves such a
+     * file, or a folder, when it is killed.
      *
      * @param string $folder where their hidden folder is
      *
@@ -151,8 +164,17 @@ final readonly class PartialUpload
     {
         foreach ($filesystem->listContents(rtrim($folder, '/') . self::FOLDER) as $file) {
             if ($file->lastModified() < time() - self::ABANDONED_AFTER) {
-                $filesystem->delete($file->path());
+                self::delete($filesystem, $file->path());
             }
+        }
+    }
+
+    private static function delete(Filesystem $filesystem, string $path): void
+    {
+        if ($filesystem->directoryExists($path)) {
+            $filesystem->deleteDirectory($path);
+        } else {
+            $filesystem->delete($path);
         }
     }
 

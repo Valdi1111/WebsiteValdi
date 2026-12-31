@@ -156,6 +156,24 @@ class FileMover
     }
 
     /**
+     * Gives something new its name, with a number when the name is in use.
+     *
+     * @param string                 $path where it goes, in a folder already checked
+     * @param \Closure(string): void $put  with its path
+     *
+     * @return string its path
+     */
+    public function putNumbered(FileManagerRoot $root, string $path, \Closure $put, bool $isFolder = false): string
+    {
+        $number = 0;
+        do {
+            $newPath = self::numbered($path, $number++, $isFolder);
+        } while (!$this->take($root, $newPath, static fn () => $put($newPath)));
+
+        return $newPath;
+    }
+
+    /**
      * @param resource           $source
      * @param array<string, int> $before what fstat() said of it
      */
@@ -193,10 +211,7 @@ class FileMover
 
                 return true;
             }
-            $number = 0;
-            do {
-                $newPath = self::numbered($path, $folder, $number++);
-            } while (!$this->take($root, $newPath, static fn () => $copy->finish($newPath)));
+            $newPath = $this->putNumbered($root, Path::join($folder, basename($path)), $copy->finish(...));
             $this->follow($path, fn () => $this->tags->copy($paste->fileManager, $path, $newPath));
 
             return true;
@@ -304,15 +319,19 @@ class FileMover
     }
 
     /**
-     * The path of the copy of a file: "file.txt", then "file (1).txt"...
+     * "file.txt", then "file (1).txt"... The dot in the name of a folder is not the one of an extension: "Vol. 1", then
+     * "Vol. 1 (1)".
      */
-    private static function numbered(string $path, string $folder, int $number): string
+    private static function numbered(string $path, int $number, bool $isFolder): string
     {
-        $extension = Path::getExtension($path);
+        if ($number === 0) {
+            return $path;
+        }
+        $extension = $isFolder ? '' : Path::getExtension($path);
 
-        return Path::join($folder, $number === 0
-            ? basename($path)
-            : sprintf('%s (%d)%s', Path::getFilenameWithoutExtension($path), $number, $extension === '' ? '' : ".$extension"));
+        return $extension === ''
+            ? sprintf('%s (%d)', $path, $number)
+            : sprintf('%s (%d).%s', substr($path, 0, -strlen(".$extension")), $number, $extension);
     }
 
     private static function checkWritable(FileManagerRoot $root, string $folder): void

@@ -65,7 +65,7 @@ messenger:
             retry_strategy:
                 max_retries: 3
                 multiplier: 2
-        # The files copied by the file managers, on a worker of their own: a large one takes minutes, and the operations of
+        # What the file managers copy and extract, on a worker of its own: a large file takes minutes, and the operations of
         # library_async must not wait for it
         files_async:
             dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
@@ -73,7 +73,7 @@ messenger:
                 queue_name: files_async
                 # Above the longest copy: a message that is given again means that its worker was killed
                 redeliver_timeout: 86400
-            # A paste that failed is in the panel of the site, and is done again from the page
+            # What failed is in the panel of the site, and is done again from the page
             retry_strategy:
                 max_retries: 0
         # Chat commands and button presses (Discord, Telegram) run here. The worker of core_async reads this queue

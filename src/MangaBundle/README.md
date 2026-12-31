@@ -42,7 +42,7 @@ A change of `plain_number` updates at once the parts that are already there (`Pl
 
 **Roles** (`Version20261227140001`): `ROLE_USER_MANGA` reads. `ROLE_ADMIN_MANGA`, which includes it, also manages the libraries and their settings, scans, looks for new volumes, corrects the series and the parts, matches them and refreshes their metadata, deletes, ignores, relinks and converts them, and changes the files in the file manager. The server checks the role on every route, and the pages hide what a user may not do (`useIsMangaAdmin`). No other role includes them, not even `ROLE_SUPER_ADMIN`: after the migration an admin assigns `ROLE_USER_MANGA` in `/admin/users`, and a super admin assigns `ROLE_ADMIN_MANGA` there, or nobody can open the site. The steps on a server, with the sub-domain to add to an existing one, are in [`SERVER_SETUP_AND_DEPLOY.md` §2.4](../../docs/SERVER_SETUP_AND_DEPLOY.md#24-configure-envlocal) ("Manga libraries").
 
-**Permissions.** PHP-FPM and the worker of `library_async` must be able to read the folders of the libraries. To delete files and to write `.mangaignore` PHP-FPM must be able to write there too, and to convert a `.cbr` so must the worker. The worker of `files_async`, which copies the files of the file manager, must be able to write there too. Without the permission the action stops with a message, and the file stays as it was. The worker takes the folders from the database: a change of `MANGA_LIBRARY_ROOTS` needs no restart.
+**Permissions.** PHP-FPM and the worker of `library_async` must be able to read the folders of the libraries. To delete files and to write `.mangaignore` PHP-FPM must be able to write there too, and to convert a `.cbr` so must the worker. The worker of `files_async`, which copies and extracts the files of the file manager, must be able to write there too. Without the permission the action stops with a message, and the file stays as it was. The worker takes the folders from the database: a change of `MANGA_LIBRARY_ROOTS` needs no restart.
 
 **The conversion of `.cbr` files** needs the program `unrar` on the server (`sudo apt install unrar`, from the `multiverse` repository of Ubuntu; `unrar-free` is another program, which was not tried). Without it the rest works, and "Convert to CBZ" says that it is not installed.
 
@@ -56,7 +56,7 @@ A change of `plain_number` updates at once the parts that are already there (`Pl
 | :--- | :--- |
 | `.cbz` file | Always. Without images inside, the part has an error |
 | `.cbr` file | Always. One that is really a zip is read as it is. A real RAR archive has the error "It is a RAR archive: convert it to CBZ to read it." and is `convertible` (see "Converting" below) |
-| `.zip` file | It has images inside, and no book or other archive (`.epub`, `.pdf`, `.cbz`, `.rar`...). A `.zip` that cannot be opened is a part with an error |
+| `.zip` file | It has images inside, and no book or other archive (`.epub`, `.pdf`, `.cbz`, `.rar`...). A `.zip` that cannot be opened is a part with an error. "Extract" of the file manager leaves the `.zip` where it is: its images are then a second part, until one of the two is deleted |
 | Folder with images right inside | No other part is below it, not even an ignored one. So a `cover.jpg` next to the volumes is not a part, and a one-shot with its pages right in the folder of the series is one part |
 
 **Pages** are the images of the part: `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp` and `.avif`. In an archive they may be in inner folders. Everything is in natural order (`NaturalOrder`): "Chapter 2" comes before "Chapter 10", and `p9` before `p010`.
@@ -519,7 +519,7 @@ A page opens one connection for both (`MangaLive`, around the layouts). The read
 | Covers (`CoverProgress`) | `manga.covers` | How many were made, for every library; the ones that cannot be made |
 | New volumes (`ReleaseCheckProgress`) | `manga.releases` | How many series were checked, for every library; the ones without a match and the ones MangaBaka gave an error for, with a link to each |
 
-The panel also has the files that the file manager copies, or moves to another disk, with the key `manga.files.<id>`, one for each paste ([guide](../CoreBundle/src/Model/FileManager/README.md#copy-and-move)).
+The panel also has the files that the file manager copies, or moves to another disk ([guide](../CoreBundle/src/Model/FileManager/README.md#copy-and-move)), and the archives that it extracts ([guide](../CoreBundle/src/Model/FileManager/README.md#extract-an-archive)), with the key `manga.files.<id>`, one for each paste and for each archive.
 
 The states of the operations in the table are in `manga.scan.cache`. They are also what refuses a second conversion, or a "Delete" during a scan (§3).
 

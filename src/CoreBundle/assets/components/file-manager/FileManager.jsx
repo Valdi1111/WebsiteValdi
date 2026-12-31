@@ -1,6 +1,6 @@
 import { withErrorHandling } from "@CoreBundle/api-utils";
 import { useActivityEnd } from "@CoreBundle/components/activity/ActivityProvider";
-import { folderOfLink, isWithin, nearestInTree, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
+import { folderOfLink, isInTree, isWithin, nearestInTree, parentId, ROOT_ID } from "@CoreBundle/components/file-manager/address";
 import FileManagerContext from "@CoreBundle/components/file-manager/FileManagerContext";
 import createFileManagerApi from "@CoreBundle/components/file-manager/FileManagerApi";
 import FilePreview from "@CoreBundle/components/file-manager/preview/FilePreview";
@@ -246,7 +246,12 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     const manageTags = React.useCallback(() => setManagesTags(true), []);
 
     // The worker has copied files into the open folder, or moved them out of it, whoever asked for it
-    const onActivityEnd = async ({ pages }) => {
+    const onActivityEnd = async ({ link, pages }) => {
+        // The folder it made when it extracted an archive, whatever folder is open
+        const made = link && folderOfLink(address, link);
+        if (made && treeAsked.current && !isInTree(folders, made)) {
+            reloadFolders().catch(() => {});
+        }
         if (!pages?.some(page => folderOfLink(address, page) === selectedFolder.id)) {
             return;
         }

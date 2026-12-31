@@ -17,7 +17,7 @@ A controller that uses the trait implements these methods:
 | `getBaseFolder()` | The root |
 | `getFileManagerWriteRole()` | Who may write. It has no default, so that a new file manager has to choose (`null`: everyone who can open it) |
 | `getFileManagerKey()` | The name of the root in the database (see [What each user opened](#what-each-user-opened) and [Tags](#tags)) |
-| `getFileManagerSite()`, `getFileManagerAddress()` | The site whose panel shows what the worker copies, and the page of the file manager (see [Copy and move](#copy-and-move)) |
+| `getFileManagerSite()`, `getFileManagerAddress()` | The site whose panel shows what the worker copies and extracts, and the page of the file manager (see [Copy and move](#copy-and-move)) |
 | `getFileManagerLibrary()` | The library it is of, for the panel. `null` by default |
 
 ## Routes
@@ -46,6 +46,7 @@ A controller that uses the trait implements these methods:
 | `POST` | `/make-folder`, `/make-file` | `id`, `name` | Create a folder or an empty file in the folder `id` |
 | `POST` | `/rename-folder`, `/rename-file` | `id`, `name` | Rename in place |
 | `POST` | `/paste` | `action` (`copy` or `move`), `files` (their paths), `to` | Copy or move files into the folder `to`: `{moved: [{id, file}], refused: [{id, reason}], queued}` (see [Copy and move](#copy-and-move)) |
+| `POST` | `/extract` | `id` | Extract a `.zip` file next to it (see [Extract an archive](#extract-an-archive)). `400` for any other file |
 | `POST` | `/delete-folder`, `/delete-file` | `id` | Delete a file, or a folder with its content |
 | `POST` | `/upload` | `id` (query), `file`, `original_path` | Upload a file into the folder `id`; `original_path` holds its sub-folders when a whole folder is uploaded. `409` for a name in use, `413` for a request over the limits of PHP (`upload_max_filesize`, `post_max_size`), `400` for a file that did not arrive whole |
 | `POST` | `/upload-part` | `id` (query), `file`, `original_path`, `upload`, `offset`, `size` | A part of a large file (see [Uploads](#uploads)): the name of the upload (32 hexadecimal digits, chosen by the page), the place of the part and the size of the whole file |
@@ -135,8 +136,8 @@ Files and folders are uploaded from the "+" of the tree, into the open folder (`
 - **Never over another file**: the name is checked at every part, and again before the move: `409` when something took it meanwhile. Two uploads with the same name that end together take turns (a lock for each name), so the second one gets the `409`.
 - **Refused before it starts**, a small file too: a folder the server cannot write in (`409`), and a name over 255 bytes, of the file or of one of its folders (`400`).
 - **Free space** is checked before the first part, for the whole file, on the disk of the folder that it goes to: `409`. The page also checks the files chosen together, with the ones still on their way, before any of them starts (`add/useFreeSpaceCheck.js`): when they do not fit none is sent, with a message.
-- **Hidden**: `.fm-uploads` does not exist for the file manager, wherever it is (a [copy](#copy-and-move) has one in the folder it goes to): not in the listings, the tree or the search, `404` on every route. The folder goes away with the last upload in it.
-- **Abandoned uploads** (the page was closed, the network did not come back) are removed after a day, by the next upload to the same disk.
+- **Hidden**: `.fm-uploads` does not exist for the file manager, wherever it is (a [copy](#copy-and-move) has one in the folder it goes to, an [archive](#extract-an-archive) uses the one of the uploads): not in the listings, the tree or the search, `404` on every route. The folder goes away with the last upload in it.
+- **Abandoned uploads** (the page was closed, the network did not come back) are removed after a day, by the next upload to the same disk. So is what a killed worker left of an archive.
 - **Lost answers**: when the answer to the last part does not arrive, the page sends that part again and the file is already in its place. The server answers `200` when the temporary file of this upload is gone, and the file with that name has the size of the upload and ends with that part (`PartialUpload::isFinished()`). A small file is not sent again: the page shows the upload as failed, and the listing, read again at the end, has the file when it arrived.
 
 ## Copy and move
@@ -165,12 +166,38 @@ On dev there is no worker: `php bin/console messenger:consume files_async --limi
 
 **In the page**: what was accepted leaves the clipboard. What was refused stays there, with a message that says why. When a paste of the worker ends, whoever started it, the pages of the admins that have one of its folders open load it again (`pages` of its row): the table keeps its place and its selection, and a file that was moved away leaves the preview. The other users see the change the next time they load the folder. In the results of a search only the files that were moved out of the open folder go away. A file of another folder is shown where it was, until the next search.
 
+## Extract an archive
+
+"Extract" is in the menu of a `.zip` file, for who can write (`POST /extract`). Only the extension counts: a `.cbz`, an `.epub` and a `.rar` do not have it. It is an operation (`ExtractArchiveMessage`) on the `files_async` queue, like a paste, and the two wait one behind the other. The request checks only that the file is there. The worker opens the archive.
+
+- **Where**: in a new folder with the name of the archive, next to it. An archive that holds one folder or one file only puts that one there directly, with its own name. The `__MACOSX` folder that a Mac adds is left out.
+- **Name in use**: the new folder gets a number, "Saga Vol. 1 (1)", and so does a file, "film (1).mkv". Nothing is replaced or merged. The archive stays.
+- **All or nothing**: what is refused, fails or is stopped leaves nothing, and the panel says why.
+
+**The work** (`Service/FileManager/ArchiveExtractor`):
+
+1. The archive says how many files it holds and how large they are. Refused: a file that is not a zip or is damaged, an empty archive, a password, a symbolic link, and a content larger than the free space.
+2. The names follow the rules of the [uploads](#uploads) and of the [paths](#paths-and-names). An archive with one that is not accepted is refused before anything is written: a `..` segment, a `\`, a control character, more than 255 bytes. A name that starts with `/` stays inside the new folder.
+3. The files are written in the temporary folder of the uploads, `.fm-uploads/{id of the run}`, in the highest folder of the disk that the server can write in. Their rights are the ones of an uploaded file, and their time is the one of the extraction.
+4. No file is written beyond the size that the archive gives for it. A file that is shorter or longer than that, or whose checksum is another, ends the extraction: the archive is damaged. So does a compression that PHP does not read (Deflate64, for example), with its own message.
+5. When every file is whole, one rename puts the folder in its place. So nobody sees half a folder, and neither does a scan of the libraries.
+
+**The names** are the ones that PHP reads. The ones in UTF-8 are right. The archives of old Windows programs have them in an alphabet of DOS, which is read as code page 437: "perché" is right, a capital "È" or a Japanese name comes out with other characters, and the file is extracted all the same. A few Japanese names have a `\` when they are read this way, and are refused.
+
+**What the site knows of the files**: nothing, as after a paste or an upload. The books need "Add books", the manga a scan, and an episode has no download record. In the manga a `.zip` with images is a volume: once it is extracted, the next scan finds the volume twice, until the `.zip` or the folder is deleted.
+
+**The panel** shows "Extract saga.zip" (`ExtractProgress`) with the bytes that are done. The total comes when the worker opens the archive. "Stop" stops it before the next file, or the next 32 MB of a large one. The link opens the folder of the archive, and the new folder once it is there.
+
+**A worker that is killed**: as for a paste, the panel says "Interrupted" and the archive is not extracted by itself. The temporary folder is deleted a day later, when the queue gives the message again, or by an upload to the same disk.
+
+**In the page**: at the end the open folder is loaded again as after a paste. When the link leads to a folder that the tree does not have, the tree is loaded again too, whatever folder is open.
+
 ## Several files at once
 
 A paste is one request. For the deletions there is no route for many entries: the page sends one request per entry, so each keeps its own rules, checks and answer. Only who may write sees any of it (`readOnly` hides the checkboxes too).
 
 - **Selection** (`files/FilesTable.jsx`, `useSelection`), in the list and in the grid: checkboxes, ctrl+click and shift+click on a computer, where a plain click still opens the preview; on a phone "Select" in the header of the table shows the checkboxes, and until it is over a tap on a row selects it instead of opening it. The selection survives sorting, filters, the preview and a reload, and ends when another folder is opened. Rows hidden by a filter stay selected: the bar says how many they are.
-- **Actions** (`files/useFileActions.jsx`): `remove`, `copy`, `cut` and `paste` work on a list of entries, wherever it comes from. The menu of a row passes its own row (always only that one), the bar under the table the selected rows.
+- **Actions** (`files/useFileActions.jsx`): `remove`, `copy`, `cut` and `paste` work on a list of entries, wherever it comes from. The menu of a row passes its own row (always only that one), the bar under the table the selected rows. `extract` is only in the menu.
   - **Delete** counts files and folders apart in its confirmation, and says that a folder goes with everything inside it. Two requests at a time: the libraries are on a hard disk.
   - **Tags** opens a drawer for all of them (see [Tags](#tags)), folders too, and the selection stays.
   - **Copy and cut** take files only, as `/paste` does. The folders of the selection are left out and named in a message; with folders alone the two actions are disabled.
@@ -266,12 +293,14 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | `tests/CoreBundle/Repository/OpenedFileRepositoryTest` | The queries, compiled without a database |
 | `tests/BooksBundle/Controller/ApiFilesControllerTest` | Write roles and missing root for the five controllers |
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
-| `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads; free space |
-| `tests/CoreBundle/Controller/FileManagerPasteTest` | A paste through HTTP and on the worker: what is moved at once, what is queued, what is refused and why, the free space, the row of the panel, "Stop" while it waits. The other disk is simulated: the test answers whether the folder is on the same one |
+| `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads, also of an archive; free space |
+| `tests/CoreBundle/Controller/FileManagerPasteTest` | A paste and an extraction through HTTP and on the worker: what is moved at once, what is queued, what is refused and why, the free space, the row of the panel, "Stop" while it waits. The other disk is simulated: the test answers whether the folder is on the same one |
 | `tests/CoreBundle/Controller/FileManagerTagsTest` | The tags through HTTP: made, given, taken off, renamed and deleted, in the listings and in the results, the filter with a text and a folder, the files that are gone, and the tags that follow a rename, a move, a copy and a deletion |
 | `tests/CoreBundle/Repository/FileTagRepositoriesTest` | The queries on the tags, as Doctrine reads them |
 | `tests/CoreBundle/Service/FileManager/FileMoverTest` | The copy of a file: its chunks, its rights and its time, stopped in the middle, a file that changes, a name that is taken or a folder that is renamed meanwhile, links, an original that cannot be deleted or that changes before it is, a destination on another disk than before (simulated), a database that fails, what a killed worker left. A move between two real disks (`/tmp` and `/dev/shm`, skipped where they are one) |
 | `tests/CoreBundle/MessageHandler/FileManager/PasteFilesMessageHandlerTest` | A paste of several files on the worker: its steps in bytes, the errors, "Stop", a disk that goes away, a message that is given again |
+| `tests/CoreBundle/Service/FileManager/ArchiveExtractorTest` | An archive that is extracted: where its content goes, the names in use, the rights, the names of old archives, each archive that is refused, with nothing left on the disk, a large file in chunks, "Stop", a folder that is renamed and a disk that goes away meanwhile, what a killed worker left |
+| `tests/CoreBundle/MessageHandler/FileManager/ExtractArchiveMessageHandlerTest` | An extraction on the worker: its steps in bytes, why it failed, "Stop", a message that is given again |
 | `tests/CoreBundle/assets/fileManager.test.js` (`npm test`) | The folder a link of the panel opens, the address of a search, the clipboard after a paste, the queue of the thumbnails, the tags of the entries |
 | `tests/CoreBundle/Service/FileManager/FileMetadataReaderTest` | The metadata of images, videos and audios (with a script in place of `ffprobe`), broken files, `ffprobe` missing or too slow, the answers of `/info` and `/meta` |
 | `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |

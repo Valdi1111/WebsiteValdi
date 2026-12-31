@@ -1,6 +1,6 @@
 # Operations in the Header
 
-The long operations of a site (a scan, a refresh of the metadata, a check for new volumes) run on the `library_async` worker, and the files that its file manager copies on the `files_async` one. An icon in the header shows them to the admins of the site: what waits or runs, how far it is, and how the last ones ended. Each site shows only its own. Today `MangaBundle` ([its operations](../../../../MangaBundle/README.md#65-live-updates)), `AnimeBundle` ([the refresh of its lists](../../../../AnimeBundle/README.md#31-how-a-refresh-is-followed)) and `BooksBundle` ([its operations](../../../../BooksBundle/README.md#44-lists-and-real-time-updates)) use it, with their file managers and the one of `VideosBundle` ([copy and move](../../Model/FileManager/README.md#copy-and-move)).
+The long operations of a site (a scan, a refresh of the metadata, a check for new volumes) run on the `library_async` worker, and what its file manager copies and extracts on the `files_async` one. An icon in the header shows them to the admins of the site: what waits or runs, how far it is, and how the last ones ended. Each site shows only its own. Today `MangaBundle` ([its operations](../../../../MangaBundle/README.md#65-live-updates)), `AnimeBundle` ([the refresh of its lists](../../../../AnimeBundle/README.md#31-how-a-refresh-is-followed)) and `BooksBundle` ([its operations](../../../../BooksBundle/README.md#44-lists-and-real-time-updates)) use it, with their file managers and the one of `VideosBundle` ([copy and move](../../Model/FileManager/README.md#copy-and-move), [extract an archive](../../Model/FileManager/README.md#extract-an-archive)).
 
 ---
 
@@ -33,7 +33,7 @@ What the class says:
 | `result($run)` | What it did, in a few words, once it is over: "120 series: 3 added, 1 missing" |
 | `details($run)` | What is left to look at, once it is over: `[{title, items: [{text, link}]}]`, such as the errors, or the series to match by hand |
 
-An operation that can wait behind itself, as two pastes do, has a key for each run (`files.<id>`). The panel then keeps each of them.
+An operation that can wait behind itself, as two pastes do, has a key for each run (`files.<id>`). The panel then keeps each of them. `FilesOperationProgress` is the parent of the two operations of the file managers (`PasteProgress` and `ExtractProgress`).
 
 A new site is a new case of `ActivitySite`, whose value is the one of its host and of its role (`ROLE_ADMIN_MANGA`).
 
@@ -100,9 +100,9 @@ They are on every host, and answer `403` without the admin role of the site, bec
 ## 4. Limits
 
 - Of each operation the panel keeps only the last run that ended, with its details. The one before goes when it ends: a conversion starts the covers after each file, and they would fill the panel.
-- Each paste is an operation of its own, so many of them take the places of the others.
+- Each paste and each extraction is an operation of its own, so many of them take the places of the others.
 - It keeps 10 of them, for one day, and 100 lines for each group of details. The last line says how many are left out.
-- The log (`core.activity.cache`) is only for the panel. Whether an operation runs is up to the state in the pool of the bundle. The copies of the file managers have no pool of their own: their states are next to the log, and a paste that waits is not done when that pool is cleared.
+- The log (`core.activity.cache`) is only for the panel. Whether an operation runs is up to the state in the pool of the bundle. The copies and the extractions of the file managers have no pool of their own: their states are next to the log, and one that waits is not done when that pool is cleared.
 - A hub or a log that fails is written in the log of the site, and never stops the operation.
 
 ## 5. Tests

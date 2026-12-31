@@ -233,6 +233,18 @@ class SeasonGapsTest extends AnimeDownloadTestCase
         self::assertSame([[MissingReason::failed, $failed], [MissingReason::in_progress, $queued]], array_map(static fn($row): array => [$row->reason, $row->downloadId], $rows));
     }
 
+    /**
+     * The bulk download of the dashboard asks before it takes the files that are gone: they may be gone on purpose.
+     */
+    public function testACancelledRedownloadLeavesTheEpisodeWithItsFileMissing(): void
+    {
+        $season = $this->season(1);
+        $this->downloaded(1, 1, 3);
+        $this->record(1, '2', EpisodeDownloadState::cancelled, completedOnce: true);
+
+        self::assertSame([['2', 'file_missing', 1]], $this->rows($this->gaps()->forSeason($season)));
+    }
+
     public function testACancelledDownloadLeavesAHoleAndSaysWhy(): void
     {
         $season = $this->season(1);

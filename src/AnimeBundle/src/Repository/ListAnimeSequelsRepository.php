@@ -10,6 +10,9 @@ use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
+ * The joins compare the tracker of each table with the parameter: MySQL refuses to compare two texts of tables with
+ * different collations, which depend on when each table was created.
+ *
  * @extends ServiceEntityRepository<ListAnimeSequels>
  */
 class ListAnimeSequelsRepository extends ServiceEntityRepository
@@ -32,7 +35,7 @@ class ListAnimeSequelsRepository extends ServiceEntityRepository
         return array_column($this->getEntityManager()->createQueryBuilder()
             ->select('a.id')
             ->from(ListAnime::class, 'a')
-            ->leftJoin(ListAnimeSequels::class, 's', Join::ON, 's.id = a.id AND s.tracker = a.tracker')
+            ->leftJoin(ListAnimeSequels::class, 's', Join::ON, 's.id = a.id AND s.tracker = :tracker')
             ->where('a.tracker = :tracker')
             ->andWhere('a.status IN (:statuses)')
             ->setParameter('tracker', $tracker)
@@ -52,7 +55,7 @@ class ListAnimeSequelsRepository extends ServiceEntityRepository
     {
         return $this->createQueryBuilder('s')
             ->select('a.title, s.sequels')
-            ->innerJoin(ListAnime::class, 'a', Join::ON, 's.id = a.id AND s.tracker = a.tracker')
+            ->innerJoin(ListAnime::class, 'a', Join::ON, 's.id = a.id AND a.tracker = :tracker')
             ->where('s.tracker = :tracker')
             ->andWhere('s.sequels IS NOT NULL')
             ->andWhere('a.status IN (:statuses)')

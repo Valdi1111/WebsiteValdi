@@ -20,7 +20,8 @@ const leftAsTheyWere = (count, noun) => `${formatCount(count, noun)} left as ${c
  * @template T
  * @typedef {Object} BulkAction
  * @property {T[]} items
- * @property {(item: T) => Promise<*>} task the request for one item, without a toast of its own
+ * @property {(item: T, isStopped: () => boolean) => Promise<*>} task the request for one item, without a toast of its own.
+ *           A task with many requests asks isStopped() before each one, and rejects when it left something out
  * @property {number} atOnce the most requests running at the same time
  * @property {string} noun what the items are, singular: "book"
  * @property {string} past what the action does to them, after "12 books" and "could not be": "deleted"
@@ -80,8 +81,9 @@ export default function useBulkAction() {
         show(true);
         setJob({ action, step: 'running', items, finished: 0, done: doneBefore, stopping: false });
 
-        const results = await settlePool(items, action.atOnce, action.task, {
-            shouldContinue: () => !run.stopped && mounted.current,
+        const isStopped = () => run.stopped || !mounted.current;
+        const results = await settlePool(items, action.atOnce, item => action.task(item, isStopped), {
+            shouldContinue: () => !isStopped(),
             onSettled: result => {
                 if (result.status === 'rejected' && stopsEveryItem(result.reason)) {
                     run.stopped = true;

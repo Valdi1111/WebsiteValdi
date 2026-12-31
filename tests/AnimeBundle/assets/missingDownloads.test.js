@@ -20,7 +20,7 @@ const httpError = (status, detail) => Object.assign(new Error(detail), { respons
  * A server with these missing episodes, whose page has `onPage`. What is queued is in progress at the next reading, as
  * on the real one. `calls` are the requests that change something, or read the provider.
  */
-function server({ rows, onPage = [], diskRead = true, search = {}, outcomes = {}, retry = () => {}, add = () => {} }) {
+function server({ rows, onPage = [], diskRead = true, search = {}, outcomes = {}, inTemp = [], retry = () => {}, add = () => {}, gone = () => [] }) {
     const calls = [];
     const inProgress = matches => {
         rows = rows.map(row => matches(row) ? { ...row, reason: "in_progress" } : row);
@@ -43,7 +43,12 @@ function server({ rows, onPage = [], diskRead = true, search = {}, outcomes = {}
                 if (request.save) {
                     inProgress(row => request.episode_urls.includes(`/${row.episodes}`));
                 }
-                return { data: { missing: [], results: request.episode_urls.map(url => result(url.slice(1), ...(outcomes[url.slice(1)] ?? []))) } };
+                const missing = gone(request);
+                const results = request.episode_urls.filter(url => !missing.includes(url)).map(url => ({
+                    ...result(url.slice(1), ...(outcomes[url.slice(1)] ?? [])),
+                    no_season_folder: inTemp.includes(url.slice(1)),
+                }));
+                return { data: { missing, results } };
             },
         }),
         listAnime: () => ({
@@ -66,8 +71,9 @@ function server({ rows, onPage = [], diskRead = true, search = {}, outcomes = {}
     };
 }
 
-const download = (api, again = false) => downloadMissing(api, "myanimelist", ID, {
+const download = (api, again = false, isStopped = () => false) => downloadMissing(api, "myanimelist", ID, {
     again,
+    isStopped,
     notFoundText: ({ not_found: notFound }) => notFound ? `Not on the page: ${notFound}.` : null,
     outcomeText: ({ outcome, message }) => message ?? outcome,
 });
@@ -130,6 +136,39 @@ test("only what the preview would tick is saved, and the rest is said", async ()
 
     assert.equal(await detailOf(download(api)), "1 download queued. Episode 2: redownload. Episodes 3, 4: already_downloaded.");
     assert.deepEqual(api.calls.at(-1), ["save", ["/1"]]);
+});
+
+test("an episode that would go to the temp folder is not saved: its anime left the list of the main tracker", async () => {
+    const api = server({ rows: [missingRow("1", "never_downloaded"), missingRow("2", "never_downloaded")], onPage: ["1", "2"], inTemp: ["2"] });
+
+    assert.equal(await detailOf(download(api)), "1 download queued. Episode 2: Its file would go to the temp folder, because the anime is not in the list of this tracker.");
+    assert.deepEqual(api.calls.at(-1), ["save", ["/1"]]);
+});
+
+test("an episode that leaves the page meanwhile is said", async () => {
+    for (const save of [false, true]) {
+        const api = server({
+            rows: [missingRow("1", "never_downloaded"), missingRow("2", "never_downloaded")],
+            onPage: ["1", "2"],
+            gone: request => request.save === save ? ["/2"] : [],
+        });
+
+        assert.equal(await detailOf(download(api)), "1 download queued. 1 episode is no longer on the page.");
+    }
+});
+
+test("Stop leaves out what was not sent yet", async () => {
+    const rows = [missingRow("1", "failed", 71), missingRow("2", "failed", 72), missingRow("3", "never_downloaded")];
+    const api = server({ rows, onPage: ["3"] });
+    const stopped = () => api.calls.length > 0;
+
+    assert.equal(await detailOf(download(api, false, stopped)), "1 download queued. Stopped before the end.");
+    assert.deepEqual(api.calls, [["retry", 71]]);
+
+    const episodes = Array.from({ length: 120 }, (_, index) => String(index + 1));
+    const long = server({ rows: episodes.map(episode => missingRow(episode, "never_downloaded")), onPage: episodes });
+    assert.equal(await detailOf(download(long, false, () => long.calls.length >= 3)), "50 downloads queued. Stopped before the end.");
+    assert.deepEqual(long.calls.map(([call]) => call), ["search", "preview", "save"]);
 });
 
 test("nothing is saved when the preview would tick nothing", async () => {

@@ -15,6 +15,9 @@ const LIBRARY_UNREADABLE = "The library could not be read, so a file added by ha
 
 const OTHER_PAGE = "Open its row to look on another page.";
 
+// The server took the anime of the other tracker for the download, which has no season folder
+const IN_TEMP = "Its file would go to the temp folder, because the anime is not in the list of this tracker";
+
 const RETRIED = ["failed", "cancelled"];
 const GONE = "file_missing";
 
@@ -74,11 +77,12 @@ function refusal(status, detail) {
  * @param {number} id the anime, which has a season folder
  * @param {Object} options
  * @param {boolean} options.again also downloads again the episodes whose file is gone
+ * @param {() => boolean} options.isStopped asked before each request that queues something: what is left is then not sent
  * @param {(search: MissingEpisodesSearch) => ?string} options.notFoundText the episodes the page does not have
  * @param {(row: DownloadRequestRow) => string} options.outcomeText why an episode is not queued
  * @returns {Promise<void>} rejected when something is left, with what was queued and the reasons in response.data.detail
  */
-export async function downloadMissing(api, tracker, id, { again, notFoundText, outcomeText }) {
+export async function downloadMissing(api, tracker, id, { again, isStopped, notFoundText, outcomeText }) {
     const { data: { missing } } = await api.seasonFolders().details(tracker, id);
     if (!missing.disk_read) {
         throw refusal(503, LIBRARY_UNREADABLE);
@@ -100,7 +104,12 @@ export async function downloadMissing(api, tracker, id, { again, notFoundText, o
 
     // A download with several episodes may have several rows
     const retries = new Map(own.filter(row => isRetried(row.reason, again)).map(row => [row.download_id, row.episodes]));
+    let stopped = false;
     for (const [downloadId, episodes] of retries) {
+        stopped ||= isStopped();
+        if (stopped) {
+            break;
+        }
         await attempt(async () => {
             await api.downloads().retry(downloadId);
             queued += 1;
@@ -111,11 +120,15 @@ export async function downloadMissing(api, tracker, id, { again, notFoundText, o
     const refused = new Map();
     const add = async (url, episodeUrls, save) => {
         const { data } = await api.downloads().add({ url, all: false, filter: true, manual: true, save, episode_urls: episodeUrls });
-        data.results.filter(row => !row.default_selected).forEach(row => {
-            const reason = outcomeText(row);
+        const isInTemp = row => row.default_selected && row.no_season_folder === true;
+        data.results.filter(row => !row.default_selected || isInTemp(row)).forEach(row => {
+            const reason = isInTemp(row) ? IN_TEMP : outcomeText(row);
             refused.set(reason, [...(refused.get(reason) ?? []), row.provider_episode]);
         });
-        return data.results.filter(row => row.default_selected).map(row => row.episode_url);
+        if (data.missing.length > 0) {
+            problems.push(`${formatCount(data.missing.length, "episode")} ${data.missing.length === 1 ? "is" : "are"} no longer on the page`);
+        }
+        return data.results.filter(row => row.default_selected && !isInTemp(row)).map(row => row.episode_url);
     };
     const addFromPage = async () => {
         const { data: search } = await api.listAnime().searchMissing(tracker, id);
@@ -130,6 +143,10 @@ export async function downloadMissing(api, tracker, id, { again, notFoundText, o
             problems.push(notFound, OTHER_PAGE);
         }
         for (let start = 0; start < search.episodes.length; start += EPISODES_PER_REQUEST) {
+            stopped ||= isStopped();
+            if (stopped) {
+                return;
+            }
             const found = search.episodes.slice(start, start + EPISODES_PER_REQUEST).map(episode => episode.episode_url);
             const chosen = await add(search.page_url, found, false);
             if (chosen.length > 0) {
@@ -137,11 +154,14 @@ export async function downloadMissing(api, tracker, id, { again, notFoundText, o
             }
         }
     };
-    if (own.some(isNeverDownloaded)) {
+    if (own.some(isNeverDownloaded) && !stopped) {
         await attempt(addFromPage);
     }
     refused.forEach((episodes, reason) => problems.push(`${episodes.length === 1 ? "Episode" : "Episodes"} ${episodes.join(", ")}: ${reason}`));
 
+    if (stopped) {
+        problems.push("Stopped before the end");
+    }
     if (problems.length > 0) {
         throw refusal(409, [...(queued > 0 ? [`${formatCount(queued, "download")} queued`] : []), ...problems]
             .map(text => /[.!?]$/.test(text) ? text : `${text}.`)

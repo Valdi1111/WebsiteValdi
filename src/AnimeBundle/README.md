@@ -646,7 +646,7 @@ The detail also takes the video files without record (episodes added by hand) in
 | :--- | :--- | :--- | :--- |
 | `in_progress` | Queued, being downloaded or interrupted | no: it is on its way | Its detail (an interrupted one can be retried there) |
 | `failed` | `error_downloading`, or `error_starting` (waiting for the link) | yes | "Retry" |
-| `cancelled` | An admin cancelled its download | yes | "Retry" |
+| `cancelled` | An admin cancelled its download, which never completed. After a cancelled redownload the reason is `file_missing` | yes | "Retry" |
 | `file_missing` | Downloaded, but the file is not in the folder, or only pieces of it (only when the disk is read) | yes | "Redownload"; the Library check (§8) finds a file that was moved or renamed |
 | `removed` | Marked as removed (§8.8) | no: gone on purpose | Never proposed; its detail or the library check download it again |
 | `never_downloaded` | No download and no file. A refused download does not count | yes | "Download missing" |
@@ -957,14 +957,14 @@ Tests: `tests/AnimeBundle/Controller/ApiSettingsControllerTest` (both routes, th
 | Episodes | What happens |
 | :--- | :--- |
 | Never downloaded | Looked for on the provider page (`POST /{tracker}/anime/{id}/missing-episodes`), then queued with the two requests of "Add download" (§4.10): a preview, and a save of the rows that the preview would tick at the start. So no file is replaced and no refusal is recorded. The episodes that may not be out yet are taken too when the page has them, as "Download missing" does |
-| Failed or cancelled | The download is retried (§4.6), as with "Retry" in the detail |
+| Failed or cancelled | The download is retried (§4.6), as with "Retry" in the detail. A cancelled redownload is not here: its file is missing, as before it |
 | File missing | Nothing, unless the box "Also download again the N episodes whose file is gone" of the confirmation is ticked: the file may have been deleted on purpose. The confirmation says that the Library check can link a file that was moved |
 | In progress, removed | Never: they do not count as missing |
 
 - **Confirmation:** how many episodes there are of each kind. "Download" is disabled when the box is the only thing left to choose.
-- **One anime at a time**, from the browser, with the progress and "Stop": `node-services` resolves the links of AnimeWorld one at a time, so more requests together would not be faster. Leaving the page stops the run. What was queued stays queued, and the workers download it by themselves, on the same queue as the new episodes of the day.
+- **One anime at a time**, from the browser, with the progress and "Stop", which also stops an anime between two of its requests: `node-services` resolves the links of AnimeWorld one at a time, so more requests together would not be faster. Leaving the page stops the run. What was queued stays queued, and the workers download it by themselves, on the same queue as the new episodes of the day.
 - **At most 50 episodes per request:** each link is resolved twice, and a long series in one request could reach the time limit of the server.
-- **What cannot be done** is listed at the end with its reason, together with how many downloads of that anime were queued: no page, a page that cannot be read or is of another anime, episodes that are not on the page, episodes that the preview would not tick. The row stays, and stays selected. Its detail takes the URL of another page (§6.11).
+- **What cannot be done** is listed at the end with its reason, together with how many downloads of that anime were queued: no page, a page that cannot be read or is of another anime, episodes that are not on the page, episodes that the preview would not tick, episodes whose file would go to the temp folder (the anime left the list of the main tracker, and the list of the other one still has it). The row stays, and stays selected. Its detail takes the URL of another page (§6.11).
 - **"Try again"** reads what each anime misses again (`GET /{tracker}/season-folders/{id}/details`) before it sends anything, so a download that is already queued is not sent twice, and one whose file is back is not downloaded again.
 - **Off** while an operation waits for its recovery, and while the library cannot be read (an episode added by hand would look missing): the page says why. When the library stops answering during a run, the run stops.
 

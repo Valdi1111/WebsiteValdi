@@ -123,8 +123,9 @@ export default function MissingEpisodesCard({ operationPending }) {
             onOk: () => run({
                 items: items.filter(row => hasWork(row, again)),
                 atOnce: 1,
-                task: row => downloadMissing(api, data.tracker, row.id, {
+                task: (row, isStopped) => downloadMissing(api, data.tracker, row.id, {
                     again,
+                    isStopped,
                     notFoundText,
                     outcomeText,
                 }),
@@ -213,7 +214,9 @@ export default function MissingEpisodesCard({ operationPending }) {
                 scroll={{ x: true }}
                 onReload={load}
                 onRow={row => ({
-                    onClick: () => openDetail({ type: "season_folder", tracker: data.tracker, id: row.id }),
+                    // Around a checkbox there is little room for a finger: a tap that misses it does nothing
+                    onClick: event => event.target.closest(".ant-table-selection-column")
+                        || openDetail({ type: "season_folder", tracker: data.tracker, id: row.id }),
                     style: { cursor: "pointer" },
                 })}
                 rowSelection={{

@@ -139,7 +139,7 @@ Files and folders are uploaded from the "+" of the tree, into the open folder (`
 
 - **At once**: a move to a folder on the same disk is a rename, so the request does it. `moved` has the new entry of each file.
 - **On the worker**: every copy, and a move to another disk (the root of the videos holds several), which is a copy and a deletion. They are one operation (`PasteFilesMessage`) on the `files_async` queue, which has a worker of its own. Two pastes wait one behind the other. The page can be closed.
-- **Refused**: a file that is not there, and a file to move whose name is in use, are in `refused` with the reason. The others go on. Some things refuse the whole request, before anything is moved: a path that is not accepted, a destination that is not there and, when the worker has something to copy, a destination that cannot be written or has too little free space. When every file only needs a rename, a destination that cannot be written puts each of them in `refused`, and the reason is in the log of the site.
+- **Refused**: a file that is not there, a file to move whose name is in use, and a file to rename when its folder or the destination cannot be written are in `refused` with the reason. The others go on. Some things refuse the whole request, before anything is moved: a path that is not accepted, a destination that is not there and, when the worker has something to copy, a destination that cannot be written or has too little free space.
 - **Name in use**: a copy gets a number ("file (1).txt"), a move is refused. Nothing is ever replaced. Both are decided when the file takes its name, under the lock that the uploads use too.
 
 **The copy of a file** (`Service/FileManager/FileMover`):

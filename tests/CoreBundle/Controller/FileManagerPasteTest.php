@@ -171,6 +171,27 @@ class FileManagerPasteTest extends WebTestCase
         self::assertSame(['/huge.mkv'], array_column($this->paste('move', ['/huge.mkv'], '/Trips')['moved'], 'id'));
     }
 
+    /**
+     * A rename takes the file out of its folder too.
+     */
+    public function testAMoveOnTheSameDiskSaysWhichFolderCannotBeWritten(): void
+    {
+        if (posix_geteuid() === 0) {
+            self::markTestSkipped('root writes in every folder.');
+        }
+        chmod($this->root . '/Trips', 0555);
+        $reason = 'The server cannot write in the folder "/Trips".';
+        try {
+            self::assertSame([['id' => '/a.mkv', 'reason' => $reason]], $this->paste('move', ['/a.mkv'], '/Trips')['refused']);
+            $answer = $this->paste('move', ['/Trips/c.mkv', '/a.mkv'], '/Films (2026)');
+            self::assertSame([['id' => '/Trips/c.mkv', 'reason' => $reason]], $answer['refused']);
+            self::assertSame(['/a.mkv'], array_column($answer['moved'], 'id'));
+        } finally {
+            chmod($this->root . '/Trips', 0755);
+        }
+        self::assertSame(['c.mkv'], $this->names('/Trips'));
+    }
+
     public function testAFolderThatCannotBeWrittenIsRefusedBeforeTheWorkerTries(): void
     {
         if (posix_geteuid() === 0) {

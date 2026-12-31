@@ -19,6 +19,8 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class OpenedFileRepository extends ServiceEntityRepository
 {
+    use FilePathsTrait;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, OpenedFile::class);
@@ -109,31 +111,6 @@ class OpenedFileRepository extends ServiceEntityRepository
     }
 
     /**
-     * After a file or a folder got another path, for every user. What is remembered at the new path was about something
-     * else, which is no longer there.
-     */
-    public function move(string $fileManager, string $from, string $to): void
-    {
-        $this->forget($fileManager, $to);
-        $this->atOrBelow($fileManager, $from)
-            ->update()
-            // DQL counts the characters from 1, as SQL does
-            ->set('f.path', 'CONCAT(:to, SUBSTRING(f.path, :rest))')
-            ->setParameter('to', $to)
-            ->setParameter('rest', mb_strlen($from) + 1)
-            ->getQuery()
-            ->execute();
-    }
-
-    /**
-     * After a file or a folder was deleted, for every user.
-     */
-    public function forget(string $fileManager, string $path): void
-    {
-        $this->atOrBelow($fileManager, $path)->delete()->getQuery()->execute();
-    }
-
-    /**
      * Adds the file or changes its row, with the time of now.
      *
      * @param array<string, int> $values other columns to set
@@ -166,26 +143,5 @@ class OpenedFileRepository extends ServiceEntityRepository
             ->andWhere('f.fileManager = :fileManager')
             ->setParameter('user', $user->getId())
             ->setParameter('fileManager', $fileManager);
-    }
-
-    /**
-     * The rows of a file, or of the files below a folder.
-     */
-    private function atOrBelow(string $fileManager, string $path): QueryBuilder
-    {
-        return $this->createQueryBuilder('f')
-            ->where('f.fileManager = :fileManager')
-            ->andWhere('f.path = :path OR f.path LIKE :below')
-            ->setParameter('fileManager', $fileManager)
-            ->setParameter('path', $path)
-            ->setParameter('below', self::below($path));
-    }
-
-    /**
-     * A LIKE pattern for everything below a folder, whatever its name has in it.
-     */
-    private static function below(string $folder): string
-    {
-        return addcslashes(rtrim($folder, '/'), '%_\\') . '/%';
     }
 }

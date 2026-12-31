@@ -15,8 +15,8 @@ import axios from "axios";
  * @property {(id?: string) => Promise<axios.AxiosResponse<any>>} fmInfo with the space of the disk of the folder `id`
  * @property {(id?: string|number, depth?: int, ignoreLastLevelLeaves?: boolean) => Promise<axios.AxiosResponse<any>>} fmFolders
  * @property {(id?: string|number) => Promise<axios.AxiosResponse<any>>} fmFiles
- * @property {(id: string, q: string, signal?: AbortSignal) => Promise<axios.AxiosResponse<any>>} fmSearch below a folder:
- *           {entries, total, truncated, incomplete}
+ * @property {(id: string, q: ?string, tags: number[], signal?: AbortSignal) => Promise<axios.AxiosResponse<any>>} fmSearch
+ *           below a folder, a text, some tags or both: {entries, total, truncated, incomplete, missing}
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmMeta
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirect
  * @property {(id: string|number, download?: boolean) => Promise<axios.AxiosResponse<any>>} fmDirectHead
@@ -50,6 +50,14 @@ import axios from "axios";
  * @property {(id: string, position: number, duration: number) => Promise<Response>} fmSavePosition also while the page is
  *           being closed
  *
+ * @property {() => Promise<axios.AxiosResponse<any>>} fmTags all the tags, by name: [{id, name, color, count}]
+ * @property {(files: string[], change: {add?: string[], remove?: number[]}) => Promise<axios.AxiosResponse<any>>} fmChangeTags
+ *           names of tags to add to the files and folders, and ids of tags to take off them:
+ *           {tags: [all of them], files: [{key, tags}]}
+ * @property {(tag: number, change: {name: string, color: string}) => Promise<axios.AxiosResponse<any>>} fmEditTag answers with
+ *           all the tags, as fmDeleteTag does
+ * @property {(tag: number) => Promise<axios.AxiosResponse<any>>} fmDeleteTag
+ *
  * @property {() => FileManagerAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => FileManagerAPI} [withLoadingMessage]
  */
@@ -66,7 +74,7 @@ export default function (apiUrl, { message }) {
     api.fmInfo = async (id = '/') => axiosInstance.get(`/info`, { params: { id } });
     api.fmFolders = async (id = '/', depth = -1, ignoreLastLevelLeaves = false) => axiosInstance.get(`/folders`, { params: { id, depth, ignoreLastLevelLeaves } });
     api.fmFiles = async (id = '/') => axiosInstance.get(`/files`, { params: { id } });
-    api.fmSearch = async (id, q, signal) => axiosInstance.get(`/search`, { params: { id, q }, signal });
+    api.fmSearch = async (id, q, tags, signal) => axiosInstance.get(`/search`, { params: { id, q, tags: tags.join() || null }, signal });
     api.fmMeta = async (id) => axiosInstance.get(`/meta`, { params: { id } });
     api.fmDirect = async (id, download = false) => axiosInstance.get(`/direct`, { params: { id, download } });
     api.fmDirectHead = async (id, download = false) => axiosInstance.head(`/direct`, { params: { id, download } });
@@ -105,6 +113,10 @@ export default function (apiUrl, { message }) {
     api.fmAddRecent = async (id) => axiosInstance.post(`/recent`, { id });
     api.fmRemoveRecent = async (id) => axiosInstance.post(`/recent/remove`, { id });
     api.fmClearRecent = async () => axiosInstance.post(`/recent/clear`);
+    api.fmTags = async () => axiosInstance.get(`/tags`);
+    api.fmChangeTags = async (files, change) => axiosInstance.post(`/tags/change`, { files, ...change });
+    api.fmEditTag = async (tag, change) => axiosInstance.post(`/tags/edit`, { tag, ...change });
+    api.fmDeleteTag = async (tag) => axiosInstance.post(`/tags/delete`, { tag });
     // fetch() and not axios, for keepalive: the request goes on when the page is closed
     api.fmSavePosition = async (id, position, duration) => fetch(axiosInstance.getUri({ url: `/position` }), {
         method: 'POST',

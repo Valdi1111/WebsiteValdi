@@ -8,7 +8,9 @@ use App\CoreBundle\Message\FileManager\PasteFilesMessage;
 use App\CoreBundle\Model\Activity\ActivitySite;
 use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use App\CoreBundle\Service\FileManager\FileMover;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
+use App\Tests\CoreBundle\InMemoryTaggedFileRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -31,6 +33,7 @@ class FileMoverTest extends TestCase
     private string $root;
     private Filesystem $fs;
     private InMemoryOpenedFileRepository $openedFiles;
+    private InMemoryFileTagRepository $tags;
     private BufferingLogger $logger;
     private FileMover $mover;
 
@@ -41,7 +44,8 @@ class FileMoverTest extends TestCase
         $this->fs->dumpFile($this->root . '/from/note.txt', 'note');
         $this->fs->mkdir($this->root . '/to');
         $this->openedFiles = new InMemoryOpenedFileRepository();
-        $this->mover = new FileMover(new LockFactory(new InMemoryStore()), $this->openedFiles, $this->logger = new BufferingLogger());
+        $this->tags = new InMemoryFileTagRepository();
+        $this->mover = new FileMover(new LockFactory(new InMemoryStore()), $this->openedFiles, $this->tags->service(), $this->logger = new BufferingLogger());
     }
 
     protected function tearDown(): void
@@ -76,6 +80,39 @@ class FileMoverTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/from/note.txt');
         self::assertSame(['note', 1_700_000_000], [file_get_contents($this->root . '/to/note.txt'), filemtime($this->root . '/to/note.txt')]);
         self::assertSame(['/to/note.txt'], array_column($this->openedFiles->rows, 'path'));
+    }
+
+    public function testTheTagsAreOnTheCopyTooAndFollowAMove(): void
+    {
+        $this->tags->files->add('videos', [1, 2], ['/from/note.txt']);
+        // Of a file that was deleted in some other way
+        $this->tags->files->add('videos', [3], ['/to/note.txt']);
+        $this->tags->files->add('anime', [4], ['/from/note.txt', '/to/note.txt']);
+
+        self::assertTrue($this->copy('/from/note.txt'));
+        self::assertSame(['/from/note.txt' => [1, 2], '/to/note.txt' => [1, 2]], $this->tags->files->findTagsOf('videos', ['/from/note.txt', '/to/note.txt']));
+
+        unlink($this->root . '/to/note.txt');
+        $this->tags->files->remove('videos', [2], ['/from/note.txt']);
+        self::assertTrue($this->copy('/from/note.txt', move: true));
+        self::assertSame(['/to/note.txt' => [1]], $this->tags->files->findTagsOf('videos', ['/from/note.txt', '/to/note.txt']));
+        self::assertSame(['/from/note.txt' => [4], '/to/note.txt' => [4]], $this->tags->files->findTagsOf('anime', ['/from/note.txt', '/to/note.txt']));
+    }
+
+    public function testACopyIsDoneAlsoWhenTheDatabaseFails(): void
+    {
+        $tags = new InMemoryFileTagRepository(new class extends InMemoryTaggedFileRepository {
+            public function copy(string $fileManager, string $from, string $to): void
+            {
+                throw new \RuntimeException('MySQL server has gone away');
+            }
+        });
+        $this->mover = new FileMover(new LockFactory(new InMemoryStore()), $this->openedFiles, $tags->service(), $this->logger);
+
+        self::assertTrue($this->copy('/from/note.txt'));
+
+        self::assertSame(['.', '..', 'note.txt'], scandir($this->root . '/to'));
+        self::assertSame(['warning'], array_column($this->logger->cleanLogs(), 0));
     }
 
     public function testALargeFileGoesInChunks(): void
@@ -193,7 +230,7 @@ class FileMoverTest extends TestCase
                 ($this->onRelease)();
             }
         };
-        $this->mover = new FileMover(new LockFactory($store), $this->openedFiles, $this->logger);
+        $this->mover = new FileMover(new LockFactory($store), $this->openedFiles, $this->tags->service(), $this->logger);
 
         $store->onRelease = fn () => file_put_contents($this->root . '/from/note.txt', 'a new text');
         self::assertSame('It was copied, but the original has changed meanwhile: it was not deleted.', $this->refusal('/from/note.txt', move: true));
@@ -222,7 +259,7 @@ class FileMoverTest extends TestCase
             }
         };
         $this->fs->dumpFile($this->root . '/from/other.txt', 'other');
-        $this->mover = new FileMover(new LockFactory(new InMemoryStore()), $openedFiles, $this->logger);
+        $this->mover = new FileMover(new LockFactory(new InMemoryStore()), $openedFiles, $this->tags->service(), $this->logger);
 
         self::assertTrue($this->copy('/from/note.txt', move: true));
         self::assertSame('/to/other.txt', $this->mover->rename(new FileManagerRoot($this->root), 'videos', '/from/other.txt', '/to'));

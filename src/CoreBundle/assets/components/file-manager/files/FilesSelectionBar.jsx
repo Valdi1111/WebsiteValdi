@@ -2,7 +2,7 @@ import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerC
 import useFileActions, { isFolder } from "@CoreBundle/components/file-manager/files/useFileActions";
 import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
 import { formatCount } from "@CoreBundle/format-utils";
-import { CopyOutlined, DeleteOutlined, ScissorOutlined, SnippetsOutlined } from "@ant-design/icons";
+import { CopyOutlined, DeleteOutlined, ScissorOutlined, SnippetsOutlined, TagsOutlined } from "@ant-design/icons";
 import React from "react";
 
 /**
@@ -16,7 +16,7 @@ import React from "react";
  * @param {boolean} [inResults] under the results of a search, where there is no open folder to paste into
  */
 export default function FilesSelectionBar({ selection, shown, inResults = false }) {
-    const { clipboard, setClipboard, selectedFolder, filesLoading, searchResults, isMobile } = useFileManager();
+    const { clipboard, setClipboard, editTags, selectedFolder, filesLoading, searchResults, isMobile } = useFileManager();
     const loading = inResults ? searchResults.status === 'loading' : filesLoading;
     const { remove, copy, cut, paste } = useFileActions();
 
@@ -38,6 +38,7 @@ export default function FilesSelectionBar({ selection, shown, inResults = false 
             actions={[
                 { key: 'copy', label: 'Copy', icon: <CopyOutlined/>, onClick: toClipboard(copy), disabledReason: noFile },
                 { key: 'cut', label: 'Cut', icon: <ScissorOutlined/>, onClick: toClipboard(cut), disabledReason: noFile },
+                { key: 'tags', label: 'Tags', icon: <TagsOutlined/>, onClick: () => editTags(items), disabledReason: nothing },
                 {
                     key: 'delete',
                     label: 'Delete',

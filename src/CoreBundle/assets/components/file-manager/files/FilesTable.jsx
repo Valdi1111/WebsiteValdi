@@ -7,6 +7,7 @@ import useFileActions from "@CoreBundle/components/file-manager/files/useFileAct
 import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerContext";
 import PlaybackMark from "@CoreBundle/components/file-manager/playback/PlaybackMark";
 import scrollToElement from "@CoreBundle/components/file-manager/scrollToElement";
+import EntryTags from "@CoreBundle/components/file-manager/tags/EntryTags";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
 import { CheckSquareOutlined, MoreOutlined } from "@ant-design/icons";
@@ -102,12 +103,13 @@ function FilesTable() {
             sortDirections: ["ascend", "descend", "ascend"],
             sorter: foldersFirst((a, b) => (a.title || "").localeCompare(b.title || "", "it")),
             render: (text, row) => (
-                <Flex align="center" gap={10} style={{ minWidth: 0, paddingLeft: 8 }}>
+                <Flex className="fm-name-cell" align="center" gap={10} style={{ minWidth: 0, paddingLeft: 8 }}>
                     <EntryIcon entry={row} />
                     <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {text}
                     </div>
                     <PlaybackMark entry={row} />
+                    <EntryTags entry={row} />
                 </Flex>
             ),
             className: "fm-table-title-td",

@@ -21,32 +21,37 @@ export const FROM_PAGE = { fromPage: true };
  *     folder: {id: string, key: string, title: string, type: string},
  *     fileName: ?string,
  *     fromPage: boolean,
+ *     searching: boolean,
  *     query: ?string,
+ *     tags: number[],
  *     inFolder: boolean,
  *     visit: string,
  *     openFolder: (id: string, options?: {replace?: boolean, fileName?: ?string, preview?: boolean}) => void,
  *     dropFile: () => void,
- *     search: (query: string, inFolder?: boolean) => void,
+ *     search: (changes: {query?: ?string, tags?: number[], inFolder?: boolean}) => void,
  *     moveSearch: (folderId: string) => void,
  *     closeSearch: () => void,
  *     addressOf: (folder: {id: string}, fileName?: ?string) => {pathname: string, search: string},
  *     linkTo: (entry: {id: string, title: string, type: string}) => string,
- * }} `fileName`: the file the address asks to show, `fromPage`: see FROM_PAGE; `query`: the text searched, null without
- *          a search, and `inFolder` whether only in the open folder; `visit`: changes at every entry of the history;
- *          `openFolder`: with `preview` the file is shown as a link shows it, in the preview; `dropFile`: takes the file
+ * }} `fileName`: the file the address asks to show, `fromPage`: see FROM_PAGE; `searching`: whether there is a search, of
+ *          the text `query` (null without one), of the `tags` (their ids) or of both, and `inFolder` whether only in the
+ *          open folder; `visit`: changes at every entry of the history; `search`: starts a search, or changes the one that
+ *          there is, which is closed when no text and no tag is left; `openFolder`: with `preview` the file is shown as a link shows it, in the preview; `dropFile`: takes the file
  *          out of the address, in place; `addressOf`: of a folder, for a link of the page; `linkTo`: the absolute
  *          address of a file or a folder, to share. The functions are stable
  */
 export default function useFolderAddress(address) {
     const location = useLocation();
     const navigate = useNavigate();
-    const { folderId, fileName, query, inFolder } = parseAddress(address, location);
+    const { folderId, fileName, query, tags: parsedTags, inFolder } = parseAddress(address, location);
     const folder = React.useMemo(() => folderFromId(folderId), [folderId]);
+    const tags = React.useMemo(() => parsedTags, [parsedTags.join()]);
+    const searching = query !== null || tags.length > 0;
     // With the base name of the router
     const base = useHref(address);
 
     const latest = React.useRef(null);
-    latest.current = { navigate, address, base, folderId, query, inFolder, visit: location.key, state: location.state };
+    latest.current = { navigate, address, base, folderId, searching, query, tags, inFolder, visit: location.key, state: location.state };
     // The visit openFolder() or closeSearch() is leaving. The router renders an address a little after it is in the
     // browser's bar: in between, dropFile() would write the old folder over the new one, and a search closed twice (a
     // double click) would go back twice
@@ -56,8 +61,8 @@ export default function useFolderAddress(address) {
     }, [location.key]);
 
     const openFolder = React.useCallback((id, { replace = false, fileName: file = null, preview = false } = {}) => {
-        const { navigate: go, address: page, folderId: open, query: searched, visit } = latest.current;
-        if (id !== open || searched !== null || file !== null) {
+        const { navigate: go, address: page, folderId: open, searching: isSearch, visit } = latest.current;
+        if (id !== open || isSearch || file !== null) {
             leaving.current = visit;
             go(folderAddress(page, id, { fileName: file }), { replace, state: preview ? null : FROM_PAGE });
         }
@@ -66,21 +71,13 @@ export default function useFolderAddress(address) {
     // Another folder under the same search, when the one it was started from is renamed or deleted. Without its state:
     // the entry before has the old folder, so closing the search must not go back to it
     const moveSearch = React.useCallback(id => {
-        const { navigate: go, address: page, query: searched, inFolder: only } = latest.current;
-        go(folderAddress(page, id, { query: searched, inFolder: only }), { replace: true });
-    }, []);
-
-    const search = React.useCallback((text, only = latest.current.inFolder) => {
-        const { navigate: go, address: page, folderId: open, query: searched, state } = latest.current;
-        go(
-            folderAddress(page, open, { query: text, inFolder: only }),
-            searched === null ? { state: { fromFolder: true } } : { replace: true, state },
-        );
+        const { navigate: go, address: page, query: searched, tags: tagged, inFolder: only } = latest.current;
+        go(folderAddress(page, id, { query: searched, tags: tagged, inFolder: only }), { replace: true });
     }, []);
 
     const closeSearch = React.useCallback(() => {
-        const { navigate: go, address: page, folderId: open, query: searched, visit, state } = latest.current;
-        if (searched === null || leaving.current === visit) {
+        const { navigate: go, address: page, folderId: open, searching: isSearch, visit, state } = latest.current;
+        if (!isSearch || leaving.current === visit) {
             return;
         }
         leaving.current = visit;
@@ -91,6 +88,16 @@ export default function useFolderAddress(address) {
             go(folderAddress(page, open), { replace: true });
         }
     }, []);
+
+    const search = React.useCallback(changes => {
+        const { navigate: go, address: page, folderId: open, searching: isSearch, query: searched, tags: tagged, inFolder: only, state } = latest.current;
+        const next = { query: searched, tags: tagged, inFolder: only, ...changes };
+        if (next.query === null && next.tags.length === 0) {
+            closeSearch();
+            return;
+        }
+        go(folderAddress(page, open, next), isSearch ? { replace: true, state } : { state: { fromFolder: true } });
+    }, [closeSearch]);
 
     const dropFile = React.useCallback(() => {
         const { navigate: go, address: page, folderId: open, visit } = latest.current;
@@ -112,7 +119,7 @@ export default function useFolderAddress(address) {
     }, []);
 
     return {
-        folder, fileName, fromPage: Boolean(location.state?.fromPage), query, inFolder, visit: location.key,
+        folder, fileName, fromPage: Boolean(location.state?.fromPage), searching, query, tags, inFolder, visit: location.key,
         openFolder, dropFile, search, moveSearch, closeSearch, addressOf, linkTo,
     };
 }

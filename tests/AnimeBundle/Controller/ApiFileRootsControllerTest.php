@@ -3,7 +3,9 @@
 namespace App\Tests\AnimeBundle\Controller;
 
 use App\AnimeBundle\Service\Library\LibraryRoots;
+use App\CoreBundle\Service\FileManager\FileTags;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -36,6 +38,7 @@ class ApiFileRootsControllerTest extends WebTestCase
     {
         $client = $this->createClientWithoutDatabase();
         static::getContainer()->set(LibraryRoots::class, new LibraryRoots($seriesFolder, $filmFolder));
+        static::getContainer()->set(FileTags::class, new InMemoryFileTagRepository()->service());
         $this->logIn($client, $this->createUser($roles));
 
         return $client;

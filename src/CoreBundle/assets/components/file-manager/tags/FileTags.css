@@ -1,0 +1,55 @@
+/* The tags of an entry: a dot each, or their names in a cell with room for them (.fm-name-cell) */
+.fm-tags {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    vertical-align: middle;
+}
+
+.fm-tag-dot {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    vertical-align: middle;
+}
+
+.fm-tags .fm-tag-chip {
+    display: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 140px;
+    margin-inline-end: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fm-tags-more {
+    flex-shrink: 0;
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0.65;
+}
+
+.fm-name-cell {
+    container-type: inline-size;
+}
+
+/* The name comes first: the tags are at the end of the row, in less than half of it */
+.fm-name-cell > .fm-tags {
+    flex-shrink: 0;
+    max-width: 45%;
+    margin-inline-start: auto;
+}
+
+@container (min-width: 520px) {
+    .fm-tags .fm-tag-dot {
+        display: none;
+    }
+
+    .fm-tags .fm-tag-chip {
+        display: inline-block;
+    }
+}

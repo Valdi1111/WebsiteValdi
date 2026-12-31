@@ -3,6 +3,7 @@ import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerC
 import EntryIcon from "@CoreBundle/components/file-manager/files/EntryIcon";
 import EntryThumbnail from "@CoreBundle/components/file-manager/files/EntryThumbnail";
 import FilesTableRowDropdown from "@CoreBundle/components/file-manager/files/FilesTableRowDropdown";
+import EntryTags from "@CoreBundle/components/file-manager/tags/EntryTags";
 import { FROM_PAGE } from "@CoreBundle/components/file-manager/useFolderAddress";
 import { withoutAccents } from "@CoreBundle/components/file-manager/search/searchText";
 import { formatBytes, formatDateFromTimestamp } from "@CoreBundle/format-utils";
@@ -75,7 +76,8 @@ export default function SearchResultCard({ entry, words, shown, selectable, sele
                     <bdi dir="ltr">{folder.id === ROOT_ID ? path : marked(path)}</bdi>
                 </Link>
                 <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, lineHeight: 1.5 }}>
-                    {!isFolder && `${formatBytes(entry.size)} · `}{formatDateFromTimestamp(entry.date)}
+                    {!isFolder && `${formatBytes(entry.size)} · `}{formatDateFromTimestamp(entry.date)}{' '}
+                    <EntryTags entry={entry}/>
                 </Typography.Text>
             </div>
             <div onClick={stop} onDoubleClick={stop}>

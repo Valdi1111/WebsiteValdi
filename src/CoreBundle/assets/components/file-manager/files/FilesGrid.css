@@ -59,6 +59,20 @@
     background: var(--ant-color-bg-container);
 }
 
+.fm-card-tags {
+    position: absolute;
+    left: 4px;
+    bottom: 4px;
+    display: flex;
+    padding: 4px 6px;
+    border-radius: 10px;
+    background: var(--ant-color-bg-container);
+}
+
+.fm-card-tags:empty {
+    display: none;
+}
+
 /* Two lines, also for a short name: the cards of a row are as high as the others while their content is missing */
 .fm-card-name {
     display: -webkit-box;

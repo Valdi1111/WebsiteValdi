@@ -9,11 +9,12 @@ import LibraryApi from "@MangaBundle/components/libraries/LibraryApi";
 import { FilesRedirect, LastLibraryRedirect, PartRedirect, SeriesRedirect } from "@MangaBundle/components/libraries/redirects";
 import { site } from "@MangaBundle/components/libraries/site";
 import { API_URL, ROOT_URL } from "@MangaBundle/constants";
-import FilesPage from "@MangaBundle/pages/FilesPage";
 import Home from "@MangaBundle/pages/Home";
 import Library from "@MangaBundle/pages/Library";
 import ReaderPage from "@MangaBundle/pages/ReaderPage";
 import SeriesPage from "@MangaBundle/pages/SeriesPage";
+// After the pages with covers, as in the books site: the two sites share a CSS file, which has one order
+import FilesPage from "@MangaBundle/pages/FilesPage";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { App as AntdApp } from "antd";
 import React from "react";

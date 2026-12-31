@@ -2,6 +2,8 @@
 
 namespace App\Tests\CoreBundle\Controller;
 
+use App\CoreBundle\Service\FileManager\FileTags;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -40,6 +42,7 @@ class FileManagerUploadTest extends WebTestCase
         $_SERVER[self::ENV] = $_ENV[self::ENV] = $this->root;
 
         $this->client = $this->createClientWithoutDatabase();
+        static::getContainer()->set(FileTags::class, new InMemoryFileTagRepository()->service());
         $this->logIn($this->client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', 'ROLE_ADMIN_VIDEOS']));
     }
 

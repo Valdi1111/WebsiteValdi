@@ -3,7 +3,9 @@
 namespace App\Tests\VideosBundle\Controller;
 
 use App\CoreBundle\Repository\OpenedFileRepository;
+use App\CoreBundle\Service\FileManager\FileTags;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -75,6 +77,7 @@ class VideosSiteTest extends WebTestCase
     {
         $client = $this->createClientWithoutDatabase();
         static::getContainer()->set(OpenedFileRepository::class, new InMemoryOpenedFileRepository());
+        static::getContainer()->set(FileTags::class, new InMemoryFileTagRepository()->service());
         if ($role !== null) {
             $this->logIn($client, $this->createUser([$role]));
         }

@@ -16,7 +16,7 @@ A controller that uses the trait implements these methods:
 | :--- | :--- |
 | `getBaseFolder()` | The root |
 | `getFileManagerWriteRole()` | Who may write. It has no default, so that a new file manager has to choose (`null`: everyone who can open it) |
-| `getFileManagerKey()` | The name of the root in the database (see [What each user opened](#what-each-user-opened)) |
+| `getFileManagerKey()` | The name of the root in the database (see [What each user opened](#what-each-user-opened) and [Tags](#tags)) |
 | `getFileManagerSite()`, `getFileManagerAddress()` | The site whose panel shows what the worker copies, and the page of the file manager (see [Copy and move](#copy-and-move)) |
 | `getFileManagerLibrary()` | The library it is of, for the panel. `null` by default |
 
@@ -25,8 +25,8 @@ A controller that uses the trait implements these methods:
 | Method | Path | Parameters | Purpose |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/folders` | `id`, `depth` (`-1`: the whole tree), `ignoreLastLevelLeaves` | Folder tree: `id`, `key`, `title`, `date`, `type`, `children`, `isLeaf` |
-| `GET` | `/files` | `id`, `search` | Folders, then files, of one folder. With `search`, only its files whose name contains that text: plain text, whatever its case |
-| `GET` | `/search` | `id`, `q` | The files and folders below the folder `id` that match the words of `q`: `{entries, total, truncated, incomplete}` (see [Search](#search)) |
+| `GET` | `/files` | `id`, `search` | Folders, then files, of one folder, each with the ids of its [tags](#tags). With `search`, only its files whose name contains that text: plain text, whatever its case |
+| `GET` | `/search` | `id`, `q`, `tags` (ids, `3,7`) | The files and folders below the folder `id` that match the words of `q`, have all the `tags`, or both: `{entries, total, truncated, incomplete, missing}` (see [Search](#search)) |
 | `GET` | `/info` | `id` | Free and total space of the disk of a folder (the root without `id`), features |
 | `GET` | `/meta` | `id` | Metadata of an image, video or audio file (`FileMetadataReader`) |
 | `GET` | `/direct`, `/preview` | `id`, `download` (`/direct`) | The file itself (`Range` requests, `X-Accel-Redirect` behind Caddy) |
@@ -39,6 +39,9 @@ A controller that uses the trait implements these methods:
 | `GET` | `/recent` | | The files the user opened or played last, the newest first, at most 50: the entries of `/files` with `position`, `duration` and `opened_at` |
 | `POST` | `/recent` | `id` | The user opened the file `id` |
 | `POST` | `/recent/remove`, `/recent/clear` | `id` (`/recent/remove`) | Forget one file, or all of them, with their positions |
+| `GET` | `/tags` | | All the tags by name: `[{id, name, color, count}]` (see [Tags](#tags)) |
+| `POST` | `/tags/change` | `files` (their paths), `add` (names), `remove` (ids) | Change the tags of files and folders: `{tags, files: [{key, tags}]}`, with all the tags and the ones that each file has now |
+| `POST` | `/tags/edit`, `/tags/delete` | `tag` (its id), `name` and `color` (`/tags/edit`) | Change or delete a tag. The answer is the one of `/tags` |
 | `POST` | `/text` | `id`, `content` | Write a text file |
 | `POST` | `/make-folder`, `/make-file` | `id`, `name` | Create a folder or an empty file in the folder `id` |
 | `POST` | `/rename-folder`, `/rename-file` | `id`, `name` | Rename in place |
@@ -69,6 +72,7 @@ The open folder of a file manager is the one in the address of its page, and is 
 | `/files/Some%20Show/Stagione%201` | That folder: its path, one segment per folder, percent-encoded |
 | `/files/Some%20Show/Stagione%201?file=ep%2001.mkv` | The same folder with that file highlighted, brought into view, and its preview open (a panel on a computer, a drawer on a phone) |
 | `/files/Some%20Show?q=time%20loop` | The results of a [search](#search) in the whole file manager; with `&in=folder`, only in that folder. Closing it shows the folder |
+| `/files/Some%20Show?tags=3,7` | The files and folders with all these [tags](#tags), as the results of a search. It can have a `q` and an `in` too |
 | `/files?path=/old.php/x` | A folder with `.php` in its path. Caddy answers `404` to every address whose path contains `.php` (`docker/caddy/Caddyfile`, `scripts/setup-server.sh`), so this one goes in the search |
 
 - **History**: opening a folder, from anywhere, adds an entry to the browser's history: Back and Forward move between folders, and a reload stays there. The tree unfolds down to the open folder and brings it into view. In a window of less than 992 px the tree is hidden at first, and the first button of the header shows it (below 768 px in a drawer). A link to a deep folder costs one request for its files and one for the tree, at the same time.
@@ -109,6 +113,7 @@ The button next to the path changes between the list and a grid of cards with th
 - **Cost**: the libraries are on hard disks. A folder is read once and its entries are told apart by what the directory itself says, with no `stat` per file; only the entries returned are looked at one by one. The words found in the folders are known on the way down, so a file is compared with the others only. 20,000 files in 2,000 folders take about 0.1 s once the directories are in the memory of the system; the first time it depends on the disk.
 - **Links** are shown as in the listings. A linked folder is searched only when its target was not already, and never when it leads back above the folder searched: nothing is found twice, and there are no loops. A folder that cannot be read is skipped.
 - **Not found**, as in the listings: the folders of version control systems (`.git`, `.svn`...) and what is neither a file nor a folder (a pipe, a socket). A folder whose name is not UTF-8 is not searched: its path cannot be written in the answer.
+- **With tags** (`tags`): only the entries that have all of them, and the text can be left out. The paths come from the database and no folder is read. An entry matches the text by the same rules and has the same order. Each one is looked at on the disk before it is shown, and `missing` is how many are no longer there. The limits are the same.
 - **Session**: the request closes the session before it searches. The sessions are locked in the database, so the other requests of the user would wait for it.
 
 In the page (`search/`):
@@ -148,7 +153,7 @@ Files and folders are uploaded from the "+" of the tree, into the open folder (`
 1. All that the request checked is checked again, since hours can have passed: the root (its disk may not be mounted any more), the paths, the links, the free space. The folder it goes to must still be on the disk it was on (`PasteFilesMessage::$disk`): the folder a disk is mounted on is there also without it, and the files would go to the disk of the system.
 2. It goes in chunks of 32 MB to a temporary file, `.fm-uploads/{id of the run}` in the folder it goes to, so on its disk.
 3. When it is whole it takes its name with a rename. It has the rights of an uploaded file (`0664`).
-4. The original of a move is deleted only after that, once the disk has written the copy. One that was saved again meanwhile stays, with an error, and so does the copy. The new file keeps its time, and what each user [opened](#what-each-user-opened) follows it. When the database does not answer, only that is lost: the file is moved.
+4. The original of a move is deleted only after that, once the disk has written the copy. One that was saved again meanwhile stays, with an error, and so does the copy. The new file keeps its time, and what each user [opened](#what-each-user-opened) and its [tags](#tags) follow it. When the database does not answer, only that is lost: the file is moved.
 
 A file that changes while it is copied is an error, so a file that is still being written is never moved by half. A copy that fails or is stopped leaves nothing, and the original stays. Only when the folder it goes to is renamed meanwhile an empty `.fm-uploads/{id of the run}` stays in it.
 
@@ -167,6 +172,7 @@ A paste is one request. For the deletions there is no route for many entries: th
 - **Selection** (`files/FilesTable.jsx`, `useSelection`), in the list and in the grid: checkboxes, ctrl+click and shift+click on a computer, where a plain click still opens the preview; on a phone "Select" in the header of the table shows the checkboxes, and until it is over a tap on a row selects it instead of opening it. The selection survives sorting, filters, the preview and a reload, and ends when another folder is opened. Rows hidden by a filter stay selected: the bar says how many they are.
 - **Actions** (`files/useFileActions.jsx`): `remove`, `copy`, `cut` and `paste` work on a list of entries, wherever it comes from. The menu of a row passes its own row (always only that one), the bar under the table the selected rows.
   - **Delete** counts files and folders apart in its confirmation, and says that a folder goes with everything inside it. Two requests at a time: the libraries are on a hard disk.
+  - **Tags** opens a drawer for all of them (see [Tags](#tags)), folders too, and the selection stays.
   - **Copy and cut** take files only, as `/paste` does. The folders of the selection are left out and named in a message; with folders alone the two actions are disabled.
   - **Paste**: while files are in the clipboard the bar shows them, with "Paste here" for the open folder (also in one that holds only folders, or none). What happens then is in [Copy and move](#copy-and-move). A file deleted while it waits there leaves the clipboard, and one renamed follows its new name, also through their folder: whatever deletes or renames an entry calls `entryChanged()`. A single file that was moved at once is selected.
 - **Progress and result** of a deletion: the dialog of `useBulkAction` ([standard table guide](../../../assets/components/standard-table/README.md#selecting-rows-rowselection-bottombar)), with "Stop", the reason of each failure and "Try again". The files that failed stay selected. A missing root (`503`), a missing role or an expired session stop it at once.
@@ -199,6 +205,28 @@ A video resumes from where the user left it, on any device. An audio does the sa
 - **A click** opens the folder with the file highlighted and its preview open, as a link to the file does. A video then offers to resume.
 - **What is no longer there** is left out: a file that was moved, renamed or deleted outside the file manager, or one behind a link that now leads outside. The server reads the last 200 rows to find 50 files.
 - **Remove** takes one file out of the list, **Clear** all of them, after a confirmation. Both delete the rows, so the videos also lose their position and their mark. The files on the disk do not change.
+
+## Tags
+
+`FileTagsTrait`, which is a part of `FileManagerTrait`, gives tags to files and folders. They are in the database: no file is written, so they work on every kind of file.
+
+- **Shared**: the tags are the same for all the users of a file manager. Everyone who can open it sees them, and only who may write changes them. Each file manager has its own.
+- **Tables**: `file_tag` (`Entity/FileTag`) has the file manager, the name and the color, `tagged_file` (`Entity/TaggedFile`) one row for each tag of each path. The file manager and the path are written as in [`opened_file`](#what-each-user-opened), and both tables follow the files with the same code (`Repository/FilePathsTrait`). `Service/FileManager/FileTags` is what the controllers and `FileMover` use.
+- **Names**: up to 50 characters, with single spaces. The database compares them without case and accents, so "Dub" and "dub" are one tag. A tag is made by giving it to a file, and stays when no file has it any more, until it is deleted.
+- **Colors** (`Model/FileManager/FileTagColor`): the preset colors of Ant Design. A new tag takes the one with the fewest tags.
+- **Folders**: a tag is on the folder itself. The files inside do not have it.
+- **Renamed, moved, deleted**: the tags follow a file or a folder that the file manager renames or moves, with everything inside a folder, and go away with a deleted one. A copy starts with the tags of the original.
+- **Changed in any other way** (over Samba, by hand on the server, by the operations of Anime on its library): the file loses its tags, since it is known only by its path. The rows stay, and serve again if the file comes back to that path. Until then they are in the `count` of the tag, and the results of a filter say how many entries are no longer there. Nothing deletes them by itself: a disk that is not mounted looks the same.
+- A path longer than 700 characters cannot have tags (`409`). The rows of a library that was deleted from the site stay in the tables, unused.
+
+In the page (`tags/`):
+
+- **In the lists** (`EntryTags.jsx`): the first three tags at the end of the name, then "+2". They are chips with the name where the column has room for them (520 px, `FileTags.css`), and dots with the color alone in a narrower one, as on a phone: the rows keep their height, and the name comes first. The grid and the results of a search always have the dots. All the names are in the tooltip.
+- **For one file**: the field in the preview, which completes the names and saves each change at once. "Tags" in the menu of a row has the same field in a drawer: on a phone a folder has no preview. Who may only read sees the names in the same places.
+- **For several**: "Tags" in the bar of the selection opens a drawer with the tags to add to all of them and the ones to take off, saved together in one request.
+- **Filter** (`TagFilter.jsx`): the button next to the search field. The entries with all the tags chosen take the place of the table, as the results of a [search](#search), and the text of the field narrows them. The tags are in the address (`?tags=`) by id, so a link still works when a tag gets another name. On a phone the button is in the row of the search field.
+- **Manage tags**, at the end of that list, for who may write: rename, color, delete, and a link to the files of each tag.
+- An entry has only the ids. The names and the colors come from `/tags`, loaded with the page, when the list of the filter opens, and when an entry has a tag that the page does not know (`useFileTags.js`).
 
 ## Several roots in one site
 
@@ -240,9 +268,11 @@ A folder is read once per request for `/files`, with two `stat` calls per entry 
 | `tests/CoreBundle/Service/FileManager/FileSearcherTest` | Which names match, alone and with the folders above, the order, the limits of results and time, links and loops, folders that cannot be read, refused texts |
 | `tests/CoreBundle/Controller/FileManagerUploadTest` | Files uploaded in parts: the parts in order, sent again (also the last one, with the file already in its place), missing, out of place; hidden meanwhile; a name taken meanwhile; cancelled and abandoned uploads; free space |
 | `tests/CoreBundle/Controller/FileManagerPasteTest` | A paste through HTTP and on the worker: what is moved at once, what is queued, what is refused and why, the free space, the row of the panel, "Stop" while it waits. The other disk is simulated: the test answers whether the folder is on the same one |
+| `tests/CoreBundle/Controller/FileManagerTagsTest` | The tags through HTTP: made, given, taken off, renamed and deleted, in the listings and in the results, the filter with a text and a folder, the files that are gone, and the tags that follow a rename, a move, a copy and a deletion |
+| `tests/CoreBundle/Repository/FileTagRepositoriesTest` | The queries on the tags, as Doctrine reads them |
 | `tests/CoreBundle/Service/FileManager/FileMoverTest` | The copy of a file: its chunks, its rights and its time, stopped in the middle, a file that changes, a name that is taken or a folder that is renamed meanwhile, links, an original that cannot be deleted or that changes before it is, a destination on another disk than before (simulated), a database that fails, what a killed worker left. A move between two real disks (`/tmp` and `/dev/shm`, skipped where they are one) |
 | `tests/CoreBundle/MessageHandler/FileManager/PasteFilesMessageHandlerTest` | A paste of several files on the worker: its steps in bytes, the errors, "Stop", a disk that goes away, a message that is given again |
-| `tests/CoreBundle/assets/fileManager.test.js` (`npm test`) | The folder a link of the panel opens, the clipboard after a paste, the queue of the thumbnails |
+| `tests/CoreBundle/assets/fileManager.test.js` (`npm test`) | The folder a link of the panel opens, the address of a search, the clipboard after a paste, the queue of the thumbnails, the tags of the entries |
 | `tests/CoreBundle/Service/FileManager/FileMetadataReaderTest` | The metadata of images, videos and audios (with a script in place of `ffprobe`), broken files, `ffprobe` missing or too slow, the answers of `/info` and `/meta` |
 | `tests/CoreBundle/Service/FileManager/ThumbnailMakerTest` | Sizes, orientation, animations, hard names, what is not an image, images too large, the frame of a video (with a script in place of `ffmpeg`), one attempt for each file, two at a time |
 | `tests/CoreBundle/Controller/FileManagerLinksTest` | The addresses of folders and files on every page of a file manager, with hard names (`?`, `#`, `%2F`, unicode, a name like a file): the page of the site answers, only with its role, and the login leads back to the link |

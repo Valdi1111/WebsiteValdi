@@ -12,11 +12,13 @@ final readonly class FileSearchResult
      *                                                                                  entry is in, inside the root
      * @param int  $total      how many entries match, also the ones left out of $entries
      * @param bool $incomplete the time ended before every folder was read: there may be more
+     * @param int  $missing    how many of the paths that were given are not there (FileSearcher::among())
      */
     public function __construct(
         public array $entries,
         public int $total,
         public bool $incomplete,
+        public int $missing = 0,
     ) {
     }
 

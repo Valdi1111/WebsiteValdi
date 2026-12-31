@@ -6,9 +6,12 @@ use App\CoreBundle\Controller\FileManagerTrait;
 use App\CoreBundle\Controller\OpenedFilesTrait;
 use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Repository\OpenedFileRepository;
+use App\CoreBundle\Model\FileManager\FileTagColor;
 use App\CoreBundle\Service\FileManager\FileSearcher;
+use App\CoreBundle\Service\FileManager\FileTags;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use App\Tests\CoreBundle\TestImages;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -86,6 +89,11 @@ class FileManagerConfinementTest extends WebTestCase
     {
         $client = $this->createClientWithoutDatabase();
         static::getContainer()->set(OpenedFileRepository::class, new InMemoryOpenedFileRepository());
+        $tags = new InMemoryFileTagRepository();
+        foreach (['One', 'Two'] as $name) {
+            $tags->add('videos', $name, FileTagColor::Blue);
+        }
+        static::getContainer()->set(FileTags::class, $tags->service());
         // The routes also need ROLE_USER, which every logged-in user has
         $this->logIn($client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', $role]));
 
@@ -138,6 +146,10 @@ class FileManagerConfinementTest extends WebTestCase
             'fmAddRecent' => ['method' => 'POST', 'route' => '/recent', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmRemoveRecent' => ['method' => 'POST', 'route' => '/recent/remove', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmClearRecent' => ['method' => 'POST', 'route' => '/recent/clear', 'values' => [], 'kinds' => []],
+            'fmTags' => ['method' => 'GET', 'route' => '/tags', 'values' => [], 'kinds' => []],
+            'fmChangeTags' => ['method' => 'POST', 'route' => '/tags/change', 'values' => ['files' => ['/note.txt'], 'add' => ['New']], 'kinds' => ['files' => 'entry']],
+            'fmEditTag' => ['method' => 'POST', 'route' => '/tags/edit', 'values' => ['tag' => '1', 'name' => 'Renamed', 'color' => 'red'], 'kinds' => []],
+            'fmDeleteTag' => ['method' => 'POST', 'route' => '/tags/delete', 'values' => ['tag' => '2'], 'kinds' => []],
             // The icons of the bundle: it reads nothing of the folder
             'fmIcons' => ['method' => 'GET', 'route' => '/icons/small/file/none.svg', 'values' => [], 'kinds' => []],
         ];

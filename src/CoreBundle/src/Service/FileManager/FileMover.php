@@ -30,6 +30,7 @@ class FileMover
     public function __construct(
         private readonly LockFactory          $lockFactory,
         private readonly OpenedFileRepository $openedFiles,
+        private readonly FileTags             $tags,
         private readonly LoggerInterface      $logger,
     ) {
     }
@@ -97,7 +98,7 @@ class FileMover
         if (!$isMoved) {
             throw self::nameInUse();
         }
-        $this->follow($fileManager, $path, $newPath);
+        $this->followMove($fileManager, $path, $newPath);
 
         return $newPath;
     }
@@ -196,6 +197,7 @@ class FileMover
             do {
                 $newPath = self::numbered($path, $folder, $number++);
             } while (!$this->take($root, $newPath, static fn () => $copy->finish($newPath)));
+            $this->follow($path, fn () => $this->tags->copy($paste->fileManager, $path, $newPath));
 
             return true;
         } finally {
@@ -236,7 +238,7 @@ class FileMover
         } catch (FilesystemException $e) {
             throw new FileManagerException('It was copied, but the server cannot delete the original.', Response::HTTP_CONFLICT, $e);
         }
-        $this->follow($paste->fileManager, $path, $newPath);
+        $this->followMove($paste->fileManager, $path, $newPath);
     }
 
     /**
@@ -250,15 +252,25 @@ class FileMover
         return $now === false || [$now['ino'], $now['size'], $now['mtime']] !== [$before['ino'], $before['size'], $before['mtime']];
     }
 
+    private function followMove(string $fileManager, string $path, string $newPath): void
+    {
+        $this->follow($path, function () use ($fileManager, $path, $newPath): void {
+            $this->openedFiles->move($fileManager, $path, $newPath);
+            $this->tags->move($fileManager, $path, $newPath);
+        });
+    }
+
     /**
-     * What the users opened follows a file that has moved. The move is done, whatever the database answers.
+     * What is remembered about a file follows it. The file is in its place, whatever the database answers.
+     *
+     * @param \Closure(): void $update
      */
-    private function follow(string $fileManager, string $path, string $newPath): void
+    private function follow(string $path, \Closure $update): void
     {
         try {
-            $this->openedFiles->move($fileManager, $path, $newPath);
+            $update();
         } catch (\Throwable $e) {
-            $this->logger->warning('What the users opened does not follow the file {path}: {error}', ['path' => $path, 'error' => $e->getMessage(), 'exception' => $e]);
+            $this->logger->warning('What is remembered about the file {path} does not follow it: {error}', ['path' => $path, 'error' => $e->getMessage(), 'exception' => $e]);
         }
     }
 

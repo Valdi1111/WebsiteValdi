@@ -14,7 +14,8 @@ import {
     LinkOutlined,
     ScissorOutlined,
     ShareAltOutlined,
-    SnippetsOutlined
+    SnippetsOutlined,
+    TagsOutlined,
 } from "@ant-design/icons";
 import React from "react";
 
@@ -43,6 +44,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         clipboard,
         entryChanged,
         setShowPreview,
+        editTags,
         readOnly,
     } = useFileManager();
     const { open, remove, copy, cut, paste } = useFileActions();
@@ -183,6 +185,16 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             }
         }
 
+        // The names of the tags of a folder are nowhere else on a phone
+        if (!readOnly || row.tags?.length > 0) {
+            out.push({
+                key: 'tags',
+                label: 'Tags',
+                icon: <TagsOutlined/>,
+                onClick: () => editTags([row]),
+            });
+        }
+
         // 3. Common destructive and mutation actions (Rename, Delete)
         if (!readOnly) {
             out.push(
@@ -203,7 +215,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             );
         }
         return out.filter(Boolean);
-    }, [api, row, clipboard, readOnly, inResults, open, openFolderOf, setSelectedFile, setShowPreview, onDownload, onRename, copyLink, copy, cut, paste, remove]);
+    }, [api, row, clipboard, readOnly, inResults, open, openFolderOf, setSelectedFile, setShowPreview, editTags, onDownload, onRename, copyLink, copy, cut, paste, remove]);
 
     if (items.length === 0) {
         return children ?? null;

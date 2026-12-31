@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { folderAddress, folderOfLink } from "../../../src/CoreBundle/assets/components/file-manager/address.js";
+import { folderAddress, folderOfLink, parseAddress } from "../../../src/CoreBundle/assets/components/file-manager/address.js";
 import { clipboardAfterPaste, describeRefused } from "../../../src/CoreBundle/assets/components/file-manager/files/clipboard.js";
 import { isLoaded, loadThumbnail } from "../../../src/CoreBundle/assets/components/file-manager/files/thumbnailQueue.js";
+import { hasUnknownTags, tagsChange, tagsInUse, tagsOf, withChangedTags } from "../../../src/CoreBundle/assets/components/file-manager/tags/fileTags.js";
 
 test("the folder a link of the panel opens", () => {
     // As PasteProgress writes them
@@ -96,4 +97,52 @@ test("a request that fails does not hold the others", async () => {
     loadThumbnail("z", async () => LOADED, () => shown.push("z"));
     await settle();
     assert.deepEqual(shown, ["z"]);
+});
+
+test("a search for a text, for some tags or for both is in the address", () => {
+    const searchOf = search => {
+        const { query, tags, inFolder, fileName } = parseAddress("/files", { pathname: "/files/Saga", search });
+        return [query, tags, inFolder, fileName];
+    };
+
+    assert.deepEqual(searchOf("?q=time%20loop"), ["time loop", [], false, null]);
+    assert.deepEqual(searchOf("?tags=3,7&in=folder&file=a.txt"), [null, [3, 7], true, null]);
+    assert.deepEqual(searchOf("?q=loop&tags=7,3,7,x,-1,,2.5"), ["loop", [7, 3], false, null]);
+    // Nothing to search
+    assert.deepEqual(searchOf("?tags=&in=folder&file=a.txt"), [null, [], false, "a.txt"]);
+
+    for (const show of [{ query: "a&b", tags: [], inFolder: true }, { query: null, tags: [3, 7], inFolder: false }, { query: "x", tags: [1], inFolder: true }]) {
+        const { folderId, fileName, ...shown } = parseAddress("/files", folderAddress("/files", "/Saga/", show));
+        assert.deepEqual([folderId, fileName, shown], ["/Saga/", null, show]);
+    }
+    assert.equal(folderAddress("/files", "/", { tags: [], inFolder: true }).search, "");
+});
+
+const TAGS = [{ id: 7, name: "Dub", color: "blue", count: 2 }, { id: 3, name: "To watch", color: "red", count: 1 }];
+
+test("the tags of an entry are in the order of the list", () => {
+    assert.deepEqual(tagsOf(TAGS, [3, 7]).map(({ name }) => name), ["Dub", "To watch"]);
+    assert.deepEqual(tagsOf(TAGS, [9]), []);
+    assert.deepEqual(tagsOf(TAGS), []);
+
+    assert.equal(hasUnknownTags(TAGS, [{ tags: [3] }, {}]), false);
+    assert.equal(hasUnknownTags(TAGS, [{ tags: [3, 9] }]), true);
+});
+
+test("the entries get the tags that the server answers with", () => {
+    const entries = [{ id: "/a/", key: "/a", tags: [] }, { id: "/b.txt", key: "/b.txt", tags: [3] }];
+
+    assert.deepEqual(withChangedTags(entries, [{ key: "/a", tags: [7] }, { key: "/gone", tags: [7] }]), [{ id: "/a/", key: "/a", tags: [7] }, entries[1]]);
+    assert.equal(withChangedTags(entries, [{ key: "/gone", tags: [7] }]), entries);
+});
+
+test("what changes in the field of an entry", () => {
+    assert.deepEqual(tagsChange(TAGS, ["To watch", "New"]), { add: ["New"], remove: [7] });
+    assert.deepEqual(tagsChange([], ["New"]), { add: ["New"], remove: [] });
+});
+
+test("the tags of several entries, with how many have each", () => {
+    const inUse = tagsInUse(TAGS, [{ tags: [3] }, { tags: [3, 9] }, {}]);
+
+    assert.deepEqual(inUse.map(({ id, on }) => [id, on]), [[3, 2]]);
 });

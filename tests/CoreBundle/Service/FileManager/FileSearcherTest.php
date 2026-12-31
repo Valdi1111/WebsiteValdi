@@ -48,6 +48,14 @@ class FileSearcherTest extends TestCase
     }
 
     /**
+     * @param list<string> $paths
+     */
+    private function among(array $paths, ?string $text = null, string $folder = '/', int $maxResults = 200, ?ClockInterface $clock = null): FileSearchResult
+    {
+        return new FileSearcher($clock ?? new MockClock(), $maxResults)->among(new FileManagerRoot($this->root), $folder, $paths, $text);
+    }
+
+    /**
      * @return list<string> the paths found, a folder with a "/" at its end
      */
     private static function paths(FileSearchResult $result): array
@@ -141,6 +149,40 @@ class FileSearcherTest extends TestCase
         // In one folder its own path counts too
         self::assertSame(['/Frieren/Stagione 1/03.mkv'], self::paths($this->search('frieren 1 03', '/Frieren/Stagione 1')));
         self::assertSame([], self::paths($this->search('frieren stagione', '/Frieren/Stagione 1')));
+    }
+
+    public function testAmongSomeFilesOnlyTheOnesThatAreThere(): void
+    {
+        $this->files('/Frieren/03.mkv', '/Frieren/04.mkv', '/Frieren 2/03.mkv', '/z.txt', '/not given.txt');
+        $this->fs->dumpFile($this->tempDir.'/outside/secret.txt', '');
+        symlink($this->tempDir.'/outside', $this->root.'/outside');
+        $given = ['/z.txt', '/Frieren/04.mkv', '/Frieren', '/Frieren/03.mkv', '/Frieren 2/03.mkv', '/gone.txt', '/outside/secret.txt', '/outside'];
+
+        $result = $this->among($given);
+        self::assertSame(['/Frieren/', '/z.txt', '/Frieren/03.mkv', '/Frieren/04.mkv', '/Frieren 2/03.mkv'], self::paths($result));
+        self::assertSame([5, 3, false, false], [$result->total, $result->missing, $result->isTruncated(), $result->incomplete]);
+
+        // With a text, as in a search
+        self::assertSame(['/Frieren/03.mkv', '/Frieren 2/03.mkv'], self::paths($this->among($given, 'FRIEREN 03')));
+        self::assertSame(['/Frieren/'], self::paths($this->among($given, 'frieren')));
+        // Below a folder: not the folder itself, nor one whose name starts the same
+        self::assertSame(['/Frieren/03.mkv', '/Frieren/04.mkv'], self::paths($this->among($given, folder: '/Frieren')));
+        self::assertSame([], self::paths($this->among([])));
+    }
+
+    public function testAmongTooManyFilesOrOutOfTime(): void
+    {
+        $this->files('/1.txt', '/2.txt', '/3.txt', '/4.txt');
+        $given = ['/4.txt', '/3.txt', '/2.txt', '/1.txt'];
+
+        $result = $this->among($given, maxResults: 2);
+        self::assertSame(['/1.txt', '/2.txt'], self::paths($result));
+        self::assertSame([4, true, false], [$result->total, $result->isTruncated(), $result->incomplete]);
+
+        // The clock is looked at when it starts, then once per file
+        $result = $this->among($given, clock: self::clockThatRuns());
+        self::assertSame(['/1.txt', '/2.txt'], self::paths($result));
+        self::assertTrue($result->incomplete);
     }
 
     public function testOnlyBelowTheFolder(): void

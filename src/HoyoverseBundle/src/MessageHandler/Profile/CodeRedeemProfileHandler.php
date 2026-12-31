@@ -9,6 +9,7 @@ use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasAutoCodeRedemptionInterface;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
+use App\HoyoverseBundle\Service\Code\CodeRedeemThrottle;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -20,8 +21,6 @@ use Symfony\Contracts\Service\Attribute\Required;
 #[AsMessageHandler]
 class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 {
-    private const float RATE_LIMIT_SECONDS = 6.0;
-
     /**
      * Expected outcomes that will never succeed for this profile and need no action from the user: the code is marked
      * as processed without any notification. Meanings from the API messages and genshin.py (genshin/errors.py); the
@@ -77,6 +76,14 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
         $this->embedFactory = $embedFactory;
     }
 
+    private CodeRedeemThrottle $throttle;
+
+    #[Required]
+    public function setThrottle(CodeRedeemThrottle $throttle): void
+    {
+        $this->throttle = $throttle;
+    }
+
     public function __invoke(CodeRedeemProfileMessage $message): void
     {
         $this->handleProfile($message);
@@ -104,12 +111,8 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             return;
         }
 
-        // Apply rate limiting per game service to protect endpoints from anti-bot triggers
-        $rateLimitKey = sprintf('last_redeem_timestamp_%s', $accountData->getGameProfile()->getGameId());
-        $this->waitRateLimit($rateLimitKey);
-
         try {
-            $gameService->redeemCode($accountData, $redeemableCode);
+            $this->throttle->redeem($gameService, $accountData, $redeemableCode);
 
             // Persist successful redemption permanently and release the pending lock
             $this->markAsRedeemed($redeemedKey);
@@ -176,36 +179,7 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             // Ensure pending lock is released on transport, connection, or database errors
             $this->getCache()->deleteItem($pendingKey);
             throw $e;
-        } finally {
-            // Track the completion timestamp to guarantee RATE_LIMIT_SECONDS before the next call
-            $this->updateRateLimitTimestamp($rateLimitKey);
         }
-    }
-
-    /**
-     * Enforces an interval of at least RATE_LIMIT_SECONDS between consecutive API calls.
-     */
-    private function waitRateLimit(string $rateLimitKey): void
-    {
-        $item = $this->getCache()->getItem($rateLimitKey);
-
-        if ($item->isHit()) {
-            $lastTimestamp = (float) $item->get();
-            $elapsed = microtime(true) - $lastTimestamp;
-
-            if ($elapsed < self::RATE_LIMIT_SECONDS) {
-                $waitTimeMicroseconds = (int) ((self::RATE_LIMIT_SECONDS - $elapsed) * 1_000_000);
-                usleep($waitTimeMicroseconds);
-            }
-        }
-    }
-
-    private function updateRateLimitTimestamp(string $rateLimitKey): void
-    {
-        $item = $this->getCache()->getItem($rateLimitKey);
-        $item->set(microtime(true));
-        $item->expiresAfter(60);
-        $this->getCache()->save($item);
     }
 
     private function markAsRedeemed(string $cacheKey): void

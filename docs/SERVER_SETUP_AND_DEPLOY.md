@@ -156,7 +156,7 @@ The list currently covers `node-services`; the `core` worker (`core_chat`, the c
 | `games` | `elementagames`, `perfectworld`, `kurogames`, `gryphline`, `hoyoverse` (scheduled tasks) |
 | `games-pulls` | `elementagames_pulls`, `perfectworld_pulls`, `kurogames_pulls`, `gryphline_pulls`, `hoyoverse_pulls` (pull syncs and imports) |
 | `hoyoverse-diary` | `hoyoverse_diary` |
-| `games-redeem` | `hoyoverse_redeem` (code redemptions, today of HoYoverse only): its handler sleeps up to 6 seconds between two codes, a limit that holds with one process only |
+| `games-redeem` | `hoyoverse_redeem` (code redemptions, today of HoYoverse only): its handler waits up to 6 seconds between two codes of a game. The chat command `/redeem` redeems in the `core` worker with the same limit: a lock makes the two workers wait for each other |
 
 A worker with several queues starts again from the first queue after each message. HoYoverse is last because it has the most messages: when HoYoLAB does not answer, the other providers wait for the message being handled (about 30 seconds, the HTTP timeout), not for the whole queue.
 

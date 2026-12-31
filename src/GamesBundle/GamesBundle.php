@@ -2,6 +2,7 @@
 
 namespace App\GamesBundle;
 
+use App\GamesBundle\Model\Code\CodeRedeemerInterface;
 use App\GamesBundle\Model\Game\PullItemIconResolverInterface;
 use App\GamesBundle\Model\Profile\GameProfileProviderInterface;
 use App\GamesBundle\Model\Pull\Card\PullCardBuilderInterface;
@@ -49,6 +50,8 @@ class GamesBundle extends AbstractBundle
             ->addTag(ProfileSectionInterface::TAG);
         $container->registerForAutoconfiguration(PullCardBuilderInterface::class)
             ->addTag(PullCardBuilderInterface::TAG);
+        $container->registerForAutoconfiguration(CodeRedeemerInterface::class)
+            ->addTag(CodeRedeemerInterface::TAG);
     }
 
     public function configure(DefinitionConfigurator $definition): void

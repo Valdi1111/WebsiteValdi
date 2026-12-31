@@ -11,6 +11,7 @@ use App\ElementagamesBundle\Service\SilverPalaceService;
 use App\GamesBundle\Chat\Action\GamesChatAction;
 use App\GamesBundle\Chat\Command\AbstractProfileChatCommand;
 use App\GamesBundle\Chat\Command\PullsChatCommand;
+use App\GamesBundle\Chat\Command\RedeemChatCommand;
 use App\GamesBundle\Model\Chat\ChatProfileSelection;
 use App\GamesBundle\Model\Profile\GameDescriptor;
 use App\GamesBundle\Model\Profile\GameProfileRef;
@@ -101,6 +102,24 @@ class GamesChatWiringTest extends KernelTestCase
         foreach ($definition->options as $option) {
             $this->assertNotSame($option->description, $translator->trans($option->description, [], 'chat', 'it'), sprintf('Italian description of the option "%s"', $option->name));
         }
+    }
+
+    public function testRedeemTakesTheCodeFirstWithItsItalianDescriptions(): void
+    {
+        $commands = static::getContainer()->get(ChatCommandRegistry::class);
+        $translator = static::getContainer()->get('translator');
+
+        $definition = $commands->getDefinition('redeem');
+        $this->assertInstanceOf(RedeemChatCommand::class, $commands->get('redeem'));
+        $this->assertSame(AbstractProfileChatCommand::ROLE, $definition->role);
+        $this->assertTrue($definition->ephemeral);
+        // The order of the options is the one of a typed command: "/redeem GENSHINGIFT gi"
+        $this->assertSame(
+            [['code', true, false], ['game', false, true], ['profile', false, true]],
+            array_map(static fn (ChatOption $option): array => [$option->name, $option->required, $option->autocomplete], $definition->options),
+        );
+        $this->assertSame('Riscatta un codice sui tuoi profili di un gioco', $translator->trans($definition->description, [], 'chat', 'it'));
+        $this->assertSame('Il codice da riscattare', $translator->trans($definition->options[0]->description, [], 'chat', 'it'));
     }
 
     public function testEveryProviderHasItsPullsCardBuilder(): void

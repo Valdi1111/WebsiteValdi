@@ -59,7 +59,7 @@ import axios from "axios";
 
 /**
  * @typedef {Object} BooksAPI
- * @property {(params: {limit: number, offset: number, q?: string, sort?: string, order?: string, status?: string, shelf?: string}) => Promise<axios.AxiosResponse<any>>} getAll
+ * @property {(params: {limit: number, offset: number, q?: string, sort?: string, order?: string, status?: string, shelf?: string, genre?: string, author?: string, series_status?: string, content_rating?: string, licensed?: string}) => Promise<axios.AxiosResponse<any>>} getAll
  *           one page of the library, searched, filtered and sorted on the server: {books, books_count, total_count, missing_count}
  * @property {() => Promise<axios.AxiosResponse<any>>} getNotInShelf every book in no shelf, by first-level folder:
  *           {groups, books_count}

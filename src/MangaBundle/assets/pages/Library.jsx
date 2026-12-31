@@ -5,8 +5,10 @@ import { useActivity, useActivityChange } from "@CoreBundle/components/activity/
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { ActiveFilters, FilterField, ListControls, SortControl } from "@BooksBundle/components/library/list/ListFilters";
+import MetadataFilters from "@BooksBundle/components/library/list/MetadataFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
+import { filterFields, filterTags, readFilters, SERIES_FILTERS } from "@CoreBundle/components/metadata/metadataFilters";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import LibrarySettingsDrawer from "@MangaBundle/components/library/LibrarySettingsDrawer";
@@ -55,8 +57,9 @@ const menuLabel = (label, note) => <>
 
 /**
  * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the filters (the
- * reading status, the translation group), the sort and its direction are applied by the server and kept in the URL
- * (?q=&filter=&group=&sort=&order=). The default order is the series read most recently first.
+ * reading status, the translation group, the ones of metadataFilters.js), the sort and its direction are applied by the
+ * server and kept in the URL (?q=&filter=&group=&genre=&author=&series_status=&content_rating=&licensed=&type=&sort=&order=).
+ * The default order is the series read most recently first.
  *
  * "Select" (every user) selects several series, for the actions of SeriesSelectionBar. "Upcoming" lists the volumes to
  * come of every library. Admins get "Scan" and, in the menu, what else is about the library: the metadata, what is
@@ -75,10 +78,11 @@ export default function Library() {
     const askedFilter = searchParams.get('filter') ?? '';
     const filter = askedFilter === MISSING_FILTER || FILTERS.some(({ value }) => value === askedFilter) ? askedFilter : '';
     const group = searchParams.get('group') ?? '';
+    const metadata = readFilters(SERIES_FILTERS, searchParams);
 
     const isMobile = useIsMobile();
     const isAdmin = useIsMangaAdmin();
-    const list = useSeriesList({ q, filter, group, sort: sort.value, order });
+    const list = useSeriesList({ q, filter, group, ...metadata, sort: sort.value, order });
     const selection = useSelection(list.series);
     const actions = useItemActions();
 
@@ -133,16 +137,18 @@ export default function Library() {
     }, { replace: true }), [setSearchParams]);
     const onSearch = React.useCallback(value => setParams({ q: value }), [setParams]);
 
-    const clearFilters = () => setParams({ q: '', filter: '', group: '' });
+    const clearFilters = () => setParams(Object.fromEntries(['q', 'filter', 'group', ...SERIES_FILTERS].map(name => [name, ''])));
 
     const filterOptions = list.missingCount > 0 || filter === MISSING_FILTER
         ? [...FILTERS, { value: MISSING_FILTER, label: 'Missing' }]
         : FILTERS;
     const activeFilters = [
         q && { key: 'q', label: `Search: ${q}` },
-        filter && { key: 'filter', label: `Status: ${filterOptions.find(({ value }) => value === filter).label}` },
+        filter && { key: 'filter', label: `Reading status: ${filterOptions.find(({ value }) => value === filter).label}` },
         group && { key: 'group', label: `Translation group: ${group}` },
+        ...filterTags(metadata),
     ].filter(Boolean);
+    const metadataFields = filterFields(metadata, list.metadataValues);
 
     const scanButton = props => <Button icon={<SyncOutlined spin={scanning}/>} disabled={scanning} onClick={startScan} aria-label="Scan" {...props}/>;
     const menu = [
@@ -277,7 +283,7 @@ export default function Library() {
                 </Dropdown>}
             </>}
         >
-            <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
+            <SearchBox value={q} onSearch={onSearch} placeholder="Search title, author, folder"/>
             <ListControls
                 main={<SortControl
                     sorts={SORTS}
@@ -287,7 +293,7 @@ export default function Library() {
                     onSort={value => setParams({ sort: value, order: '' })}
                     onOrder={value => setParams({ order: value })}
                 />}
-                count={(filter ? 1 : 0) + (group ? 1 : 0)}
+                count={activeFilters.filter(({ key }) => key !== 'q').length}
                 width={340}
                 coverSize
             >
@@ -312,9 +318,10 @@ export default function Library() {
                         options={list.translationGroups.map(value => ({ value, label: value }))}
                     />
                 </FilterField>}
+                {metadataFields.length > 0 && <MetadataFilters fields={metadataFields} onChange={(name, value) => setParams({ [name]: value })}/>}
             </ListControls>
         </BooksToolbar>
-        <ActiveFilters filters={activeFilters} onRemove={key => setParams({ [key]: '' })} onClear={clearFilters}/>
+        <ActiveFilters filters={activeFilters} onRemove={(key, left) => setParams({ [key]: left })} onClear={clearFilters}/>
         {content}
     </PageBody>;
 }

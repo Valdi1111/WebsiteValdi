@@ -5,17 +5,18 @@ import React from "react";
 
 /** The largest page the server accepts (SeriesListQuery) */
 const MAX_LIMIT = 100;
-const NOTHING = { series: [], series_count: 0, total_count: 0, missing_count: 0, translation_groups: [] };
+const NOTHING = { series: [], series_count: 0, total_count: 0, missing_count: 0, translation_groups: [], metadata_values: {} };
 
 /**
- * The series of the library, loaded page by page with the search, the filter and the sort of `params`. Other params
+ * The series of the library, loaded page by page with the search, the filters and the sort of `params`. Other params
  * start over.
  *
  * A reload never starts while something is loading, so that its answer is used also when the reloads come faster than the
  * answers: however many are asked for meanwhile, one more follows.
  *
- * @param {{q: string, filter: string, group: string, sort: string, order: string}} params empty values are not sent
- * @returns {{series: Object[], seriesCount: number, totalCount: number, missingCount: number, translationGroups: string[], loading: boolean, loadingMore: boolean,
+ * @param {{q: string, filter: string, group: string, sort: string, order: string}} params with the ones of readFilters().
+ *        Empty values are not sent
+ * @returns {{series: Object[], seriesCount: number, totalCount: number, missingCount: number, translationGroups: string[], metadataValues: Object, loading: boolean, loadingMore: boolean,
  *            hasMore: boolean, stalled: boolean, error: ?string, loadMore: () => void, reload: () => void}} `stalled`: the
  *          last page failed; reload() reads again every page loaded so far
  */
@@ -99,6 +100,7 @@ export default function useSeriesList(params) {
         totalCount: data.total_count,
         missingCount: data.missing_count,
         translationGroups: data.translation_groups,
+        metadataValues: data.metadata_values,
         loading: busy === 'first',
         loadingMore: busy === 'more',
         hasMore: busy !== 'first' && count < data.series_count,

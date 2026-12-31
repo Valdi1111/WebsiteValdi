@@ -61,7 +61,15 @@ export function FilterField({ label, children }) {
 export function ListControls({ main, mainLabel = 'Sort by', children = null, count = 0, width = 300, coverSize = false }) {
     const isMobile = useIsMobile();
 
-    const panel = <Flex vertical gap={12} style={{ width: isMobile ? `min(${width}px, 100vw - 40px)` : width }}>
+    const panel = <Flex vertical gap={12} style={{
+        width: isMobile ? `min(${width}px, 100vw - 40px)` : width,
+        // Below the toolbar: with many filters it is higher than a small screen
+        maxHeight: 'calc(100dvh - 230px)',
+        overflowY: 'auto',
+        // Room for the outline of the control in use, which the scroll would cut
+        padding: 4,
+        margin: -4,
+    }}>
         {isMobile && <FilterField label={mainLabel}>{main}</FilterField>}
         {children}
         {isMobile && coverSize && <FilterField label="Cover size"><CardSizeSlider width="100%"/></FilterField>}
@@ -81,8 +89,8 @@ export function ListControls({ main, mainLabel = 'Sort by', children = null, cou
 /**
  * The search and the filters in use, below the toolbar: each one can be removed, or all of them.
  *
- * @param {{key: string, label: string}[]} filters
- * @param {(key: string) => void} onRemove
+ * @param {{key: string, label: string, left?: string}[]} filters `left`: the value that stays, when only a part of it goes
+ * @param {(key: string, left: string) => void} onRemove
  * @param {() => void} onClear
  */
 export function ActiveFilters({ filters, onRemove, onClear }) {
@@ -91,7 +99,7 @@ export function ActiveFilters({ filters, onRemove, onClear }) {
         return null;
     }
     return <Flex gap={6} wrap style={{ marginBottom: gap }}>
-        {filters.map(({ key, label }) => <Tag key={key} closable onClose={() => onRemove(key)}>{label}</Tag>)}
+        {filters.map(({ key, label, left = '' }) => <Tag key={label} closable onClose={() => onRemove(key, left)}>{label}</Tag>)}
         {filters.length > 1 && <Button size="small" type="link" onClick={onClear}>Clear all</Button>}
     </Flex>;
 }

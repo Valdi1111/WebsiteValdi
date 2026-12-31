@@ -45,7 +45,8 @@ function fetchRange(api, query, offset, count) {
  *   While `hold` is true the updates do nothing: an action on many books publishes one for each, and calls reload()
  *   at its end.
  *
- * @param {{q?: string, sort?: string, order?: string, status?: string, shelf?: string}} params empty values are not sent
+ * @param {{q?: string, sort?: string, order?: string, status?: string, shelf?: string}} params with the ones of readFilters().
+ *        Empty values are not sent
  * @param {{hold?: boolean}} [options]
  * @returns {{books: Object[], booksCount: number, totalCount: number, missingCount: number, loading: boolean, loadingMore: boolean,
  *            hasMore: boolean, stalled: boolean, loadMore: () => void, reload: () => void,

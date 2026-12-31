@@ -7,12 +7,14 @@ import useRelinkBook from "@BooksBundle/components/library/item/useRelinkBook";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import SelectableBooksPage, { SelectBooksButton, SelectMissingButton } from "@BooksBundle/components/library/list/BookSelection";
 import { ActiveFilters, FilterField, ListControls, SortControl } from "@BooksBundle/components/library/list/ListFilters";
+import MetadataFilters from "@BooksBundle/components/library/list/MetadataFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import useBookList from "@BooksBundle/components/library/list/useBookList";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import { filterFields, filterTags, readFilters, SHELF_FILTERS, valuesOf } from "@CoreBundle/components/metadata/metadataFilters";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { FileSearchOutlined, PlusOutlined, RedoOutlined } from "@ant-design/icons";
@@ -42,9 +44,10 @@ const STATUSES = [
 
 /**
  * Every book of the library, in a grid of cards loaded page by page (infinite scroll). The search, the sort, its
- * direction and the filters (reading status, shelf or no shelf) are applied by the server and kept in the URL
- * (?q=&sort=&order=&status=&shelf=), so the back button and a reload keep them. The default order is the books read
- * most recently first. Admins get "Add books", "Check files" (useFileCheck) and "Refresh metadata" (useRefreshMetadata), and
+ * direction and the filters (reading status, shelf or no shelf, and the ones of metadataFilters.js, which are about the
+ * shelf of a book) are applied by the server and kept in the URL (?q=&sort=&order=&status=&shelf=&genre=&author=
+ * &series_status=&content_rating=&licensed=), so the back button and a reload keep them. The default order is the books
+ * read most recently first. Admins get "Add books", "Check files" (useFileCheck) and "Refresh metadata" (useRefreshMetadata), and
  * "Relink" for the books that are gone from the disk (useRelinkBook).
  *
  * Several books can be selected, by every user, for the actions of useBookBulkActions. Only the books loaded so far:
@@ -58,12 +61,14 @@ export default function LibraryAll() {
         const value = searchParams.get(name) ?? '';
         return valid(value) ? value : '';
     };
+    const metadata = readFilters(SHELF_FILTERS, searchParams);
     const params = {
         q: searchParams.get('q') ?? '',
         sort: pick('sort', value => SORTS.some(s => s.value === value)) || 'recent',
         order: pick('order', value => value === 'asc' || value === 'desc'),
         status: pick('status', value => value === MISSING_STATUS || STATUSES.some(s => s.value === value)),
         shelf: pick('shelf', value => /^(none|[1-9]\d{0,9})$/.test(value)),
+        ...metadata,
     };
     const { run, running, dialog } = useBulkAction();
     const {
@@ -80,7 +85,7 @@ export default function LibraryAll() {
     const refreshMetadata = useRefreshMetadata();
     const { relinkBook, relinkDrawer } = useRelinkBook(reload);
 
-    // The shelves of the filter, loaded once
+    // The shelves of the filter, and the values of their metadata, loaded once
     const [shelves, setShelves] = React.useState(null);
     React.useEffect(() => {
         api.shelves().get().then(res => setShelves(res.data.shelves), () => setShelves([]));
@@ -107,7 +112,7 @@ export default function LibraryAll() {
     // The sort and its direction stay
     const clearFilters = React.useCallback(() => setSearchParams(previous => {
         const next = new URLSearchParams(previous);
-        ['q', 'status', 'shelf'].forEach(name => next.delete(name));
+        ['q', 'status', 'shelf', ...SHELF_FILTERS].forEach(name => next.delete(name));
         return next;
     }, { replace: true }), [setSearchParams]);
 
@@ -122,10 +127,11 @@ export default function LibraryAll() {
         : STATUSES;
     const activeFilters = [
         params.q && { key: 'q', label: `Search: ${params.q}` },
-        params.status && { key: 'status', label: `Status: ${statuses.find(s => s.value === params.status).label}` },
+        params.status && { key: 'status', label: `Reading status: ${statuses.find(s => s.value === params.status).label}` },
         params.shelf && { key: 'shelf', label: `Shelf: ${shelfName(params.shelf)}` },
+        ...filterTags(metadata),
     ].filter(Boolean);
-    const filterCount = (params.status ? 1 : 0) + (params.shelf ? 1 : 0);
+    const metadataFields = filterFields(metadata, valuesOf(shelves ?? []));
 
     let content;
     if (error && books.length === 0) {
@@ -219,7 +225,7 @@ export default function LibraryAll() {
                     onSort={value => setParam('sort', value)}
                     onOrder={value => setParam('order', value)}
                 />}
-                count={filterCount}
+                count={activeFilters.filter(({ key }) => key !== 'q').length}
                 width={340}
                 coverSize
             >
@@ -248,9 +254,10 @@ export default function LibraryAll() {
                         ]}
                     />
                 </FilterField>
+                {metadataFields.length > 0 && <MetadataFilters fields={metadataFields} onChange={setParam}/>}
             </ListControls>
         </BooksToolbar>
-        <ActiveFilters filters={activeFilters} onRemove={key => setParam(key, '')} onClear={clearFilters}/>
+        <ActiveFilters filters={activeFilters} onRemove={setParam} onClear={clearFilters}/>
         {content}
     </SelectableBooksPage>;
 }

@@ -67,6 +67,7 @@ In `assets/components/metadata/`:
 | `LockableItem` | A field of a form with its lock. The form is an `EditDrawer` (`components/detail/`) with a `LocksItem`, and `onEdit={lockEdited(…)}` locks what the user changes |
 | `MetadataFields`, `SourceFields` | The metadata of a series, and where its files come from |
 | `ReplaceLockedCheckbox` | "Replace the locked fields too", in the question of a refresh |
+| `metadataFilters.js` | The filters of the lists: which ones are in the address, their choices, their tags, and which shelves pass them (`matchesFilters()`: the index of the shelves is filtered in the browser, with the rules of the server) |
 | `metadata.js` | The values of the form (`metadataValues()`) and what to save of it (`changedMetadata()`): a refresh can run while the drawer is open, so only what the user changed replaces what the server has now |
 
 The ones that show a cover are in `BooksBundle`, in `assets/components/library/series/`, next to the cover of a card (`ItemCover`): `SeriesOverview` (the top of the page of a series), `MatchDrawer`, `CoverPicker` and `SeriesSearch` (the search of a series on another site, which the books also use for RanobeDB). A site gives them its requests as functions.
@@ -81,5 +82,6 @@ The ones that show a cover are in `BooksBundle`, in `assets/components/library/s
 | `tests/CoreBundle/Service/Metadata/MetadataMatcherTest` | When a match is certain |
 | `tests/CoreBundle/Model/Metadata/*` | Which titles are the same, the plain text, what is read of a series, which images are refused; what a filter finds in a JSON column (quotes, accents, `%` and `_`), its conditions, the query string of the two lists |
 | `tests/CoreBundle/assets/metadata.test.js` (`npm test`) | The address of a series on MangaBaka, the locks, what is saved after a form |
+| `tests/CoreBundle/assets/metadataFilters.test.js` (`npm test`) | The filters of an address, their choices, how each one is removed, which shelves pass them |
 
 The rest is covered by the tests of the two sites, mostly of the manga: the locks, what an admin writes and what the pages get (`MetadataUpdaterTest`, `MetadataViewTest`), the stored covers (`CoverManagerTest`, `CoverStoreTest`), two rows that become one (`SeriesRelinkerTest`).

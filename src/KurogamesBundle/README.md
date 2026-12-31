@@ -187,7 +187,7 @@ Global accounts have no web redemption: new codes are **notified**, never redeem
 
 ### 3.4 Token refresh (`MessageHandler/Batch/TokenRefreshBatchHandler`)
 
-Task `token_refresh`, daily at 03:00. Access tokens last 72 hours and reads renew them on demand (§ 2.2); this task keeps the accounts nobody reads alive, and is the one place that tells the user about a lost session.
+Task `token_refresh`, daily at 10:00: by day, because its notifications ring a phone. Access tokens last 72 hours and reads renew them on demand (§ 2.2); this task keeps the accounts nobody reads alive, and is the one place that tells the user about a lost session.
 
 - **Renewal**: every account whose access token expires within 24 hours (or has none) goes through `KurogamesSessionService::refresh()`: each account is renewed about every two days, so its rotating auto token never goes unused (how long an unused one lasts is unknown). An account with `token_refresh_failed` is skipped: its auto token is dead, and asking every day would only send Kuro a refused token until the user logs in. Its notification below is still handled.
 - **Notifications on state transitions only**: "Kuro Games Session Expired" (log in again) the first time an account is found with `token_refresh_failed`, "Kuro Games Session Restored" once the flag is gone. The flag belongs to the session service, which also sets it during a reminder and clears it on a new login, so the transition is read from a marker, `token_failure_notified_{account}` (same never-expiring pool as § 3.3), not from this run alone. The handler never changes the flag. The marker is saved only once the notification is sent: a failed send is tried again by the next run.
@@ -419,7 +419,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | `dailies_reminder` | `0 21 * * *` | per region, server time | Daily activity not complete |
 | `weeklies_reminder` | `0 21 * * 0` | per region, server time | Weekly challenges left |
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
-| `token_refresh` | `0 3 * * *` | global | Renews the accounts whose access token expires within 24 hours |
+| `token_refresh` | `0 10 * * *` | global | Renews the accounts whose access token expires within 24 hours |
 | `catalog_update` | `0 6 * * *` | global | Rebuilds the catalog from nanoka and irminsul.gg |
 | `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for `pulls_reminder_days` (30 by default) |
 

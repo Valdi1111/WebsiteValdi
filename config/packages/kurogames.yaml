@@ -16,9 +16,10 @@ kurogames:
         # Notification only: Wuthering Waves codes are redeemed in game
         code_redeem:
             cron: '*/15 * * * *'
-        # Renews the accounts whose access token expires within 24 hours (the auto token rotates at each renewal)
+        # Renews the accounts whose access token expires within 24 hours (the auto token rotates at each renewal). By day,
+        # because it also tells the user about a lost session
         token_refresh:
-            cron: '0 3 * * *'
+            cron: '0 10 * * *'
         # Daily rebuild of the Wuthering Waves catalog from nanoka (items) and irminsul.gg (banners): the images of the
         # items that come with a game patch are only known through it
         catalog_update:

@@ -134,7 +134,9 @@ class TokenRefreshBatchHandlerTest extends TestCase
         $this->assertCount(1, $this->sent);
         $this->assertSame('Kuro Games Session Expired', $this->sent[0][1]->getTitle());
         $this->assertStringContainsString('Log in again', (string) $this->sent[0][1]->getDescription());
-        $this->assertStringContainsString('player1@example.com', (string) $this->sent[0][1]->getDescription());
+        // The message goes to a Discord channel shared by all the users: never the email of the account
+        $this->assertStringContainsString('account #1 ', (string) $this->sent[0][1]->getDescription());
+        $this->assertStringNotContainsString('@', (string) $this->sent[0][1]->getDescription());
         $this->assertTrue($account->isTokenRefreshFailed());
 
         // Flagged: the following days Kuro is not asked again, and nothing is notified again

@@ -111,7 +111,7 @@ class TokenRefreshBatchHandler
 
         $user = $account->getUser();
         if (null !== $user) {
-            $this->notificationService->sendToUser($user, $this->createEmbed($account, $accountId, !$failed));
+            $this->notificationService->sendToUser($user, $this->createEmbed($accountId, !$failed));
         }
 
         // Saved only once the notification is sent: a failed send is tried again by the next run
@@ -122,15 +122,13 @@ class TokenRefreshBatchHandler
         }
     }
 
-    private function createEmbed(KurogamesAccount $account, int $accountId, bool $recovered): UniversalEmbed
+    private function createEmbed(int $accountId, bool $recovered): UniversalEmbed
     {
-        $name = $account->getEmail() ?? '#'.$accountId;
-
         return new UniversalEmbed()
             ->setTitle($recovered ? 'Kuro Games Session Restored' : 'Kuro Games Session Expired')
             ->setDescription($recovered
-                ? \sprintf('The session of the Kuro Games account %s works again: reminders are back.', $name)
-                : \sprintf('The session of the Kuro Games account %s could not be renewed. Log in again on the site: reminders are paused until then.', $name))
+                ? \sprintf('The session of the Kuro Games account #%d works again: reminders are back.', $accountId)
+                : \sprintf('The session of the Kuro Games account #%d could not be renewed. Log in again on the site: reminders are paused until then.', $accountId))
             ->setColor($recovered ? 0x57F287 : 0xED4245)
             ->setFooterText('Kuro Games account')
             ->setTimestamp($this->clock->now());

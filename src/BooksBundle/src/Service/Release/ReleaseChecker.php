@@ -2,7 +2,10 @@
 
 namespace App\BooksBundle\Service\Release;
 
+use App\BooksBundle\Entity\Book;
+use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
@@ -18,7 +21,9 @@ class ReleaseChecker
 {
     public function __construct(
         private readonly ShelfRepository        $shelfRepository,
+        private readonly BookRepository         $bookRepository,
         private readonly ShelfReleaseUpdater    $updater,
+        private readonly NewVolumeFinder        $newVolumeFinder,
         private readonly ReleaseCheckProgress   $progress,
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -29,10 +34,11 @@ class ReleaseChecker
      *
      * @return Check
      */
-    public function check(int $library): array
+    public function check(Library $library): array
     {
-        $ids = array_map(static fn (Shelf $shelf): ?int => $shelf->getId(), $this->shelfRepository->findBy(['library' => $library], ['name' => 'ASC']));
-        $check = $this->progress->start($library, count($ids));
+        $ids = array_map(static fn (Shelf $shelf): ?int => $shelf->getId(), $this->shelfRepository->findBy(['library' => $library->getId()], ['name' => 'ASC']));
+        $progress = $this->progress->of($library);
+        $check = $progress->save(['total' => count($ids)] + $progress->start());
 
         foreach ($ids as $id) {
             // Read again: it takes minutes, and an admin may edit or delete a shelf meanwhile
@@ -46,15 +52,26 @@ class ReleaseChecker
                     }
                     $this->entityManager->flush();
                 } catch (TransportExceptionInterface) {
-                    return $this->progress->save(['status' => 'failed', 'error' => 'RanobeDB cannot be reached: try again later.'] + $check);
+                    return $progress->save(['status' => 'failed', 'error' => 'RanobeDB cannot be reached: try again later.'] + $check);
                 } catch (HttpClientException) {
                     $check['errors'][] = $item;
                 }
+                if ($this->hasNewVolumes($shelf)) {
+                    ++$check['with_new'];
+                }
             }
             ++$check['processed'];
-            $this->progress->save($check);
+            $progress->save($check);
         }
 
-        return $this->progress->save(['status' => 'completed'] + $check);
+        return $progress->save(['status' => 'completed'] + $check);
+    }
+
+    private function hasNewVolumes(Shelf $shelf): bool
+    {
+        return $this->newVolumeFinder->find($shelf, array_map(static fn (Book $book): array => [
+            'title' => $book->getBookMetadata()?->getTitle(),
+            'url' => (string) $book->getUrl(),
+        ], $this->bookRepository->findByShelf($shelf)))['new'] !== [];
     }
 }

@@ -1,6 +1,6 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { BOOKS_PER_PAGE } from "@BooksBundle/constants";
-import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
+import useBookUpdates, { useDebouncedCallback, useNewCovers, withoutThumbnail } from "@BooksBundle/components/live/useBookUpdates";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import React from "react";
 
@@ -37,9 +37,9 @@ function fetchRange(api, query, offset, count) {
  *   itself (`stalled`) until loadMore() is called again (the "Load more" button), so a server error cannot turn
  *   into a loop of requests.
  * - A book update of Mercure (add, recreate, remove) reloads every page loaded so far, with the current params,
- *   once the updates stop for half a second; more than 100 books are reloaded in several requests. A reconnection to
- *   the hub reloads them the same way: updates may have been missed while the stream was down. The subscription
- *   starts once the first page has loaded.
+ *   once the updates stop for half a second; more than 100 books are reloaded in several requests. So do the covers it
+ *   waits for, once they are made, and a connection to the hub that opens: updates may have been missed before it. They
+ *   do nothing until the first page has loaded.
  * - reload() does the same after a change nothing is published for, together with the updates that arrive meanwhile.
  *   While `hold` is true the updates do nothing: an action on many books publishes one for each, and calls reload()
  *   at its end.
@@ -129,18 +129,18 @@ export default function useBookList(params, { hold = false } = {}) {
         }
         setLoadingMore(true);
         load('more', latest.current.books.length, BOOKS_PER_PAGE);
-    }, [load]);
+        // state.books: a new function after a reload makes InfiniteList look at the end of the list again. A scroll to it
+        // while the reload ran did nothing
+    }, [load, state.books]);
 
     // Every page loaded so far, again (the books may have moved between the pages)
     const reload = useDebouncedCallback(() => {
         load('reload', 0, Math.max(latest.current.books.length, BOOKS_PER_PAGE));
     }, 500);
 
-    useMercureTopic(libraryTopics(libraryId).all, payload => {
-        if (BOOK_ACTIONS.includes(payload.action) && !hold) {
-            reload();
-        }
-    }, loaded, () => hold || reload());
+    const follow = () => loaded && !hold && reload();
+    useBookUpdates(book => book.library_id === libraryId, follow);
+    useNewCovers(withoutThumbnail(state.books), follow);
 
     return {
         books: state.books,

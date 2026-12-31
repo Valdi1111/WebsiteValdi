@@ -13,6 +13,7 @@ use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Editor\BookEditor;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
@@ -59,6 +60,9 @@ class ApiBooksAddControllerTest extends TestCase
 
     /** @var list<array{Book, string}> */
     private array $published = [];
+
+    /** @var list<Book> the books whose covers the worker was asked for */
+    private array $covers = [];
 
     /** @var list<array<string, mixed>> criteria of BookRepository::findOneBy() */
     private array $bookLookups = [];
@@ -150,6 +154,17 @@ class ApiBooksAddControllerTest extends TestCase
         return $publisher;
     }
 
+    private function warmup(): CoverWarmup
+    {
+        $warmup = $this->createStub(CoverWarmup::class);
+        $warmup->method('start')->willReturnCallback(function (Book ...$books): void {
+            $this->assertNotSame(0, $this->flushes, 'The worker reads the database');
+            array_push($this->covers, ...$books);
+        });
+
+        return $warmup;
+    }
+
     private function add(string $url): Response
     {
         $bookRepository = $this->createStub(BookRepository::class);
@@ -165,7 +180,7 @@ class ApiBooksAddControllerTest extends TestCase
             return $this->shelf;
         });
 
-        return $this->controller()->apiBooksAdd(new BookAddInput($url), $this->user, $bookRepository, $shelfRepository, $this->updater(), $this->publisher());
+        return $this->controller()->apiBooksAdd(new BookAddInput($url), $this->user, $bookRepository, $shelfRepository, $this->updater(), $this->publisher(), $this->warmup());
     }
 
     /**
@@ -258,6 +273,7 @@ class ApiBooksAddControllerTest extends TestCase
         $this->assertSame([['library' => $this->library, 'url' => '/Saga/Vol 2.epub']], $this->bookLookups, 'The duplicate check is scoped to the library');
         $this->assertSame([['library' => $this->library, 'path' => '/Saga']], $this->shelfLookups, 'The shelf of the first folder, of this library');
         $this->assertSame([[$book, BookUpdatePublisher::ADD]], $this->published);
+        $this->assertSame([$book], $this->covers);
         $this->assertSame([], $this->removedThumbnails, 'A new book has no thumbnails to remove');
     }
 
@@ -411,7 +427,7 @@ class ApiBooksAddControllerTest extends TestCase
         $book = $this->registeredBook('/Saga/Vol 2.epub');
         $book->setBookMetadata((new BookMetadata())->setTitle('An Old Title')->setCoverEntry('OEBPS/Images/front.png', sprintf('%08x', crc32(EpubFixture::PNG))));
 
-        $response = $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher());
+        $response = $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher(), $this->warmup());
 
         $this->assertSame(['id' => 7, 'shelf_id' => null], json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
         $this->assertSame('A New Title', $book->getBookMetadata()?->getTitle());
@@ -419,6 +435,7 @@ class ApiBooksAddControllerTest extends TestCase
         $this->assertSame([], $this->persisted, 'The book is already managed');
         $this->assertSame([[$book, BookUpdatePublisher::RECREATE]], $this->published);
         $this->assertSame(['7'], $this->removedThumbnails, 'The thumbnails are made again even when the cover did not change');
+        $this->assertSame([$book], $this->covers);
     }
 
     public function testRecreateOfABookOfAnotherLibraryIsNotFound(): void
@@ -427,7 +444,7 @@ class ApiBooksAddControllerTest extends TestCase
         $book = $this->registeredBook('/Vol 2.epub', $this->otherLibrary());
 
         try {
-            $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher());
+            $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher(), $this->warmup());
             $this->fail('A book of another library must not be recreated through this one.');
         } catch (NotFoundHttpException) {
         }
@@ -443,7 +460,7 @@ class ApiBooksAddControllerTest extends TestCase
         $book = $this->registeredBook('/Fake.epub');
 
         try {
-            $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher());
+            $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher(), $this->warmup());
             $this->fail('A file that is not an EPUB must be refused.');
         } catch (HttpExceptionInterface $e) {
             $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getStatusCode());
@@ -457,7 +474,7 @@ class ApiBooksAddControllerTest extends TestCase
         $this->writeEpub('Saga/Vol 2.epub');
         $book = $this->registeredBook('/Gone.epub');
 
-        [$status, $message] = $this->failureOf(fn (): Response => $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher()));
+        [$status, $message] = $this->failureOf(fn (): Response => $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher(), $this->warmup()));
 
         $this->assertSame(Response::HTTP_NOT_FOUND, $status);
         $this->assertStringContainsString('no longer in the library', $message);
@@ -469,7 +486,7 @@ class ApiBooksAddControllerTest extends TestCase
     {
         $book = $this->registeredBook('/Saga/Vol 2.epub');
 
-        [$status, $message] = $this->failureOf(fn (): Response => $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher()));
+        [$status, $message] = $this->failureOf(fn (): Response => $this->controller()->apiBooksIdEdit($book, $this->updater(), $this->publisher(), $this->warmup()));
 
         $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $status);
         $this->assertStringContainsString('may not be mounted', $message);

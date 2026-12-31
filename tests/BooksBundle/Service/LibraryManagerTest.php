@@ -9,7 +9,9 @@ use App\BooksBundle\Service\LibraryManager;
 use App\BooksBundle\Service\LibraryRoots;
 use App\CoreBundle\Exception\InvalidLibraryFolderException;
 use App\CoreBundle\Exception\LibraryConflictException;
+use App\CoreBundle\Model\Activity\ActivitySite;
 use App\CoreBundle\Model\Library\LibraryFolder;
+use App\CoreBundle\Service\Activity\ActivityLog;
 use App\Tests\BooksBundle\Epub\EpubFixture;
 use Doctrine\DBAL\Driver\Exception as DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -25,7 +27,8 @@ use Symfony\Component\Lock\Store\InMemoryStore;
  * - add: the name is trimmed and free, the folder is stored with its links resolved, and it is never the folder of
  *   another library nor one above or below it, also when that library is behind a link or its disk is not mounted; what
  *   only the unique indexes see is a conflict too; one library is added at a time;
- * - delete: refused while there are books or shelves, counted once the row of the library is locked;
+ * - delete: refused while there are books or shelves, counted once the row of the library is locked. Its operations leave
+ *   the panel;
  * - nothing changes on disk.
  */
 class LibraryManagerTest extends TestCase
@@ -43,6 +46,9 @@ class LibraryManagerTest extends TestCase
 
     private ?\Throwable $flushError = null;
     private InMemoryStore $locks;
+
+    /** @var list<array{ActivitySite, int}> the libraries whose operations left the panel */
+    private array $forgotten = [];
 
     protected function setUp(): void
     {
@@ -112,11 +118,17 @@ class LibraryManagerTest extends TestCase
             return $result;
         });
 
+        $activityLog = $this->createStub(ActivityLog::class);
+        $activityLog->method('forgetLibrary')->willReturnCallback(function (ActivitySite $site, int $library): void {
+            $this->forgotten[] = [$site, $library];
+        });
+
         return new LibraryManager(
             $entityManager,
             $libraries,
             new LibraryRoots([$this->fixture->path('media'), 'media', $this->fixture->path('not mounted')]),
             new LockFactory($this->locks),
+            $activityLog,
         );
     }
 
@@ -250,6 +262,7 @@ class LibraryManagerTest extends TestCase
 
         $this->assertSame(['begin', 'lock', 'count', 'remove', 'commit'], $this->calls);
         $this->assertSame([], $this->table);
+        $this->assertSame([[ActivitySite::Books, 1]], $this->forgotten);
         $this->assertFileExists($file);
     }
 
@@ -275,6 +288,7 @@ class LibraryManagerTest extends TestCase
         $this->assertRefused(LibraryConflictException::class, $message, fn () => $this->manager()->delete($library));
         $this->assertSame(['begin', 'lock', 'count', 'commit'], $this->calls);
         $this->assertSame([$library], $this->table);
+        $this->assertSame([], $this->forgotten);
     }
 
     public function testTheOverview(): void

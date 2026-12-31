@@ -3,10 +3,10 @@ import React from "react";
 
 /**
  * The cover of a book in a card: its thumbnail, or a text cover with the title and the authors when the book has no
- * cover or its thumbnail fails to load. It fills its box (the card gives the 2:3 ratio) and does nothing on click:
- * the card wraps it in the link to the reader.
+ * cover, or its thumbnail is not made yet or fails to load. It fills its box (the card gives the 2:3 ratio) and does
+ * nothing on click: the card wraps it in the link to the reader.
  *
- * @param {?string} coverUrl the books_thumb thumbnail, null without a cover
+ * @param {?string} coverUrl the books_thumb thumbnail
  * @param {?string} title
  * @param {?string} creator
  */

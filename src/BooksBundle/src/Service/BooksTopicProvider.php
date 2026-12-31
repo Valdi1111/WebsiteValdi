@@ -7,9 +7,9 @@ use App\CoreBundle\Entity\User;
 use App\CoreBundle\Service\Mercure\MercureTopicProviderInterface;
 
 /**
- * The Mercure topics of the library lists for the site's authorization cookie (see
- * src/CoreBundle/src/Service/Mercure/README.md): every list of every library, through the topic they share, for the
- * users with ROLE_USER_BOOKS, who may read every library through the API anyway.
+ * The Mercure topic of the books for the site's authorization cookie (see src/CoreBundle/src/Service/Mercure/README.md),
+ * for the users with ROLE_USER_BOOKS, who may read every library through the API anyway. The one of the operations is
+ * given by the ActivityTopicProvider of the CoreBundle.
  */
 readonly class BooksTopicProvider implements MercureTopicProviderInterface
 {

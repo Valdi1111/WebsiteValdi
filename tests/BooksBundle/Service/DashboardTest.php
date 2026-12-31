@@ -283,6 +283,7 @@ class DashboardTest extends TestCase
         }));
 
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturn(true);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path): string => "/cover/$path");
 
         return new Dashboard($libraries, $books, $progress, new NextBookFinder($books, new BookFolderGrouper()), new BookCoverUrlGenerator($cacheManager));

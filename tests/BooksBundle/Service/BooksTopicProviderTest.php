@@ -8,8 +8,8 @@ use App\CoreBundle\Entity\User;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The library topics in the site's Mercure cookie: the one every update carries (BookUpdatePublisherTest), only for
- * the readers of the libraries.
+ * The topic of the books in the site's Mercure cookie, only for the readers of the libraries, and that the pages listen to
+ * the same one.
  */
 class BooksTopicProviderTest extends TestCase
 {
@@ -21,17 +21,10 @@ class BooksTopicProviderTest extends TestCase
         self::assertSame([], $provider->topicsFor(new User(), ['ROLE_USER', 'ROLE_USER_ANIME']));
     }
 
-    public function testThePagesListenToTheSameTopics(): void
+    public function testThePagesListenToTheSameTopic(): void
     {
-        // useMercureTopic.js repeats the topics of Channel
-        $script = (string) file_get_contents(dirname(__DIR__, 3) . '/src/BooksBundle/assets/components/library/list/useMercureTopic.js');
+        $script = (string) file_get_contents(dirname(__DIR__, 3) . '/src/BooksBundle/assets/components/live/useBookUpdates.js');
 
-        foreach ([
-            sprintf(str_replace('%d', '%s', Channel::LIBRARY_ALL), '${libraryId}'),
-            sprintf(str_replace('%d', '%s', Channel::LIBRARY_NOT_IN_SHELVES), '${libraryId}'),
-            sprintf(str_replace('%d', '%s', Channel::LIBRARY_SHELVES_ID), '${libraryId}', '${shelfId}'),
-        ] as $topic) {
-            self::assertStringContainsString("`$topic`", $script);
-        }
+        self::assertStringContainsString('"' . Channel::EVERY_LIBRARY . '"', $script);
     }
 }

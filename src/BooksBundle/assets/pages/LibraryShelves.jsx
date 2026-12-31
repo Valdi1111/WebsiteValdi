@@ -3,13 +3,13 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
-import useMercureTopic, { BOOK_ACTIONS, libraryTopics, useDebouncedCallback } from "@BooksBundle/components/library/list/useMercureTopic";
-import ReleaseCheckBanner from "@BooksBundle/components/library/shelves/ReleaseCheckBanner";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfRow from "@BooksBundle/components/library/shelves/ShelfRow";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
-import useReleaseCheck, { isActive, RELEASE_CHECK_ACTION, RELEASE_CHECK_REFRESH } from "@BooksBundle/components/library/shelves/useReleaseCheck";
+import useBookUpdates, { useDebouncedCallback, useNewCovers } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import { isActive } from "@CoreBundle/components/activity/activities";
+import { useActivities, useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { CalendarOutlined, PlusOutlined, SyncOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Flex, Select, Spin, Tooltip } from "antd";
@@ -51,12 +51,12 @@ const COMPARATORS = {
  * The shelves index: one row per shelf with its cover, counts and the user's progress, in as many columns as fit (one
  * on a phone). "Not in shelves" comes first, while some books have no shelf. The search (name or folder) and the
  * order are applied here and kept in the URL (?q=&sort=). "Upcoming" lists the volumes to come of every shelf. Admins add shelves from the toolbar, and look for new volumes
- * of the series ("Check new volumes"): it runs in the background and a banner follows it (useReleaseCheck), also on a
- * page opened meanwhile.
+ * of the series ("Check new volumes"): it runs in the background, the panel in the header follows it, and the index is
+ * loaded again at its end.
  *
- * The counts follow the library: the page listens to the book updates of "All books" and reloads the index once they
- * stop for half a second, and after a reconnection to the hub (updates may have been missed while the stream was
- * down).
+ * The counts follow the library: the page listens to the updates of its books and reloads the index once they stop for
+ * half a second. So do the covers it waits for, once they are made, and a connection to the hub that opens (updates may
+ * have been missed before it).
  */
 export default function LibraryShelves() {
     const [data, setData] = React.useState(null);
@@ -73,39 +73,27 @@ export default function LibraryShelves() {
     const isMobile = useIsMobile();
     const isAdmin = useIsBooksAdmin();
 
-    const { check, follow, dismiss } = useReleaseCheck();
-    const checking = isActive(check);
+    const checkKey = `books.releases.${libraryId}`;
+    const checking = isActive(useActivity(checkKey));
+    const { refresh: refreshActivities } = useActivities();
     const load = React.useCallback(() => api
         .shelves()
         .get()
         .then(res => {
             setData(res.data);
             setError(null);
-            follow(res.data.release_check);
-        }, err => setError(err.response?.data?.detail ?? err.message ?? 'The request failed.')), [api, follow]);
+        }, err => setError(err.response?.data?.detail ?? err.message ?? 'The request failed.')), [api]);
 
     React.useEffect(() => {
         load();
     }, [load]);
 
-    React.useEffect(() => {
-        if (!checking) {
-            return;
-        }
-        const timer = setInterval(load, RELEASE_CHECK_REFRESH);
-        return () => clearInterval(timer);
-    }, [checking, load]);
-
     const reload = useDebouncedCallback(load, 500);
-    useMercureTopic(libraryTopics(libraryId).all, payload => {
-        if (payload.action === RELEASE_CHECK_ACTION) {
-            follow(payload.check);
-        }
-        // The new volumes are in the index, once the check is over
-        if (BOOK_ACTIONS.includes(payload.action) || (payload.action === RELEASE_CHECK_ACTION && !isActive(payload.check))) {
-            reload();
-        }
-    }, data !== null, reload);
+    const follow = () => data !== null && reload();
+    useBookUpdates(book => book.library_id === libraryId, follow);
+    useNewCovers((data?.shelves ?? []).filter(shelf => shelf.cover_url === null && shelf.cover_book_id !== null).map(shelf => shelf.cover_book_id), follow);
+    // The new volumes are in the index
+    useActivityChange(checkKey, reload, true);
 
     const setParam = React.useCallback((name, value) => setSearchParams(previous => {
         const next = new URLSearchParams(previous);
@@ -127,7 +115,7 @@ export default function LibraryShelves() {
         .withErrorHandling()
         .shelves()
         .checkReleases()
-        .then(res => follow(res.data), () => {});
+        .then(refreshActivities, () => {});
 
     let content;
     if (error && !data) {
@@ -178,7 +166,7 @@ export default function LibraryShelves() {
                 </Button>
                 {isAdmin && <>
                     <Tooltip title="Looks for the volumes of each series that came out after the last one of its shelf">
-                        <Button icon={<SyncOutlined/>} disabled={!data?.shelves.length || checking} onClick={checkNewVolumes} aria-label="Check new volumes">
+                        <Button icon={<SyncOutlined spin={checking}/>} disabled={!data?.shelves.length || checking} onClick={checkNewVolumes} aria-label="Check new volumes">
                             {isMobile ? null : 'Check new volumes'}
                         </Button>
                     </Tooltip>
@@ -203,7 +191,6 @@ export default function LibraryShelves() {
                 aria-label="Sort by"
             />
         </BooksToolbar>
-        {isAdmin && check && <ReleaseCheckBanner check={check} onDismiss={dismiss}/>}
         {content}
     </PageBody>;
 }

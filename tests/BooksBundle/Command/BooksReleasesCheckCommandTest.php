@@ -78,10 +78,10 @@ class BooksReleasesCheckCommandTest extends TestCase
         $repository->method('findBy')->willReturn(array_values($libraries));
         $repository->method('find')->willReturnCallback(static fn (int $id): ?Library => $libraries[$id] ?? null);
         $checker = $this->createStub(ReleaseChecker::class);
-        $checker->method('check')->willReturnCallback(function (int $library) use ($result): array {
-            $this->checked[] = $library;
+        $checker->method('check')->willReturnCallback(function (Library $library) use ($result): array {
+            $this->checked[] = (int) $library->getId();
 
-            return $result + ['id' => 'a', 'library' => $library, 'status' => 'completed', 'total' => 9, 'processed' => 9, 'unlinked' => [], 'errors' => [], 'error' => null];
+            return $result + ['id' => 'a', 'status' => 'completed', 'total' => 9, 'processed' => 9, 'with_new' => 0, 'unlinked' => [], 'errors' => [], 'error' => null];
         });
 
         return new CommandTester(new BooksReleasesCheckCommand($repository, $checker));

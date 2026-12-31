@@ -20,7 +20,7 @@ function StatusIcon({ status }) {
 
 /**
  * Banner of an operation that runs in the background, above the list it changes: what it is, how far it is and how it
- * ended. The pull operations and the check for new volumes of the books show their own tags and details in it.
+ * ended. The pull operations show their own tags and details in it.
  *
  * @param {'queued'|'running'|'completed'|'failed'} status
  * @param {React.ReactNode} label

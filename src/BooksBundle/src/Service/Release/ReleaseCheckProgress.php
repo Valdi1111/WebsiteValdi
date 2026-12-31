@@ -2,104 +2,75 @@
 
 namespace App\BooksBundle\Service\Release;
 
-use App\BooksBundle\Model\Channel;
-use Psr\Cache\CacheItemPoolInterface;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Target;
-use Symfony\Component\Mercure\HubInterface;
-use Symfony\Component\Mercure\Update;
-use Symfony\Component\Uid\Uuid;
+use App\BooksBundle\Entity\Library;
+use App\BooksBundle\Service\BooksOperationProgress;
 
 /**
- * The last check for new volumes of each library, for the banner of the shelves index: kept in the cache for the pages
- * opened meanwhile, and published on the topic of the library at every step.
+ * The state of the last check for new volumes of a library: of() gives the one to read and write, the service itself is of
+ * none.
  *
- * @phpstan-type Check array{id: string, library: int, status: 'queued'|'running'|'completed'|'failed', total: int, processed: int, unlinked: list<array{id: int, name: string}>, errors: list<array{id: int, name: string}>, error: ?string}
+ * @phpstan-type Check array{id: string, status: 'queued'|'running'|'completed'|'failed', queued_at: string, started_at: ?string, ended_at: ?string, total: int, processed: int, with_new: int, unlinked: list<array{id: int, name: string}>, errors: list<array{id: int, name: string}>, error: ?string}
+ *
+ * @extends BooksOperationProgress<Check>
  */
-class ReleaseCheckProgress
+class ReleaseCheckProgress extends BooksOperationProgress
 {
-    public const string ACTION = 'releases:progress';
-
-    private const int TTL = 3600;
-    /** A check that stops without a word (a worker killed) is forgotten: every shelf saves it again within seconds */
-    private const int RUNNING_TTL = 300;
-
-    public function __construct(
-        #[Target('books.release_check.cache')]
-        private readonly CacheItemPoolInterface $cache,
-        private readonly HubInterface           $hub,
-        private readonly ?LoggerInterface       $logger = null,
-    ) {
+    public function of(Library $library): static
+    {
+        return $this->ofLibrary('releases', $library);
     }
 
-    /**
-     * @return Check|null
-     */
-    public function get(int $library): ?array
+    protected function blank(): array
     {
-        return $this->cache->getItem((string) $library)->get();
-    }
-
-    /**
-     * @param Check|null $check
-     */
-    public static function isActive(?array $check): bool
-    {
-        return in_array($check['status'] ?? null, ['queued', 'running'], true);
-    }
-
-    /**
-     * @return Check
-     */
-    public function queue(int $library): array
-    {
-        return $this->save([
-            'id' => Uuid::v4()->toRfc4122(),
-            'library' => $library,
-            'status' => 'queued',
+        return [
             'total' => 0,
             'processed' => 0,
+            'with_new' => 0,
             'unlinked' => [],
             'errors' => [],
             'error' => null,
+        ];
+    }
+
+    protected function title(): string
+    {
+        return 'New volumes';
+    }
+
+    protected function link(): string
+    {
+        return self::shelvesPath($this->library()['id']);
+    }
+
+    /** "40 shelves checked, 3 with new volumes, 2 without a series" */
+    protected function result(array $run): string
+    {
+        $counts = array_filter(['with new volumes' => $run['with_new'], 'without a series' => count($run['unlinked'])]);
+
+        return implode(', ', [
+            sprintf('%d %s checked', $run['processed'], $run['processed'] === 1 ? 'shelf' : 'shelves'),
+            ...array_map(static fn (string $what, int $count): string => "$count $what", array_keys($counts), $counts),
         ]);
     }
 
-    /**
-     * The check that was waiting, or a new one for a check nobody queued (at night).
-     *
-     * @return Check
-     */
-    public function start(int $library, int $total): array
+    protected function details(array $run): array
     {
-        $check = $this->get($library);
-        if (($check['status'] ?? null) !== 'queued') {
-            $check = $this->queue($library);
-        }
-
-        return $this->save(['status' => 'running', 'total' => $total] + $check);
+        return [
+            $this->shelves('No series found on RanobeDB, set it in "Edit"', $run['unlinked']),
+            $this->shelves('RanobeDB answered with an error, try again later', $run['errors']),
+        ];
     }
 
     /**
-     * @param Check $check
-     * @return Check
+     * @param list<array{id: int, name: string}> $shelves each with a link to its page
+     *
+     * @return array{title: string, items: list<array{text: string, link: string}>}
      */
-    public function save(array $check): array
+    private function shelves(string $title, array $shelves): array
     {
-        $item = $this->cache->getItem((string) $check['library']);
-        $this->cache->save($item->set($check)->expiresAfter($check['status'] === 'running' ? self::RUNNING_TTL : self::TTL));
-
-        try {
-            $this->hub->publish(new Update(
-                [sprintf(Channel::LIBRARY_ALL, $check['library']), Channel::EVERY_LIBRARY],
-                json_encode(['action' => self::ACTION, 'check' => $check], JSON_THROW_ON_ERROR),
-                true,
-            ));
-        } catch (\Throwable $e) {
-            // The page also reads it from the index now and then
-            $this->logger?->warning('The progress of the check for new volumes could not be published: {error}', ['error' => $e->getMessage()]);
-        }
-
-        return $check;
+        return ['title' => $title, 'items' => array_map(fn (array $shelf): array => [
+            'text' => $shelf['name'],
+            'link' => $this->link() . '/' . $shelf['id'],
+        ], $shelves)];
     }
 }

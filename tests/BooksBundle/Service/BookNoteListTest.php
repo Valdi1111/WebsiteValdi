@@ -63,6 +63,7 @@ class BookNoteListTest extends TestCase
             return 42;
         });
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturn(true);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/$filter/$path");
 
         return new BookNoteList($repository, new BookCoverUrlGenerator($cacheManager));

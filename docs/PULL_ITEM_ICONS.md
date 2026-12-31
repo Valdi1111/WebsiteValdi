@@ -179,7 +179,7 @@ The game profile avatar (square, `profile.icon_url`, no preview) is the separate
   - The items are the distinct ones of the stored pulls of every profile, read from the rows of the CSV export, so the paths are those of the pulls page. Unknown pulls and gifts without an item are left out. The featured items of the banners table that nobody pulled are not generated.
   - Both filters by default (`--filter` can be repeated), every game or the one of `--game=<gameBiz>`. The images already cached are left alone and counted apart; `--force` generates them again.
   - The images are downloaded one at a time. One that cannot be generated does not stop the others: it is listed at the end, nothing is cached for it, and the exit code is a failure. A manual pull with a name typed by hand is always in that list when the name matches no item.
-  - The command writes in `public/media/cache/` as whoever runs it: on production run it as the deploy user, a member of `www-data` ([BooksBundle README §4.8](../src/BooksBundle/README.md#48-generating-the-cover-images-ahead-of-time-bookscoverswarmup) has the details). The deploy does not run it.
+  - The command writes in `public/media/cache/` as whoever runs it: on production run it as the deploy user, a member of `www-data` ([BooksBundle README §4.8](../src/BooksBundle/README.md#48-making-the-images-of-the-covers-bookscoverswarmup) has the details). The deploy does not run it.
 - **Clear cached pull item thumbnails / previews** (will regenerate on next request):
   ```bash
   php bin/console liip:imagine:cache:remove --filter=games_pull_item_icon

@@ -30,6 +30,7 @@ use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
+use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Editor\BookEditor;
 use App\BooksBundle\Service\NextBookFinder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
@@ -254,6 +255,7 @@ class ApiBooksController extends AbstractController
         ShelfRepository                   $shelfRepo,
         BookMetadataUpdater               $metadataUpdater,
         BookUpdatePublisher               $publisher,
+        CoverWarmup                       $covers,
     ): Response
     {
         if (!$this->getLibrary()->isAvailable()) {
@@ -293,6 +295,7 @@ class ApiBooksController extends AbstractController
         $this->entityManager->flush();
 
         $publisher->publish($book, BookUpdatePublisher::ADD);
+        $covers->start($book);
 
         return $this->json(['id' => $book->getId(), 'shelf_id' => $book->getShelfId()]);
     }
@@ -364,6 +367,7 @@ class ApiBooksController extends AbstractController
         #[MapEntity(message: "Book not found.")] Book $book,
         BookMetadataUpdater                           $metadataUpdater,
         BookUpdatePublisher                           $publisher,
+        CoverWarmup                                   $covers,
     ): Response
     {
         $this->assertBookInLibrary($book);
@@ -375,6 +379,7 @@ class ApiBooksController extends AbstractController
         $this->entityManager->flush();
 
         $publisher->publish($book, BookUpdatePublisher::RECREATE);
+        $covers->start($book);
 
         return $this->json(['id' => $book->getId(), 'shelf_id' => $book->getShelfId()]);
     }

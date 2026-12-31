@@ -17,7 +17,8 @@ const { Text } = Typography;
  * @property {number} folders_count
  * @property {?string} last_read
  * @property {?string} last_added
- * @property {?string} cover_url
+ * @property {?number} cover_book_id the first book that has a cover
+ * @property {?string} cover_url its thumbnail, null until it is made
  * @property {number} new_volumes_count volumes of the series that came out after the last one of the shelf
  */
 

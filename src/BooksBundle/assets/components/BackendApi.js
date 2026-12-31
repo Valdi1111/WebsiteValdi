@@ -16,15 +16,15 @@ import axios from "axios";
 /**
  * @typedef {Object} ShelvesAPI
  * @property {() => Promise<axios.AxiosResponse<any>>} get {shelves: ShelfSummary[], not_in_shelves: ShelfSummary,
- *           upcoming_volumes: [{title, date, shelf: {id, name}}], release_check: ?ReleaseCheck}
+ *           upcoming_volumes: [{title, date, shelf: {id, name}}]}
  * @property {(id: string|number, withSubShelves?: boolean) => Promise<axios.AxiosResponse<any>>} getBooks {shelf, groups, books_count}
  * @property {(path: string) => Promise<axios.AxiosResponse<any>>} preview what a shelf on a folder would hold:
  *           {path, name, name_available, books: [{id, title, url, cover_url, shelf}], unregistered_count}
  * @property {(path:string, name: string) => Promise<axios.AxiosResponse<any>>} add
  * @property {(id: string|number, name: string, ranobedbId: ?number) => Promise<axios.AxiosResponse<any>>} edit null: the
  *           series is found by the name of the shelf
- * @property {() => Promise<axios.AxiosResponse<any>>} checkReleases queues a check for new volumes of the library: the
- *           ReleaseCheck (useReleaseCheck.js), the one already waiting or running if any
+ * @property {() => Promise<axios.AxiosResponse<any>>} checkReleases queues a check for new volumes of the library, which
+ *           the panel in the header then shows; not a second one while it waits or runs
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} delete
  */
 

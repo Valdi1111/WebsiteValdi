@@ -58,7 +58,7 @@ class ShelfSummaryBuilder
     private function summary(?int $id, ?string $name, ?string $path, array $rows, int $newVolumes = 0): ShelfSummary
     {
         $read = $reading = 0;
-        $lastRead = $lastAdded = $coverUrl = null;
+        $lastRead = $lastAdded = $coverBook = $coverUrl = null;
         $folders = [];
         // The books in no shelf are counted in the folders of the library root
         $base = rtrim($path ?? '', '/') . '/';
@@ -76,7 +76,9 @@ class ShelfSummaryBuilder
             if ($lastAdded === null || $row['created'] > $lastAdded) {
                 $lastAdded = $row['created'];
             }
-            if ($coverUrl === null && $row['cover']) {
+            // Not the next one while its thumbnail waits: that is another volume
+            if ($coverBook === null && $row['cover']) {
+                $coverBook = $row['id'];
                 $coverUrl = $this->coverUrlGenerator->url($row['id'], $row['coverVersion'], BookMetadataNormalizer::FILTER_THUMB);
             }
             if (str_starts_with($row['url'], $base)) {
@@ -97,6 +99,7 @@ class ShelfSummaryBuilder
             foldersCount: count($folders),
             lastRead: $lastRead,
             lastAdded: $lastAdded,
+            coverBookId: $coverBook,
             coverUrl: $coverUrl,
             newVolumesCount: $newVolumes,
         );

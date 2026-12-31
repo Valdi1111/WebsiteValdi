@@ -42,6 +42,9 @@ class HoyolabCookieUtilsService
      */
     public const string APP_LOGIN_SALT = 'IZPgfb0dRPtBeLuFkdDznSZ6f4wWt6y2';
 
+    /** These requests do not go through hoyoverse.hoyolab.client: the same timeout, instead of 60 seconds */
+    private const int TIMEOUT_SECONDS = 10;
+
     public function __construct(
         private readonly HttpClientInterface   $httpClient,
         #[Target('hoyoverse')]
@@ -215,6 +218,7 @@ class HoyolabCookieUtilsService
                 'json' => [
                     'dst_token_types' => [2, 4], // 2 = ltoken_v2, 4 = cookie_token_v2
                 ],
+                'timeout' => self::TIMEOUT_SECONDS,
             ]);
 
             $statusCode = $response->getStatusCode();
@@ -384,6 +388,7 @@ class HoyolabCookieUtilsService
                     'Content-Type' => 'application/json',
                 ],
                 'json' => $body,
+                'timeout' => self::TIMEOUT_SECONDS,
             ]);
 
             $data = $response->toArray(false);

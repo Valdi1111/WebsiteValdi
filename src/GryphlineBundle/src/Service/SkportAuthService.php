@@ -27,6 +27,9 @@ class SkportAuthService
     public const string BINDING_BASE_URL = 'https://binding-api-account-prod.gryphline.com';
     public const int SESSION_TTL_SECONDS = 2700; // 45 minutes
 
+    /** The binding API does not go through the scoped clients: the same timeout, instead of 60 seconds */
+    private const int BINDING_TIMEOUT_SECONDS = 10;
+
     /** Whether the last change of the flag was made here, or another worker had already saved it */
     private bool $stateChangedHere = false;
 
@@ -377,6 +380,7 @@ class SkportAuthService
                 'token' => $oauthToken,
                 'Accept' => 'application/json',
             ],
+            'timeout' => self::BINDING_TIMEOUT_SECONDS,
         ]);
 
         try {
@@ -426,6 +430,7 @@ class SkportAuthService
                 'token' => $oauthToken,
                 'uid' => $endfieldUid,
             ],
+            'timeout' => self::BINDING_TIMEOUT_SECONDS,
         ]);
 
         $u8Data = $u8Response->toArray(false);

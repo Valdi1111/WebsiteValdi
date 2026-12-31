@@ -2,11 +2,16 @@ http_client:
     scoped_clients:
         hoyoverse.hoyolab.client:
             scope: 'https://.*'
-            timeout: 30 # Timeout in seconds (equivalent to 30000 ms)
+            # One worker runs the tasks of every provider: a HoYoLAB that does not answer must not hold it for long. The
+            # slowest answer seen took 3.4 seconds
+            timeout: 10
+            max_connect_duration: 5
+            # Never a POST: a check-in or a redemption sent again after a second would skip its pace. Nor 429 and 503,
+            # whose Retry-After would be waited for whatever its length. Messenger tries those messages again
             retry_failed:
-                max_retries: 3    # Equivalent to retryAttempts
-                delay: 1000       # Wait between retries in ms (1 second)
-                http_codes: [ 429, 500, 502, 503, 504 ] # HTTP status codes to retry on
+                max_retries: 1
+                delay: 1000
+                http_codes: { 500: [GET], 502: [GET], 504: [GET] }
             headers:
                 'Referer': 'https://act.hoyolab.com'
                 'x-rpc-app_version': '1.5.0'
@@ -15,6 +20,8 @@ http_client:
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
         hoyoverse.redeemable_codes.client:
             base_uri: 'https://api.ennead.cc'
+            # One message reads the lists of five games
+            timeout: 10
         hoyoverse.passport.client:
             base_uri: 'https://sg-public-api.hoyoverse.com'
             timeout: 30

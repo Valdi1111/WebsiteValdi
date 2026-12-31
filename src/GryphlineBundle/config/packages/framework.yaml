@@ -1,22 +1,25 @@
 http_client:
     scoped_clients:
+        # Short waits, no POST sent twice and no Retry-After: see hoyoverse.hoyolab.client
         gryphline.as.client:
             base_uri: 'https://as.gryphline.com'
-            timeout: 30
+            timeout: 10
+            max_connect_duration: 5
             retry_failed:
-                max_retries: 3
+                max_retries: 1
                 delay: 1000
-                http_codes: [ 429, 500, 502, 503, 504 ]
+                http_codes: { 500: [GET], 502: [GET], 504: [GET] }
             headers:
                 'Accept': 'application/json'
                 'Content-Type': 'application/json'
         gryphline.skport.client:
             base_uri: 'https://zonai.skport.com'
-            timeout: 30
+            timeout: 10
+            max_connect_duration: 5
             retry_failed:
-                max_retries: 3
+                max_retries: 1
                 delay: 1000
-                http_codes: [ 429, 500, 502, 503, 504 ]
+                http_codes: { 500: [GET], 502: [GET], 504: [GET] }
             headers:
                 'Accept': 'application/json'
                 'platform': '3'

@@ -1,6 +1,5 @@
 cache:
     pools:
-        # State of the last check for new volumes of each library, and of the last run of the covers
-        # (BooksOperationProgress)
+        # State of the operations of the worker, with the books that are left to do (BooksOperationProgress)
         books.operations.cache:
             adapter: cache.adapter.filesystem

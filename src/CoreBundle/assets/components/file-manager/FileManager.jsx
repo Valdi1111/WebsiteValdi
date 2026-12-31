@@ -54,7 +54,8 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     const [resultFile, setResultFile] = React.useState(null);
     const [clipboard, setClipboard] = React.useState(null);
     const [treeDrawerOpen, setTreeDrawerOpen] = React.useState(false);
-    const [showTree, setShowTree] = React.useState(true); // Controls desktop directory tree collapse state
+    // The tree next to the table, from md up. On a tablet it takes the room of the names: hidden until it is asked for
+    const [showTree, setShowTree] = React.useState(() => window.matchMedia('(min-width: 992px)').matches);
     const [view, setView] = useFilesView();
     // Widths of the side panels of the desktop splitter, kept while they are hidden. Always percentages: antd limits the
     // sizes only while dragging, so with px widths a narrower window would leave no room for the files table

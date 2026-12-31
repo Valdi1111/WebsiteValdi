@@ -2,19 +2,19 @@ import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BookCard from "@BooksBundle/components/library/item/BookCard";
+import useRefreshMetadata from "@BooksBundle/components/library/item/useRefreshMetadata";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
-import { ActiveFilters, FilterField, FiltersButton, SortControl } from "@BooksBundle/components/library/list/ListFilters";
+import { ActiveFilters, FilterField, ListControls, SortControl } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
-import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useBookList from "@BooksBundle/components/library/list/useBookList";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
-import { FileSearchOutlined, PlusOutlined } from "@ant-design/icons";
+import { FileSearchOutlined, PlusOutlined, RedoOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Flex, Segmented, Select, Spin, Tooltip } from "antd";
 import { useSearchParams } from "react-router";
 import React from "react";
@@ -41,7 +41,7 @@ const STATUSES = [
  * Every book of the library, in a grid of cards loaded page by page (infinite scroll). The search, the sort, its
  * direction and the filters (reading status, shelf or no shelf) are applied by the server and kept in the URL
  * (?q=&sort=&order=&status=&shelf=), so the back button and a reload keep them. The default order is the books read
- * most recently first. Admins get "Add books" and "Check files" (useFileCheck).
+ * most recently first. Admins get "Add books", "Check files" (useFileCheck) and "Refresh metadata" (useRefreshMetadata).
  *
  * Several books can be selected, by every user, for the actions of useBookBulkActions. Only the books loaded so far:
  * a search, a filter or a sort starts the list over, and the selected books its first page does not have are no longer
@@ -73,6 +73,7 @@ export default function LibraryAll() {
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
     const { missingFiles, checking, checkFiles, forgetMissing } = useFileCheck();
+    const refreshMetadata = useRefreshMetadata();
 
     // The shelves of the filter, loaded once
     const [shelves, setShelves] = React.useState(null);
@@ -156,6 +157,7 @@ export default function LibraryAll() {
                     selecting={selection.selecting}
                     selected={selection.keys.has(book.id)}
                     onSelect={selection.toggle}
+                    onRefresh={refreshMetadata}
                 />)}
             </BookGrid>
         </Spin>;
@@ -187,6 +189,9 @@ export default function LibraryAll() {
                             {isMobile ? null : 'Check files'}
                         </Button>
                     </Tooltip>
+                    <Tooltip title="Refresh metadata of the whole library">
+                        <Button icon={<RedoOutlined/>} disabled={totalCount === 0} onClick={() => refreshMetadata('the library', {})} aria-label="Refresh metadata"/>
+                    </Tooltip>
                     <Button type="primary" icon={<PlusOutlined/>} onClick={() => openBookAdd()} aria-label="Add books">
                         {isMobile ? null : 'Add books'}
                     </Button>
@@ -198,14 +203,17 @@ export default function LibraryAll() {
                 onSearch={onSearch}
                 placeholder="Search title, author, series, path"
             />
-            <SortControl
-                sorts={SORTS}
-                value={sort.value}
-                descending={descending}
-                onSort={value => setParam('sort', value)}
-                onOrder={value => setParam('order', value)}
-            />
-            <FiltersButton count={filterCount}>
+            <ListControls
+                main={<SortControl
+                    sorts={SORTS}
+                    value={sort.value}
+                    descending={descending}
+                    onSort={value => setParam('sort', value)}
+                    onOrder={value => setParam('order', value)}
+                />}
+                count={filterCount}
+                coverSize
+            >
                 <FilterField label="Reading status">
                     <Segmented
                         block
@@ -229,8 +237,7 @@ export default function LibraryAll() {
                         ]}
                     />
                 </FilterField>
-            </FiltersButton>
-            {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
+            </ListControls>
         </BooksToolbar>
         <ActiveFilters filters={activeFilters} onRemove={key => setParam(key, '')} onClear={clearFilters}/>
         {content}

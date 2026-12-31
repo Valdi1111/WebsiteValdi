@@ -1,10 +1,10 @@
 # Mercure authorization: one cookie for the whole site
 
 The pages receive live updates through **private** Mercure updates (Server-Sent Events from the hub on `mercure.<domain>`):
-- the Books library lists, and the check for new volumes of the Books;
+- the Books library lists, and the covers of the Books, as they are made;
 - the pull imports of the game providers;
 - the Anime downloads (changes, progress, failures);
-- the long operations of a site, for the icon of its header (today the ones of the Anime and of the Manga);
+- the long operations of a site, for the icon of its header (Anime, Books and Manga);
 - the covers of the Manga, as they are made.
 
 To receive a private update, the browser sends the hub a JWT listing the topics it may receive: the `__Secure-mercure_access_token` cookie. This guide explains how the site builds that cookie, how the pages keep it valid, and what the hub must support.

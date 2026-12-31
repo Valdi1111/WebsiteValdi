@@ -30,8 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *   the placeholders of each DQL; LIKE wildcards in a search word are escaped; the page has the offset and the limit;
  * - getWithPath() (the books of a new shelf): LIKE wildcards of the folder are escaped, the metadata and the shelf come
  *   with the books, and the books the collation takes for the folder ("/abc" for "/Abc") are left out;
- * - findByShelf(), findNotInShelves(), shelfStatistics(), findIdsWithCover() (the books with a cover, by id) and
- *   getFilePaths() (the id and path of every book of the library) compile too.
+ * - findByShelf(), findNotInShelves(), shelfStatistics(), findIdsWithCover() (the books with a cover, by id), findIds()
+ *   (the books to refresh) and getFilePaths() (the id and path of every book of the library) compile too.
  */
 class BookRepositoryTest extends KernelTestCase
 {
@@ -407,6 +407,39 @@ class BookRepositoryTest extends KernelTestCase
         $this->assertSame('SELECT b.id FROM App\BooksBundle\Entity\Book b INNER JOIN b.bookMetadata bm WHERE bm.cover = :cover ORDER BY b.id ASC', $dql);
         $this->assertSame(['cover' => true], $this->recordedParameters[0]);
         $this->assertParametersMatchPlaceholders($dql, $this->recordedParameters[0]);
+        $compiled = $this->compile($dql);
+        $this->assertSame([], $compiled['deprecations']);
+        $this->assertStringContainsString('FROM book ', $compiled['sql']);
+    }
+
+    /**
+     * @return iterable<string, array{?list<int>, ?string, string, array<string, mixed>}>
+     */
+    public static function booksToRefresh(): iterable
+    {
+        yield 'all of them' => [null, null, '', []];
+        yield 'some' => [[7, 8], null, ' AND b.id IN (:ids)', ['ids' => [7, 8]]];
+        yield 'none' => [[], null, ' AND b.id IN (:ids)', ['ids' => []]];
+        yield 'a shelf' => [null, '5', ' AND IDENTITY(b.shelf) = :shelf', ['shelf' => 5]];
+        yield 'in no shelf' => [null, 'none', ' AND b.shelf IS NULL', []];
+    }
+
+    /**
+     * @param ?list<int>           $ids
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('booksToRefresh')]
+    public function testTheIdsOfTheBooksToRefreshCompile(?array $ids, ?string $shelf, string $where, array $parameters): void
+    {
+        $library = $this->library();
+        $repository = new BookRepository($this->searchRegistry());
+
+        $this->assertSame([], $repository->findIds($library, $ids, $shelf));
+
+        $this->assertCount(1, $this->recordedDql);
+        $dql = $this->recordedDql[0];
+        $this->assertSame("SELECT b.id FROM App\BooksBundle\Entity\Book b WHERE b.library = :library$where ORDER BY b.url ASC", $dql);
+        $this->assertSame(['library' => $library] + $parameters, $this->recordedParameters[0]);
         $compiled = $this->compile($dql);
         $this->assertSame([], $compiled['deprecations']);
         $this->assertStringContainsString('FROM book ', $compiled['sql']);

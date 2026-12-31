@@ -80,7 +80,12 @@ class CoverWarmup
                 $made[$series] = true;
             } catch (\Exception $e) {
                 $part = $this->partRepository->find($id);
-                $run['errors'][] = ['id' => $id, 'series' => $part?->getSeries()->getTitle() ?? '', 'part' => $part?->getPath(), 'error' => $e->getMessage()];
+                if ($part === null) {
+                    // Deleted meanwhile
+                    --$run['total'];
+                    continue;
+                }
+                $run['errors'][] = ['id' => $id, 'series' => $part->getSeries()->getTitle(), 'part' => $part->getPath(), 'error' => $e->getMessage()];
             }
             ++$run['processed'];
             $this->progress->save($run);

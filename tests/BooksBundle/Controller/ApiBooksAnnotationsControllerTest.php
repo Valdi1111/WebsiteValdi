@@ -35,7 +35,7 @@ use Symfony\Component\Serializer\SerializerInterface;
  *   leaves last_read alone; mark-read and mark-unread clear the position and its anchor, mark-read of a book never
  *   opened leaves it without last_read, and mark-unread creates nothing for it.
  *
- * The actions are called directly, like in ApiBooksAddControllerTest: no database, the entity manager is a stub that
+ * The actions are called directly, like in ApiBooksControllerTest: no database, the entity manager is a stub that
  * counts the flushes and the serializer a stub that records what the action answers with.
  */
 class ApiBooksAnnotationsControllerTest extends TestCase

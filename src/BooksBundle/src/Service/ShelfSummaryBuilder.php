@@ -69,7 +69,7 @@ class ShelfSummaryBuilder
             } elseif ($fraction > 0) {
                 ++$reading;
             }
-            // A progress at the very start is only the row "Add book" creates for the admin
+            // A progress at the very start is only the row "Add books" creates for the admin
             if ($fraction > 0 && $row['lastRead'] !== null && ($lastRead === null || $row['lastRead'] > $lastRead)) {
                 $lastRead = $row['lastRead'];
             }

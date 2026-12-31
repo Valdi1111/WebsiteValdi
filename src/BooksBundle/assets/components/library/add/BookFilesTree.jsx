@@ -100,10 +100,8 @@ function FileTitle({ file, mode }) {
  * @param {(keys: string[]) => void} onExpand the new expanded keys
  * @param {string[]} checkedKeys the keys of the checked files of the tree
  * @param {(keys: string[]) => void} onCheck the keys checked after a click, parents included
- * @param {boolean} disabled nothing can be checked, and titles do nothing when clicked: only the arrows still expand
- *        and collapse
  */
-export default function BookFilesTree({ mode, treeData, height, expandedKeys, onExpand, checkedKeys, onCheck, disabled = false }) {
+export default function BookFilesTree({ mode, treeData, height, expandedKeys, onExpand, checkedKeys, onCheck }) {
     const titleRender = React.useCallback(node => (
         node.kind === "file" ? <FileTitle file={node.file} mode={mode}/> : <GroupTitle node={node}/>
     ), [mode]);
@@ -138,7 +136,6 @@ export default function BookFilesTree({ mode, treeData, height, expandedKeys, on
             selectedKeys={NO_KEYS}
             onSelect={onSelect}
             titleRender={titleRender}
-            disabled={disabled}
         />
     );
 }

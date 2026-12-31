@@ -48,8 +48,8 @@ export function volumeLabel(book) {
  *
  * Memoized apart from the selection: the menus are what a card costs, and "Select all" changes every card of the page.
  */
-const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, fileMissing }) {
-    const { id, shelf_id } = book;
+const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hideShelf, fileMissing, onRefresh }) {
+    const { id, url, shelf_id } = book;
     const { cover, cover_url, title, creator } = book.book_metadata ?? {};
     const propFraction = book.book_progress?.fraction ?? 0;
     // Mark as read / unread change it here: nothing is published for them. Every time the list is loaded again (new
@@ -64,7 +64,7 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
     const navigate = useNavigate();
     const isAdmin = useIsBooksAdmin();
     const { openBookDetail } = useBookDetail();
-    const { confirmRecreate, confirmDelete, markRead, markUnread } = useBookActions();
+    const { confirmDelete, markRead, markUnread } = useBookActions();
 
     const secondary = subtitle === 'volume'
         ? volumeLabel(book) ?? creator
@@ -96,12 +96,12 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
             items.push(
                 { type: 'divider' },
                 { key: 'edit', label: 'Edit EPUB', icon: <EditOutlined/>, onClick: () => navigate(paths.bookEdit(id)) },
-                { key: 'recreate', label: 'Recreate', icon: <RedoOutlined/>, onClick: () => confirmRecreate(id, title) },
+                { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, onClick: () => onRefresh(`“${title || url}”`, { books: [id] }) },
                 { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: () => confirmDelete(id, title) },
             );
         }
         return { items };
-    }, [id, title, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, confirmRecreate, confirmDelete]);
+    }, [id, url, title, read, hideShelf, shelf_id, isAdmin, api, paths, navigate, openBookDetail, markRead, markUnread, onRefresh, confirmDelete]);
 
     const badge = (icon, text, title, color) => <span
         title={title}
@@ -217,8 +217,8 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
  *
  * - With a mouse, hovering the cover dims it and shows the "read" sign, the detail button (bottom left) and the
  *   menu (bottom right). On touch devices the menu button sits next to the title instead.
- * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Edit EPUB, Recreate and Delete for
- *   the admins.
+ * - The menu: Read, Details, Mark as read / unread, Go to shelf, Download, then Edit EPUB, Refresh metadata and Delete
+ *   for the admins.
  * - A book open in the EPUB editor with changes not saved into its file yet shows "Unsaved changes" on its cover.
  * - After "Check files" found no file for the book, "File missing" on its cover.
  * - With `onSelect`, a checkbox at the top left of the cover: shown on hover, and on every card while the page is
@@ -234,9 +234,10 @@ const BookCardContent = React.memo(function BookCardContent({ book, subtitle, hi
  * @param {boolean} [selecting] the page is in selection mode (useSelection)
  * @param {boolean} [selected]
  * @param {(id: number, options: {range: boolean}) => void} [onSelect] must be stable
+ * @param {(name: string, what: {books: number[]}) => void} onRefresh see useRefreshMetadata
  */
 function BookCard({
-    book, subtitle = 'author', hideShelf = false, fileMissing = false, selecting = false, selected = false, onSelect,
+    book, subtitle = 'author', hideShelf = false, fileMissing = false, selecting = false, selected = false, onSelect, onRefresh,
 }) {
     const { token } = antdTheme.useToken();
 
@@ -260,7 +261,7 @@ function BookCard({
             onChange={event => onSelect(book.id, { range: event.nativeEvent.shiftKey })}
             aria-label={`Select ${book.book_metadata?.title ?? 'this book'}`}
         />}
-        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} fileMissing={fileMissing}/>
+        <BookCardContent book={book} subtitle={subtitle} hideShelf={hideShelf} fileMissing={fileMissing} onRefresh={onRefresh}/>
     </div>;
 }
 

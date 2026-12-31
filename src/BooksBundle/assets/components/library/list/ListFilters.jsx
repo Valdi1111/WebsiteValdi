@@ -6,7 +6,7 @@ import { Badge, Button, Flex, Popover, Select, Tag, Tooltip, Typography } from "
 import React from "react";
 
 /**
- * The sort of a list and its direction, in the toolbar of the books and of the manga.
+ * The sort of a list and its direction, for ListControls.
  *
  * @param {{value: string, label: string}[]} sorts
  * @param {string} value
@@ -22,7 +22,8 @@ export function SortControl({ sorts, value, descending, onSort, onOrder }) {
             value={value}
             onChange={onSort}
             options={sorts.map(({ value, label }) => ({ value, label }))}
-            style={{ width: isMobile ? 140 : 160 }}
+            // On a phone it is in the panel of ListControls
+            style={isMobile ? { flex: 1, minWidth: 0 } : { width: 160 }}
             aria-label="Sort by"
         />
         <Tooltip title={descending ? 'Descending' : 'Ascending'}>
@@ -36,7 +37,7 @@ export function SortControl({ sorts, value, descending, onSort, onOrder }) {
 }
 
 /**
- * A filter of FiltersButton, with its name above it
+ * A control of the panel of ListControls, with its name above it
  */
 export function FilterField({ label, children }) {
     return <div>
@@ -46,30 +47,35 @@ export function FilterField({ label, children }) {
 }
 
 /**
- * The button that opens the filters of a list, with the number of the ones in use. On a phone the size of the covers is
- * in there too.
+ * The controls of a list after its search, in the toolbars of the books and of the manga: the main one (the sort), the
+ * "Filters" button with the number of the ones in use, and the size of the covers. On a phone they would take a row of
+ * their own, and are used now and then: one button next to the search opens all of them.
  *
- * @param {number} count
+ * @param {React.ReactNode} main
+ * @param {string} [mainLabel] its name in the panel of the phone
+ * @param {React.ReactNode} [children] a FilterField for each filter
+ * @param {number} [count] of the filters in use
  * @param {number} [width] of the filters, when the screen has room for it
- * @param {React.ReactNode} children a FilterField for each filter
+ * @param {boolean} [coverSize] the list is a grid of covers
  */
-export function FiltersButton({ count, width = 300, children }) {
+export function ListControls({ main, mainLabel = 'Sort by', children = null, count = 0, width = 300, coverSize = false }) {
     const isMobile = useIsMobile();
 
-    return <Popover
-        trigger="click"
-        // On a phone the button is in the middle of the row: only the centered placement is moved back inside the screen
-        placement={isMobile ? 'bottom' : 'bottomRight'}
-        title={isMobile ? 'Filters and view' : 'Filters'}
-        content={<Flex vertical gap={12} style={{ width: isMobile ? `min(${width}px, 100vw - 40px)` : width }}>
-            {children}
-            {isMobile && <FilterField label="Cover size"><CardSizeSlider width="100%"/></FilterField>}
-        </Flex>}
-    >
-        <Badge count={count} size="small">
-            <Button icon={<FilterOutlined/>}>Filters</Button>
-        </Badge>
-    </Popover>;
+    const panel = <Flex vertical gap={12} style={{ width: isMobile ? `min(${width}px, 100vw - 40px)` : width }}>
+        {isMobile && <FilterField label={mainLabel}>{main}</FilterField>}
+        {children}
+        {isMobile && coverSize && <FilterField label="Cover size"><CardSizeSlider width="100%"/></FilterField>}
+    </Flex>;
+
+    return <>
+        {!isMobile && main}
+        {(isMobile || children) && <Popover trigger="click" placement="bottomRight" title={isMobile ? null : 'Filters'} content={panel}>
+            <Badge count={count} size="small">
+                <Button icon={<FilterOutlined/>} aria-label={isMobile ? 'Sort and filters' : undefined}>{isMobile ? null : 'Filters'}</Button>
+            </Badge>
+        </Popover>}
+        {!isMobile && coverSize && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
+    </>;
 }
 
 /**

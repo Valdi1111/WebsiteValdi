@@ -13,6 +13,7 @@ readonly class BookListQuery
 {
     /** Value of `shelf` for the books that are in no shelf */
     public const string SHELF_NONE = 'none';
+    public const string SHELF_PATTERN = '/^(none|[1-9]\d{0,9})\z/';
 
     public function __construct(
         #[Assert\Range(min: 1, max: 100)]
@@ -35,7 +36,7 @@ readonly class BookListQuery
 
         /** A shelf id, or `none` for the books without a shelf */
         #[Assert\NotBlank(allowNull: true)]
-        #[Assert\Regex(pattern: '/^(none|[1-9]\d{0,9})\z/', message: 'The shelf must be a shelf id or "none".')]
+        #[Assert\Regex(pattern: self::SHELF_PATTERN, message: 'The shelf must be a shelf id or "none".')]
         public ?string         $shelf = null,
     ) {
     }

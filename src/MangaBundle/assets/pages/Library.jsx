@@ -4,9 +4,8 @@ import { isActive } from "@CoreBundle/components/activity/activities";
 import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
-import { ActiveFilters, FilterField, FiltersButton, SortControl } from "@BooksBundle/components/library/list/ListFilters";
+import { ActiveFilters, FilterField, ListControls, SortControl } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
-import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
@@ -279,15 +278,19 @@ export default function Library() {
             </>}
         >
             <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
-            <SortControl
-                sorts={SORTS}
-                value={sort.value}
-                descending={descending}
-                // A new sort starts with its own natural direction
-                onSort={value => setParams({ sort: value, order: '' })}
-                onOrder={value => setParams({ order: value })}
-            />
-            <FiltersButton count={(filter ? 1 : 0) + (group ? 1 : 0)} width={340}>
+            <ListControls
+                main={<SortControl
+                    sorts={SORTS}
+                    value={sort.value}
+                    descending={descending}
+                    // A new sort starts with its own natural direction
+                    onSort={value => setParams({ sort: value, order: '' })}
+                    onOrder={value => setParams({ order: value })}
+                />}
+                count={(filter ? 1 : 0) + (group ? 1 : 0)}
+                width={340}
+                coverSize
+            >
                 <FilterField label="Reading status">
                     <Segmented
                         block
@@ -309,8 +312,7 @@ export default function Library() {
                         options={list.translationGroups.map(value => ({ value, label: value }))}
                     />
                 </FilterField>}
-            </FiltersButton>
-            {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
+            </ListControls>
         </BooksToolbar>
         <ActiveFilters filters={activeFilters} onRemove={key => setParams({ [key]: '' })} onClear={clearFilters}/>
         {content}

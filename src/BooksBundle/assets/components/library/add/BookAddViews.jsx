@@ -40,9 +40,8 @@ const noShrink = { flex: "none" };
  * @param {(view: "folders"|"recent") => void} onViewChange
  * @param {Set<string>} selected the paths of the selected files
  * @param {(update: (previous: Set<string>) => Set<string>) => void} onSelectedChange a state setter of `selected`
- * @param {boolean} disabled the selection can't be changed (books are being added)
  */
-export default function BookAddViews({ files, folder, view, onViewChange, selected, onSelectedChange, disabled = false }) {
+export default function BookAddViews({ files, folder, view, onViewChange, selected, onSelectedChange }) {
     const [search, setSearch] = React.useState("");
     const [restricted, setRestricted] = React.useState(true);
     // "Folders": the expanded folders the user chose, for the restriction and search they were chosen with ("basis");
@@ -130,7 +129,6 @@ export default function BookAddViews({ files, folder, view, onViewChange, select
             onExpand={onExpand}
             checkedKeys={checkedKeys}
             onCheck={onCheck}
-            disabled={disabled}
         />;
     } else {
         // Not measured yet: a virtual tree without a height would render every node

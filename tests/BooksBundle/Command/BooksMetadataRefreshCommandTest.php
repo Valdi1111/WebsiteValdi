@@ -6,28 +6,27 @@ use App\BooksBundle\Command\BooksMetadataRefreshCommand;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Repository\BookRepository;
+use App\BooksBundle\Repository\LibraryRepository;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookMetadataUpdater;
-use App\BooksBundle\Service\BookUpdatePublisher;
-use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
 use App\BooksBundle\Service\Epub\EpubPackageReader;
+use App\BooksBundle\Service\MetadataRefresher;
 use App\Tests\BooksBundle\Epub\EpubFixture;
-use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * books:metadata:refresh run with CommandTester on real files of a temporary library (real BookMetadataUpdater), the
- * repository, the entity manager and the publisher being stubs that record their calls:
- * - --dry-run prints the differences and writes nothing: no entity change, no flush, no Mercure update;
- * - a file that cannot be read is listed and the other books are still processed; the exit code is FAILURE as soon
- *   as one book failed;
- * - only the books that changed are flushed and published ("book:recreate"), in batches of 50, and the worker is asked
- *   for their covers once, at the end;
- * - --book limits the run to one book, and fails for an unknown id.
+ * books:metadata:refresh --dry-run on real files of a temporary library (real BookMetadataUpdater):
+ * - it prints the differences and changes no entity;
+ * - a file that cannot be read is listed and the other books are still read; the exit code is FAILURE as soon as one
+ *   book failed;
+ * - --book limits it to one book, and fails for an unknown id.
+ *
+ * MetadataRefresherTest has the refresh that the worker does.
  */
 class BooksMetadataRefreshCommandTest extends TestCase
 {
@@ -36,14 +35,6 @@ class BooksMetadataRefreshCommandTest extends TestCase
 
     /** @var array<int, Book> */
     private array $books = [];
-
-    private int $flushes = 0;
-
-    /** @var list<array{int, string}> book id and action of every published update */
-    private array $published = [];
-
-    /** @var list<list<Book>> the books of each time the covers were asked for */
-    private array $covers = [];
 
     /** @var list<string> repository methods called */
     private array $lookups = [];
@@ -74,22 +65,9 @@ class BooksMetadataRefreshCommandTest extends TestCase
 
             return array_values($this->books);
         });
-        $entityManager = $this->createStub(EntityManagerInterface::class);
-        $entityManager->method('flush')->willReturnCallback(function (): void {
-            ++$this->flushes;
-        });
-        $publisher = $this->createStub(BookUpdatePublisher::class);
-        $publisher->method('publish')->willReturnCallback(function (Book $book, string $action): void {
-            $this->published[] = [$book->getId(), $action];
-        });
         $updater = new BookMetadataUpdater(new EpubMetadataExtractor(new EpubPackageReader()), new BookFileLocator(), $this->createStub(CacheManager::class));
 
-        $covers = $this->createStub(CoverWarmup::class);
-        $covers->method('start')->willReturnCallback(function (Book ...$books): void {
-            $this->covers[] = $books;
-        });
-
-        return new CommandTester(new BooksMetadataRefreshCommand($repository, $updater, $publisher, $covers, $entityManager));
+        return new CommandTester(new BooksMetadataRefreshCommand($this->createStub(LibraryRepository::class), $repository, $this->createStub(MetadataRefresher::class), $updater));
     }
 
     /**
@@ -137,9 +115,6 @@ class BooksMetadataRefreshCommandTest extends TestCase
         $exitCode = $tester->execute(['--dry-run' => true]);
 
         $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertSame(0, $this->flushes);
-        $this->assertSame([], $this->published);
-        $this->assertSame([], $this->covers);
         $this->assertNull($this->books[1]->getBookMetadata(), 'The entity is untouched');
         $this->assertNull($this->books[3]->getBookMetadata());
         $display = self::display($tester);
@@ -147,7 +122,7 @@ class BooksMetadataRefreshCommandTest extends TestCase
         $this->assertStringContainsString('First Title', $display);
         $this->assertStringContainsString('#3 /Saga/Third.epub', $display);
         $this->assertStringContainsString('Third Title', $display);
-        $this->assertStringContainsString('2 book(s) read, 2 would change (dry run: nothing written), 0 unchanged, 0 error(s).', $display);
+        $this->assertStringContainsString('2 book(s) read, 2 would change (nothing is written), 0 unchanged, 0 error(s).', $display);
     }
 
     public function testDryRunStillReportsABadFile(): void
@@ -158,83 +133,12 @@ class BooksMetadataRefreshCommandTest extends TestCase
         $exitCode = $tester->execute(['--dry-run' => true]);
 
         $this->assertSame(Command::FAILURE, $exitCode);
-        $this->assertSame(0, $this->flushes);
-        $this->assertSame([], $this->published);
         $this->assertNull($this->books[1]->getBookMetadata());
         $this->assertNull($this->books[3]->getBookMetadata());
         $display = self::display($tester);
         $this->assertStringContainsString('/Broken.epub', $display);
         $this->assertStringContainsString('#3 /Saga/Third.epub', $display, 'The book after the bad one is still read');
-        $this->assertStringContainsString('3 book(s) read, 2 would change (dry run: nothing written), 0 unchanged, 1 error(s).', $display);
-    }
-
-    public function testABadFileIsReportedAndTheOthersAreProcessed(): void
-    {
-        $this->addTwoGoodBooksAndABadOne();
-        $tester = $this->tester();
-
-        $exitCode = $tester->execute([]);
-
-        $this->assertSame(Command::FAILURE, $exitCode, 'One error is a failure');
-        $this->assertSame('First Title', $this->books[1]->getBookMetadata()?->getTitle());
-        $this->assertNull($this->books[2]->getBookMetadata()?->getTitle());
-        $this->assertSame('Third Title', $this->books[3]->getBookMetadata()?->getTitle(), 'The book after the bad one is still processed');
-        $this->assertSame(1, $this->flushes);
-        $this->assertSame([[1, BookUpdatePublisher::RECREATE], [3, BookUpdatePublisher::RECREATE]], $this->published);
-        $display = self::display($tester);
-        $this->assertStringContainsString('1 book(s) could not be read', $display);
-        $this->assertStringContainsString('/Broken.epub', $display);
-        $this->assertStringContainsString('not a readable zip archive', $display);
-        $this->assertStringContainsString('3 book(s) read, 2 changed, 0 unchanged, 1 error(s).', $display);
-        $this->assertSame(['findBy'], $this->lookups);
-    }
-
-    public function testAMissingFileIsAnErrorToo(): void
-    {
-        $this->addBook(1, '/Gone.epub');
-        $this->addBook(2, '/../outside.epub');
-        $tester = $this->tester();
-
-        $exitCode = $tester->execute([]);
-
-        $this->assertSame(Command::FAILURE, $exitCode);
-        $this->assertSame(0, $this->flushes, 'Nothing changed: nothing to write');
-        $this->assertSame([], $this->published);
-        $this->assertStringContainsString('2 book(s) read, 0 changed, 0 unchanged, 2 error(s).', self::display($tester));
-    }
-
-    public function testUnchangedBooksAreNeitherWrittenNorPublished(): void
-    {
-        $this->writeEpub('First.epub', 'First Title');
-        $this->writeEpub('Second.epub', 'Second Title');
-        $this->addBook(1, '/First.epub');
-        $this->addBook(2, '/Second.epub');
-        $this->tester()->execute([]);
-        $this->flushes = 0;
-        $this->published = [];
-
-        // Only the second file changes
-        $this->writeEpub('Second.epub', 'Second Title, Revised');
-        $tester = $this->tester();
-        $exitCode = $tester->execute([]);
-
-        $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertSame(1, $this->flushes);
-        $this->assertSame([[2, BookUpdatePublisher::RECREATE]], $this->published);
-        $display = self::display($tester);
-        $this->assertStringNotContainsString('#1 /First.epub', $display);
-        $this->assertStringContainsString('#2 /Second.epub', $display);
-        $this->assertStringContainsString('Second Title, Revised', $display);
-        $this->assertStringContainsString('2 book(s) read, 1 changed, 1 unchanged, 0 error(s).', $display);
-
-        // And nothing at all the third time
-        $this->flushes = 0;
-        $this->published = [];
-        $tester = $this->tester();
-        $this->assertSame(Command::SUCCESS, $tester->execute([]));
-        $this->assertSame(0, $this->flushes);
-        $this->assertSame([], $this->published);
-        $this->assertStringContainsString('2 book(s) read, 0 changed, 2 unchanged, 0 error(s).', self::display($tester));
+        $this->assertStringContainsString('3 book(s) read, 2 would change (nothing is written), 0 unchanged, 1 error(s).', $display);
     }
 
     public function testOnlyTheBookAskedFor(): void
@@ -242,15 +146,11 @@ class BooksMetadataRefreshCommandTest extends TestCase
         $this->addTwoGoodBooksAndABadOne();
         $tester = $this->tester();
 
-        $exitCode = $tester->execute(['--book' => '3']);
+        $exitCode = $tester->execute(['--dry-run' => true, '--book' => '3']);
 
         $this->assertSame(Command::SUCCESS, $exitCode, 'The bad file of another book does not matter');
         $this->assertSame(['find'], $this->lookups);
-        $this->assertNull($this->books[1]->getBookMetadata());
-        $this->assertSame('Third Title', $this->books[3]->getBookMetadata()?->getTitle());
-        $this->assertSame(1, $this->flushes);
-        $this->assertSame([[3, BookUpdatePublisher::RECREATE]], $this->published);
-        $this->assertStringContainsString('1 book(s) read, 1 changed, 0 unchanged, 0 error(s).', self::display($tester));
+        $this->assertStringContainsString('1 book(s) read, 1 would change (nothing is written), 0 unchanged, 0 error(s).', self::display($tester));
     }
 
     public function testAnUnknownBookIsAFailure(): void
@@ -258,31 +158,35 @@ class BooksMetadataRefreshCommandTest extends TestCase
         $this->addTwoGoodBooksAndABadOne();
         $tester = $this->tester();
 
-        $exitCode = $tester->execute(['--book' => '99']);
+        $exitCode = $tester->execute(['--dry-run' => true, '--book' => '99']);
 
         $this->assertSame(Command::FAILURE, $exitCode);
         $this->assertStringContainsString('Book 99 not found.', self::display($tester));
-        $this->assertSame(0, $this->flushes);
-        $this->assertSame([], $this->published);
         $this->assertNull($this->books[1]->getBookMetadata());
     }
 
-    public function testChangesAreFlushedInBatches(): void
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function unclearInputs(): iterable
     {
-        // 120 books on the same file: batches of 50, 50 and 20
-        $this->writeEpub('Shared.epub', 'Shared Title');
-        for ($id = 1; $id <= 120; ++$id) {
-            $this->addBook($id, '/Shared.epub');
-        }
+        yield 'nothing' => [[]];
+        yield 'a book without --dry-run' => [['--book' => '3']];
+        yield 'both' => [['library' => '3', '--dry-run' => true]];
+        yield 'a book of the refresh that is queued' => [['library' => '3', '--book' => '3']];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     */
+    #[DataProvider('unclearInputs')]
+    public function testItSaysWhatToGive(array $input): void
+    {
         $tester = $this->tester();
 
-        $exitCode = $tester->execute([]);
-
-        $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertSame(3, $this->flushes);
-        $this->assertSame(range(1, 120), array_column($this->published, 0), 'Every changed book is published once');
-        $this->assertSame([array_values($this->books)], $this->covers, 'Once for all of them');
-        $this->assertStringContainsString('120 book(s) read, 120 changed, 0 unchanged, 0 error(s).', self::display($tester));
+        $this->assertSame(Command::INVALID, $tester->execute($input));
+        $this->assertStringContainsString('Give the id of a library', self::display($tester));
+        $this->assertSame([], $this->lookups);
     }
 
     public function testLongValuesAreShortenedInTheTable(): void

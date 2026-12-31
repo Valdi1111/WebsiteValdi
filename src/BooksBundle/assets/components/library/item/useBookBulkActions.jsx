@@ -1,4 +1,5 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
+import useRefreshMetadata from "@BooksBundle/components/library/item/useRefreshMetadata";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { BOOK_REQUESTS_AT_ONCE } from "@BooksBundle/constants";
 import { formatCount } from "@CoreBundle/format-utils";
@@ -7,11 +8,12 @@ import { Alert, Typography } from "antd";
 import React from "react";
 
 /**
- * The actions on the selected books: mark as read and as unread, and for the admins Recreate and Delete. Each sends the
- * request of the single book (useBookActions) once per book, a few at a time, in the dialog of useBulkAction.
+ * The actions on the selected books: mark as read and as unread, and for the admins Refresh metadata
+ * (useRefreshMetadata), which leaves the selection once it is queued, and Delete.
  *
- * The books done leave the selection, the others stay in it. At the end the list is loaded again once: nothing is
- * published for the reading status, and the page holds back the updates the other two publish.
+ * The other three send the request of the single book (useBookActions) once per book, a few at a time, in the dialog of
+ * useBulkAction. The books done leave the selection, the others stay in it. At the end the list is loaded again once:
+ * nothing is published for the reading status, and the page holds back the updates of Delete.
  *
  * @param {Object} options
  * @param {import("@CoreBundle/components/selection/useSelection").Selection} options.selection
@@ -23,6 +25,7 @@ import React from "react";
 export default function useBookBulkActions({ selection, run, reload, forgetMissing }) {
     const api = useBackendApi();
     const isAdmin = useIsBooksAdmin();
+    const refreshMetadata = useRefreshMetadata();
 
     const { items } = selection;
     const count = formatCount(items.length, 'book');
@@ -53,21 +56,6 @@ export default function useBookBulkActions({ selection, run, reload, forgetMissi
                 Your progress in {them} goes to the {where} and your saved position is cleared. Your bookmarks and notes stay.
             </Typography.Text>,
         },
-    });
-
-    const recreate = () => start({
-        task: book => api.books().recreate(book.id),
-        past: 'recreated',
-        doing: amount => `Recreating ${formatCount(amount, 'book')}`,
-        confirm: {
-            title: `Recreate ${count}?`,
-            okText: 'Recreate',
-            description: <Typography.Text type="secondary">
-                The metadata and the cover of each book are read from its file again. It can take a few seconds per book.
-            </Typography.Text>,
-        },
-        // Their files were read just now
-        onDone: forgetMissing,
     });
 
     const remove = () => {
@@ -104,7 +92,12 @@ export default function useBookBulkActions({ selection, run, reload, forgetMissi
     ];
     if (isAdmin) {
         actions.push(
-            { key: 'recreate', label: 'Recreate', icon: <RedoOutlined/>, onClick: recreate },
+            {
+                key: 'refresh',
+                label: 'Refresh metadata',
+                icon: <RedoOutlined/>,
+                onClick: () => refreshMetadata(count, { books: items.map(book => book.id) }, selection.stop),
+            },
             { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: remove },
         );
     }

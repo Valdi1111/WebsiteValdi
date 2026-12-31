@@ -8,13 +8,13 @@ use App\BooksBundle\Entity\BookNote;
 use App\BooksBundle\Entity\BookProgress;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Exception\BookFileNotFoundException;
-use App\BooksBundle\Exception\EpubReadException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Model\Api\BookAddInput;
 use App\BooksBundle\Model\Api\BookListQuery;
 use App\BooksBundle\Model\Api\BookmarkInput;
 use App\BooksBundle\Model\Api\BookmarkUpdateInput;
+use App\BooksBundle\Model\Api\MetadataRefreshInput;
 use App\BooksBundle\Model\Api\NoteInput;
 use App\BooksBundle\Model\Api\NoteUpdateInput;
 use App\BooksBundle\Model\Api\PositionInput;
@@ -24,14 +24,14 @@ use App\BooksBundle\Normalizer\BookNormalizer;
 use App\BooksBundle\Repository\BookBookmarkRepository;
 use App\BooksBundle\Repository\BookNoteRepository;
 use App\BooksBundle\Repository\BookRepository;
-use App\BooksBundle\Repository\ShelfRepository;
+use App\BooksBundle\Service\BookAdder;
+use App\BooksBundle\Service\BookAddProgress;
 use App\BooksBundle\Service\BookCoverLoader;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookFolderGrouper;
-use App\BooksBundle\Service\BookMetadataUpdater;
 use App\BooksBundle\Service\BookUpdatePublisher;
-use App\BooksBundle\Service\CoverWarmup;
 use App\BooksBundle\Service\Editor\BookEditor;
+use App\BooksBundle\Service\MetadataRefresher;
 use App\BooksBundle\Service\NextBookFinder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
@@ -49,9 +49,7 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -198,18 +196,21 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * The .epub files of the library that are not registered yet, by path. Each comes with its folder ("/" at the
-     * root), size, modification time (RFC 3339, UTC) and the shelf it will join when it is added: the shelf of its
-     * first-level folder, as POST /books picks it. 503 when the folder of the library is not there.
+     * The .epub files of the library that are not registered yet, by path, without the ones that "Add books" still has
+     * to do. Each comes with its folder ("/" at the root), size, modification time (RFC 3339, UTC) and the shelf it will
+     * join when it is added: the shelf of its first-level folder, as POST /books picks it. 503 when the folder of the
+     * library is not there.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/books/find-new', name: 'books_find_new', methods: ['GET'])]
-    public function apiBooksFindNew(BookRepository $bookRepo): Response
+    public function apiBooksFindNew(BookRepository $bookRepo, BookAddProgress $progress): Response
     {
         if (!$this->getLibrary()->isAvailable()) {
             return $this->libraryUnavailable();
         }
-        $registered = array_flip($bookRepo->getRegisteredPaths($this->getLibrary()));
+        // Before the registered ones: the worker takes a file off its list after it has registered it
+        $queued = array_column($progress->of($this->getLibrary())->get()['work'] ?? [], 'path');
+        $known = array_flip([...$queued, ...$bookRepo->getRegisteredPaths($this->getLibrary())]);
         $shelves = [];
         foreach ($this->getLibrary()->getShelves() as $shelf) {
             $shelves[$shelf->getPath()] = ['id' => $shelf->getId(), 'name' => $shelf->getName()];
@@ -218,7 +219,7 @@ class ApiBooksController extends AbstractController
         $files = [];
         foreach ($this->searchFiles() as $item) {
             $path = '/' . ltrim($item->path(), '/');
-            if (isset($registered[$path])) {
+            if (isset($known[$path])) {
                 continue;
             }
             $segments = explode('/', $path);
@@ -243,77 +244,38 @@ class ApiBooksController extends AbstractController
     }
 
     /**
-     * Registers an .epub file of the library: its metadata and cover are read from the file here, and it goes to the
-     * shelf of its first folder when there is one.
+     * "Add books": queues the .epub files, which the library_async worker reads and registers, and answers the state of
+     * the operation (BookAdder). What is wrong with a file is in its errors, in the panel. Here only 400 for a path that
+     * could leave the library, and 503 when the folder of the library is not there.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/books', name: 'books_add', methods: ['POST'])]
-    public function apiBooksAdd(
-        #[MapRequestPayload] BookAddInput $input,
-        #[CurrentUser] ?User              $user,
-        BookRepository                    $bookRepo,
-        ShelfRepository                   $shelfRepo,
-        BookMetadataUpdater               $metadataUpdater,
-        BookUpdatePublisher               $publisher,
-        CoverWarmup                       $covers,
-    ): Response
+    public function apiBooksAdd(#[MapRequestPayload] BookAddInput $input, #[CurrentUser] User $user, BookAdder $adder): Response
     {
         if (!$this->getLibrary()->isAvailable()) {
             return $this->libraryUnavailable();
         }
         try {
-            $url = $this->locator->normalize($input->url);
+            return $this->json($adder->start($this->getLibrary(), $input->files, $user), Response::HTTP_ACCEPTED);
         } catch (InvalidBookPathException $e) {
-            throw new BadRequestHttpException($e->getMessage(), $e);
+            return $this->problem(Response::HTTP_BAD_REQUEST, $e->getMessage());
         }
-        try {
-            $this->locate($url);
-        } catch (BookFileNotFoundException $e) {
-            return $this->fileProblem($e);
-        }
-        if ($bookRepo->findOneBy(['library' => $this->getLibrary(), 'url' => $url]) !== null) {
-            throw new ConflictHttpException('This file is already in the library.');
-        }
-
-        $book = new Book()
-            ->setUrl($url)
-            ->setLibrary($this->getLibrary());
-        $splits = explode('/', $url);
-        if (count($splits) > 2) {
-            $shelf = $shelfRepo->findOneBy(['library' => $this->getLibrary(), 'path' => '/' . $splits[1]]);
-            // MySQL ignores letter case and accents: the shelf of "/Café" is not the one of "/Cafe"
-            $book->setShelf($shelf?->getPath() === '/' . $splits[1] ? $shelf : null);
-        }
-        try {
-            $this->readMetadata($metadataUpdater, $book);
-        } catch (BookFileNotFoundException $e) {
-            return $this->fileProblem($e);
-        }
-        $book->addBookProgress(new BookProgress()->setUser($user));
-
-        $this->entityManager->persist($book);
-        $this->entityManager->flush();
-
-        $publisher->publish($book, BookUpdatePublisher::ADD);
-        $covers->start($book);
-
-        return $this->json(['id' => $book->getId(), 'shelf_id' => $book->getShelfId()]);
     }
 
     /**
-     * Reads the metadata of the book from its file: 422 when it is not a readable EPUB.
-     *
-     * @throws BookFileNotFoundException when there is no file to read (see fileProblem())
+     * "Refresh metadata": queues some books, a shelf or the whole library, whose metadata and cover the library_async
+     * worker reads again from the files, and answers the state of the operation (MetadataRefresher). 503 when the folder
+     * of the library is not there.
      */
-    private function readMetadata(BookMetadataUpdater $metadataUpdater, Book $book, bool $refreshCover = false): void
+    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
+    #[Route('/metadata/refresh', name: 'metadata_refresh', methods: ['POST'])]
+    public function apiMetadataRefresh(#[MapRequestPayload] MetadataRefreshInput $input, MetadataRefresher $refresher): Response
     {
-        try {
-            $metadataUpdater->update($book, $refreshCover);
-        } catch (InvalidBookPathException $e) {
-            throw new BadRequestHttpException($e->getMessage(), $e);
-        } catch (EpubReadException $e) {
-            throw new UnprocessableEntityHttpException('The file is not a readable EPUB: ' . $e->getMessage(), $e);
+        if (!$this->getLibrary()->isAvailable()) {
+            return $this->libraryUnavailable();
         }
+
+        return $this->json($refresher->start($this->getLibrary(), $input->books, $input->shelf), Response::HTTP_ACCEPTED);
     }
 
     /**
@@ -356,32 +318,6 @@ class ApiBooksController extends AbstractController
             BookMetadataNormalizer::FILTER_TYPE => BookMetadataNormalizer::FILTER_THUMB,
             'groups' => ['book:list']
         ]);
-    }
-
-    /**
-     * "Recreate": reads the metadata and the cover of the book from its file again.
-     */
-    #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
-    #[Route('/books/{book}', name: 'books_id_edit', requirements: ['book' => '\d+'], methods: ['PUT'])]
-    public function apiBooksIdEdit(
-        #[MapEntity(message: "Book not found.")] Book $book,
-        BookMetadataUpdater                           $metadataUpdater,
-        BookUpdatePublisher                           $publisher,
-        CoverWarmup                                   $covers,
-    ): Response
-    {
-        $this->assertBookInLibrary($book);
-        try {
-            $this->readMetadata($metadataUpdater, $book, refreshCover: true);
-        } catch (BookFileNotFoundException $e) {
-            return $this->fileProblem($e);
-        }
-        $this->entityManager->flush();
-
-        $publisher->publish($book, BookUpdatePublisher::RECREATE);
-        $covers->start($book);
-
-        return $this->json(['id' => $book->getId(), 'shelf_id' => $book->getShelfId()]);
     }
 
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]

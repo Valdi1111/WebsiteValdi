@@ -71,7 +71,7 @@ messenger:
         Symfony\Component\Mailer\Messenger\SendEmailMessage: core_async
         Symfony\Component\Notifier\Message\ChatMessage: core_async
         Symfony\Component\Notifier\Message\SmsMessage: core_async
-        # The updates of the Telegram bot (webhook): answered by the chat workers, as the Discord interactions
+        # The updates of the Telegram bot (webhook): answered by the core worker, as the Discord interactions
         Symfony\Component\RemoteEvent\Messenger\ConsumeRemoteEventMessage: core_chat
 
 webhook:

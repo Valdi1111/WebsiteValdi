@@ -10,12 +10,6 @@ messenger:
                 delay: 10000    # Initial backoff: 10s -> 20s -> 40s
                 multiplier: 2
                 max_delay: 60000
-            # HoYoLAB does not answer: after 3 failures in a row the worker leaves this queue alone for a minute (then 2,
-            # 4... up to 10) and goes on with those of the other providers. The failures of the banner catalogs count too
-            cooldown_strategy:
-                failure_threshold: 3
-                delay: 60000
-                max_delay: 600000
         # Promotional code redemptions: conservative delay to avoid anti-bot/captcha triggers
         hoyoverse_redeem:
             dsn: '%env(MESSENGER_TRANSPORT_DSN)%'

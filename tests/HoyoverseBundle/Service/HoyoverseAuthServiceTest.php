@@ -330,15 +330,17 @@ class HoyoverseAuthServiceTest extends TestCase
             ])),
         ]);
         $cookieUtils = $this->createStub(HoyolabCookieUtilsService::class);
-        $cookieUtils->method('renew')->willThrowException(new HoyolabUnavailableException('HoYoverse passport API could not be reached.'));
+        $cookieUtils->method('renew')->willThrowException(new HoyolabUnavailableException('HoYoverse passport API answered HTTP 200, retcode -3101, tokens: none.'));
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects($this->never())->method('persist');
         $em->expects($this->never())->method('flush');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with($this->stringContains('retcode -3101'));
 
         $service = new HoyoverseAuthService(
             $passportClient,
             new ArrayAdapter(),
-            new NullLogger(),
+            $logger,
             new AuthSessionStore('test-secret'),
             new HoyolabUtilsService(),
             $cookieUtils,

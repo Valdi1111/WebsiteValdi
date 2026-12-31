@@ -24,7 +24,6 @@ use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocator;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
@@ -102,7 +101,6 @@ class AbstractTaskCommandTest extends TestCase
                     'stamina' => new ManualTask('Stamina reminder', static fn (GameProfileInterface $profile): array => [new TestProfileMessage((int) $profile->getId())]),
                     'dailies_reminder' => new ManualTask('Dailies reminder', note: 'Notifies only when dailies are left'),
                     'refresh' => new ManualTask('Refresh one profile', static fn (GameProfileInterface $profile): array => [new TestProfileMessage((int) $profile->getId()), new TestProfileMessage(-(int) $profile->getId())]),
-                    'staggered' => new ManualTask('Two delayed messages', static fn (GameProfileInterface $profile): array => [new TestProfileMessage((int) $profile->getId()), new Envelope(new TestProfileMessage(-(int) $profile->getId()), [new DelayStamp(15000)])]),
                     'first_only' => new ManualTask('Applies to profile 1 only', static fn (GameProfileInterface $profile): array => $profile->getId() === 1 ? [new TestProfileMessage(1)] : []),
                 ];
             }
@@ -340,19 +338,17 @@ class AbstractTaskCommandTest extends TestCase
         ]);
 
         $tester = $this->createTester(realBus: $bus);
-        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'staggered', '--profile-id' => ['1']]));
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'refresh', '--profile-id' => ['1']]));
         self::assertSame([], $handled);
         self::assertSame([1, -1], array_map(static fn (Envelope $envelope): int => $envelope->getMessage()->profileId, $transport->getSent()));
-        self::assertSame(15000, $transport->getSent()[1]->last(DelayStamp::class)?->getDelay());
         self::assertStringContainsString('TestProfileMessage profile #1 queued on test_profile', self::display($tester));
 
         $transport->reset();
-        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'staggered', '--profile-id' => ['1'], '--sync' => true]));
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'refresh', '--profile-id' => ['1'], '--sync' => true]));
         self::assertSame([1, -1], $handled);
         self::assertSame([], $transport->getSent());
         $display = self::display($tester);
         self::assertStringContainsString('TestProfileMessage profile #1 handled by Closure', $display);
-        self::assertStringContainsString('--sync ignores the delays between these messages: they ran one after the other.', $display);
     }
 
     public function testInteractivePickAsksForProfilesAndConfirms(): void

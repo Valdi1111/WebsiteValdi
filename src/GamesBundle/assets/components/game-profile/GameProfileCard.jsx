@@ -86,7 +86,13 @@ export default function GameProfileCard({ profile, account, onOpenSettings, onOp
                                         <Tag color="geekblue">Diary Sync</Tag>
                                     )}
                                     {isEnabled("sync_pulls") && (
-                                        <Tag color="gold">Pulls Sync</Tag>
+                                        account.can_auto_renew === false ? (
+                                            <Tooltip title="Auto Pulls Synchronization is enabled in settings, but the account cookie has no 'stoken_v2'. Re-login with email and password.">
+                                                <Tag color="warning" icon={<WarningOutlined />}>Pulls Sync (No Token)</Tag>
+                                            </Tooltip>
+                                        ) : (
+                                            <Tag color="gold">Pulls Sync</Tag>
+                                        )
                                     )}
                                 </>
                             )}

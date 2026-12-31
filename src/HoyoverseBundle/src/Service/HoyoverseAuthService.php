@@ -434,7 +434,9 @@ PEM;
 
         try {
             $renewed = $this->cookieUtils->renew($parsedCookie);
-        } catch (HoyolabUnavailableException) {
+        } catch (HoyolabUnavailableException $e) {
+            $this->logger->warning('HoYoAuth: the login could not be completed: ' . $e->getMessage());
+
             throw new HoyoverseAuthException('HoYoverse could not be reached to complete the login. Please try again later.', Response::HTTP_BAD_GATEWAY);
         }
         if (!$renewed) {

@@ -3,6 +3,7 @@
 namespace App\HoyoverseBundle\MessageHandler\Batch;
 
 use App\GamesBundle\Message\FeatureFlagMessageInterface;
+use App\GamesBundle\Message\PacedMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Message\RegionalTaskMessageInterface;
 use App\GamesBundle\Message\TaskMessageInterface;
@@ -58,7 +59,8 @@ abstract class AbstractBatchTaskMessageHandler
             $tasks = $this->createProfileMessages($profile['id'], $profile['gameId']);
             $stamps = $spacing->next((string) $profile['gameId']);
             foreach ($tasks as $task) {
-                $this->messageBus->dispatch($task, $stamps);
+                // The pages have a pace of their own (PagePaceMiddleware), which leaves a delayed message alone
+                $this->messageBus->dispatch($task, $task instanceof PacedMessageInterface ? [] : $stamps);
                 $dispatchedCount++;
             }
         }

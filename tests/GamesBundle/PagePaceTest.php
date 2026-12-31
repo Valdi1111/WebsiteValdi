@@ -3,14 +3,25 @@
 namespace App\Tests\GamesBundle;
 
 use App\GamesBundle\Messenger\PagePaceMiddleware;
+use App\GryphlineBundle\Message\Batch\SyncPullsBatchMessage as GryphlineBatchMessage;
 use App\GryphlineBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\GryphlineBundle\Message\Profile\SyncPullsPageProfileMessage as GryphlinePage;
+use App\GryphlineBundle\MessageHandler\Batch\SyncPullsBatchHandler as GryphlineBatchHandler;
+use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
+use App\GryphlineBundle\Service\ArknightsEndfieldService;
+use App\HoyoverseBundle\Message\Batch\SyncPullsBatchMessage as HoyoverseBatchMessage;
 use App\HoyoverseBundle\Message\Profile\SyncDiaryPageProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncPullsPageProfileMessage as HoyoversePage;
+use App\HoyoverseBundle\MessageHandler\Batch\SyncPullsBatchHandler as HoyoverseBatchHandler;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
+use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
+use App\HoyoverseBundle\Service\GenshinImpactService;
+use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
 use App\KurogamesBundle\Message\Profile\ImportConveneRecordsMessage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Middleware\StackMiddleware;
@@ -54,6 +65,48 @@ class PagePaceTest extends KernelTestCase
 
         self::assertSame([0, 2, 4, 6, 8, 10], $delays);
         self::assertNull(self::delay($middleware, new GryphlinePage(1, 'char')), 'Another API has its own pace');
+    }
+
+    public function testTheNightlySyncsOfTwoPlayersOfAGameFollowOneAnother(): void
+    {
+        // The batches also start the players a few seconds apart (ProfileSpacing), which must not replace the pace
+        $hoyoverseProfiles = $this->createStub(HoyoverseGameProfileRepository::class);
+        $hoyoverseProfiles->method('findEligibleProfileIds')->willReturn([['id' => 1, 'gameId' => GenshinImpactService::GAME_ID], ['id' => 2, 'gameId' => GenshinImpactService::GAME_ID]]);
+        $cookieUtils = $this->createStub(HoyolabCookieUtilsService::class);
+        $cookieUtils->method('canAutoRenew')->willReturn(true);
+        $genshin = new GenshinImpactService(new NullLogger());
+        $hoyoverse = new HoyoverseBatchHandler($hoyoverseProfiles, $this->bus($hoyoverseDelays), new NullLogger());
+        $hoyoverse->setLocatorByGameId(new ServiceLocator([GenshinImpactService::GAME_ID => static fn () => $genshin]));
+        $hoyoverse->setCookieUtils($cookieUtils);
+        $hoyoverse(new HoyoverseBatchMessage());
+
+        $gryphlineProfiles = $this->createStub(GryphlineGameProfileRepository::class);
+        $gryphlineProfiles->method('findEligibleProfileIds')->willReturn([['id' => 1, 'gameBiz' => 'endfield'], ['id' => 2, 'gameBiz' => 'endfield']]);
+        $endfield = $this->createStub(ArknightsEndfieldService::class);
+        $endfield->method('getSyncStreams')->willReturn(['char' => 'Characters', 'weapon' => 'Weapons']);
+        $gryphline = new GryphlineBatchHandler($gryphlineProfiles, $this->bus($gryphlineDelays), new NullLogger());
+        $gryphline->setLocatorByGameBiz(new ServiceLocator(['endfield' => static fn () => $endfield]));
+        $gryphline(new GryphlineBatchMessage());
+
+        self::assertSame(range(0, 2 * 2 * \count($genshin->getGachaConfig()->getBannerTypes()) - 2, 2), $hoyoverseDelays);
+        self::assertSame([0, 2, 4, 6], $gryphlineDelays);
+    }
+
+    /**
+     * @param list<int>|null $delays filled with the seconds that each message waits
+     */
+    private function bus(?array &$delays): MessageBusInterface
+    {
+        $delays = [];
+        $middleware = self::middleware();
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps = []) use ($middleware, &$delays): Envelope {
+            $delays[] = (int) round((self::delay($middleware, $message, $stamps) ?? 0) / 1000);
+
+            return new Envelope($message);
+        });
+
+        return $bus;
     }
 
     public function testAReceivedOrAlreadyDelayedMessageTakesNoTurn(): void

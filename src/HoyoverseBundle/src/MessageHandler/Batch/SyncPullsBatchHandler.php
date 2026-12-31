@@ -72,7 +72,7 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
             return;
         }
 
-        // Without stoken_v2 there is no authkey: pulls_reminder takes care of these profiles
+        // Without stoken_v2 there is no authkey: the profile card says so, and pulls_reminder reminds the player
         if (!$this->cookieUtils->canAutoRenew($this->gameProfileRepository->find($gameProfileId)?->getAccount()?->getCookie())) {
             return;
         }

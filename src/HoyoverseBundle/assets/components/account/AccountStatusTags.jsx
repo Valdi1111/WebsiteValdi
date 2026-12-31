@@ -6,7 +6,7 @@ import React from "react";
 /**
  * HoYoverse credential status badges shown in the shared AccountCard header.
  *
- * - Session: red only when the automatic cookie renewal failed (cookie_refresh_failed), with the last renewal date.
+ * - Session: red only when a new login is needed (cookie_refresh_failed), with the last renewal date.
  * - Auto-Renew / Code Redemption: capabilities read from the tokens present in the stored cookie, not a validity check.
  */
 export default function AccountStatusTags({ account }) {

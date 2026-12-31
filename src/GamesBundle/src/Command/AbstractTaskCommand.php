@@ -17,7 +17,6 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\WrappedExceptionsInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Stamp\SentStamp;
@@ -506,10 +505,6 @@ abstract class AbstractTaskCommand extends Command
 
         $io->table(['Message', 'Target', 'Result'], $rows);
 
-        $delayed = array_filter($messages, static fn (array $entry): bool => $entry[0] instanceof Envelope && $entry[0]->last(DelayStamp::class) !== null);
-        if ($sync && $delayed !== []) {
-            $io->comment('--sync ignores the delays between these messages: they ran one after the other.');
-        }
         if ($sync) {
             $io->comment($batch
                 ? 'The batch handlers ran here; the per-profile messages they dispatched, and the notifications, are queued for the workers.'

@@ -22,7 +22,7 @@ export default function SessionStatusTag({ refreshFailed, lastRefreshedAt }) {
 
     if (refreshFailed) {
         return (
-            <Tooltip title={`The automatic session renewal failed: click Re-login to sign in again.${lastRenewal ? ` Last successful renewal: ${lastRenewal}.` : ""}`}>
+            <Tooltip title={`The session is no longer valid: click Re-login to sign in again.${lastRenewal ? ` Last successful renewal: ${lastRenewal}.` : ""}`}>
                 <Tag color="error" icon={<CloseCircleOutlined />} style={{ margin: 0 }}>
                     Session Refresh Failed
                 </Tag>

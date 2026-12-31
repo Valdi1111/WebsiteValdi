@@ -95,7 +95,7 @@ class MetadataRefresher
                 ] + $run;
             });
             if ($isLastWithParts) {
-                // Their first pages were read again: without it the pages of the site would make the covers
+                // Their first pages were read again, and a thumbnail has no address until CoverWarmup makes it
                 $this->covers->start();
             }
         }

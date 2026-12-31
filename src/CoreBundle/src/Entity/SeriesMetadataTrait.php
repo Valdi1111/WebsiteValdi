@@ -104,8 +104,8 @@ trait SeriesMetadataTrait
     }
 
     /**
-     * Whether a series with this title gets the one of MangaBaka. Not when an admin wrote it: it is then locked, or, from
-     * before there were locks, neither the name of the folder nor the last title of MangaBaka.
+     * Whether a series with this title gets the one of MangaBaka, or of where the site takes it. Not when an admin wrote
+     * it: it is then locked, or, from before there were locks, neither the name of the folder nor the last title taken.
      */
     public function followsTitle(string $title, string $folder): bool
     {

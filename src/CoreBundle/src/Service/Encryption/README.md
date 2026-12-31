@@ -69,7 +69,7 @@ php bin/console core:database:encrypt --decrypt   # way back: decrypts them (bef
 - Nothing is written without a valid key, or when an encrypted value does not decrypt with the configured key (wrong key). `--dry-run` also counts without a key, then ends with an error.
 - With `--decrypt`, values whose plain text starts with `enc:v1:` stay encrypted and are reported: stored in plain text they could not be read back.
 - Running it again changes nothing; only counts are printed, never values. Run it with `APP_ENV=prod`: in debug environments the SQL log records query parameters.
-- It is not a migration on purpose: the deploy runs migrations while the old workers are still running.
+- It is not a migration on purpose: the key is set only after the deploy that brings the encryption ([steps](../../../../../docs/SERVER_SETUP_AND_DEPLOY.md#34-database-encryption-optional)), so a migration would run without a key.
 
 ---
 
@@ -92,7 +92,7 @@ php bin/console core:database:encrypt --decrypt   # way back: decrypts them (bef
 | Decision | Reason |
 | :--- | :--- |
 | A DBAL type | Entities and services keep handling plain strings; without a key nothing is encrypted. |
-| Conversion by a command, not a migration | Plain values stay readable once the key is set, so encryption can be enabled first and the data converted afterwards, and the command can also go back. The deploy script runs migrations while the old workers are still up. |
+| Conversion by a command, not a migration | Plain values stay readable once the key is set, so encryption can be enabled first and the data converted afterwards, and the command can also go back. |
 | Cipher reached through a resolver set in `CoreBundle::boot()` | DBAL types are not services. The resolver is lazy (the key is validated on first use) and `shutdown()` removes it only if no kernel booted later replaced it. |
 | Prefix `enc:v1:` | Tells encrypted values from the plain values not converted yet, and leaves room for a future format. |
 

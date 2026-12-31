@@ -91,7 +91,7 @@ class Shelf
     }
 
     /**
-     * The name of its folder: the one of the shelf until somebody changes it.
+     * The name of its folder: the one of the shelf until it takes the title of its series, or an admin changes it.
      */
     #[Ignore]
     public function getFolderName(): string

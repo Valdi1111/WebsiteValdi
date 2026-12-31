@@ -32,7 +32,7 @@ One library is added at a time (`symfony/lock`), since the unique indexes do not
 | Class of the bundle | What it does |
 | :--- | :--- |
 | `Service/LibraryRoots` | Extends `LibraryRoots` and gives it the variable: its value (`#[Autowire(env: 'csv:…')]`) and its name, for the messages. The class of `CoreBundle` is not a service |
-| `Service/LibraryManager` | Extends `AbstractLibraryManager`, which has `overview()`, `foldersIn()`, `create()` and `rename()`. It gives the list with the counts, the search by name, the new entity and the name of the lock, and adds its own `delete()` |
+| `Service/LibraryManager` | Extends `AbstractLibraryManager`, which has `overview()`, `foldersIn()`, `create()` and `rename()`. It gives the list with the counts, the search by name, the new entity and the name of the lock, and adds its own `delete()`, which also calls `ActivityLog::forgetLibrary()` ([guide](../Activity/README.md#1-how-a-bundle-adds-an-operation)) |
 | `Entity/Library` | Implements `LibraryInterface`. `name` and `base_path` are unique |
 | `Model/LibrarySummary` | Implements `LibrarySummaryInterface` and adds the counts of the site. `base_path` is in the group `library:admin`, which only the answers to the admins ask for |
 | `Controller/ApiLibrariesController` | The routes below, with the bodies of `Model/Library/`. The exceptions of the manager have a message for the admin, which the page shows (`detail`) |
@@ -50,6 +50,8 @@ One library is added at a time (`symfony/lock`), since the unique indexes do not
 
 - `#[ResolveEntityFromRoute(setter: 'setLibrary')]` on the controller resolves the library once for all its actions, and answers `404` when it does not exist.
 - A listener of the bundle (`BookLibraryListener`, `MangaLibraryListener`) looks at the entities that the action takes as arguments, and answers `404` for one of another library. It runs after the check of the role and before the body is read. A new action gets the check when it takes the entity (`#[MapEntity]`) and not its id. The `LibraryRoutesTest` of each bundle fails for a route that does not.
+
+**"Relink"** has one common part on the server, `Model/Library/FileMatcher`: it finds the files of a folder in the same folder renamed or moved. A bundle gives it the keys that tell that two files are the same one, the surest first. A key counts only when one file of each side has it.
 
 ## 3. What a bundle gives: the pages
 
@@ -78,9 +80,9 @@ What the user gets:
 - **The home page** (`components/dashboard/`) is outside `LibraryRoute`: `useLibrary()` does not work there. `DashboardLayout` has the navbar without the selector, and the "no libraries yet" page. `DashboardPage` loads the rows and shows them, and `DashboardRow` is a row with its arrows. A site gives the request, the width of the cards, and how to draw an item.
 - **The list of the libraries** is loaded once (`LibrariesProvider`). A first request that failed is sent again when the page changes, when the browser is back online and when the tab is shown again. Without any library a page says "There are no libraries yet", with **Add a library** for the admins.
 - **The selector** (`LibrarySelector`) is in the navbar when there is more than one library: each with its count, read again when the menu opens. It leads to the same page of the other library, without the search and the filters. On a phone it is an icon next to the avatar.
-- **Manage libraries** (`ManageLibrariesDrawer`), for the admins, is in the avatar menu (`useManageLibrariesItem()`) and in the selector. It shows each library with its folder, its counts and a "Folder not found" tag when the folder is not there, with **Open**, **Rename** (in place) and **Delete**. The counts are read again when the confirmation of **Delete** opens. Deleting the library shown leads to another one. When the variable lists no folder, the form of a new library is replaced by how to set it.
+- **Manage libraries** (`ManageLibrariesDrawer`), for the admins, is in the avatar menu (`useManageLibrariesItem()`) and in the selector. It shows each library with its folder, its counts and a "Folder not found" tag when the folder is not there, with **Open**, **Rename** (in place) and **Delete**. The counts are read again when the confirmation of **Delete** opens. Deleting the library shown leads to the home page. When the variable lists no folder, the form of a new library is replaced by how to set it.
 - **The folder of a new library** (`LibraryFolderInput`) is a text field with the folders below the roots, one level at a time: choosing one fills the field and shows the folders inside it, typing narrows the list down, a `/` opens a folder. A root itself is not in the list, but it can be typed. The folders of the libraries and what is inside them are left out. A folder that contains a library is marked, since it is only a step towards the others in it. The name follows the folder until it is typed by hand.
-- **Relink** (`RelinkDrawer`), for what is gone from the disk because it was renamed or moved: a list of what it can be now, the likely ones first, with a search. A site gives the list and the request. It is an `EditDrawer` (`components/detail/`), the drawer with a form of the manga.
+- **Relink** (`RelinkDrawer`), for what is gone from the disk because it was renamed or moved: a list of what it can be now, the likely ones first, with a search from 10 of them. A site gives the list and the request. It is an `EditDrawer` (`components/detail/`), the drawer with a form that the books and the manga share.
 - **The addresses without a library** redirect. The navbar of the home page uses them. `LibraryRedirect` leads to the library shown last in this browser (localStorage), or to the one with the lowest id, and `ItemRedirect` to the library of an item, which the server tells. The search and the filters go along.
 
 ## 4. Tests
@@ -88,6 +90,7 @@ What the user gets:
 | Test | Covers |
 | :--- | :--- |
 | `tests/CoreBundle/Service/Library/LibraryRootsTest` | The folders accepted and refused (nested, trailing slash, `..`, missing, a file, unreadable, a link inside and out of the roots, a root that is a link), the folders offered level by level |
+| `tests/CoreBundle/Model/Library/FileMatcherTest` | Which files of two folders are the same ones |
 | `tests/BooksBundle/Service/LibraryManagerTest` | `AbstractLibraryManager`, through the manager of the books |
 | `tests/CoreBundle/assets/dashboardRow.test.js` (`npm test`) | Where the arrows of a row of the home page scroll to, and its ends |
 

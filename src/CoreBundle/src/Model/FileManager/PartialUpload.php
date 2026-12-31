@@ -8,8 +8,9 @@ use League\Flysystem\FilesystemException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
- * A large file on its way, sent in parts one after the other: a temporary file in a hidden folder of the root, so on the
- * same disk as its destination, where a rename puts it at the end. Its folder is there only while something is uploaded.
+ * A large file on its way, sent in parts one after the other: a temporary file in a hidden folder at the top of the root.
+ * A rename puts it in its place at the end, which copies it when that is on another disk. The hidden folder is there only
+ * while something is uploaded.
  *
  * Nothing else is kept between two parts: the page names the upload, and each part says where it goes.
  *

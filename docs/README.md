@@ -60,7 +60,7 @@
 ## Books Bundle
 
 - 📚 **[Books Bundle Guide](../src/BooksBundle/README.md)**  
-  `BooksBundle`: EPUB libraries on disk, book registration and path-based shelves, LiipImagine covers, Mercure live lists, and the foliate-js reader (HTTP Range loading, layouts and reading settings, per-user progress, bookmarks, notes/highlights, search), a page with the notes of every book and their Markdown export, the new and upcoming volumes of each series, EPUB uploads from Add books, the EPUB editor (working copy on the server, Save back into the `.epub`), plus the known limitations.
+  `BooksBundle`: EPUB libraries on disk, book registration and path-based shelves, LiipImagine covers, Mercure live lists, and the foliate-js reader (HTTP Range loading, layouts and reading settings, per-user progress, bookmarks, notes/highlights, search), a page with the notes of every book and their Markdown export, the series of each shelf and of its sub-folders (RanobeDB and MangaBaka), the new and upcoming volumes of each series, the missing files and their relink, EPUB uploads from Add books, the operations in the background, the EPUB editor (working copy on the server, Save back into the `.epub`), plus the known limitations.
 
 ## Manga Bundle
 

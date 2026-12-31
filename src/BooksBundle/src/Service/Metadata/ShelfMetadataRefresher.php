@@ -23,8 +23,8 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
  * Reads the series of the shelves again from RanobeDB and MangaBaka, on the worker, one shelf after the other. A shelf
  * without a match is looked for first, unless an admin removed its match. Its sub-folders come after it.
  *
- * It is not a part of "Refresh metadata" of the books (MetadataRefresher): when MangaBaka cannot be reached the rest of
- * the shelves is dropped, and the books must not be.
+ * It is not a part of "Refresh metadata" of the books (MetadataRefresher): when RanobeDB or MangaBaka cannot be reached
+ * the rest of the shelves is dropped, and the books must not be.
  *
  * The library_async worker has other tasks: a run stops after a minute, and queues the next one.
  *
@@ -67,7 +67,8 @@ class ShelfMetadataRefresher
     }
 
     /**
-     * Queues a shelf whose series on RanobeDB an admin changed.
+     * Queues a shelf whose series on RanobeDB an admin changed, or that an admin matched: its sub-folders are then looked
+     * for in the new saga.
      */
     public function startAgain(Shelf $shelf): void
     {

@@ -383,7 +383,7 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
   - "Check new volumes" looks for them, for the series of every library (§8).
   - "Refresh metadata" reads every series of this library again (§7).
   - "Ignored series" lists what a `.mangaignore` hides, with its rule, and "Restore".
-  - "Settings" has the two settings of the library (§1).
+  - "Settings" has the four settings of the library (§1).
 - **Empty:** the page says whether there is no series yet, the scan found none in the folder of the library, or nothing matches the search and the filter.
 
 ### 6.3 A series
@@ -407,7 +407,7 @@ The top of the page and the drawers "Edit" and "Match" are made of components th
 - **"Leave out of the count"** (admins) is for what is not a chapter but stays, such as the notes of the author. The part is in the list and in the reading as before, with "not counted" under it. It is in no total, neither of the parts nor of the ones that were read, so a series is read without it. "Count again" is in the same place. The line above the parts says how many there are.
 - **On a phone** that line has the numbers with their icons only: missing, not counted, ignored.
 - **"Select"** (every user) selects several parts in both views, to mark them as read or as unread. Both clear the place saved. The admins also have kind, convert, refresh, the count, ignore and delete. While they select, "Select the missing" selects what is gone from the disk, to delete it together. "Select the notices" selects the parts with a decimal number and 5 pages or less, but the ones left out of the count: they are often only the notice of a delay. Some are true extras, so it only selects them.
-- **"Edit"** (admins) of the series: title, original URL, translation group (a free text, which suggests the groups that other series have), cover, reading mode, what a file named with a number only is, and the metadata. Of a part: kind, number, place, cover, and for a volume description and release date.
+- **"Edit"** (admins) of the series: title, original URL, translation group (a free text, which suggests the groups that other series have), cover, reading mode, direction, what a file named with a number only is, and the metadata. Of a part: kind, number, place, cover, and for a volume description and release date.
   - **The locks** (`LockableItem`): a field that is changed gets its lock (§7). A click on the lock takes it off, or puts it. Only what the user changed is saved. The rest stays as the server has it, because a refresh can run while the drawer is open.
   - **The cover** (`CoverPicker`) is one of MangaBaka, an uploaded image, or the automatic one (§5). A choice is saved at once, not with "Save".
 - **The menu of the series** (admins): "Match" (a search on MangaBaka, or the address of a series pasted there), "Refresh metadata", "Ignore" and "Delete".
@@ -494,7 +494,7 @@ The pointer is followed on the whole area of the pages (`isNearBar`), and not wi
 
 **No jumps** in the vertical mode: every page has its place before its image, from the size the server gives. When a size was not known, or the window or the panel changes the width, what is at the top of the window stays there (`overflow-anchor` is off: Safari has none). Each page goes one pixel under the next one, because on a screen with a fractional pixel ratio a line of the background showed between the two.
 
-**The place** (`useSavedProgress`) is saved 800 ms after the last change, and at once when the part or the page is left (a request with `keepalive`). In the vertical mode it is the page at the top of the window, with how much of it is above the window; the page shown in the bar or the panel is the one in the middle. At the start of a part it is the one at the top, and the line goes down to the middle in the first half window (`utils/shownPage.js`): else low pages at the start could never be the one shown. A part is finished once its last page was shown; in the vertical mode, its end. A finished part opens again from its start.
+**The place** (`useSavedProgress`) is saved 800 ms after the last change, and at once when the part or the page is left (a request with `keepalive`). In the vertical mode it is the page at the top of the window, with how much of it is above the window; the page shown in the bar or the panel is the one in the middle. At the start of a part it is the one at the top, and the line goes down to the middle in the first half window (`utils/shownPage.js`): else low pages at the start could never be the one shown. A part is finished once its last page was shown; in the vertical mode, its end. A part that was left at its end opens again from its start. A finished part that the user reads again opens at the place saved.
 
 ### 6.5 Live updates
 
@@ -519,7 +519,9 @@ A page opens one connection for both (`MangaLive`, around the layouts). The read
 | Covers (`CoverProgress`) | `manga.covers` | How many were made, for every library; the ones that cannot be made |
 | New volumes (`ReleaseCheckProgress`) | `manga.releases` | How many series were checked, for every library; the ones without a match and the ones MangaBaka gave an error for, with a link to each |
 
-Their states are in `manga.scan.cache`. They are also what refuses a second conversion, or a "Delete" during a scan (§3).
+The panel also has the files that the file manager copies, or moves to another disk, with the key `manga.files.<id>`, one for each paste ([guide](../CoreBundle/src/Model/FileManager/README.md#copy-and-move)).
+
+The states of the operations in the table are in `manga.scan.cache`. They are also what refuses a second conversion, or a "Delete" during a scan (§3).
 
 To add another update, add a method to `LivePublisher` with its `type`, on the topic of who may read it in the API, and listen with `useLive()`.
 

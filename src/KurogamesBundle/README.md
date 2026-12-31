@@ -559,4 +559,4 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 
 Shared behaviour is covered in `tests/GamesBundle/`: routes on the games host (`Routing/GamesRoutingTest`), account ownership (`Security/`), encrypted columns (`Doctrine/EncryptedCredentialMappingTest`), wall-clock pull dates (`Doctrine/PullWallClockTest`), the Wuthering Waves time rules (`Service/Irminsul/IrminsulPhaseNormalizerTest`), the status layer and settings schema (`Status/`), and the pull card and chat wiring.
 
-There is no JavaScript test setup: after frontend changes run `npm run build` and check the Kuro Games tab in the browser (login drawer, account card, settings drawer, pulls page with the URL import drawer and live progress).
+The frontend of this bundle has no automatic tests: after frontend changes run `npm run build` and check the Kuro Games tab in the browser (login drawer, account card, settings drawer, pulls page with the URL import drawer and live progress).

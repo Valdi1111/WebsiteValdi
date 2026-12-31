@@ -1,4 +1,5 @@
 import BookFullscreen from "@BooksBundle/components/books/BookFullscreen";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import { ThinBlocks } from "@MangaBundle/components/reader/PageBlocks";
 import PartSelect from "@MangaBundle/components/reader/PartSelect";
 import { BarButton, PartButton, StartButton } from "@MangaBundle/components/reader/ReaderButtons";
@@ -6,11 +7,13 @@ import useSeriesParts from "@MangaBundle/components/reader/useSeriesParts";
 import { typedPage } from "@MangaBundle/utils/place";
 import { StepBackwardOutlined, StepForwardOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { Flex, Input, theme as antdTheme, Typography } from "antd";
+import { Link } from "react-router";
 import React from "react";
 
 /**
- * The bar over the top of the page: the full screen, the name of the part, the list of the parts and the settings. It is
- * there also while a part loads, so that the full screen stays from one to the next.
+ * The bar over the top of the page: the full screen, the name of the part and of its series, which leads to the series,
+ * the list of the parts and the settings. It is there also while a part loads, so that the full screen stays from one to
+ * the next.
  *
  * @param {?Object} part PartDetail
  * @param {number} partId the part of the address
@@ -20,6 +23,7 @@ import React from "react";
  */
 export function ReaderHeader({ part, partId, series, hidden, settings }) {
     const { token } = antdTheme.useToken();
+    const { paths } = useLibrary();
     const list = useSeriesParts(series?.id ?? null, !hidden);
     const select = React.useRef(null);
 
@@ -32,8 +36,11 @@ export function ReaderHeader({ part, partId, series, hidden, settings }) {
     >
         <BookFullscreen/>
         <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
-            <Typography.Text strong ellipsis style={{ display: 'block' }}>{part?.label}</Typography.Text>
-            <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{part?.series.title}</Typography.Text>
+            {/* As wide as the names: a tap on the empty part of the bar must not leave the reader */}
+            {part && <Link to={paths.series(part.series.id)} style={{ display: 'block', width: 'fit-content', maxWidth: '100%' }}>
+                <Typography.Text strong ellipsis style={{ display: 'block' }}>{part.label}</Typography.Text>
+                <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{part.series.title}</Typography.Text>
+            </Link>}
         </div>
         <PartSelect
             // A turn of the page closes it

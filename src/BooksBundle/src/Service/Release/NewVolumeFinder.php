@@ -7,11 +7,9 @@ use App\BooksBundle\Model\RanobeDbSeries;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * The volumes of a series of a shelf after the last one the shelf has: the ones that are out in English, and the ones
- * with a date to come.
- *
- * A volume is known by its part and its number: "Year 2 Vol. 4.5" comes after "Year 1 Vol. 11". Only what follows the
- * highest volume of the shelf counts, so a volume missing in the middle is not reported.
+ * The volumes of a series of a shelf after the last one the shelf has, in the order of the series on RanobeDB: the ones that
+ * are out in English, and the ones with a date to come. That order knows where a "Vol. 99.9" and the short stories are, and
+ * their numbers do not.
  *
  * @phpstan-import-type Volume from RanobeDbSeries
  */
@@ -26,38 +24,22 @@ class NewVolumeFinder
     }
 
     /**
-     * @param iterable<array{title: ?string, url: string}> $books the ones of that series
+     * @param list<array{title: ?string, url: string, volume: ?int}> $books the ones of that series; `volume` is the index in
+     *                                                                      ShelfSeries::getVolumes(), null for none of them
+     *
      * @return array{new: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
      *               `new` in the order of the series, `upcoming` by date; `date` is "2026-12-26", "2026-12", "2026", or ""
      *               when not even the year is known
      */
-    public function find(ShelfSeries $series, iterable $books): array
+    public function find(ShelfSeries $series, array $books): array
     {
-        $releases = array_values(array_filter($series->getVolumes(), static fn (array $volume): bool => $volume['date'] !== null));
-        if ($releases === []) {
-            return ['new' => [], 'upcoming' => []];
-        }
-
-        $last = null;
-        $titles = [];
-        foreach ($books as $book) {
-            $title = (string) $book['title'];
-            $titles[RanobeDbClient::normalize($title)] = true;
-            $number = self::numberOf($title, $book['url']);
-            if ($number !== null && ($last === null || $number > $last)) {
-                $last = $number;
-            }
-        }
-        if ($last === null) {
-            // No volume to start from: an empty shelf, or titles without numbers
-            return ['new' => [], 'upcoming' => []];
-        }
+        $volumes = $series->getVolumes();
+        $owned = array_filter(array_column($books, 'volume'), is_int(...));
 
         $found = ['new' => [], 'upcoming' => []];
-        foreach (self::numbers($releases) as $index => $number) {
-            $release = $releases[$index];
-            if ($number > $last && !isset($titles[RanobeDbClient::normalize($release['title'])])) {
-                $found[$this->isOut($release) ? 'new' : 'upcoming'][] = ['title' => $release['title'], 'date' => self::date($release['date'])];
+        foreach ($owned === [] ? self::afterNumber($volumes, $books) : array_slice($volumes, max($owned) + 1) as $volume) {
+            if ($volume['date'] !== null) {
+                $found[$this->isOut($volume) ? 'new' : 'upcoming'][] = ['title' => $volume['title'], 'date' => self::date($volume['date'])];
             }
         }
         usort($found['upcoming'], self::compareDates(...));
@@ -106,6 +88,27 @@ class NewVolumeFinder
         $parts = preg_split(self::VOLUME, pathinfo($url, PATHINFO_FILENAME), 2);
 
         return count($parts) === 2 ? dirname($url) . '/' . $parts[0] : null;
+    }
+
+    /**
+     * For books that are none of the volumes, and so have no place in the series: the releases with a higher number than
+     * every book. None when no book has a number.
+     *
+     * @param list<Volume>                             $volumes
+     * @param list<array{title: ?string, url: string}> $books
+     *
+     * @return list<Volume>
+     */
+    private static function afterNumber(array $volumes, array $books): array
+    {
+        $owned = array_filter(array_map(static fn (array $book): ?array => self::numberOf((string) $book['title'], $book['url']), $books));
+        if ($owned === []) {
+            return [];
+        }
+        $releases = array_values(array_filter($volumes, static fn (array $volume): bool => $volume['date'] !== null));
+        $after = array_filter(self::numbers($releases), static fn (array $number): bool => $number > max($owned));
+
+        return array_values(array_intersect_key($releases, $after));
     }
 
     /**

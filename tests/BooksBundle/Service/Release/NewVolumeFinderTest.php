@@ -3,7 +3,9 @@
 namespace App\Tests\BooksBundle\Service\Release;
 
 use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Model\SortedSeries;
 use App\BooksBundle\Service\Release\NewVolumeFinder;
+use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -24,7 +26,7 @@ class NewVolumeFinderTest extends TestCase
     #[DataProvider('shelves')]
     public function testTheVolumesAfterTheLastOneOfTheShelf(array $releases, array $books, array $expected): void
     {
-        $this->assertSame($expected, array_column($this->find($releases, $books)['new'], 'title'));
+        $this->assertSame($expected, array_column($this->find($releases, $books)->newVolumes, 'title'));
     }
 
     public static function shelves(): iterable
@@ -62,7 +64,22 @@ class NewVolumeFinderTest extends TestCase
         yield 'short stories between two volumes' => [
             ['Arifureta: Volume 12', 'Arifureta: Short Stories', 'Arifureta: Volume 13', 'Arifureta: More Stories', 'Arifureta: Volume 14'],
             [['Arifureta Vol. 13', '/A/LN 13.epub']],
-            ['Arifureta: Volume 14'],
+            ['Arifureta: More Stories', 'Arifureta: Volume 14'],
+        ];
+        yield 'a volume 99.9 in the middle of the series' => [
+            ['Saga Vol. 11', 'Saga: Stories', 'Saga Vol. 99.9', 'Saga Vol. 12', 'Saga: Stories 2', 'Saga Vol. 13'],
+            [['Saga Vol. 11', '/S/11.epub'], ['Saga Vol. 99.9', '/S/99.9.epub'], ['Saga Vol. 12', '/S/12.epub']],
+            ['Saga: Stories 2', 'Saga Vol. 13'],
+        ];
+        yield 'a book that is none of the volumes does not count' => [
+            ['Saga Vol. 1', 'Saga Vol. 2', 'Saga Vol. 3'],
+            [['Saga Vol. 1', '/S/1.epub'], ['Saga Vol. 2.5', '/S/2.5.epub']],
+            ['Saga Vol. 2', 'Saga Vol. 3'],
+        ];
+        yield 'no book is one of the volumes: by number' => [
+            ['Saga Vol. 1', 'Saga Vol. 2', 'Saga: Stories', 'Saga Vol. 3', 'Saga: Stories 2'],
+            [['Saga Vol. 1.5', '/S/1.5.epub'], ['Saga Vol. 2.5', '/S/2.5.epub']],
+            ['Saga Vol. 3', 'Saga: Stories 2'],
         ];
         yield 'a book of the shelf with the very title of the release' => [
             ['The Angel Next Door, Vol. 1', 'The Angel’s Diary, Volume 2'],
@@ -70,7 +87,7 @@ class NewVolumeFinderTest extends TestCase
             [],
         ];
         yield 'not out yet, today, and a day not known' => [
-            [['Saga Vol. 2', 20261226], ['Saga Vol. 3', 20261227], ['Saga Vol. 4', 20261299], ['Saga Vol. 5', 20279999]],
+            ['Saga Vol. 1', ['Saga Vol. 2', 20261226], ['Saga Vol. 3', 20261227], ['Saga Vol. 4', 20261299], ['Saga Vol. 5', 20279999]],
             [['Saga Vol. 1', '/S/1.epub']],
             ['Saga Vol. 2'],
         ];
@@ -90,15 +107,15 @@ class NewVolumeFinderTest extends TestCase
 
     public function testTheDatesAsFarAsTheyAreKnown(): void
     {
-        $volumes = $this->find([['Saga Vol. 2', 20240509], ['Saga Vol. 3', 20250699], ['Saga Vol. 4', 20259999]], [['Saga Vol. 1', '/S/1.epub']]);
+        $series = $this->find(['Saga Vol. 1', ['Saga Vol. 2', 20240509], ['Saga Vol. 3', 20250699], ['Saga Vol. 4', 20259999]], [['Saga Vol. 1', '/S/1.epub']]);
 
-        $this->assertSame(['2024-05-09', '2025-06', '2025'], array_column($volumes['new'], 'date'));
-        $this->assertSame([], $volumes['upcoming']);
+        $this->assertSame(['2024-05-09', '2025-06', '2025'], array_column($series->newVolumes, 'date'));
+        $this->assertSame([], $series->upcomingVolumes);
     }
 
     public function testTheUpcomingVolumesByDate(): void
     {
-        $volumes = $this->find([
+        $series = $this->find([
             // Already on the shelf, which has another edition of it
             ['Saga Vol. 1', 20270101],
             ['Saga Vol. 2', 20261226],
@@ -109,25 +126,31 @@ class NewVolumeFinderTest extends TestCase
             ['Saga Vol. 7', 20270401],
         ], [['Saga Vol. 1', '/S/1.epub']]);
 
-        $this->assertSame(['Saga Vol. 2'], array_column($volumes['new'], 'title'));
+        $this->assertSame(['Saga Vol. 2'], array_column($series->newVolumes, 'title'));
         $this->assertSame([
             ['title' => 'Saga Vol. 6', 'date' => '2027-03-31'],
             ['title' => 'Saga Vol. 5', 'date' => '2027-03'],
             ['title' => 'Saga Vol. 7', 'date' => '2027-04-01'],
             ['title' => 'Saga Vol. 4', 'date' => '2027'],
             ['title' => 'Saga Vol. 3', 'date' => ''],
-        ], $volumes['upcoming']);
+        ], $series->upcomingVolumes);
     }
 
     /**
+     * The series with the volume that each book is, as the sorter tells the finder.
+     *
      * @param list<string|array{string, ?int}> $releases
      * @param list<array{?string, string}> $books
-     * @return array{new: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
      */
-    private function find(array $releases, array $books): array
+    private function find(array $releases, array $books): SortedSeries
     {
-        $series = self::addSeries(new Shelf(), 677, 'Saga', array_column(array_map(static fn (string|array $release): array => [...(array) $release, 20200101], $releases), 1, 0));
+        $shelf = new Shelf()->setPath('');
+        self::addSeries($shelf, 677, 'Saga', array_column(array_map(static fn (string|array $release): array => [...(array) $release, 20200101], $releases), 1, 0));
+        foreach ($books as [, $url]) {
+            // Whatever the titles say, the books are of this series
+            $shelf->findOrNewPart(explode('/', $url)[1])->setRanobedbId(677);
+        }
 
-        return (new NewVolumeFinder(new MockClock('2026-12-26 12:00')))->find($series, array_map(static fn (array $book): array => ['title' => $book[0], 'url' => $book[1]], $books));
+        return new ShelfSeriesSorter(new NewVolumeFinder(new MockClock('2026-12-26 12:00')))->sort($shelf, array_map(static fn (int $id, array $book): array => ['id' => $id, 'title' => $book[0], 'url' => $book[1]], array_keys($books), $books))[0];
     }
 }

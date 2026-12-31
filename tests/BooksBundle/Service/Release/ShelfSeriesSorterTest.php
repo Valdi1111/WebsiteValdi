@@ -180,7 +180,7 @@ class ShelfSeriesSorterTest extends TestCase
         self::addSeries($this->shelf, 2, 'Fanbook', ['Fanbook 1' => 20200101, 'Fanbook 2' => 20200101], 'side story');
         $folders = ['Others' => ['Saga, Vol. 1', 'Fanbook 1'], 'Fanbooks' => ['Fanbook 1', 'Unknown'], 'Unknown' => ['Unknown']];
 
-        $this->assertSame(['Others' => null, 'Fanbooks' => [1, 2, []], 'Unknown' => null], $this->countFolders($folders));
+        $this->assertSame(['Others' => null, 'Fanbooks' => [1, 2, ['Fanbook 2']], 'Unknown' => null], $this->countFolders($folders));
 
         $this->shelf->findOrNewPart('Others')->setRanobedbId(2);
         $this->assertSame([1, 2, ['Fanbook 2']], $this->countFolders($folders)['Others'], 'An admin chose one');

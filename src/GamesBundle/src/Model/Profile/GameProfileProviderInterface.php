@@ -2,6 +2,8 @@
 
 namespace App\GamesBundle\Model\Profile;
 
+use App\GamesBundle\Model\Endgame\EndgameDefinition;
+use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\GameAccountInterface;
 use App\GamesBundle\Model\Game\GameProfileInterface;
@@ -59,4 +61,9 @@ interface GameProfileProviderInterface
      *                              whose capability its service implements
      */
     public function getSettings(): array;
+
+    /**
+     * In how many days of 24 hours before its end an endgame mode is reminded, and stands out on the dashboard.
+     */
+    public function getEndgameDaysBeforeEnd(HasEndgamesInterface $game, EndgameDefinition $mode): int;
 }

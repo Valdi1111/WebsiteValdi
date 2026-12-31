@@ -2,6 +2,8 @@
 
 namespace App\HoyoverseBundle\Status;
 
+use App\GamesBundle\Model\Endgame\EndgameDefinition;
+use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\GameAccountInterface;
 use App\GamesBundle\Model\Game\GameProfileInterface;
@@ -15,6 +17,7 @@ use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Repository\HoyoverseAccountRepository;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -44,7 +47,15 @@ class HoyoverseProfileProvider extends AbstractGameProfileProvider
         private readonly HoyolabCookieUtilsService $cookieUtils,
         #[AutowireLocator(services: 'hoyoverse.game.biz', indexAttribute: 'key')]
         private readonly ServiceCollectionInterface $locatorByGameBiz,
+        /** @var array<string, array<string, array{days_before_end: int}>> game key => mode key => window */
+        #[Autowire(param: 'hoyoverse.endgames_reminder')]
+        private readonly array $endgamesReminder = [],
     ) {
+    }
+
+    public function getEndgameDaysBeforeEnd(HasEndgamesInterface $game, EndgameDefinition $mode): int
+    {
+        return $this->endgamesReminder[$game::getEndgamesConfigKey()][$mode->key]['days_before_end'] ?? parent::getEndgameDaysBeforeEnd($game, $mode);
     }
 
     public function getKey(): string

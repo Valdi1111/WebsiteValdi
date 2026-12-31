@@ -7,7 +7,7 @@ const NOW = "2026-12-27T20:00:00+01:00";
 beforeEach(() => mock.timers.enable({ apis: ["Date"], now: new Date(NOW) }));
 afterEach(() => mock.timers.reset());
 
-const section = (key, endsAt = null, attention = true) => ({ key, attention, available: true, ends_at: endsAt });
+const section = (key, endsAt = null, attention = true, urgentFrom = null) => ({ key, attention, available: true, ends_at: endsAt, urgent_from: urgentFrom });
 
 test("stamina, dailies and check-in are urgent whenever they ask for attention", () => {
     ["stamina", "dailies", "check_in"].forEach((key) => {
@@ -23,9 +23,12 @@ test("weeklies are urgent in the 24 hours before their reset", () => {
     assert.equal(isUrgent(section("weeklies", "2026-12-28T04:00:00+01:00", false)), false);
 });
 
-test("endgames are urgent in the 3 days before the end of their period", () => {
-    assert.equal(isUrgent(section("endgames", "2026-12-30T20:00:01+01:00")), false);
-    assert.equal(isUrgent(section("endgames", "2026-12-30T20:00:00+01:00")), true);
+test("endgames are urgent from the moment the server says, until the end of their period", () => {
+    const end = "2027-01-05T04:00:00+01:00";
+    assert.equal(isUrgent(section("endgames", end, true, "2026-12-27T20:00:01+01:00")), false);
+    assert.equal(isUrgent(section("endgames", end, true, NOW)), true);
+    assert.equal(isUrgent(section("endgames", end, false, NOW)), false);
+    assert.equal(isUrgent(section("endgames", NOW, true, "2026-12-24T20:00:00+01:00")), false);
 });
 
 test("a section is not urgent after its end, without a known end, or when it only lasts", () => {

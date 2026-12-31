@@ -26,6 +26,7 @@ final readonly class ProfileStatusSectionView
         public ?\DateTimeImmutable $until = null,
         public array $items = [],
         public ?\DateTimeImmutable $endsAt = null,
+        public ?\DateTimeImmutable $urgentFrom = null,
     ) {
     }
 }

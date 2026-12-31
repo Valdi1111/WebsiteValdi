@@ -11,7 +11,8 @@ namespace App\GamesBundle\Model\Status;
  * $items are the parts of a value that lists several things, for a view that gives each its own line.
  *
  * $endsAt is the instant after which what is left to do is lost (weekly reset, end of an endgame period), for a view
- * that makes the last days stand out.
+ * that makes the last days stand out. $urgentFrom is when they begin, for what has a window in the configuration (the
+ * endgames).
  */
 final readonly class SummaryLine
 {
@@ -26,6 +27,7 @@ final readonly class SummaryLine
         public ?\DateTimeImmutable $until = null,
         public array $items = [],
         public ?\DateTimeImmutable $endsAt = null,
+        public ?\DateTimeImmutable $urgentFrom = null,
     ) {
     }
 }

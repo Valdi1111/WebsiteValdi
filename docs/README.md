@@ -25,7 +25,7 @@
 ## Core File Manager
 
 - **[File Manager Guide](../src/CoreBundle/src/Model/FileManager/README.md)**\
-  The file manager shared by the anime, books, manga and videos sites: its routes, the paths and names it accepts, links, search, thumbnails, uploads in parts, the copies in the background, the playback positions and recent files of each user, and the errors.
+  The file manager shared by the anime, books, manga and videos sites: its routes, the paths and names it accepts, links, search, thumbnails, uploads in parts, the copies in the background, the playback positions and recent files of each user, the tags of the files, and the errors.
 
 ## Core Encrypted Columns
 

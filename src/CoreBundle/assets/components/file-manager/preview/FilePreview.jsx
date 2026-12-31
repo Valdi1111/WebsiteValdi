@@ -7,6 +7,7 @@ import { CloseOutlined, DownloadOutlined, LinkOutlined, ShareAltOutlined } from 
 import React from "react";
 import FilePreviewInfo from "@CoreBundle/components/file-manager/preview/FilePreviewInfo";
 import FilePreviewExtraInfo from "@CoreBundle/components/file-manager/preview/FilePreviewExtraInfo";
+import FilePreviewTags from "@CoreBundle/components/file-manager/preview/FilePreviewTags";
 
 const { Text } = Typography;
 
@@ -137,6 +138,7 @@ export default function FilePreview() {
                 <Divider size="small"/>
                 <FilePreviewInfo />
                 <Divider size="small"/>
+                <FilePreviewTags />
                 <FilePreviewExtraInfo />
             </ConfigProvider>
         </Flex>

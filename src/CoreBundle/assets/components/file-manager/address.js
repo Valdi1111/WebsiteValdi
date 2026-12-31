@@ -2,8 +2,8 @@
  * The folder open in a file manager, written in the address of its page.
  *
  * The path goes in segments after the address of the file manager, so that it can be read: "/files" + "/Show/Season 1/"
- * is /files/Show/Season%201. A file adds ?file=<name> to the address of its folder, a search ?q=<text>, with &in=folder
- * when it looks only in that folder and not in the whole file manager.
+ * is /files/Show/Season%201. A file adds ?file=<name> to the address of its folder, a search ?q=<text>, or ?tags=<ids> for
+ * the files with some tags, or both, with &in=folder when it looks only in that folder and not in the whole file manager.
  *
  * One kind of path cannot go there: Caddy answers 404 to every address whose path contains ".php", before the
  * application sees it (docker/caddy/Caddyfile, scripts/setup-server.sh). Such a path goes in ?path= instead.
@@ -85,8 +85,8 @@ export function cleanText(text) {
  *
  * @param {string} base address of the file manager, without a "/" at its end
  * @param {{pathname: string, search: string}} location
- * @returns {{folderId: string, fileName: ?string, query: ?string, inFolder: boolean}} the root for an address that is
- *          not below `base`. A search has no file
+ * @returns {{folderId: string, fileName: ?string, query: ?string, tags: number[], inFolder: boolean}} the root for an
+ *          address that is not below `base`. A search (a query, tags or both) has no file
  */
 export function parseAddress(base, { pathname, search }) {
     const params = new URLSearchParams(search);
@@ -94,11 +94,14 @@ export function parseAddress(base, { pathname, search }) {
         ? segmentsOf(pathname.slice(base.length).split("/").map(decode).join("/"))
         : [];
     const query = cleanText(params.get("q") ?? "") || null;
+    const tags = [...new Set((params.get("tags") ?? "").split(",").map(Number))].filter(id => Number.isInteger(id) && id > 0);
+    const searching = query !== null || tags.length > 0;
     return {
         folderId: folderId(inPath.length > 0 ? inPath : segmentsOf(params.get("path") ?? "")),
-        fileName: query === null ? params.get("file") || null : null,
+        fileName: searching ? null : params.get("file") || null,
         query,
-        inFolder: query !== null && params.get("in") === "folder",
+        tags,
+        inFolder: searching && params.get("in") === "folder",
     };
 }
 
@@ -117,17 +120,18 @@ export function folderOfLink(base, link) {
  *
  * @param {string} base
  * @param {string} id of a folder
- * @param {{fileName?: ?string, query?: ?string, inFolder?: boolean}} [show] a file of the folder, or a search
+ * @param {{fileName?: ?string, query?: ?string, tags?: number[], inFolder?: boolean}} [show] a file of the folder, or a search
  * @returns {{pathname: string, search: string}}
  */
-export function folderAddress(base, id, { fileName = null, query = null, inFolder = false } = {}) {
+export function folderAddress(base, id, { fileName = null, query = null, tags = [], inFolder = false } = {}) {
     const path = segmentsOf(id).map(segment => `/${encodeURIComponent(segment)}`).join("");
     const inSearch = /\.php/i.test(id);
     const search = [
         inSearch && `path=${path}`,
         fileName !== null && `file=${encodeURIComponent(fileName)}`,
         query !== null && `q=${encodeURIComponent(query)}`,
-        query !== null && inFolder && 'in=folder',
+        tags.length > 0 && `tags=${tags.join(",")}`,
+        (query !== null || tags.length > 0) && inFolder && 'in=folder',
     ].filter(Boolean).join("&");
     return { pathname: inSearch ? base : base + path, search: search && `?${search}` };
 }

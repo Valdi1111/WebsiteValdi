@@ -11,7 +11,8 @@ const DELAY_MS = 400;
 /**
  * The search field of the file manager. The search is in the address of the page: the field keeps its own text while
  * typing and sends it a moment after the last key, or at once with Enter, which also repeats a search that has ended.
- * Escape and the cross close the search. The text follows the address when that changes by itself (the back button).
+ * Escape and the cross close the search, or only take the text out of one that also has tags. The text follows the address
+ * when that changes by itself (the back button).
  *
  * @param {boolean} [autoFocus]
  * @param {() => void} [onEmpty] when the text was deleted: the search is closed, the field is still being used
@@ -19,7 +20,7 @@ const DELAY_MS = 400;
  * @param {Object} [style]
  */
 export default function FileSearchBox({ autoFocus = false, onEmpty, onEscape, style }) {
-    const { query, search, closeSearch, searchResults } = useFileManager();
+    const { query, search, searchResults } = useFileManager();
     const [text, setText] = React.useState(query ?? '');
     const [focused, setFocused] = React.useState(false);
     // The last text sent: the address coming back with it is not a change from outside
@@ -37,7 +38,7 @@ export default function FileSearchBox({ autoFocus = false, onEmpty, onEscape, st
         const next = cleanText(typed);
         if (next !== sent.current && isSearchable(next)) {
             sent.current = next;
-            search(next);
+            search({ query: next });
         }
     }, [search]);
 
@@ -49,7 +50,7 @@ export default function FileSearchBox({ autoFocus = false, onEmpty, onEscape, st
     const close = () => {
         sent.current = '';
         setText('');
-        closeSearch();
+        search({ query: null });
     };
 
     const tooShort = cleanText(text) !== '' && !isSearchable(text);

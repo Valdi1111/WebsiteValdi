@@ -2,6 +2,7 @@ import { useFileManager } from "@CoreBundle/components/file-manager/FileManagerC
 import FolderPath from "@CoreBundle/components/file-manager/FolderPath";
 import RecentFiles from "@CoreBundle/components/file-manager/recent/RecentFiles";
 import FileSearchBox from "@CoreBundle/components/file-manager/search/FileSearchBox";
+import TagFilter from "@CoreBundle/components/file-manager/tags/TagFilter";
 import {
     AppstoreOutlined,
     ArrowLeftOutlined,
@@ -17,10 +18,10 @@ import React from "react";
 
 /**
  * The header of the file manager, one row: the folder tree, where the open folder is, the list or the grid, the recent
- * files, the search and the preview.
+ * files, the search with the filter by tag, and the preview.
  *
- * On a phone the search is a button that puts its field in place of the whole row; the arrow next to the field closes
- * the search and gives the row back.
+ * On a phone the search is a button that puts its field and the tags in place of the whole row; the arrow next to the
+ * field closes the search and gives the row back.
  */
 export default function FileManagerToolbar() {
     const {
@@ -71,6 +72,7 @@ export default function FileManagerToolbar() {
                     onEscape={() => setFieldOpen(false)}
                     style={{ flex: 1, minWidth: 0, width: "auto" }}
                 />
+                <TagFilter />
             </Flex>
         );
     }
@@ -103,6 +105,7 @@ export default function FileManagerToolbar() {
             ) : (
                 <>
                     <FileSearchBox style={{ flexShrink: 0 }} />
+                    <TagFilter />
                     <Tooltip title={previewLabel}>
                         <Button
                             icon={showPreview ? <EyeOutlined /> : <EyeInvisibleOutlined />}

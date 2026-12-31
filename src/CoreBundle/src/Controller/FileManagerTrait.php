@@ -44,6 +44,7 @@ use Symfony\Component\Uid\Uuid;
  */
 trait FileManagerTrait
 {
+    use FileTagsTrait;
     use OpenedFilesTrait;
 
     private ?Filesystem $filesystem = null;
@@ -206,6 +207,32 @@ trait FileManagerTrait
     }
 
     /**
+     * @param array<string, mixed> $entry
+     */
+    private function jsonWithTags(array $entry): JsonResponse
+    {
+        return $this->json($this->fileTags->on($this->getFileManagerKey(), [$entry])[0]);
+    }
+
+    /**
+     * What is remembered about a file, or about the files of a folder, follows it to its new path.
+     */
+    private function follow(string $path, string $newPath): void
+    {
+        $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
+        $this->fileTags->move($this->getFileManagerKey(), $path, $newPath);
+    }
+
+    /**
+     * Nothing is remembered about a file, or about the files of a folder, that was deleted.
+     */
+    private function forget(string $path): void
+    {
+        $this->openedFiles->forget($this->getFileManagerKey(), $path);
+        $this->fileTags->forget($this->getFileManagerKey(), $path);
+    }
+
+    /**
      * The entries of an existing folder, without the links that lead outside the root and the broken ones.
      */
     private function finder(string $path): Finder
@@ -291,22 +318,29 @@ trait FileManagerTrait
                 $files[] = $this->jsonFile($path, $entry, false);
             }
         }
-        return $this->json([...$folders, ...$files]);
+        return $this->json($this->fileTags->on($this->getFileManagerKey(), [...$folders, ...$files], $path));
     }
 
     /**
      * The files and folders below the folder `id` with every word of `q` in their name or in the folders above, at least
      * one in the name, the best matches first (FileSearcher). `total` counts them all, `truncated` says that some are left out, `incomplete` that the time
      * ended before every folder was read.
+     *
+     * With `tags`, the ids of some tags ("3,7"), only the entries that have all of them, and `q` can be left out. `missing`
+     * is then how many entries with these tags are no longer there.
      */
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
     #[Route('/search', name: 'search', methods: ['GET'])]
     public function fmSearch(Request $req, FileSearcher $searcher): Response
     {
         $path = $this->root()->folder($req->query->getString('id'));
+        $text = $req->query->getString('q');
+        $tags = array_values(array_unique(array_filter(array_map(intval(...), explode(',', $req->query->getString('tags'))))));
         self::closeSession($req);
 
-        $result = $searcher->search($this->root(), $path, $req->query->getString('q'));
+        $result = $tags === []
+            ? $searcher->search($this->root(), $path, $text)
+            : $searcher->among($this->root(), $path, $this->fileTags->pathsWith($this->getFileManagerKey(), $tags), $text === '' ? null : $text);
         $entries = [];
         foreach ($result->entries as ['folder' => $folder, 'entry' => $entry, 'isFolder' => $isFolder]) {
             try {
@@ -317,10 +351,11 @@ trait FileManagerTrait
         }
 
         return $this->json([
-            'entries' => $entries,
+            'entries' => $this->fileTags->on($this->getFileManagerKey(), $entries),
             'total' => $result->total,
             'truncated' => $result->isTruncated(),
             'incomplete' => $result->incomplete,
+            'missing' => $result->missing,
         ]);
     }
 
@@ -526,10 +561,10 @@ trait FileManagerTrait
             } catch (FilesystemException $e) {
                 throw new HttpException(500, "Error renaming folder", $e);
             }
-            $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
+            $this->follow($path, $newPath);
         }
 
-        return $this->jsonFolder($folder, $this->fileInfo($newPath));
+        return $this->jsonWithTags($this->jsonFolder($folder, $this->fileInfo($newPath), false));
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -557,10 +592,10 @@ trait FileManagerTrait
             } catch (FilesystemException $e) {
                 throw new HttpException(500, "Error renaming file", $e);
             }
-            $this->openedFiles->move($this->getFileManagerKey(), $path, $newPath);
+            $this->follow($path, $newPath);
         }
 
-        return $this->jsonFile($folder, $this->fileInfo($newPath));
+        return $this->jsonWithTags($this->jsonFile($folder, $this->fileInfo($newPath), false));
     }
 
     /**
@@ -611,7 +646,7 @@ trait FileManagerTrait
         foreach ($renames as $path) {
             try {
                 $newPath = $mover->rename($this->root(), $this->getFileManagerKey(), $path, $to);
-                $moved[] = ['id' => $path, 'file' => $this->jsonFile($to, $this->fileInfo($newPath), false)];
+                $moved[$path] = $this->jsonFile($to, $this->fileInfo($newPath), false);
             } catch (FileManagerException $e) {
                 $refused[] = ['id' => $path, 'reason' => $e->getMessage()];
             }
@@ -633,7 +668,13 @@ trait FileManagerTrait
             $bus->dispatch($paste);
         }
 
-        return $this->json(['moved' => $moved, 'refused' => $refused, 'queued' => $sizes !== []]);
+        $files = $this->fileTags->on($this->getFileManagerKey(), array_values($moved));
+
+        return $this->json([
+            'moved' => array_map(static fn (string $path, array $file): array => ['id' => $path, 'file' => $file], array_keys($moved), $files),
+            'refused' => $refused,
+            'queued' => $sizes !== [],
+        ]);
     }
 
     #[IsGranted('ROLE_USER', null, 'Access Denied.')]
@@ -658,7 +699,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error deleting folder", $e);
         }
-        $this->openedFiles->forget($this->getFileManagerKey(), $path);
+        $this->forget($path);
 
         return $this->json([]);
     }
@@ -680,7 +721,7 @@ trait FileManagerTrait
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error deleting file", $e);
         }
-        $this->openedFiles->forget($this->getFileManagerKey(), $path);
+        $this->forget($path);
 
         return $this->json([]);
     }

@@ -9,6 +9,7 @@ use App\CoreBundle\Service\Activity\ActivityLog;
 use App\CoreBundle\Service\Activity\ActivityPublisher;
 use App\CoreBundle\Service\FileManager\FileMover;
 use App\CoreBundle\Service\FileManager\PasteProgress;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -64,7 +65,7 @@ class PasteFilesMessageHandlerTest extends TestCase
             return 'urn:uuid:test';
         });
         $this->pastes = new PasteProgress($this->states = new ArrayAdapter(), new ActivityPublisher($this->log, $hub, $clock, new NullLogger()));
-        $this->handler = new PasteFilesMessageHandler(new FileMover($locks, new InMemoryOpenedFileRepository(), new NullLogger()), $this->pastes, $this->log);
+        $this->handler = new PasteFilesMessageHandler(new FileMover($locks, new InMemoryOpenedFileRepository(), new InMemoryFileTagRepository()->service(), new NullLogger()), $this->pastes, $this->log);
     }
 
     protected function tearDown(): void

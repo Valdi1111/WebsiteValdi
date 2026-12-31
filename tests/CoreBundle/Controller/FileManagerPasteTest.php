@@ -8,6 +8,8 @@ use App\CoreBundle\Repository\OpenedFileRepository;
 use App\CoreBundle\Service\Activity\ActivityLog;
 use App\CoreBundle\Service\Activity\ActivityPublisher;
 use App\CoreBundle\Service\FileManager\FileMover;
+use App\CoreBundle\Service\FileManager\FileTags;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -32,6 +34,7 @@ class FileManagerPasteTest extends WebTestCase
     private Filesystem $fs;
     private KernelBrowser $client;
     private InMemoryOpenedFileRepository $openedFiles;
+    private InMemoryFileTagRepository $tags;
 
     /** @var array{server: mixed, env: mixed} */
     private array $previousEnv;
@@ -49,6 +52,8 @@ class FileManagerPasteTest extends WebTestCase
         $this->client = $this->createClientWithoutDatabase();
         $container = static::getContainer();
         $container->set(OpenedFileRepository::class, $this->openedFiles = new InMemoryOpenedFileRepository());
+        $this->tags = new InMemoryFileTagRepository();
+        $container->set(FileTags::class, $this->tags->service());
         $container->get('core.activity.cache')->clear();
         $container->set(ActivityPublisher::class, new ActivityPublisher($container->get(ActivityLog::class), $this->createStub(HubInterface::class), new Clock(), new NullLogger()));
         $this->logIn($this->client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', 'ROLE_ADMIN_VIDEOS']));
@@ -112,7 +117,7 @@ class FileManagerPasteTest extends WebTestCase
     public function testAMoveToAnotherDiskIsForTheWorker(): void
     {
         $container = static::getContainer();
-        $container->set(FileMover::class, new class(new LockFactory(new InMemoryStore()), $this->openedFiles, new NullLogger()) extends FileMover {
+        $container->set(FileMover::class, new class(new LockFactory(new InMemoryStore()), $this->openedFiles, $this->tags->service(), new NullLogger()) extends FileMover {
             public function isOnTheDiskOf(\App\CoreBundle\Model\FileManager\FileManagerRoot $root, string $path, string $folder): bool
             {
                 return $path === '/a.mkv';

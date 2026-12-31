@@ -10,7 +10,9 @@ use App\BooksBundle\Entity\Library;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Activity\ActivitySite;
 use App\CoreBundle\Repository\OpenedFileRepository;
+use App\CoreBundle\Service\FileManager\FileTags;
 use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use App\Tests\MangaBundle\MangaFixture;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
@@ -63,6 +65,7 @@ class FileManagerOpenedFilesTest extends WebTestCase
     {
         $client = $this->createClientWithoutDatabase();
         static::getContainer()->set(OpenedFileRepository::class, $this->openedFiles);
+        static::getContainer()->set(FileTags::class, new InMemoryFileTagRepository()->service());
         $this->logIn($client, $this->createUser(['ROLE_USER', 'ROLE_USER_VIDEOS', $role]));
 
         return $client;
@@ -171,8 +174,8 @@ class FileManagerOpenedFilesTest extends WebTestCase
         self::assertSame([5, null, null], array_column($recent, 'position'));
         self::assertSame([100, null, null], array_column($recent, 'duration'));
         self::assertSame('2026-12-26T20:00:00', substr($recent[0]['opened_at'], 0, 19));
-        // The entry of the listings, with what is remembered about it
-        self::assertSame($this->get($client, '/files', ['id' => '/show'])[1], array_diff_key($recent[0], ['position' => 0, 'duration' => 0, 'opened_at' => 0]));
+        // The entry of the listings without its tags, with what is remembered about it
+        self::assertSame(array_diff_key($this->get($client, '/files', ['id' => '/show'])[1], ['tags' => 0]), array_diff_key($recent[0], ['position' => 0, 'duration' => 0, 'opened_at' => 0]));
         // Never played
         self::assertSame(['position' => null, 'duration' => null], $this->get($client, '/position', ['id' => '/a.mkv']));
     }

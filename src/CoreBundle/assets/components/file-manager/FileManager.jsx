@@ -13,6 +13,10 @@ import usePositions from "@CoreBundle/components/file-manager/playback/usePositi
 import SearchResults from "@CoreBundle/components/file-manager/search/SearchResults";
 import useFileSearch from "@CoreBundle/components/file-manager/search/useFileSearch";
 import useFolderAddress from "@CoreBundle/components/file-manager/useFolderAddress";
+import EntryTagsDrawer from "@CoreBundle/components/file-manager/tags/EntryTagsDrawer";
+import { withChangedTags } from "@CoreBundle/components/file-manager/tags/fileTags";
+import ManageTagsDrawer from "@CoreBundle/components/file-manager/tags/ManageTagsDrawer";
+import useFileTags from "@CoreBundle/components/file-manager/tags/useFileTags";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import { Layout, Splitter, Drawer, Grid, App } from "antd";
 import React from "react";
@@ -49,8 +53,8 @@ function ActivityEnds({ onEnd }) {
  * - ?file= highlights a file of the folder and opens its preview (not when it comes from "Open folder" of a search
  *   result, where the preview stays as it is); it leaves the address once another file is chosen or
  *   the preview is closed;
- * - ?q= searches: the results (SearchResults) take the place of the tree and the table, which are kept as they are. A
- *   link to a search loads nothing else until the folder is shown.
+ * - ?q= searches a text and ?tags= some tags: the results (SearchResults) take the place of the tree and the table, which
+ *   are kept as they are. A link to a search loads nothing else until the folder is shown.
  *
  * @param {string} apiUrl the file manager routes of the server
  * @param {string} address where the page is, without a "/" at its end. Its route must also match everything below it
@@ -67,6 +71,9 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     // The tree next to the table, from md up. On a tablet it takes the room of the names: hidden until it is asked for
     const [showTree, setShowTree] = React.useState(() => window.matchMedia('(min-width: 992px)').matches);
     const [view, setView] = useFilesView();
+    // The entries whose tags are in the drawer, null when it is closed
+    const [taggedEntries, setTaggedEntries] = React.useState(null);
+    const [managesTags, setManagesTags] = React.useState(false);
     // Widths of the side panels of the desktop splitter, kept while they are hidden. Always percentages: antd limits the
     // sizes only while dragging, so with px widths a narrower window would leave no room for the files table
     const [treeSize, setTreeSize] = React.useState("20%");
@@ -85,10 +92,9 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     const [linkedFile, setLinkedFile] = React.useState(null);
 
     const {
-        folder: selectedFolder, fileName, fromPage, query, inFolder: searchInFolder, visit,
+        folder: selectedFolder, fileName, fromPage, searching, query, tags: tagFilter, inFolder: searchInFolder, visit,
         openFolder, dropFile, search, moveSearch, closeSearch, addressOf, linkTo,
     } = useFolderAddress(address);
-    const searching = query !== null;
     const searchingRef = React.useRef(searching);
     searchingRef.current = searching;
     // Until a result is chosen the preview keeps the file it had
@@ -115,7 +121,8 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     const api = React.useMemo(() => createFileManagerApi(apiUrl, { message }), [apiUrl]);
 
     const positions = usePositions(api, listing.folderId, listing.files);
-    const searchResults = useFileSearch(api, query, searchInFolder ? selectedFolder.id : ROOT_ID);
+    const { tags, setTags, reloadTags } = useFileTags(api, listing.files);
+    const searchResults = useFileSearch(api, query, tagFilter, searchInFolder ? selectedFolder.id : ROOT_ID);
 
     // A link to a search does not need the tree until the search is closed
     const treeAsked = React.useRef(false);
@@ -224,6 +231,19 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
             }
         }
     }, [openFolder, moveSearch, resultChanged]);
+
+    const { tagsChanged: resultTagsChanged } = searchResults;
+    const changeTags = React.useCallback(async (entries, change) => {
+        const { data } = await api.withErrorHandling().fmChangeTags(entries.map(({ id }) => id), change);
+        setTags(data.tags);
+        setListing(previous => ({ ...previous, files: withChangedTags(previous.files, data.files) }));
+        resultTagsChanged(data.files);
+        const update = file => file && withChangedTags([file], data.files)[0];
+        setFolderFile(update);
+        setResultFile(update);
+        setTaggedEntries(previous => previous && withChangedTags(previous, data.files));
+    }, [api, setTags, resultTagsChanged]);
+    const manageTags = React.useCallback(() => setManagesTags(true), []);
 
     // The worker has copied files into the open folder, or moved them out of it, whoever asked for it
     const onActivityEnd = async ({ pages }) => {
@@ -338,7 +358,8 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
         selectedFolder, setSelectedFolder: handleSelectFolder,
         selectedFile, setSelectedFile,
         linkedFile, linkTo, addressOf, openFolderOf, showFile,
-        query, searching, searchInFolder, search, closeSearch, searchResults,
+        query, tagFilter, searching, searchInFolder, search, closeSearch, searchResults,
+        tags, setTags, reloadTags, changeTags, editTags: setTaggedEntries, manageTags,
         clipboard, setClipboard,
         entryChanged,
         folders, reloadFolders,
@@ -374,6 +395,8 @@ export default function FileManager({ apiUrl, address, readOnly = false }) {
     return (
         <FileManagerContext value={contextValue}>
             {bulkActionDialog}
+            <EntryTagsDrawer entries={taggedEntries} onClose={() => setTaggedEntries(null)} />
+            {!readOnly && <ManageTagsDrawer open={managesTags} onClose={() => setManagesTags(false)} />}
             <ActivityEnds onEnd={onActivityEnd} />
             {/* Full-height container without document-level scrollbars */}
             <Layout style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>

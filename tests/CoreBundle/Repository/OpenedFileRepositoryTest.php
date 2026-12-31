@@ -54,7 +54,7 @@ class OpenedFileRepositoryTest extends KernelTestCase
         $this->repository()->clear(new User(), 'videos');
 
         $this->assertSame(
-            ['DELETE FROM opened_file WHERE user_id = ? AND file_manager = ? AND path = ?', 'DELETE FROM opened_file WHERE user_id = ? AND file_manager = ?'],
+            ['DELETE FROM filemanager_opened_file WHERE user_id = ? AND file_manager = ? AND path = ?', 'DELETE FROM filemanager_opened_file WHERE user_id = ? AND file_manager = ?'],
             array_map(fn (string $dql): string => $this->compileDql($dql)['sql'], $this->recordedDql),
         );
     }
@@ -65,8 +65,8 @@ class OpenedFileRepositoryTest extends KernelTestCase
 
         $this->assertCount(2, $this->recordedDql);
         [$delete, $update] = array_map($this->compileDql(...), $this->recordedDql);
-        $this->assertStringStartsWith('DELETE FROM opened_file WHERE file_manager = ? AND (path = ? OR path LIKE ?)', $delete['sql']);
-        $this->assertStringStartsWith('UPDATE opened_file SET path = CONCAT(?, SUBSTRING(path FROM ?)) WHERE file_manager = ? AND (path = ? OR path LIKE ?)', $update['sql']);
+        $this->assertStringStartsWith('DELETE FROM filemanager_opened_file WHERE file_manager = ? AND (path = ? OR path LIKE ?)', $delete['sql']);
+        $this->assertStringStartsWith('UPDATE filemanager_opened_file SET path = CONCAT(?, SUBSTRING(path FROM ?)) WHERE file_manager = ? AND (path = ? OR path LIKE ?)', $update['sql']);
         $this->assertSame([], $delete['deprecations'] + $update['deprecations']);
     }
 
@@ -95,7 +95,7 @@ class OpenedFileRepositoryTest extends KernelTestCase
         $this->assertCount(2, $statements);
         [$sql, $row] = $statements[0];
         $this->assertSame(
-            'INSERT INTO opened_file (user_id, file_manager, path, position, duration, updated_at) VALUES (:user_id, :file_manager, :path, :position, :duration, :updated_at)'
+            'INSERT INTO filemanager_opened_file (user_id, file_manager, path, position, duration, updated_at) VALUES (:user_id, :file_manager, :path, :position, :duration, :updated_at)'
             . ' ON DUPLICATE KEY UPDATE position = :position, duration = :duration, updated_at = :updated_at',
             $sql,
         );

@@ -7,14 +7,18 @@ use App\AnimeBundle\Controller\ApiFilmFilesController as AnimeApiFilmFilesContro
 use App\AnimeBundle\Service\Library\LibraryRoots;
 use App\BooksBundle\Controller\ApiFilesController as BooksApiFilesController;
 use App\BooksBundle\Entity\Library;
+use App\CoreBundle\Controller\FileTagsTrait;
 use App\CoreBundle\Controller\OpenedFilesTrait;
 use App\CoreBundle\Exception\FileManagerException;
+use App\CoreBundle\Model\FileManager\FileTagColor;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\FileMover;
+use App\CoreBundle\Service\FileManager\FileTags;
 use App\CoreBundle\Service\FileManager\PasteProgress;
 use App\CoreBundle\Service\FileManager\ThumbnailMaker;
 use App\MangaBundle\Controller\ApiFilesController as MangaApiFilesController;
 use App\VideosBundle\Controller\ApiFilesController as VideosApiFilesController;
+use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -147,9 +151,21 @@ class ApiFilesControllerTest extends TestCase
         $controller = new BooksApiFilesController();
         $controller->setLibrary((new Library())->setName('Test library')->setBasePath($root));
         $controller->setOpenedFiles(new InMemoryOpenedFileRepository());
+        $controller->setFileTags($this->fileTags($controller));
         $controller->setContainer($this->containerWithRoles($roles));
 
         return $controller;
+    }
+
+    /**
+     * The file manager has one tag, whose id is 1.
+     */
+    private function fileTags(AbstractController $controller): FileTags
+    {
+        $tags = new InMemoryFileTagRepository();
+        $tags->add(new \ReflectionMethod($controller, 'getFileManagerKey')->invoke($controller), 'Old', FileTagColor::Blue);
+
+        return $tags->service();
     }
 
     /**
@@ -182,6 +198,7 @@ class ApiFilesControllerTest extends TestCase
             $controller->setLibrary(MangaFixture::library(folder: $root));
         }
         $controller->setOpenedFiles(new InMemoryOpenedFileRepository());
+        $controller->setFileTags($this->fileTags($controller));
         $controller->setContainer($this->containerWithRoles([$role]));
 
         return $controller;
@@ -235,6 +252,9 @@ class ApiFilesControllerTest extends TestCase
             'fmUpload' => $this->uploadRequest(),
             'fmUploadPart' => $this->uploadRequest(['upload' => str_repeat('a', 32), 'offset' => '0', 'size' => '14']),
             'fmUploadCancel' => Request::create('/upload-cancel', 'POST', ['upload' => self::UPLOAD, 'original_path' => 'note.txt']),
+            'fmChangeTags' => Request::create('/tags/change', 'POST', ['files' => ['/note.txt', '/existing-folder'], 'add' => ['New']]),
+            'fmEditTag' => Request::create('/tags/edit', 'POST', ['tag' => 1, 'name' => 'Renamed', 'color' => 'red']),
+            'fmDeleteTag' => Request::create('/tags/delete', 'POST', ['tag' => 1]),
             default => Request::create('/unknown', 'POST'),
         };
     }
@@ -249,7 +269,7 @@ class ApiFilesControllerTest extends TestCase
         $request ??= $this->writeRequestFor($method);
 
         return match ($method) {
-            'fmPaste' => [$request, new FileMover(new LockFactory(new InMemoryStore()), new InMemoryOpenedFileRepository(), new NullLogger()), new PasteProgress(new ArrayAdapter()), new MessageBus()],
+            'fmPaste' => [$request, new FileMover(new LockFactory(new InMemoryStore()), new InMemoryOpenedFileRepository(), new InMemoryFileTagRepository()->service(), new NullLogger()), new PasteProgress(new ArrayAdapter()), new MessageBus()],
             'fmUpload', 'fmUploadPart' => [$request, new LockFactory(new InMemoryStore())],
             default => [$request],
         };
@@ -313,7 +333,11 @@ class ApiFilesControllerTest extends TestCase
             $response = $this->controller($controllerClass, $root, $adminRole)->{$action}(...$this->writeArgumentsFor($action));
 
             $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), sprintf('%s::%s() must work for %s.', $controllerClass, $action, $adminRole));
-            $this->assertNotSame($before, $this->snapshot($root), sprintf('%s::%s() did nothing.', $controllerClass, $action));
+            if (method_exists(FileTagsTrait::class, $action)) {
+                $this->assertSame($before, $this->snapshot($root), sprintf('%s::%s() writes in the database only.', $controllerClass, $action));
+            } else {
+                $this->assertNotSame($before, $this->snapshot($root), sprintf('%s::%s() did nothing.', $controllerClass, $action));
+            }
         }
     }
 
@@ -334,6 +358,7 @@ class ApiFilesControllerTest extends TestCase
             'fmPreview' => [$read],
             'fmThumbnail' => [$read, $this->createStub(ThumbnailMaker::class)],
             'fmTextGet' => [$read],
+            'fmTags' => [],
         ];
         foreach (self::nonGetRouteActions($controllerClass) as $action) {
             $calls[$action] = $this->writeArgumentsFor($action);

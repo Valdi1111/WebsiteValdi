@@ -14,10 +14,12 @@ import React from "react";
  * @property {(folder: Object, fileName?: ?string) => Object} [addressOf] where a link of the page to a folder goes
  * @property {(entry: Object) => void} [openFolderOf] opens the folder a file is in, with the file highlighted
  * @property {(file: Object) => void} [showFile] opens the folder a file is in, with the file highlighted and in the preview
- * @property {?string} [query] the text being searched, null without a search
+ * @property {?string} [query] the text being searched, null without one
+ * @property {number[]} [tagFilter] the ids of the tags being searched
  * @property {boolean} [searching] whether the results of a search are shown, in place of the tree and the table
  * @property {boolean} [searchInFolder] whether only in the open folder
- * @property {(query: string, inFolder?: boolean) => void} [search]
+ * @property {(changes: {query?: ?string, tags?: number[], inFolder?: boolean}) => void} [search] starts a search or changes
+ *           the one that there is
  * @property {() => void} [closeSearch]
  * @property {import("@CoreBundle/components/file-manager/search/useFileSearch").FileSearch} [searchResults]
  * @property {string|null} [selectedFile]
@@ -37,6 +39,13 @@ import React from "react";
  * @property {boolean} [filesLoading]
  * @property {import("@CoreBundle/components/file-manager/playback/usePositions").Positions} [positions] where the user
  *           left the videos of the open folder
+ * @property {import("@CoreBundle/components/file-manager/tags/fileTags").FileTag[]} [tags] all the tags of the file manager
+ * @property {(tags: Object[]) => void} [setTags]
+ * @property {() => void} [reloadTags]
+ * @property {(entries: Object[], change: {add: string[], remove: number[]}) => Promise<void>} [changeTags] names to add and
+ *           ids to take off, on every place that shows the entries. It shows the error itself when it fails
+ * @property {(entries: Object[]) => void} [editTags] opens the drawer with the tags of the entries
+ * @property {() => void} [manageTags] opens the drawer with all the tags
  * @property {boolean} [treeDrawerOpen]
  * @property {(data: boolean) => void} [setTreeDrawerOpen]
  * @property {boolean} [showTree]

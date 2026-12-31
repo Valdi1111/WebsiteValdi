@@ -128,11 +128,7 @@ final readonly class FileSearcher
                     'path' => $entryPath,
                     'folder' => $path,
                     'isFolder' => $isFolder,
-                    'rank' => match (true) {
-                        str_starts_with($folded, $start) => 0,
-                        $missingInName === [] => 1,
-                        default => 2,
-                    },
+                    'rank' => self::rank($folded, $start, $missingInName),
                     'depth' => substr_count($entryPath, '/'),
                 ];
                 if (count($found) >= self::MAX_CANDIDATES) {
@@ -157,6 +153,74 @@ final readonly class FileSearcher
         }
 
         return new FileSearchResult($entries, $total, $incomplete);
+    }
+
+    /**
+     * Finds the ones of some files and folders that are there, below a folder and, with a text, match it as in search().
+     * No folder is read: only the entries returned, and the ones that are gone, are looked at.
+     *
+     * @param string       $folder an existing folder, as FileManagerRoot::folder() gives it
+     * @param list<string> $paths  as FileManagerRoot::path() gives them
+     *
+     * @throws FileManagerException 400 when the text cannot be searched
+     */
+    public function among(FileManagerRoot $root, string $folder, array $paths, ?string $text): FileSearchResult
+    {
+        $words = $text === null ? [] : self::words($text);
+        $start = implode(' ', $words);
+        $deadline = $this->time() + $this->maxSeconds;
+
+        $found = [];
+        foreach ($paths as $path) {
+            if (!str_starts_with($path, rtrim($folder, '/') . '/')) {
+                continue;
+            }
+            $names = explode('/', $path);
+            $folded = (string) self::fold(array_pop($names));
+            $missing = $missingInName = self::missing($words, $folded);
+            if ($words !== [] && count($missingInName) === count($words)) {
+                continue;
+            }
+            foreach ($names as $name) {
+                $missing = self::missing($missing, self::fold($name));
+            }
+            if ($missing === []) {
+                $found[] = [
+                    'path' => $path,
+                    'folder' => implode('/', $names) ?: '/',
+                    'rank' => self::rank($folded, $start, $missingInName),
+                    'depth' => count($names),
+                ];
+            }
+        }
+
+        $entries = [];
+        $gone = 0;
+        $incomplete = false;
+        foreach (self::sorted($found) as ['path' => $path, 'folder' => $parent]) {
+            if (count($entries) === $this->maxResults) {
+                break;
+            }
+            if ($this->time() >= $deadline) {
+                $incomplete = true;
+                break;
+            }
+            $entry = new \SplFileInfo($root->absolute($path));
+            try {
+                // A folder above may have become a link that leads outside
+                $root->path($path);
+                $isShown = $root->shows($entry) && ($entry->isDir() || $entry->isFile());
+            } catch (FileManagerException) {
+                $isShown = false;
+            }
+            if ($isShown) {
+                $entries[] = ['folder' => $parent, 'entry' => $entry, 'isFolder' => $entry->isDir()];
+            } else {
+                ++$gone;
+            }
+        }
+
+        return new FileSearchResult($entries, count($found) - $gone, $incomplete, $gone);
     }
 
     /**
@@ -237,12 +301,28 @@ final readonly class FileSearcher
     }
 
     /**
+     * @param string       $name          folded
+     * @param string       $start         the words of the text, folded
+     * @param list<string> $missingInName the ones that only the folders above have
+     */
+    private static function rank(string $name, string $start, array $missingInName): int
+    {
+        return match (true) {
+            str_starts_with($name, $start) => 0,
+            $missingInName === [] => 1,
+            default => 2,
+        };
+    }
+
+    /**
      * The names that start with the text first, then the others that have every word, then the ones that need the folders
      * above; among equals the ones in fewer folders, then in natural order.
      *
-     * @param list<array{path: string, folder: string, isFolder: bool, rank: int, depth: int}> $found
+     * @template T of array{path: string, rank: int, depth: int}
      *
-     * @return list<array{path: string, folder: string, isFolder: bool, rank: int, depth: int}>
+     * @param list<T> $found
+     *
+     * @return list<T>
      */
     private static function sorted(array $found): array
     {

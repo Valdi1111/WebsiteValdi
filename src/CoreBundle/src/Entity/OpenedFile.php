@@ -16,7 +16,7 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\UniqueConstraint(name: 'IDX_opened_file_path', columns: ['file_manager', 'path', 'user_id'])]
 #[ORM\Index(name: 'IDX_opened_file_recent', columns: ['user_id', 'file_manager', 'updated_at'])]
-#[ORM\Table(name: 'opened_file')]
+#[ORM\Table(name: 'filemanager_opened_file')]
 #[ORM\Entity(repositoryClass: OpenedFileRepository::class)]
 class OpenedFile
 {

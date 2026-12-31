@@ -22,6 +22,8 @@ export default function LocalTable({
                                        compactHeaderOnMobile = false,
                                        collapseHeaderActionsOnMobile = true,
                                        onReload,
+                                       alert = null,
+                                       emptyText,
                                        onRow,
                                        rowSelection,
                                        components,
@@ -163,6 +165,8 @@ export default function LocalTable({
             compactHeaderOnMobile={compactHeaderOnMobile}
             collapseHeaderActionsOnMobile={collapseHeaderActionsOnMobile}
             onReload={onReload}
+            alert={alert}
+            emptyText={emptyText}
             onChange={handleTableChange}
             onRemoveCondition={handleRemoveCondition}
             onClearAllFilters={handleClearAllFilters}

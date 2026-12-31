@@ -32,6 +32,8 @@ export default function BaseTable({
                                       onReload,
                                       // Shown above the rows
                                       alert = null,
+                                      // Instead of "No data"
+                                      emptyText = undefined,
                                       onChange,
                                       onRemoveCondition,
                                       onClearAllFilters,
@@ -241,6 +243,7 @@ export default function BaseTable({
                             }
                     }
                     loading={!renderRows && loading}
+                    locale={{ emptyText }}
                     onChange={onChange}
                     scroll={renderRows ? undefined : scroll}
                     sticky={!renderRows && sticky}
@@ -253,7 +256,8 @@ export default function BaseTable({
                 {renderRows?.(dataSource)}
             </div>
 
-            {!fillHeight && bottomBar && <div style={{ paddingTop: 8 }}>{bottomBar}</div>}
+            {/* In view while the page scrolls along the rows, above the fixed columns */}
+            {!fillHeight && bottomBar && <div style={{ position: "sticky", bottom: 0, zIndex: 3, paddingTop: 8 }}>{bottomBar}</div>}
 
             {/* Mobile Drawer for Column Filters */}
             {isMobile && (

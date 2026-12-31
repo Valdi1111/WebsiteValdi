@@ -90,9 +90,24 @@ As an alternative to credentials login, the **Paste Cookie** tab allows pasting 
 ### 2.3 Automatic Cookie Refresh (`UpdateCookieMessage`)
 - **Schedule**: `0 */4 * * *` (every 4 hours).
 - **Behavior**: `UpdateCookieMessageHandler` iterates over all accounts with `stoken_v2` and refreshes `ltoken_v2` and `cookie_token_v2`.
-- **Status Notifications**: notifies the user only on state transitions (first failure or recovery back to healthy).
-- **Outages are not failures**: when HoYoverse cannot be reached (no network, DNS, timeout, HTTP 5xx/429, a body that is not JSON) `HoyolabCookieUtilsService::renew()` throws `HoyolabUnavailableException`. The task then keeps the account state, sends no notification and tries again at the next run; only a refusal from HoYoverse (`retcode` ≠ 0, missing tokens) sets `cookie_refresh_failed`. During an email/password login the same outage stops the login with `502 HoYoverse could not be reached to complete the login. Please try again later.` and nothing is saved.
+- **Status Notifications**: notifies the user only on state transitions (first failure or recovery back to healthy). Each account is saved before its notification and before the next account.
+- **Outages are not failures**: when HoYoverse cannot be reached (no network, DNS, timeout, HTTP 5xx/429, a body that is not JSON) or gives any other answer without the two tokens (such as "System busy"), `HoyolabCookieUtilsService::renew()` throws `HoyolabUnavailableException`. The task then keeps the account state, sends no notification and tries again at the next run; only `retcode -100`, which asks to log in, sets `cookie_refresh_failed`. During an email/password login the same outage stops the login with `502 HoYoverse could not be reached to complete the login. Please try again later.` and nothing is saved.
 - **Account badges**: "Session Active" (tooltip: `last_cookie_refreshed_at`) or "Session Refresh Failed" when `cookie_refresh_failed` is set; "Auto-Renew" and "Code Redemption" only tell whether the stored cookie contains `stoken_v2` and the redemption tokens, not whether they are still valid.
+
+### 2.4 Refused Session
+What HoYoLAB answers when neither `ltoken_v2` nor `cookie_token_v2` is valid (measured with altered tokens on 2026-12-31):
+
+| Request | Retcode |
+| :--- | :--- |
+| Notes and endgames of Genshin Impact and Honkai: Star Rail | `10001` "Please login" |
+| Notes and endgames of Zenless Zone Zero, check-in of every game | `-100` |
+| Cookie renewal, `genAuthKey` (with an invalid `stoken_v2`) | `-100` |
+| Code redemption (`cookie_token_v2` only) | `-1071`, see §4 |
+
+- `HoyolabException::isSessionRefused()` covers `-100` and `10001`. `getGachaLog` answers `-100` too, for an invalid authkey: `HoyoversePullTrait` leaves that retcode in the message only.
+- **Only a login helps** (`HoyolabSessionMonitor::isOver()`: no `stoken_v2`, a refused renewal, no renewal for a day, or a cookie that cannot be read): the account gets `cookie_refresh_failed` and its owner is told once, "HoYoLAB Session Expired". The flag is saved by a conditional `UPDATE`, so two workers never notify twice. The task ends quietly, without a retry and without a failed message, except a page of the diary, which fails so that its month is marked as failed.
+- **The renewal can still replace the cookie**: a periodic check ends quietly, and the next one finds the new cookie. A check-in is tried again by Messenger, because `update_cookie` also runs at 20:00.
+- The nightly pulls sync skips the accounts without `stoken_v2`, and the pulls reminder takes care of them.
 
 ---
 
@@ -119,23 +134,24 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
 
 - **Schedule**: `*/15 * * * *` (every 15 minutes) via `CodeRedeemBatchMessage`.
 - **Code Source**: queries the public API `https://api.ennead.cc/mihoyo/{game}/codes` to fetch active promo codes and their rewards.
-- **Eligible profiles**: active profiles with the `code_redeem` setting enabled (on by default). The setting can be changed even when the account cannot redeem automatically: it then controls the manual-redemption notifications.
+- **Eligible profiles**: active profiles with the `code_redeem` setting enabled (on by default). The list of a game is read only when the game has one. The setting can be changed even when the account cannot redeem automatically: it then controls the manual-redemption notifications.
 - **Anti-Duplicate Cache** (`hoyoverse.redemption_history.cache`, no expiry):
   - `redeemed_{profile}_{code}`: code processed for a profile (redeemed, an expected outcome, or a terminal error);
-  - `pending_{profile}_{code}`: redemption queued (30-minute lock, released on errors);
-  - `manual_notified_{profile}_{code}`: manual redemption already notified to a profile without redemption tokens;
-  - `manual_redeemed_{game}_{code}`: code already notified for a manual-only game.
+  - `pending_{profile}_{code}`: redemption queued (30-minute lock, released on errors), or refused (4 hours, the time between two cookie renewals);
+  - `failures_{profile}_{code}`: refusals so far;
+  - `manual_notified_{profile}_{code}`: manual redemption already notified to a profile (`ManualCodeNotifier`);
+  - `manual_redeemed_{game}_{code}`: the memory of older versions for the manual-only games. It is still read, and no longer written.
 - **Redemption Modes**:
   1. **Automatic API Redemption** (*Genshin Impact, Honkai: Star Rail, Zenless Zone Zero*) for accounts whose cookie has `cookie_token_v2`, `account_mid_v2` and `account_id_v2` (the "Code Redemption Ready" tag):
      - One `CodeRedeemProfileMessage` per profile and code on the `hoyoverse_redeem` transport, calling the game's `webExchangeCdkeyRisk` endpoint with the cookie stored in the database. The cookie is not refreshed right before redeeming: with `stoken_v2`, `cookie_token_v2` is kept fresh by the 4-hour `update_cookie` task (§2.3).
      - At least 6 seconds between two calls for the same game, to stay below HoYoverse rate limits (`CodeRedeemThrottle`, whose lock also covers the chat command below).
      - **Success**: notification with the reward list.
      - **Expected outcomes** (`-2017`/`-2018` already claimed, `-2003` invalid, `-2008` not available in the account's region; from genshin.py, not seen in the API answers yet: `-2001` expired, `-2004` invalid, `-2006` usage limit reached, `-2011`/`-2021` game level too low): the code is marked as processed silently, with an info log line and no notification.
-     - **Cooldown** (`-2016`, according to genshin.py and hoyolab-auto): no notification; Messenger retries the message and, if every attempt fails, the next batch run queues the code again.
+     - **Cooldown** (`-2016`, according to genshin.py and hoyolab-auto) **or no answer** (network, HTTP error): no notification; Messenger retries the message and, if every attempt fails, the next batch run queues the code again.
      - **Uncertain terminal errors** (not seen in the API answers yet: `-2014` not activated according to genshin.py, maybe "not active yet"; `-2015` wrong server/region, no source): the code is marked as processed and a failure notification links the redemption page, to redeem it by hand.
-     - **Other errors**: failure notification with the redemption link, then Messenger retries the message (2 retries, 20 s and 40 s apart). Each failed attempt sends its notification.
-  2. **Manual Redemption Notification**, once per code:
-     - *Honkai Impact 3rd, Tears of Themis*: no web redemption endpoint, so the user is told to redeem the new code in game (rewards and instructions).
+     - **Other refusals** (such as `-1071`, `cookie_token_v2` not valid): Messenger retries the message (2 retries, 20 s and 40 s apart), then a batch run queues the code again after 4 hours. The third refusal sends the failure notification with the redemption link, the only one for that code.
+  2. **Manual Redemption Notification**, once per code and profile (`ManualCodeNotifier` of the [GamesBundle](../GamesBundle/README.md#4-design-notes)), with all the new codes in one message:
+     - *Honkai Impact 3rd, Tears of Themis*: no web redemption endpoint, so the users are told to redeem the new codes in game (rewards and instructions). They share one Discord message that mentions all of them, and get a Telegram message each.
      - Auto-redeemable games whose account cookie lacks `cookie_token_v2`, `account_mid_v2` or `account_id_v2` (or is not parseable): no API call is attempted (it could only fail). The user gets the code with the redemption link and a note that automatic redemption is not configured for the account (the "Code Redemption Unavailable" tag explains which tokens are missing).
   3. **On request, from the chat** (`/redeem`, `HoyoverseCodeRedeemer`), for the games with automatic redemption: the code is sent also when the cache holds it as processed, and the answer shows the message of HoYoverse. The command does not write the cache: when the automatic task finds the same code, HoYoverse answers "already claimed" and the task marks it silently.
 
@@ -256,7 +272,7 @@ The table `hoyoverse_diary_month` (`HoyoverseDiaryMonth`) has one row per profil
 ### 6.3 Daily Task
 - **Schedule** (`sync_diary`, `SyncDiaryBatchMessage`): `0 0 * * *`, every day at midnight.
 - For each profile with `syncDiary = true`, it starts the months that are over, still on HoYoLAB and not complete, the oldest first. So last month is downloaded once it is over, a month that failed is taken again every day until HoYoLAB drops it, and a profile that has just enabled the sync gets the two months before the current one on the next night. With every month complete, it sends no request.
-- **Pace**: the currencies of the same game start 45 seconds apart, across the profiles. A month that does not add up is downloaded three times at most, once a day: after that, only by hand.
+- **Pace**: one page every 2 seconds on average, across the profiles and the games ([`PagePaceMiddleware`](../GamesBundle/README.md#4-design-notes)). A month that does not add up is downloaded three times at most, once a day: after that, only by hand.
 - `php bin/console hoyoverse:task sync_diary` runs the task by hand. With `--profile-id=ID` it downloads the last month that is over for that profile, also when it is complete. With `--sync` a page that fails is not tried again: the month is `failed` at once.
 
 ### 6.4 Diary Page
@@ -287,8 +303,9 @@ Pity and banner statistics come from `Service/Pull/HoyoversePullStatsCalculator`
   - Reverse pagination stops immediately upon encountering an official `pull_id` already present in the database.
 - **Dedicated Messenger Transport & Rate Limiting**:
   - All pull sync and import jobs (including backup files) run on the dedicated **`hoyoverse_pulls`** transport.
-  - `SyncPullsBatchHandler` creates a tracked operation (`scheduled_sync`) per profile and staggers messages with `DelayStamp`.
-  - `SyncPullsPageProfileHandler` fetches one page (`size = 20`) and, if more pages remain, re-dispatches `SyncPullsPageProfileMessage` with the updated `end_id` and a **randomized jitter `DelayStamp` (`1500ms – 2500ms`)** to avoid HoYoverse API rate limits.
+  - `SyncPullsBatchHandler` creates a tracked operation (`scheduled_sync`) per profile, with one message per banner.
+  - `SyncPullsPageProfileHandler` fetches one page (`size = 20`) and, if more pages remain, re-dispatches `SyncPullsPageProfileMessage` with the updated `end_id`.
+  - **Pace**: one page every 2 seconds on average for all the profiles together, whoever asked for them ([`PagePaceMiddleware`](../GamesBundle/README.md#4-design-notes)). The banners of a profile share one authkey for 10 minutes, kept in the memory of the worker; a failed page drops it.
 - **Per-Profile Mutual Exclusion (`symfony/lock`)**:
   - All pull write operations for a given profile (Automatic Sync, Manual Sync, PowerShell Import, and Backup Import) share the `hoyoverse_pulls_profile_{profileId}` lock configured in `config/packages/lock.yaml`.
   - On lock contention, `ImportPullsBackupHandler` re-queues the message with a `DelayStamp` (3 seconds, 20 times at most) and keeps the temporary backup file. `SyncPullsPageProfileHandler` waits until the lock is free.

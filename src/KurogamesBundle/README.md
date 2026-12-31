@@ -178,10 +178,10 @@ One batch handler per task (`MessageHandler/Batch`) picks the active profiles wi
 
 Global accounts have no web redemption: new codes are **notified**, never redeemed (like Honkai Impact 3rd in HoyoverseBundle). Source: `GET https://api.ennead.cc/codes/wuwa` (`kurogames.redeemable_codes.client`) → `[{"code": "...", "rewards": ["Astrite x50", ...]}]`, the active codes only.
 
-- **Task** `code_redeem`, every 15 minutes: `CodeRedeemBatchHandler` reads the codes once, then notifies every active profile with `code_redeem` on (default on) directly, without per-profile messages. `kurogames:task code_redeem --profile-id` runs `CodeRedeemProfileHandler`, which reads the codes and applies the same rules to one profile.
-- **Once per code and per profile**: `manual_notified_{profile}_{code}` in `kurogames.code_notifications.cache`, which never expires (some codes stay active for years). The key is saved right after the notification of that profile is sent, so a failed send or a replayed message never notifies twice the profiles already done.
-- **One notification per run**: the codes a profile has not seen yet go in a single message (one field per code with its rewards, 20 codes per message at most), with where to redeem them: *Settings → Other Settings → Redemption Code*, from Union Level 2.
-- **First run**: nothing is silently marked as seen. Each profile gets one message with the codes active at that time, as the manual-only games of HoYoverse notify the active codes on their first run; the same holds for a profile added later or one that turns the setting on.
+- **Task** `code_redeem`, every 15 minutes: `CodeRedeemBatchHandler` reads the codes once, when a profile needs them, then notifies the active profiles with `code_redeem` on (default on) directly, without per-profile messages. `kurogames:task code_redeem --profile-id` runs `CodeRedeemProfileHandler`, which reads the codes and applies the same rules to one profile.
+- **Once per code and per profile**: `manual_notified_{profile}_{code}` in `kurogames.code_notifications.cache`, which never expires (some codes stay active for years). The key is saved right after the notification is sent, so a failed send is tried again by the next run. A profile that no notification can reach (no platform chosen, or no account linked) is skipped, and gets the active codes once it can be reached.
+- **One notification per run** (`ManualCodeNotifier` of the [GamesBundle](../GamesBundle/README.md#4-design-notes), shared with the manual-only games of HoYoverse): the profiles that miss the same codes share a single message, which mentions their users and holds nothing about a player (one field per code with its rewards, 20 codes per message at most), with where to redeem them: *Settings → Other Settings → Redemption Code*, from Union Level 2.
+- **First run**: nothing is silently marked as seen. The first message holds the codes active at that time; the same holds for a profile added later or one that turns the setting on.
 - **Errors**: an unreachable source or an answer that is not a list remembers nothing; the batch throws nothing and the next run tries again (the per-profile message is retried by Messenger).
 - **Durability caveat**: the "already notified" keys live in a cache pool, not in the database. The pool sits under `var/share/` and is kept across `cache:clear` and deploys, but clearing it (`cache:pool:clear kurogames.code_notifications.cache`, a wiped `var/share/`, a server move) makes the next run notify every active code to every profile again, and forgets the markers of § 3.4.
 
@@ -262,7 +262,7 @@ The merge handles one banner type at a time, whatever the source, and is **inser
 
 **Where the URL lives**: in the cache of the operation tracker (`kurogames.pull_import_status.cache`), under a key of its own (`pull_op_url_{operation}`, one hour like the operation), never inside the operation, which is published on Mercure and returned by the API. The messages only carry the operation id, the profile id, the banner type and their retry counters. The URL is deleted when the operation ends: last type, expired link, any failure that closes it, or the dead-operation check.
 
-`ImportConveneRecordsHandler` imports one banner type, then queues the next one with a jitter of 1.5 to 2.5 s: the thirteen types form a **chain**, so the convene record API never sees two requests of one import together and an expired link stops it at once.
+`ImportConveneRecordsHandler` imports one banner type, then queues the next one: the thirteen types form a **chain**, so an expired link stops it at once. The requests are 2 seconds apart on average, for all the imports together ([`PagePaceMiddleware`](../GamesBundle/README.md#4-design-notes)).
 
 | Event | Effect |
 | :--- | :--- |
@@ -535,7 +535,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 | `Model/ConveneUrlTest` | Accepted and rejected URLs, optional parameters, errors never quoting the input, masked record id |
 | `Service/Pull/ConveneUrlImportServiceTest` | One request per type merged under the profile lock, held lock, lock released on an expired record id |
 | `Service/Pull/ConveneRecordMergerTest` | Positions in the second, unexpected record shape, inserts and realign, catalog values, skipped identities, conflict before any write, oldest second at the window edge, gap warning |
-| `MessageHandler/ImportConveneRecordsHandlerTest` | The chain and its jitter, URL kept out of the messages, the operation and Mercure, expired link, `code -1` asked once more after a successful type, duplicate delivery passing the chain on, lock contention and its limit, failed banner with the chain going on, missing operation, profile or URL, nothing ever thrown |
+| `MessageHandler/ImportConveneRecordsHandlerTest` | The chain, URL kept out of the messages, the operation and Mercure, expired link, `code -1` asked once more after a successful type, duplicate delivery passing the chain on, lock contention and its limit, failed banner with the chain going on, missing operation, profile or URL, nothing ever thrown |
 | `MessageHandler/ImportPullsBackupHandlerTest` | Only domain messages shown to the user, message of a closed operation ignored, upload removed |
 | `Service/Pull/WuwatrackerExportImporterTest` | UTC time to server wall clock per region, `group` to position, inspection, foreign or unsupported files, import of new identities only, conflict failing its banner only, held lock |
 | `Service/Pull/KurogamesPullStatsCalculatorTest` | Pity limits, 5★ and 4★ pity, pity shared by a type, rate-up from the stored value then the catalog, win, loss and guarantee, server wall clock, overlapping phases, filler rows, filter and pagination |
@@ -551,7 +551,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 | `Service/WutheringWavesServiceTest` | Identity, regions, server ids, UID fallback, configured and fixed-offset timezones |
 | `Service/WutheringWavesNotesTest` | Role data parsing (full, not full with `EnergyRecoverTime` in ms, daily activity, weekly challenges left), unknown values, notes cache (shared read, fresh, errors not cached) |
 | `MessageHandler/KurogamesReminderHandlersTest` | Batch fan-out and regional filter, stamina / dailies / weeklies notify and skip cases, refused session without retry, outages retried |
-| `MessageHandler/CodeRedeemHandlersTest` | Codes source parsing and errors, once per code and profile, first run in one notification, failed send retried for that profile only, keys without expiry |
+| `MessageHandler/CodeRedeemHandlersTest` | Codes source parsing and errors, once per code and profile, one notification for the profiles that miss the same codes, first run in one notification, failed send retried by the next run, keys without expiry |
 | `MessageHandler/TokenRefreshBatchHandlerTest` | Accounts renewed (24 hours, timezones), flagged accounts never renewed, failure and recovery notified once, flag set elsewhere, outages, failed notification sent by the next run |
 | `KurogamesRemindersWiringTest` | Game service wired with its notes cache and session; notified codes and accounts in one pool without expiry |
 | `Normalizer/KurogamesGameProfileNormalizerTest` | Pull capability flags, writable fields, hidden credentials |

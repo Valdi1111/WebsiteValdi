@@ -158,7 +158,7 @@ The list currently covers `node-services`; the `core` worker (`core_chat`, the c
 | `hoyoverse-diary` | `hoyoverse_diary` |
 | `games-redeem` | `hoyoverse_redeem` (code redemptions, today of HoYoverse only): its handler waits up to 6 seconds between two codes of a game. The chat command `/redeem` redeems in the `core` worker with the same limit: a lock makes the two workers wait for each other |
 
-A worker with several queues starts again from the first queue after each message. HoYoverse is last because it has the most messages: when HoYoLAB does not answer, the other providers wait for the message being handled (about 30 seconds, the HTTP timeout), not for the whole queue.
+A worker with several queues starts again from the first queue after each message. HoYoverse is last because it has the most messages: when HoYoLAB does not answer, the other providers wait for the message being handled (about 10 seconds, the HTTP timeout), not for the whole queue. After three failures in a row the worker leaves the `hoyoverse` queue alone for a minute, then longer, up to 10 minutes (`cooldown_strategy`). It does the same with `core_async` for some seconds when Discord refuses a burst of messages.
 
 **Adding a worker**: add a line to `programs.list` (e.g. `messenger|my-bundle|my_bundle|--limit=100 --time-limit=3600|`) and run `sudo scripts/setup-supervisor.sh` again. For a new game provider, add its queues to the `games`, `games-pulls` and `games-redeem` lines (the last one only if it redeems codes), before the HoYoverse ones.
 

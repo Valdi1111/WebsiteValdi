@@ -44,7 +44,7 @@ export default function AccountStatusTags({ account }) {
 }
 
 /**
- * Re-login button emphasis: highlight when cookies cannot auto-renew, danger when refresh failed.
+ * Re-login button emphasis: highlight when cookies cannot auto-renew, danger when a new login is needed.
  */
 export function getReloginState(account) {
     const cookieRefreshFailed = Boolean(account.cookie_refresh_failed);

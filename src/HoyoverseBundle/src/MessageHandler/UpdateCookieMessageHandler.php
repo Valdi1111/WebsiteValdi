@@ -69,8 +69,9 @@ class UpdateCookieMessageHandler
         try {
             $success = $this->cookieUtils->renew($parsedCookie);
         } catch (HoyolabUnavailableException $e) {
-            // HoYoverse unreachable (e.g. the server is offline): not a cookie problem, so keep the current state,
-            // send no notification (it could not be delivered anyway) and try again at the next run
+            // HoYoverse unreachable (e.g. the server is offline), or an answer that does not ask for a login ("System
+            // busy"): it says nothing about the cookie, so keep the current state, send no notification and try again
+            // at the next run
             $this->cookieUtils->getLogger()->warning(sprintf('Cookie refresh skipped for account %d: %s', $account->getId(), $e->getMessage()));
 
             return;

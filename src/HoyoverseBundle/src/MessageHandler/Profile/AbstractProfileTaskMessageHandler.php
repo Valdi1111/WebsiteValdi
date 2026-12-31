@@ -201,7 +201,8 @@ abstract class AbstractProfileTaskMessageHandler
     }
 
     /**
-     * Whether a game maintenance answer (HoyolabException::isMaintenance()) or a refused session ends the task quietly.
+     * Whether a game maintenance answer (HoyolabException::isMaintenance()), or a refused session that update_cookie can
+     * still renew, ends the task quietly.
      * True for the periodic tasks, whose next scheduled run asks again. A task that would lose its run returns false: the
      * exception then goes to the Messenger retries and the failed transport, from where it can be retried by hand.
      */

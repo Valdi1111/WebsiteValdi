@@ -12,8 +12,7 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * Represents a pagination task to fetch, parse, and persist a single page
  * of diary ledger entries for a specific game profile, currency, and billing period.
  *
- * Dispatched sequentially with a rate-limiting delay to iteratively traverse
- * upstream HoYoverse diary endpoints without triggering anti-scraping blocks.
+ * Each page queues the next one. PagePaceMiddleware sets the pace, the same for the pages of all the users.
  * The state of the month (HoyoverseDiaryMonth) says which page is the next one:
  * a message for another page does nothing.
  */

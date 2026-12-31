@@ -8,7 +8,7 @@ namespace App\HoyoverseBundle\Model\Diary;
 enum DiaryMonthStatus: string
 {
     case Running = 'running';
-    /** A page could not be downloaded after its retries: the next sync continues from it */
+    /** A page could not be downloaded, after its retries or at once when the session is lost: the next sync continues from it */
     case Failed = 'failed';
     /** Every page arrived, after the end of the month */
     case Complete = 'complete';

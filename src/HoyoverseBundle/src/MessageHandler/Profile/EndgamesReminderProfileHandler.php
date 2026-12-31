@@ -89,8 +89,9 @@ class EndgamesReminderProfileHandler extends AbstractProfileTaskMessageHandler
     /**
      * Every mode is read on its own (EndgameStatusBuilder): one that cannot be read is left out with a warning and the
      * others are still reminded. Only when every mode requested fails, the first error is thrown, so an account-wide
-     * problem (expired cookie, private game record) fails the task like in the other reminders. Modes turned off are
-     * not requested. The modes are always requested again (fresh): a cached response could predate a clear.
+     * problem is handled like in the other reminders: a private game record fails the task, a refused session ends it
+     * quietly. Modes turned off are not requested. The modes are always requested again (fresh): a cached response could
+     * predate a clear.
      */
     protected function processProfile(
         GameInterface $gameService,

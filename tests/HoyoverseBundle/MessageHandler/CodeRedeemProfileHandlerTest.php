@@ -29,7 +29,8 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 /**
  * Outcome of a single code redemption: success and uncertain terminal errors notify the user, expected outcomes
  * (already claimed, expired, invalid, region-locked...) are only marked as processed, the cooldown and a HoYoverse that
- * does not answer go back to Messenger silently, the other refusals go back to Messenger and notify once, at the third.
+ * does not answer go back to Messenger and notify once, after two hours, the other refusals go back to Messenger and
+ * notify once, at the third.
  */
 class CodeRedeemProfileHandlerTest extends TestCase
 {

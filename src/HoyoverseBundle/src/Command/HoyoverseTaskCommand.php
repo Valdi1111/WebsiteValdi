@@ -161,7 +161,7 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',
-                note: 'Batch only; skips the profiles with the automatic sync on, and those without a recorded import. Repeated after the same days',
+                note: 'Batch only; skips the profiles with the automatic sync on, unless their account has no stoken_v2, and those without a recorded import. Repeated after the same days',
             ),
             'update_cookie' => new ManualTask(
                 'Renew the cookies of every account with an stoken_v2',

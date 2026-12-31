@@ -2,7 +2,7 @@ import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { formatCount } from "@CoreBundle/format-utils";
 import { isMissing, isNotice } from "@MangaBundle/utils/parts";
-import { AppstoreOutlined, DeleteOutlined, EyeInvisibleOutlined, MinusCircleOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, CopyOutlined, DeleteOutlined, EyeInvisibleOutlined, MinusCircleOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { Button, Flex, Segmented, Tag, Tooltip, Typography } from "antd";
 import React from "react";
 
@@ -18,8 +18,9 @@ const ICON_VIEWS = VIEWS.map(({ value, label, icon }) => ({ value, title: label,
 
 /**
  * Above the volumes and the chapters: how many, how many are missing, left out of the count and ignored (on a phone the
- * icons say which), and how they are shown. While an admin is selecting, a button selects the missing parts, and one the
- * parts that can be the notice of a delay.
+ * icons say which), and how they are shown. For the admins, how many are there twice: a click shows only their files, and
+ * another one every part. While an admin is selecting, a button selects the missing parts, and one the parts that can be
+ * the notice of a delay.
  *
  * @param {Object} props
  * @param {Object} props.series SeriesDetail
@@ -27,15 +28,18 @@ const ICON_VIEWS = VIEWS.map(({ value, label, icon }) => ({ value, title: label,
  * @param {(view: string) => void} props.onView
  * @param {number} props.ignoredCount
  * @param {() => void} props.onIgnored
+ * @param {number} props.doublesCount
+ * @param {boolean} props.onlyDoubles only their files are shown
+ * @param {() => void} props.onDoubles
  * @param {?import("@CoreBundle/components/selection/useSelection").Selection} props.selection null for who is not an admin
  */
-export default function PartsToolbar({ series, view, onView, ignoredCount, onIgnored, selection }) {
+export default function PartsToolbar({ series, view, onView, ignoredCount, onIgnored, doublesCount, onlyDoubles, onDoubles, selection }) {
     const isMobile = useIsMobile();
     const { parts, volumes_count: volumes, chapters_count: chapters } = series;
     const missing = parts.filter(isMissing).map(part => part.id);
     const uncounted = parts.filter(part => !part.counted && !isMissing(part)).length;
     const notices = parts.filter(isNotice).map(part => part.id);
-    const selecting = Boolean(selection?.selecting) && missing.length + notices.length > 0;
+    const selecting = Boolean(selection?.selecting) && !onlyDoubles && missing.length + notices.length > 0;
     const textOf = (count, name) => (isMobile ? count.toLocaleString() : `${count.toLocaleString()} ${name}`);
 
     return <Flex align="center" gap={8} wrap style={{ marginBottom: isMobile ? 8 : 12 }}>
@@ -43,6 +47,18 @@ export default function PartsToolbar({ series, view, onView, ignoredCount, onIgn
             {[volumes > 0 && formatCount(volumes, 'volume'), chapters > 0 && formatCount(chapters, 'chapter')].filter(Boolean).join(', ')}
         </Typography.Text>
         {missing.length > 0 && <Tag color="red" icon={<DeleteOutlined aria-label="Not on the disk"/>} title="Not on the disk" style={{ marginInlineEnd: 0 }}>{textOf(missing.length, 'missing')}</Tag>}
+        {doublesCount > 0 && <Button
+            size="small"
+            color="orange"
+            variant={onlyDoubles ? 'solid' : 'filled'}
+            icon={<CopyOutlined/>}
+            onClick={onDoubles}
+            title={onlyDoubles ? 'Show every part' : 'In more than one file: show only these'}
+            aria-label={`${doublesCount.toLocaleString()} doubled`}
+            aria-pressed={onlyDoubles}
+        >
+            {textOf(doublesCount, 'doubled')}
+        </Button>}
         {uncounted > 0 && <Typography.Text type="secondary" title="Left out of the count"><MinusCircleOutlined aria-label="Left out of the count"/> {textOf(uncounted, 'not counted')}</Typography.Text>}
         {ignoredCount > 0 && <Button
             size="small"

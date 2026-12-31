@@ -22,11 +22,12 @@ import React from "react";
  */
 function PartCard({ part, repeated, actions, onSelect, selecting, selected }) {
     const { paths } = useLibrary();
-    const { id, label, path, name, folder, error, page_count: count, counted, progress } = part;
+    const { id, label, path, folder, error, page_count: count, counted, progress } = part;
     const read = Boolean(progress?.finished);
     const missing = isMissing(part);
     const readable = isReadable(part);
-    const place = repeated ? [folder, name].filter(Boolean).join('/') : folder;
+    // With the extension: a folder and an archive can have the same name
+    const place = repeated ? path : folder;
     const { text, problem } = readingState(part);
 
     // A card cuts its lines, and the names often differ only at their end

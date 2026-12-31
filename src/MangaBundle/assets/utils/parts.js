@@ -32,6 +32,23 @@ export function isNotice(part) {
     return isReadable(part) && part.counted && number !== null && !Number.isInteger(number) && pages > 0 && pages <= NOTICE_PAGES;
 }
 
+/** What is in brackets at the end of a name: the group that translated it, "[END]". With a digit it can be a season ("[Season 2]") */
+const BRACKETS = /(?:\s*\[[^[\]\d]*])+$/;
+
+/**
+ * The chapters that are there twice: the files of the same folder with the same name, but for their format and the group
+ * ("Chapter 12.cbz", "Chapter 12 [Group].cbz" and the folder "Chapter 12"). One that was left out of the count was
+ * already looked at.
+ *
+ * @param {Object[]} parts Part[], the ones of a series
+ * @returns {Object[][]} the files of each one
+ */
+export function doublesOf(parts) {
+    const files = parts.filter(part => !isMissing(part) && part.counted);
+    const byName = Map.groupBy(files, ({ folder, name }) => `${folder}/${name.replace(BRACKETS, '') || name}`.toLowerCase());
+    return [...byName.values()].filter(({ length }) => length > 1);
+}
+
 /**
  * The parts that can take the place of one that is gone, the likely ones first: the same number and kind, then the same
  * number, then the others in their order.

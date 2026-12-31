@@ -26,7 +26,7 @@ class EndgameSettingsTest extends TestCase
             new EndgameDefinition('second_mode', 'Second Mode', [
                 new EndgameVariant('reminder', 'Second Mode'),
                 new EndgameVariant('hard_reminder', 'Second Mode (Hard)', EndgameReminder::Off),
-            ], defaultDaysBeforeEnd: 3),
+            ], defaultDaysBeforeEnd: 5),
         ];
     }
 
@@ -38,7 +38,7 @@ class EndgameSettingsTest extends TestCase
         $this->assertSame('reminder', $definition->variants[0]->key);
         $this->assertSame('First Mode', $definition->variants[0]->name);
         $this->assertSame(EndgameReminder::NotPlayed, $definition->variants[0]->defaultReminder);
-        $this->assertSame(7, $definition->defaultDaysBeforeEnd);
+        $this->assertSame(3, $definition->defaultDaysBeforeEnd);
         $this->assertSame($definition->variants[0], $definition->getVariant('reminder'));
         $this->assertNull($definition->getVariant('hard_reminder'));
     }

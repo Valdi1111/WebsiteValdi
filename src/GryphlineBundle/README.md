@@ -16,7 +16,7 @@ It supports direct login with Gryphline credentials (including GeeTest v4 captch
 | **SKPort Auto Check-In & Missed Check-In** | ✅ | Automated daily SKPort reward claim, and an afternoon missed check-in that claims a reward still unclaimed |
 | **Stamina Reminder** | ✅ | Continuous monitoring (every 30 min) with customizable threshold (max cap: `360`) |
 | **Dailies Reminder** | ✅ | Daily check at 21:00 (server local time) for *Daily Activation* (`100/100`) |
-| **Weeklies Reminder** | ✅ | Weekly check every Sunday at 21:00 (server local time) for *Weekly Mission* |
+| **Weeklies Reminder** | ✅ | Weekly check every Sunday at 12:00 (server local time) for *Weekly Mission* |
 | **Automatic Pulls Sync & Live Progress** | ✅ | 1-click and nightly import via OAuth `u8_token` (Character & Weapon Headhunting) with real-time Mercure progress |
 
 ### 1.1 Game Service Architecture: Capability Interfaces, Traits & Dynamic Normalization
@@ -114,7 +114,7 @@ Via the signed endpoint `GET /api/v1/game/endfield/card/detail`, `ArknightsEndfi
 Regional tasks run according to the profile's server timezone (`US_EU` → `Europe/Paris`, `SEA` → `Asia/Shanghai`):
 - **Dailies Reminder** — Schedule: `0 21 * * *` (21:00 local server time)
   - Checks **Daily Activation** (`dailyActivation / maxDailyActivation`, target `100/100`). Sends a reminder if incomplete.
-- **Weeklies Reminder** — Schedule: `0 21 * * 0` (every Sunday at 21:00 local server time)
+- **Weeklies Reminder** — Schedule: `0 12 * * 0` (every Sunday at 12:00 local server time)
   - Checks **Weekly Mission** (`weeklyScore / weeklyTotal`). Sends a reminder before weekly reset if incomplete.
 
 ---

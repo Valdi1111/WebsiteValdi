@@ -194,35 +194,35 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     endgames_reminder?: array{ // Endgames Reminder window, per game and endgame mode.
  *         gi?: array{
  *             spiral_abyss?: array{ // Spiral Abyss
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *             imaginarium_theater?: array{ // Imaginarium Theater
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *             stygian_onslaught?: array{ // Stygian Onslaught
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *         },
  *         hsr?: array{
  *             memory_of_chaos?: array{ // Memory of Chaos
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *             pure_fiction?: array{ // Pure Fiction
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *             apocalyptic_shadow?: array{ // Apocalyptic Shadow
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *             anomaly_arbitration?: array{ // Anomaly Arbitration
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *         },
  *         zzz?: array{
  *             shiyu_defense?: array{ // Shiyu Defense
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *             deadly_assault?: array{ // Deadly Assault
- *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 7
+ *                 days_before_end?: int|Param, // Daily reminder while the period ends within this many days (24 h each). // Default: 3
  *             },
  *         },
  *     },

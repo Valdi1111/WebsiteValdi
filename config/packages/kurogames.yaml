@@ -12,7 +12,7 @@ kurogames:
         dailies_reminder:
             cron: '0 21 * * *'
         weeklies_reminder:
-            cron: '0 21 * * 0'
+            cron: '0 12 * * 0'
         # Notification only: Wuthering Waves codes are redeemed in game
         code_redeem:
             cron: '*/15 * * * *'

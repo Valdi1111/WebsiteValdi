@@ -18,7 +18,7 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | **Profile sync** | ✅ | One game profile per server region, from the launcher role list; the profile icon is the game's icon (§ 2.4) |
 | **Stamina reminder** | ✅ | Waveplates (cap `240`), every 30 minutes, with a threshold per profile (§ 3.2) |
 | **Dailies reminder** | ✅ | Daily activity (`100`), 21:00 server time (§ 3.2) |
-| **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 21:00 server time (§ 3.2) |
+| **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 12:00 server time (§ 3.2) |
 | **Redeem code notification** | ✅ | Notification only (codes are redeemed in game), once per code and profile (§ 3.3) |
 | **Pulls import reminder** | ✅ | When the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)) |
 | **Pull tracker: convene history URL** | ✅ | PC only: a PowerShell script finds the link in the game log, the user pastes it, the 13 banner types are imported in the background (§ 4.3, § 4.4) |
@@ -168,7 +168,7 @@ One batch handler per task (`MessageHandler/Batch`) picks the active profiles wi
 | :--- | :--- | :--- | :--- |
 | `stamina` | every 30 minutes | `stamina_check`, `stamina_threshold` | Waveplates at or above the threshold; threshold off (`-1`) = only when full. One notification until the Waveplates go down (`ReminderGate`, see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)) |
 | `dailies_reminder` | 21:00 server time, per region | `dailies_check` | `Liveness < LivenessMaxCount` (daily reset at 04:00 server time) |
-| `weeklies_reminder` | Sunday 21:00 server time, per region | `weeklies_check` | `WeeklyInstCount > 0` (weekly reset on Monday 04:00 server time) |
+| `weeklies_reminder` | Sunday 12:00 server time, per region | `weeklies_check` | `WeeklyInstCount > 0` (weekly reset on Monday 04:00 server time) |
 
 - **Regions**: a regional task is one batch message per key of `kurogames.timezones`, whose cron runs in that timezone (`AbstractTaskScheduleProvider`). The message carries the region key itself (`America`, `Europe`…), which is what `parsed_timezone` of the profile stores: a profile of an unknown region has `UTC` there and is left out.
 - **Errors** (`AbstractProfileTaskMessageHandler`): a refused session (`KurogamesAuthException`) ends the message **without a Messenger retry**. The account is flagged, so a retry would fail the same way (without even reaching Kuro once its access token has expired, § 2.2) and § 3.4 tells the user at its next run. Any other error, outages included, is logged and thrown again, so Messenger retries it (10 s, 20 s, 40 s): a daily or weekly reminder lost to a timeout would not come back before the reset.
@@ -417,7 +417,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | :--- | :--- | :--- | :--- |
 | `stamina` | `*/30 * * * *` | global | Waveplates reminder |
 | `dailies_reminder` | `0 21 * * *` | per region, server time | Daily activity not complete |
-| `weeklies_reminder` | `0 21 * * 0` | per region, server time | Weekly challenges left |
+| `weeklies_reminder` | `0 12 * * 0` | per region, server time | Weekly challenges left |
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
 | `token_refresh` | `0 10 * * *` | global | Renews the accounts whose access token expires within 24 hours |
 | `catalog_update` | `0 6 * * *` | global | Rebuilds the catalog from nanoka and irminsul.gg |

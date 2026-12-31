@@ -3910,13 +3910,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Spiral Abyss"
                                     },
@@ -3926,13 +3926,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Imaginarium Theater"
                                     },
@@ -3942,13 +3942,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Stygian Onslaught"
                                     }
@@ -3956,13 +3956,13 @@
                                 "additionalProperties": false,
                                 "default": {
                                     "spiral_abyss": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     },
                                     "imaginarium_theater": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     },
                                     "stygian_onslaught": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     }
                                 }
                             },
@@ -3975,13 +3975,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Memory of Chaos"
                                     },
@@ -3991,13 +3991,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Pure Fiction"
                                     },
@@ -4007,13 +4007,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Apocalyptic Shadow"
                                     },
@@ -4023,13 +4023,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Anomaly Arbitration"
                                     }
@@ -4037,16 +4037,16 @@
                                 "additionalProperties": false,
                                 "default": {
                                     "memory_of_chaos": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     },
                                     "pure_fiction": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     },
                                     "apocalyptic_shadow": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     },
                                     "anomaly_arbitration": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     }
                                 }
                             },
@@ -4059,13 +4059,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Shiyu Defense"
                                     },
@@ -4075,13 +4075,13 @@
                                             "days_before_end": {
                                                 "$ref": "#/$defs/types/integer",
                                                 "minimum": 1,
-                                                "default": 7,
+                                                "default": 3,
                                                 "description": "Daily reminder while the period ends within this many days (24 h each)."
                                             }
                                         },
                                         "additionalProperties": false,
                                         "default": {
-                                            "days_before_end": 7
+                                            "days_before_end": 3
                                         },
                                         "description": "Deadly Assault"
                                     }
@@ -4089,10 +4089,10 @@
                                 "additionalProperties": false,
                                 "default": {
                                     "shiyu_defense": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     },
                                     "deadly_assault": {
-                                        "days_before_end": 7
+                                        "days_before_end": 3
                                     }
                                 }
                             }
@@ -4101,35 +4101,35 @@
                         "default": {
                             "gi": {
                                 "spiral_abyss": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 },
                                 "imaginarium_theater": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 },
                                 "stygian_onslaught": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 }
                             },
                             "hsr": {
                                 "memory_of_chaos": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 },
                                 "pure_fiction": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 },
                                 "apocalyptic_shadow": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 },
                                 "anomaly_arbitration": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 }
                             },
                             "zzz": {
                                 "shiyu_defense": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 },
                                 "deadly_assault": {
-                                    "days_before_end": 7
+                                    "days_before_end": 3
                                 }
                             }
                         },

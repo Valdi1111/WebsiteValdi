@@ -173,7 +173,11 @@ class GenshinImpactEndgamesTest extends KernelTestCase
         });
 
         $handler = new EndgamesReminderProfileHandler($repo, $cookieUtils, $locator, $logger ?? new NullLogger(), $notificationService);
-        $handler->setEndgamesConfig(static::getContainer()->getParameter('hoyoverse.endgames_reminder'));
+        // A week for every mode: the dates of the fixtures are some days before the end, whatever the window of the site
+        $handler->setEndgamesConfig(array_map(
+            static fn (array $modes): array => array_map(static fn (): array => ['days_before_end' => 7], $modes),
+            static::getContainer()->getParameter('hoyoverse.endgames_reminder'),
+        ));
         $clock = new MockClock($now, 'Europe/Paris');
         $handler->setClock($clock);
         $handler->setEndgamesPresenter(new EndgamesPresenter(new GameProfileEmbedFactory($clock), new DurationFormatter()));
@@ -199,7 +203,7 @@ class GenshinImpactEndgamesTest extends KernelTestCase
 
         $this->assertInstanceOf(ClockInterface::class, static::getContainer()->get(GenshinImpactService::class)->getEndgamesClock());
         $this->assertSame(
-            ['spiral_abyss' => ['days_before_end' => 7], 'imaginarium_theater' => ['days_before_end' => 7], 'stygian_onslaught' => ['days_before_end' => 7]],
+            ['spiral_abyss' => ['days_before_end' => 3], 'imaginarium_theater' => ['days_before_end' => 3], 'stygian_onslaught' => ['days_before_end' => 3]],
             static::getContainer()->getParameter('hoyoverse.endgames_reminder')['gi']
         );
     }

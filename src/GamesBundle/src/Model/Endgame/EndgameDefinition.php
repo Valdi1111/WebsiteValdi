@@ -8,8 +8,11 @@ namespace App\GamesBundle\Model\Endgame;
  */
 final readonly class EndgameDefinition
 {
-    /** Reminder window used when the bundle configuration does not set one, in days of 24 hours */
-    public const int DEFAULT_DAYS_BEFORE_END = 7;
+    /**
+     * Reminder window used when the bundle configuration does not set one, in days of 24 hours. The same as the dashboard,
+     * which marks an endgame as urgent (dashboardAttention.js).
+     */
+    public const int DEFAULT_DAYS_BEFORE_END = 3;
 
     /**
      * The notification shows one row per mode: its variants, then the end of the period. A row has three columns.

@@ -136,7 +136,11 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         });
 
         $handler = new EndgamesReminderProfileHandler($repo, $cookieUtils, $locator, $logger ?? new NullLogger(), $notificationService);
-        $handler->setEndgamesConfig(static::getContainer()->getParameter('hoyoverse.endgames_reminder'));
+        // A week for every mode: the dates of the fixtures are some days before the end, whatever the window of the site
+        $handler->setEndgamesConfig(array_map(
+            static fn (array $modes): array => array_map(static fn (): array => ['days_before_end' => 7], $modes),
+            static::getContainer()->getParameter('hoyoverse.endgames_reminder'),
+        ));
         $clock = new MockClock($now, 'Europe/Paris');
         $handler->setClock($clock);
         $handler->setEndgamesPresenter(new EndgamesPresenter(new GameProfileEmbedFactory($clock), new DurationFormatter()));
@@ -173,17 +177,17 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         // Same keys and types, whatever the order of the keys
         $expected = [
             'gi' => [
-                'spiral_abyss' => ['days_before_end' => 7],
-                'imaginarium_theater' => ['days_before_end' => 7],
-                'stygian_onslaught' => ['days_before_end' => 7],
+                'spiral_abyss' => ['days_before_end' => 3],
+                'imaginarium_theater' => ['days_before_end' => 3],
+                'stygian_onslaught' => ['days_before_end' => 3],
             ],
             'hsr' => [
-                'memory_of_chaos' => ['days_before_end' => 7],
-                'pure_fiction' => ['days_before_end' => 7],
-                'apocalyptic_shadow' => ['days_before_end' => 7],
-                'anomaly_arbitration' => ['days_before_end' => 7],
+                'memory_of_chaos' => ['days_before_end' => 3],
+                'pure_fiction' => ['days_before_end' => 3],
+                'apocalyptic_shadow' => ['days_before_end' => 3],
+                'anomaly_arbitration' => ['days_before_end' => 3],
             ],
-            'zzz' => ['shiyu_defense' => ['days_before_end' => 7], 'deadly_assault' => ['days_before_end' => 7]],
+            'zzz' => ['shiyu_defense' => ['days_before_end' => 3], 'deadly_assault' => ['days_before_end' => 3]],
         ];
         $actual = static::getContainer()->getParameter('hoyoverse.endgames_reminder');
         $sort = static function (array &$tree) use (&$sort): void {
@@ -199,7 +203,7 @@ class ZenlessZoneZeroEndgamesTest extends KernelTestCase
         $this->assertSame($expected, $actual);
         $handler = static::getContainer()->get(EndgamesReminderProfileHandler::class);
         foreach (ZenlessZoneZeroService::getEndgameDefinitions() as $definition) {
-            $this->assertSame(7, $handler->getDaysBeforeEnd('zzz', $definition));
+            $this->assertSame(3, $handler->getDaysBeforeEnd('zzz', $definition));
         }
     }
 

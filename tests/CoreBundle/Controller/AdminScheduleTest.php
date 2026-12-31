@@ -122,10 +122,10 @@ class AdminScheduleTest extends WebTestCase
             'id' => $regional['id'],
             'message_class' => WeekliesReminderBatchMessage::class,
             'detail' => 'SEA',
-            'trigger' => '0 21 * * 0',
+            'trigger' => '0 12 * * 0',
             'timezone' => 'Asia/Shanghai',
             'queue' => 'gryphline',
-            'next_run_at' => '2026-12-27T21:00:00+08:00',
+            'next_run_at' => '2026-12-27T12:00:00+08:00',
             'overdue' => false,
             'last_run' => null,
         ], $regional);

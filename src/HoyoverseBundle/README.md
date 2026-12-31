@@ -128,7 +128,7 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
 - **Redemption Modes**:
   1. **Automatic API Redemption** (*Genshin Impact, Honkai: Star Rail, Zenless Zone Zero*) for accounts whose cookie has `cookie_token_v2`, `account_mid_v2` and `account_id_v2` (the "Code Redemption Ready" tag):
      - One `CodeRedeemProfileMessage` per profile and code on the `hoyoverse_redeem` transport, calling the game's `webExchangeCdkeyRisk` endpoint with the cookie stored in the database. The cookie is not refreshed right before redeeming: with `stoken_v2`, `cookie_token_v2` is kept fresh by the 4-hour `update_cookie` task (§2.3).
-     - At least 6 seconds between two calls for the same game, to stay below HoYoverse rate limits.
+     - At least 6 seconds between two calls for the same game, to stay below HoYoverse rate limits (`CodeRedeemThrottle`, whose lock also covers the chat command below).
      - **Success**: notification with the reward list.
      - **Expected outcomes** (`-2017`/`-2018` already claimed, `-2003` invalid, `-2008` not available in the account's region; from genshin.py, not seen in the API answers yet: `-2001` expired, `-2004` invalid, `-2006` usage limit reached, `-2011`/`-2021` game level too low): the code is marked as processed silently, with an info log line and no notification.
      - **Cooldown** (`-2016`, according to genshin.py and hoyolab-auto): no notification; Messenger retries the message and, if every attempt fails, the next batch run queues the code again.
@@ -137,6 +137,7 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
   2. **Manual Redemption Notification**, once per code:
      - *Honkai Impact 3rd, Tears of Themis*: no web redemption endpoint, so the user is told to redeem the new code in game (rewards and instructions).
      - Auto-redeemable games whose account cookie lacks `cookie_token_v2`, `account_mid_v2` or `account_id_v2` (or is not parseable): no API call is attempted (it could only fail). The user gets the code with the redemption link and a note that automatic redemption is not configured for the account (the "Code Redemption Unavailable" tag explains which tokens are missing).
+  3. **On request, from the chat** (`/redeem`, `HoyoverseCodeRedeemer`), for the games with automatic redemption: the code is sent also when the cache holds it as processed, and the answer shows the message of HoYoverse. The command does not write the cache: when the automatic task finds the same code, HoYoverse answers "already claimed" and the task marks it silently.
 
 ---
 

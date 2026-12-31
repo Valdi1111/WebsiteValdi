@@ -16,7 +16,7 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Account deduplication & safe re-login** | ✅ | Keyed by the Elementa `passportId`; a re-login must return the same passport |
 | **Profile sync** | ✅ | Role list: role UID, nickname, level, server/region, avatar key (no avatar image is available); the profile icon is the game's icon |
 | **Session keep-alive** | ✅ | Weekly `fetchCurrentToken` moves the 30-day expiry forward; a refused session flags the account and notifies the owner |
-| **Code redemption** | ✅ | Manual, per profile, from the "Redeem Codes" page; a code already redeemed is reported, not an error |
+| **Code redemption** | ✅ | Manual, per profile, from the "Redeem Codes" page or with the chat command `/redeem` (`ElementagamesCodeRedeemer`); a code already redeemed is reported, not an error |
 | **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in the viewer's local time |
 | **Pull tracker (file import)** | ✅ | One silver-palace-exporter file per role holds every banner; live per-banner Mercure progress; shareable pulls card (site and chat `/pulls`) |
 | **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)); the time zone is the one of the server, see "Server timezones" in [§5](#5-design-notes) |

@@ -14,6 +14,7 @@ use App\HoyoverseBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\HoyoverseBundle\Model\RedeemableCode;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
+use App\HoyoverseBundle\Service\Code\CodeRedeemThrottle;
 use App\HoyoverseBundle\Service\GenshinImpactService;
 use App\Tests\HoyoverseBundle\CookieUtilsStubTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,6 +23,8 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
  * Outcome of a single code redemption: success and uncertain terminal errors notify the user, expected outcomes
@@ -103,6 +106,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
             $notificationService,
         );
         $handler->setCache($this->cache);
+        $handler->setThrottle(new CodeRedeemThrottle($this->cache, new LockFactory(new InMemoryStore()), new MockClock()));
         $handler->setEmbedFactory(new GameProfileEmbedFactory(new MockClock()));
 
         $code = (new RedeemableCode())->setCode(self::CODE)->setRewards(['Primogem x60']);

@@ -21,7 +21,7 @@ What the class says:
 
 | Method | Content |
 | :--- | :--- |
-| `__construct()` | The cache pool of the bundle (`#[Target]`) |
+| `__construct()` | The cache pool of the bundle (`#[Target]`) and the `ActivityPublisher`, both given to the parent. Without the publisher the operation is not in the panel |
 | `$key` | Where the state is in the pool. An operation with a state for each library gives itself a key for each one |
 | `site()` | One of `ActivitySite` |
 | `blank()` | What a run has at its start. The panel reads `processed`, `total`, `errors` (a list, only counted) and `error` (why it failed). Without `total` the bar has no percentage |
@@ -93,7 +93,7 @@ They are on every host, and answer `403` without the admin role of the site, bec
 `https://<site>.valdi.ovh/operations` is the topic of a site (`ActivitySite::topic()`), and only its admins have it in their cookie (`ActivityTopicProvider`, see the [Mercure guide](../Mercure/README.md)). An update is `{type: "activity", activity: row}`.
 
 - **How often** (`ActivityPublisher`): the start and the end always, the steps between them at most every 2 seconds. The log has every step, so the next read gets one that was left out.
-- **What can be lost:** the page reads the rows when it opens and each time the connection opens. While one waits or runs it also reads them every 15 seconds, because a worker that is killed says nothing. Without a connection that is every 2 seconds, but an operation that somebody else starts shows only when the panel or another page is opened.
+- **What can be lost:** the page reads the rows when it opens and each time the connection opens. While one waits or runs it also reads them every 15 seconds, because a worker that is killed says nothing. Without a connection that is every 2 seconds, but an operation that somebody else starts shows only when the panel is opened or the site is loaded again. The header stays from one page to the next, so another page does not ask for the operations.
 - **Late answers:** a state that is behind the one already shown is left out (`withActivity()`).
 - **The red dot** is for a run that failed, was interrupted, or ended with errors, until the panel is opened (`activity.seen.<site>` in localStorage). One that somebody stopped has none.
 
@@ -102,7 +102,7 @@ They are on every host, and answer `403` without the admin role of the site, bec
 - Of each operation the panel keeps only the last run that ended, with its details. The one before goes when it ends: a conversion starts the covers after each file, and they would fill the panel.
 - Each paste is an operation of its own, so many of them take the places of the others.
 - It keeps 10 of them, for one day, and 100 lines for each group of details. The last line says how many are left out.
-- The log (`core.activity.cache`) is only for the panel. Whether an operation runs is up to the state in the pool of the bundle.
+- The log (`core.activity.cache`) is only for the panel. Whether an operation runs is up to the state in the pool of the bundle. The copies of the file managers have no pool of their own: their states are next to the log, and a paste that waits is not done when that pool is cleared.
 - A hub or a log that fails is written in the log of the site, and never stops the operation.
 
 ## 5. Tests

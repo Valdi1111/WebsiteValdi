@@ -14,7 +14,7 @@ What a series is about (description, authors, genres, status...) comes from [Man
 
 ## 2. The row of a series
 
-Each site has its own table and its own update. The parts below are common:
+Each site has its own tables and its own update: `SeriesMetadata` for the series of the manga, `ShelfMetadata` for the shelves of the books and `ShelfPart` for their sub-folders. The parts below are common:
 
 | Class | What it does |
 | :--- | :--- |
@@ -24,7 +24,7 @@ Each site has its own table and its own update. The parts below are common:
 | `SeriesMetadataEditor` | Saves what an admin writes: `Model/Metadata/SeriesMetadataInput` is the body of the request |
 | `Model/Metadata/SeriesMetadataView` | The match and the metadata as the API answers them |
 
-**The automatic match** is set only when it is certain. One of the names of the series (its title, its folder) must be one of the titles of exactly one result, among the ones of a type the series can have. Upper case, accents, punctuation and what is in brackets do not count (`MetadataTitle`).
+**The automatic match** is set only when it is certain. One of the names of the series (its title, its folder) must be one of the titles of exactly one result, among the ones of a type the series can have (`MetadataMatcher`). Upper case, accents, punctuation and what is in brackets do not count (`MetadataTitle`). The books have two more ways: a shelf can be found by its entry on AniList, and a sub-folder is looked for among the series related to the one of its shelf (`ShelfMatcher`, §4.12 of their [guide](../../../../BooksBundle/README.md#412-the-series-of-a-shelf)).
 
 **The locks.** Changing a field locks it, and `fill()` never changes a locked field. The title is in the row of the series: it follows MangaBaka only when it is not locked, and still is the name of the folder or the last title that was taken (`followsTitle()`). For the books that title is the one of RanobeDB, never the one of MangaBaka (§4.12 of their [guide](../../../../BooksBundle/README.md)).
 

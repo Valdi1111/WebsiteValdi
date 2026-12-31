@@ -96,7 +96,7 @@ The site speaks the Mercure protocol **1.0**: the hub must be **1.x**. A 0.x hub
 
 **Renewals:** while the browser retries on its own, the cookie is renewed once per disconnection, not at every failed retry. A hub rotation therefore costs one renewal, plus one resync of the page.
 
-**Polling:** the hook returns `connected`. Pages with a polling fallback (the game pulls) poll while it is false, or when they got no topic. An open stream can still be silent (§7), so the game pulls also read a running operation that got no update for 15 s.
+**Polling:** the hook returns `connected`. Three things have a polling fallback, and poll while it is false: the game pulls (also when they got no topic), the panel of the operations ([guide](../Activity/README.md#3-the-live-updates)) and the running counter of Anime ([guide](../../../../AnimeBundle/README.md#411-live-downloads-mercure)). An open stream can still be silent (§7), so all three also read while it is open, less often: the game pulls read a running operation that got no update for 15 s.
 
 **Users:**
 - the games: `usePullOperationProgress`;
@@ -144,4 +144,4 @@ All of them catch and log the errors: a failed publish never fails the operation
 | The pull controller tests of Gryphline, Hoyoverse, Elementa Games and Kuro Games | The overview sets the cookie and gives the user's topic; Gryphline and Kuro Games also answer `mercure_topic: null` when the cookie lacks it |
 | `tests/BooksBundle/Service/BookUpdatePublisherTest` | A hub that fails never fails the change |
 
-No test checks the cookie of the `IndexController`s: the live check is a page load that sets the cookie.
+`tests/VideosBundle/Controller/VideosSiteTest` checks the cookie that the `IndexController` of Videos sets: the topic of the operations for an admin, a cleared cookie for the other users. No test checks the cookie of the other `IndexController`s: the live check is a page load that sets the cookie.

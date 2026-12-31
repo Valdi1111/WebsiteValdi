@@ -229,7 +229,7 @@ export default function ManageLibrariesDrawer({ open, onClose }) {
         .then(() => Promise.all([load(), reload()]));
     const remove = id => withToast(() => api.delete(id), 'Deleting library...', 'Library deleted')
         .then(() => Promise.all([load(), reload()]))
-        // The page of a library that is gone: to another one, or to the page without libraries
+        // The page of a library that is gone
         .then(() => id === currentId && navigate('/'));
 
     let body;

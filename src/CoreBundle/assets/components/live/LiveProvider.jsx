@@ -9,8 +9,9 @@ LiveContext.displayName = 'LiveContext';
 export const OPENED = 'opened';
 
 /**
- * The live updates of a page, on one connection for all its components: useLive() listens to it. It is in the layouts,
- * above PageLayout, whose header shows the operations. A page outside of them, such as a reader, has none.
+ * The live updates of a page, on one connection for all its components: useLive() listens to it. It is above PageLayout,
+ * whose header shows the operations: around every page of the anime, and in the layouts of the other sites, where a page
+ * outside of them, such as a reader, has none.
  *
  * @param {?string|string[]} topics of the Mercure hub; without any there is no connection
  * @param {React.ReactNode} children

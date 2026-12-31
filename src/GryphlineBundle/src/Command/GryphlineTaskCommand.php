@@ -33,7 +33,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 class GryphlineTaskCommand extends AbstractTaskCommand
 {
     /**
-     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}> $scheduledTasks
+     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}> $scheduledTasks
      * @param array<string, string> $regions
      * @param ServiceLocator<GameInterface> $locatorByGameBiz
      */

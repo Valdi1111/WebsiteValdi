@@ -36,7 +36,7 @@ class NteCatalogScheduleTest extends TestCase
     {
         $schedule = (new ScheduleProvider(new ParameterBag([
             'perfectworld.tasks' => [
-                'catalog_update' => ['enabled' => true, 'message_class' => NteCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false, 'jitter' => null],
+                'catalog_update' => ['enabled' => true, 'message_class' => NteCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false],
             ],
             'perfectworld.timezones' => [],
         ])))->getSchedule();

@@ -232,133 +232,114 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\HoyolabCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         hoyolab_missed_check_in?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\HoyolabMissedCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         code_redeem?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\CodeRedeemBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         stamina?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\StaminaCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         expedition?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\ExpeditionsCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         realm_currency?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\RealmCurrencyCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         shop_status?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\ShopStatusCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         mimo?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\MimoCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param, // Default: 3
  *         },
  *         hilichurl?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\HilichurlCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param, // Default: 3
  *         },
  *         sync_diary?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\SyncDiaryBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         sync_pulls?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\SyncPullsBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\PullsReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         update_cookie?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\UpdateCookieMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         gi_catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\GiCatalogUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         hsr_catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\HsrCatalogUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         zzz_catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\ZzzCatalogUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         dailies_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\DailiesReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: true
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         weeklies_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\WeekliesReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: true
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         endgames_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\HoyoverseBundle\\Message\\Batch\\EndgamesReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: true
- *             jitter?: int|Param|null, // Default: null
  *         },
  *     },
  * }
@@ -373,56 +354,48 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\SkportCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         skport_missed_check_in?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\SkportMissedCheckInBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         stamina?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\StaminaCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         sync_pulls?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\SyncPullsBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\PullsReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\AkeCatalogUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         dailies_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\DailiesReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: true
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         weeklies_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\GryphlineBundle\\Message\\Batch\\WeekliesReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: true
- *             jitter?: int|Param|null, // Default: null
  *         },
  *     },
  * }
@@ -433,14 +406,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             message_class?: string|Param, // Default: "App\\PerfectworldBundle\\Message\\Batch\\NteCatalogUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\PerfectworldBundle\\Message\\Batch\\PullsReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *     },
  * }
@@ -451,21 +422,18 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\SessionKeepAliveMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\SpCatalogUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\ElementagamesBundle\\Message\\Batch\\PullsReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *     },
  * }
@@ -483,49 +451,42 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\StaminaCheckBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         code_redeem?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\CodeRedeemBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         token_refresh?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\TokenRefreshBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         catalog_update?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\WwCatalogUpdateMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         pulls_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\PullsReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: false
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         dailies_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\DailiesReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: true
- *             jitter?: int|Param|null, // Default: null
  *         },
  *         weeklies_reminder?: array{
  *             enabled?: bool|Param, // Default: true
  *             message_class?: string|Param, // Default: "App\\KurogamesBundle\\Message\\Batch\\WeekliesReminderBatchMessage"
  *             cron?: string|Param|null, // Default: null
  *             regional?: bool|Param, // Default: true
- *             jitter?: int|Param|null, // Default: null
  *         },
  *     },
  * }

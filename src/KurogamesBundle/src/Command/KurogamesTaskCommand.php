@@ -25,7 +25,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 class KurogamesTaskCommand extends AbstractTaskCommand
 {
     /**
-     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}> $scheduledTasks
+     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}> $scheduledTasks
      * @param array<string, string>                                                                                   $regions
      */
     public function __construct(

@@ -63,7 +63,7 @@ abstract class AbstractTaskCommand extends Command
     /**
      * The `<provider>.tasks` parameter (see GameTasksConfiguration).
      *
-     * @return array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}>
+     * @return array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}>
      */
     abstract protected function getScheduledTasks(): array;
 
@@ -248,7 +248,7 @@ abstract class AbstractTaskCommand extends Command
     /**
      * Schedule tasks first, in configuration order, then the tasks that run per profile only.
      *
-     * @return array<string, array{schedule: ?array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}, manual: ?ManualTask}>
+     * @return array<string, array{schedule: ?array{enabled: bool, message_class: string, cron: ?string, regional: bool}, manual: ?ManualTask}>
      */
     private function getTasks(): array
     {

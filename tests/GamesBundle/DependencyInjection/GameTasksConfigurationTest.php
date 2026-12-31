@@ -26,7 +26,7 @@ class GameTasksConfigurationTest extends TestCase
                     ->children();
 
         GameTasksConfiguration::addTaskNode($tasksNode, 'stamina', StaminaCheckBatchMessage::class);
-        GameTasksConfiguration::addTaskNode($tasksNode, 'dailies_reminder', DailiesReminderBatchMessage::class, regional: true, defaultJitter: 3);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'dailies_reminder', DailiesReminderBatchMessage::class, regional: true);
 
         $tasksNode->end()->end()->end();
 
@@ -49,10 +49,8 @@ class GameTasksConfigurationTest extends TestCase
             'enabled' => true,
             'message_class' => StaminaCheckBatchMessage::class,
             'regional' => false,
-            'jitter' => null,
         ], $tasks['stamina']);
         $this->assertTrue($tasks['dailies_reminder']['regional']);
-        $this->assertSame(3, $tasks['dailies_reminder']['jitter']);
         $this->assertNull($tasks['dailies_reminder']['cron']);
     }
 

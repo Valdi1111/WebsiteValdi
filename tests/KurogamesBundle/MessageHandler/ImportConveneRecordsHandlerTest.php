@@ -24,7 +24,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
- * The chain of the convene URL import: one banner type per message, the next one queued with a jitter, an expired
+ * The chain of the convene URL import: one banner type per message, the next one queued when it ends, an expired
  * link closing the operation, lock contention queueing the same type again. The URL waits next to the operation:
  * no message carries it, and the handler never throws, so the record id cannot reach the failure transport.
  */

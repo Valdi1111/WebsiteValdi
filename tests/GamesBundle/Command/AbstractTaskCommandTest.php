@@ -85,9 +85,9 @@ class AbstractTaskCommandTest extends TestCase
             protected function getScheduledTasks(): array
             {
                 return [
-                    'stamina' => ['enabled' => true, 'message_class' => TestStaminaBatchMessage::class, 'cron' => '*/30 * * * *', 'regional' => false, 'jitter' => null],
-                    'dailies_reminder' => ['enabled' => true, 'message_class' => TestRegionalBatchMessage::class, 'cron' => '0 21 * * *', 'regional' => true, 'jitter' => null],
-                    'catalog_update' => ['enabled' => false, 'message_class' => TestGlobalMessage::class, 'cron' => '0 6 * * 1', 'regional' => false, 'jitter' => null],
+                    'stamina' => ['enabled' => true, 'message_class' => TestStaminaBatchMessage::class, 'cron' => '*/30 * * * *', 'regional' => false],
+                    'dailies_reminder' => ['enabled' => true, 'message_class' => TestRegionalBatchMessage::class, 'cron' => '0 21 * * *', 'regional' => true],
+                    'catalog_update' => ['enabled' => false, 'message_class' => TestGlobalMessage::class, 'cron' => '0 6 * * 1', 'regional' => false],
                 ];
             }
 

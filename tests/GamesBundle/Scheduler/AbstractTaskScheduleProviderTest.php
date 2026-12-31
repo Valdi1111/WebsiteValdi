@@ -24,7 +24,7 @@ class AbstractTaskScheduleProviderTest extends TestCase
 
     private function task(string $class, ?string $cron, bool $regional = false, bool $enabled = true): array
     {
-        return ['enabled' => $enabled, 'message_class' => $class, 'cron' => $cron, 'regional' => $regional, 'jitter' => null];
+        return ['enabled' => $enabled, 'message_class' => $class, 'cron' => $cron, 'regional' => $regional];
     }
 
     private function redispatchOf(RecurringMessage $recurringMessage): RedispatchMessage

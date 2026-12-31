@@ -836,6 +836,8 @@ Points download records to files found on disk: files moved or renamed by hand, 
 
 All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones marked **admin** need `ROLE_ADMIN_ANIME`.
 
+The session is locked while a request uses it, so the other requests of the same user wait, on every site. The requests that read a provider page (`POST /downloads`, `POST /{tracker}/anime/{id}/missing-episodes`) save the session before they start.
+
 | Route | Purpose |
 | :--- | :--- |
 | `GET /{tracker}/list-anime/table`, `GET /{tracker}/list-anime/{id}` | Cached anime list (StandardTable; with `missing`: `{count, episodes, own}`, null when nothing is looked for, and the filter `missing` with the value "missing", §6.11) and one entry |

@@ -328,6 +328,21 @@ class ApiSeasonFoldersControllerTest extends WebTestCase
         self::assertSame([['myanimelist', 1, null], ['myanimelist', 1, 'https://www.animeworld.ac/play/show.abc/ep1'], ['myanimelist', 2, null]], $calls);
     }
 
+    public function testTheOtherRequestsOfTheUserDoNotWaitForTheProviderPage(): void
+    {
+        $client = $this->client();
+        $locked = null;
+        $this->finder->method('find')->willReturnCallback(static function () use (&$locked): array {
+            $locked = static::getContainer()->get('request_stack')->getSession()->isStarted();
+
+            return ['status' => 'nothing_missing'];
+        });
+
+        $this->post($client, '/api/myanimelist/anime/1/missing-episodes', ['url' => null]);
+
+        self::assertFalse($locked, 'the session is saved before the page is read');
+    }
+
     public function testThePageUrlIsValidated(): void
     {
         $client = $this->client();

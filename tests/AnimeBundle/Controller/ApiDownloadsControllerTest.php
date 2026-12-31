@@ -122,6 +122,21 @@ class ApiDownloadsControllerTest extends WebTestCase
         self::assertSame([false, true], $manual);
     }
 
+    public function testTheOtherRequestsOfTheUserDoNotWaitForThePage(): void
+    {
+        $client = $this->client();
+        $locked = null;
+        $this->manager->method('processDownloadRequest')->willReturnCallback(static function () use (&$locked): array {
+            $locked = static::getContainer()->get('request_stack')->getSession()->isStarted();
+
+            return [];
+        });
+
+        $this->add($client);
+
+        self::assertFalse($locked, 'the session is saved before the page is read');
+    }
+
     public function testAnEmptyChoiceOfEpisodesIsRefused(): void
     {
         $client = $this->client();

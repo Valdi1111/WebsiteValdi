@@ -63,6 +63,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
@@ -177,6 +178,7 @@ class ApiController extends AbstractController
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/{tracker}/anime/{id}/missing-episodes', name: 'tracker_anime_id_missing_episodes_search', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function apiAnimeIdMissingEpisodesSearch(
+        Request               $request,
         string                $tracker,
         int                   $id,
         #[MapRequestPayload]
@@ -184,6 +186,8 @@ class ApiController extends AbstractController
         MissingEpisodesFinder $finder,
     ): Response
     {
+        self::releaseSession($request);
+
         try {
             $payload = $finder->find($tracker, $id, $input->url);
         } catch (UnsupportedWebsiteException $e) {
@@ -526,11 +530,14 @@ class ApiController extends AbstractController
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/downloads', name: 'downloads_add', methods: ['POST'])]
     public function apiDownloadsAdd(
+        Request                $request,
         #[MapRequestPayload]
         EpisodeDownloadRequest $downloadReq,
         EpisodeDownloadManager $downloadManager
     ): Response
     {
+        self::releaseSession($request);
+
         try {
             $results = $downloadManager->processDownloadRequest($downloadReq, wait: false);
         } catch (UnsupportedWebsiteException $e) {
@@ -851,6 +858,17 @@ class ApiController extends AbstractController
                 $qb->andWhere("$alias.id IN (:missingIds)")->setParameter('missingIds', $ids ?: [0]);
             }
         };
+    }
+
+    /**
+     * To call before a provider page is read, which can take seconds: the session is locked while a request uses it
+     * (PdoSessionHandler), so every other request of the user would wait, on every site.
+     */
+    private static function releaseSession(Request $request): void
+    {
+        if ($request->hasSession() && $request->getSession()->isStarted()) {
+            $request->getSession()->save();
+        }
     }
 
     /**

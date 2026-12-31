@@ -44,6 +44,15 @@ export function ownedOf(series) {
 }
 
 /**
+ * "3 new, 1 skipped", without the one that is 0. "Missing" is a word for the files that are gone.
+ *
+ * @param {number} count the volumes after the last one of the library
+ * @param {number} skipped the ones before it that the library does not have
+ * @returns {?string} null for 0 and 0
+ */
+export const newVolumesLabel = (count, skipped) => [count > 0 && `${count} new`, skipped > 0 && `${skipped} skipped`].filter(Boolean).join(', ') || null;
+
+/**
  * The metadata of a shelf that the top of its page shows. The books right in its folder are usually its main series, which
  * the top is about. Without them each section has the description, the rating and the year of its own part, and the top
  * has none, unless an admin wrote the description of the shelf. With a single section everything is at the top.

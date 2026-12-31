@@ -847,10 +847,10 @@ class ApiShelvesControllerTest extends KernelTestCase
 
         $this->assertSame([
             'shelves' => [
-                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0, 'missing' => true, 'missing_count' => 0],
-                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_book_id' => 12, 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes_count' => 0, 'missing' => false, 'missing_count' => 1],
+                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_book_id' => null, 'cover_url' => null, 'new_volumes' => [], 'skipped_volumes' => [], 'missing' => true, 'missing_count' => 0],
+                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_book_id' => 12, 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes' => [], 'skipped_volumes' => [], 'missing' => false, 'missing_count' => 1],
             ],
-            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0, 'missing' => false, 'missing_count' => 0],
+            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_book_id' => null, 'cover_url' => null, 'new_volumes' => [], 'skipped_volumes' => [], 'missing' => false, 'missing_count' => 0],
             'upcoming_volumes' => [],
         ], self::decode($response));
         $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');

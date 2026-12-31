@@ -7,9 +7,9 @@ use App\BooksBundle\Model\RanobeDbSeries;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * The volumes of a series of a shelf after the last one the shelf has, in the order of the series on RanobeDB: the ones that
- * are out in English, and the ones with a date to come. That order knows where a "Vol. 99.9" and the short stories are, and
- * their numbers do not.
+ * The volumes of a series that a shelf does not have, in the order of the series on RanobeDB: after its last one the ones
+ * that are out in English and the ones with a date to come, and before it the ones that were skipped. That order knows where
+ * a "Vol. 99.9" and the short stories are, and their numbers do not.
  *
  * @phpstan-import-type Volume from RanobeDbSeries
  */
@@ -27,19 +27,19 @@ class NewVolumeFinder
      * @param list<array{title: ?string, url: string, volume: ?int}> $books the ones of that series; `volume` is the index in
      *                                                                      ShelfSeries::getVolumes(), null for none of them
      *
-     * @return array{new: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
-     *               `new` in the order of the series, `upcoming` by date; `date` is "2026-12-26", "2026-12", "2026", or ""
-     *               when not even the year is known
+     * @return array{new: list<array{title: string, date: string}>, skipped: list<array{title: string, date: string}>, upcoming: list<array{title: string, date: string}>}
+     *               `new` and `skipped` in the order of the series, `upcoming` by date; `date` is "2026-12-26", "2026-12",
+     *               "2026", or "" when not even the year is known
      */
     public function find(ShelfSeries $series, array $books): array
     {
         $volumes = $series->getVolumes();
         $owned = array_filter(array_column($books, 'volume'), is_int(...));
 
-        $found = ['new' => [], 'upcoming' => []];
+        $found = ['new' => [], 'skipped' => array_map(self::toArray(...), $this->skipped($volumes, $books)), 'upcoming' => []];
         foreach ($owned === [] ? self::afterNumber($volumes, $books) : array_slice($volumes, max($owned) + 1) as $volume) {
             if ($volume['date'] !== null) {
-                $found[$this->isOut($volume) ? 'new' : 'upcoming'][] = ['title' => $volume['title'], 'date' => self::date($volume['date'])];
+                $found[$this->isOut($volume) ? 'new' : 'upcoming'][] = self::toArray($volume);
             }
         }
         usort($found['upcoming'], self::compareDates(...));
@@ -88,6 +88,27 @@ class NewVolumeFinder
         $parts = preg_split(self::VOLUME, pathinfo($url, PATHINFO_FILENAME), 2);
 
         return count($parts) === 2 ? dirname($url) . '/' . $parts[0] : null;
+    }
+
+    /**
+     * The volumes that are out, between the first and the last one of the books. None when it is not sure which volume each
+     * book is: one that is none of them, or that has the same volume as another one, can be the volume that seems to be
+     * skipped.
+     *
+     * @param list<Volume>               $volumes
+     * @param list<array{volume: ?int}> $books
+     *
+     * @return list<Volume>
+     */
+    private function skipped(array $volumes, array $books): array
+    {
+        $owned = array_column($books, 'volume');
+        if ($owned === [] || in_array(null, $owned, true) || count(array_unique($owned)) < count($owned)) {
+            return [];
+        }
+        $between = array_slice($volumes, min($owned), max($owned) - min($owned), true);
+
+        return array_values(array_filter(array_diff_key($between, array_flip($owned)), $this->isOut(...)));
     }
 
     /**
@@ -159,6 +180,16 @@ class NewVolumeFinder
         return array_map(static function (array $volume) use (&$part): int {
             return $part = (self::number($volume['title']) ?? self::number($volume['latin'] ?? ''))[0] ?? $part;
         }, $volumes);
+    }
+
+    /**
+     * @param Volume $volume
+     *
+     * @return array{title: string, date: string}
+     */
+    private static function toArray(array $volume): array
+    {
+        return ['title' => $volume['title'], 'date' => self::date($volume['date'])];
     }
 
     private static function date(int $date): string

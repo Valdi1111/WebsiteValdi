@@ -15,7 +15,8 @@ final readonly class SortedSeries
      *                                                                  its id: not the ones that are none
      * @param int                                      $owned           the volumes that have a book
      * @param int                                      $total           the volumes that are out in English, and the owned ones
-     * @param list<array{title: string, date: string}> $newVolumes      NewVolumeFinder::find()
+     * @param list<array{title: string, date: string}> $newVolumes      NewVolumeFinder::find(), as the next two
+     * @param list<array{title: string, date: string}> $skippedVolumes
      * @param list<array{title: string, date: string}> $upcomingVolumes
      */
     public function __construct(
@@ -25,6 +26,7 @@ final readonly class SortedSeries
         public int         $owned,
         public int         $total,
         public array       $newVolumes,
+        public array       $skippedVolumes,
         public array       $upcomingVolumes,
     ) {
     }

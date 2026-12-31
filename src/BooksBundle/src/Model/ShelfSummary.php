@@ -28,8 +28,10 @@ readonly class ShelfSummary
         public ?int                $coverBookId = null,
         /** The thumbnail of the cover, null until the one of that book is made (CoverWarmup) */
         public ?string             $coverUrl = null,
-        /** Volumes of its series that came out after the last one it has (NewVolumeFinder) */
-        public int                 $newVolumesCount = 0,
+        /** @var list<array{title: string, date: string}> of its series, after the last one it has (NewVolumeFinder) */
+        public array               $newVolumes = [],
+        /** @var list<array{title: string, date: string}> the ones it does not have, before the last one */
+        public array               $skippedVolumes = [],
         /** Its folder is gone from the disk */
         public bool                $missing = false,
         /** Books whose file is gone from the disk */

@@ -105,6 +105,37 @@ class NewVolumeFinderTest extends TestCase
         yield 'a shelf without a series' => [[], [['Saga Vol. 1', '/S/1.epub']], []];
     }
 
+    /**
+     * @param list<string|array{string, ?int}> $releases
+     * @param list<string> $books titles
+     * @param list<string> $expected titles
+     */
+    #[DataProvider('gaps')]
+    public function testTheVolumesBetweenTheFirstAndTheLastOneOfTheShelf(array $releases, array $books, array $expected): void
+    {
+        $series = $this->find($releases, array_map(static fn (string $title): array => [$title, '/S/a.epub'], $books));
+
+        $this->assertSame($expected, array_column($series->skippedVolumes, 'title'));
+        $this->assertSame([], array_intersect($expected, array_column($series->newVolumes, 'title')));
+    }
+
+    public static function gaps(): iterable
+    {
+        $volumes = ['Saga Vol. 1', 'Saga Vol. 2', 'Saga: Stories', 'Saga Vol. 3', 'Saga Vol. 4', 'Saga Vol. 5'];
+
+        yield 'not the ones before the first, nor after the last' => [$volumes, ['Saga Vol. 2', 'Saga Vol. 4'], ['Saga: Stories', 'Saga Vol. 3']];
+        yield 'nothing between them' => [$volumes, ['Saga Vol. 3', 'Saga Vol. 4'], []];
+        yield 'one volume' => [$volumes, ['Saga Vol. 3'], []];
+        yield 'only the ones that are out in English' => [
+            ['Saga Vol. 1', ['Saga Vol. 2', null], ['Saga Vol. 3', 20270101], 'Saga Vol. 4', 'Saga Vol. 5'],
+            ['Saga Vol. 1', 'Saga Vol. 5'],
+            ['Saga Vol. 4'],
+        ];
+        yield 'a book that is none of the volumes can be any of them' => [$volumes, ['Saga Vol. 1', 'Saga Vol. 2.5', 'Saga Vol. 5'], []];
+        yield 'of two books of one volume, one can be another volume' => [$volumes, ['Saga Vol. 1', 'Saga Vol. 1: The Sea', 'Saga Vol. 5'], []];
+        yield 'no book is one of the volumes' => [$volumes, ['Saga Vol. 1.5', 'Saga Vol. 4.5'], []];
+    }
+
     public function testTheDatesAsFarAsTheyAreKnown(): void
     {
         $series = $this->find(['Saga Vol. 1', ['Saga Vol. 2', 20240509], ['Saga Vol. 3', 20250699], ['Saga Vol. 4', 20259999]], [['Saga Vol. 1', '/S/1.epub']]);

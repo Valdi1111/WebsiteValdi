@@ -174,6 +174,16 @@ class ShelfSeriesSorterTest extends TestCase
         $this->assertSame(['First' => [2, 5, []], 'Then' => [1, 5, ['Saga, Vol. 4']]], $this->countFolders(['First' => ['Saga, Vol. 1', 'Saga: Tales'], 'Then' => ['Saga, Vol. 3']]));
     }
 
+    public function testTheSkippedVolumesOfASubFolderAreOfItsParts(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', array_fill_keys(['Saga: Part 1 Vol. 1', 'Saga: Part 1 Vol. 2', 'Saga: Part 1 Vol. 3', 'Saga: Part 2 Vol. 1', 'Saga: Part 3 Vol. 1', 'Saga: Part 3 Vol. 2'], 20200101));
+        $sorted = $this->sort([['Saga: Part 1 Vol. 1', 'One/1.epub'], ['Saga: Part 1 Vol. 3', 'One/3.epub'], ['Saga: Part 3 Vol. 2', 'Three/2.epub']]);
+        $titles = fn (array $ids): array => array_column($this->sorter()->countFolder($sorted, $ids)['skipped_volumes'], 'title');
+
+        $this->assertSame(['Saga: Part 1 Vol. 2', 'Saga: Part 2 Vol. 1', 'Saga: Part 3 Vol. 1'], array_column($sorted[0]->skippedVolumes, 'title'));
+        $this->assertSame([['Saga: Part 1 Vol. 2'], ['Saga: Part 3 Vol. 1']], [$titles([1, 2]), $titles([3])], 'No folder has the second part');
+    }
+
     public function testASubFolderWithSeveralSeriesHasNoCount(): void
     {
         self::addSeries($this->shelf, 1, 'Saga', ['Saga, Vol. 1' => 20200101]);

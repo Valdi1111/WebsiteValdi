@@ -1,5 +1,5 @@
 import formatReleaseDate from "@BooksBundle/components/library/shelves/releaseDate";
-import { ranobeDbUrl } from "@BooksBundle/utils/shelf";
+import { newVolumesLabel, ranobeDbUrl } from "@BooksBundle/utils/shelf";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { Button, Flex, Popover, Typography } from "antd";
 import React from "react";
@@ -15,20 +15,29 @@ const { Text } = Typography;
  */
 
 /**
- * A small button that lists some volumes with their dates in a popover. The link to the series is on each volume, or below
- * them when they are all of the same one (`source`).
+ * A small button that lists some volumes with their dates in a popover, on hover, on the focus of the keyboard and on a tap.
+ * The link to the series is on each volume, or below them when they are all of the same one (`source`).
+ *
+ * @param {Object} props
+ * @param {{title: string, volumes: Volume[]}[]} props.groups the ones without volumes are left out
+ * @param {VolumesSource} [props.source]
+ * @param {string} props.color
+ * @param {React.ReactNode} props.children
  */
-function VolumesButton({ title, volumes, source, color, children }) {
+function VolumesButton({ groups, source, color, children }) {
     const isMobile = useIsMobile();
     return <Popover
-        trigger="click"
-        title={title}
-        content={<Flex vertical gap={8} style={{ maxWidth: 'min(420px, 80vw)' }}>
+        trigger={['hover', 'focus']}
+        // The button keeps the focus: without it the list closes, before the link that was pressed gets the click
+        content={<Flex vertical gap={8} style={{ maxWidth: 'min(420px, 80vw)' }} onMouseDown={event => event.preventDefault()}>
             <Flex vertical gap={8} style={{ maxHeight: '50dvh', overflowY: 'auto' }}>
-                {volumes.map(volume => <div key={volume.title}>
-                    <div>{volume.url ? <a href={volume.url} target="_blank" rel="noreferrer">{volume.title}</a> : volume.title}</div>
-                    <Text type="secondary" style={{ fontSize: 12 }}>{formatReleaseDate(volume.date)}</Text>
-                </div>)}
+                {groups.filter(({ volumes }) => volumes.length > 0).map(({ title, volumes }) => <React.Fragment key={title}>
+                    <Text strong>{title}</Text>
+                    {volumes.map(volume => <div key={volume.title}>
+                        <div>{volume.url ? <a href={volume.url} target="_blank" rel="noreferrer">{volume.title}</a> : volume.title}</div>
+                        <Text type="secondary" style={{ fontSize: 12 }}>{formatReleaseDate(volume.date)}</Text>
+                    </div>)}
+                </React.Fragment>)}
             </Flex>
             {source && <a href={source.url} target="_blank" rel="noreferrer">See the series on {source.name}</a>}
         </Flex>}
@@ -40,17 +49,21 @@ function VolumesButton({ title, volumes, source, color, children }) {
 }
 
 /**
- * "3 new": the volumes of a series that came out in English after the last one of the library.
+ * "3 new, 1 skipped": the volumes of a series that came out in English after the last one of the library, and the ones
+ * before it that the library does not have. Nothing without any.
  *
  * @param {Volume[]} volumes
+ * @param {Volume[]} [skipped]
  * @param {VolumesSource} [source]
  */
-export function NewVolumes({ volumes, source }) {
-    if (volumes.length === 0) {
-        return null;
-    }
-    return <VolumesButton title="New volumes" volumes={volumes} source={source} color="gold">
-        {volumes.length} new
+export function NewVolumes({ volumes, skipped = [], source }) {
+    const label = newVolumesLabel(volumes.length, skipped.length);
+    return label && <VolumesButton
+        groups={[{ title: 'New volumes', volumes }, { title: 'Skipped volumes', volumes: skipped }]}
+        source={source}
+        color="gold"
+    >
+        {label}
     </VolumesButton>;
 }
 
@@ -65,7 +78,7 @@ export function NextVolume({ volumes, source }) {
     if (!next) {
         return null;
     }
-    return <VolumesButton title="Upcoming volumes" volumes={volumes} source={source} color="blue">
+    return <VolumesButton groups={[{ title: 'Upcoming volumes', volumes }]} source={source} color="blue">
         Next: {formatReleaseDate(next.date)}
     </VolumesButton>;
 }
@@ -77,12 +90,12 @@ export function NextVolume({ volumes, source }) {
 export const ranobeDb = id => ({ name: 'RanobeDB', url: ranobeDbUrl(id) });
 
 /**
- * The new volumes of every series of a shelf
+ * The new and the skipped volumes of every series of a shelf
  *
- * @param {{new_volumes: Volume[]}} shelf
+ * @param {{new_volumes: Volume[], skipped_volumes: Volume[]}} shelf also a row of the index, whose volumes have no `url`
  */
 export default function ShelfNewVolumes({ shelf }) {
-    return <NewVolumes volumes={shelf.new_volumes}/>;
+    return <NewVolumes volumes={shelf.new_volumes} skipped={shelf.skipped_volumes}/>;
 }
 
 /**

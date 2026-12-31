@@ -11,14 +11,14 @@ const { Text } = Typography;
 
 /**
  * What the header of a sub-folder of a shelf says of its series, in the row it is in: its title when the folder has another
- * name, how much of it is there, its new volumes, and a few facts. Nothing for what is not known.
+ * name, how much of it is there, its new and skipped volumes, and a few facts. Nothing for what is not known.
  *
  * @param {Object} props
  * @param {Object} props.shelf as GET /shelves/{shelf} answers it
  * @param {import("./BookGroupSections").BookGroup} props.group
  */
 export function SectionFacts({ shelf, group }) {
-    const { ranobedb, new_volumes: newVolumes, metadata } = group.part;
+    const { ranobedb, new_volumes: newVolumes, skipped_volumes: skipped, metadata } = group.part;
     const title = seriesInShelf(group, shelf);
     const owned = ownedOf(group.part);
 
@@ -33,7 +33,7 @@ export function SectionFacts({ shelf, group }) {
             {title}
         </Text>}
         {owned && <Text title={`You have ${owned.have} of ${owned.total} ${owned.noun}`} style={{ flexShrink: 0 }}>{owned.have} of {owned.total}</Text>}
-        {ranobedb && <NewVolumes volumes={newVolumes} source={ranobeDb(ranobedb.id)}/>}
+        {ranobedb && <NewVolumes volumes={newVolumes} skipped={skipped} source={ranobeDb(ranobedb.id)}/>}
         {metadata && <SeriesTags status={metadata.status} year={metadata.year} rating={metadata.rating}/>}
     </>;
 }

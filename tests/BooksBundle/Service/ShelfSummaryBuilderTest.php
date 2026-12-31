@@ -201,24 +201,26 @@ class ShelfSummaryBuilderTest extends TestCase
         $this->assertSame([], $this->thumbnails);
     }
 
-    public function testTheNewVolumesOfAShelfAreCounted(): void
+    public function testTheNewAndTheSkippedVolumesOfAShelf(): void
     {
         $overlord = $this->shelf(5, 'Overlord', '/Overlord');
         self::addSeries($overlord, 2405, 'Overlord', ['Overlord, Vol. 1' => 20160524, 'Overlord, Vol. 2' => 20160927, 'Overlord, Vol. 3' => 20170131]);
-        self::addSeries($overlord, 2406, 'Fanbook', ['Fanbook, Vol. 1' => 20160524, 'Fanbook, Vol. 2' => 20160927], 'side story');
+        self::addSeries($overlord, 2406, 'Fanbook', ['Fanbook, Vol. 1' => 20160524, 'Fanbook, Vol. 2' => 20160927, 'Fanbook, Vol. 3' => 20170131], 'side story');
         $saga = $this->shelf(7, 'Saga', '/Saga');
 
         $result = $this->builder()->build([$overlord, $saga], [
             self::row(5, 1, '/Overlord/Overlord - LN 01.epub', '2026-01-01'),
-            self::row(5, 4, '/Overlord/Side/Fanbook 1.epub', '2026-01-01'),
             self::row(5, 5, '/Overlord/Side/Fanbook - Vol. 1.epub', '2026-01-01'),
+            self::row(5, 6, '/Overlord/Side/Fanbook - Vol. 3.epub', '2026-01-01'),
             self::row(7, 2, '/Saga/Saga - LN 01.epub', '2026-01-01'),
             self::row(null, 3, '/Overlord - LN 02.epub', '2026-01-01'),
         ]);
 
-        $this->assertSame(3, $result['shelves'][0]->newVolumesCount, 'Of both series. A book in no shelf does not count for it');
-        $this->assertSame(0, $result['shelves'][1]->newVolumesCount, 'A shelf without a series');
-        $this->assertSame(0, $result['not_in_shelves']->newVolumesCount);
+        $this->assertSame([['title' => 'Overlord, Vol. 2', 'date' => '2016-09-27'], ['title' => 'Overlord, Vol. 3', 'date' => '2017-01-31']], $result['shelves'][0]->newVolumes, 'A book in no shelf does not count for it');
+        $this->assertSame([['title' => 'Fanbook, Vol. 2', 'date' => '2016-09-27']], $result['shelves'][0]->skippedVolumes, 'Of every series');
+        foreach ([$result['shelves'][1], $result['not_in_shelves']] as $summary) {
+            $this->assertSame([[], []], [$summary->newVolumes, $summary->skippedVolumes], 'Without a series');
+        }
     }
 
     public function testTheUpcomingVolumesOfEveryShelfByDate(): void
@@ -238,7 +240,7 @@ class ShelfSummaryBuilderTest extends TestCase
             ['title' => 'Overlord, Vol. 2', 'date' => '2027-01', 'shelf' => ['id' => 5, 'name' => 'Overlord']],
             ['title' => 'Overlord, Vol. 3', 'date' => '2027-06-01', 'shelf' => ['id' => 5, 'name' => 'Overlord']],
         ], $result['upcoming_volumes']);
-        $this->assertSame(0, $result['shelves'][0]->newVolumesCount);
+        $this->assertSame([], $result['shelves'][0]->newVolumes);
     }
 
     public function testWhatIsMissingOnTheDisk(): void

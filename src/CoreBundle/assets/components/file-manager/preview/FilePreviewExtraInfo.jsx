@@ -11,11 +11,12 @@ import { isArray } from "chart.js/helpers";
 export default function FilePreviewExtraInfo() {
     const [extra, setExtra] = React.useState([]);
     const { api, info, selectedFile } = useFileManager();
+    // Server feature flags: whether it has metadata for this file type
+    const isSupported = Boolean(info?.features.meta[selectedFile.type]);
 
     React.useEffect(() => {
         setExtra([]);
-        // Verify that server feature flags support metadata for this file type
-        if (!info || !info.features.meta[selectedFile.type]) {
+        if (!isSupported) {
             return;
         }
 
@@ -35,7 +36,7 @@ export default function FilePreviewExtraInfo() {
                     };
                 }));
             });
-    }, [selectedFile.id, selectedFile.type, info, api]);
+    }, [selectedFile.id, selectedFile.type, isSupported, api]);
 
     if (!extra.length) {
         return <></>;

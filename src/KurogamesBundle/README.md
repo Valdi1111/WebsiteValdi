@@ -332,7 +332,7 @@ One banner group per card pool type: the pity is shared within a type (concurren
 | 10, 11 | Collab Resonator / Weapon Convene | 80 | resonator / weapon |
 | 12, 13 | Memory Journey Resonator / Weapon Convene | 80 | resonator / weapon |
 
-- **Soft pity** (`S_SOFT_PITY`): the 5★ chance rises from the 66th convene on every type with the limit of 80 (reported by players). The [official rates](https://mc.kurogames.com/main/news/detail/4954) give 0.8% per convene and 1.8% overall, not the first raised convene; 66 fits them. Beginner Convene has none: its official 2.4% overall is the one of a flat 0.8% with the limit of 50.
+- **Soft pity** (`S_SOFT_PITY`): the 5★ chance rises from the 66th convene on every type with the limit of 80 (reported by players). The [official rates](https://mc.kurogames.com/main/news/detail/4954) give 0.8% per convene and 1.8% overall, not the first raised convene; 66 fits them with a rise of 2.5% at every convene, as on the standard banners of Silver Palace (1.81%). Beginner Convene has none: its official 2.4% overall is the one of a flat 0.8% with the limit of 50.
 - A 4★ or above is guaranteed within 10 convenes on every type. The names of the types 8–13 are not verified against the game.
 - The overview always lists the types 1–4 (`MAIN_TYPES`); the others only once they hold pulls.
 - **Counting**: every row is one convene. A 5★ resets the 5★ pity **and the 4★ pity** (`RarityConfig::sResetsAPity`): on a real history of 1,164 convenes no 4★ comes later than 10 convenes after the last 4★ or 5★. A 4★ resets the 4★ pity only.

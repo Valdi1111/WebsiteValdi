@@ -107,7 +107,7 @@ Account and pull tracking for **Silver Palace** ([full guide](src/ElementagamesB
 - **Session:** the 30-day session is kept alive by a weekly task, with a notification when Elementa refuses it.
 - **Profiles:** game roles (UID, nickname, level, server) synced from the passport role list.
 - **Codes:** manual code redemption per role and the full redemption history read from Elementa (every source, server time).
-- **Pulls Tracker:** import of [silver-palace-exporter](https://github.com/an2nin/silver-palace-exporter) files (every banner of a role in one file) merged without duplicates, per-banner pity with configurable (still unverified) limits, item icons and artworks from the sp.everness.info catalog, and the shareable pulls card.
+- **Pulls Tracker:** import of [silver-palace-exporter](https://github.com/an2nin/silver-palace-exporter) files (every banner of a role in one file) merged without duplicates, per-banner pity, item icons and artworks from the sp.everness.info catalog, and the shareable pulls card.
 
 ### 8. [`KurogamesBundle`](src/KurogamesBundle) — Kuro Games
 Account, reminders and convene tracking for **Wuthering Waves** ([full guide](src/KurogamesBundle/README.md)):

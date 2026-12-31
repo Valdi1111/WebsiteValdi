@@ -81,6 +81,7 @@ class PerfectworldPullStatsCalculatorTest extends TestCase
         $this->assertSame(1, $summary['s_count']);
         $this->assertSame(2, $summary['a_count'], 'A character from the gift + A arc from a roll');
         $this->assertSame(1, $summary['s_pity'], 'One roll after the S character');
+        $this->assertSame(71, $summary['s_soft_pity']);
         $this->assertSame(3, $summary['a_pity'], 'Three rolls since the Points Gift');
         $this->assertSame(12.0, (float) $summary['avg_s_pity']);
         $this->assertSame(6.5, (float) $summary['avg_a_pity'], '13 rolls / 2 A');

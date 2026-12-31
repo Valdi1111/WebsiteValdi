@@ -200,7 +200,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
         $banners = [];
         foreach (self::LISTED_POOLS as $poolId) {
             $kind = self::POOL_KINDS[$poolId];
-            $banners[] = new GachaBannerConfig($poolId, self::BANNER_KINDS[$kind]['name'], [$poolId], self::BANNER_KINDS[$kind]['s_max_pity'], self::A_MAX_PITY);
+            $banners[] = new GachaBannerConfig($poolId, self::BANNER_KINDS[$kind]['name'], [$poolId], self::BANNER_KINDS[$kind]['s_max_pity'], self::A_MAX_PITY, sSoftPity: self::BANNER_KINDS[$kind]['s_soft_pity']);
         }
 
         return new GachaConfig('', $banners);
@@ -215,7 +215,7 @@ class SilverPalaceService implements GameInterface, HasCodeRedeemInterface, HasP
             // The gacha is called "Revelation" in the game
             pullLabel: 'Revelations',
             pullSingularLabel: 'Revelation',
-            // UNVERIFIED: the 4★ guarantee is read as "a 4★ or better every 10 pulls"
+            // UNVERIFIED, the usual rule
             sResetsAPity: true,
         );
     }

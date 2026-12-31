@@ -1,6 +1,6 @@
 /**
  * Color of a pity badge: green for early, gold for mid, red once the S chance is raised (the soft pity of the banner),
- * or from 78% of the limit when the banner has no soft pity.
+ * or after 78% of the limit when the banner has no soft pity.
  */
 export function getPityColor(pity, maxPity = 90, softPity = null) {
     const ratio = pity / maxPity;

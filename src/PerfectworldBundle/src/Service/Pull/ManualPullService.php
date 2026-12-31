@@ -455,7 +455,7 @@ class ManualPullService
     }
 
     /**
-     * @return array{key: string, name: string, categories: list<string>, s_max_pity: int, a_max_pity: int}
+     * @return array{key: string, name: string, categories: list<string>, s_max_pity: int, s_soft_pity: ?int, a_max_pity: int}
      */
     private function getBannerGroup(GameInterface&HasPullTrackerInterface $gameService, string $bannerKey): array
     {

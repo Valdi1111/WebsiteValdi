@@ -8,6 +8,7 @@ use App\BooksBundle\Exception\BookFileNotFoundException;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Model\BookFileStatus;
+use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\FilesystemReader;
 use League\Flysystem\StorageAttributes;
@@ -153,7 +154,8 @@ class BookFileLocator
 
     /**
      * The .epub files of a folder of the library, at any depth (any letter case of the extension), with their size and
-     * modification time. Symbolic links are left out (Library::getFilesystem()).
+     * modification time. Symbolic links are left out (Library::getFilesystem()), and so are the files of an archive
+     * that the file manager is still extracting.
      *
      * @return list<FileAttributes>
      */
@@ -161,7 +163,9 @@ class BookFileLocator
     {
         return $library->getFilesystem()
             ->listContents($folder, FilesystemReader::LIST_DEEP)
-            ->filter(static fn (StorageAttributes $item): bool => $item->isFile() && strtolower(pathinfo($item->path(), PATHINFO_EXTENSION)) === 'epub')
+            ->filter(static fn (StorageAttributes $item): bool => $item->isFile()
+                && strtolower(pathinfo($item->path(), PATHINFO_EXTENSION)) === 'epub'
+                && !str_contains('/' . $item->path(), '/' . FileManagerRoot::UPLOADS_FOLDER . '/'))
             ->toArray();
     }
 

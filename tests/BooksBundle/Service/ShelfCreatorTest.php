@@ -340,6 +340,9 @@ class ShelfCreatorTest extends TestCase
         $this->file('/Overlord/Vol 2.epub');
         $this->file('/Overlord/Part 2/Deep/VOL 3.EPUB');
         $this->file('/Overlord/.hidden/Vol 4.epub');
+        // Being extracted by the file manager
+        $this->file('/Overlord/.fm-uploads/0123/Vol 5.epub');
+        $this->file('/Overlord/Part 2/.fm-uploads/0123/Vol 6.epub');
         $this->file('/Overlord/notes.txt');
         $this->file('/Overlord/epub');
         // Not in the folder

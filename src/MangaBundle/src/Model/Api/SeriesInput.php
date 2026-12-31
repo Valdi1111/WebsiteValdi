@@ -26,6 +26,9 @@ readonly class SeriesInput
         #[Assert\Url(normalizer: 'trim')]
         #[Assert\Length(max: 2000)]
         public ?string          $originalUrl = null,
+
+        #[Assert\Length(max: 255)]
+        public ?string          $translationGroup = null,
     ) {
     }
 }

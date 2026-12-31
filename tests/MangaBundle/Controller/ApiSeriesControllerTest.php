@@ -74,6 +74,18 @@ class ApiSeriesControllerTest extends TestCase
         $this->assertNull($series->getOriginalUrl());
     }
 
+    public function testWhoTranslatedASeries(): void
+    {
+        $series = $this->series('A', []);
+        $edit = fn (?string $group) => $this->edit($series, new SeriesInput(ReadingMode::Automatic, ReadingDirection::Automatic, 'A', translationGroup: $group));
+
+        $edit(' Some Scans ');
+        $this->assertSame('Some Scans', $series->getTranslationGroup());
+
+        $edit(' ');
+        $this->assertNull($series->getTranslationGroup());
+    }
+
     public function testANameWithOnlyANumberInASeries(): void
     {
         $series = $this->series('A', ['001.cbz', '002.cbz', '003.zip', 'v04.cbz', 'Ch. 5.cbz', 'Extra.cbz', '007.cbz', '008.cbz']);

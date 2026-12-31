@@ -57,7 +57,7 @@ const menuLabel = (label, note) => <>
 
 /**
  * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the filter, the
- * sort and its direction are applied by the server and kept in the URL (?q=&filter=&sort=&order=). The default order is
+ * translation group, the sort and its direction are applied by the server and kept in the URL (?q=&filter=&group=&sort=&order=). The default order is
  * the series read most recently first.
  *
  * "Select" (every user) selects several series, for the actions of SeriesSelectionBar. "Upcoming" lists the volumes to
@@ -76,9 +76,11 @@ export default function Library() {
     const askedFilter = searchParams.get('filter') ?? '';
     const filter = askedFilter === MISSING_FILTER || FILTERS.some(({ value }) => value === askedFilter) ? askedFilter : '';
 
+    const group = searchParams.get('group') ?? '';
+
     const isMobile = useIsMobile();
     const isAdmin = useIsMangaAdmin();
-    const list = useSeriesList({ q, filter, sort: sort.value, order });
+    const list = useSeriesList({ q, filter, group, sort: sort.value, order });
     const selection = useSelection(list.series);
     const actions = useItemActions();
 
@@ -184,8 +186,8 @@ export default function Library() {
             {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the library' })}
         </Empty>;
     } else {
-        content = <Empty description="No series matches the search and the filter">
-            <Button onClick={() => setParams({ q: '', filter: '' })}>Show every series</Button>
+        content = <Empty description="No series matches the search and the filters">
+            <Button onClick={() => setParams({ q: '', filter: '', group: '' })}>Show every series</Button>
         </Empty>;
     }
 
@@ -242,7 +244,7 @@ export default function Library() {
             title="Library"
             count={list.totalCount > 0 && <CountTag
                 total={list.totalCount}
-                filtered={q || filter ? list.seriesCount : null}
+                filtered={q || filter || group ? list.seriesCount : null}
                 compact={isMobile}
                 noun="series"
             />}
@@ -289,6 +291,16 @@ export default function Library() {
             {isMobile
                 ? <Select {...filterProps} style={{ flex: 1, minWidth: 120 }}/>
                 : <Segmented {...filterProps}/>}
+            {(list.translationGroups.length > 0 || group !== '') && <Select
+                value={group || null}
+                onChange={value => setParams({ group: value ?? '' })}
+                options={list.translationGroups.map(value => ({ value, label: value }))}
+                allowClear
+                showSearch
+                placeholder="Translation group"
+                aria-label="Translation group"
+                style={isMobile ? { flex: 1, minWidth: 120 } : { width: 200 }}
+            />}
             {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
         {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}

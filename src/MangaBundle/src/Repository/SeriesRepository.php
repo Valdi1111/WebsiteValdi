@@ -35,9 +35,10 @@ class SeriesRepository extends ServiceEntityRepository
     /**
      * One page of the list of a library, without the ignored series.
      *
-     * @return array{series: Series[], series_count: int, total_count: int, missing_count: int} `series_count` counts the
-     *         series that match, `total_count` all of them, `missing_count` the ones of SeriesListFilter::Missing. The
-     *         missing series are in the list, so they are counted here
+     * @return array{series: Series[], series_count: int, total_count: int, missing_count: int, translation_groups: list<string>}
+     *         `series_count` counts the series that match, `total_count` all of them, `missing_count` the ones of
+     *         SeriesListFilter::Missing. The missing series are in the list, so they are counted here. The groups are the
+     *         ones of the whole library
      */
     public function search(Library $library, User $user, SeriesListQuery $query): array
     {
@@ -54,6 +55,10 @@ class SeriesRepository extends ServiceEntityRepository
         }
         if ($query->filter !== null) {
             self::filter($filtered, $query->filter, $user);
+        }
+        if ($query->group !== null) {
+            $filtered->andWhere('s.translationGroup = :group')
+                ->setParameter('group', $query->group);
         }
 
         $page = (clone $filtered)
@@ -81,6 +86,7 @@ class SeriesRepository extends ServiceEntityRepository
             'series_count' => $this->countSeries($filtered),
             'total_count' => $this->countSeries($all),
             'missing_count' => $this->countSeries($missing),
+            'translation_groups' => $this->findTranslationGroups($library),
         ];
     }
 
@@ -161,6 +167,30 @@ class SeriesRepository extends ServiceEntityRepository
             ->addOrderBy('s.title', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * The translation groups written so far, by name.
+     *
+     * @param ?Library $library only the ones of its series, without the ignored ones; null for every library
+     *
+     * @return list<string>
+     */
+    public function findTranslationGroups(?Library $library = null): array
+    {
+        $qb = $this->createQueryBuilder('s')
+            ->select('s.translationGroup')
+            ->distinct()
+            ->andWhere('s.translationGroup IS NOT NULL')
+            ->addOrderBy('s.translationGroup', \SortDirection::Ascending);
+        if ($library !== null) {
+            $qb->andWhere('s.library = :library')
+                ->andWhere('s.state <> :ignored')
+                ->setParameter('library', $library)
+                ->setParameter('ignored', DiskState::Ignored);
+        }
+
+        return $qb->getQuery()->getSingleColumnResult();
     }
 
     /**

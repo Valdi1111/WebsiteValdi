@@ -130,6 +130,7 @@ class SeriesRelinker
             }
             $gone->setPlainNumber($gone->getPlainNumber() ?? $series->getPlainNumber());
             $gone->setOriginalUrl($gone->getOriginalUrl() ?? $series->getOriginalUrl());
+            $gone->setTranslationGroup($gone->getTranslationGroup() ?? $series->getTranslationGroup());
             $this->metadata->keepSeries($gone, $series);
             $this->entityManager->flush();
             $this->rowRemover->removeSeries($series);

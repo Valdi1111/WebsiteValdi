@@ -38,6 +38,7 @@ class MangaRepositoriesTest extends KernelTestCase
         foreach (SeriesListFilter::cases() as $filter) {
             yield $filter->value => [new SeriesListQuery(filter: $filter)];
         }
+        yield 'a translation group' => [new SeriesListQuery(group: 'Some Scans')];
     }
 
     #[DataProvider('queries')]
@@ -45,7 +46,7 @@ class MangaRepositoriesTest extends KernelTestCase
     {
         new SeriesRepository($this->recordingRegistry(Series::class))->search(MangaFixture::library(), new User(), $query);
 
-        $this->assertCount(4, $this->recordedDql, 'The page, the count of the series that match, the count of all, the count of the missing ones');
+        $this->assertCount(5, $this->recordedDql, 'The page, the count of the series that match, the count of all, the count of the missing ones, the groups');
         $this->assertCompiles();
         foreach ($this->recordedDql as $dql) {
             $this->assertStringContainsString('s.library = :library', $dql);
@@ -57,6 +58,7 @@ class MangaRepositoriesTest extends KernelTestCase
         $this->assertStringNotContainsString('LIKE', $this->recordedDql[2]);
         $this->assertStringNotContainsString('EXISTS', $this->recordedDql[2]);
         $this->assertStringContainsString('s.state = :missing OR EXISTS', $this->recordedDql[3]);
+        $this->assertSame($query->group === null ? [] : [0, 1], array_keys(array_filter($this->recordedDql, static fn (string $dql): bool => str_contains($dql, 's.translationGroup = :group'))), 'Not in the counts of the library, nor in the list of the groups');
         $this->assertStringNotContainsString('LIKE', $this->recordedDql[3], 'Whatever is searched');
         $this->assertStringNotContainsString(':present', $query->filter === null ? implode($this->recordedDql) : '', 'The missing series are in the list and in its counts');
     }
@@ -84,6 +86,14 @@ class MangaRepositoriesTest extends KernelTestCase
 
         $this->assertCompiles();
         $this->assertSame(3, substr_count($this->recordedDql[0], 'p.state = :present AND p.counted = :counted'), 'The parts, the volumes and the ones that were read');
+    }
+
+    public function testTheTranslationGroups(): void
+    {
+        $this->assertSame([], new SeriesRepository($this->recordingRegistry(Series::class))->findTranslationGroups());
+
+        $this->assertCompiles();
+        $this->assertSame(['SELECT DISTINCT s.translationGroup FROM App\MangaBundle\Entity\Series s WHERE s.translationGroup IS NOT NULL ORDER BY s.translationGroup ASC'], $this->recordedDql);
     }
 
     public function testTheSeriesWithVolumes(): void

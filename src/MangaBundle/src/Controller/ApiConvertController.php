@@ -5,7 +5,6 @@ namespace App\MangaBundle\Controller;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\MangaBundle\Model\Api\PartsInput;
 use App\MangaBundle\Repository\PartRepository;
-use App\MangaBundle\Service\Convert\ConversionProgress;
 use App\MangaBundle\Service\Convert\PartConverter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,16 +21,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class ApiConvertController extends AbstractController
 {
     use LibraryRouteTrait;
-
-    /**
-     * {conversion}: the last one (ConversionProgress), null when there was none in the last day. The page then follows it
-     * with the live updates.
-     */
-    #[Route('', name: 'get', methods: ['GET'])]
-    public function get(ConversionProgress $progress): Response
-    {
-        return $this->json(['conversion' => $progress->of($this->library)->get()]);
-    }
 
     /**
      * Queues a conversion and answers its state. 409 while another one waits or runs.

@@ -36,7 +36,6 @@ import axios from "axios";
  *           it arrives also when the page is being closed
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markRead
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} markUnread
- * @property {() => Promise<axios.AxiosResponse<any>>} getScan {scan: ?Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startScan {scan: Scan} (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} getSettings {content, reading_mode, reading_direction, plain_number} of the library
  * @property {(data: Object) => Promise<axios.AxiosResponse<any>>} editSettings the same (this one and the rest up to getUpcomingVolumes: manga admins,
@@ -54,14 +53,12 @@ import axios from "axios";
  * @property {(id: number, target: number) => Promise<axios.AxiosResponse<any>>} relinkPart SeriesDetail
  * @property {(id: number) => Promise<axios.AxiosResponse<any>>} getRelinkCandidates
  * @property {(id: number, target: number) => Promise<axios.AxiosResponse<any>>} relinkSeries {library_id, id}
- * @property {() => Promise<axios.AxiosResponse<any>>} getConversion {conversion: ?Conversion}
  * @property {(ids: number[]) => Promise<axios.AxiosResponse<any>>} convert {conversion}
  * @property {(q: string) => Promise<axios.AxiosResponse<any>>} searchMetadata {results}
  * @property {(id: number, mangabakaId: ?number) => Promise<axios.AxiosResponse<any>>} matchSeries SeriesDetail
  * @property {(id: number, data: Object) => Promise<axios.AxiosResponse<any>>} editSeriesMetadata SeriesDetail
  * @property {(id: number) => Promise<axios.AxiosResponse<any>>} getPartMetadata
  * @property {(id: number, data: Object) => Promise<axios.AxiosResponse<any>>} editPartMetadata
- * @property {() => Promise<axios.AxiosResponse<any>>} getMetadataRefresh {refresh: ?MetadataRefresh}
  * @property {(data: {series?: number[], parts?: number[], replace_locked: boolean}) => Promise<axios.AxiosResponse<any>>} refreshMetadata {refresh}
  * @property {(kind: 'series'|'parts', id: number) => Promise<axios.AxiosResponse<any>>} getCovers {covers: {id, url, label}[]}
  * @property {(kind: 'series'|'parts', id: number, cover: string|number) => Promise<axios.AxiosResponse<any>>} chooseCover SeriesDetail
@@ -69,8 +66,6 @@ import axios from "axios";
  * @property {(kind: 'series'|'parts', id: number) => Promise<axios.AxiosResponse<any>>} resetCover SeriesDetail
  * @property {() => Promise<axios.AxiosResponse<any>>} getUpcomingVolumes
  *           {upcoming_volumes: {title, date, series: {id, title, library_id}}[]}
- * @property {() => Promise<axios.AxiosResponse<any>>} getReleaseCheck {check: ?ReleaseCheck} (manga admins)
- * @property {() => Promise<axios.AxiosResponse<any>>} getCoverProgress {covers: ?Covers}, of every library (manga admins)
  * @property {() => Promise<axios.AxiosResponse<any>>} startReleaseCheck {check: ReleaseCheck} (manga admins)
  * @property {() => string} fmUrl
  */
@@ -115,7 +110,6 @@ export default function (apiUrl, libraryId, { message }) {
     api.markRead = (ids) => axiosInstance.put(`/libraries/${libraryId}/parts/mark-read`, { parts: ids });
     api.markUnread = (ids) => axiosInstance.put(`/libraries/${libraryId}/parts/mark-unread`, { parts: ids });
 
-    api.getScan = () => axiosInstance.get(`/libraries/${libraryId}/scan`);
     api.startScan = () => axiosInstance.post(`/libraries/${libraryId}/scan`);
 
     api.getSettings = () => axiosInstance.get(`/libraries/${libraryId}/settings`);
@@ -133,7 +127,6 @@ export default function (apiUrl, libraryId, { message }) {
     api.relinkPart = (id, target) => axiosInstance.post(`/libraries/${libraryId}/parts/${id}/relink`, { target });
     api.getRelinkCandidates = (id) => axiosInstance.get(`/libraries/${libraryId}/series/${id}/relink`);
     api.relinkSeries = (id, target) => axiosInstance.post(`/libraries/${libraryId}/series/${id}/relink`, { target });
-    api.getConversion = () => axiosInstance.get(`/libraries/${libraryId}/convert`);
     api.convert = (ids) => axiosInstance.post(`/libraries/${libraryId}/convert`, { parts: ids });
 
     api.searchMetadata = (q) => axiosInstance.get(`/metadata/search`, { params: { q } });
@@ -141,7 +134,6 @@ export default function (apiUrl, libraryId, { message }) {
     api.editSeriesMetadata = (id, data) => axiosInstance.put(`/libraries/${libraryId}/series/${id}/metadata`, data);
     api.getPartMetadata = (id) => axiosInstance.get(`/libraries/${libraryId}/parts/${id}/metadata`);
     api.editPartMetadata = (id, data) => axiosInstance.put(`/libraries/${libraryId}/parts/${id}/metadata`, data);
-    api.getMetadataRefresh = () => axiosInstance.get(`/libraries/${libraryId}/metadata/refresh`);
     api.refreshMetadata = (data) => axiosInstance.post(`/libraries/${libraryId}/metadata/refresh`, data);
     api.getCovers = (kind, id) => axiosInstance.get(`/libraries/${libraryId}/${kind}/${id}/covers`);
     api.chooseCover = (kind, id, cover) => axiosInstance.put(`/libraries/${libraryId}/${kind}/${id}/cover`, { cover });
@@ -149,8 +141,6 @@ export default function (apiUrl, libraryId, { message }) {
     api.resetCover = (kind, id) => axiosInstance.delete(`/libraries/${libraryId}/${kind}/${id}/cover`);
 
     api.getUpcomingVolumes = () => axiosInstance.get(`/releases`);
-    api.getReleaseCheck = () => axiosInstance.get(`/releases/check`);
-    api.getCoverProgress = () => axiosInstance.get(`/covers`);
     api.startReleaseCheck = () => axiosInstance.post(`/releases/check`);
 
     api.fmUrl = () => axiosInstance.getUri({ url: `/libraries/${libraryId}/files` });

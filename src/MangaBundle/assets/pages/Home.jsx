@@ -2,7 +2,7 @@ import DashboardCard from "@BooksBundle/components/library/item/DashboardCard";
 import { CardSizeSlider, useCardSize } from "@BooksBundle/components/library/list/useCardSize";
 import DashboardPage from "@CoreBundle/components/dashboard/DashboardPage";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
-import { useNewCovers } from "@MangaBundle/components/live/LiveProvider";
+import useNewCovers from "@MangaBundle/components/live/useNewCovers";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import React from "react";
 

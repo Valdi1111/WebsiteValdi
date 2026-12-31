@@ -33,14 +33,13 @@ class ApiScanControllerTest extends TestCase
     public function testAScanIsQueuedOnce(): void
     {
         $library = MangaFixture::library(5, sys_get_temp_dir());
-        $this->assertSame(['scan' => null], $this->json($this->controller($library)->get($this->progress)));
 
         $response = $this->start($library);
 
         $this->assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
         $scan = $this->json($response)['scan'];
         $this->assertSame('queued', $scan['status']);
-        $this->assertSame(['scan' => $scan], $this->json($this->controller($library)->get($this->progress)));
+        $this->assertSame($scan, $this->progress->of($library)->get());
         $this->assertSame($scan['id'], $this->json($this->start($library))['scan']['id']);
         $this->assertCount(1, $this->sent, 'Only one waits');
         $this->assertSame('manga:scan --library=5', $this->sent[0][0]->input);
@@ -57,7 +56,7 @@ class ApiScanControllerTest extends TestCase
     {
         $this->start(MangaFixture::library(5, sys_get_temp_dir()));
         $other = MangaFixture::library(6, sys_get_temp_dir());
-        $this->assertSame(['scan' => null], $this->json($this->controller($other)->get($this->progress)));
+        $this->assertNull($this->progress->of($other)->get());
 
         $this->start($other);
 

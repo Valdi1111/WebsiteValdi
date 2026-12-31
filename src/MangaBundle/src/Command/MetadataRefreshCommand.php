@@ -28,7 +28,7 @@ class MetadataRefreshCommand extends Command
 
     public static function queue(MessageBusInterface $bus, int $library): void
     {
-        // Not tried again by the queue: a failed refresh is shown by the page, and the button starts a new one
+        // Not tried again by the queue: a failed refresh is in the panel, and the button starts a new one
         $bus->dispatch(new RunCommandMessage("manga:metadata:refresh $library", throwOnFailure: false), [new TransportNamesStamp('library_async')]);
     }
 

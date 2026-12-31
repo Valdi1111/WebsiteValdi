@@ -1,33 +1,32 @@
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
+import { isActive } from "@CoreBundle/components/activity/activities";
+import { useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
+import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
+import { ActiveFilters, FilterField, FiltersButton, SortControl } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import UpcomingVolumesDrawer from "@BooksBundle/components/library/shelves/UpcomingVolumesDrawer";
 import useSelection from "@CoreBundle/components/selection/useSelection";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import LibrarySettingsDrawer from "@MangaBundle/components/library/LibrarySettingsDrawer";
-import ReleaseCheckBanner from "@MangaBundle/components/library/ReleaseCheckBanner";
-import ScanBanner from "@MangaBundle/components/library/ScanBanner";
 import SeriesCard from "@MangaBundle/components/library/SeriesCard";
 import SeriesReadingDrawer from "@MangaBundle/components/library/SeriesReadingDrawer";
 import SeriesSelectionBar from "@MangaBundle/components/library/SeriesSelectionBar";
-import { useCovers, useMetadataRefresh, useOperationChange, useReleaseCheck, useScan } from "@MangaBundle/components/library/useOperation";
 import useSeriesList from "@MangaBundle/components/library/useSeriesList";
-import { useNewCovers } from "@MangaBundle/components/live/LiveProvider";
+import useNewCovers from "@MangaBundle/components/live/useNewCovers";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
-import MetadataRefreshBanner from "@MangaBundle/components/shared/MetadataRefreshBanner";
-import OperationBanner from "@MangaBundle/components/shared/OperationBanner";
 import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
 import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
+import useStartOperation from "@MangaBundle/components/shared/useStartOperation";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { isActive } from "@MangaBundle/utils/operations";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import {
     CalendarOutlined, CheckSquareOutlined, CloudDownloadOutlined, EyeInvisibleOutlined, FileSearchOutlined, MoreOutlined, SettingOutlined,
-    SortAscendingOutlined, SortDescendingOutlined, SyncOutlined,
+    SyncOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Dropdown, Empty, Flex, Segmented, Select, Spin, Tooltip, Typography } from "antd";
 import { useSearchParams } from "react-router";
@@ -41,10 +40,10 @@ const SORTS = [
 ];
 
 const MISSING_FILTER = 'missing';
-/** The filters of the server; "Missing" is there only when some are */
+/** The states of the server (SeriesListFilter); "Missing" is there only when some are */
 const FILTERS = [
     { value: '', label: 'All' },
-    { value: 'unread', label: 'Not started' },
+    { value: 'unread', label: 'Unread' },
     { value: 'reading', label: 'Reading' },
     { value: 'read', label: 'Read' },
 ];
@@ -56,16 +55,17 @@ const menuLabel = (label, note) => <>
 </>;
 
 /**
- * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the filter, the
- * translation group, the sort and its direction are applied by the server and kept in the URL (?q=&filter=&group=&sort=&order=). The default order is
- * the series read most recently first.
+ * The library (`/libraries/:libraryId`): its series in a grid of cards loaded page by page. The search, the filters (the
+ * reading status, the translation group), the sort and its direction are applied by the server and kept in the URL
+ * (?q=&filter=&group=&sort=&order=). The default order is the series read most recently first.
  *
  * "Select" (every user) selects several series, for the actions of SeriesSelectionBar. "Upcoming" lists the volumes to
  * come of every library. Admins get "Scan" and, in the menu, what else is about the library: the metadata, what is
  * ignored, the settings, and "Check new volumes", which is about every library.
  *
- * The list is loaded again while a scan or a refresh of the metadata runs, each time its state says that it went on, at
- * the end of a check, and when covers that were not there are made.
+ * The operations are followed in the header (ActivityButton). The list is loaded again while a scan or a refresh of the
+ * metadata runs, each time its state says that it went on, at the end of a check, and when covers that were not there are
+ * made.
  */
 export default function Library() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -75,7 +75,6 @@ export default function Library() {
     const q = searchParams.get('q') ?? '';
     const askedFilter = searchParams.get('filter') ?? '';
     const filter = askedFilter === MISSING_FILTER || FILTERS.some(({ value }) => value === askedFilter) ? askedFilter : '';
-
     const group = searchParams.get('group') ?? '';
 
     const isMobile = useIsMobile();
@@ -84,19 +83,22 @@ export default function Library() {
     const selection = useSelection(list.series);
     const actions = useItemActions();
 
-    const { shown: scan, last, start, dismiss } = useScan(isAdmin);
+    const { libraryId } = useLibrary();
+    const scanKey = `manga.scan.${libraryId}`;
+    const scan = useActivity(scanKey);
     const scanning = isActive(scan);
-    const { shown: check, start: startCheck, dismiss: dismissCheck } = useReleaseCheck(isAdmin);
-    const { shown: refresh, start: startRefresh, dismiss: dismissRefresh } = useMetadataRefresh(isAdmin);
-    const { shown: covers, dismiss: dismissCovers } = useCovers(isAdmin);
+    const checking = isActive(useActivity('manga.releases'));
+    const start = useStartOperation();
+    const startScan = () => start(client => client.startScan());
+    const startRefresh = data => start(client => client.refreshMetadata(data));
 
     // Stable, for the cards
     const latestReload = React.useRef(null);
     latestReload.current = list.reload;
     const reload = React.useCallback(() => latestReload.current(), []);
-    useOperationChange(scan, reload);
-    useOperationChange(refresh, reload);
-    useOperationChange(check, reload, true);
+    useActivityChange(scanKey, reload);
+    useActivityChange(`manga.metadata.${libraryId}`, reload);
+    useActivityChange('manga.releases', reload, true);
     useNewCovers(list.series.filter(series => series.cover_url === null).map(({ id }) => id), reload);
 
     const api = useBackendApi();
@@ -132,18 +134,24 @@ export default function Library() {
     }, { replace: true }), [setSearchParams]);
     const onSearch = React.useCallback(value => setParams({ q: value }), [setParams]);
 
-    const filterOptions = list.missingCount > 0 || filter === MISSING_FILTER
-        ? [...FILTERS, { value: MISSING_FILTER, label: `Missing (${list.missingCount})` }]
-        : FILTERS;
-    const filterProps = { options: filterOptions, value: filter, onChange: value => setParams({ filter: value }), 'aria-label': 'Filter' };
+    const clearFilters = () => setParams({ q: '', filter: '', group: '' });
 
-    const scanButton = props => <Button icon={<SyncOutlined spin={scanning}/>} disabled={scanning} onClick={start} aria-label="Scan" {...props}/>;
+    const filterOptions = list.missingCount > 0 || filter === MISSING_FILTER
+        ? [...FILTERS, { value: MISSING_FILTER, label: 'Missing' }]
+        : FILTERS;
+    const activeFilters = [
+        q && { key: 'q', label: `Search: ${q}` },
+        filter && { key: 'filter', label: `Status: ${filterOptions.find(({ value }) => value === filter).label}` },
+        group && { key: 'group', label: `Translation group: ${group}` },
+    ].filter(Boolean);
+
+    const scanButton = props => <Button icon={<SyncOutlined spin={scanning}/>} disabled={scanning} onClick={startScan} aria-label="Scan" {...props}/>;
     const menu = [
         ...(isMobile ? [
             { key: 'upcoming', label: menuLabel('Upcoming', 'Volumes to come, every library'), icon: <CalendarOutlined/>, onClick: showUpcoming },
-            { key: 'scan', label: menuLabel('Scan', 'New and changed files'), icon: <SyncOutlined spin={scanning}/>, disabled: scanning, onClick: start },
+            { key: 'scan', label: menuLabel('Scan', 'New and changed files'), icon: <SyncOutlined spin={scanning}/>, disabled: scanning, onClick: startScan },
         ] : []),
-        { key: 'check', label: menuLabel('Check new volumes', 'Every library'), icon: <FileSearchOutlined/>, disabled: isActive(check), onClick: startCheck },
+        { key: 'check', label: menuLabel('Check new volumes', 'Every library'), icon: <FileSearchOutlined/>, disabled: checking, onClick: () => start(client => client.startReleaseCheck()) },
         {
             key: 'refresh',
             label: menuLabel('Refresh metadata', 'Every series of this library'),
@@ -182,12 +190,12 @@ export default function Library() {
     } else if (list.error) {
         content = <Alert type="error" showIcon title="The series could not be loaded" description={list.error}/>;
     } else if (list.totalCount === 0) {
-        content = <Empty description={last?.status === 'completed' ? 'The scan found no series in the folder of the library' : 'The library has no series yet'}>
+        content = <Empty description={scan?.status === 'completed' ? 'The scan found no series in the folder of the library' : 'The library has no series yet'}>
             {isAdmin && !scanning && scanButton({ type: 'primary', children: 'Scan the library' })}
         </Empty>;
     } else {
-        content = <Empty description="No series matches the search and the filters">
-            <Button onClick={() => setParams({ q: '', filter: '', group: '' })}>Show every series</Button>
+        content = <Empty description="No series matches the search and filters">
+            <Button onClick={clearFilters}>Clear search and filters</Button>
         </Empty>;
     }
 
@@ -244,7 +252,7 @@ export default function Library() {
             title="Library"
             count={list.totalCount > 0 && <CountTag
                 total={list.totalCount}
-                filtered={q || filter || group ? list.seriesCount : null}
+                filtered={activeFilters.length > 0 ? list.seriesCount : null}
                 compact={isMobile}
                 noun="series"
             />}
@@ -271,48 +279,40 @@ export default function Library() {
             </>}
         >
             <SearchBox value={q} onSearch={onSearch} placeholder="Search title, folder"/>
-            <Flex gap={4}>
-                <Select
-                    value={sort.value}
-                    // A new sort starts with its own natural direction
-                    onChange={value => setParams({ sort: value, order: '' })}
-                    options={SORTS.map(({ value, label }) => ({ value, label }))}
-                    style={{ width: 170 }}
-                    aria-label="Sort by"
-                />
-                <Tooltip title={descending ? 'Descending' : 'Ascending'}>
-                    <Button
-                        icon={descending ? <SortDescendingOutlined/> : <SortAscendingOutlined/>}
-                        onClick={() => setParams({ order: descending ? 'asc' : 'desc' })}
-                        aria-label="Reverse the order"
+            <SortControl
+                sorts={SORTS}
+                value={sort.value}
+                descending={descending}
+                // A new sort starts with its own natural direction
+                onSort={value => setParams({ sort: value, order: '' })}
+                onOrder={value => setParams({ order: value })}
+            />
+            <FiltersButton count={(filter ? 1 : 0) + (group ? 1 : 0)} width={340}>
+                <FilterField label="Reading status">
+                    <Segmented
+                        block
+                        // As wide as their names: five of the same width are too narrow on a phone
+                        styles={{ item: { flex: '1 1 auto' } }}
+                        options={filterOptions}
+                        value={filter}
+                        onChange={value => setParams({ filter: value })}
                     />
-                </Tooltip>
-            </Flex>
-            {isMobile
-                ? <Select {...filterProps} style={{ flex: 1, minWidth: 120 }}/>
-                : <Segmented {...filterProps}/>}
-            {(list.translationGroups.length > 0 || group !== '') && <Select
-                value={group || null}
-                onChange={value => setParams({ group: value ?? '' })}
-                options={list.translationGroups.map(value => ({ value, label: value }))}
-                allowClear
-                showSearch
-                placeholder="Translation group"
-                aria-label="Translation group"
-                style={isMobile ? { flex: 1, minWidth: 120 } : { width: 200 }}
-            />}
+                </FilterField>
+                {(list.translationGroups.length > 0 || group !== '') && <FilterField label="Translation group">
+                    <Select
+                        style={{ width: '100%' }}
+                        allowClear
+                        showSearch
+                        placeholder="Any group"
+                        value={group || undefined}
+                        onChange={value => setParams({ group: value ?? '' })}
+                        options={list.translationGroups.map(value => ({ value, label: value }))}
+                    />
+                </FilterField>}
+            </FiltersButton>
             {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
-        {scan && <ScanBanner scan={scan} onDismiss={dismiss}/>}
-        {refresh && <MetadataRefreshBanner refresh={refresh} onDismiss={dismissRefresh}/>}
-        {covers && <OperationBanner
-            operation={covers}
-            label="Covers"
-            running="Making the ones that are missing, of every library..."
-            noun="Done"
-            onDismiss={dismissCovers}
-        />}
-        {check && <ReleaseCheckBanner check={check} onDismiss={dismissCheck}/>}
+        <ActiveFilters filters={activeFilters} onRemove={key => setParams({ [key]: '' })} onClear={clearFilters}/>
         {content}
     </PageBody>;
 }

@@ -71,7 +71,7 @@ class ReleaseCheckerTest extends TestCase
             'unlinked' => [['id' => 3, 'library_id' => 1, 'title' => 'Series 3']],
             'errors' => [['id' => 2, 'library_id' => 1, 'title' => 'Series 2']],
             'error' => null,
-        ], $check, 'The check that was waiting goes on');
+        ], array_diff_key($check, ['queued_at' => 0, 'started_at' => 0, 'ended_at' => 0]), 'The check that was waiting goes on');
         $this->assertSame($check, $this->progress->get());
     }
 

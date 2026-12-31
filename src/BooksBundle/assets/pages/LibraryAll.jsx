@@ -4,6 +4,7 @@ import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
 import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
+import { ActiveFilters, FilterField, FiltersButton, SortControl } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
@@ -13,14 +14,8 @@ import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
-import {
-    FileSearchOutlined,
-    FilterOutlined,
-    PlusOutlined,
-    SortAscendingOutlined,
-    SortDescendingOutlined,
-} from "@ant-design/icons";
-import { Alert, Badge, Button, Empty, Flex, Popover, Segmented, Select, Spin, Tag, Tooltip, Typography } from "antd";
+import { FileSearchOutlined, PlusOutlined } from "@ant-design/icons";
+import { Alert, Button, Empty, Flex, Segmented, Select, Spin, Tooltip } from "antd";
 import { useSearchParams } from "react-router";
 import React from "react";
 
@@ -123,38 +118,6 @@ export default function LibraryAll() {
     ].filter(Boolean);
     const filterCount = (params.status ? 1 : 0) + (params.shelf ? 1 : 0);
 
-    const filters = <Flex vertical gap={12} style={{ width: isMobile ? 'min(300px, 80vw)' : 300 }}>
-        <div>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>Reading status</Typography.Text>
-            <Segmented
-                block
-                options={STATUSES}
-                value={params.status}
-                onChange={value => setParam('status', value)}
-            />
-        </div>
-        <div>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>Shelf</Typography.Text>
-            <Select
-                style={{ width: '100%' }}
-                allowClear
-                showSearch={{ optionFilterProp: 'label' }}
-                placeholder="Any shelf"
-                loading={shelves === null}
-                value={params.shelf || undefined}
-                onChange={value => setParam('shelf', value ?? '')}
-                options={[
-                    { value: 'none', label: 'Not in shelves' },
-                    ...(shelves ?? []).map(s => ({ value: String(s.id), label: s.name })),
-                ]}
-            />
-        </div>
-        {isMobile && <div>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>Cover size</Typography.Text>
-            <CardSizeSlider width="100%"/>
-        </div>}
-    </Flex>;
-
     let content;
     if (error && books.length === 0) {
         content = <Alert type="error" showIcon title="The books could not be loaded" description={error.message}/>;
@@ -235,37 +198,41 @@ export default function LibraryAll() {
                 onSearch={onSearch}
                 placeholder="Search title, author, series, path"
             />
-            <Flex gap={4}>
-                <Select
-                    value={sort.value}
-                    onChange={value => setParam('sort', value)}
-                    options={SORTS.map(({ value, label }) => ({ value, label }))}
-                    style={{ width: isMobile ? 140 : 160 }}
-                    aria-label="Sort by"
-                />
-                <Tooltip title={descending ? 'Descending' : 'Ascending'}>
-                    <Button
-                        icon={descending ? <SortDescendingOutlined/> : <SortAscendingOutlined/>}
-                        onClick={() => setParam('order', descending ? 'asc' : 'desc')}
-                        aria-label="Reverse the order"
+            <SortControl
+                sorts={SORTS}
+                value={sort.value}
+                descending={descending}
+                onSort={value => setParam('sort', value)}
+                onOrder={value => setParam('order', value)}
+            />
+            <FiltersButton count={filterCount}>
+                <FilterField label="Reading status">
+                    <Segmented
+                        block
+                        options={STATUSES}
+                        value={params.status}
+                        onChange={value => setParam('status', value)}
                     />
-                </Tooltip>
-            </Flex>
-            <Popover content={filters} trigger="click" placement="bottomRight" title={isMobile ? 'Filters and view' : 'Filters'}>
-                <Badge count={filterCount} size="small">
-                    <Button icon={<FilterOutlined/>}>Filters</Button>
-                </Badge>
-            </Popover>
+                </FilterField>
+                <FilterField label="Shelf">
+                    <Select
+                        style={{ width: '100%' }}
+                        allowClear
+                        showSearch={{ optionFilterProp: 'label' }}
+                        placeholder="Any shelf"
+                        loading={shelves === null}
+                        value={params.shelf || undefined}
+                        onChange={value => setParam('shelf', value ?? '')}
+                        options={[
+                            { value: 'none', label: 'Not in shelves' },
+                            ...(shelves ?? []).map(s => ({ value: String(s.id), label: s.name })),
+                        ]}
+                    />
+                </FilterField>
+            </FiltersButton>
             {!isMobile && <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>}
         </BooksToolbar>
-        {activeFilters.length > 0 && <Flex gap={6} wrap style={{ marginBottom: gap }}>
-            {activeFilters.map(filter => <Tag key={filter.key} closable onClose={() => setParam(filter.key, '')}>
-                {filter.label}
-            </Tag>)}
-            {activeFilters.length > 1 && <Button size="small" type="link" onClick={clearFilters}>
-                Clear all
-            </Button>}
-        </Flex>}
+        <ActiveFilters filters={activeFilters} onRemove={key => setParam(key, '')} onClear={clearFilters}/>
         {content}
     </SelectableBooksPage>;
 }

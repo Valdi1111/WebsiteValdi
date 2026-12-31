@@ -33,7 +33,6 @@ class ApiReleasesControllerTest extends WebTestCase
         };
 
         $this->assertSame(['upcoming_volumes' => $upcoming], $request('GET', '/api/releases'));
-        $this->assertSame(['check' => null], $request('GET', '/api/releases/check'));
 
         $check = $request('POST', '/api/releases/check')['check'];
         self::assertResponseStatusCodeSame(Response::HTTP_ACCEPTED);

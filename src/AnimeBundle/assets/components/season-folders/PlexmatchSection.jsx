@@ -89,7 +89,7 @@ const SEASON_ONE_SOURCE_TEXT = {
 /**
  * Tracker formats, normalized by the server to lowercase
  */
-const FORMAT_CATALOG = {
+export const FORMAT_CATALOG = {
     tv: { text: "TV", color: "blue" },
     tv_short: { text: "TV short", color: "blue" },
     ona: { text: "ONA", color: "cyan" },

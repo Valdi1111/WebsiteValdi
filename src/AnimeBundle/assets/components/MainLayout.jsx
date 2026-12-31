@@ -5,6 +5,7 @@ import { FILMS_LIBRARY, SERIES_LIBRARY } from "@AnimeBundle/components/libraryPa
 import { SyncOutlined } from "@ant-design/icons";
 import { Tag, Tooltip } from "antd";
 import {
+    DashboardOutlined,
     DownloadOutlined,
     FileSearchOutlined,
     FolderOpenOutlined,
@@ -45,9 +46,10 @@ function DownloadsLabel({ running }) {
 }
 
 /**
- * The layout of the anime pages, with their menu. "Library Check" and "Settings" are listed only for anime admins (their
- * API is admin only; the route redirects the other users to Downloads), and only once the user is loaded. "Downloads" shows how
- * many downloads are running right now (the live counter of DownloadsLiveProvider), when there are some.
+ * The layout of the anime pages, with their menu. "Dashboard", "Library Check" and "Settings" are listed only for anime
+ * admins (their API is admin only; the route redirects the other users to Downloads), and only once the user is loaded.
+ * "Downloads" shows how many downloads are running right now (the live counter of DownloadsLiveProvider), when there are
+ * some.
  *
  * The file manager of each library is an entry of its own, "Series Files" and "Film Files"; with the series library
  * alone the entry is just "Files".
@@ -62,6 +64,12 @@ export default function MainLayout({ libraries, children }) {
 
     return <PageLayout
         navbarItems={[
+            isAdmin && {
+                key: 0,
+                label: <Link to="/">Dashboard</Link>,
+                pathname_regex: /^\/$/,
+                icon: <DashboardOutlined/>
+            },
             {
                 key: 1,
                 label: <DownloadsLabel running={running}/>,

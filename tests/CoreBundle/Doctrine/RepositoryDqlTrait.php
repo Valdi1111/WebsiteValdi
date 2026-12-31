@@ -6,6 +6,7 @@ use Doctrine\Deprecations\Deprecation;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Query;
+use Doctrine\ORM\Query\Parameter;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -18,6 +19,10 @@ trait RepositoryDqlTrait
 {
     /** @var list<string> */
     private array $recordedDql = [];
+    /** @var list<array<string, mixed>> the parameters of each one, by name */
+    private array $recordedParameters = [];
+    /** @var list<?int> */
+    private array $recordedMaxResults = [];
 
     /**
      * A registry whose entity manager builds real query builders but never runs a query: each DQL is recorded
@@ -33,10 +38,24 @@ trait RepositoryDqlTrait
         $entityManager->method('createQuery')->willReturnCallback(function (string $dql): Query {
             $this->recordedDql[] = $dql;
 
+            $index = count($this->recordedDql) - 1;
+            $this->recordedParameters[$index] = [];
+            $this->recordedMaxResults[$index] = null;
+
             $query = $this->createStub(Query::class);
-            $query->method('setParameters')->willReturnSelf();
+            $query->method('setParameters')->willReturnCallback(function (iterable $parameters) use ($query, $index): Query {
+                foreach ($parameters as $name => $parameter) {
+                    $this->recordedParameters[$index][$parameter instanceof Parameter ? $parameter->getName() : $name] = $parameter instanceof Parameter ? $parameter->getValue() : $parameter;
+                }
+
+                return $query;
+            });
             $query->method('setFirstResult')->willReturnSelf();
-            $query->method('setMaxResults')->willReturnSelf();
+            $query->method('setMaxResults')->willReturnCallback(function (?int $maxResults) use ($query, $index): Query {
+                $this->recordedMaxResults[$index] = $maxResults;
+
+                return $query;
+            });
             $query->method('setHint')->willReturnSelf();
             $query->method('getArrayResult')->willReturn([]);
             $query->method('getResult')->willReturn([]);

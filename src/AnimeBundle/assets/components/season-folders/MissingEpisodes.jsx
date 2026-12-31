@@ -33,7 +33,7 @@ const MAX_RANGES = 30;
 /**
  * Why an episode is not available (the "reason" of the rows of EpisodesMissing)
  */
-const MISSING_REASON_CATALOG = {
+export const MISSING_REASON_CATALOG = {
     never_downloaded: {
         text: "Never downloaded",
         color: "red",
@@ -82,9 +82,9 @@ export const MISSING_FILTER_CATALOG = {
 };
 
 /**
- * The first ranges of a long list ("1, 3-5, …"), for a tooltip
+ * The first ranges of a long list ("1, 3-5, …"), for a tooltip or a row
  */
-function firstRanges(episodes) {
+export function firstRanges(episodes) {
     const ranges = episodes.split(", ");
     return ranges.length > MAX_RANGES ? `${ranges.slice(0, MAX_RANGES).join(", ")}, …` : episodes;
 }
@@ -130,7 +130,7 @@ export function MissingCount({ missing }) {
  *
  * @param {MissingEpisodesSearch} search
  */
-function notFoundText(search) {
+export function notFoundText(search) {
     if (!search.not_found) {
         return null;
     }

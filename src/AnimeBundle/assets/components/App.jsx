@@ -4,6 +4,7 @@ import LiveProvider from "@CoreBundle/components/live/LiveProvider";
 import VideoPlayer from "@CoreBundle/components/VideoPlayer";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useCurrentUser } from "@CoreBundle/components/user/CurrentUserContext";
+import DashboardPage from "@AnimeBundle/components/dashboard/DashboardPage";
 import DownloadsTable from "@AnimeBundle/components/downloads/DownloadsTable";
 import SeasonFoldersTable from "@AnimeBundle/components/season-folders/SeasonFoldersTable";
 import LibraryCheckPage from "@AnimeBundle/components/library-check/LibraryCheckPage";
@@ -70,13 +71,17 @@ export default function App({ libraries }) {
                             <DetailDrawerProvider>
                                 <DownloadFailureNotifier/>
                                 <Routes>
-                                    <Route path="/" element={<Navigate to="/downloads"/>}/>
                                     {/* The pages with the menu, which stays while they change */}
                                     <Route element={
                                         <ActivityProvider site="anime" enabled={isAdmin}>
                                             <MainLayout libraries={libraries}><Outlet/></MainLayout>
                                         </ActivityProvider>
                                     }>
+                                        <Route path="/" element={
+                                            <AnimeAdminOnly>
+                                                <DashboardPage/>
+                                            </AnimeAdminOnly>
+                                        }/>
                                         <Route path="/downloads" element={<DownloadsTable/>}/>
                                         <Route path="/season-folders" element={<SeasonFoldersTable/>}/>
                                         <Route path="/library-check" element={
@@ -93,7 +98,7 @@ export default function App({ libraries }) {
                                             </AnimeAdminOnly>
                                         }/>
                                         <Route path="*" element={
-                                            <NotFoundComponent redirectPath="/downloads" redirectText="Back Home"/>
+                                            <NotFoundComponent redirectPath="/" redirectText="Back Home"/>
                                         }/>
                                     </Route>
                                     <Route path="/videos" element={

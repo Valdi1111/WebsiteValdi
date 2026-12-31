@@ -14,7 +14,7 @@ enum MissingReason: string
     case in_progress = 'in_progress';
     /** The download gave up or waits for an automatic retry: "Retry" */
     case failed = 'failed';
-    /** An admin stopped its download: "Retry" */
+    /** An admin stopped its first download: "Retry" */
     case cancelled = 'cancelled';
     /** Downloaded, but its file is not in the folder (or only pieces of it are): "Redownload". Needs the disk */
     case file_missing = 'file_missing';

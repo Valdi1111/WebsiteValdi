@@ -11,7 +11,7 @@ import React from "react";
 
 /**
  * The season folder operation left half done (the process died during it) and its recovery: the banner shown by the
- * Season Folders, Downloads and Library Check pages. While such an operation waits, the anime library is blocked
+ * Dashboard, Season Folders, Downloads and Library Check pages. While such an operation waits, the anime library is blocked
  * (new downloads, retries, season folder changes); the recovery completes or undoes it, from the banner ("Run
  * recovery", admins only) or with `bin/console anime:season-folders:recover`.
  */

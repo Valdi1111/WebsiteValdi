@@ -10,6 +10,8 @@ readonly class TrackerAnimeEntry
     /** Normalized relation types followed to find season 1 */
     public const string RELATION_PREQUEL = 'prequel';
     public const string RELATION_PARENT = 'parent';
+    /** The one that anime:sequels:check reads */
+    public const string RELATION_SEQUEL = 'sequel';
 
     /**
      * @param list<array{type: string, node: TrackerAnimeNode}> $relations type normalized to lowercase

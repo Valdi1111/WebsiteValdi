@@ -46,10 +46,20 @@ import axios from "axios";
  */
 
 /**
+ * Settings of the user for every game: only on the client of "/api". `linked` tells the accounts linked in the profile.
+ *
+ * @typedef {{ notification_platforms: string[], linked: { discord: boolean, telegram: boolean } }} GamesSettings
+ * @typedef {Object} GamesSettingsAPI
+ * @property {() => Promise<axios.AxiosResponse<GamesSettings>>} get
+ * @property {(data: { notification_platforms: string[] }) => Promise<axios.AxiosResponse<GamesSettings>>} update
+ */
+
+/**
  * @typedef {Object} GamesBundleAPI
  * @property {() => GamesAccountsAPI} accounts
  * @property {() => GamesGameProfilesAPI} gameProfiles
  * @property {() => GamesCodesAPI} codes
+ * @property {() => GamesSettingsAPI} settings
  * @property {() => GamesBundleAPI} withErrorHandling
  * @property {(messageData: any) => GamesBundleAPI} withLoadingMessage
  */
@@ -192,11 +202,16 @@ export default function (apiUrl, { message }) {
     api._codes.history = async (accountId, gameProfileId, page = 1) =>
         axiosInstance.get(`/accounts/${accountId}/gameProfiles/${gameProfileId}/codes/history`, { params: { page } });
 
+    api._settings = {};
+    api._settings.get = async () => axiosInstance.get(`/settings`);
+    api._settings.update = async (data) => axiosInstance.put(`/settings`, data);
+
     return {
         ...api,
         accounts: () => api._accounts,
         gameProfiles: () => api._gameProfiles,
         codes: () => api._codes,
+        settings: () => api._settings,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

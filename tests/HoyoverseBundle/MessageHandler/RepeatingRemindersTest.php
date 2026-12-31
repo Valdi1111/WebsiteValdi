@@ -3,7 +3,7 @@
 namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Model\GameNotes\GameNotesStamina;
 use App\GamesBundle\Model\GameNotes\GameNotesStateMetric;
@@ -50,6 +50,8 @@ class RepeatingRemindersTest extends TestCase
 
     private bool $sendingFails = false;
 
+    private bool $isReachable = true;
+
     /**
      * @param list<object> $states data of the notes at each check, in order
      */
@@ -75,13 +77,14 @@ class RepeatingRemindersTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($game);
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(function (): void {
             if ($this->sendingFails) {
                 throw new \RuntimeException('Discord is down');
             }
             ++$this->sent;
         });
+        $notificationService->method('isReachable')->willReturnCallback(fn (): bool => $this->isReachable);
 
         $handler = new $class($repository, $this->parsingCookieUtils(), $locator, new NullLogger(), $notificationService);
         $handler->setReminderGate(new ReminderGate(new ArrayAdapter()));
@@ -180,6 +183,22 @@ class RepeatingRemindersTest extends TestCase
         }
 
         $this->sendingFails = false;
+        $handler(new StaminaCheckProfileMessage(1));
+        $handler(new StaminaCheckProfileMessage(1));
+
+        self::assertSame(1, $this->sent);
+    }
+
+    public function testAReminderThatCouldNotArriveGoesWhenTheUserCanReceiveIt(): void
+    {
+        $handler = $this->handler(StaminaCheckProfileHandler::class, GenshinImpactService::class, 'getStaminaData', [self::stamina(200), self::stamina(200), self::stamina(200)]);
+
+        // No account linked: the notifier sends to nobody
+        $this->isReachable = false;
+        $handler(new StaminaCheckProfileMessage(1));
+        $this->sent = 0;
+
+        $this->isReachable = true;
         $handler(new StaminaCheckProfileMessage(1));
         $handler(new StaminaCheckProfileMessage(1));
 

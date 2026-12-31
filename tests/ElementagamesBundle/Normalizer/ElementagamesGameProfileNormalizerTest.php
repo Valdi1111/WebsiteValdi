@@ -89,11 +89,11 @@ class ElementagamesGameProfileNormalizerTest extends TestCase
         $contexts = [];
         $profile = (new ElementagamesGameProfile())->setGameId(SilverPalaceService::GAME_ID);
 
-        $this->createNormalizer($contexts)->denormalize(['active' => false, 'notificationPlatforms' => ['discord']], ElementagamesGameProfile::class, null, [
+        $this->createNormalizer($contexts)->denormalize(['active' => false], ElementagamesGameProfile::class, null, [
             AbstractNormalizer::OBJECT_TO_POPULATE => $profile,
         ]);
 
-        self::assertSame(['active', 'notificationPlatforms', 'pullsReminder', 'pullsReminderDays'], $contexts[0][AbstractNormalizer::ATTRIBUTES]);
+        self::assertSame(['active', 'pullsReminder', 'pullsReminderDays'], $contexts[0][AbstractNormalizer::ATTRIBUTES]);
     }
 
     public function testOnlyElementaProfilesAreSupported(): void

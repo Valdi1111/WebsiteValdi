@@ -3,7 +3,7 @@
 namespace App\HoyoverseBundle\Service;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Model\ParsedCookie;
 use App\HoyoverseBundle\Repository\HoyoverseAccountRepository;
@@ -20,7 +20,7 @@ class HoyolabSessionMonitor
 
     public function __construct(
         private readonly HoyoverseAccountRepository $accountRepository,
-        private readonly UnifiedNotificationService $notificationService,
+        private readonly GamesNotifier $notificationService,
         private readonly ClockInterface $clock,
     ) {
     }

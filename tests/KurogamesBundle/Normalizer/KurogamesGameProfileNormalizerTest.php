@@ -95,7 +95,6 @@ class KurogamesGameProfileNormalizerTest extends TestCase
 
         $writable = $contexts[0][AbstractNormalizer::ATTRIBUTES];
         $this->assertContains('active', $writable);
-        $this->assertContains('notificationPlatforms', $writable);
         $this->assertNotContains('nickname', $writable);
         $this->assertNotContains('serverId', $writable);
         $this->assertNotContains('gameUid', $writable);

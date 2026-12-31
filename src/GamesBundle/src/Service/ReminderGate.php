@@ -15,8 +15,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * After a notification the reminder of that profile is blocked while the watched amount stays or grows. A check that
  * finds it lower than the previous check did, or no longer due, arms the reminder again: the next check that finds it
  * due notifies. A change of its switch or threshold arms it too, and so does a manual run (AbstractTaskCommand).
- * A change of the notification platforms of the profile arms all its reminders: a reminder is blocked even when no
- * platform was selected and nothing was sent.
+ * A notification that reaches nobody (no platform chosen, no account linked) blocks nothing: the reminder goes at the
+ * first check after the user can receive it.
  *
  * A block is a cache entry with the last amount seen, without expiry. The filesystem pools are under var/share, which
  * neither a deploy nor cache:clear removes.
@@ -46,7 +46,8 @@ class ReminderGate
     }
 
     /**
-     * Whether this check must notify. When it does, the caller sends the notification and then calls markNotified().
+     * Whether this check must notify. When it does, the caller sends the notification and then, if the user
+     * can receive it, calls markNotified().
      *
      * @param string   $reminder Name of the task of the reminder, as in <provider>.tasks
      * @param bool     $due      Whether the reminder has something to tell (threshold reached, everything finished)
@@ -97,7 +98,7 @@ class ReminderGate
         }
 
         $changes = $args->getObjectManager()->getUnitOfWork()->getEntityChangeSet($profile);
-        $reminders = isset($changes['active']) || isset($changes['notificationPlatforms']) ? self::SETTINGS : array_intersect_key(self::SETTINGS, $changes);
+        $reminders = isset($changes['active']) ? self::SETTINGS : array_intersect_key(self::SETTINGS, $changes);
         foreach (array_unique($reminders) as $reminder) {
             $this->rearm($profile, $reminder);
         }

@@ -4,7 +4,7 @@ namespace App\Tests\ElementagamesBundle\MessageHandler\Batch;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\ElementagamesBundle\Exception\ElementagamesAuthException;
 use App\ElementagamesBundle\Exception\ElementagamesUnavailableException;
@@ -43,7 +43,7 @@ class SessionKeepAliveHandlerTest extends TestCase
         $repository = $this->createStub(ElementagamesAccountRepository::class);
         $repository->method('findAll')->willReturn($accounts);
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed) use ($notificationsFail): void {
             if ($notificationsFail) {
                 throw new \RuntimeException('Discord is down');

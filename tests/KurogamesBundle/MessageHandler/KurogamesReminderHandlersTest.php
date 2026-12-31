@@ -5,7 +5,7 @@ namespace App\Tests\KurogamesBundle\MessageHandler;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\EmbedField;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Presenter\DailiesPresenter;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Presenter\StaminaPresenter;
@@ -52,7 +52,7 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  */
 class KurogamesReminderHandlersTest extends TestCase
 {
-    /** @var list<array{User, UniversalEmbed, list<string>}> */
+    /** @var list<array{User, UniversalEmbed}> */
     private array $sent = [];
 
     private MockClock $clock;
@@ -79,8 +79,7 @@ class KurogamesReminderHandlersTest extends TestCase
             ->updateParsedRegion()
             ->setNickname('Rover')
             ->setLevel(60)
-            ->setStaminaThreshold($threshold)
-            ->setNotificationPlatforms(['telegram']);
+            ->setStaminaThreshold($threshold);
         (new \ReflectionProperty(KurogamesGameProfile::class, 'id'))->setValue($profile, 9);
 
         return $profile;
@@ -115,9 +114,10 @@ class KurogamesReminderHandlersTest extends TestCase
         $repository = $this->createStub(KurogamesGameProfileRepository::class);
         $repository->method('find')->willReturn($profile);
 
-        $notifier = $this->createStub(UnifiedNotificationService::class);
-        $notifier->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed, array $platforms): void {
-            $this->sent[] = [$user, $embed, $platforms];
+        $notifier = $this->createStub(GamesNotifier::class);
+        $notifier->method('isReachable')->willReturn(true);
+        $notifier->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
+            $this->sent[] = [$user, $embed];
         });
 
         $games = null !== $game ? [WutheringWavesService::GAME_BIZ => static fn (): GameInterface => $game] : [];
@@ -217,9 +217,8 @@ class KurogamesReminderHandlersTest extends TestCase
         $handler(new StaminaCheckProfileMessage(9));
 
         $this->assertCount(1, $this->sent);
-        [$user, $embed, $platforms] = $this->sent[0];
+        [$user, $embed] = $this->sent[0];
         $this->assertSame($this->user, $user);
-        $this->assertSame(['telegram'], $platforms);
         $this->assertSame('Wuthering Waves - Stamina Reminder', $embed->getTitle());
         $this->assertSame('Your Waveplates are full!', $embed->getDescription());
         $this->assertSame('240/240', self::fields($embed)['Stamina']);

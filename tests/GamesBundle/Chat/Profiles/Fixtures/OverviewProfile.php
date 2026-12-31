@@ -5,7 +5,7 @@ namespace App\Tests\GamesBundle\Chat\Profiles\Fixtures;
 use App\Tests\GamesBundle\Status\Fixtures\FakeEndgamesProfile;
 
 /**
- * Fake profile with the fields of OverviewSettings (read by the property accessor) and its notification platforms.
+ * Fake profile with the fields of OverviewSettings (read by the property accessor).
  */
 class OverviewProfile extends FakeEndgamesProfile
 {
@@ -18,22 +18,4 @@ class OverviewProfile extends FakeEndgamesProfile
     public bool $weekliesCheck = true;
     public bool $endgamesCheck = false;
     public bool $syncPulls = false;
-
-    /** @var list<string> */
-    private array $notificationPlatforms = [];
-
-    public function getNotificationPlatforms(): array
-    {
-        return $this->notificationPlatforms;
-    }
-
-    /**
-     * @param list<string> $platforms
-     */
-    public function setNotificationPlatforms(array $platforms): static
-    {
-        $this->notificationPlatforms = $platforms;
-
-        return $this;
-    }
 }

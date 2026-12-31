@@ -4,7 +4,6 @@ namespace App\Tests\GamesBundle\Service\Pull;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\ElementagamesBundle\Message\Batch\PullsReminderBatchMessage as ElementagamesMessage;
 use App\ElementagamesBundle\MessageHandler\Batch\PullsReminderBatchHandler as ElementagamesHandler;
 use App\ElementagamesBundle\Repository\ElementagamesGameProfileRepository;
@@ -26,6 +25,7 @@ use App\PerfectworldBundle\Message\Batch\PullsReminderBatchMessage as Perfectwor
 use App\PerfectworldBundle\MessageHandler\Batch\PullsReminderBatchHandler as PerfectworldHandler;
 use App\PerfectworldBundle\Repository\PerfectworldGameProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -36,10 +36,15 @@ use Symfony\Component\Clock\MockClock;
  */
 class PullsReminderTest extends KernelTestCase
 {
+    use GamesNotifierTestTrait;
+
     /** @var list<UniversalEmbed> */
     private array $sent = [];
 
     private bool $failing = false;
+
+    /** @var list<string> the choice of the user */
+    private array $platforms = ['telegram'];
 
     private MockClock $clock;
 
@@ -48,16 +53,14 @@ class PullsReminderTest extends KernelTestCase
     protected function setUp(): void
     {
         $this->clock = new MockClock('2026-12-26 18:00:05', date_default_timezone_get());
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
-        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed, array $platforms): void {
+        $notifier = $this->gamesNotifier(function (array $recipients, UniversalEmbed $embed): void {
             if ($this->failing) {
                 throw new \RuntimeException('Notification platform down.');
             }
-            self::assertSame(['telegram'], $platforms);
             $this->sent[] = $embed;
-        });
+        }, fn (): array => $this->platforms);
 
-        $this->notifier = new PullsReminderNotifier(new GameProfileEmbedFactory($this->clock), $notificationService, $this->createStub(EntityManagerInterface::class), new NullLogger());
+        $this->notifier = new PullsReminderNotifier(new GameProfileEmbedFactory($this->clock), $notifier, $this->createStub(EntityManagerInterface::class), new NullLogger());
     }
 
     private function profile(?string $importedAt, ?string $remindedAt = null): HoyoverseGameProfile
@@ -65,7 +68,6 @@ class PullsReminderTest extends KernelTestCase
         $profile = (new HoyoverseGameProfile())
             ->setAccount((new HoyoverseAccount())->setUser((new User())->setTelegramChatId('123')))
             ->setGameName('Honkai: Star Rail')
-            ->setNotificationPlatforms(['telegram'])
             ->setPullsReminderSentAt($remindedAt !== null ? new \DateTimeImmutable($remindedAt) : null);
         (new \ReflectionProperty(HoyoverseGameProfile::class, 'lastPullsImportAt'))->setValue($profile, $importedAt !== null ? new \DateTimeImmutable($importedAt) : null);
 
@@ -131,9 +133,11 @@ class PullsReminderTest extends KernelTestCase
 
     public function testProfilesWithoutADateOrWithoutPlatformsAreSkipped(): void
     {
-        $silent = $this->profile('2026-06-01 10:00:00')->setNotificationPlatforms([]);
+        $silent = $this->profile('2026-06-01 10:00:00');
 
-        $this->notifier->remind([$this->profile(null), $silent]);
+        $this->notifier->remind([$this->profile(null)]);
+        $this->platforms = [];
+        $this->notifier->remind([$silent]);
 
         self::assertSame([], $this->sent);
         self::assertNull($silent->getPullsReminderSentAt(), 'Reminded once a platform is chosen');
@@ -145,7 +149,7 @@ class PullsReminderTest extends KernelTestCase
         $user = $profile->getAccount()?->getUser();
         self::assertInstanceOf(User::class, $user);
 
-        // Discord is linked, but the profile notifies on Telegram only
+        // Discord is linked, but the user has chosen Telegram only
         $user->unlinkTelegramAccount()->setDiscordUserId('456');
         $this->notifier->remind([$profile]);
         self::assertSame([], $this->sent);

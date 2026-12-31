@@ -3,7 +3,7 @@
 namespace App\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Exception\ConfigurationException;
 use App\HoyoverseBundle\Exception\HoyolabUnavailableException;
@@ -24,7 +24,7 @@ class UpdateCookieMessageHandler
         private readonly HoyoverseAccountRepository $accountRepository,
         private readonly HoyolabCookieUtilsService  $cookieUtils,
         private readonly EntityManagerInterface     $entityManager,
-        private readonly UnifiedNotificationService $notificationService,
+        private readonly GamesNotifier $notificationService,
     ) {
     }
 

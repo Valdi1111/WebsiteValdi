@@ -13,7 +13,7 @@ use App\GamesBundle\Presenter\StaminaPresenter;
 use App\GamesBundle\Presenter\WeekliesPresenter;
 use App\GamesBundle\Service\DurationFormatter;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Exception\SkportApiException;
@@ -61,8 +61,7 @@ class GryphlineProfileHandlerTest extends TestCase
             ->setGameUid('123456789')
             ->setGameName('Arknights: Endfield')
             ->setNickname('Doctor')
-            ->setLevel(60)
-            ->setNotificationPlatforms(['telegram']);
+            ->setLevel(60);
     }
 
     public function testStaminaCheckProfileHandlerNotifiesWhenAboveThreshold(): void
@@ -85,7 +84,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -93,8 +92,7 @@ class GryphlineProfileHandlerTest extends TestCase
                 $this->callback(function (UniversalEmbed $embed) {
                     $this->assertStringContainsString('Stamina Reminder', $embed->getTitle());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -122,7 +120,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -143,7 +141,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($gameService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -173,7 +171,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -181,8 +179,7 @@ class GryphlineProfileHandlerTest extends TestCase
                 $this->callback(function (UniversalEmbed $embed) {
                     $this->assertStringContainsString('Dailies Reminder', $embed->getTitle());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $handler = new DailiesReminderProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -211,7 +208,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $handler = new DailiesReminderProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -240,7 +237,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -248,8 +245,7 @@ class GryphlineProfileHandlerTest extends TestCase
                 $this->callback(function (UniversalEmbed $embed) {
                     $this->assertStringContainsString('Weeklies Reminder', $embed->getTitle());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $handler = new WeekliesReminderProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -279,7 +275,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method('sendToUser')
             ->with(
@@ -288,8 +284,7 @@ class GryphlineProfileHandlerTest extends TestCase
                     $this->assertStringContainsString('Daily Check-In', $embed->getTitle());
                     $this->assertStringContainsString('Check-in completed successfully!', $embed->getDescription());
                     return true;
-                }),
-                ['telegram']
+                })
             );
 
         $handler = new SkportCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -320,7 +315,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method("has")->willReturn(true);
         $locator->method("get")->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->once())
             ->method("sendToUser")
             ->with(
@@ -329,8 +324,7 @@ class GryphlineProfileHandlerTest extends TestCase
                     $this->assertStringContainsString("Daily Check-In", $embed->getTitle());
                     $this->assertStringContainsString("Missed check-in recovered successfully!", $embed->getDescription());
                     return true;
-                }),
-                ["telegram"]
+                })
             );
 
         $handler = new SkportMissedCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -356,7 +350,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method("has")->willReturn(true);
         $locator->method("get")->willReturn($arknightsEndfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method("sendToUser");
 
         $handler = new SkportMissedCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
@@ -378,8 +372,9 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($endfieldService);
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->exactly(2))->method('sendToUser');
+        $notificationService->method('isReachable')->willReturn(true);
 
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setStaminaPresenter(new StaminaPresenter(self::embedFactory(), new DurationFormatter()));
@@ -412,7 +407,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $locator = $this->createStub(ServiceCollectionInterface::class);
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($game);
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
         $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
 

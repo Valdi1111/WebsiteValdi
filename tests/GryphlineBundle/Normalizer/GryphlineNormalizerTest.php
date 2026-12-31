@@ -132,7 +132,6 @@ class GryphlineNormalizerTest extends TestCase
 
         $attributes = $dummy->denormalizeCapturedContext['attributes'] ?? [];
         $this->assertContains('active', $attributes);
-        $this->assertContains('notificationPlatforms', $attributes);
         $this->assertContains('skportCheckIn', $attributes);
         $this->assertContains('skportMissedCheckIn', $attributes);
         $this->assertContains('staminaCheck', $attributes);

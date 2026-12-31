@@ -4,7 +4,7 @@ namespace App\GryphlineBundle\MessageHandler\Profile;
 
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Model\Game\HasManualPullsInterface;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Entity\GryphlinePull;
 use App\GryphlineBundle\Message\Profile\SyncPullsPageProfileMessage;
@@ -49,7 +49,7 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
         ServiceCollectionInterface $locatorByGameBiz,
         #[Target('gryphline')]
         LoggerInterface $logger,
-        UnifiedNotificationService $notificationService,
+        GamesNotifier $notificationService,
         private readonly SkportAuthService $authService,
         private readonly GryphlinePullRepository $pullRepository,
         private readonly EntityManagerInterface $entityManager,

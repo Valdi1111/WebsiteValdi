@@ -34,6 +34,7 @@ use App\Tests\GamesBundle\Status\Fixtures\FakeNotesGameService;
 use App\Tests\GamesBundle\Status\Fixtures\FakeProfileProvider;
 use App\Tests\GamesBundle\Status\Fixtures\OtherFakeGameProfile;
 use App\Tests\GamesBundle\Status\GameProfileRegistryTest;
+use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -48,6 +49,8 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 class ProfilesChatCommandTest extends TestCase
 {
+    use GamesNotifierTestTrait;
+
     private User $user;
     private FakeProfileProvider $provider;
     private FakeProfileProvider $other;
@@ -83,6 +86,7 @@ class ProfilesChatCommandTest extends TestCase
             $registry,
             new ProfileSettingsReader($registry, PropertyAccess::createPropertyAccessor()),
             new RecordingLogger(),
+            $this->gamesNotifier(static fn () => null),
         ));
         $this->command->setChatServices($selector, new ChatPaginator(new DiscordEmbedTransformer()));
 

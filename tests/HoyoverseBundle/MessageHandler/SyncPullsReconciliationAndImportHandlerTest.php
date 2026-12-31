@@ -2,7 +2,7 @@
 
 namespace App\Tests\HoyoverseBundle\MessageHandler;
 
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Entity\HoyoversePull;
@@ -99,7 +99,7 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
         $operation = $tracker->startSyncOperation(10, 1, PullOperationKind::STOKEN_SYNC, ['301' => 'Character Event Wish']);
 
         $cookieUtils = $this->parsingCookieUtils();
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->never())->method('dispatch'); // Stopped on existing real pull
 
@@ -213,7 +213,7 @@ class SyncPullsReconciliationAndImportHandlerTest extends TestCase
             $this->parsingCookieUtils(),
             new ServiceLocator([GenshinImpactService::GAME_ID => static fn () => $giService]),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
         );
         $handler->setEntityManager($em);
         $handler->setPullRepository($this->createStub(HoyoversePullRepository::class));

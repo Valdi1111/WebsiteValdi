@@ -63,6 +63,8 @@ class RealmCurrencyCheckProfileHandler extends AbstractProfileTaskMessageHandler
         );
 
         $this->sendNotificationToAccountData($accountData, $notification);
-        $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::REALM_CURRENCY, $current);
+        if ($this->notificationService->isReachable($accountData->getUser())) {
+            $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::REALM_CURRENCY, $current);
+        }
     }
 }

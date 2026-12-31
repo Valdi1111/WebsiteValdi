@@ -4,7 +4,7 @@ namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseDiaryMonth;
@@ -86,8 +86,7 @@ class RefusedSessionTest extends TestCase
             ->setGameId(GenshinImpactService::GAME_ID)
             ->setGameName('Genshin Impact')
             ->setGameUid('700000001')
-            ->setNickname('Traveler')
-            ->setNotificationPlatforms(['telegram']);
+            ->setNickname('Traveler');
         new \ReflectionProperty(HoyoverseGameProfile::class, 'id')->setValue($profile, 7);
         $repository = $this->createStub(HoyoverseGameProfileRepository::class);
         $repository->method('find')->willReturn($profile);
@@ -97,7 +96,7 @@ class RefusedSessionTest extends TestCase
             $cookieUtils->method('tryParseCookie')->willReturn($this->cookie);
         }
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             $this->notifications[] = $embed;
         });

@@ -4,7 +4,7 @@ namespace App\Tests\HoyoverseBundle;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\ConfigurationException;
@@ -188,7 +188,7 @@ class InvalidCookieRedactionTest extends TestCase
         $accountRepository = $this->createStub(HoyoverseAccountRepository::class);
         $accountRepository->method('changeCookieRefreshFailed')->willReturn(true);
         $sent = [];
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(static function (User $user, UniversalEmbed $embed) use (&$sent): void {
             $sent[] = (string) $embed->getDescription();
         });
@@ -247,7 +247,7 @@ class InvalidCookieRedactionTest extends TestCase
         $entityManager = $this->createMock(EntityManagerInterface::class);
         $entityManager->expects($this->never())->method('flush');
 
-        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method('sendToUser');
 
         $handler = new UpdateCookieMessageHandler($repository, $this->cookieUtils(), $entityManager, $notificationService);

@@ -1,0 +1,100 @@
+import SettingRow from "@GamesBundle/components/SettingRow";
+import createBackendApi from "@GamesBundle/components/BackendApi";
+import { App, Button, Drawer, Form, Spin, Switch, Typography } from "antd";
+import React from "react";
+
+// Core page, outside of the router of this app
+const PROFILE_URL = "/profile";
+const PLATFORMS = [
+    { key: "discord", label: "Discord" },
+    { key: "telegram", label: "Telegram" },
+];
+
+/**
+ * Where the user gets the notifications of every game: reminders, check-ins, codes and the state of the accounts. Which
+ * ones to get is chosen in each game profile.
+ */
+export default function NotificationSettingsDrawer({ open, onClose }) {
+    const app = App.useApp();
+    const api = React.useMemo(() => createBackendApi("/api", app), [app]);
+    const [form] = Form.useForm();
+    // null until loaded, and after a failed request
+    const [settings, setSettings] = React.useState(null);
+    const [loading, setLoading] = React.useState(false);
+    const [saving, setSaving] = React.useState(false);
+
+    const handleAfterOpenChange = (opened) => {
+        if (!opened) {
+            setSettings(null);
+            return;
+        }
+        setLoading(true);
+        api.withErrorHandling().settings().get()
+            .then(({ data }) => setSettings(data))
+            .catch(() => {})
+            .finally(() => setLoading(false));
+    };
+
+    const handleFinish = (values) => {
+        setSaving(true);
+        api.withLoadingMessage({
+            key: "games-notification-settings",
+            loadingContent: "Saving settings...",
+            successContent: "Settings saved successfully",
+        }).settings().update({
+            // The switch of an account that is not linked is not shown: its choice stays for when it is linked
+            notification_platforms: PLATFORMS.map(({ key }) => key)
+                .filter((key) => values[key] ?? settings.notification_platforms.includes(key)),
+        })
+            .then(onClose)
+            .catch(() => {})
+            .finally(() => setSaving(false));
+    };
+
+    return (
+        <Drawer
+            title="Notifications"
+            size={420}
+            open={open}
+            onClose={onClose}
+            afterOpenChange={handleAfterOpenChange}
+            closable={{ placement: "end" }}
+            destroyOnHidden
+            extra={
+                <Button type="primary" loading={saving} disabled={settings === null} onClick={() => form.submit()}>
+                    Save
+                </Button>
+            }
+        >
+            <Spin spinning={loading}>
+                <Typography.Paragraph type="secondary">
+                    Where to receive the notifications of all your games. Each game profile chooses which ones to send.
+                </Typography.Paragraph>
+                {settings !== null && (
+                    <Form form={form} onFinish={handleFinish} preserve={false}>
+                        {PLATFORMS.map(({ key, label }) => (
+                            <SettingRow
+                                key={key}
+                                label={label}
+                                description={!settings.linked[key] && "Not linked: nothing can be sent here"}
+                            >
+                                {settings.linked[key] ? (
+                                    <Form.Item
+                                        name={key}
+                                        valuePropName="checked"
+                                        initialValue={settings.notification_platforms.includes(key)}
+                                        noStyle
+                                    >
+                                        <Switch aria-label={label}/>
+                                    </Form.Item>
+                                ) : (
+                                    <Button size="small" href={PROFILE_URL}>Link account</Button>
+                                )}
+                            </SettingRow>
+                        ))}
+                    </Form>
+                )}
+            </Spin>
+        </Drawer>
+    );
+}

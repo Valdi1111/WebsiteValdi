@@ -3,7 +3,7 @@
 namespace App\KurogamesBundle\MessageHandler\Batch;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
 use App\KurogamesBundle\Exception\KurogamesUnavailableException;
@@ -42,7 +42,7 @@ class TokenRefreshBatchHandler
     public function __construct(
         private readonly KurogamesAccountRepository $accountRepository,
         private readonly KurogamesSessionService $sessionService,
-        private readonly UnifiedNotificationService $notificationService,
+        private readonly GamesNotifier $notificationService,
         #[Target('kurogames.code_notifications.cache')]
         private readonly CacheItemPoolInterface $cache,
         private readonly ClockInterface $clock,

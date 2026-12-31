@@ -1,10 +1,12 @@
 import PageLayout from "@CoreBundle/components/layout/PageLayout";
-import { DashboardOutlined } from "@ant-design/icons";
+import NotificationSettingsDrawer from "@GamesBundle/components/settings/NotificationSettingsDrawer";
+import { BellOutlined, DashboardOutlined } from "@ant-design/icons";
 import { Link, Outlet } from "react-router";
 import React from "react";
 
 /**
- * Layout route of the games SPA: the dashboard and one navbar tab per granted provider, page content via <Outlet/>.
+ * Layout route of the games SPA: the dashboard and one navbar tab per granted provider, page content via <Outlet/>. The
+ * avatar menu has the settings of the notifications, the same for every provider.
  */
 export default function MainLayout({ providers }) {
     const navbarItems = React.useMemo(() => [
@@ -22,7 +24,21 @@ export default function MainLayout({ providers }) {
         })),
     ], [providers]);
 
-    return <PageLayout navbarItems={navbarItems}>
+    const [notificationsOpen, setNotificationsOpen] = React.useState(false);
+    const dropdownItems = [
+        {
+            key: "notifications",
+            label: "Notifications",
+            icon: <BellOutlined/>,
+            onClick: () => setNotificationsOpen(true),
+        },
+    ];
+
+    return <PageLayout
+        navbarItems={navbarItems}
+        dropdownItems={dropdownItems}
+        childrenPost={<NotificationSettingsDrawer open={notificationsOpen} onClose={() => setNotificationsOpen(false)}/>}
+    >
         <Outlet/>
     </PageLayout>;
 }

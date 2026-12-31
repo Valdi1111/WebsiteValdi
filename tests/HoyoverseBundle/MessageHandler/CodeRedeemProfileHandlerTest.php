@@ -4,7 +4,7 @@ namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
@@ -66,8 +66,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
             ->setGameName('Genshin Impact')
             ->setGameUid('700000001')
             ->setNickname('Traveler')
-            ->setLevel(60)
-            ->setNotificationPlatforms(['telegram']);
+            ->setLevel(60);
         (new \ReflectionProperty(HoyoverseGameProfile::class, 'id'))->setValue($profile, self::PROFILE_ID);
 
         return $profile;
@@ -101,7 +100,7 @@ class CodeRedeemProfileHandlerTest extends TestCase
         $repository = $this->createStub(HoyoverseGameProfileRepository::class);
         $repository->method('find')->willReturn(self::profile());
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             $this->notifications[] = $embed;
         });

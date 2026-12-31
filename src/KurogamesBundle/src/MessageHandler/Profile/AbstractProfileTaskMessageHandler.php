@@ -3,7 +3,7 @@
 namespace App\KurogamesBundle\MessageHandler\Profile;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
 use App\KurogamesBundle\Exception\KurogamesException;
@@ -39,7 +39,7 @@ abstract class AbstractProfileTaskMessageHandler
         protected readonly ServiceCollectionInterface $locatorByGameBiz,
         #[Target('kurogames')]
         protected readonly LoggerInterface $logger,
-        protected readonly UnifiedNotificationService $notificationService,
+        protected readonly GamesNotifier $notificationService,
     ) {
     }
 
@@ -116,6 +116,6 @@ abstract class AbstractProfileTaskMessageHandler
             return;
         }
 
-        $this->notificationService->sendToUser($user, $notification, $accountData->getGameProfile()->getNotificationPlatforms());
+        $this->notificationService->sendToUser($user, $notification);
     }
 }

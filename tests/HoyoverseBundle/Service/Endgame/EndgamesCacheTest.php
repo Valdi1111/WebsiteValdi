@@ -4,7 +4,7 @@ namespace App\Tests\HoyoverseBundle\Service\Endgame;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\Endgame\EndgameDefinition;
 use App\GamesBundle\Presenter\EndgamesPresenter;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
@@ -131,8 +131,7 @@ class EndgamesCacheTest extends KernelTestCase
         $profile = $account->getGameProfile()
             ->setAccount(new HoyoverseAccount()->setUser(new User())->setCookie('ltoken_v2=test; ltuid_v2=123;'))
             ->setGameName('Zenless Zone Zero')
-            ->setEndgamesCheck(true)
-            ->setNotificationPlatforms(['discord']);
+            ->setEndgamesCheck(true);
 
         $repo = $this->createStub(HoyoverseGameProfileRepository::class);
         $repo->method('find')->willReturn($profile);
@@ -141,7 +140,7 @@ class EndgamesCacheTest extends KernelTestCase
         $locator->method('get')->willReturn($service);
         $cookieUtils = $this->createStub(HoyolabCookieUtilsService::class);
         $cookieUtils->method('tryParseCookie')->willReturn($account->getParsedCookie());
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed) use (&$sent): void {
             $sent[] = $embed;
         });

@@ -4,9 +4,9 @@ namespace App\Tests\HoyoverseBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Batch\CodeRedeemBatchMessage;
@@ -62,8 +62,7 @@ class CodeRedeemBatchHandlerTest extends TestCase
             ->setGameUid('700000001')
             ->setNickname('Traveler')
             ->setLevel(60)
-            ->setParsedRegion('Europe')
-            ->setNotificationPlatforms(['discord']);
+            ->setParsedRegion('Europe');
         (new \ReflectionProperty(HoyoverseGameProfile::class, 'id'))->setValue($profile, $id);
 
         return $profile;
@@ -108,12 +107,13 @@ class CodeRedeemBatchHandlerTest extends TestCase
         $repository = $this->createStub(HoyoverseGameProfileRepository::class);
         $repository->method('findEligibleProfiles')->willReturn($profiles);
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
-        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
+        $notifier = $this->createStub(GamesNotifier::class);
+        $notifier->method('isReachable')->willReturn(true);
+        $notifier->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             $this->notifications[] = $embed;
         });
-        $notificationService->method('sendToUsers')->willReturnCallback(function (array $recipients, UniversalEmbed $embed): void {
-            $this->groupNotifications[] = [array_map(static fn (array $recipient): string => (string) $recipient[0]->getDiscordUserId(), $recipients), $embed];
+        $notifier->method('sendToUsers')->willReturnCallback(function (array $users, UniversalEmbed $embed): void {
+            $this->groupNotifications[] = [array_map(static fn (User $user): string => (string) $user->getDiscordUserId(), $users), $embed];
         });
 
         $bus = $this->createStub(MessageBusInterface::class);
@@ -131,7 +131,7 @@ class CodeRedeemBatchHandlerTest extends TestCase
             $repository,
             new ServiceLocator(['game' => static fn () => $game]),
             new NullLogger(),
-            new ManualCodeNotifier($notificationService, new GameProfileEmbedFactory(new MockClock())),
+            new ManualCodeNotifier($notifier, new GameProfileEmbedFactory(new MockClock())),
             $this->cache,
             $bus,
             $cookieUtils,

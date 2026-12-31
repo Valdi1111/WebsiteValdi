@@ -20,7 +20,7 @@ It supports the Elementa passport login (email + password, with the Tencent capt
 | **Redemption history** | ✅ | Every code redeemed by the role (this site, the official page, the game), in the viewer's local time |
 | **Pull tracker (file import)** | ✅ | One silver-palace-exporter file per role holds every banner; live per-banner Mercure progress; shareable pulls card (site and chat `/pulls`) |
 | **Pulls CSV export** | ✅ | From the pulls page, one banner or all of them ([GamesBundle § 4.4](../GamesBundle/README.md#44-csv-export)); the time zone is the one of the server, see "Server timezones" in [§5](#5-design-notes) |
-| **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of the profiles: their settings hold its switch and the notification platforms, and nothing is sent until the player picks a platform and links its account |
+| **Pulls import reminder** | ✅ | Daily `pulls_reminder` task: a notification when the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)). The only notification of the profiles: their settings hold its switch, and nothing is sent until the player links the account of a notification platform |
 | **PowerShell export script** | ✅ | Self-hosted script that reads the history while the game opens it and writes the same file on the player's PC (no token leaves it); run on Windows 11 / Windows PowerShell 5.1 against the live game |
 | **Item icons and artworks** | ✅ | Characters and Motives, from the sp.everness.info catalog refreshed daily; found by English name (see [Item catalog and images](#item-catalog-and-images-servicecatalog-spevernessiconresolver)) |
 | Automatic code redemption | — | No code source for Silver Palace yet |
@@ -128,7 +128,7 @@ Modelled on the HoYoverse cookie refresh (`UpdateCookieMessageHandler`):
 - Each account is saved right after its call, before its notification, so a re-login made later in the batch is never overwritten and a retried message does not notify twice.
 - A refused session sets `token_refresh_failed`, unless the stored tokens changed while the call ran (a re-login replaced them, which invalidates the ones the call used). The profile sync has the same guard: it asks the role list again with the new tokens instead of flagging the fresh session.
 - Elementa unreachable: nothing changes and nobody is notified; the next run tries again.
-- The owner is notified (`UnifiedNotificationService`) only on transitions: first refusal ("Session Expired") and recovery ("Session Restored").
+- The owner is notified (`GamesNotifier`) only on transitions: first refusal ("Session Expired") and recovery ("Session Restored").
 - Profiles are **not** synced by the keep-alive (same as the other providers: after login, from the account card, or from the CLI).
 
 The account card shows the shared `SessionStatusTag` ("Session Active" / "Session Refresh Failed"); it also turns red once `token_expires_at` is past, since an expired session cannot renew itself. The dashboard of the games site also warns in the last 5 days of the session, which the keep-alive reaches only when it failed for weeks.

@@ -3,7 +3,7 @@
 namespace App\HoyoverseBundle\MessageHandler\Profile;
 
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\ConfigurationException;
@@ -34,7 +34,7 @@ abstract class AbstractProfileTaskMessageHandler
         protected readonly ServiceCollectionInterface     $locatorByGameId,
         #[Target('hoyoverse')]
         protected readonly LoggerInterface                $logger,
-        protected readonly UnifiedNotificationService     $notificationService,
+        protected readonly GamesNotifier     $notificationService,
     ) {}
 
     private HoyolabSessionMonitor $sessionMonitor;
@@ -213,10 +213,6 @@ abstract class AbstractProfileTaskMessageHandler
 
     public function sendNotificationToAccountData(RuntimeAccountData $accountData, UniversalEmbed $notification): void
     {
-        $this->notificationService->sendToUser(
-            $accountData->getUser(),
-            $notification,
-            $accountData->getGameProfile()->getNotificationPlatforms()
-        );
+        $this->notificationService->sendToUser($accountData->getUser(), $notification);
     }
 }

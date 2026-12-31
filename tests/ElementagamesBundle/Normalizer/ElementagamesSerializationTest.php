@@ -13,7 +13,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * Accounts and profiles through the serializer of the container, as the API sends them: the session secrets never
- * leave the site and a settings update only changes "active" and the pulls import reminder with its platforms.
+ * leave the site and a settings update only changes "active" and the pulls import reminder.
  */
 class ElementagamesSerializationTest extends KernelTestCase
 {
@@ -51,8 +51,7 @@ class ElementagamesSerializationTest extends KernelTestCase
             ->setLevel(34)
             ->setServerId('978')
             ->setRegion('EU')
-            ->setParsedTimezone('Etc/GMT-1')
-            ->setNotificationPlatforms(['discord']);
+            ->setParsedTimezone('Etc/GMT-1');
         (new \ReflectionProperty(ElementagamesGameProfile::class, 'id'))->setValue($profile, 70);
 
         return $profile;
@@ -91,7 +90,6 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertNull($data['last_pulls_import_at']);
         self::assertTrue($data['pulls_reminder']);
         self::assertSame(30, $data['pulls_reminder_days']);
-        self::assertSame(['discord'], $data['notification_platforms']);
         self::assertArrayNotHasKey('pulls_reminder_sent_at', $data);
         self::assertArrayNotHasKey('account', $data);
     }
@@ -107,7 +105,6 @@ class ElementagamesSerializationTest extends KernelTestCase
             'level' => 99,
             'pulls_reminder' => false,
             'pulls_reminder_days' => 45,
-            'notification_platforms' => ['telegram'],
             'last_pulls_import_at' => '2026-12-01T10:00:00+01:00',
         ], ElementagamesGameProfile::class, 'json', [AbstractNormalizer::OBJECT_TO_POPULATE => $profile]);
 
@@ -117,7 +114,6 @@ class ElementagamesSerializationTest extends KernelTestCase
         self::assertSame(34, $profile->getLevel());
         self::assertFalse($profile->isPullsReminder());
         self::assertSame(45, $profile->getPullsReminderDays());
-        self::assertSame(['telegram'], $profile->getNotificationPlatforms());
         self::assertNull($profile->getLastPullsImportAt());
     }
 }

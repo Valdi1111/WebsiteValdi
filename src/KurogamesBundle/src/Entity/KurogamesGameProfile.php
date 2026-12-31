@@ -107,9 +107,6 @@ class KurogamesGameProfile implements PullsReminderProfileInterface
     #[ORM\OneToMany(targetEntity: KurogamesPull::class, mappedBy: 'gameProfile', cascade: ['persist', 'remove'])]
     private Collection $pulls;
 
-    #[ORM\Column]
-    private array $notificationPlatforms = [];
-
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, insertable: false, updatable: false, options: ['default' => new CurrentTimestamp()])]
     private ?\DateTimeInterface $addedAt = null;
 
@@ -371,18 +368,6 @@ class KurogamesGameProfile implements PullsReminderProfileInterface
     public function setCodeRedeem(bool $codeRedeem): static
     {
         $this->codeRedeem = $codeRedeem;
-
-        return $this;
-    }
-
-    public function getNotificationPlatforms(): array
-    {
-        return $this->notificationPlatforms;
-    }
-
-    public function setNotificationPlatforms(array $notificationPlatforms): static
-    {
-        $this->notificationPlatforms = $notificationPlatforms;
 
         return $this;
     }

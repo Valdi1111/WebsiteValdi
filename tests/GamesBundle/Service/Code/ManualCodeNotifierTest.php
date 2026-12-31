@@ -4,12 +4,12 @@ namespace App\Tests\GamesBundle\Service\Code;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GamesBundle\Model\Code\RedeemCode;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
@@ -19,10 +19,15 @@ use Symfony\Component\Clock\MockClock;
  */
 class ManualCodeNotifierTest extends TestCase
 {
+    use GamesNotifierTestTrait;
+
     /** @var list<array{list<string>, UniversalEmbed}> Discord ids of the users, embed */
     private array $sent = [];
 
     private bool $sendingFails = false;
+
+    /** @var list<string> the choice of the users */
+    private array $platforms = ['discord'];
 
     private ArrayAdapter $cache;
 
@@ -32,31 +37,24 @@ class ManualCodeNotifierTest extends TestCase
     {
         $this->cache = new ArrayAdapter();
 
-        $service = $this->createStub(UnifiedNotificationService::class);
-        $record = function (array $recipients, UniversalEmbed $embed): void {
+        $notifier = $this->gamesNotifier(function (array $recipients, UniversalEmbed $embed): void {
             if ($this->sendingFails) {
                 throw new \RuntimeException('Queue not available.');
             }
             $this->sent[] = [array_map(static fn (array $recipient): string => (string) $recipient[0]->getDiscordUserId(), $recipients), $embed];
-        };
-        $service->method('sendToUsers')->willReturnCallback($record);
-        $service->method('sendToUser')->willReturnCallback(static fn (User $user, UniversalEmbed $embed, array $platforms) => $record([[$user, $platforms]], $embed));
+        }, fn (): array => $this->platforms);
 
-        $this->notifier = new ManualCodeNotifier($service, new GameProfileEmbedFactory(new MockClock()));
+        $this->notifier = new ManualCodeNotifier($notifier, new GameProfileEmbedFactory(new MockClock()));
     }
 
-    /**
-     * @param list<string> $platforms
-     */
-    private static function profile(int $id, array $platforms = ['discord']): HoyoverseGameProfile
+    private static function profile(int $id): HoyoverseGameProfile
     {
         $profile = new HoyoverseGameProfile()
             ->setAccount(new HoyoverseAccount()->setUser(new User()->setDiscordUserId('u' . $id)))
             ->setGameName('Honkai Impact 3rd')
             ->setGameUid('10000000' . $id)
             ->setNickname('Captain' . $id)
-            ->setIconUrl('https://example.com/hi3.png')
-            ->setNotificationPlatforms($platforms);
+            ->setIconUrl('https://example.com/hi3.png');
         new \ReflectionProperty(HoyoverseGameProfile::class, 'id')->setValue($profile, $id);
 
         return $profile;
@@ -129,13 +127,15 @@ class ManualCodeNotifierTest extends TestCase
 
     public function testAProfileThatNobodyCanReachKeepsItsCodesForLater(): void
     {
-        $profile = self::profile(1, []);
-        $this->assertSame(0, $this->notify([$profile], self::codes('A')));
+        $this->platforms = [];
+        $this->assertSame(0, $this->notify([self::profile(1)], self::codes('A')));
         // Platform chosen, account not linked
-        $this->assertSame(0, $this->notify([$profile->setNotificationPlatforms(['telegram'])], self::codes('A')));
+        $this->platforms = ['telegram'];
+        $this->assertSame(0, $this->notify([self::profile(1)], self::codes('A')));
         $this->assertSame([], $this->cache->getValues());
 
-        $this->notify([$profile->setNotificationPlatforms(['discord'])], self::codes('A'));
+        $this->platforms = ['discord'];
+        $this->notify([self::profile(1)], self::codes('A'));
 
         $this->assertSame([['u1']], array_column($this->sent, 0));
     }

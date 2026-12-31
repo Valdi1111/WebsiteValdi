@@ -34,8 +34,6 @@ interface GameProfileInterface
 
     public function getStaminaThreshold(): ?int;
 
-    public function getNotificationPlatforms(): array;
-
     /**
      * When the pulls were last imported, in any way (sync, PowerShell, file); null when no import has been recorded.
      */

@@ -142,9 +142,6 @@ class HoyoverseGameProfile implements PullsReminderProfileInterface
     #[ORM\Column(options: ["default" => "0"])]
     private ?bool $syncPulls = false;
 
-    #[ORM\Column]
-    private array $notificationPlatforms = [];
-
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, insertable: false, updatable: false, options: ["default" => new CurrentTimestamp()])]
     private ?\DateTimeInterface $addedAt = null;
 
@@ -593,18 +590,6 @@ class HoyoverseGameProfile implements PullsReminderProfileInterface
     public function setSyncDiary(?bool $syncDiary): static
     {
         $this->syncDiary = $syncDiary;
-        return $this;
-    }
-
-    public function getNotificationPlatforms(): array
-    {
-        return $this->notificationPlatforms;
-    }
-
-    public function setNotificationPlatforms(array $notificationPlatforms): static
-    {
-        $this->notificationPlatforms = $notificationPlatforms;
-
         return $this;
     }
 

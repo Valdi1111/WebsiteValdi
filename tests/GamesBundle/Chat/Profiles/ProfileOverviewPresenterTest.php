@@ -23,12 +23,15 @@ use App\Tests\GamesBundle\Status\Fixtures\FakeNotesGameService;
 use App\Tests\GamesBundle\Status\Fixtures\FakeProfileProvider;
 use App\Tests\GamesBundle\Status\GameProfileRegistryTest;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 
 class ProfileOverviewPresenterTest extends TestCase
 {
+    use GamesNotifierTestTrait;
+
     private FakeProfileProvider $provider;
     private ApiFreeGameService $game;
     private FakeNotesGameService $plainGame;
@@ -52,7 +55,10 @@ class ProfileOverviewPresenterTest extends TestCase
         $this->assertSame(0, $this->plainGame->getterCalls);
     }
 
-    private function presenter(): ProfileOverviewPresenter
+    /**
+     * @param list<string> $platforms the choice of the user
+     */
+    private function presenter(array $platforms = ['discord', 'telegram']): ProfileOverviewPresenter
     {
         $registry = new GameProfileRegistry([$this->provider], $this->createStub(UserRoleResolver::class), ['fake' => 'ROLE_FAKE']);
 
@@ -61,6 +67,7 @@ class ProfileOverviewPresenterTest extends TestCase
             $registry,
             new ProfileSettingsReader($registry, PropertyAccess::createPropertyAccessor()),
             $this->logger,
+            $this->gamesNotifier(static fn () => null, static fn (): array => $platforms),
         );
     }
 
@@ -97,8 +104,7 @@ class ProfileOverviewPresenterTest extends TestCase
     {
         $profile = self::profile()
             ->setStaminaThreshold(180)
-            ->setEndgamesSettings(['abyss' => ['reminder' => 'full_clear'], 'assault' => ['hard_reminder' => 'not_played'], 'theater' => ['reminder' => 'normal']])
-            ->setNotificationPlatforms(['discord', 'Telegram', 'DISCORD']);
+            ->setEndgamesSettings(['abyss' => ['reminder' => 'full_clear'], 'assault' => ['hard_reminder' => 'not_played'], 'theater' => ['reminder' => 'normal']]);
         $profile->checkIn = true;
         $profile->staminaCheck = true;
         $profile->currencyCheck = true;
@@ -157,7 +163,7 @@ class ProfileOverviewPresenterTest extends TestCase
         $profile = self::profile();
         $profile->weekliesCheck = true;
 
-        $fields = self::fields($this->presenter()->present($profile));
+        $fields = self::fields($this->presenter([])->present($profile));
 
         $this->assertSame(ProfileOverviewPresenter::NONE, $fields['Reminders'], 'weeklies is not a setting of the game');
         $this->assertSame(ProfileOverviewPresenter::NONE, $fields['Automations']);
@@ -216,10 +222,10 @@ class ProfileOverviewPresenterTest extends TestCase
     {
         $this->provider->contextError = new \RuntimeException('cookie=secret-token');
         $this->provider->health = AccountHealth::problem('The HoYoLAB session could not be refreshed: log in again on the site.');
-        $profile = self::profile()->setNotificationPlatforms(['telegram']);
+        $profile = self::profile();
         $profile->staminaCheck = true;
 
-        $embed = $this->presenter()->present($profile);
+        $embed = $this->presenter(['telegram'])->present($profile);
 
         $this->assertSame('⚠️ ' . ProfileOverviewPresenter::SETTINGS_UNAVAILABLE, $embed->getDescription());
         $this->assertSame([

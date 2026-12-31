@@ -17,7 +17,6 @@ abstract class AbstractGameProfileNormalizer implements NormalizerInterface, Den
      */
     public const array BASE_WRITABLE_FIELDS = [
         'active',
-        'notificationPlatforms',
     ];
 
     /**
@@ -178,7 +177,7 @@ abstract class AbstractGameProfileNormalizer implements NormalizerInterface, Den
         }
 
         if ($gameId !== null) {
-            // Apply strict whitelist: only 'active', 'notificationPlatforms', and implemented interface properties
+            // Apply strict whitelist: only 'active' and implemented interface properties
             $context[AbstractNormalizer::ATTRIBUTES] = $this->getAllowedFields($gameId);
         }
 

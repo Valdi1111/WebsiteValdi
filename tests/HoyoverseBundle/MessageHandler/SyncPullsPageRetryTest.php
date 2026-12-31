@@ -2,7 +2,7 @@
 
 namespace App\Tests\HoyoverseBundle\MessageHandler;
 
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\Pull\Manual\FillerPlan;
 use App\GamesBundle\Model\Pull\PullOperationKind;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
@@ -228,7 +228,7 @@ class SyncPullsPageRetryTest extends TestCase
             $cookieUtils ?? $this->parsingCookieUtils(),
             new ServiceLocator([GenshinImpactService::GAME_ID => static fn () => $giService]),
             new NullLogger(),
-            $this->createStub(UnifiedNotificationService::class),
+            $this->createStub(GamesNotifier::class),
         );
         $handler->setEntityManager($em);
         $handler->setPullRepository($pullRepo);

@@ -63,6 +63,8 @@ class StaminaCheckProfileHandler extends AbstractProfileTaskMessageHandler
         );
 
         $this->sendNotificationToAccountData($accountData, $notification);
-        $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::STAMINA, $current);
+        if ($this->notificationService->isReachable($accountData->getUser())) {
+            $this->reminderGate->markNotified($accountData->getGameProfile(), ReminderGate::STAMINA, $current);
+        }
     }
 }

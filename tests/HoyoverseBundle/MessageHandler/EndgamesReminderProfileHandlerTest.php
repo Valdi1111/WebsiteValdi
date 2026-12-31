@@ -8,7 +8,7 @@ use App\CoreBundle\Model\Notification\UniversalEmbed;
 use App\CoreBundle\Service\Notification\DiscordEmbedTransformer;
 use App\CoreBundle\Service\Notification\TelegramHtmlRenderer;
 use App\CoreBundle\Service\Notification\TelegramParsedown;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\Endgame\EndgameDefinition;
 use App\GamesBundle\Model\Endgame\GameEndgame;
 use App\GamesBundle\Presenter\EndgamesPresenter;
@@ -60,8 +60,7 @@ class EndgamesReminderProfileHandlerTest extends TestCase
             ->setNickname('Proxy')
             ->setLevel(60)
             ->setEndgamesCheck(true)
-            ->setEndgamesSettings($settings)
-            ->setNotificationPlatforms(['telegram']);
+            ->setEndgamesSettings($settings);
     }
 
     /**
@@ -82,9 +81,8 @@ class EndgamesReminderProfileHandlerTest extends TestCase
         $locator->method('has')->willReturn(true);
         $locator->method('get')->willReturn($gameService);
 
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
-        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed, array $platforms): void {
-            $this->assertSame(['telegram'], $platforms);
+        $notificationService = $this->createStub(GamesNotifier::class);
+        $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed): void {
             $this->sent[] = $embed;
         });
 

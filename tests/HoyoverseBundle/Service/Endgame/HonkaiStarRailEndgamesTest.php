@@ -5,7 +5,7 @@ namespace App\Tests\HoyoverseBundle\Service\Endgame;
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\EmbedField;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
-use App\CoreBundle\Service\Notification\UnifiedNotificationService;
+use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Model\Endgame\EndgameReminder;
 use App\GamesBundle\Model\Endgame\GameEndgame;
 use App\GamesBundle\Presenter\EndgamesPresenter;
@@ -130,8 +130,7 @@ class HonkaiStarRailEndgamesTest extends KernelTestCase
             ->setAccount($account)
             ->setGameName('Honkai: Star Rail')
             ->setEndgamesCheck(true)
-            ->setEndgamesSettings($settings)
-            ->setNotificationPlatforms(['discord']);
+            ->setEndgamesSettings($settings);
 
         $repo = $this->createStub(HoyoverseGameProfileRepository::class);
         $repo->method('find')->willReturn($profile);
@@ -140,7 +139,7 @@ class HonkaiStarRailEndgamesTest extends KernelTestCase
         $locator->method('get')->willReturn($service);
         $cookieUtils = $this->createStub(HoyolabCookieUtilsService::class);
         $cookieUtils->method('tryParseCookie')->willReturn($this->createAccount()->getParsedCookie());
-        $notificationService = $this->createStub(UnifiedNotificationService::class);
+        $notificationService = $this->createStub(GamesNotifier::class);
         $notificationService->method('sendToUser')->willReturnCallback(function (User $user, UniversalEmbed $embed) use (&$sent): void {
             $sent[] = $embed;
         });

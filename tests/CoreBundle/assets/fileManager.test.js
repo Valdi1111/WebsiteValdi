@@ -6,7 +6,7 @@ import { isLoaded, loadThumbnail } from "../../../src/CoreBundle/assets/componen
 import { hasUnknownTags, tagsChange, tagsInUse, tagsOf, withChangedTags } from "../../../src/CoreBundle/assets/components/file-manager/tags/fileTags.js";
 
 test("the folder a link of the panel opens", () => {
-    // As PasteProgress writes them
+    // As FilesOperationProgress writes them
     assert.equal(folderOfLink("/files", "/files/Films%20%282026%29"), "/Films (2026)/");
     assert.equal(folderOfLink("/files", "/files"), "/");
     assert.equal(folderOfLink("/files", "/files?path=/old.PHP/x%20y"), "/old.PHP/x y/");

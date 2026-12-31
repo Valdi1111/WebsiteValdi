@@ -10,6 +10,7 @@ import {
     DownloadOutlined,
     EditOutlined,
     EyeOutlined,
+    FileZipOutlined,
     FolderOpenOutlined,
     LinkOutlined,
     ScissorOutlined,
@@ -47,7 +48,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
         editTags,
         readOnly,
     } = useFileManager();
-    const { open, remove, copy, cut, paste } = useFileActions();
+    const { open, remove, copy, cut, paste, extract } = useFileActions();
     const copyLink = useCopyLink();
 
     const onDownload = React.useCallback(() => {
@@ -161,6 +162,15 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
                 onClick: onDownload,
             });
 
+            if (!readOnly && row.extension.toLowerCase() === 'zip') {
+                out.push({
+                    key: 'extract',
+                    label: 'Extract',
+                    icon: <FileZipOutlined />,
+                    onClick: () => extract(row),
+                });
+            }
+
             if (!readOnly) {
                 out.push({ type: 'divider' });
 
@@ -215,7 +225,7 @@ export default function FilesTableRowDropdown({ children, row, trigger = ['conte
             );
         }
         return out.filter(Boolean);
-    }, [api, row, clipboard, readOnly, inResults, open, openFolderOf, setSelectedFile, setShowPreview, editTags, onDownload, onRename, copyLink, copy, cut, paste, remove]);
+    }, [api, row, clipboard, readOnly, inResults, open, openFolderOf, setSelectedFile, setShowPreview, editTags, onDownload, onRename, copyLink, copy, cut, paste, extract, remove]);
 
     if (items.length === 0) {
         return children ?? null;

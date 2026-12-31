@@ -250,6 +250,20 @@ class FileManagerUploadTest extends WebTestCase
         }
     }
 
+    /**
+     * The worker was killed while it extracted an archive.
+     */
+    public function testAnExtractionAbandonedForADayIsRemovedToo(): void
+    {
+        $old = $this->root . '/.fm-uploads/' . str_repeat('a', 32);
+        $this->fs->dumpFile($old . '/Saga/Vol 1.epub', 'half');
+        touch($old, time() - 86400 - 60);
+
+        self::assertSame(200, $this->send('/upload', ['original_path' => 'film.mkv'], 'one'));
+        self::assertDirectoryDoesNotExist($old);
+        self::assertSame(['.', '..', 'film.mkv'], scandir($this->root . '/dir'));
+    }
+
     public function testAFileLargerThanTheFreeSpaceIsRefusedBeforeItStarts(): void
     {
         self::assertSame(409, $this->sendPart(0, 'one', size: \PHP_INT_MAX));

@@ -82,6 +82,7 @@ class FileManagerConfinementTest extends WebTestCase
         $this->fs->mkdir([$this->root . '/dir/sub', $this->root . '/target']);
         $this->fs->dumpFile($this->root . '/note.txt', 'note');
         $this->fs->rename(TestImages::image($this->root . '/dir/sub', 'png', 40, 20), $this->root . '/dir/sub/photo.png');
+        $this->fs->dumpFile($this->root . '/dir/sub/saga.zip', 'opened by the worker');
         $this->fs->dumpFile($this->outside . '/secret.txt', 'secret');
     }
 
@@ -124,6 +125,7 @@ class FileManagerConfinementTest extends WebTestCase
             'fmRenameFile' => ['method' => 'POST', 'route' => '/rename-file', 'values' => ['id' => '/note.txt', 'name' => 'new.txt'], 'kinds' => ['id' => 'entry', 'name' => 'name']],
             // A move, which needs no worker (FileManagerPasteTest)
             'fmPaste' => ['method' => 'POST', 'route' => '/paste', 'values' => ['action' => 'move', 'files' => ['/note.txt'], 'to' => '/target'], 'kinds' => ['files' => 'entry', 'to' => 'path']],
+            'fmExtract' => ['method' => 'POST', 'route' => '/extract', 'values' => ['id' => '/dir/sub/saga.zip'], 'kinds' => ['id' => 'entry']],
             'fmDeleteFolder' => ['method' => 'POST', 'route' => '/delete-folder', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'entry']],
             'fmDeleteFile' => ['method' => 'POST', 'route' => '/delete-file', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'entry']],
             'fmUpload' => ['method' => 'POST', 'route' => '/upload', 'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt'], 'kinds' => ['id' => 'path', 'original_path' => 'upload']],

@@ -12,6 +12,7 @@ use App\BooksBundle\Model\ShelfPreview;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\ShelfRepository;
+use App\CoreBundle\Model\FileManager\FileManagerRoot;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Finder\Finder;
 
@@ -160,8 +161,9 @@ class ShelfCreator
 
     /**
      * How many .epub files of the folder (any letter case of the extension, at any depth) are not registered. Only this
-     * folder is walked, not the whole library as in "find new". Links are left out, since "Add books" does not offer
-     * them, and so are the sub-folders that cannot be read; null when the folder itself cannot be read.
+     * folder is walked, not the whole library as in "find new". Links and the temporary folder of the file manager are
+     * left out, since "Add books" does not offer them, and so are the sub-folders that cannot be read; null when the
+     * folder itself cannot be read.
      *
      * @param list<Book> $books the registered books of the folder
      */
@@ -181,6 +183,7 @@ class ShelfCreator
             $files = new Finder()
                 ->files()
                 ->in($folder)
+                ->exclude(FileManagerRoot::UPLOADS_FOLDER)
                 ->ignoreDotFiles(false)
                 ->ignoreVCS(false)
                 ->ignoreUnreadableDirs()

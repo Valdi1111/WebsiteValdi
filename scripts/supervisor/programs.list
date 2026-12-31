@@ -19,7 +19,7 @@ node|node-services|||
 messenger|core|core_chat core_async|--limit=100 --time-limit=3600|
 # The operations of the anime, the books and the manga, which can take minutes: scans, metadata, covers, conversions
 messenger|library|library_async|--limit=100 --time-limit=3600|
-# The files copied by the file managers. One worker: a disk copies two large files slower than one after the other.
+# What the file managers copy and extract. One worker: a disk copies two large files slower than one after the other.
 # "messenger-download" so that a deploy does not wait for a long copy, and a stop or restart does not cut it
 messenger-download|files|files_async|--limit=100 --time-limit=3600|1
 # The tasks of every game provider, then their pulls: one worker each, to save memory. HoYoverse is last because it has

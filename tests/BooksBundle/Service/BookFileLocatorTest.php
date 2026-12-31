@@ -10,6 +10,7 @@ use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Model\BookFileStatus;
 use App\BooksBundle\Service\BookFileLocator;
 use App\Tests\BooksBundle\Epub\EpubFixture;
+use League\Flysystem\FileAttributes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -24,6 +25,7 @@ use Psr\Log\AbstractLogger;
  * - a library folder that is gone, or empty (the mount point of a disk that is not mounted), is "unavailable", not a
  *   missing file;
  * - status() and findMissing(): the same distinction for one book and for all of them, links included;
+ * - findEpubs(): not the files that the file manager is still extracting;
  * - a library that cannot be reached is logged, a missing file is not.
  */
 class BookFileLocatorTest extends TestCase
@@ -338,5 +340,19 @@ class BookFileLocatorTest extends TestCase
                 $this->assertStringContainsString('Test library', $e->getMessage());
             }
         }
+    }
+
+    /**
+     * The archive that the file manager extracts has its files there, with their names, until it is whole.
+     */
+    public function testFindEpubsLeavesOutTheTemporaryFolderOfTheFileManager(): void
+    {
+        $this->fixture->createFile('library/.fm-uploads/0123/Saga/Vol 2.epub', 'half');
+        $this->fixture->createFile('library/Saga/.fm-uploads/0123/Vol 3.epub', 'half');
+
+        $find = fn (string $folder): array => array_map(static fn (FileAttributes $file): string => $file->path(), $this->locator->findEpubs($this->library, $folder));
+
+        $this->assertEqualsCanonicalizing(['Saga/Vol 1.epub', 'I see.. Dragon summoning.epub', '..hidden/Vol...epub'], $find('/'));
+        $this->assertSame(['Saga/Vol 1.epub'], $find('/Saga'));
     }
 }

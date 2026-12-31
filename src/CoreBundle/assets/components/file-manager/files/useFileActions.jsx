@@ -40,7 +40,8 @@ function entryName(entry) {
 
 /**
  * The actions on a list of entries of the file manager: delete, copy, cut and paste. They do not know where the
- * entries come from (the menu of a row, the rows selected in the table), and they work on one entry or on many.
+ * entries come from (the menu of a row, the rows selected in the table), and they work on one entry or on many. `open` and
+ * `extract` are for one.
  *
  * - `open` opens a folder, or a file in another tab.
  * - `remove` asks first, then deletes a few at a time with the progress (useBulkAction). `onFinish` tells what is left.
@@ -49,6 +50,7 @@ function entryName(entry) {
  * - `paste` copies or moves the clipboard into the open folder, with one request. The server moves at once what stays on
  *   the same disk, and its worker does the rest: the panel in the header shows it, and the folder is loaded again when it
  *   ends (FileManager). What the server refuses goes back to the clipboard, to paste it somewhere else.
+ * - `extract` asks the worker for the content of a .zip file, which the panel shows too.
  *
  * What is done at once loads the open folder again at its end, and the tree when folders were deleted.
  *
@@ -58,7 +60,8 @@ function entryName(entry) {
  *     copy: (entries: FileEntry[]) => void,
  *     cut: (entries: FileEntry[]) => void,
  *     paste: () => void,
- * }} open, remove, copy and cut are stable
+ *     extract: (entry: FileEntry) => void,
+ * }} all but paste are stable
  */
 export default function useFileActions() {
     const {
@@ -172,5 +175,16 @@ export default function useFileActions() {
         }
     }, [api, clipboard, folderId, message, setClipboard, setSelectedFile, entryChanged, reloadFiles, refreshActivities]);
 
-    return { open, remove, copy, cut, paste };
+    const extract = React.useCallback(async entry => {
+        try {
+            await api.fmExtract(entry.id);
+        } catch (error) {
+            message.error(errorDetail(error));
+            return;
+        }
+        message.info(`Extracting ${entry.title}: you can close the page`);
+        refreshActivities();
+    }, [api, message, refreshActivities]);
+
+    return { open, remove, copy, cut, paste, extract };
 }

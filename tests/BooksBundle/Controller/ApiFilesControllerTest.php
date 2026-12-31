@@ -11,6 +11,7 @@ use App\CoreBundle\Controller\FileTagsTrait;
 use App\CoreBundle\Controller\OpenedFilesTrait;
 use App\CoreBundle\Exception\FileManagerException;
 use App\CoreBundle\Model\FileManager\FileTagColor;
+use App\CoreBundle\Service\FileManager\ExtractProgress;
 use App\CoreBundle\Service\FileManager\FileMetadataReader;
 use App\CoreBundle\Service\FileManager\FileMover;
 use App\CoreBundle\Service\FileManager\FileTags;
@@ -94,6 +95,7 @@ class ApiFilesControllerTest extends TestCase
         $this->fs->mkdir([$root . '/existing-folder', $root . '/target-folder']);
         $this->fs->dumpFile($root . '/note.txt', "original content\n");
         $this->fs->dumpFile($root . '/existing-folder/nested.txt', 'nested');
+        $this->fs->dumpFile($root . '/saga.zip', 'opened by the worker');
         // A file being uploaded in parts, for the cancellation
         $this->fs->dumpFile($root . '/.fm-uploads/' . self::UPLOAD, 'first part');
 
@@ -247,6 +249,7 @@ class ApiFilesControllerTest extends TestCase
             'fmRenameFolder' => Request::create('/rename-folder', 'POST', ['id' => '/existing-folder', 'name' => 'renamed-folder']),
             'fmRenameFile' => Request::create('/rename-file', 'POST', ['id' => '/note.txt', 'name' => 'renamed.txt']),
             'fmPaste' => Request::create('/paste', 'POST', ['action' => 'move', 'files' => ['/note.txt'], 'to' => '/target-folder']),
+            'fmExtract' => Request::create('/extract', 'POST', ['id' => '/saga.zip']),
             'fmDeleteFolder' => Request::create('/delete-folder', 'POST', ['id' => '/existing-folder']),
             'fmDeleteFile' => Request::create('/delete-file', 'POST', ['id' => '/note.txt']),
             'fmUpload' => $this->uploadRequest(),
@@ -270,6 +273,7 @@ class ApiFilesControllerTest extends TestCase
 
         return match ($method) {
             'fmPaste' => [$request, new FileMover(new LockFactory(new InMemoryStore()), new InMemoryOpenedFileRepository(), new InMemoryFileTagRepository()->service(), new NullLogger()), new PasteProgress(new ArrayAdapter()), new MessageBus()],
+            'fmExtract' => [$request, new ExtractProgress(new ArrayAdapter()), new MessageBus()],
             'fmUpload', 'fmUploadPart' => [$request, new LockFactory(new InMemoryStore())],
             default => [$request],
         };
@@ -333,8 +337,8 @@ class ApiFilesControllerTest extends TestCase
             $response = $this->controller($controllerClass, $root, $adminRole)->{$action}(...$this->writeArgumentsFor($action));
 
             $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), sprintf('%s::%s() must work for %s.', $controllerClass, $action, $adminRole));
-            if (method_exists(FileTagsTrait::class, $action)) {
-                $this->assertSame($before, $this->snapshot($root), sprintf('%s::%s() writes in the database only.', $controllerClass, $action));
+            if ($action === 'fmExtract' || method_exists(FileTagsTrait::class, $action)) {
+                $this->assertSame($before, $this->snapshot($root), sprintf('%s::%s() writes in the database, or asks the worker.', $controllerClass, $action));
             } else {
                 $this->assertNotSame($before, $this->snapshot($root), sprintf('%s::%s() did nothing.', $controllerClass, $action));
             }

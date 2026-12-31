@@ -21,8 +21,9 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Mercure\HubInterface;
 
 /**
- * "Paste" on the videos host, from the request to the end of the work of the worker. The paths and the roles of the
- * request are tried by FileManagerConfinementTest, a file that is copied by FileMoverTest.
+ * "Paste" and "Extract" on the videos host, from the request to the end of the work of the worker. The paths and the roles
+ * of the requests are tried by FileManagerConfinementTest, a file that is copied by FileMoverTest, an archive by
+ * ArchiveExtractorTest.
  */
 class FileManagerPasteTest extends WebTestCase
 {
@@ -233,6 +234,47 @@ class FileManagerPasteTest extends WebTestCase
         self::assertEqualsCanonicalizing(['completed', 'stopped'], array_column($this->activities(), 'status'));
     }
 
+    public function testTheWorkerExtractsAnArchive(): void
+    {
+        $zip = new \ZipArchive();
+        $zip->open($this->root . '/Films (2026)/Saga.ZIP', \ZipArchive::CREATE);
+        $zip->addFromString('one.mkv', 'one');
+        $zip->addFromString('two.mkv', 'two');
+        $zip->close();
+        $this->fs->mkdir($this->root . '/Films (2026)/Saga');
+
+        $this->extract('/Films (2026)/Saga.ZIP');
+
+        [$row] = $this->activities();
+        self::assertSame(
+            ['Extract Saga.ZIP', 'queued', 0, 0, true, true, '/files/Films%20%282026%29', ['/files/Films%20%282026%29']],
+            [$row['title'], $row['status'], $row['processed'], $row['total'], $row['in_bytes'], $row['can_stop'], $row['link'], $row['pages']],
+        );
+        self::assertSame('videos.files.' . $row['id'], $row['key']);
+
+        self::assertSame(1, self::consumeQueuedMessages('files_async'));
+
+        self::assertSame(['Saga', 'Saga (1)', 'Saga.ZIP', 'b.mkv'], $this->names('/Films (2026)'));
+        self::assertSame(['one.mkv', 'two.mkv'], $this->names('/Films (2026)/Saga (1)'));
+        [$row] = $this->activities();
+        self::assertSame(
+            ['completed', 6, 6, '/files/Films%20%282026%29/Saga%20%281%29', ['/files/Films%20%282026%29']],
+            [$row['status'], $row['processed'], $row['total'], $row['link'], $row['pages']],
+        );
+    }
+
+    public function testOnlyAZipFileIsExtracted(): void
+    {
+        $this->fs->dumpFile($this->root . '/comic.cbz', 'comic');
+        $this->fs->mkdir($this->root . '/folder.zip');
+
+        self::assertSame('Only a .zip file can be extracted.', $this->extract('/comic.cbz', 400)['detail']);
+        self::assertSame('File not found!', $this->extract('/folder.zip', 409)['detail']);
+        self::assertSame('File not found!', $this->extract('/gone.zip', 409)['detail']);
+        self::assertQueuedMessageCount(0, 'files_async');
+        self::assertSame([], $this->activities());
+    }
+
     public function testTheLinkOfAFolderThatCaddyWouldNotOpen(): void
     {
         $this->fs->mkdir($this->root . '/old.PHP/x y');
@@ -251,6 +293,17 @@ class FileManagerPasteTest extends WebTestCase
     private function paste(string $action, mixed $files, string $to, int $status = 200): array
     {
         $this->client->jsonRequest('POST', self::url('videos.domain_name', '/api/files/paste'), ['action' => $action, 'files' => $files, 'to' => $to]);
+        self::assertResponseStatusCodeSame($status);
+
+        return self::jsonResponse($this->client);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extract(string $archive, int $status = 200): array
+    {
+        $this->client->jsonRequest('POST', self::url('videos.domain_name', '/api/files/extract'), ['id' => $archive]);
         self::assertResponseStatusCodeSame($status);
 
         return self::jsonResponse($this->client);

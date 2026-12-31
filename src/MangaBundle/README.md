@@ -462,10 +462,10 @@ A tap in the middle has its effect at once. The second one of a double tap shows
 
 **On a phone** (a window less than 576 px wide, or a device used with the fingers, such as a tablet) there are two bars over the pages (`ReaderBars`). The pages have the whole window, so showing the bars moves nothing. They show when a part opens, until the first turn.
 
-- At the top: full screen (it goes on in the next part), the name of the part, the list of the parts (`PartSelect`, the same as on a desktop, without the search), settings.
+- At the top: full screen (it goes on in the next part), the name of the part and of its series, the list of the parts (`PartSelect`, the same as on a desktop, without the search), settings.
 - At the bottom: the previous part, "12 / 153" and the next part. A tap on "12 / 153" opens a field to type a page. From right to left the two buttons are mirrored: the next part is on the left.
 - On top of the bar at the bottom: the progress (`ThinBlocks`), a line 2 px high with one block for each page, without numbers. It stays at the bottom of the screen when the bars hide, and a tap goes through it.
-- There is no button back to the series: the end of the part has one, and the back button of the browser leads to the page the reader was opened from.
+- There is no arrow back to the series: a tap on the two names at the top leads there, and so does the button at the end of the part. The back button of the browser leads to the page the reader was opened from.
 
 **On a desktop** there is a panel on the right (`ReaderPanel`), with the page and the part to go to and the settings. The full screen is a round button at the top right of the pages, which shows with the panel.
 

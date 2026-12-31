@@ -3,6 +3,7 @@
 namespace App\Tests\CoreBundle\Controller;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -57,6 +58,42 @@ class ProfileControllersTest extends WebTestCase
             ['id' => 42, 'email' => 'me@example.test', 'roles' => ['ROLE_ADMIN_BOOKS', 'ROLE_USER', 'ROLE_USER_BOOKS', 'ROLE_USER_GAMES'], 'avatar_url' => null, 'impersonated' => false],
             self::jsonResponse($client),
         );
+    }
+
+    public function testThePagesNameTheOtherSitesThatTheUserCanOpen(): void
+    {
+        $client = $this->createClientWithoutDatabase();
+        // ROLE_USER_BOOKS only through the hierarchy
+        $this->logIn($client, $this->createUser(['ROLE_USER_GAMES', 'ROLE_ADMIN_BOOKS']));
+
+        // Not the one that is open, and not the ones without the role
+        $this->assertSame([['Games', 'games.domain_name']], $this->otherSites($client, 'books.domain_name'));
+        $this->assertSame([['Books', 'books.domain_name']], $this->otherSites($client, 'games.domain_name'));
+        $this->assertSame([['Books', 'books.domain_name'], ['Games', 'games.domain_name']], $this->otherSites($client, 'domain_name'));
+    }
+
+    public function testThePagesNameNoSiteWithoutTheirRole(): void
+    {
+        $client = $this->createClientWithoutDatabase();
+        $this->logIn($client, $this->createUser(['ROLE_USER']));
+
+        $this->assertSame([], $this->otherSites($client, 'domain_name'));
+    }
+
+    /**
+     * @return list<array{string, string}> the name of each site of the avatar menu, and the parameter of its host
+     */
+    private function otherSites(KernelBrowser $client, string $hostParameter): array
+    {
+        $client->request('GET', self::url($hostParameter, '/profile'));
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(1, preg_match('/const OTHER_SITES = (.*);/', (string) $client->getResponse()->getContent(), $match));
+        $parameters = [];
+        foreach (self::hostParameters() as [$parameter]) {
+            $parameters['//' . static::getContainer()->getParameter($parameter) . '/'] = $parameter;
+        }
+
+        return array_map(static fn (array $site): array => [$site['name'], $parameters[$site['url']]], json_decode($match[1], true, flags: JSON_THROW_ON_ERROR));
     }
 
     public function testApiMeRolesReturnsAssignedAndInheritedRolesWithTheirDetails(): void

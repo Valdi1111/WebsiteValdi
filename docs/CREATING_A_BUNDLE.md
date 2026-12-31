@@ -126,6 +126,8 @@ twig:
         example_domain_name: '%example.domain_name%'
 ```
 
+Use this global to add the site to `templates/favicon.html.twig` (the icon of its browser tab) and to `templates/other_sites.html.twig` (the menu between the sites, with the role that opens it).
+
 *(Optional)* You can also place bundle-specific `doctrine.yaml`, `framework.yaml`, `messenger.yaml`, `monolog.yaml`, or `cache.yaml` files inside `src/ExampleBundle/config/packages/` (following the pattern in `AnimeBundle`, `HoyoverseBundle`, and `GryphlineBundle`).
 
 ### Encrypted columns

@@ -13,6 +13,13 @@ const PROFILE_URL = '/profile';
 // Core admin page, outside of the bundle apps' routers like the profile
 const ADMIN_USERS_URL = '/admin/users';
 
+/** The other sites that the user can open (other_sites.html.twig), each with the icon of its browser tab */
+const SITE_ITEMS = OTHER_SITES.map(({ name, url, icon }) => ({
+    key: `site-${name}`,
+    label: <a href={url}>{name}</a>,
+    icon: <img src={icon} alt="" width={14} height={14}/>,
+}));
+
 // On phones (below antd's `sm`) the header keeps only a thin edge instead of antd's 50px on each side, and the
 // navbar items are narrower, so that the horizontal menu shows its items instead of folding them into "···"
 const MOBILE_HEADER_PADDING = '0 8px';
@@ -21,8 +28,9 @@ const TABLET_HEADER_PADDING = '0 24px';
 const MOBILE_MENU_THEME = { components: { Menu: { itemPaddingInline: 10, iconMarginInlineEnd: 6 } } };
 
 /**
- * Layout of the pages of a bundle: the header with the navbar and the avatar menu, and the page below it. Inside an
- * ActivityProvider the header also has the operations of the site, for its admins.
+ * Layout of the pages of a bundle: the header with the navbar and the avatar menu, which also leads to the other sites
+ * of the user, and the page below it. Inside an ActivityProvider the header also has the operations of the site, for its
+ * admins.
  *
  * @param {Object[]} [navbarItems] items of the horizontal menu, each with the `pathname_regex` of its pages
  * @param {React.ReactNode} [navbarExtra] shown in the header between the navbar and the avatar (a selector)
@@ -88,6 +96,7 @@ export default function PageLayout({ navbarItems = [], navbarExtra = null, dropd
                         user
                             ? { key: 'account', type: 'group', label: user.email, children: [profileItem, ...adminItems] }
                             : profileItem,
+                        ...(SITE_ITEMS.length > 0 ? [{ type: 'divider' }, ...SITE_ITEMS] : []),
                         {
                             type: 'divider',
                         },

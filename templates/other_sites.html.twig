@@ -1,0 +1,13 @@
+{# The sites that the user has the role for, but the one that is open: a list for the avatar menu (PageLayout.jsx) #}
+{% set sites = [
+    {name: 'Anime', role: 'ROLE_USER_ANIME', host: anime_domain_name, icon: asset('build/images/anime-favicon.ico')},
+    {name: 'Books', role: 'ROLE_USER_BOOKS', host: books_domain_name, icon: asset('build/images/books-favicon.ico')},
+    {name: 'Manga', role: 'ROLE_USER_MANGA', host: manga_domain_name, icon: asset('build/images/manga-favicon.ico')},
+    {name: 'Games', role: 'ROLE_USER_GAMES', host: games_domain_name, icon: asset('build/images/games-favicon.ico')},
+    {name: 'Videos', role: 'ROLE_USER_VIDEOS', host: videos_domain_name, icon: asset('build/images/videos-favicon.ico')},
+] %}
+{% set others = [] %}
+{% for site in sites|filter(site => site.host is not same as(app.request.host) and is_granted(site.role)) %}
+    {% set others = others|merge([{name: site.name, url: '//' ~ site.host ~ '/', icon: site.icon}]) %}
+{% endfor %}
+{{ others|json_encode|raw }}

@@ -578,7 +578,7 @@ A shelf whose folder is gone is left out. When one of the two sites cannot be re
 
 | Route | Behaviour |
 | :--- | :--- |
-| `PUT /shelves/{shelf}/match` `{mangabaka_id}` | Matches the shelf with a series and reads it at once. `null` removes the match, which is then never set again by itself. `422` when MangaBaka does not have the series, `503` when it does not answer |
+| `PUT /shelves/{shelf}/match` `{mangabaka_id}` | Matches the shelf with a series and reads it at once. The worker then looks for its sub-folders in the new saga. `null` removes the match, which is then never set again by itself. `422` when MangaBaka does not have the series, `503` when it does not answer |
 | `PUT /shelves/{shelf}/metadata` `{description, authors, artists, genres, status, year, locked}` | Writes them. A field that changes is locked, and `locked` replaces the list of the locked fields (`title` is the name) |
 | `PUT /shelves/{shelf}/part/match` `{folder, mangabaka_id}`, `PUT /shelves/{shelf}/part/metadata` `{folder, description, authors, …}` | The same two for a sub-folder. They answer its group, as `PUT /shelves/{shelf}/part` does (§4.3) |
 | `GET /shelves/{shelf}/covers` | The covers of its series on MangaBaka, `{covers: [{id, url, label}]}`: the one of the series, then the ones of the volumes, English and Japanese. None without a match |

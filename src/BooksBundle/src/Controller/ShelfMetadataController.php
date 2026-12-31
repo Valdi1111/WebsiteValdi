@@ -6,6 +6,7 @@ use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Model\Api\ShelfFolderInput;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\Metadata\CoverManager;
+use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\ShelfView;
 use App\CoreBundle\Controller\MetadataRequestTrait;
@@ -43,7 +44,8 @@ class ShelfMetadataController extends AbstractController
     }
 
     /**
-     * Matches the shelf with a series of MangaBaka and reads its metadata, or removes the match.
+     * Matches the shelf with a series of MangaBaka and reads its metadata, or removes the match. The worker then looks for its
+     * sub-folders in the new saga.
      */
     #[Route('/match', name: 'match', methods: ['PUT'])]
     public function match(
@@ -51,8 +53,12 @@ class ShelfMetadataController extends AbstractController
         #[MapEntity(message: 'Shelf not found.')] Shelf $shelf,
         #[MapRequestPayload] MetadataMatchInput         $input,
         ShelfMetadataUpdater                            $updater,
+        ShelfMetadataRefresher                          $refresher,
     ): Response {
         $this->changeMatch($updater, $shelf, $input);
+        if ($input->mangabakaId !== null && $this->view->hasSubFolders($shelf)) {
+            $refresher->startAgain($shelf);
+        }
 
         return $this->json($this->view->detail($user, $shelf));
     }

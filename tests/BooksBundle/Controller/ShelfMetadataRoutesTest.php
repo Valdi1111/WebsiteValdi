@@ -10,6 +10,7 @@ use App\BooksBundle\Model\Api\ShelfFolderInput;
 use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Repository\ShelfRepository;
 use App\BooksBundle\Service\Metadata\CoverManager;
+use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
 use App\BooksBundle\Service\Metadata\ShelfMetadataUpdater;
 use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\ShelfView;
@@ -19,6 +20,7 @@ use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
 use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\Tests\CoreBundle\Controller\WithoutDatabaseClientTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -129,6 +131,22 @@ class ShelfMetadataRoutesTest extends WebTestCase
 
         $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/match'), ['mangabaka_id' => 0]);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    #[TestWith([true, 84752, 1])]
+    #[TestWith([false, 84752, 0])]
+    #[TestWith([true, null, 0])]
+    public function testTheSubFoldersAreLookedForInTheNewSaga(bool $hasSubFolders, ?int $id, int $queued): void
+    {
+        $client = $this->client('ROLE_ADMIN_BOOKS', $hasSubFolders);
+        static::getContainer()->set(ShelfMetadataUpdater::class, $this->createStub(ShelfMetadataUpdater::class));
+        $refresher = $this->createMock(ShelfMetadataRefresher::class);
+        $refresher->expects($this->exactly($queued))->method('startAgain');
+        static::getContainer()->set(ShelfMetadataRefresher::class, $refresher);
+
+        $client->jsonRequest('PUT', self::url('books.domain_name', self::SHELF . '/match'), ['mangabaka_id' => $id]);
+
+        self::assertResponseIsSuccessful();
     }
 
     public function testAMatchWhenMangaBakaDoesNotAnswer(): void
@@ -257,7 +275,7 @@ class ShelfMetadataRoutesTest extends WebTestCase
         static::getContainer()->set(MangaBakaClient::class, new MangaBakaClient(new MockHttpClient($answer, 'https://api.mangabaka.org'), new MockClock(), new RequestStack()));
     }
 
-    private function client(string $role): KernelBrowser
+    private function client(string $role, bool $hasSubFolders = false): KernelBrowser
     {
         $user = self::role('ROLE_USER_BOOKS', 'Books', 'Books');
         $this->roles = ['ROLE_USER_BOOKS' => $user, 'ROLE_ADMIN_BOOKS' => self::role('ROLE_ADMIN_BOOKS', 'Books admin', 'Books', $user)];
@@ -266,6 +284,7 @@ class ShelfMetadataRoutesTest extends WebTestCase
         $view = $this->createStub(ShelfView::class);
         $view->method('detail')->willReturnCallback(static fn (object $user, Shelf $shelf): array => ['detail' => 'of shelf ' . $shelf->getId()]);
         $view->method('section')->willReturnCallback(static fn (Shelf $shelf, string $folder): array => $folder === 'Gone' ? throw MetadataException::notFound('No book of the shelf is in this folder.') : ['section' => $folder]);
+        $view->method('hasSubFolders')->willReturn($hasSubFolders);
         static::getContainer()->set(ShelfView::class, $view);
         // At each request: Doctrine is reset before
         static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, static function (RequestEvent $event): void {

@@ -20,6 +20,7 @@ import useDeleteShelf from "@BooksBundle/components/library/shelves/useDeleteShe
 import useBookUpdates, { useDebouncedCallback, useNewCovers, withoutThumbnail } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import { compareVolumes, natural } from "@BooksBundle/utils/shelf";
+import { useRefreshActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
@@ -115,6 +116,7 @@ function ShelfContent({ shelfId }) {
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
     const refreshMetadata = useRefreshMetadata();
+    const refreshActivities = useRefreshActivities();
     const { run, running, dialog } = useBulkAction();
 
     // Only the answer to the last request is used
@@ -299,7 +301,11 @@ function ShelfContent({ shelfId }) {
                 match={id => api.shelves().match(shelf.id, id)}
                 open={drawer === 'match'}
                 onClose={closeDrawer('match')}
-                onSaved={onShelfSaved}
+                onSaved={saved => {
+                    onShelfSaved(saved);
+                    // The worker looks for the sub-folders in the new saga
+                    refreshActivities();
+                }}
             />
             {section && <>
                 <ShelfEditDrawer shelf={shelf} section={section} open={drawer === 'edit-section'} onClose={closeDrawer('edit-section')} onSaved={onSectionSaved}/>

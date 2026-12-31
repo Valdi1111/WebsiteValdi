@@ -182,6 +182,14 @@ class ShelfView
     }
 
     /**
+     * Whether some of its books are in a sub-folder.
+     */
+    public function hasSubFolders(Shelf $shelf): bool
+    {
+        return array_any($this->bookRepository->findByShelf($shelf), static fn (Book $book): bool => BookFolderGrouper::folderOf((string) $book->getUrl(), (string) $shelf->getPath()) !== null);
+    }
+
+    /**
      * As on the home page (Dashboard): the book read last, or the next one that is not finished, or the last one that was
      * left halfway. A book without its file is passed over, as if it were finished.
      *

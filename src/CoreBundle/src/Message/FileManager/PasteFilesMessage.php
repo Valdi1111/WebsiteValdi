@@ -10,14 +10,11 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * without the files that the request has renamed. The state of its run is in PasteProgress.
  */
 #[AsMessage('files_async')]
-final readonly class PasteFilesMessage
+final readonly class PasteFilesMessage implements FilesOperationInterface
 {
     /**
-     * @param string                            $id          the one of its run
-     * @param ActivitySite                      $site        whose panel shows it
-     * @param array{id: int, name: string}|null $library     the one the file manager is of
-     * @param string                            $address     the page of the file manager ("/files")
-     * @param string                            $folder      its root, on the server
+     * @param array{id: int, name: string}|null $library
+     * @param string                            $folder      the root of the file manager, on the server
      * @param string                            $fileManager its key (FileManagerTrait::getFileManagerKey())
      * @param array<string, int>                $files       their size, by their path in the root
      * @param string                            $to          the folder they go to, in the root

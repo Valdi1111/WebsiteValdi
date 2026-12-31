@@ -2,6 +2,7 @@
 
 namespace App\HoyoverseBundle\Message\Profile;
 
+use App\GamesBundle\Message\PacedMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
@@ -11,13 +12,12 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * Represents a pagination task to fetch, parse, and persist a single page
  * of diary ledger entries for a specific game profile, currency, and billing period.
  *
- * Dispatched sequentially with a rate-limiting delay to iteratively traverse
- * upstream HoYoverse diary endpoints without triggering anti-scraping blocks.
+ * Each page queues the next one. PagePaceMiddleware sets the pace, the same for the pages of all the users.
  * The state of the month (HoyoverseDiaryMonth) says which page is the next one:
  * a message for another page does nothing.
  */
 #[AsMessage('hoyoverse_diary')]
-class SyncDiaryPageProfileMessage implements ProfileTaskMessageInterface
+class SyncDiaryPageProfileMessage implements ProfileTaskMessageInterface, PacedMessageInterface
 {
     public function __construct(
         private readonly int               $gameProfileId,
@@ -52,5 +52,10 @@ class SyncDiaryPageProfileMessage implements ProfileTaskMessageInterface
     public function getPage(): int
     {
         return $this->page;
+    }
+
+    public static function getPaceKey(): string
+    {
+        return 'hoyoverse_diary';
     }
 }

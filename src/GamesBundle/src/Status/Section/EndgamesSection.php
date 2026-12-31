@@ -16,6 +16,7 @@ use App\GamesBundle\Presenter\EndgamesPresenter;
 use App\GamesBundle\Presenter\ProfileSummaryPresenter;
 use App\GamesBundle\Service\DurationFormatter;
 use App\GamesBundle\Service\Endgame\EndgameStatusBuilder;
+use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\GamesBundle\Service\Profile\ProfileSettingsReader;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
@@ -38,6 +39,7 @@ class EndgamesSection implements ProfileSectionInterface
         private readonly ProfileSettingsReader $settingsReader,
         private readonly DurationFormatter $durationFormatter,
         private readonly ClockInterface $clock,
+        private readonly GameProfileRegistry $registry,
     ) {
     }
 
@@ -82,7 +84,13 @@ class EndgamesSection implements ProfileSectionInterface
 
         $settings = ($this->settingsReader->read($context)['endgames'] ?? null)?->extra['endgamesSettings'] ?? null;
 
-        return new EndgamesData($readout, EndgameSettings::resolve($service::getEndgameDefinitions(), $settings));
+        $provider = $this->registry->getProviders()[$context->ref->provider] ?? null;
+        $daysBeforeEnd = [];
+        foreach ($service::getEndgameDefinitions() as $definition) {
+            $daysBeforeEnd[$definition->key] = $provider?->getEndgameDaysBeforeEnd($service, $definition) ?? $definition->defaultDaysBeforeEnd;
+        }
+
+        return new EndgamesData($readout, EndgameSettings::resolve($service::getEndgameDefinitions(), $settings), $daysBeforeEnd);
     }
 
     public function present(GameProfileInterface $profile, object $data): UniversalEmbed
@@ -114,6 +122,7 @@ class EndgamesSection implements ProfileSectionInterface
         $done = 0;
         $unavailable = 0;
         $nextEnd = null;
+        $urgentFrom = null;
         foreach ($data->readout->modes as $mode) {
             $endTime = $mode->getEndTime();
             if (!$mode->isSuccessful()) {
@@ -136,8 +145,15 @@ class EndgamesSection implements ProfileSectionInterface
             $needsAction = array_filter($active, static fn ($endgame): bool => $endgame->needsReminder($targets[$endgame->getVariant()])) !== [];
             if (!$needsAction) {
                 $done++;
-            } elseif ($nextEnd === null || $endTime < $nextEnd) {
+                continue;
+            }
+            if ($nextEnd === null || $endTime < $nextEnd) {
                 $nextEnd = $endTime;
+            }
+            $days = $data->daysBeforeEnd[$mode->definition->key] ?? $mode->definition->defaultDaysBeforeEnd;
+            $modeUrgentFrom = $endTime->modify(sprintf('-%d hours', $days * 24));
+            if ($urgentFrom === null || $modeUrgentFrom < $urgentFrom) {
+                $urgentFrom = $modeUrgentFrom;
             }
         }
 
@@ -155,6 +171,6 @@ class EndgamesSection implements ProfileSectionInterface
             $value .= sprintf(' · %d unavailable', $unavailable);
         }
 
-        return new SummaryLine($this->getLabel(), $value, $this->getIcon(), attention: $nextEnd !== null, endsAt: $nextEnd);
+        return new SummaryLine($this->getLabel(), $value, $this->getIcon(), attention: $nextEnd !== null, endsAt: $nextEnd, urgentFrom: $urgentFrom);
     }
 }

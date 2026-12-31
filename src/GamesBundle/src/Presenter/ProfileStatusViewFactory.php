@@ -83,6 +83,7 @@ class ProfileStatusViewFactory
             until: $line->until,
             items: $line->items,
             endsAt: $line->endsAt,
+            urgentFrom: $line->urgentFrom,
         );
     }
 

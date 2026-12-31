@@ -18,7 +18,7 @@ The analysis behind the bundle, with the facts verified against a live account, 
 | **Profile sync** | ✅ | One game profile per server region, from the launcher role list; the profile icon is the game's icon (§ 2.4) |
 | **Stamina reminder** | ✅ | Waveplates (cap `240`), every 30 minutes, with a threshold per profile (§ 3.2) |
 | **Dailies reminder** | ✅ | Daily activity (`100`), 21:00 server time (§ 3.2) |
-| **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 21:00 server time (§ 3.2) |
+| **Weeklies reminder** | ✅ | Weekly boss challenges left, Sunday 12:00 server time (§ 3.2) |
 | **Redeem code notification** | ✅ | Notification only (codes are redeemed in game), once per code and profile (§ 3.3) |
 | **Pulls import reminder** | ✅ | When the last import is as old as the days chosen in the profile (30 by default), then after the same days ([GamesBundle § 4.3](../GamesBundle/README.md#43-last-pulls-import-and-reminder)) |
 | **Pull tracker: convene history URL** | ✅ | PC only: a PowerShell script finds the link in the game log, the user pastes it, the 13 banner types are imported in the background (§ 4.3, § 4.4) |
@@ -168,7 +168,7 @@ One batch handler per task (`MessageHandler/Batch`) picks the active profiles wi
 | :--- | :--- | :--- | :--- |
 | `stamina` | every 30 minutes | `stamina_check`, `stamina_threshold` | Waveplates at or above the threshold; threshold off (`-1`) = only when full. One notification until the Waveplates go down (`ReminderGate`, see the [GamesBundle design notes](../GamesBundle/README.md#4-design-notes)) |
 | `dailies_reminder` | 21:00 server time, per region | `dailies_check` | `Liveness < LivenessMaxCount` (daily reset at 04:00 server time) |
-| `weeklies_reminder` | Sunday 21:00 server time, per region | `weeklies_check` | `WeeklyInstCount > 0` (weekly reset on Monday 04:00 server time) |
+| `weeklies_reminder` | Sunday 12:00 server time, per region | `weeklies_check` | `WeeklyInstCount > 0` (weekly reset on Monday 04:00 server time) |
 
 - **Regions**: a regional task is one batch message per key of `kurogames.timezones`, whose cron runs in that timezone (`AbstractTaskScheduleProvider`). The message carries the region key itself (`America`, `Europe`…), which is what `parsed_timezone` of the profile stores: a profile of an unknown region has `UTC` there and is left out.
 - **Errors** (`AbstractProfileTaskMessageHandler`): a refused session (`KurogamesAuthException`) ends the message **without a Messenger retry**. The account is flagged, so a retry would fail the same way (without even reaching Kuro once its access token has expired, § 2.2) and § 3.4 tells the user at its next run. Any other error, outages included, is logged and thrown again, so Messenger retries it (10 s, 20 s, 40 s): a daily or weekly reminder lost to a timeout would not come back before the reset.
@@ -178,16 +178,16 @@ One batch handler per task (`MessageHandler/Batch`) picks the active profiles wi
 
 Global accounts have no web redemption: new codes are **notified**, never redeemed (like Honkai Impact 3rd in HoyoverseBundle). Source: `GET https://api.ennead.cc/codes/wuwa` (`kurogames.redeemable_codes.client`) → `[{"code": "...", "rewards": ["Astrite x50", ...]}]`, the active codes only.
 
-- **Task** `code_redeem`, every 15 minutes: `CodeRedeemBatchHandler` reads the codes once, then notifies every active profile with `code_redeem` on (default on) directly, without per-profile messages. `kurogames:task code_redeem --profile-id` runs `CodeRedeemProfileHandler`, which reads the codes and applies the same rules to one profile.
-- **Once per code and per profile**: `manual_notified_{profile}_{code}` in `kurogames.code_notifications.cache`, which never expires (some codes stay active for years). The key is saved right after the notification of that profile is sent, so a failed send or a replayed message never notifies twice the profiles already done.
-- **One notification per run**: the codes a profile has not seen yet go in a single message (one field per code with its rewards, 20 codes per message at most), with where to redeem them: *Settings → Other Settings → Redemption Code*, from Union Level 2.
-- **First run**: nothing is silently marked as seen. Each profile gets one message with the codes active at that time, as the manual-only games of HoYoverse notify the active codes on their first run; the same holds for a profile added later or one that turns the setting on.
+- **Task** `code_redeem`, every 15 minutes: `CodeRedeemBatchHandler` reads the codes once, when a profile needs them, then notifies the active profiles with `code_redeem` on (default on) directly, without per-profile messages. `kurogames:task code_redeem --profile-id` runs `CodeRedeemProfileHandler`, which reads the codes and applies the same rules to one profile.
+- **Once per code and per profile**: `manual_notified_{profile}_{code}` in `kurogames.code_notifications.cache`, which never expires (some codes stay active for years). The key is saved right after the notification is sent, so a failed send is tried again by the next run. A profile that no notification can reach (no platform chosen, or no account linked) is skipped, and gets the active codes once it can be reached.
+- **One notification per run** (`ManualCodeNotifier` of the [GamesBundle](../GamesBundle/README.md#4-design-notes), shared with the manual-only games of HoYoverse): the profiles that miss the same codes share a single message, which mentions their users and holds nothing about a player (one field per code with its rewards, 20 codes per message at most), with where to redeem them: *Settings → Other Settings → Redemption Code*, from Union Level 2.
+- **First run**: nothing is silently marked as seen. The first message holds the codes active at that time; the same holds for a profile added later or one that turns the setting on.
 - **Errors**: an unreachable source or an answer that is not a list remembers nothing; the batch throws nothing and the next run tries again (the per-profile message is retried by Messenger).
 - **Durability caveat**: the "already notified" keys live in a cache pool, not in the database. The pool sits under `var/share/` and is kept across `cache:clear` and deploys, but clearing it (`cache:pool:clear kurogames.code_notifications.cache`, a wiped `var/share/`, a server move) makes the next run notify every active code to every profile again, and forgets the markers of § 3.4.
 
 ### 3.4 Token refresh (`MessageHandler/Batch/TokenRefreshBatchHandler`)
 
-Task `token_refresh`, daily at 03:00. Access tokens last 72 hours and reads renew them on demand (§ 2.2); this task keeps the accounts nobody reads alive, and is the one place that tells the user about a lost session.
+Task `token_refresh`, daily at 10:00: by day, because its notifications ring a phone. Access tokens last 72 hours and reads renew them on demand (§ 2.2); this task keeps the accounts nobody reads alive, and is the one place that tells the user about a lost session.
 
 - **Renewal**: every account whose access token expires within 24 hours (or has none) goes through `KurogamesSessionService::refresh()`: each account is renewed about every two days, so its rotating auto token never goes unused (how long an unused one lasts is unknown). An account with `token_refresh_failed` is skipped: its auto token is dead, and asking every day would only send Kuro a refused token until the user logs in. Its notification below is still handled.
 - **Notifications on state transitions only**: "Kuro Games Session Expired" (log in again) the first time an account is found with `token_refresh_failed`, "Kuro Games Session Restored" once the flag is gone. The flag belongs to the session service, which also sets it during a reminder and clears it on a new login, so the transition is read from a marker, `token_failure_notified_{account}` (same never-expiring pool as § 3.3), not from this run alone. The handler never changes the flag. The marker is saved only once the notification is sent: a failed send is tried again by the next run.
@@ -262,7 +262,7 @@ The merge handles one banner type at a time, whatever the source, and is **inser
 
 **Where the URL lives**: in the cache of the operation tracker (`kurogames.pull_import_status.cache`), under a key of its own (`pull_op_url_{operation}`, one hour like the operation), never inside the operation, which is published on Mercure and returned by the API. The messages only carry the operation id, the profile id, the banner type and their retry counters. The URL is deleted when the operation ends: last type, expired link, any failure that closes it, or the dead-operation check.
 
-`ImportConveneRecordsHandler` imports one banner type, then queues the next one with a jitter of 1.5 to 2.5 s: the thirteen types form a **chain**, so the convene record API never sees two requests of one import together and an expired link stops it at once.
+`ImportConveneRecordsHandler` imports one banner type, then queues the next one: the thirteen types form a **chain**, so an expired link stops it at once. The requests are 2 seconds apart on average, for all the imports together ([`PagePaceMiddleware`](../GamesBundle/README.md#4-design-notes)).
 
 | Event | Effect |
 | :--- | :--- |
@@ -417,9 +417,9 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | :--- | :--- | :--- | :--- |
 | `stamina` | `*/30 * * * *` | global | Waveplates reminder |
 | `dailies_reminder` | `0 21 * * *` | per region, server time | Daily activity not complete |
-| `weeklies_reminder` | `0 21 * * 0` | per region, server time | Weekly challenges left |
+| `weeklies_reminder` | `0 12 * * 0` | per region, server time | Weekly challenges left |
 | `code_redeem` | `*/15 * * * *` | global | New redeem codes (notification only) |
-| `token_refresh` | `0 3 * * *` | global | Renews the accounts whose access token expires within 24 hours |
+| `token_refresh` | `0 10 * * *` | global | Renews the accounts whose access token expires within 24 hours |
 | `catalog_update` | `0 6 * * *` | global | Rebuilds the catalog from nanoka and irminsul.gg |
 | `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for `pulls_reminder_days` (30 by default) |
 
@@ -535,7 +535,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 | `Model/ConveneUrlTest` | Accepted and rejected URLs, optional parameters, errors never quoting the input, masked record id |
 | `Service/Pull/ConveneUrlImportServiceTest` | One request per type merged under the profile lock, held lock, lock released on an expired record id |
 | `Service/Pull/ConveneRecordMergerTest` | Positions in the second, unexpected record shape, inserts and realign, catalog values, skipped identities, conflict before any write, oldest second at the window edge, gap warning |
-| `MessageHandler/ImportConveneRecordsHandlerTest` | The chain and its jitter, URL kept out of the messages, the operation and Mercure, expired link, `code -1` asked once more after a successful type, duplicate delivery passing the chain on, lock contention and its limit, failed banner with the chain going on, missing operation, profile or URL, nothing ever thrown |
+| `MessageHandler/ImportConveneRecordsHandlerTest` | The chain, URL kept out of the messages, the operation and Mercure, expired link, `code -1` asked once more after a successful type, duplicate delivery passing the chain on, lock contention and its limit, failed banner with the chain going on, missing operation, profile or URL, nothing ever thrown |
 | `MessageHandler/ImportPullsBackupHandlerTest` | Only domain messages shown to the user, message of a closed operation ignored, upload removed |
 | `Service/Pull/WuwatrackerExportImporterTest` | UTC time to server wall clock per region, `group` to position, inspection, foreign or unsupported files, import of new identities only, conflict failing its banner only, held lock |
 | `Service/Pull/KurogamesPullStatsCalculatorTest` | Pity limits, 5★ and 4★ pity, pity shared by a type, rate-up from the stored value then the catalog, win, loss and guarantee, server wall clock, overlapping phases, filler rows, filter and pagination |
@@ -551,7 +551,7 @@ Tests live in `tests/KurogamesBundle/` and never call Kuro, nanoka, irminsul.gg 
 | `Service/WutheringWavesServiceTest` | Identity, regions, server ids, UID fallback, configured and fixed-offset timezones |
 | `Service/WutheringWavesNotesTest` | Role data parsing (full, not full with `EnergyRecoverTime` in ms, daily activity, weekly challenges left), unknown values, notes cache (shared read, fresh, errors not cached) |
 | `MessageHandler/KurogamesReminderHandlersTest` | Batch fan-out and regional filter, stamina / dailies / weeklies notify and skip cases, refused session without retry, outages retried |
-| `MessageHandler/CodeRedeemHandlersTest` | Codes source parsing and errors, once per code and profile, first run in one notification, failed send retried for that profile only, keys without expiry |
+| `MessageHandler/CodeRedeemHandlersTest` | Codes source parsing and errors, once per code and profile, one notification for the profiles that miss the same codes, first run in one notification, failed send retried by the next run, keys without expiry |
 | `MessageHandler/TokenRefreshBatchHandlerTest` | Accounts renewed (24 hours, timezones), flagged accounts never renewed, failure and recovery notified once, flag set elsewhere, outages, failed notification sent by the next run |
 | `KurogamesRemindersWiringTest` | Game service wired with its notes cache and session; notified codes and accounts in one pool without expiry |
 | `Normalizer/KurogamesGameProfileNormalizerTest` | Pull capability flags, writable fields, hidden credentials |

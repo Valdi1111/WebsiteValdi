@@ -28,7 +28,7 @@ abstract class AbstractTaskScheduleProvider implements ScheduleProviderInterface
         $providerKey = $this->getProviderKey();
         $schedule = new Schedule();
 
-        /** @var array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}> $crons */
+        /** @var array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}> $crons */
         $crons = $this->params->get($providerKey . '.tasks');
         /** @var array<string, string> $timezones region key => IANA timezone */
         $timezones = $this->params->get($providerKey . '.timezones');

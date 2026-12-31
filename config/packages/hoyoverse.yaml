@@ -6,25 +6,25 @@ hoyoverse:
     endgames_reminder:
         zzz:
             shiyu_defense:
-                days_before_end: 7
+                days_before_end: 3
             deadly_assault:
-                days_before_end: 7
+                days_before_end: 3
         gi:
             spiral_abyss:
-                days_before_end: 7
+                days_before_end: 3
             imaginarium_theater:
-                days_before_end: 7
+                days_before_end: 3
             stygian_onslaught:
-                days_before_end: 7
+                days_before_end: 3
         hsr:
             memory_of_chaos:
-                days_before_end: 7
+                days_before_end: 3
             pure_fiction:
-                days_before_end: 7
+                days_before_end: 3
             apocalyptic_shadow:
-                days_before_end: 7
+                days_before_end: 3
             anomaly_arbitration:
-                days_before_end: 7
+                days_before_end: 3
     tasks:
         hoyolab_check_in:
             cron: '0 20 * * *'
@@ -42,10 +42,8 @@ hoyoverse:
             cron: '0 * * * *'
         mimo:
             cron: '0 */6 * * *'
-            jitter: 3
         hilichurl:
             cron: '0 11 * * *'
-            jitter: 3
         # Every day: only the finished months that are not complete are downloaded
         sync_diary:
             cron: '0 0 * * *'
@@ -63,7 +61,7 @@ hoyoverse:
         dailies_reminder:
             cron: '0 21 * * *'
         weeklies_reminder:
-            cron: '0 21 * * 0'
+            cron: '0 12 * * 0'
         endgames_reminder:
             cron: '0 15 * * *'
         # Reminder to import the pulls, for the profiles that do not sync by themselves

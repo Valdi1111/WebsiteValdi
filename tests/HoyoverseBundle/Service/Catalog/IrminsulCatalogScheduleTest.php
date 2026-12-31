@@ -56,7 +56,7 @@ class IrminsulCatalogScheduleTest extends KernelTestCase
     {
         $tasks = [];
         foreach (self::taskProvider() as [$task, $messageClass, $cron]) {
-            $tasks[$task] = ['enabled' => true, 'message_class' => $messageClass, 'cron' => $cron, 'regional' => false, 'jitter' => null];
+            $tasks[$task] = ['enabled' => true, 'message_class' => $messageClass, 'cron' => $cron, 'regional' => false];
         }
         $schedule = new ScheduleProvider(new ParameterBag([
             'hoyoverse.tasks' => $tasks,

@@ -11,7 +11,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 
 /**
  * Shared definition of the scheduled tasks configuration of game provider bundles
- * (`<provider>.tasks.<task>: { enabled, message_class, cron, regional, jitter }`).
+ * (`<provider>.tasks.<task>: { enabled, message_class, cron, regional }`).
  */
 final class GameTasksConfiguration
 {
@@ -26,7 +26,6 @@ final class GameTasksConfiguration
         string $name,
         string $defaultMessageClass,
         bool $regional = false,
-        ?int $defaultJitter = null,
     ): void {
         $tasksNode
             ->arrayNode($name)
@@ -36,7 +35,6 @@ final class GameTasksConfiguration
                     ->stringNode('message_class')->cannotBeEmpty()->defaultValue($defaultMessageClass)->end()
                     ->stringNode('cron')->cannotBeEmpty()->defaultNull()->end()
                     ->booleanNode('regional')->defaultValue($regional)->end()
-                    ->integerNode('jitter')->min(0)->defaultValue($defaultJitter)->end()
                 ->end()
             ->end();
     }
@@ -45,7 +43,7 @@ final class GameTasksConfiguration
      * Validates the processed tasks and exposes them as container parameters:
      * `<prefix>.tasks` (whole map) and `<prefix>.task.<task>.<option>` (flattened).
      *
-     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter: ?int}> $tasks
+     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}> $tasks
      *
      * @throws InvalidConfigurationException when a message class is missing or does not match the task kind
      */

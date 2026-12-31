@@ -269,4 +269,20 @@ class HoyoverseProfileProviderTest extends TestCase
 
         $this->assertTrue($provider->getAccountHealth($this->createStub(GameAccountInterface::class))->ok);
     }
+
+    public function testTheWindowOfAnEndgameComesFromTheConfiguration(): void
+    {
+        $game = new ZenlessZoneZeroService(new NullLogger());
+        $modes = $game::getEndgameDefinitions();
+        $provider = new HoyoverseProfileProvider(
+            $this->createStub(HoyoverseAccountRepository::class),
+            $this->createStub(HoyoverseGameProfileRepository::class),
+            $this->createStub(HoyolabCookieUtilsService::class),
+            new ServiceLocator([]),
+            ['zzz' => [$modes[0]->key => ['days_before_end' => 5]]],
+        );
+
+        $this->assertSame(5, $provider->getEndgameDaysBeforeEnd($game, $modes[0]));
+        $this->assertSame($modes[1]->defaultDaysBeforeEnd, $provider->getEndgameDaysBeforeEnd($game, $modes[1]));
+    }
 }

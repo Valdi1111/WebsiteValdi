@@ -116,9 +116,52 @@ class SyncPullsPageRetryTest extends TestCase
         $this->assertSame('completed', $operation['banners'][self::BANNER]['status']);
     }
 
-    private function createHandler(object $state, ArrayAdapter $cache, PullOperationTracker $tracker): SyncPullsPageProfileHandler
+    public function testTheStreamsOfAProfileShareATokenUntilAPageFails(): void
     {
+        $state = new class() {
+            /** @var list<string> */
+            public array $stored = [];
+            /** @var list<string> */
+            public array $pending = [];
+            /** @var list<SyncPullsPageProfileMessage> */
+            public array $queue = [];
+            public ?string $failingStep = null;
+        };
+        $asked = 0;
+        $authService = $this->createStub(SkportAuthService::class);
+        $authService->method('getEndfieldU8Token')->willReturnCallback(static function () use (&$asked): string {
+            return 'u8-' . ++$asked;
+        });
         $account = (new GryphlineAccount())->setAccountToken('acc-tok');
+        $cache = new ArrayAdapter();
+        $handler = $this->createHandler($state, $cache, new PullOperationTracker($cache, $this->createStub(HubInterface::class), 'games.test'), $authService, $account);
+        $firstPage = new SyncPullsPageProfileMessage(10, self::BANNER);
+
+        $handler($firstPage);
+        $handler($firstPage);
+        $this->assertSame(1, $asked);
+        $this->assertSame('u8-1', $state->queue[0]->getU8Token(), 'The next pages carry it');
+
+        // The token may be the reason of the failure
+        $state->failingStep = 'flush';
+        $state->stored = [];
+        try {
+            $handler($firstPage);
+            $this->fail('The page must fail.');
+        } catch (\RuntimeException) {
+        }
+        $handler($firstPage);
+        $this->assertSame(2, $asked);
+
+        // The service verifies the token of a flagged account, and clears the flag
+        $account->setTokenRefreshFailed(true);
+        $handler($firstPage);
+        $this->assertSame(3, $asked);
+    }
+
+    private function createHandler(object $state, ArrayAdapter $cache, PullOperationTracker $tracker, ?SkportAuthService $authService = null, ?GryphlineAccount $account = null): SyncPullsPageProfileHandler
+    {
+        $account ??= (new GryphlineAccount())->setAccountToken('acc-tok');
         $profile = (new GryphlineGameProfile())
             ->setAccount($account)
             ->setGameId(ArknightsEndfieldService::GAME_ID)
@@ -185,7 +228,7 @@ class SyncPullsPageRetryTest extends TestCase
         });
 
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps) use ($state): Envelope {
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps = []) use ($state): Envelope {
             if ($state->failingStep === 'dispatch') {
                 $state->failingStep = null;
                 throw new \RuntimeException('Transport unavailable.');
@@ -203,7 +246,7 @@ class SyncPullsPageRetryTest extends TestCase
             new ServiceLocator([ArknightsEndfieldService::GAME_BIZ => static fn () => $endfield]),
             new NullLogger(),
             $this->createStub(UnifiedNotificationService::class),
-            $this->createStub(SkportAuthService::class),
+            $authService ?? $this->createStub(SkportAuthService::class),
             $pullRepo,
             $em,
             $bus,

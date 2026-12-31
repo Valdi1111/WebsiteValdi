@@ -33,7 +33,7 @@ class AkeCatalogScheduleTest extends KernelTestCase
     {
         $schedule = new ScheduleProvider(new ParameterBag([
             'gryphline.tasks' => [
-                'catalog_update' => ['enabled' => true, 'message_class' => AkeCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false, 'jitter' => null],
+                'catalog_update' => ['enabled' => true, 'message_class' => AkeCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false],
             ],
             'gryphline.timezones' => ['US_EU' => 'Europe/Paris', 'SEA' => 'Asia/Shanghai'],
         ]))->getSchedule();

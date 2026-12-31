@@ -13,10 +13,12 @@ final readonly class EndgamesData implements FetchedDataInterface
 {
     /**
      * @param array<string, array<string, EndgameTarget>> $targets mode key => variant key => target
+     * @param array<string, int> $daysBeforeEnd mode key => days before its end in which it is urgent
      */
     public function __construct(
         public EndgameReadout $readout,
         public array $targets,
+        public array $daysBeforeEnd = [],
     ) {
     }
 

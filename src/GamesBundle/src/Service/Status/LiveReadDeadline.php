@@ -6,8 +6,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * The time left to the game API calls that a page waits for. The web server has few PHP processes, and one of them
- * waits for the whole read: with the timeouts of the scheduled tasks (30 seconds and 3 retries per call), a game API
- * that does not answer would hold it for minutes, and a few visits would stop the whole site.
+ * waits for the whole read: with the timeouts of the scheduled tasks (10 seconds per call, several calls per profile), a
+ * game API that does not answer would hold it for all of them, and a few visits would stop the whole site.
  *
  * Outside run() there is no limit: scheduled tasks, chat bot and commands keep the timeouts of the HTTP clients.
  */

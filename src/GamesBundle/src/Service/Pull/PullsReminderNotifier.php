@@ -2,7 +2,6 @@
 
 namespace App\GamesBundle\Service\Pull;
 
-use App\CoreBundle\Model\Notification\NotifiableUserInterface;
 use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GamesBundle\Model\Game\PullsReminderProfileInterface;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
@@ -41,7 +40,7 @@ class PullsReminderNotifier
         foreach ($profiles as $profile) {
             $importedAt = $profile->getLastPullsImportAt();
             $user = $profile->getAccount()?->getUser();
-            if ($importedAt === null || $user === null || !self::isReachable($user, $profile->getNotificationPlatforms())) {
+            if ($importedAt === null || $user === null || !UnifiedNotificationService::isReachable($user, $profile->getNotificationPlatforms())) {
                 continue;
             }
             if ($daysSince(max($importedAt, $profile->getPullsReminderSentAt() ?? $importedAt)) < $profile->getPullsReminderDays()) {
@@ -66,18 +65,5 @@ class PullsReminderNotifier
                 ]);
             }
         }
-    }
-
-    /**
-     * UnifiedNotificationService sends nothing, and says nothing, for a platform whose account is not linked.
-     *
-     * @param string[] $platforms
-     */
-    private static function isReachable(NotifiableUserInterface $user, array $platforms): bool
-    {
-        $platforms = array_map('strtolower', $platforms);
-
-        return (in_array(UnifiedNotificationService::PLATFORM_DISCORD, $platforms, true) && !empty($user->getDiscordUserId()))
-            || (in_array(UnifiedNotificationService::PLATFORM_TELEGRAM, $platforms, true) && !empty($user->getTelegramChatId()));
     }
 }

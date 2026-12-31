@@ -285,6 +285,7 @@ trait GryphlinePullTrait
                     'Accept' => 'application/json',
                     'User-Agent' => self::USER_AGENT,
                 ],
+                'timeout' => 10,
             ]);
 
             $data = $response->toArray(false);

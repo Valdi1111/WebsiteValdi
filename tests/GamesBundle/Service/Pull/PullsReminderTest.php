@@ -18,6 +18,7 @@ use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Batch\PullsReminderBatchMessage as HoyoverseMessage;
 use App\HoyoverseBundle\MessageHandler\Batch\PullsReminderBatchHandler as HoyoverseHandler;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
+use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
 use App\KurogamesBundle\Message\Batch\PullsReminderBatchMessage as KurogamesMessage;
 use App\KurogamesBundle\MessageHandler\Batch\PullsReminderBatchHandler as KurogamesHandler;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
@@ -173,7 +174,7 @@ class PullsReminderTest extends KernelTestCase
      */
     public static function providers(): iterable
     {
-        yield 'HoYoverse' => ['hoyoverse', HoyoverseMessage::class, HoyoverseHandler::class, HoyoverseGameProfileRepository::class, true];
+        yield 'HoYoverse' => ['hoyoverse', HoyoverseMessage::class, HoyoverseHandler::class, HoyoverseGameProfileRepository::class, false];
         yield 'Gryphline' => ['gryphline', GryphlineMessage::class, GryphlineHandler::class, GryphlineGameProfileRepository::class, true];
         yield 'Kuro Games' => ['kurogames', KurogamesMessage::class, KurogamesHandler::class, KurogamesGameProfileRepository::class, false];
         yield 'Perfect World' => ['perfectworld', PerfectworldMessage::class, PerfectworldHandler::class, PerfectworldGameProfileRepository::class, false];
@@ -196,8 +197,27 @@ class PullsReminderTest extends KernelTestCase
         $repository->expects($this->once())->method('findBy')
             ->with(['active' => true, 'pullsReminder' => true] + ($hasSync ? ['syncPulls' => false] : []))
             ->willReturn([$this->profile('2026-11-01 10:00:00')]);
-        (new $handler($repository, $this->notifier))(new $message());
+        $arguments = $handler === HoyoverseHandler::class ? [$this->createStub(HoyolabCookieUtilsService::class)] : [];
+        (new $handler($repository, $this->notifier, ...$arguments))(new $message());
 
         self::assertCount(1, $this->sent);
+    }
+
+    public function testHoyoverseRemindsAlsoAnAutomaticSyncThatCannotWork(): void
+    {
+        $cookieUtils = $this->createStub(HoyolabCookieUtilsService::class);
+        $cookieUtils->method('canAutoRenew')->willReturnCallback(static fn (?string $cookie): bool => str_contains((string) $cookie, 'stoken_v2'));
+        $withStoken = $this->profile('2026-11-01 10:00:00')->setSyncPulls(true);
+        $withStoken->getAccount()->setCookie('ltoken_v2=a; stoken_v2=b');
+        $withoutStoken = $this->profile('2026-11-01 10:00:00')->setSyncPulls(true);
+        $withoutStoken->getAccount()->setCookie('ltoken_v2=a');
+        $repository = $this->createStub(HoyoverseGameProfileRepository::class);
+        $repository->method('findBy')->willReturn([$withStoken, $withoutStoken]);
+
+        (new HoyoverseHandler($repository, $this->notifier, $cookieUtils))(new HoyoverseMessage());
+
+        self::assertCount(1, $this->sent);
+        self::assertNull($withStoken->getPullsReminderSentAt());
+        self::assertNotNull($withoutStoken->getPullsReminderSentAt());
     }
 }

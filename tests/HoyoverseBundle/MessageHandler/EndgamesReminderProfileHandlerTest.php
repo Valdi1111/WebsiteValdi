@@ -424,7 +424,7 @@ class EndgamesReminderProfileHandlerTest extends TestCase
     {
         $handler = $this->createHandler($this->zenless([]), config: []);
 
-        $this->assertSame(7, $handler->getDaysBeforeEnd('zzz', ZenlessZoneZeroService::getEndgameDefinitions()[0]));
+        $this->assertSame(3, $handler->getDaysBeforeEnd('zzz', ZenlessZoneZeroService::getEndgameDefinitions()[0]));
     }
 
     public function testGameWithoutEndgamesIsIgnored(): void

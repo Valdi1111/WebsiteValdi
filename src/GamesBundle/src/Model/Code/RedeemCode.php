@@ -1,9 +1,9 @@
 <?php
 
-namespace App\KurogamesBundle\Model\Code;
+namespace App\GamesBundle\Model\Code;
 
 /**
- * An active redeem code of a game, as listed by the redeem codes source.
+ * An active redeem code of a game, as listed by a redeem codes source.
  */
 final readonly class RedeemCode
 {

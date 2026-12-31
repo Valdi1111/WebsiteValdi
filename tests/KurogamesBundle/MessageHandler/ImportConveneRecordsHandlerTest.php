@@ -24,7 +24,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
- * The chain of the convene URL import: one banner type per message, the next one queued with a jitter, an expired
+ * The chain of the convene URL import: one banner type per message, the next one queued when it ends, an expired
  * link closing the operation, lock contention queueing the same type again. The URL waits next to the operation:
  * no message carries it, and the handler never throws, so the record id cannot reach the failure transport.
  */
@@ -138,7 +138,7 @@ class ImportConveneRecordsHandlerTest extends TestCase
         }
     }
 
-    public function testImportsTheTypeThenQueuesTheNextOneWithAJitter(): void
+    public function testImportsTheTypeThenQueuesTheNextOne(): void
     {
         $operationId = $this->startOperation();
 
@@ -155,8 +155,7 @@ class ImportConveneRecordsHandlerTest extends TestCase
         $next = $this->dispatched[0]['message'];
         $this->assertSame([$operationId, self::PROFILE_ID, 2, 0, 0], [$next->getOperationId(), $next->getGameProfileId(), $next->getCardPoolType(), $next->getLockAttempt(), $next->getExpiredAttempt()]);
         $this->assertSame(self::URL, $this->tracker->getConveneUrl($operationId), 'The URL waits next to the operation');
-        $this->assertGreaterThanOrEqual(1500, $this->dispatched[0]['delay']);
-        $this->assertLessThanOrEqual(2500, $this->dispatched[0]['delay']);
+        $this->assertNull($this->dispatched[0]['delay'], 'PagePaceMiddleware sets the pace');
         $this->assertNothingLeaksTheRecordId($operationId);
     }
 

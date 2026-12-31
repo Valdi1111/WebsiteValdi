@@ -16,6 +16,9 @@ use App\CoreBundle\Model\Notification\UniversalEmbed;
 use App\CoreBundle\Service\Notification\UnifiedNotificationService;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
+use App\GryphlineBundle\Exception\SkportApiException;
+use App\GryphlineBundle\Exception\SkportAuthException;
+use App\GryphlineBundle\Exception\SkportUnavailableException;
 use App\GryphlineBundle\Message\Profile\DailiesReminderProfileMessage;
 use App\GryphlineBundle\Message\Profile\SkportCheckInProfileMessage;
 use App\GryphlineBundle\Message\Profile\SkportMissedCheckInProfileMessage;
@@ -32,6 +35,7 @@ use App\GamesBundle\Service\ReminderGate;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -383,5 +387,39 @@ class GryphlineProfileHandlerTest extends TestCase
         for ($i = 0; $i < 6; ++$i) {
             $handler(new StaminaCheckProfileMessage(1));
         }
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable, bool, bool}>
+     */
+    public static function sessionErrors(): iterable
+    {
+        yield 'token refused, account flagged' => [new SkportAuthException('OAuth Step 1 failed: invalid token'), true, true];
+        yield 'an outage says nothing about the token' => [new SkportUnavailableException(), true, false];
+        yield 'an authentication error of a healthy account' => [new SkportAuthException('Could not find Endfield UID in binding list.'), false, false];
+        yield 'another error of a flagged account' => [new SkportApiException('Notes HTTP error: 500'), true, false];
+    }
+
+    #[DataProvider('sessionErrors')]
+    public function testOnlyALostSessionEndsTheTaskWithoutARetry(\Throwable $error, bool $flagged, bool $endsQuietly): void
+    {
+        $profile = $this->createProfileWithUser();
+        $profile->getAccount()->setTokenRefreshFailed($flagged);
+        $repo = $this->createStub(GryphlineGameProfileRepository::class);
+        $repo->method('find')->willReturn($profile);
+        $game = $this->createStub(ArknightsEndfieldService::class);
+        $game->method('getStaminaData')->willThrowException($error);
+        $locator = $this->createStub(ServiceCollectionInterface::class);
+        $locator->method('has')->willReturn(true);
+        $locator->method('get')->willReturn($game);
+        $notificationService = $this->createMock(UnifiedNotificationService::class);
+        $notificationService->expects($this->never())->method('sendToUser');
+        $handler = new StaminaCheckProfileHandler($repo, $locator, new NullLogger(), $notificationService);
+
+        if (!$endsQuietly) {
+            $this->expectExceptionObject($error);
+        }
+
+        $handler(new StaminaCheckProfileMessage(1));
     }
 }

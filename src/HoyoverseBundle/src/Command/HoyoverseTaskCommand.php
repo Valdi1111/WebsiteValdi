@@ -36,9 +36,7 @@ use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
-use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
@@ -51,12 +49,9 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 )]
 class HoyoverseTaskCommand extends AbstractTaskCommand
 {
-    /** Seconds between the banners of a per-profile pulls sync, as the "Sync" button of the pulls page */
-    private const int PULLS_BANNER_STAGGER_SECONDS = 15;
-
     /**
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameId
-     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}> $scheduledTasks
+     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}> $scheduledTasks
      * @param array<string, string> $regions
      */
     public function __construct(
@@ -162,11 +157,11 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
             'sync_pulls' => new ManualTask(
                 'Pulls history sync with the stoken_v2, one page chain per banner',
                 $this->createPullsSyncMessages(...),
-                \sprintf('GI, ZZZ; per profile: tracked like the "Sync" button, banners %d s apart', self::PULLS_BANNER_STAGGER_SECONDS),
+                'GI, ZZZ; per profile: tracked like the "Sync" button',
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',
-                note: 'Batch only; skips the profiles with the automatic sync on, and those without a recorded import. Repeated after the same days',
+                note: 'Batch only; skips the profiles with the automatic sync on, unless their account has no stoken_v2, and those without a recorded import. Repeated after the same days',
             ),
             'update_cookie' => new ManualTask(
                 'Renew the cookies of every account with an stoken_v2',
@@ -237,10 +232,10 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
             fn (string $period): bool => $this->diaryMonthSync->isOver($profile, $period),
         );
 
-        return DiaryMonthSync::stagger(array_values(array_filter(array_map(
+        return array_values(array_filter(array_map(
             fn (GameDiaryCurrency $currency) => $this->diaryMonthSync->start($profile, $game, $currency, $period),
             $game->getDiaryCurrencies(),
-        ))));
+        )));
     }
 
     /**
@@ -258,14 +253,9 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
         $bannerTypes = $game->getGachaConfig()->getBannerTypes();
         $operation = $this->operationTracker->startSyncOperation((int) $profile->getId(), null, PullOperationKind::STOKEN_SYNC, $bannerTypes);
 
-        $messages = [];
-        $delaySeconds = 0;
-        foreach (array_keys($bannerTypes) as $gachaType) {
-            $message = new SyncPullsPageProfileMessage((int) $profile->getId(), (string) $gachaType, '0', null, [], (string) $operation['id']);
-            $messages[] = $delaySeconds > 0 ? new Envelope($message, [new DelayStamp($delaySeconds * 1000)]) : $message;
-            $delaySeconds += self::PULLS_BANNER_STAGGER_SECONDS;
-        }
-
-        return $messages;
+        return array_map(
+            static fn (int|string $gachaType): SyncPullsPageProfileMessage => new SyncPullsPageProfileMessage((int) $profile->getId(), (string) $gachaType, '0', null, [], (string) $operation['id']),
+            array_keys($bannerTypes),
+        );
     }
 }

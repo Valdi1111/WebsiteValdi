@@ -18,9 +18,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
- * Imports one banner type of a pasted convene history URL, then queues the next type with a jittered delay: the
- * thirteen types of an import form a chain, so an expired link stops it at once and the convene record API never
- * sees two requests of the same import together.
+ * Imports one banner type of a pasted convene history URL, then queues the next type: the thirteen types of an import
+ * form a chain, so an expired link stops it at once. PagePaceMiddleware sets the pace of the requests, the same for the
+ * imports of all the users.
  *
  * The URL (and its record id, a credential) is not in the message: it waits next to the operation in the cache
  * of the tracker, and is removed when the operation ends. The handler never throws either, whatever fails (the
@@ -40,10 +40,6 @@ class ImportConveneRecordsHandler
 {
     public const string EXPIRED_MESSAGE = 'The Convene link has expired (it lasts about an hour): open the Convene History in game again and copy the new link.';
     public const string UNEXPECTED_MESSAGE = 'Unexpected error during the import.';
-
-    /** Jitter between two banner types (milliseconds) */
-    private const int DELAY_MIN_MS = 1500;
-    private const int DELAY_MAX_MS = 2500;
 
     private const int LOCK_RETRY_DELAY_MS = 2000;
     private const int MAX_LOCK_RETRIES = 30;
@@ -177,7 +173,7 @@ class ImportConveneRecordsHandler
     {
         $nextType = $message->getCardPoolType() + 1;
         if (WwConveneBanners::isType($nextType)) {
-            $this->dispatch($message->getOperationId(), new ImportConveneRecordsMessage($message->getOperationId(), $message->getGameProfileId(), $nextType), random_int(self::DELAY_MIN_MS, self::DELAY_MAX_MS));
+            $this->dispatch($message->getOperationId(), new ImportConveneRecordsMessage($message->getOperationId(), $message->getGameProfileId(), $nextType));
 
             return;
         }
@@ -188,10 +184,10 @@ class ImportConveneRecordsHandler
     /**
      * Queues a message of the chain; when the queue refuses it the operation is closed, since nothing would.
      */
-    private function dispatch(string $operationId, ImportConveneRecordsMessage $message, int $delayMs): void
+    private function dispatch(string $operationId, ImportConveneRecordsMessage $message, int $delayMs = 0): void
     {
         try {
-            $this->bus->dispatch($message, [new DelayStamp($delayMs)]);
+            $this->bus->dispatch($message, $delayMs > 0 ? [new DelayStamp($delayMs)] : []);
         } catch (\Throwable $e) {
             $this->closeOperation($operationId, 'The import could not be queued.');
             $this->logger->error('Convene import could not be queued.', ['exception_class' => $e::class]);

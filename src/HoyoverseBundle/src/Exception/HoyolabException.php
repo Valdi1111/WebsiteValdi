@@ -11,6 +11,14 @@ class HoyolabException extends \RuntimeException
      */
     public const array MAINTENANCE_RETCODES = [10307];
 
+    /**
+     * Answers to a request whose session HoYoLAB does not accept, observed with invalid tokens: 10001 from the notes and
+     * the endgames of Genshin Impact and Honkai: Star Rail; -100 from those of Zenless Zone Zero, the check-in, the
+     * renewal of the cookie and the authkey. The code redemption answers -1071, which is not here: it is about
+     * cookie_token_v2 only (CodeRedeemProfileHandler).
+     */
+    public const array SESSION_REFUSED_RETCODES = [-100, 10001];
+
     private ?int $hoyolabStatusCode = 200;
     private ?int $hoyolabRetcode = null;
     private ?string $hoyolabMessage = null;
@@ -43,6 +51,11 @@ class HoyolabException extends \RuntimeException
     public function isMaintenance(): bool
     {
         return \in_array($this->hoyolabRetcode, self::MAINTENANCE_RETCODES, true);
+    }
+
+    public function isSessionRefused(): bool
+    {
+        return \in_array($this->hoyolabRetcode, self::SESSION_REFUSED_RETCODES, true);
     }
 
     public function setHoyolabRetcode(?int $hoyolabRetcode): static

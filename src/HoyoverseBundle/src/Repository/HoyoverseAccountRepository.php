@@ -15,4 +15,18 @@ class HoyoverseAccountRepository extends ServiceEntityRepository
     {
         parent::__construct($registry, HoyoverseAccount::class);
     }
+
+    /**
+     * Saves the flag of a lost session in one conditional UPDATE, which leaves the entity as it is.
+     *
+     * @return bool false when the database already has this value: another process saved it first
+     */
+    public function changeCookieRefreshFailed(HoyoverseAccount $account, bool $failed): bool
+    {
+        return $this->getEntityManager()
+            ->createQuery('UPDATE ' . HoyoverseAccount::class . ' a SET a.cookieRefreshFailed = :failed WHERE a.id = :id AND a.cookieRefreshFailed <> :failed')
+            ->setParameter('failed', $failed)
+            ->setParameter('id', $account->getId())
+            ->execute() > 0;
+    }
 }

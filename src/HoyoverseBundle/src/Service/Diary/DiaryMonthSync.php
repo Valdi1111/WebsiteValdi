@@ -19,7 +19,6 @@ use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Exception\WrappedExceptionsInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * The syncs of the diary months: when one may start, from which page, and when its entries take the place of the old
@@ -38,9 +37,6 @@ class DiaryMonthSync
 
     /** The daily task leaves alone a month whose entries did not add up this many times */
     private const int MAX_MISMATCHES = 3;
-
-    /** Seconds between two currencies of the same game, about the time to download one */
-    private const int STAGGER_SECONDS = 45;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -138,26 +134,6 @@ class DiaryMonthSync
         }
 
         return array_values(array_filter($messages));
-    }
-
-    /**
-     * The messages with the delays that keep the requests to a game one after the other.
-     *
-     * @param list<SyncDiaryPageProfileMessage> $messages
-     * @param int                               $before   how many messages of the same game were already sent
-     *
-     * @return list<Envelope>
-     */
-    public static function stagger(array $messages, int $before = 0): array
-    {
-        return array_map(
-            static fn (SyncDiaryPageProfileMessage $message, int $i): Envelope => new Envelope(
-                $message,
-                $before + $i > 0 ? [new DelayStamp(($before + $i) * self::STAGGER_SECONDS * 1000)] : [],
-            ),
-            $messages,
-            array_keys($messages),
-        );
     }
 
     /**

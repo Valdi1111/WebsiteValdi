@@ -37,14 +37,14 @@ class HoyoverseConfigurationTest extends TestCase
     {
         $this->assertSame(
             [
-                'gi' => ['spiral_abyss' => ['days_before_end' => 7], 'imaginarium_theater' => ['days_before_end' => 7], 'stygian_onslaught' => ['days_before_end' => 7]],
+                'gi' => ['spiral_abyss' => ['days_before_end' => 3], 'imaginarium_theater' => ['days_before_end' => 3], 'stygian_onslaught' => ['days_before_end' => 3]],
                 'hsr' => [
-                    'memory_of_chaos' => ['days_before_end' => 7],
-                    'pure_fiction' => ['days_before_end' => 7],
-                    'apocalyptic_shadow' => ['days_before_end' => 7],
-                    'anomaly_arbitration' => ['days_before_end' => 7],
+                    'memory_of_chaos' => ['days_before_end' => 3],
+                    'pure_fiction' => ['days_before_end' => 3],
+                    'apocalyptic_shadow' => ['days_before_end' => 3],
+                    'anomaly_arbitration' => ['days_before_end' => 3],
                 ],
-                'zzz' => ['shiyu_defense' => ['days_before_end' => 7], 'deadly_assault' => ['days_before_end' => 7]],
+                'zzz' => ['shiyu_defense' => ['days_before_end' => 3], 'deadly_assault' => ['days_before_end' => 3]],
             ],
             $this->process([])['endgames_reminder']
         );
@@ -52,10 +52,10 @@ class HoyoverseConfigurationTest extends TestCase
 
     public function testEachModeHasItsOwnWindow(): void
     {
-        $config = $this->process(['endgames_reminder' => ['zzz' => ['deadly_assault' => ['days_before_end' => 3]]]]);
+        $config = $this->process(['endgames_reminder' => ['zzz' => ['deadly_assault' => ['days_before_end' => 5]]]]);
 
-        $this->assertSame(3, $config['endgames_reminder']['zzz']['deadly_assault']['days_before_end']);
-        $this->assertSame(7, $config['endgames_reminder']['zzz']['shiyu_defense']['days_before_end']);
+        $this->assertSame(5, $config['endgames_reminder']['zzz']['deadly_assault']['days_before_end']);
+        $this->assertSame(3, $config['endgames_reminder']['zzz']['shiyu_defense']['days_before_end']);
     }
 
     /**

@@ -17,7 +17,6 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\WrappedExceptionsInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Stamp\SentStamp;
@@ -63,7 +62,7 @@ abstract class AbstractTaskCommand extends Command
     /**
      * The `<provider>.tasks` parameter (see GameTasksConfiguration).
      *
-     * @return array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}>
+     * @return array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}>
      */
     abstract protected function getScheduledTasks(): array;
 
@@ -248,7 +247,7 @@ abstract class AbstractTaskCommand extends Command
     /**
      * Schedule tasks first, in configuration order, then the tasks that run per profile only.
      *
-     * @return array<string, array{schedule: ?array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}, manual: ?ManualTask}>
+     * @return array<string, array{schedule: ?array{enabled: bool, message_class: string, cron: ?string, regional: bool}, manual: ?ManualTask}>
      */
     private function getTasks(): array
     {
@@ -506,10 +505,6 @@ abstract class AbstractTaskCommand extends Command
 
         $io->table(['Message', 'Target', 'Result'], $rows);
 
-        $delayed = array_filter($messages, static fn (array $entry): bool => $entry[0] instanceof Envelope && $entry[0]->last(DelayStamp::class) !== null);
-        if ($sync && $delayed !== []) {
-            $io->comment('--sync ignores the delays between these messages: they ran one after the other.');
-        }
         if ($sync) {
             $io->comment($batch
                 ? 'The batch handlers ran here; the per-profile messages they dispatched, and the notifications, are queued for the workers.'

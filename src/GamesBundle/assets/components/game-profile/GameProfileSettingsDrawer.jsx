@@ -222,7 +222,7 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
                                     label="Pulls Import Reminder"
                                     description={
                                         "Notify when the pulls have not been imported for a while: the game deletes the old history after about six months"
-                                        + (profile.supports_pull_sync ? ". Not sent while the automatic sync is on" : "")
+                                        + (profile.supports_pull_sync ? ". Not sent while the automatic sync works" : "")
                                     }
                                 >
                                     <Form.Item name="pulls_reminder" valuePropName="checked" noStyle>

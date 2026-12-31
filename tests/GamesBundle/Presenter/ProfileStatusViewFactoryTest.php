@@ -62,7 +62,7 @@ class ProfileStatusViewFactoryTest extends TestCase
     private function section(string $key, ?\Closure $summarize = null, ?\Closure $present = null): ProfileSectionInterface
     {
         $embedFactory = $this->embedFactory;
-        $summarize ??= static fn (): SummaryLine => new SummaryLine(ucfirst($key), '3/4', '📅', true, new \DateTimeImmutable('2026-11-25 14:00:00'), endsAt: new \DateTimeImmutable('2026-11-30 04:00:00'));
+        $summarize ??= static fn (): SummaryLine => new SummaryLine(ucfirst($key), '3/4', '📅', true, new \DateTimeImmutable('2026-11-25 14:00:00'), endsAt: new \DateTimeImmutable('2026-11-30 04:00:00'), urgentFrom: new \DateTimeImmutable('2026-11-27 04:00:00'));
         $present ??= static fn (GameProfileInterface $profile): UniversalEmbed => $embedFactory->create($profile, ucfirst($key), "Note of $key")
             ->addField('Done', '3/4', icon: '✅', inline: true)
             // Completes the row on Discord only
@@ -166,6 +166,7 @@ class ProfileStatusViewFactoryTest extends TestCase
         ]);
         $this->assertEquals(new \DateTimeImmutable('2026-11-25 14:00:00'), $dailies->until);
         $this->assertEquals(new \DateTimeImmutable('2026-11-30 04:00:00'), $dailies->endsAt);
+        $this->assertEquals(new \DateTimeImmutable('2026-11-27 04:00:00'), $dailies->urgentFrom);
         $this->assertEquals([
             new ProfileStatusFieldView('Done', '3/4', '✅', true),
             new ProfileStatusFieldView('Left', '1'),

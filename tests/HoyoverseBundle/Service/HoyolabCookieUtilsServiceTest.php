@@ -103,6 +103,11 @@ class HoyolabCookieUtilsServiceTest extends TestCase
         yield 'no connection' => [new MockResponse('', ['error' => 'Could not resolve host: sg-public-api.hoyoverse.com'])];
         yield 'server error' => [new MockResponse('Bad Gateway', ['http_code' => 502])];
         yield 'rate limited' => [new MockResponse('', ['http_code' => 429])];
+        // Seen on other HoYoverse calls with HTTP 200: they say nothing about the token
+        yield 'system busy' => [new MockResponse('{"retcode": -1009, "message": "System busy"}')];
+        yield 'retry later' => [new MockResponse('{"retcode": -502, "message": "Something went wrong...please retry later"}')];
+        yield 'a token is missing' => [new MockResponse('{"retcode": 0, "data": {"tokens": [{"token_type": 2, "token": "v2_new"}]}}')];
+        yield 'blocked' => [new MockResponse('{}', ['http_code' => 403])];
         yield 'not json (captive portal)' => [new MockResponse('<html>Sign in to the network</html>')];
     }
 

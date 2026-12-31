@@ -14,6 +14,7 @@ use App\HoyoverseBundle\MessageHandler\Profile\SyncPullsPageProfileHandler;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use App\HoyoverseBundle\Repository\HoyoversePullRepository;
 use App\HoyoverseBundle\Service\GenshinImpactService;
+use App\HoyoverseBundle\Service\HoyolabCookieUtilsService;
 use App\HoyoverseBundle\Service\Pull\ManualPullService;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use App\HoyoverseBundle\Service\Pull\PullSyntheticReconcilerManager;
@@ -109,7 +110,44 @@ class SyncPullsPageRetryTest extends TestCase
         $this->assertSame('completed', $operation['banners'][self::BANNER]['status']);
     }
 
-    private function createHandler(object $state, ArrayAdapter $cache, PullOperationTracker $tracker): SyncPullsPageProfileHandler
+    public function testTheBannersOfAProfileShareAnAuthkeyUntilAPageFails(): void
+    {
+        $state = new class() {
+            /** @var list<string> */
+            public array $stored = [];
+            /** @var list<string> */
+            public array $pending = [];
+            /** @var list<SyncPullsPageProfileMessage> */
+            public array $queue = [];
+            public ?string $failingStep = null;
+        };
+        $asked = 0;
+        $cookieUtils = $this->parsingCookieUtils();
+        $cookieUtils->method('generateAuthKey')->willReturnCallback(static function () use (&$asked): string {
+            return 'authkey-' . ++$asked;
+        });
+        $cache = new ArrayAdapter();
+        $handler = $this->createHandler($state, $cache, new PullOperationTracker($cache, $this->createStub(HubInterface::class), 'games.test'), $cookieUtils);
+        $firstPage = static fn (string $banner): SyncPullsPageProfileMessage => new SyncPullsPageProfileMessage(10, $banner, '0');
+
+        $handler($firstPage('301'));
+        $handler($firstPage('302'));
+        $this->assertSame(1, $asked);
+        $this->assertSame('authkey-1', $state->queue[0]->getAuthkey(), 'The next pages carry it');
+
+        // The authkey may be the reason of the failure
+        $state->failingStep = 'maintenance';
+        try {
+            $handler($firstPage('200'));
+            $this->fail('The page must fail.');
+        } catch (HoyolabException) {
+        }
+        $handler($firstPage('200'));
+        $handler($firstPage('100'));
+        $this->assertSame(2, $asked);
+    }
+
+    private function createHandler(object $state, ArrayAdapter $cache, PullOperationTracker $tracker, ?HoyolabCookieUtilsService $cookieUtils = null): SyncPullsPageProfileHandler
     {
         $profile = (new HoyoverseGameProfile())
             ->setAccount((new HoyoverseAccount())->setCookie('ltoken_v2=abc; ltuid_v2=123'))
@@ -172,7 +210,7 @@ class SyncPullsPageRetryTest extends TestCase
         });
 
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps) use ($state): Envelope {
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps = []) use ($state): Envelope {
             if ($state->failingStep === 'dispatch') {
                 $state->failingStep = null;
                 throw new \RuntimeException('Transport unavailable.');
@@ -187,7 +225,7 @@ class SyncPullsPageRetryTest extends TestCase
 
         $handler = new SyncPullsPageProfileHandler(
             $profileRepo,
-            $this->parsingCookieUtils(),
+            $cookieUtils ?? $this->parsingCookieUtils(),
             new ServiceLocator([GenshinImpactService::GAME_ID => static fn () => $giService]),
             new NullLogger(),
             $this->createStub(UnifiedNotificationService::class),

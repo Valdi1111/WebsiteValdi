@@ -2,6 +2,7 @@
 
 namespace App\GryphlineBundle\Message\Profile;
 
+use App\GamesBundle\Message\PacedMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
@@ -9,12 +10,11 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * Represents a pagination task to fetch, parse, and persist a single page
  * of gacha/pull records for a specific Gryphline game profile and pool category.
  *
- * Dispatched sequentially with a jitter rate-limiting delay on the dedicated
- * 'gryphline_pulls' channel to iteratively traverse upstream Gryphline gacha
- * endpoints without triggering anti-scraping blocks.
+ * Each page queues the next one. PagePaceMiddleware sets the pace, the same
+ * for the pages of all the users.
  */
 #[AsMessage('gryphline_pulls')]
-class SyncPullsPageProfileMessage implements ProfileTaskMessageInterface
+class SyncPullsPageProfileMessage implements ProfileTaskMessageInterface, PacedMessageInterface
 {
     /*
      * Pool being read and pools still to read, for the streams read banner by banner (Endfield Special
@@ -77,5 +77,10 @@ class SyncPullsPageProfileMessage implements ProfileTaskMessageInterface
     public function getPendingPoolIds(): array
     {
         return $this->pendingPoolIds;
+    }
+
+    public static function getPaceKey(): string
+    {
+        return 'gryphline_pulls';
     }
 }

@@ -8,6 +8,7 @@ use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasAutoCodeRedemptionInterface;
+use App\HoyoverseBundle\Model\RedeemableCode;
 use App\HoyoverseBundle\Model\RuntimeAccountData;
 use App\HoyoverseBundle\Service\Code\CodeRedeemThrottle;
 use Psr\Cache\CacheItemPoolInterface;
@@ -51,6 +52,15 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
      * Account redemption cooldown (genshin.py; hoyolab-auto waits and retries it), shared with manual redemptions.
      */
     private const int COOLDOWN_RETCODE = -2016;
+
+    /** Refusals of a code before the user is told: the attempts of one message (max_retries of hoyoverse_redeem) */
+    private const int REFUSALS_BEFORE_NOTIFYING = 3;
+
+    /** After a refusal the next batch runs leave the code alone for the time between two runs of update_cookie */
+    private const int REFUSED_PENDING_SECONDS = 4 * 3600;
+
+    /** Without an answer the code is tried until it leaves the list: the user is told once, while it can still be redeemed */
+    private const int SILENCE_BEFORE_NOTIFYING_SECONDS = 2 * 3600;
 
     private ?CacheItemPoolInterface $cache = null;
 
@@ -104,6 +114,8 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 
         $redeemedKey = sprintf('redeemed_%d_%s', $profileId, $redeemableCode->getCode());
         $pendingKey = sprintf('pending_%d_%s', $profileId, $redeemableCode->getCode());
+        $failuresKey = sprintf('failures_%d_%s', $profileId, $redeemableCode->getCode());
+        $unansweredKey = sprintf('unanswered_%d_%s', $profileId, $redeemableCode->getCode());
 
         // Exit immediately if this code was already processed previously
         if ($this->getCache()->hasItem($redeemedKey)) {
@@ -116,12 +128,12 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 
             // Persist successful redemption permanently and release the pending lock
             $this->markAsRedeemed($redeemedKey);
-            $this->getCache()->deleteItem($pendingKey);
+            $this->getCache()->deleteItems([$pendingKey, $failuresKey, $unansweredKey]);
 
             $notification = $this->embedFactory->create($accountData->getGameProfile(), "Code Redeem")
                 ->setDescription("Code Successfully Redeemed!")
                 ->addField("Code", $redeemableCode->getCode(), icon: "💰", inline: true)
-                ->addField("Rewards", implode("\n", $redeemableCode->getRewards()), inline: true);
+                ->addField("Rewards", implode("\n", $redeemableCode->getRewards()) ?: 'Rewards unknown', inline: true);
 
             $this->sendNotificationToAccountData($accountData, $notification);
 
@@ -130,7 +142,7 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 
             if (in_array($retcode, self::SILENT_RETCODES, true)) {
                 $this->markAsRedeemed($redeemedKey);
-                $this->getCache()->deleteItem($pendingKey);
+                $this->getCache()->deleteItems([$pendingKey, $failuresKey, $unansweredKey]);
 
                 $profile = $accountData->getGameProfile();
                 $this->logger->info(sprintf(
@@ -144,17 +156,18 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
                 return;
             }
 
-            // Cooldown: no notification, Messenger retries the message and, if every attempt fails, the next batch run
-            // queues the code again (it is not marked as processed). Game maintenance: no notification either, the base
-            // handler ends the task and the next batch run queues the code again
-            if ($retcode === self::COOLDOWN_RETCODE || $e->isMaintenance()) {
+            // Cooldown, or no answer from HoYoverse (network, HTTP error): Messenger retries the message and, if every
+            // attempt fails, the next batch run queues the code again (it is not marked as processed). Game maintenance:
+            // the base handler ends the task and the next batch run queues the code again
+            if ($retcode === null || $retcode === self::COOLDOWN_RETCODE || $e->isMaintenance()) {
+                $this->notifyLongSilence($gameService, $accountData, $redeemableCode, $unansweredKey);
                 $this->getCache()->deleteItem($pendingKey);
                 throw $e;
             }
 
             if (in_array($retcode, self::TERMINAL_RETCODES, true)) {
                 $this->markAsRedeemed($redeemedKey);
-                $this->getCache()->deleteItem($pendingKey);
+                $this->getCache()->deleteItems([$pendingKey, $failuresKey, $unansweredKey]);
 
                 $notification = $this->embedFactory->create($accountData->getGameProfile(), "Code Redeem")
                     ->setDescription("Code Redeem Failed! ({$e->getHoyolabMessage()} {$e->getHoyolabRetcode()})")
@@ -164,22 +177,63 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
                 return;
             }
 
-            // Transient error: release pending lock so Messenger retry strategy can handle it
-            $this->getCache()->deleteItem($pendingKey);
+            // Any other refusal: Messenger tries again now, and a batch run after some hours. The user is told once, when
+            // the attempts of a message have all been refused
+            $pending = $this->getCache()->getItem($pendingKey)->set(true)->expiresAfter(self::REFUSED_PENDING_SECONDS);
+            $this->getCache()->save($pending);
 
-            $notification = $this->embedFactory->create($accountData->getGameProfile(), "Code Redeem")
-                ->setDescription("Code Redeem Failed! ({$e->getHoyolabMessage()} {$e->getHoyolabRetcode()})")
-                ->addField("Code", "[{$redeemableCode->getCode()}]({$gameService->getRedemptionLink()}?code={$redeemableCode->getCode()})", icon: "💰", inline: true)
-                ->addField("Rewards", implode("\n", $redeemableCode->getRewards()), inline: true);
-            // TODO possibile pulsante di retry?
+            $this->getCache()->deleteItem($unansweredKey);
 
-            $this->sendNotificationToAccountData($accountData, $notification);
+            $failures = $this->getCache()->getItem($failuresKey);
+            $count = (int) $failures->get() + 1;
+            $this->getCache()->save($failures->set($count));
+
+            if ($count === self::REFUSALS_BEFORE_NOTIFYING) {
+                $notification = $this->embedFactory->create($accountData->getGameProfile(), "Code Redeem")
+                    ->setDescription("Code Redeem Failed! ({$e->getHoyolabMessage()} {$retcode})")
+                    ->addField("Code", "[{$redeemableCode->getCode()}]({$gameService->getRedemptionLink()}?code={$redeemableCode->getCode()})", icon: "💰", inline: true)
+                    ->addField("Rewards", implode("\n", $redeemableCode->getRewards()) ?: 'Rewards unknown', inline: true);
+
+                $this->sendNotificationToAccountData($accountData, $notification);
+            }
+
             throw $e;
         } catch (\Throwable $e) {
             // Ensure pending lock is released on transport, connection, or database errors
             $this->getCache()->deleteItem($pendingKey);
             throw $e;
         }
+    }
+
+    /**
+     * Tells the user, once, about a code that HoYoverse has not taken since the first of a series of attempts.
+     */
+    private function notifyLongSilence(
+        HasAutoCodeRedemptionInterface $gameService,
+        RuntimeAccountData $accountData,
+        RedeemableCode $redeemableCode,
+        string $unansweredKey
+    ): void
+    {
+        $now = $this->embedFactory->now()->getTimestamp();
+        $since = $this->getCache()->getItem($unansweredKey);
+        if (!$since->isHit()) {
+            $this->getCache()->save($since->set($now));
+
+            return;
+        }
+        // False once the user has been told
+        if ($since->get() === false || $now - $since->get() < self::SILENCE_BEFORE_NOTIFYING_SECONDS) {
+            return;
+        }
+
+        $notification = $this->embedFactory->create($accountData->getGameProfile(), "Code Redeem")
+            ->setDescription("Code Not Redeemed Yet\nHoYoverse has not accepted it for 2 hours. The site keeps trying until the code expires: use the link to redeem it by hand.")
+            ->addField("Code", "[{$redeemableCode->getCode()}]({$gameService->getRedemptionLink()}?code={$redeemableCode->getCode()})", icon: "💰", inline: true)
+            ->addField("Rewards", implode("\n", $redeemableCode->getRewards()) ?: 'Rewards unknown', inline: true);
+
+        $this->sendNotificationToAccountData($accountData, $notification);
+        $this->getCache()->save($since->set(false));
     }
 
     private function markAsRedeemed(string $cacheKey): void

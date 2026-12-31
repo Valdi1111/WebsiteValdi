@@ -2,6 +2,7 @@
 
 namespace App\KurogamesBundle\Message\Profile;
 
+use App\GamesBundle\Message\PacedMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
@@ -13,7 +14,7 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * retried or parked in the failure transport, where the URL must never end.
  */
 #[AsMessage('kurogames_pulls')]
-class ImportConveneRecordsMessage implements ProfileTaskMessageInterface
+class ImportConveneRecordsMessage implements ProfileTaskMessageInterface, PacedMessageInterface
 {
     /**
      * @param int $lockAttempt    Times this type was queued again because the profile was locked
@@ -51,5 +52,10 @@ class ImportConveneRecordsMessage implements ProfileTaskMessageInterface
     public function getExpiredAttempt(): int
     {
         return $this->expiredAttempt;
+    }
+
+    public static function getPaceKey(): string
+    {
+        return 'kurogames_pulls';
     }
 }

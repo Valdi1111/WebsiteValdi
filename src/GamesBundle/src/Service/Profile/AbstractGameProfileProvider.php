@@ -2,6 +2,8 @@
 
 namespace App\GamesBundle\Service\Profile;
 
+use App\GamesBundle\Model\Endgame\EndgameDefinition;
+use App\GamesBundle\Model\Game\HasEndgamesInterface;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Game\RuntimeAccountDataInterface;
@@ -38,6 +40,11 @@ abstract class AbstractGameProfileProvider implements GameProfileProviderInterfa
      * Runtime account data the game service reads the API with, or null for a provider without API data.
      */
     abstract protected function createAccountData(GameProfileInterface $profile, object $gameService): ?RuntimeAccountDataInterface;
+
+    public function getEndgameDaysBeforeEnd(HasEndgamesInterface $game, EndgameDefinition $mode): int
+    {
+        return $mode->defaultDaysBeforeEnd;
+    }
 
     public function getGames(): array
     {

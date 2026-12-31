@@ -3,13 +3,14 @@
 namespace App\HoyoverseBundle\MessageHandler\Batch;
 
 use App\GamesBundle\Message\FeatureFlagMessageInterface;
+use App\GamesBundle\Message\PacedMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Message\RegionalTaskMessageInterface;
 use App\GamesBundle\Message\TaskMessageInterface;
+use App\GamesBundle\Model\Task\ProfileSpacing;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
-use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -29,11 +30,8 @@ abstract class AbstractBatchTaskMessageHandler
 
     /**
      * Creates one or multiple profile tasks.
-     * Can yield or return:
-     * - ProfileTaskMessageInterface
-     * - Envelope (if stamps like DelayStamp are needed)
      *
-     * @return iterable<ProfileTaskMessageInterface|Envelope>
+     * @return iterable<ProfileTaskMessageInterface>
      */
     abstract protected function createProfileMessages(int $gameProfileId, int $gameId): iterable;
 
@@ -55,12 +53,14 @@ abstract class AbstractBatchTaskMessageHandler
         ));
 
         $dispatchedCount = 0;
+        $spacing = new ProfileSpacing();
 
         foreach ($gameProfiles as $profile) {
             $tasks = $this->createProfileMessages($profile['id'], $profile['gameId']);
+            $stamps = $spacing->next((string) $profile['gameId']);
             foreach ($tasks as $task) {
-                // Accepts either a raw Message or a prepared Envelope with Stamps
-                $this->messageBus->dispatch($task);
+                // The pages have a pace of their own (PagePaceMiddleware), which leaves a delayed message alone
+                $this->messageBus->dispatch($task, $task instanceof PacedMessageInterface ? [] : $stamps);
                 $dispatchedCount++;
             }
         }

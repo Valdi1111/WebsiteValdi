@@ -43,6 +43,7 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * Stamina, dailies and weeklies reminders: the batch handlers pick the eligible profiles (per region for the
@@ -158,11 +159,14 @@ class KurogamesReminderHandlersTest extends TestCase
             ->willReturn([['id' => 10, 'gameBiz' => 'wuwa'], ['id' => 20, 'gameBiz' => 'wuwa']]);
 
         $dispatched = [];
+        $delays = [];
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(static function (object $message) use (&$dispatched): Envelope {
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps) use (&$dispatched, &$delays): Envelope {
             $dispatched[] = $message;
+            $envelope = new Envelope($message, $stamps);
+            $delays[] = $envelope->last(DelayStamp::class)?->getDelay();
 
-            return new Envelope($message);
+            return $envelope;
         });
 
         (new StaminaCheckBatchHandler($repository, $bus, new NullLogger()))(new StaminaCheckBatchMessage());
@@ -170,6 +174,7 @@ class KurogamesReminderHandlersTest extends TestCase
         $this->assertCount(2, $dispatched);
         $this->assertInstanceOf(StaminaCheckProfileMessage::class, $dispatched[0]);
         $this->assertSame([10, 20], array_map(static fn (StaminaCheckProfileMessage $message): int => $message->getGameProfileId(), $dispatched));
+        $this->assertSame([null, 5000], $delays, 'The players of a game start a few seconds apart');
     }
 
     /**

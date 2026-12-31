@@ -14,15 +14,15 @@ function formatDate(value) {
 /**
  * Session badge for providers whose credentials are renewed automatically (HoYoverse cookie, Gryphline SKPort session).
  *
- * Driven by the renewal failure flag, not by an expiry date: a short-lived session that has expired is simply
- * renewed on its next use, so only a failed renewal needs the user's attention.
+ * Driven by the flag that the account gets when only a new login helps (cookie_refresh_failed, token_refresh_failed),
+ * not by an expiry date: a short-lived session that has expired is renewed on its next use.
  */
 export default function SessionStatusTag({ refreshFailed, lastRefreshedAt }) {
     const lastRenewal = formatDate(lastRefreshedAt);
 
     if (refreshFailed) {
         return (
-            <Tooltip title={`The automatic session renewal failed: click Re-login to sign in again.${lastRenewal ? ` Last successful renewal: ${lastRenewal}.` : ""}`}>
+            <Tooltip title={`The session is no longer valid: click Re-login to sign in again.${lastRenewal ? ` Last successful renewal: ${lastRenewal}.` : ""}`}>
                 <Tag color="error" icon={<CloseCircleOutlined />} style={{ margin: 0 }}>
                     Session Refresh Failed
                 </Tag>

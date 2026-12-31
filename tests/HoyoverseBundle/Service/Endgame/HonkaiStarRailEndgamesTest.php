@@ -146,7 +146,11 @@ class HonkaiStarRailEndgamesTest extends KernelTestCase
         });
 
         $handler = new EndgamesReminderProfileHandler($repo, $cookieUtils, $locator, $logger ?? new NullLogger(), $notificationService);
-        $handler->setEndgamesConfig(static::getContainer()->getParameter('hoyoverse.endgames_reminder'));
+        // A week for every mode: the dates of the fixtures are some days before the end, whatever the window of the site
+        $handler->setEndgamesConfig(array_map(
+            static fn (array $modes): array => array_map(static fn (): array => ['days_before_end' => 7], $modes),
+            static::getContainer()->getParameter('hoyoverse.endgames_reminder'),
+        ));
         $clock = new MockClock($now, 'Europe/Paris');
         $handler->setClock($clock);
         $handler->setEndgamesPresenter(new EndgamesPresenter(new GameProfileEmbedFactory($clock), new DurationFormatter()));
@@ -197,7 +201,7 @@ class HonkaiStarRailEndgamesTest extends KernelTestCase
 
         $handler = static::getContainer()->get(EndgamesReminderProfileHandler::class);
         foreach (HonkaiStarRailService::getEndgameDefinitions() as $definition) {
-            $this->assertSame(7, $handler->getDaysBeforeEnd('hsr', $definition));
+            $this->assertSame(3, $handler->getDaysBeforeEnd('hsr', $definition));
         }
         $this->assertSame(
             ['memory_of_chaos', 'pure_fiction', 'apocalyptic_shadow', 'anomaly_arbitration'],

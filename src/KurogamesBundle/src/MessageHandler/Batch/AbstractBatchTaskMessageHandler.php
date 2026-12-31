@@ -6,10 +6,10 @@ use App\GamesBundle\Message\FeatureFlagMessageInterface;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\GamesBundle\Message\RegionalTaskMessageInterface;
 use App\GamesBundle\Message\TaskMessageInterface;
+use App\GamesBundle\Model\Task\ProfileSpacing;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
-use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -29,7 +29,7 @@ abstract class AbstractBatchTaskMessageHandler
     }
 
     /**
-     * @return iterable<ProfileTaskMessageInterface|Envelope>
+     * @return iterable<ProfileTaskMessageInterface>
      */
     abstract protected function createProfileMessages(int $gameProfileId, string $gameBiz): iterable;
 
@@ -51,9 +51,11 @@ abstract class AbstractBatchTaskMessageHandler
         ));
 
         $dispatchedCount = 0;
+        $spacing = new ProfileSpacing();
         foreach ($gameProfiles as $profile) {
+            $stamps = $spacing->next($profile['gameBiz']);
             foreach ($this->createProfileMessages($profile['id'], $profile['gameBiz']) as $task) {
-                $this->messageBus->dispatch($task);
+                $this->messageBus->dispatch($task, $stamps);
                 ++$dispatchedCount;
             }
         }

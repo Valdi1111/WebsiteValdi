@@ -21,9 +21,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ServiceLocator;
-use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * The per-profile messages skip the feature flags and the active flag: their handlers do not check them again.
@@ -34,11 +32,8 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 )]
 class GryphlineTaskCommand extends AbstractTaskCommand
 {
-    /** Seconds between the banners of a per-profile pulls sync, as the "Sync" button of the pulls page */
-    private const int PULLS_BANNER_STAGGER_SECONDS = 15;
-
     /**
-     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool, jitter?: ?int}> $scheduledTasks
+     * @param array<string, array{enabled: bool, message_class: string, cron: ?string, regional: bool}> $scheduledTasks
      * @param array<string, string> $regions
      * @param ServiceLocator<GameInterface> $locatorByGameBiz
      */
@@ -117,7 +112,7 @@ class GryphlineTaskCommand extends AbstractTaskCommand
             'sync_pulls' => new ManualTask(
                 'Headhunting history sync from SKPort, one page chain per banner',
                 $this->createPullsSyncMessages(...),
-                \sprintf('Per profile: tracked like the "Sync" button, banners %d s apart', self::PULLS_BANNER_STAGGER_SECONDS),
+                'Per profile: tracked like the "Sync" button',
             ),
             'pulls_reminder' => new ManualTask(
                 'Pulls import reminder: notifies when the pulls were not imported for the days chosen in the profile (30 by default)',
@@ -148,14 +143,9 @@ class GryphlineTaskCommand extends AbstractTaskCommand
         $bannerTypes = $game->getSyncStreams();
         $operation = $this->operationTracker->startSyncOperation((int) $profile->getId(), null, PullOperationKind::AUTO_SYNC, $bannerTypes);
 
-        $messages = [];
-        $delaySeconds = 0;
-        foreach (array_keys($bannerTypes) as $category) {
-            $message = new SyncPullsPageProfileMessage((int) $profile->getId(), (string) $category, null, null, (string) $operation['id']);
-            $messages[] = $delaySeconds > 0 ? new Envelope($message, [new DelayStamp($delaySeconds * 1000)]) : $message;
-            $delaySeconds += self::PULLS_BANNER_STAGGER_SECONDS;
-        }
-
-        return $messages;
+        return array_map(
+            static fn (int|string $category): SyncPullsPageProfileMessage => new SyncPullsPageProfileMessage((int) $profile->getId(), (string) $category, null, null, (string) $operation['id']),
+            array_keys($bannerTypes),
+        );
     }
 }

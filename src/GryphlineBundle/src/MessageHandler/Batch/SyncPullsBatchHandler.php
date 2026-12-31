@@ -10,8 +10,6 @@ use App\GryphlineBundle\Model\Game\HasAutoPullImportInterface;
 use App\GryphlineBundle\Service\Pull\PullOperationTracker;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -21,21 +19,6 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 #[AsMessageHandler]
 class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
 {
-    /**
-     * Estimated seconds required to process a pool category stream (e.g., ~10 pages)
-     * before starting the next category/profile stream for the same game service.
-     */
-    private const int POOL_STREAM_STAGGER_SECONDS = 30;
-
-    /**
-     * Tracks the accumulated delay per game service class to keep
-     * pool streams within the same title sequential while allowing
-     * different games to run concurrently.
-     *
-     * @var array<class-string<GameInterface>, int>
-     */
-    private array $serviceDelays = [];
-
     /**
      * @var ServiceCollectionInterface<GameInterface>|null
      */
@@ -59,10 +42,6 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
 
     public function __invoke(SyncPullsBatchMessage $message): void
     {
-        // Reset state across long-running worker iterations
-        $this->serviceDelays = [];
-
-        // Execute task traversal
         $this->dispatchBatch($message);
     }
 
@@ -83,7 +62,6 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
             return;
         }
 
-        $serviceClass = $gameService::class;
         $bannerTypes = $gameService->getSyncStreams();
         $categories = array_keys($bannerTypes);
 
@@ -98,31 +76,14 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
             $operationId = (string) $operation['id'];
         }
 
-        // Initialize delay offset for this specific game service if not present
-        if (!isset($this->serviceDelays[$serviceClass])) {
-            $this->serviceDelays[$serviceClass] = 0;
-        }
-
         foreach ($categories as $category) {
-            $stamps = [];
-            $currentDelay = $this->serviceDelays[$serviceClass];
-
-            if ($currentDelay > 0) {
-                $stamps[] = new DelayStamp($currentDelay * 1000);
-            }
-
-            // Stagger next category stream belonging to the same game
-            $this->serviceDelays[$serviceClass] += self::POOL_STREAM_STAGGER_SECONDS;
-
-            $message = new SyncPullsPageProfileMessage(
+            yield new SyncPullsPageProfileMessage(
                 $gameProfileId,
                 $category,
                 null,
                 null,
                 $operationId
             );
-
-            yield new Envelope($message, $stamps);
         }
     }
 }

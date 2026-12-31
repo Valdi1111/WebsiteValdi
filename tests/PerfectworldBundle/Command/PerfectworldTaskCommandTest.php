@@ -30,7 +30,7 @@ class PerfectworldTaskCommandTest extends TestCase
         $tester = new CommandTester(new PerfectworldTaskCommand(
             $this->createStub(PerfectworldGameProfileRepository::class),
             $bus,
-            ['catalog_update' => ['enabled' => true, 'message_class' => NteCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false, 'jitter' => null]],
+            ['catalog_update' => ['enabled' => true, 'message_class' => NteCatalogUpdateMessage::class, 'cron' => '0 6 * * *', 'regional' => false]],
             [],
         ));
 

@@ -11,3 +11,9 @@ rate_limiter:
         policy: sliding_window
         limit: 20
         interval: '10 minutes'
+    # Pace of the pages of the pulls and of the diary (PagePaceMiddleware), per API: one every 2 seconds on average. No
+    # limit of the games is known, so 2 seconds is an assumption
+    games_page_pace:
+        policy: token_bucket
+        limit: 1
+        rate: { interval: '2 seconds' }

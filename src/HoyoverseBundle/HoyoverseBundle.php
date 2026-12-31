@@ -97,8 +97,8 @@ class HoyoverseBundle extends AbstractBundle
         GameTasksConfiguration::addTaskNode($tasksNode, 'expedition', ExpeditionsCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'realm_currency', RealmCurrencyCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'shop_status', ShopStatusCheckBatchMessage::class);
-        GameTasksConfiguration::addTaskNode($tasksNode, 'mimo', MimoCheckBatchMessage::class, defaultJitter: 3);
-        GameTasksConfiguration::addTaskNode($tasksNode, 'hilichurl', HilichurlCheckBatchMessage::class, defaultJitter: 3);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'mimo', MimoCheckBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'hilichurl', HilichurlCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_diary', SyncDiaryBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_pulls', SyncPullsBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'pulls_reminder', PullsReminderBatchMessage::class);

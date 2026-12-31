@@ -6,6 +6,7 @@ use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Service\BookFileLocator;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\Editor\BookEditor;
+use App\BooksBundle\Service\Metadata\CoverStore;
 use App\BooksBundle\Service\ShelfRemover;
 use App\Tests\BooksBundle\Service\Relink\RelinkTestTrait;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -44,8 +45,14 @@ class ShelfRemoverTest extends KernelTestCase
     {
         $shelf = $this->shelf('Saga', '/Saga');
         $book = $this->book('/Saga/Vol 1.epub', $shelf, ['Ann' => 0.5])->setMissing(true);
+        $covers = array_map(static fn (int $id): string => "shelves/$id/0123456789abcdef", [(int) $shelf->getId(), 99]);
+        foreach ($covers as $path) {
+            $this->coverStore()->write($path, 'cover');
+        }
 
         $this->remover()->remove($shelf);
+
+        $this->assertSame([false, true], array_map($this->coverStore()->has(...), $covers), 'The cover chosen for it goes too');
 
         $this->assertSame([[], [[$book->getId()]], 1], [$this->rows('book_shelf', 'id'), $this->rows('book', 'id'), count($this->rows('book_progress', 'book_id'))]);
         $this->assertSame([], $this->removedImages);
@@ -76,6 +83,11 @@ class ShelfRemoverTest extends KernelTestCase
         }
     }
 
+    private function coverStore(): CoverStore
+    {
+        return new CoverStore($this->fixture->path('covers'), $this->createStub(CacheManager::class));
+    }
+
     private function remover(): ShelfRemover
     {
         $editor = $this->createStub(BookEditor::class);
@@ -91,6 +103,6 @@ class ShelfRemoverTest extends KernelTestCase
             ++$this->told;
         });
 
-        return new ShelfRemover(new BookFileLocator(), $this->bookRepository(), $editor, $cacheManager, $publisher, $this->entityManager);
+        return new ShelfRemover(new BookFileLocator(), $this->bookRepository(), $editor, $cacheManager, $publisher, $this->coverStore(), $this->entityManager);
     }
 }

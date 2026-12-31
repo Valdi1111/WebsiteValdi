@@ -3,11 +3,12 @@
 namespace App\MangaBundle\Controller;
 
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
+use App\CoreBundle\Controller\MetadataRequestTrait;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\CoverInput;
+use App\CoreBundle\Model\Metadata\MetadataMatchInput;
+use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
 use App\MangaBundle\Entity\Series;
-use App\MangaBundle\Model\Api\CoverInput;
-use App\MangaBundle\Model\Api\MetadataMatchInput;
-use App\MangaBundle\Model\Api\SeriesMetadataInput;
 use App\MangaBundle\Service\CoverManager;
 use App\MangaBundle\Service\MetadataEditor;
 use App\MangaBundle\Service\MetadataUpdater;

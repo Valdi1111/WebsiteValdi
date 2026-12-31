@@ -15,15 +15,12 @@ use App\MangaBundle\Repository\SeriesRepository;
 use App\MangaBundle\Service\CoverManager;
 use App\MangaBundle\Service\CoverStore;
 use App\MangaBundle\Service\MetadataUpdater;
-use App\MangaBundle\Service\Release\MangaBakaClient;
+use App\Tests\CoreBundle\MangaBakaTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Liip\ImagineBundle\Service\FilterService;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * The tables of the metadata in memory, the answers of MangaBaka, and a folder for the covers, for a TestCase. As
@@ -31,8 +28,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
  */
 trait MetadataTestTrait
 {
+    use MangaBakaTestTrait;
+
     private MangaFixture $fixture;
-    private MockClock $clock;
 
     /** @var array<int, Series> by id */
     private array $series = [];
@@ -48,18 +46,6 @@ trait MetadataTestTrait
 
     /** @var list<object> */
     private array $removed = [];
-
-    /** @var array<string, list<MockResponse>|MockResponse> by the start of the path, or of the address of an image: the longest one counts */
-    private array $answers = [];
-
-    /** @var array<string, \Closure> what somebody else saves while MangaBaka answers, by the start of the path */
-    private array $meanwhile = [];
-
-    /** @var list<\Closure> what is in the database, but not yet in the rows that were read before */
-    private array $saved = [];
-
-    /** @var list<string> what was asked, without the address of MangaBaka */
-    private array $asked = [];
 
     /** Whether the thumbnails of the first pages are there */
     private bool $isThumbnailMade = true;
@@ -162,42 +148,6 @@ trait MetadataTestTrait
         });
 
         return $entityManager;
-    }
-
-    private static function fixture(string $name): MockResponse
-    {
-        return new MockResponse((string) file_get_contents(__DIR__ . '/Fixtures/mangabaka/' . $name));
-    }
-
-    /**
-     * An image of MangaBaka.
-     */
-    private static function image(string $text = 'cover'): MockResponse
-    {
-        return new MockResponse(MangaFixture::image($text, 72, 97), ['response_headers' => ['content-type' => 'image/jpeg']]);
-    }
-
-    private function client(): MangaBakaClient
-    {
-        return new MangaBakaClient(new MockHttpClient(function (string $method, string $url): MockResponse {
-            $path = str_replace('https://api.mangabaka.org', '', $url);
-            $this->asked[] = $path;
-            foreach ($this->meanwhile as $start => $change) {
-                if (str_starts_with($path, $start)) {
-                    $this->saved[] = $change;
-                    unset($this->meanwhile[$start]);
-                }
-            }
-            $keys = array_filter(array_keys($this->answers), static fn (string $start): bool => str_starts_with($path, $start));
-            // "/v1/series/1/works" before "/v1/series/1"
-            usort($keys, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
-            $key = $keys[0] ?? $this->fail("A request more than expected: $path");
-            if (is_array($this->answers[$key])) {
-                return array_shift($this->answers[$key]) ?? $this->fail("Asked once more than expected: $path");
-            }
-
-            return clone $this->answers[$key];
-        }, 'https://api.mangabaka.org'), $this->clock, new RequestStack());
     }
 
     private function cacheManager(): CacheManager

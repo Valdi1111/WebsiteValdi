@@ -68,6 +68,21 @@ abstract class BooksOperationProgress extends OperationProgress
     }
 
     /**
+     * @param list<array{id: int, name: string}> $shelves of the library, each with a link to its page
+     *
+     * @return Group
+     */
+    protected function shelves(string $title, array $shelves): array
+    {
+        $path = self::shelvesPath($this->library()['id']);
+
+        return ['title' => $title, 'items' => array_map(static fn (array $shelf): array => [
+            'text' => $shelf['name'],
+            'link' => $path . '/' . $shelf['id'],
+        ], $shelves)];
+    }
+
+    /**
      * The address of the shelves of a library, as in assets/components/libraries/libraryPaths.js.
      */
     protected static function shelvesPath(int $library): string

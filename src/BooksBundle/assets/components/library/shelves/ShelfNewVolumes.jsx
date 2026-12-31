@@ -1,4 +1,5 @@
 import formatReleaseDate from "@BooksBundle/components/library/shelves/releaseDate";
+import { ranobeDbUrl } from "@BooksBundle/utils/shelf";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { Button, Flex, Popover, Typography } from "antd";
 import React from "react";
@@ -65,8 +66,7 @@ export function NextVolume({ volumes, source }) {
     </VolumesButton>;
 }
 
-/** RanobeDB also lists the shops */
-const ranobeDb = shelf => ({ name: 'RanobeDB', url: `https://ranobedb.org/series/${shelf.ranobedb_id}` });
+const ranobeDb = shelf => ({ name: 'RanobeDB', url: ranobeDbUrl(shelf.ranobedb_id) });
 
 /**
  * The new volumes of the series of a shelf

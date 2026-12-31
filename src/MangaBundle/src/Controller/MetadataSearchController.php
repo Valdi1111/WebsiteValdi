@@ -2,10 +2,10 @@
 
 namespace App\MangaBundle\Controller;
 
-use App\MangaBundle\Model\Api\MetadataSearchQuery;
-use App\MangaBundle\Model\CoverAddress;
-use App\MangaBundle\Model\MetadataSeries;
-use App\MangaBundle\Service\Release\MangaBakaClient;
+use App\CoreBundle\Controller\MetadataRequestTrait;
+use App\CoreBundle\Model\Metadata\MetadataSearchQuery;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
@@ -20,8 +20,6 @@ class MetadataSearchController extends AbstractController
 {
     use MetadataRequestTrait;
 
-    private const int COVER_WIDTH = 180;
-
     /**
      * {results}: the first ones, without the novels.
      */
@@ -30,18 +28,8 @@ class MetadataSearchController extends AbstractController
         #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST, mapWhenEmpty: true)] MetadataSearchQuery $query,
         MangaBakaClient $client,
     ): Response {
-        return $this->json(['results' => array_map(static fn (MetadataSeries $series): array => [
-            'id' => $series->id,
-            'title' => $series->title,
-            'native_title' => $series->nativeTitle,
-            'type' => $series->type,
-            'status' => $series->status,
-            'year' => $series->year,
-            'total_chapters' => $series->totalChapters,
-            'authors' => $series->authors,
-            'description' => $series->description,
-            'cover_url' => $series->cover === null ? null : CoverAddress::url($series->cover, self::COVER_WIDTH),
-            'url' => MetadataSeries::url($series->id),
-        ], $this->ask(static fn (): array => $client->search(trim($query->q))))]);
+        $results = $this->ask(static fn (): array => $client->search(trim($query->q)));
+
+        return $this->json(['results' => array_map(static fn (MetadataSeries $series): array => $series->toSearchResult(), $results)]);
     }
 }

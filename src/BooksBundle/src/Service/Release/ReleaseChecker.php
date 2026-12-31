@@ -47,7 +47,7 @@ class ReleaseChecker
             if ($shelf !== null) {
                 $item = ['id' => $id, 'name' => $shelf->getName()];
                 try {
-                    if (!$this->updater->update($shelf)) {
+                    if ($this->updater->update($shelf) === null) {
                         $check['unlinked'][] = $item;
                     }
                     $this->entityManager->flush();

@@ -143,7 +143,7 @@ After an error the `.cbr` is as it was, the reason is in the state of the conver
 | `manga_library` | `Library` | `name`, `base_path` (the absolute path of the folder), `content`, `reading_mode`, `reading_direction` and `plain_number` (§1), `created` |
 | `manga_series` | `Series` | `library_id`, `path` (the name of the folder, unique in its library), `title` (at first the name of the folder), `reading_mode` and `reading_direction` (`auto`: as the library), `plain_number` (`null`: as the library), `original_url` (the page an admin says the files come from), `translation_group` (who translated it, as an admin writes it), `state`, `created`, `updated` (when a new part was found), `mangabaka_id` (§7), `releases` and `releases_checked` (§8) |
 | `manga_part` | `Part` | `path` below the folder of the series (empty when that folder is itself the part), `type` (`archive`, `folder`), `kind` (`volume`, `chapter`), `number`, `position` (the place, from 1 without holes, the missing parts last), `fixed_position`, `page_count`, `size`, `modified`, `error`, `state`, `counted` (`false`: an admin left it out of the counts, §6.3), `locked_fields` (what no setting and no refresh changes: `kind`, `number`), `created` |
-| `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `total_chapters`, `total_volumes`, `rating` (0 to 100), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
+| `manga_series_metadata` | `SeriesMetadata` | One row for a series, with the same id: `description`, `authors`, `artists`, `genres`, `status`, `year`, `type`, `total_chapters`, `total_volumes`, `rating` (0 to 100), `mal_id` and `anilist_id` (its entries on MyAnimeList and AniList), `provider_title` and `provider_cover` (the last ones of MangaBaka), `match_manual`, `match_tried`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_part_metadata` | `PartMetadata` | One row for a part that has any of it: `description`, `release_date`, `isbn`, `locked_fields`, `cover_source`, `cover_version`, `fetched` |
 | `manga_progress` | `Progress` | For a user and a part: `page` (from 1), `page_offset` (how much of the page is above the screen, from 0 to 1, for the vertical mode), `finished`, `last_read`. No row: never opened |
 
@@ -216,7 +216,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `POST` | `…/series/{series}/relink` | admin | Body `{target}`. Answers `{library_id, id}`: where the series is now |
 | `POST` | `…/convert` | admin | Body `{parts: [ids]}`. Queues the conversion of the ones that are `convertible`, `202` with `{conversion}`. `409` while another one of the library waits or runs, `422` when there is nothing to convert or `unrar` is not installed |
 | `POST` | `…/scan` | admin | Queues a scan of the library, `202` with `{scan}`: the one that is already waiting or running, if any |
-| `GET` | `/api/metadata/search?q=` | admin | `{results: [{id, title, native_title, type, status, year, total_chapters, authors, description, cover_url, url}]}`: the first 10 results of MangaBaka, without the novels |
+| `GET` | `/api/metadata/search?q=` | admin | `{results: [{id, title, native_title, type, status, year, total_volumes, total_chapters, authors, description, cover_url, url}]}`: the first 10 results of MangaBaka, without the novels |
 | `PUT` | `…/series/{series}/match` | admin | Body `{mangabaka_id}`. Matches the series and reads its metadata at once, or removes the match with `null` (§7). Answers `SeriesDetail` |
 | `PUT` | `…/series/{series}/metadata` | admin | Body `{description, authors, artists, genres, status, year, locked}`. `locked` is the list of the locked fields after it. Without it, the fields that change are locked and the other locks stay. Answers `SeriesDetail` |
 | `GET` | `…/parts/{part}/metadata` | user | `{description, release_date, isbn, locked}` |
@@ -263,7 +263,7 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 - `library_reading_mode`, `library_reading_direction`, `plain_number` (`null`: as the library) and `library_plain_number`;
 - `original_url`: the page the files come from (`http` or `https`), `null` when no admin wrote it. MangaBaka never changes it;
 - `translation_group`: who translated it, a free text, `null` when no admin wrote it;
-- `match`: `{mangabaka_id, url, manual}` or `null` (§7);
+- `match`: `{mangabaka_id, url, manual, links}` or `null` (§7), where the links are its entries on MyAnimeList and AniList, `{name, url}`;
 - `metadata`: `{description, authors, artists, genres, status, year, type, total_chapters, total_volumes, rating, fetched, locked}`, or `null` when there is nothing at all. It can also hold locks only. `locked` can have `title`, `description`, `authors`, `artists`, `genres`, `status`, `year` and `cover`;
 - `releases` (§8): `{mangabaka_id, checked, last_volume, new_volumes, upcoming_volumes}`, `null` for a series without numbered volumes, or that was never looked for. A volume is `{title: "Volume 15", date: "2026-12-08"}`. `last_volume` is the last one MangaBaka knows, `null` when it has no data.
 
@@ -330,9 +330,9 @@ What is in a library is below `/api/libraries/{library}` (`…` here), and a ser
 | `12` | The first page of part 12. It is read from the file of the part when it is needed |
 | `series/5/{version}`, `parts/12/{version}` | A cover that is stored (`CoverStore`): an image of MangaBaka, or one an admin sent |
 
-- **Which one:** a series has the cover of MangaBaka as soon as there is one, else its first page. A volume and a chapter have their first page. For both, an admin can choose a cover of MangaBaka or send an image (`CoverManager`): the cover is then locked, and "Back to the automatic one" unlocks it.
+- **Which one:** a series has the cover of MangaBaka as soon as there is one, else its first page. A volume and a chapter have their first page. For both, an admin can choose a cover of MangaBaka or send an image (`CoverManager`, on the [common code](../CoreBundle/src/Service/Metadata/README.md#3-covers)): the cover is then locked, and "Back to the automatic one" unlocks it.
 - **The stored covers** are in `var/share/<env>/manga-covers/`, which a deploy does not touch. They are not in the database backup. Nothing makes an uploaded one again. An image of MangaBaka is downloaded once and never shown from its site, except as the preview in the search and where a cover is chosen.
-- **An image from outside** is recognised by its content and made again as a JPEG at most 1200 px wide (`CoverImage`), so nothing else in the file is kept. An animation, or an image with more than 50 million pixels, is refused. A download takes only an `https` address of MangaBaka, follows no redirect (its CDN never sends one, checked on 2026-12-28) and stops after 10 MB.
+- **An image from outside** is checked and made again as a JPEG ([rules](../CoreBundle/src/Service/Metadata/README.md#3-covers)).
 - **The URL** changes with the image: the size and the time of the file for a first page, the version in the path for a stored cover. It may answer an error (a first page that is not an image): the page needs an image to show then.
 - **What removes them** (`PartCache`): a file that changes loses the image of its first page and keeps a stored cover (`forget()`). A part or a series that is deleted loses both (`remove()`, `removeSeries()`).
 - **When they are made:** `manga:covers:warmup` makes the first pages that are not there after each scan, and after a refresh of some parts, on the `library_async` worker. It stops after a minute and queues itself again, so the other tasks of the worker do not wait for the thousands of covers of a new library. Before it ends it looks once more, for what an admin changed meanwhile. When no cover is missing nothing is queued. `CoverProgress` keeps how far it is, for the panel (§6.5); run by hand, the command prints it. A cover that cannot be made is tried once in each round, and is in its `errors`. The first parts of every series are done first, then the second ones, and so on: the library, and the top of each page, are complete before the rest. What reads files again outside a scan starts it too (`MangaScanner::refresh()`): a relink, a restore, a conversion. The images of a stored cover are made when it is stored.
@@ -388,10 +388,12 @@ Some of the code comes from the BooksBundle, so that the two sites look and beha
 
 ### 6.3 A series
 
+The top of the page and the drawers "Edit" and "Match" are made of components that every site can use ([list](../CoreBundle/src/Service/Metadata/README.md#4-the-pages)).
+
 - **At the top** (`SeriesHeader`), side by side on a desktop and one below the other on a phone:
   - the cover, and where to go on: the progress; "You have 40 of 201 chapters"; the last volume known in English (§8); "Taken from" with the site of the original URL, a link to it; "Translated by" with the translation group; and the button "Start reading", "Continue" with the part and the page, or "Read again" when nothing is left;
   - the description, cut after some lines with "more";
-  - type, status, year, rating (out of 100), authors, artists and genres, with the link and the credit to MangaBaka.
+  - type, status, year, rating (out of 100), authors, artists and genres, with the link and the credit to MangaBaka, and the links to MyAnimeList and AniList.
 
   Without metadata only the first block is there, and the admins get "Match".
 - **Next to the title:** "2 new" and "Next: 16 Mar 2027", as on the shelves of the books. Each opens the list of its volumes (§8).
@@ -525,13 +527,11 @@ To add another update, add a method to `LivePublisher` with its `type`, on the t
 
 A series has a description, authors, artists, genres, a status, a year and the number of its chapters and volumes. A volume has a description, a release date and an ISBN. They come from [MangaBaka](https://mangabaka.org), and an admin can change most of them.
 
-**The source** (`MangaBakaClient`) is a public API without a key. Its data are under CC BY-NC-SA 4.0: personal use, with a visible credit. The ratings and some texts come from AniList, MyAnimeList and other sites, under their own terms. The texts are in English and in Markdown: the site keeps plain text (`MetadataText`). A genre that MangaBaka marks as a spoiler is left out. MangaBaka has nothing on the single chapters.
-
-**The requests.** MangaBaka allows 180 a minute, and 30 searches. The ones of one process are a second apart, two after a search. The worker tries a failed request again up to 3 times, and after a `429` it waits as long as `Retry-After` says (`retry_failed`). A request made for a page (a search, a match, the covers) is never tried again: at the first failure, or after 5 seconds without an answer, the page gets a `503`. An admin waits for it, and it keeps one of the few PHP-FPM processes busy.
+**The source** (`MangaBakaClient`), its limits and its credit are in CoreBundle: see the [guide](../CoreBundle/src/Service/Metadata/README.md). MangaBaka has nothing on the single chapters.
 
 **The match** is the id of the series on MangaBaka (`mangabaka_id`).
 
-- **Automatic** (`MetadataMatcher`): only when it is certain. The title of the series, or the name of its folder, must be one of the titles of exactly one result, among the ones of the type the library holds: a manga and a manhwa often have the same title. Upper case, accents, punctuation and what is in brackets do not count. Novels are left out: the same title is often both a manhwa and the novel it comes from. A series is looked for once, after the scan that finds it (`MetadataRefreshStarter::startNew()`), again when an admin refreshes it, and again when what the library holds changes. That change leaves the matches already there as they are.
+- **Automatic** (`MetadataMatcher`, [rule](../CoreBundle/src/Service/Metadata/README.md#2-the-row-of-a-series)): only when it is certain, by the title of the series or the name of its folder, among the results of the type the library holds: a manga and a manhwa often have the same title. Novels are left out: the same title is often both a manhwa and the novel it comes from. A series is looked for once, after the scan that finds it (`MetadataRefreshStarter::startNew()`), again when an admin refreshes it, and again when what the library holds changes. That change leaves the matches already there as they are.
 - **By hand:** an admin searches, or gives the address of the series on MangaBaka. The automatic match never changes a match that an admin set or removed.
 - **When it changes**, what came from the old one goes: the releases, the fields that are not locked, and the covers of MangaBaka, also the chosen ones. The locked fields and the uploaded covers stay.
 - **A series that MangaBaka merged into another one** follows it, and keeps its locks and its covers.
@@ -539,7 +539,7 @@ A series has a description, authors, artists, genres, a status, a year and the n
 **The locks.** A locked field is never changed by a refresh, unless the admin also asks to replace the locked fields, which unlocks them. Changing a field in the page locks it.
 
 - The locks of `kind` and `number` are in `manga_part`. The other ones, also the one of the title, are in the tables of the metadata.
-- The title follows MangaBaka only when it is not locked, and still is the name of the folder or the last title of MangaBaka.
+- The title follows MangaBaka only when no admin wrote it ([rule](../CoreBundle/src/Service/Metadata/README.md#2-the-row-of-a-series)).
 
 **The refresh** (`MetadataRefresher`) is `php bin/console manga:metadata:refresh <library>`, on the `library_async` worker. It does what the site and the scan have queued: the command alone does nothing.
 
@@ -554,8 +554,6 @@ A series has a description, authors, artists, genres, a status, a year and the n
 - **An edit during a refresh** counts. MangaBaka and the files take seconds, so the rows are read again from the database right before they change (`SeriesMetadataRepository::reload()`). When an admin changed the match or deleted the series meanwhile, nothing is saved for it.
 - **When MangaBaka cannot be reached**, or still answers `429` after the retries, the refresh fails and asks nothing more. The new series are looked for again after the next scan.
 - **The releases** (§8) are read with the volumes, from the same answer.
-
-**How late it can be.** The CDN of MangaBaka keeps an answer for up to 7 days, so a text corrected there can take that long.
 
 ## 8. New and upcoming volumes
 
@@ -622,12 +620,11 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 | `Service/CoverWarmupTest` | Which covers it makes, how far it says it is, what it tells the pages, one that cannot be made, a part deleted meanwhile, a long run that goes on in another one, a scan meanwhile |
 | `Service/PageSizeReaderTest`, `SeriesViewTest` | The sizes and their time limit; where a user goes on reading, what is missing, and the releases of a series |
 | `Service/DashboardTest`, `Repository/DashboardQueriesTest` | The rows of the home page: the same place as the page of the series, two users who do not see each other's progress, what was added together, the number of queries; the queries compile |
-| `Model/MetadataTitleTest`, `MetadataTextTest`, `MetadataSeriesTest`, `CoverImageTest` | Which titles are the same, the plain text, what is read from an answer (reduced from real ones), which images are refused |
 | `Entity/LockedFieldsTest`, `Service/MetadataViewTest` | The locks of a part; what the pages get, and what an admin writes |
-| `Service/MetadataMatcherTest`, `MetadataUpdaterTest` | When a match is certain; what MangaBaka changes and what the locks keep, a match that changes or goes, a merged series, errors that change nothing, an edit saved while MangaBaka answers |
+| `Service/MetadataUpdaterTest` | What MangaBaka changes and what the locks keep, a match that changes or goes, a merged series, errors that change nothing, an edit saved while MangaBaka answers |
 | `Service/PartMetadataRefresherTest`, `MetadataRefresherTest` | The parts read again from their files; a refresh from the button to its end, in several runs, errors, a site that cannot be reached, the command |
 | `Service/CoverManagerTest`, `CoverStoreTest`, `MangaCoverLoaderTest` | The covers chosen, uploaded and automatic, their files and what removes them, their shape |
-| `Service/Release/*` | What is read from the answers of MangaBaka (reduced from real ones) and which answers are errors, when a request is tried again, the limits of a download, what is new and what is to come, a check from the queue to its end |
+| `Service/Release/*` | What is new and what is to come, a check from the queue to its end |
 | `Controller/MangaRoutesTest` | Over HTTP: every route refused without the role, the routes of the admins refused to a user, the image of a page with its type and cache headers, what is not served, a library whose folder is not there |
 | `Controller/LibraryRoutesTest` | Every route of a series or a part below its library: the ones of another library, and the ignored ones, are not found; every controller below a library resolves it |
 | `Controller/ApiLibrariesControllerTest`, `Service/LibraryManagerTest` | The libraries for a user and for an admin, `MANGA_LIBRARY_ROOTS`, each refusal with its message, the scan of a new library, the library of a series and of a part; a library deleted with its covers, never the covers of the others, and not while it is scanned |
@@ -640,4 +637,4 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 
 `tests/MangaBundle/assets` has the tests of the JavaScript helpers (`npm test`). The components have none.
 
-The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`.
+The file manager is covered by the shared tests of the CoreBundle and of `tests/BooksBundle/Controller/ApiFilesControllerTest`. What is common to the sites in the metadata has its tests in `tests/CoreBundle` ([list](../CoreBundle/src/Service/Metadata/README.md#5-tests)).

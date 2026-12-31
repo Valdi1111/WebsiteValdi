@@ -2,12 +2,12 @@
 
 namespace App\Tests\MangaBundle\Service;
 
+use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use App\CoreBundle\Model\Metadata\MetadataStatus;
+use App\CoreBundle\Model\Metadata\MetadataVolume;
+use App\CoreBundle\Model\Metadata\SeriesMetadataInput;
 use App\MangaBundle\Model\Api\PartMetadataInput;
-use App\MangaBundle\Model\Api\SeriesMetadataInput;
-use App\MangaBundle\Model\CoverSource;
-use App\MangaBundle\Model\MetadataSeries;
-use App\MangaBundle\Model\MetadataStatus;
-use App\MangaBundle\Model\MetadataVolume;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\MetadataEditor;
@@ -51,9 +51,12 @@ class MetadataViewTest extends TestCase
         $this->assertNull($this->view()->detail($series)['metadata'], 'Only that an admin wants no match');
 
         $series->setMangabakaId(1995);
-        $this->seriesMetadata[5]->fill(new MetadataSeries(1995, 'A', authors: ['B'], rating: 87.1), $this->clock->now())->lock('title');
+        $this->seriesMetadata[5]->fill(new MetadataSeries(1995, 'A', authors: ['B'], rating: 87.1, malId: 126287, anilistId: 118586), $this->clock->now())->lock('title');
         $detail = $this->view()->detail($series);
-        $this->assertSame(['mangabaka_id' => 1995, 'url' => 'https://mangabaka.org/1995', 'manual' => true], $detail['match']);
+        $this->assertSame(['mangabaka_id' => 1995, 'url' => 'https://mangabaka.org/1995', 'manual' => true, 'links' => [
+            ['name' => 'MyAnimeList', 'url' => 'https://myanimelist.net/manga/126287'],
+            ['name' => 'AniList', 'url' => 'https://anilist.co/manga/118586'],
+        ]], $detail['match']);
         $this->assertSame([
             'description' => null, 'authors' => ['B'], 'artists' => [], 'genres' => [], 'status' => null, 'year' => null, 'type' => null,
             'total_chapters' => null, 'total_volumes' => null, 'rating' => 87.1, 'fetched' => $this->seriesMetadata[5]->getFetched(), 'locked' => ['title'],

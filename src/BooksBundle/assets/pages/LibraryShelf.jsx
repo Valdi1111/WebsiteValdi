@@ -8,14 +8,17 @@ import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/Boo
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { CardSizeSlider } from "@BooksBundle/components/library/list/useCardSize";
 import useFileCheck from "@BooksBundle/components/library/list/useFileCheck";
+import MatchDrawer from "@BooksBundle/components/library/series/MatchDrawer";
 import BookGroupSections, { JumpButton } from "@BooksBundle/components/library/shelves/BookGroupSections";
 import RelinkShelfDrawer from "@BooksBundle/components/library/shelves/RelinkShelfDrawer";
 import ShelfAddDrawer from "@BooksBundle/components/library/shelves/ShelfAddDrawer";
 import ShelfEditDrawer from "@BooksBundle/components/library/shelves/ShelfEditDrawer";
+import ShelfHeader from "@BooksBundle/components/library/shelves/ShelfHeader";
 import ShelfNewVolumes, { ShelfNextVolume } from "@BooksBundle/components/library/shelves/ShelfNewVolumes";
 import useDeleteShelf from "@BooksBundle/components/library/shelves/useDeleteShelf";
 import useBookUpdates, { useDebouncedCallback, useNewCovers, withoutThumbnail } from "@BooksBundle/components/live/useBookUpdates";
 import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
+import { compareVolumes, natural } from "@BooksBundle/utils/shelf";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import useBulkAction from "@CoreBundle/components/selection/useBulkAction";
 import useSelection from "@CoreBundle/components/selection/useSelection";
@@ -24,6 +27,7 @@ import {
     DeleteOutlined,
     EditOutlined,
     FileSearchOutlined,
+    LinkOutlined,
     MoreOutlined,
     PlusOutlined,
     RedoOutlined,
@@ -32,24 +36,9 @@ import { Alert, Button, Dropdown, Empty, Flex, Grid, Result, Select, Spin, Toolt
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import React from "react";
 
-const natural = (a, b) => (a ?? '').localeCompare(b ?? '', undefined, { numeric: true, sensitivity: 'base' });
-
-/**
- * Orders inside each folder of a shelf, applied here (a shelf is loaded whole). "Volume" follows the volume numbers of
- * the series when both books have one, else the file names in natural order ("LN 2" before "LN 10").
- */
+/** Orders inside each folder of a shelf, applied here (a shelf is loaded whole) */
 const SORTS = {
-    volume: {
-        label: 'Volume',
-        compare: (a, b) => {
-            const ai = a.book_metadata?.series_index;
-            const bi = b.book_metadata?.series_index;
-            if (ai != null && bi != null && Number(ai) !== Number(bi)) {
-                return Number(ai) - Number(bi);
-            }
-            return natural(a.url, b.url);
-        },
-    },
+    volume: { label: 'Volume', compare: compareVolumes },
     title: { label: 'Title', compare: (a, b) => natural(a.book_metadata?.title, b.book_metadata?.title) },
     recent: {
         label: 'Recently read',
@@ -64,15 +53,30 @@ const SORTS = {
 
 const groupLabel = group => group.name ?? 'Library root';
 
+/** On a phone or a tablet the name of a shelf takes two lines at most, instead of being cut at the first one */
+const TWO_LINES = { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', whiteSpace: 'normal' };
+
 /**
- * A shelf (`/libraries/:libraryId/shelves/:shelfId`), or the books in no shelf (`…/shelves/none`).
+ * A shelf (`/libraries/:libraryId/shelves/:shelfId`), or the books in no shelf (`…/shelves/none`): another one starts
+ * afresh, without the drawers and the selection of the one before.
+ */
+export default function LibraryShelf() {
+    const { shelfId } = useParams();
+    return <ShelfContent key={shelfId} shelfId={shelfId}/>;
+}
+
+/**
+ * The content of the page.
  *
+ * - At the top of a shelf is its series (ShelfHeader), as on the page of a series of the manga: the cover, where to go on
+ *   reading, and what MangaBaka knows of it. "Not in shelves" has none.
  * - The books are shown in one section per folder (BookGroupSections): the sub-folders of the shelf, or the
  *   first-level folders of the library for "Not in shelves", where each folder offers "Create shelf" to the admins.
  * - The order inside the folders (?sort=) is applied here; the cover size slider is shared with the other grids.
- * - Admins get "Add books" (the new files of the shelf's folder), "Check files" (useFileCheck), "Refresh metadata"
- *   (useRefreshMetadata), "Edit" and "Delete" in the header; on a phone they go to a menu, on a tablet all but the first.
- *   "Not in shelves" has only "Check files" and "Refresh metadata".
+ * - Admins get "Add books" (the new files of the shelf's folder) and "Edit" in the header, and a menu with "Match" (the
+ *   series on MangaBaka), "Check files" (useFileCheck), "Refresh metadata" (useRefreshMetadata) and "Delete"; on a phone
+ *   the first two are in the menu, on a tablet the second one. "Not in shelves" has only "Check files" and "Refresh
+ *   metadata".
  * - A shelf whose folder is gone from the disk says so at the top, with "Relink" and "Delete" for the admins; a book that is
  *   gone has them in its menu.
  * - "Select" (every user) selects several books, also in different folders, for the actions of useBookBulkActions.
@@ -82,15 +86,16 @@ const groupLabel = group => group.name ?? 'Library root';
  *   second, and so do the covers it waits for, once they are made, and a connection to the hub that opens (updates may
  *   have been missed before it). While an action runs on the selected books they wait: the shelf reloads once at its end.
  */
-export default function LibraryShelf() {
-    const { shelfId } = useParams();
+function ShelfContent({ shelfId }) {
     const notInShelves = shelfId === 'none';
     const [data, setData] = React.useState(null);
     const sections = React.useRef(null);
     const [error, setError] = React.useState(null);
     const [notFound, setNotFound] = React.useState(false);
-    const [editOpen, setEditOpen] = React.useState(false);
-    const [relinkOpen, setRelinkOpen] = React.useState(false);
+    // The open drawer of the shelf: 'edit', 'match' or 'relink'
+    const [drawer, setDrawer] = React.useState(null);
+    // Only that one: what it saved can be answered after another one was opened
+    const closeDrawer = name => () => setDrawer(open => (open === name ? null : open));
     // Folder of "Not in shelves" a shelf is being created for
     const [createFolder, setCreateFolder] = React.useState(null);
     const [searchParams, setSearchParams] = useSearchParams();
@@ -107,7 +112,7 @@ export default function LibraryShelf() {
     const refreshMetadata = useRefreshMetadata();
     const { run, running, dialog } = useBulkAction();
 
-    // Each request gets a number: moving to another shelf ignores the answer for the previous one
+    // Only the answer to the last request is used
     const sequence = React.useRef(0);
     const load = React.useCallback(() => {
         const request = ++sequence.current;
@@ -130,9 +135,6 @@ export default function LibraryShelf() {
     }, [api, shelfId, notInShelves]);
 
     React.useEffect(() => {
-        setData(null);
-        setError(null);
-        setNotFound(false);
         load();
     }, [load]);
 
@@ -144,13 +146,22 @@ export default function LibraryShelf() {
     useBookUpdates(book => book.library_id === libraryId && book.shelf_id === (notInShelves ? null : Number(shelfId)), follow);
 
     const shelf = data?.shelf ?? null;
+    const onShelfSaved = saved => {
+        setData(current => ({ ...current, shelf: saved }));
+        // The first section has the name of the shelf too
+        load();
+    };
 
     const groups = React.useMemo(() => (data?.groups ?? []).map(group => ({
         ...group,
         books: [...group.books].sort(SORTS[sort].compare),
     })), [data, sort]);
     const books = React.useMemo(() => groups.flatMap(group => group.books), [groups]);
-    useNewCovers(withoutThumbnail(books), follow);
+    const withoutCover = withoutThumbnail(books);
+    if (shelf?.cover_url === null && shelf.cover_book_id !== null) {
+        withoutCover.push(shelf.cover_book_id);
+    }
+    useNewCovers(withoutCover, follow);
     const selection = useSelection(books, { scope: shelfId, ready: data !== null });
 
     const missingCount = books.filter(book => book.missing).length;
@@ -173,44 +184,52 @@ export default function LibraryShelf() {
     }
 
     const checkShelfFiles = () => checkFiles(books.map(book => book.id));
-    const checkButton = <Tooltip title="Looks for the books whose file is no longer in the library">
-        <Button icon={<FileSearchOutlined/>} loading={checking} onClick={checkShelfFiles} aria-label="Check files">
-            {isMobile ? null : 'Check files'}
-        </Button>
-    </Tooltip>;
-
     const refreshShelf = () => refreshMetadata(notInShelves ? 'the books in no shelf' : `the shelf “${shelf.name}”`, { shelf: shelfId });
-    const refreshButton = <Tooltip title="Refresh metadata">
-        <Button icon={<RedoOutlined/>} disabled={books.length === 0} onClick={refreshShelf} aria-label="Refresh metadata"/>
-    </Tooltip>;
 
     let actions = null;
     if (isAdmin && notInShelves && data) {
-        actions = <>{checkButton}{refreshButton}</>;
+        actions = <>
+            <Tooltip title="Looks for the books whose file is no longer in the library">
+                <Button icon={<FileSearchOutlined/>} loading={checking} onClick={checkShelfFiles} aria-label="Check files">
+                    {isMobile ? null : 'Check files'}
+                </Button>
+            </Tooltip>
+            <Tooltip title="Refresh metadata">
+                <Button icon={<RedoOutlined/>} disabled={books.length === 0} onClick={refreshShelf} aria-label="Refresh metadata"/>
+            </Tooltip>
+        </>;
     } else if (isAdmin && shelf) {
-        actions = isNarrow
-            ? <>
-                {!isMobile && <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)}>Add books</Button>}
-                <Dropdown trigger={['click']} menu={{
-                    items: [
-                        ...(isMobile ? [{ key: 'add', label: 'Add books', icon: <PlusOutlined/>, onClick: () => openBookAdd(shelf.path) }] : []),
-                        { key: 'check', label: 'Check files', icon: <FileSearchOutlined/>, disabled: checking, onClick: checkShelfFiles },
-                        { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, disabled: books.length === 0, onClick: refreshShelf },
-                        { key: 'edit', label: 'Edit shelf', icon: <EditOutlined/>, onClick: () => setEditOpen(true) },
-                        { key: 'delete', label: 'Delete shelf', icon: <DeleteOutlined/>, danger: true, onClick: confirmDelete },
-                    ],
-                }}>
-                    <Button icon={<MoreOutlined/>} aria-label="Shelf actions"/>
-                </Dropdown>
-            </>
-            : <>
-                <Button icon={<PlusOutlined/>} onClick={() => openBookAdd(shelf.path)}>Add books</Button>
-                {checkButton}
-                {refreshButton}
-                <Button icon={<EditOutlined/>} onClick={() => setEditOpen(true)}>Edit</Button>
-                <Button danger icon={<DeleteOutlined/>} onClick={confirmDelete}>Delete</Button>
-            </>;
+        const add = { icon: <PlusOutlined/>, onClick: () => openBookAdd(shelf.path) };
+        const edit = { icon: <EditOutlined/>, onClick: () => setDrawer('edit') };
+        const menu = [
+            isMobile && { key: 'add', label: 'Add books', ...add },
+            isNarrow && { key: 'edit', label: 'Edit', ...edit },
+            { key: 'match', label: 'Match', icon: <LinkOutlined/>, onClick: () => setDrawer('match') },
+            { key: 'check', label: 'Check files', icon: <FileSearchOutlined/>, disabled: checking, onClick: checkShelfFiles },
+            { key: 'refresh', label: 'Refresh metadata', icon: <RedoOutlined/>, disabled: books.length === 0 || shelf.missing, onClick: refreshShelf },
+            { type: 'divider' },
+            { key: 'delete', label: 'Delete', icon: <DeleteOutlined/>, danger: true, onClick: confirmDelete },
+        ].filter(Boolean);
+        actions = <>
+            {!isMobile && <Button {...add}>Add books</Button>}
+            {!isNarrow && <Button {...edit}>Edit</Button>}
+            <Dropdown menu={{ items: menu }} trigger={['click']} placement="bottomRight">
+                <Button icon={<MoreOutlined/>} aria-label="More actions"/>
+            </Dropdown>
+        </>;
     }
+
+    const controls = <>
+        <Select
+            value={sort}
+            onChange={value => setSearchParams(value === 'volume' ? {} : { sort: value }, { replace: true })}
+            options={Object.entries(SORTS).map(([value, { label }]) => ({ value, label }))}
+            style={{ width: 150 }}
+            aria-label="Sort by"
+        />
+        {isMobile && groups.length > 1 && <JumpButton groups={groups} label={groupLabel} onJump={folder => sections.current?.jump(folder)}/>}
+        <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>
+    </>;
 
     let content;
     if (error && !data) {
@@ -233,7 +252,7 @@ export default function LibraryShelf() {
                     {isMobile ? 'Shelf' : 'Create shelf'}
                 </Button>
                 : undefined}
-            cardProps={{ onRefresh: refreshMetadata, onRelink: relinkBook, ...(notInShelves ? {} : { subtitle: 'volume', hideShelf: true }) }}
+            cardProps={{ onRefresh: refreshMetadata, onRelink: relinkBook, ...(notInShelves ? {} : { shelfName: shelf.name, onMarked: load }) }}
             selection={selection}
             // Each folder of "Not in shelves" is a shelf to create, even when it is the only one
             alwaysShowHeaders={notInShelves}
@@ -250,14 +269,19 @@ export default function LibraryShelf() {
     >
         <title>{title}</title>
         {dialog}
-        {shelf && <ShelfEditDrawer
-            shelf={shelf}
-            open={editOpen}
-            onClose={() => setEditOpen(false)}
-            // The name is also the one of the first section
-            onSaved={load}
-        />}
-        {shelf && <RelinkShelfDrawer shelf={shelf} open={relinkOpen} onClose={() => setRelinkOpen(false)} onSaved={load}/>}
+        {shelf && isAdmin && <>
+            <ShelfEditDrawer shelf={shelf} open={drawer === 'edit'} onClose={closeDrawer('edit')} onSaved={onShelfSaved}/>
+            <MatchDrawer
+                title={shelf.name}
+                currentId={shelf.match?.mangabaka_id}
+                search={api.shelves().searchSeries}
+                match={id => api.shelves().match(shelf.id, id)}
+                open={drawer === 'match'}
+                onClose={closeDrawer('match')}
+                onSaved={onShelfSaved}
+            />
+            <RelinkShelfDrawer shelf={shelf} open={drawer === 'relink'} onClose={closeDrawer('relink')} onSaved={load}/>
+        </>}
         {relinkDrawer}
         <ShelfAddDrawer
             open={createFolder !== null}
@@ -267,8 +291,7 @@ export default function LibraryShelf() {
         />
         <BooksToolbar
             before={back}
-            // On a phone or a tablet it takes the lines it needs, instead of being cut
-            title={<span style={{ whiteSpace: isNarrow ? 'normal' : undefined }}>{title}</span>}
+            title={<span title={title} style={isNarrow ? TWO_LINES : undefined}>{title}</span>}
             count={data && <CountTag total={data.books_count} compact={isMobile} noun={data.books_count === 1 ? 'book' : 'books'}/>}
             tags={data && <>
                 {!shelf?.missing && missingCount > 0 && <MissingTag count={missingCount} title="Books that are not on the disk any more"/>}
@@ -281,15 +304,7 @@ export default function LibraryShelf() {
                 {actions}
             </>}
         >
-            <Select
-                value={sort}
-                onChange={value => setSearchParams(value === 'volume' ? {} : { sort: value }, { replace: true })}
-                options={Object.entries(SORTS).map(([value, { label }]) => ({ value, label }))}
-                style={{ width: 150 }}
-                aria-label="Sort by"
-            />
-            {isMobile && groups.length > 1 && <JumpButton groups={groups} label={groupLabel} onJump={folder => sections.current?.jump(folder)}/>}
-            <div style={{ marginLeft: 'auto' }}><CardSizeSlider/></div>
+            {notInShelves && controls}
         </BooksToolbar>
         {shelf?.missing && <Alert
             type="error"
@@ -298,10 +313,14 @@ export default function LibraryShelf() {
             style={{ marginBottom: 12 }}
             title="The folder of this shelf is not on the disk any more"
             action={isAdmin && <Flex gap={8} wrap>
-                <Button size="small" onClick={() => setRelinkOpen(true)}>Relink</Button>
+                <Button size="small" onClick={() => setDrawer('relink')}>Relink</Button>
                 <Button size="small" danger onClick={confirmDelete}>Delete</Button>
             </Flex>}
         />}
+        {shelf && <>
+            <ShelfHeader shelf={shelf} groups={groups} total={data.books_count} onMatch={isAdmin ? () => setDrawer('match') : null}/>
+            <Flex align="center" gap={8} wrap style={{ marginBottom: isMobile ? 8 : 16 }}>{controls}</Flex>
+        </>}
         <SelectMissingButton selection={selection} books={books}/>
         {content}
     </SelectableBooksPage>;

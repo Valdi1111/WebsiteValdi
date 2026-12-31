@@ -2,16 +2,26 @@
 
 namespace App\Tests\BooksBundle\Service\Relink;
 
+use App\BooksBundle\Entity\Shelf;
+use App\BooksBundle\Entity\ShelfMetadata;
+use App\BooksBundle\Repository\ShelfMetadataRepository;
 use App\BooksBundle\Service\BookCoverUrlGenerator;
 use App\BooksBundle\Service\BookFileLocator;
+use App\BooksBundle\Service\Metadata\CoverStore;
+use App\BooksBundle\Service\Relink\RelinkedMetadata;
 use App\BooksBundle\Service\Relink\ShelfRelinker;
 use App\BooksBundle\Service\ShelfCreator;
+use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
+use Doctrine\Persistence\ManagerRegistry;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * "Relink" of a shelf whose folder was renamed: which folders it can be now, which files its books take, and what happens to
- * the shelf that the new folder has already.
+ * the shelf that the new folder has already, with its match, what an admin wrote for it and its cover.
  */
 class ShelfRelinkerTest extends KernelTestCase
 {
@@ -90,6 +100,77 @@ class ShelfRelinkerTest extends KernelTestCase
         $this->assertSame(1, $this->told);
     }
 
+    /**
+     * @return iterable<string, array{string, bool, string, 3?: int}> the name of the shelf that stays, whether it is locked,
+     *         its name after, and its series on RanobeDB when it has one
+     */
+    public static function names(): iterable
+    {
+        yield 'the one of the folder' => ['Saga', false, 'Spice and Wolf'];
+        yield 'a title that was taken' => ['The Saga', false, 'Spice and Wolf'];
+        yield 'one that an admin wrote before there were locks' => ['My saga', false, 'My saga'];
+        yield 'a locked one' => ['Saga', true, 'Saga'];
+        yield 'the title of another series' => ['The Saga', false, 'The Saga', 5];
+    }
+
+    #[DataProvider('names')]
+    public function testTheMatchOfTheOtherShelfWhenThisOneHasNone(string $old, bool $isLocked, string $name, ?int $ranobedbId = null): void
+    {
+        $gone = $this->shelf($old, '/Saga')->setRanobedbId($ranobedbId);
+        $own = $this->metadata($gone)->edit(null, ['Me'], [], [], null, null)->setProviderTitle('The Saga')->setMatch(false, new \DateTimeImmutable('2026-01-01'));
+        if ($isLocked) {
+            $own->lock('title');
+        }
+        $new = $this->shelf('Spice and Wolf', '/The saga')->setMangabakaId(84752)->setRanobedbId(677);
+        $this->metadata($new)->fill(new MetadataSeries(84752, 'Spice and Wolf', year: 2006, authors: ['Isuna Hasekura']), new \DateTimeImmutable('2026-01-02'))->setMatch(true, new \DateTimeImmutable('2026-01-02'));
+        $this->file('/The saga/Vol 1.epub');
+        $this->entityManager->flush();
+
+        $this->shelfRelinker()->relink($gone, '/The saga');
+
+        $this->assertSame([[$gone->getId(), $name, '/The saga', 84752]], $this->rows('book_shelf', 'id', 'name', 'path', 'mangabaka_id'));
+        $this->assertSame([[$gone->getId(), 2006, '["Me"]', 1, $name === 'Spice and Wolf' ? $name : 'The Saga', $isLocked ? '["title","authors"]' : '["authors"]']], $this->rows('book_shelf_metadata', 'shelf_id', 'year', 'authors', 'match_manual', 'provider_title', 'locked_fields'), 'What an admin wrote here stays');
+    }
+
+    public function testWhatAnAdminWroteForTheOtherShelf(): void
+    {
+        $gone = $this->shelf('Saga', '/Saga')->setMangabakaId(1)->setOriginalUrl('https://example.org/mine');
+        $this->metadata($gone)->fill(new MetadataSeries(1, 'Saga', year: 2006))->edit('Mine', [], [], [], null, 2006);
+        $new = $this->shelf('Their saga', '/The saga')->setMangabakaId(2)->setOriginalUrl('https://example.org/theirs')->setTranslationGroup('Some group');
+        $this->metadata($new)->fill(new MetadataSeries(2, 'Another'))->edit('Theirs', ['Someone'], [], [], null, null)->lock('title');
+        $this->chooseCover($new, 'their cover');
+        $newId = $new->getId();
+        $this->file('/The saga/Vol 1.epub');
+        $this->entityManager->flush();
+
+        $this->shelfRelinker()->relink($gone, '/The saga');
+
+        $this->assertSame([[$gone->getId(), 'Their saga', 1, 'https://example.org/mine', 'Some group']], $this->rows('book_shelf', 'id', 'name', 'mangabaka_id', 'original_url', 'translation_group'), 'The name they wrote, and the match of the one that stays');
+        $this->assertSame([[$gone->getId(), 'Mine', '["Someone"]', 2006, '["title","description","authors","cover"]']], $this->rows('book_shelf_metadata', 'shelf_id', 'description', 'authors', 'year', 'locked_fields'), 'Where both wrote something, this one counts');
+        $version = CoverStore::version('their cover');
+        $this->assertSame(['their cover', false], [$this->covers()->read("shelves/{$gone->getId()}/$version"), $this->covers()->has("shelves/$newId/$version")]);
+        $this->assertDirectoryDoesNotExist($this->fixture->path("covers/shelves/$newId"));
+    }
+
+    public function testBothShelvesHaveAChosenCover(): void
+    {
+        $gone = $this->shelf('Saga', '/Saga');
+        $new = $this->shelf('The saga', '/The saga');
+        foreach ([[$gone, 'mine'], [$new, 'theirs']] as [$shelf, $image]) {
+            $this->chooseCover($shelf, $image);
+        }
+        $newId = $new->getId();
+        $this->file('/The saga/Vol 1.epub');
+        $this->entityManager->flush();
+
+        $this->shelfRelinker()->relink($gone, '/The saga');
+
+        $this->assertSame([[$gone->getId(), 'Saga']], $this->rows('book_shelf', 'id', 'name'));
+        $this->assertSame([[CoverStore::version('mine')]], $this->rows('book_shelf_metadata', 'cover_version'));
+        $this->assertSame('mine', $this->covers()->read("shelves/{$gone->getId()}/" . CoverStore::version('mine')));
+        $this->assertDirectoryDoesNotExist($this->fixture->path("covers/shelves/$newId"));
+    }
+
     public function testOnlyTheLetterCaseOfTheFolderChanged(): void
     {
         $gone = $this->shelf('Saga', '/Saga')->setMissing(true);
@@ -156,10 +237,31 @@ class ShelfRelinkerTest extends KernelTestCase
         ], $this->shelfRelinker()->candidates($gone));
     }
 
+    private function metadata(Shelf $shelf): ShelfMetadata
+    {
+        return $this->metadataRepository()->findOrNew($shelf);
+    }
+
+    private function chooseCover(Shelf $shelf, string $image): void
+    {
+        $metadata = $this->metadata($shelf)->setCover(CoverSource::Upload, CoverStore::version($image))->lock('cover');
+        $this->covers()->write((string) $metadata->getCoverPath(), $image);
+    }
+
+    private function metadataRepository(): ShelfMetadataRepository
+    {
+        return new ShelfMetadataRepository($this->createConfiguredStub(ManagerRegistry::class, ['getManagerForClass' => $this->entityManager]));
+    }
+
+    private function covers(): CoverStore
+    {
+        return new CoverStore($this->fixture->path('covers'), $this->createStub(CacheManager::class));
+    }
+
     private function shelfRelinker(): ShelfRelinker
     {
         $creator = new ShelfCreator($this->entityManager, new BookFileLocator(), $this->bookRepository(), $this->shelfRepository(), $this->createStub(BookCoverUrlGenerator::class));
 
-        return new ShelfRelinker(new BookFileLocator(), $this->bookRepository(), $this->shelfRepository(), $creator, $this->relinker(), $this->entityManager);
+        return new ShelfRelinker(new BookFileLocator(), $this->bookRepository(), $this->shelfRepository(), $creator, $this->relinker(), new RelinkedMetadata($this->metadataRepository(), $this->covers(), $this->entityManager), $this->covers(), $this->entityManager);
     }
 }

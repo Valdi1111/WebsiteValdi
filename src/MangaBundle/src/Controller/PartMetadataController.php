@@ -3,9 +3,10 @@
 namespace App\MangaBundle\Controller;
 
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
+use App\CoreBundle\Controller\MetadataRequestTrait;
 use App\CoreBundle\Entity\User;
+use App\CoreBundle\Model\Metadata\CoverInput;
 use App\MangaBundle\Entity\Part;
-use App\MangaBundle\Model\Api\CoverInput;
 use App\MangaBundle\Model\Api\PartMetadataInput;
 use App\MangaBundle\Service\CoverManager;
 use App\MangaBundle\Service\MetadataEditor;

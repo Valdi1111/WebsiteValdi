@@ -84,6 +84,27 @@ class NextBookFinder
     }
 
     /**
+     * The book, or the first one after it that the user has not finished.
+     *
+     * @param array<int, int> $finished ids, by id
+     * @param list<Book>      $books    with every book of its shelf
+     */
+    public function notFinished(?Book $book, array $finished, array $books): ?Book
+    {
+        $seen = [];
+        while ($book !== null && isset($finished[$book->getId()])) {
+            // After a book without a number, the next one by file name can be a lower volume
+            if (isset($seen[$book->getId()])) {
+                return null;
+            }
+            $seen[$book->getId()] = true;
+            $book = $this->find($book, $books);
+        }
+
+        return $book;
+    }
+
+    /**
      * Part and volume, from the title or the file name, else from the metadata of the series
      *
      * @return array{int, float}|null

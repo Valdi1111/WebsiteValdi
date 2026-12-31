@@ -8,6 +8,7 @@ use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Model\Epub\EpubArchive;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Service\Epub\EpubMetadataExtractor;
+use App\BooksBundle\Service\Metadata\CoverStore;
 use Liip\ImagineBundle\Binary\BinaryInterface;
 use Liip\ImagineBundle\Binary\Loader\LoaderInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
@@ -15,9 +16,11 @@ use Liip\ImagineBundle\Model\Binary;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
- * LiipImagine binary loader of the book covers: the "path" it receives is the book id. It reads the cover entry
+ * LiipImagine binary loader of the covers: the "path" it receives is the book id. It reads the cover entry
  * stored in BookMetadata (or finds it again when the file changed since), and serves it only when its bytes are a
  * JPEG, PNG, GIF or WebP image, whatever the manifest declares.
+ *
+ * It can also be the path of a cover in CoverStore ("shelves/5/{version}").
  */
 #[AutoconfigureTag('liip_imagine.binary.loader', attributes: ['loader' => 'books.book_cover_loader'])]
 class BookCoverLoader implements LoaderInterface
@@ -36,11 +39,18 @@ class BookCoverLoader implements LoaderInterface
         private readonly BookRepository        $bookRepository,
         private readonly BookFileLocator       $locator,
         private readonly EpubMetadataExtractor $extractor,
+        private readonly CoverStore            $covers,
     ) {
     }
 
     public function find($path): BinaryInterface
     {
+        if (!ctype_digit((string) $path)) {
+            // A JPEG (CoverImage)
+            $content = $this->covers->read((string) $path) ?? throw new NotLoadableException(sprintf('Cover image not resolvable, "%s" not found', $path));
+
+            return new Binary($content, 'image/jpeg', 'jpg');
+        }
         $book = $this->bookRepository->find((int) $path);
         if (!$book) {
             throw new NotLoadableException(sprintf('Cover image not resolvable, book with id "%s" not found', $path));

@@ -2,11 +2,11 @@
 
 namespace App\Tests\MangaBundle\Service;
 
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataSeries;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Exception\MangaException;
-use App\MangaBundle\Exception\MetadataException;
-use App\MangaBundle\Model\CoverSource;
-use App\MangaBundle\Model\MetadataSeries;
 use App\MangaBundle\Model\PartKind;
 use App\Tests\MangaBundle\MangaFixture;
 use App\Tests\MangaBundle\MetadataTestTrait;

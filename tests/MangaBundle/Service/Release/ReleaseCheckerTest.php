@@ -2,9 +2,9 @@
 
 namespace App\Tests\MangaBundle\Service\Release;
 
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Repository\SeriesRepository;
-use App\MangaBundle\Service\Release\MangaBakaClient;
 use App\MangaBundle\Service\Release\ReleaseChecker;
 use App\MangaBundle\Service\Release\ReleaseCheckProgress;
 use App\Tests\MangaBundle\MangaFixture;

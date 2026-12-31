@@ -76,7 +76,7 @@ class Dashboard
 
         $items = [];
         foreach ($series as ['last' => $last, 'left' => $left]) {
-            $book = $this->notFinished($books[$last['id']] ?? null, $finished, array_values($books)) ?? $books[$left['id'] ?? 0] ?? null;
+            $book = $this->nextBookFinder->notFinished($books[$last['id']] ?? null, $finished, array_values($books)) ?? $books[$left['id'] ?? 0] ?? null;
             if ($book !== null) {
                 $items[] = $this->book($book) + ['fraction' => $fractions[$book->getId()] ?? 0, 'last_read' => $last['lastRead']];
             }
@@ -109,27 +109,6 @@ class Dashboard
         }
 
         return $series;
-    }
-
-    /**
-     * The book, or the first one after it that the user has not finished.
-     *
-     * @param array<int, int> $finished ids, by id
-     * @param list<Book>      $books    with every book of its shelf
-     */
-    private function notFinished(?Book $book, array $finished, array $books): ?Book
-    {
-        $seen = [];
-        while ($book !== null && isset($finished[$book->getId()])) {
-            // After a book without a number, the next one by file name can be a lower volume
-            if (isset($seen[$book->getId()])) {
-                return null;
-            }
-            $seen[$book->getId()] = true;
-            $book = $this->nextBookFinder->find($book, $books);
-        }
-
-        return $book;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\BooksBundle\Repository;
 
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\BookProgress;
+use App\BooksBundle\Entity\Shelf;
 use App\CoreBundle\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -42,11 +43,13 @@ class BookProgressRepository extends ServiceEntityRepository
      * The books of every library the user has begun or finished, the ones read last first. The ones marked as read
      * without being opened have no date and come last. Without the entities: only the first ones are shown.
      *
+     * @param ?Shelf $shelf only its books
+     *
      * @return list<array{id: int, url: string, shelf: ?int, library: int, fraction: float, lastRead: ?\DateTimeInterface}>
      */
-    public function findBegun(User $user): array
+    public function findBegun(User $user, ?Shelf $shelf = null): array
     {
-        return $this->createQueryBuilder('p')
+        $qb = $this->createQueryBuilder('p')
             ->select('b.id', 'b.url', 'IDENTITY(b.shelf) AS shelf', 'IDENTITY(b.library) AS library', 'p.fraction', 'p.lastRead')
             ->innerJoin('p.book', 'b')
             ->andWhere('p.user = :user')
@@ -54,8 +57,11 @@ class BookProgressRepository extends ServiceEntityRepository
             ->andWhere('b.library IS NOT NULL')
             ->setParameter('user', $user)
             ->addOrderBy('p.lastRead', \SortDirection::Descending)
-            ->addOrderBy('b.id', \SortDirection::Descending)
-            ->getQuery()
-            ->getArrayResult();
+            ->addOrderBy('b.id', \SortDirection::Descending);
+        if ($shelf !== null) {
+            $qb->andWhere('b.shelf = :shelf')->setParameter('shelf', $shelf);
+        }
+
+        return $qb->getQuery()->getArrayResult();
     }
 }

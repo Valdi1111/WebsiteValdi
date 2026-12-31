@@ -8,6 +8,7 @@ use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Normalizer\BookMetadataNormalizer;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Service\Editor\BookEditor;
+use App\BooksBundle\Service\Metadata\CoverStore;
 use Doctrine\ORM\EntityManagerInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 
@@ -23,6 +24,7 @@ class ShelfRemover
         private readonly BookEditor             $editor,
         private readonly CacheManager           $cacheManager,
         private readonly BookUpdatePublisher    $publisher,
+        private readonly CoverStore             $covers,
         private readonly EntityManagerInterface $entityManager,
     ) {
     }
@@ -38,8 +40,10 @@ class ShelfRemover
                 $this->entityManager->remove($book);
             }
         }
+        $id = (int) $shelf->getId();
         $this->entityManager->remove($shelf);
         $this->entityManager->flush();
+        $this->covers->clean("shelves/$id");
 
         foreach ($ids as $id) {
             $this->cacheManager->remove((string) $id, BookMetadataNormalizer::FILTERS);

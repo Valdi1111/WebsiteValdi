@@ -3,6 +3,7 @@
 namespace App\BooksBundle\Command;
 
 use App\BooksBundle\Repository\LibraryRepository;
+use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
 use App\BooksBundle\Service\Release\ReleaseChecker;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -12,15 +13,17 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 /**
  * Looks for new volumes of the series of the shelves (ReleaseChecker), every night for every library. "Check new
- * volumes" in the shelves index runs it for one library.
+ * volumes" in the shelves index runs it for one library. After it the shelves that were never looked for on MangaBaka are
+ * queued (ShelfMetadataRefresher).
  */
 #[AsCronTask('30 4 * * *', transports: 'library_async')]
 #[AsCommand(name: 'books:releases:check', description: 'Look for new volumes of the series of the shelves')]
 class BooksReleasesCheckCommand extends Command
 {
     public function __construct(
-        private readonly LibraryRepository $libraryRepository,
-        private readonly ReleaseChecker    $checker,
+        private readonly LibraryRepository      $libraryRepository,
+        private readonly ReleaseChecker         $checker,
+        private readonly ShelfMetadataRefresher $refresher,
     ) {
         parent::__construct();
     }
@@ -54,6 +57,7 @@ class BooksReleasesCheckCommand extends Command
                 return Command::FAILURE;
             }
             $io->success($summary);
+            $this->refresher->startNew($item);
         }
 
         return Command::SUCCESS;

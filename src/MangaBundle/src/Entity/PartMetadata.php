@@ -2,7 +2,9 @@
 
 namespace App\MangaBundle\Entity;
 
-use App\MangaBundle\Model\MetadataVolume;
+use App\CoreBundle\Entity\MetadataFieldsTrait;
+use App\CoreBundle\Model\Metadata\MetadataInterface;
+use App\CoreBundle\Model\Metadata\MetadataVolume;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -15,7 +17,7 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Table(name: 'manga_part_metadata')]
 #[ORM\Entity(repositoryClass: PartMetadataRepository::class)]
-class PartMetadata
+class PartMetadata implements MetadataInterface
 {
     use MetadataFieldsTrait;
 

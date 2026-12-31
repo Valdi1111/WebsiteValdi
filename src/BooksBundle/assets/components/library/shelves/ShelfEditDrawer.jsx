@@ -1,106 +1,94 @@
 import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
-import { errorDetail } from "@CoreBundle/api-utils";
-import useDrawerSize from "@CoreBundle/components/detail/useDrawerSize";
-import { Alert, App, Button, Drawer, Flex, Form, Input, InputNumber, Space } from "antd";
+import CoverPicker from "@BooksBundle/components/library/series/CoverPicker";
+import RanobeDbInput from "@BooksBundle/components/library/shelves/RanobeDbInput";
+import { useRefreshActivities } from "@CoreBundle/components/activity/ActivityProvider";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
+import LockableItem, { lockEdited, LocksItem } from "@CoreBundle/components/metadata/LockableItem";
+import { changedMetadata, editedFields, LOCKABLE, mergeFields, metadataValues } from "@CoreBundle/components/metadata/metadata";
+import MetadataFields from "@CoreBundle/components/metadata/MetadataFields";
+import SourceFields from "@CoreBundle/components/metadata/SourceFields";
+import { Form, Input } from "antd";
 import React from "react";
 
-/** Name of the form, and so its id: the Save button sits in the footer, outside it */
-const FORM_NAME = 'edit_shelf';
+/** The fields that are not in the metadata */
+const SETTINGS = ['title', 'ranobedb_id', 'ranobedb_manual', 'original_url', 'translation_group'];
+
+/** The lock of the name is called `title`, as the one of a series of the manga, and so is the field */
+const settingsOf = ({ name, ranobedb_id, ranobedb_manual, original_url, translation_group }) => ({
+    title: name, ranobedb_id, ranobedb_manual, original_url, translation_group,
+});
 
 /**
- * "Edit shelf": a drawer like "Add shelf" with the name, and the series on RanobeDB the new volumes are looked for in;
- * the folder is shown read-only.
+ * "Edit shelf": the name, its series on RanobeDB, where its files come from, the cover, and the metadata with their locks.
  *
- * When the save fails (a name in use, a series that does not exist), the reason is shown above the form, which stays as
- * it was. The drawer cannot be closed while the request runs.
- *
- * @param {{id: number, name: string, path: string, ranobedb_id: ?number}} shelf
- * @param {boolean} open
- * @param {() => void} onClose
- * @param {(shelf: Object) => void} [onSaved]
+ * @param {Object} props the other ones are of EditDrawer
+ * @param {Object} props.shelf as GET /shelves/{shelf} answers it
+ * @param {boolean} props.open
+ * @param {() => void} props.onClose
+ * @param {(shelf: Object) => void} props.onSaved at the end, and while the drawer is still open
  */
-export default function ShelfEditDrawer({ shelf, open, onClose, onSaved }) {
-    const [saving, setSaving] = React.useState(false);
-    const [error, setError] = React.useState(null);
-    const [form] = Form.useForm();
-    const api = useBackendApi();
-    const { message } = App.useApp();
-    const { size, resizable } = useDrawerSize("min(720px, 95vw)");
+export default function ShelfEditDrawer({ shelf, onSaved, ...props }) {
+    const api = useBackendApi().shelves();
+    const refreshActivities = useRefreshActivities();
+    const [savingCover, setSavingCover] = React.useState(false);
 
-    const onFinish = React.useCallback(values => {
-        setSaving(true);
-        setError(null);
-        // The plain api: the reason of a failure is shown here, not in a toast
-        api
-            .shelves()
-            .edit(shelf.id, values.name.trim(), values.ranobedb_id ?? null)
-            .then(res => {
-                message.success('Shelf updated');
-                onClose();
-                onSaved?.(res.data);
-            }, err => setError(errorDetail(err)))
-            .finally(() => setSaving(false));
-    }, [api, message, shelf.id, onClose, onSaved]);
-
-    const close = () => {
-        if (!saving) {
-            setError(null);
-            onClose();
+    // The page can be older than the server, which reads the metadata in the background
+    const save = async (values, opened) => {
+        let answer = await api.getOne(shelf.id);
+        const edited = editedFields(opened, values, SETTINGS);
+        if (edited.length > 0) {
+            const { title: name, ...settings } = mergeFields(opened, values, settingsOf(answer.data), SETTINGS);
+            answer = await api.edit(shelf.id, { name, ...settings });
+            // The next request can fail: this one is done
+            onSaved(answer.data);
+            if (edited.includes('ranobedb_id') || edited.includes('ranobedb_manual')) {
+                // The worker looks for the match again
+                refreshActivities();
+            }
         }
+
+        const metadata = changedMetadata(opened, values, answer.data.metadata);
+        return metadata ? api.editMetadata(shelf.id, metadata) : answer;
     };
 
-    return <Drawer
-        open={open}
+    return <EditDrawer
         title="Edit shelf"
-        placement="right"
-        size={size}
-        resizable={resizable}
-        destroyOnHidden
-        onClose={close}
-        footer={
-            <Flex justify="end">
-                <Space>
-                    <Button disabled={saving} onClick={close}>Cancel</Button>
-                    <Button type="primary" htmlType="submit" form={FORM_NAME} loading={saving}>Save</Button>
-                </Space>
-            </Flex>
-        }
+        path={shelf.path}
+        initialValues={{ ...settingsOf(shelf), ...metadataValues(shelf.metadata) }}
+        onEdit={lockEdited(LOCKABLE)}
+        busy={savingCover}
+        save={save}
+        onSaved={onSaved}
+        {...props}
     >
-        {error && <Alert
-            type="error"
-            showIcon
-            title="The shelf could not be saved"
-            description={error}
-            style={{ marginBottom: 16 }}
-        />}
-        <Form
-            form={form}
-            layout="vertical"
-            name={FORM_NAME}
-            clearOnDestroy
-            disabled={saving}
-            // The form is mounted at each opening (destroyOnHidden), so these apply every time
-            initialValues={{ name: shelf.name, path: shelf.path, ranobedb_id: shelf.ranobedb_id }}
-            onFinish={onFinish}
-            onValuesChange={() => setError(null)}
+        <LocksItem/>
+        <LockableItem label="Name" name="title" rules={[{ required: true, whitespace: true, message: 'Enter the shelf name.' }]}>
+            <Input maxLength={255}/>
+        </LockableItem>
+        <Form.Item
+            label="RanobeDB series"
+            name="ranobedb_id"
+            extra={<>The number in the address of the series on <a href="https://ranobedb.org/series" target="_blank" rel="noreferrer">ranobedb.org</a>, for the name and the new volumes. Empty: found by the shelf name.</>}
         >
-            <Form.Item label="Folder" name="path" extra="The folder of a shelf cannot change.">
-                <Input disabled/>
-            </Form.Item>
-            <Form.Item
-                label="Name"
-                name="name"
-                rules={[{ required: true, whitespace: true, message: 'Enter the shelf name.' }]}
-            >
-                <Input placeholder="Shelf name" maxLength={255}/>
-            </Form.Item>
-            <Form.Item
-                label="RanobeDB series"
-                name="ranobedb_id"
-                extra={<>The number in the address of the series on <a href="https://ranobedb.org/series" target="_blank" rel="noreferrer">ranobedb.org</a>, for the new volumes. Empty: found by the shelf name.</>}
-            >
-                <InputNumber min={1} precision={0} controls={false} placeholder="2405" style={{ width: '100%' }}/>
-            </Form.Item>
-        </Form>
-    </Drawer>;
+            <RanobeDbInput title={shelf.name}/>
+        </Form.Item>
+        <SourceFields loadGroups={api.getTranslationGroups}/>
+        <Form.Item label="Cover">
+            <CoverPicker
+                title={shelf.name}
+                coverUrl={shelf.cover_url}
+                source={shelf.cover_source}
+                automaticLabel="The cover of the first volume"
+                locked={shelf.metadata?.locked.includes('cover') ?? false}
+                load={() => api.getCovers(shelf.id)}
+                choose={cover => api.chooseCover(shelf.id, cover)}
+                upload={file => api.uploadCover(shelf.id, file)}
+                reset={() => api.resetCover(shelf.id)}
+                onChanged={onSaved}
+                saving={savingCover}
+                onSaving={setSavingCover}
+            />
+        </Form.Item>
+        <MetadataFields artistsLabel="Illustrators"/>
+    </EditDrawer>;
 }

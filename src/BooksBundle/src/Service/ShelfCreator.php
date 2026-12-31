@@ -93,7 +93,10 @@ class ShelfCreator
         }
     }
 
-    private function isNameFree(Library $library, string $name, ?Shelf $except = null): bool
+    /**
+     * @param ?Shelf $except as in assertNameIsFree()
+     */
+    public function isNameFree(Library $library, string $name, ?Shelf $except = null): bool
     {
         $existing = $this->shelves->findOneBy(['library' => $library, 'name' => $name]);
 

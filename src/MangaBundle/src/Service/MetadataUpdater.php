@@ -2,19 +2,19 @@
 
 namespace App\MangaBundle\Service;
 
+use App\CoreBundle\Exception\MetadataException;
+use App\CoreBundle\Model\Metadata\CoverSource;
+use App\CoreBundle\Model\Metadata\MetadataVolume;
+use App\CoreBundle\Service\Metadata\MangaBakaClient;
 use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\PartMetadata;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Entity\SeriesMetadata;
 use App\MangaBundle\Exception\MangaException;
-use App\MangaBundle\Exception\MetadataException;
-use App\MangaBundle\Model\CoverSource;
-use App\MangaBundle\Model\MetadataVolume;
 use App\MangaBundle\Model\PartKind;
 use App\MangaBundle\Repository\PartMetadataRepository;
 use App\MangaBundle\Repository\PartRepository;
 use App\MangaBundle\Repository\SeriesMetadataRepository;
-use App\MangaBundle\Service\Release\MangaBakaClient;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -91,8 +91,7 @@ class MetadataUpdater
         if ($replaceLocked) {
             $metadata->setLockedFields([]);
         }
-        // A title an admin chose before there were locks is neither the one of the folder nor the one of MangaBaka
-        if ($replaceLocked || (!$metadata->isLocked('title') && in_array($series->getTitle(), [$series->getPath(), $metadata->getProviderTitle()], true))) {
+        if ($replaceLocked || $metadata->followsTitle($series->getTitle(), $series->getPath())) {
             $series->setTitle($data->title);
         }
         $metadata->fill($data, $now)->setMatch($manual || $metadata->isMatchManual(), $now);

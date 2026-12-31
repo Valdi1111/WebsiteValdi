@@ -3,10 +3,22 @@
 namespace App\Tests\CoreBundle;
 
 /**
- * Image files for the profile image tests, written with Imagick (the LiipImagine driver) into a given folder.
+ * Images made with Imagick (the LiipImagine driver): their bytes, or files for the profile image tests, written into a
+ * given folder.
  */
 final class TestImages
 {
+    /**
+     * The bytes of an image. Its color comes from the text, so that two images are different.
+     */
+    public static function content(string $text = '', int $width = 20, int $height = 30, string $format = 'jpeg'): string
+    {
+        $image = new \Imagick();
+        $image->newImage($width, $height, new \ImagickPixel('#' . substr(md5($text), 0, 6)), $format);
+
+        return $image->getImageBlob();
+    }
+
     public static function image(string $dir, string $format, int $width, int $height): string
     {
         $image = new \Imagick();

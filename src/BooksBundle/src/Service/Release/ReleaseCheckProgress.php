@@ -60,17 +60,4 @@ class ReleaseCheckProgress extends BooksOperationProgress
             $this->shelves('RanobeDB answered with an error, try again later', $run['errors']),
         ];
     }
-
-    /**
-     * @param list<array{id: int, name: string}> $shelves each with a link to its page
-     *
-     * @return array{title: string, items: list<array{text: string, link: string}>}
-     */
-    private function shelves(string $title, array $shelves): array
-    {
-        return ['title' => $title, 'items' => array_map(fn (array $shelf): array => [
-            'text' => $shelf['name'],
-            'link' => $this->link() . '/' . $shelf['id'],
-        ], $shelves)];
-    }
 }

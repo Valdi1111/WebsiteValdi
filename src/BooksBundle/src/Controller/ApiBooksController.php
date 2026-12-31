@@ -32,6 +32,7 @@ use App\BooksBundle\Service\BookFolderGrouper;
 use App\BooksBundle\Service\BookUpdatePublisher;
 use App\BooksBundle\Service\Editor\BookEditor;
 use App\BooksBundle\Service\FileChecker;
+use App\BooksBundle\Service\Metadata\ShelfMetadataRefresher;
 use App\BooksBundle\Service\MetadataRefresher;
 use App\BooksBundle\Service\NextBookFinder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
@@ -243,18 +244,24 @@ class ApiBooksController extends AbstractController
 
     /**
      * "Refresh metadata": queues some books, a shelf or the whole library, whose metadata and cover the library_async
-     * worker reads again from the files, and answers the state of the operation (MetadataRefresher). 503 when the folder
-     * of the library is not there.
+     * worker reads again from the files, and answers the state of the operation (MetadataRefresher). For a shelf or the
+     * whole library it also queues the metadata of the shelves (ShelfMetadataRefresher). 503 when the folder of the
+     * library is not there.
      */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/metadata/refresh', name: 'metadata_refresh', methods: ['POST'])]
-    public function apiMetadataRefresh(#[MapRequestPayload] MetadataRefreshInput $input, MetadataRefresher $refresher): Response
+    public function apiMetadataRefresh(#[MapRequestPayload] MetadataRefreshInput $input, MetadataRefresher $refresher, ShelfMetadataRefresher $shelfRefresher): Response
     {
         if (!$this->getLibrary()->isAvailable()) {
             return $this->libraryUnavailable();
         }
 
-        return $this->json($refresher->start($this->getLibrary(), $input->books, $input->shelf), Response::HTTP_ACCEPTED);
+        $state = $refresher->start($this->getLibrary(), $input->books, $input->shelf);
+        if ($input->books === null && $input->shelf !== BookListQuery::SHELF_NONE) {
+            $shelfRefresher->start($this->getLibrary(), $input->shelf === null ? null : (int) $input->shelf, $input->replaceLocked);
+        }
+
+        return $this->json($state, Response::HTTP_ACCEPTED);
     }
 
     /**

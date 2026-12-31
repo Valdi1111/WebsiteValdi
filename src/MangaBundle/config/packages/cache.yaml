@@ -7,7 +7,3 @@ cache:
         # Width and height of the pages of each part (PageSizeReader)
         manga.page_sizes.cache:
             adapter: cache.adapter.filesystem
-        # The covers MangaBaka has for a series, while an admin chooses one (CoverManager)
-        manga.covers.cache:
-            adapter: cache.adapter.filesystem
-            default_lifetime: 3600

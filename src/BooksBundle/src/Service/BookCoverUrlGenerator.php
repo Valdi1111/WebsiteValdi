@@ -2,6 +2,7 @@
 
 namespace App\BooksBundle\Service;
 
+use App\BooksBundle\Entity\ShelfMetadata;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 
 /**
@@ -32,5 +33,16 @@ class BookCoverUrlGenerator
         }
 
         return $url . (str_contains($url, '?') ? '&' : '?') . 'v=' . rawurlencode($coverVersion);
+    }
+
+    /**
+     * The cover that an admin chose for a shelf, null without one. Its path has its version (CoverStore), and its images are
+     * made when it is chosen.
+     */
+    public function stored(?ShelfMetadata $metadata, string $filter): ?string
+    {
+        $path = $metadata?->getCoverPath();
+
+        return $path === null ? null : $this->cacheManager->getBrowserPath($path, $filter);
     }
 }

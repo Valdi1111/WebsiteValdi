@@ -1,9 +1,9 @@
+import CoverPicker from "@BooksBundle/components/library/series/CoverPicker";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
+import LockableItem, { lockEdited, LocksItem } from "@CoreBundle/components/metadata/LockableItem";
+import { mergeFields, mergeLocks, touchedFields } from "@CoreBundle/components/metadata/metadata";
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
-import CoverPicker from "@MangaBundle/components/shared/CoverPicker";
-import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
-import LockableItem, { lockEdited, LocksItem } from "@MangaBundle/components/shared/LockableItem";
-import { mergeFields, mergeLocks, touchedFields } from "@MangaBundle/utils/metadata";
 import { DatePicker, Form, Input, InputNumber } from "antd";
 import dayjs from "dayjs";
 import React from "react";
@@ -87,12 +87,15 @@ export default function PartEditDrawer({ part, count, onSaved, ...props }) {
         </Form.Item>
         <Form.Item label="Cover">
             <CoverPicker
-                kind="parts"
-                id={part.id}
                 title={part.label}
                 coverUrl={part.cover_url}
                 source={part.cover_source}
+                automaticLabel="The first page"
                 locked={part.locked.includes('cover')}
+                load={() => api.getCovers('parts', part.id)}
+                choose={cover => api.chooseCover('parts', part.id, cover)}
+                upload={file => api.uploadCover('parts', part.id, file)}
+                reset={() => api.resetCover('parts', part.id)}
                 onChanged={onSaved}
                 saving={savingCover}
                 onSaving={setSavingCover}

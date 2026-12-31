@@ -23,6 +23,22 @@ class ShelfRepository extends ServiceEntityRepository
     }
 
     /**
+     * The translation groups written so far, by name.
+     *
+     * @return list<string>
+     */
+    public function findTranslationGroups(): array
+    {
+        return $this->createQueryBuilder('s')
+            ->select('s.translationGroup')
+            ->distinct()
+            ->andWhere('s.translationGroup IS NOT NULL')
+            ->addOrderBy('s.translationGroup', \SortDirection::Ascending)
+            ->getQuery()
+            ->getSingleColumnResult();
+    }
+
+    /**
      * The shelf that a file of the library belongs to: the one of its first folder.
      *
      * @param string $path as Book::$url

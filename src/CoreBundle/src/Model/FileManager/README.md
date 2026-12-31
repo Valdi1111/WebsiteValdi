@@ -27,7 +27,7 @@ A controller that uses the trait implements these methods:
 | `GET` | `/folders` | `id`, `depth` (`-1`: the whole tree), `ignoreLastLevelLeaves` | Folder tree: `id`, `key`, `title`, `date`, `type`, `children`, `isLeaf` |
 | `GET` | `/files` | `id`, `search` | Folders, then files, of one folder. With `search`, only its files whose name contains that text: plain text, whatever its case |
 | `GET` | `/search` | `id`, `q` | The files and folders below the folder `id` that match the words of `q`: `{entries, total, truncated, incomplete}` (see [Search](#search)) |
-| `GET` | `/info` | | Free and total space of the disk, features |
+| `GET` | `/info` | `id` | Free and total space of the disk of a folder (the root without `id`), features |
 | `GET` | `/meta` | `id` | Metadata of an image, video or audio file (`FileMetadataReader`) |
 | `GET` | `/direct`, `/preview` | `id`, `download` (`/direct`) | The file itself (`Range` requests, `X-Accel-Redirect` behind Caddy) |
 | `GET` | `/thumbnail` | `id`, `v` (size and time of the file, only to have a new address when it changes) | The thumbnail of an image or a video as WebP, a `404` without a body when it has none, a `503` with a `Retry-After` while the server makes others (see [Grid](#as-a-list-or-as-a-grid)) |
@@ -46,7 +46,7 @@ A controller that uses the trait implements these methods:
 | `POST` | `/delete-folder`, `/delete-file` | `id` | Delete a file, or a folder with its content |
 | `POST` | `/upload` | `id` (query), `file`, `original_path` | Upload a file into the folder `id`; `original_path` holds its sub-folders when a whole folder is uploaded. `409` for a name in use, `413` for a request over the limits of PHP (`upload_max_filesize`, `post_max_size`), `400` for a file that did not arrive whole |
 | `POST` | `/upload-part` | `id` (query), `file`, `original_path`, `upload`, `offset`, `size` | A part of a large file (see [Uploads](#uploads)): the name of the upload (32 hexadecimal digits, chosen by the page), the place of the part and the size of the whole file |
-| `POST` | `/upload-cancel` | `upload` | Remove what arrived of a file uploaded in parts |
+| `POST` | `/upload-cancel` | `id` (query), `original_path`, `upload` | Remove what arrived of a file uploaded in parts |
 
 Every `POST` first checks the write role (`403`), except the ones of `/position` and `/recent`, which write only the rows of the user who asks. The pages pass `readOnly` to `FileManager` for the other users, which hides those actions; the server checks the role anyway.
 
@@ -125,12 +125,12 @@ Files and folders are uploaded from the "+" of the tree, into the open folder (`
 
 - **Two files at a time** (`add/uploadFile.js`), small or large, the others wait for their turn: a file on its way keeps a PHP process of the server busy, and there are few of them for all the sites.
 - **In the page**: the parts of a file go one after the other. One that fails (no answer, a `5xx`) is sent again, up to five times in half a minute. A refusal (`4xx`, or `503` for the missing root) ends the upload. An upload that ends this way, is taken off the list or is stopped by closing the window is cancelled on the server too. While something is being uploaded a click beside the window does not close it.
-- **On the server** (`PartialUpload`): each part is written at its place in a temporary file, `.fm-uploads/{upload}` at the top of the root. When the folder of the file is on the same disk, the last part only has to move it. When that folder is on another disk (the root of the videos holds several), the request of the last part copies the whole file there. A part sent again takes the place of the first try. A part without the ones before it is a `409`.
+- **On the server** (`PartialUpload`): each part is written at its place in a temporary file, `.fm-uploads/{upload}`. It is on the disk of the folder that the file goes to (the root of the videos holds several), in the highest folder of that disk that the server can write in, so that every part finds it. On one disk that is the root. So the last part only has to move it. A part sent again takes the place of the first try. A part without the ones before it is a `409`.
 - **Never over another file**: the name is checked at every part, and again before the move: `409` when something took it meanwhile. Two uploads with the same name that end together take turns (a lock for each name), so the second one gets the `409`.
 - **Refused before it starts**, a small file too: a folder the server cannot write in (`409`), and a name over 255 bytes, of the file or of one of its folders (`400`).
-- **Free space** is checked before the first part, for the whole file, on the disk of the root folder: `409`. The page also checks the files chosen together, with the ones still on their way, before any of them starts (`add/useFreeSpaceCheck.js`): when they do not fit none is sent, with a message.
+- **Free space** is checked before the first part, for the whole file, on the disk of the folder that it goes to: `409`. The page also checks the files chosen together, with the ones still on their way, before any of them starts (`add/useFreeSpaceCheck.js`): when they do not fit none is sent, with a message.
 - **Hidden**: `.fm-uploads` does not exist for the file manager, wherever it is (a [copy](#copy-and-move) has one in the folder it goes to): not in the listings, the tree or the search, `404` on every route. The folder goes away with the last upload in it.
-- **Abandoned uploads** (the page was closed, the network did not come back) are removed after a day, by the next upload in the same root.
+- **Abandoned uploads** (the page was closed, the network did not come back) are removed after a day, by the next upload to the same disk.
 - **Lost answers**: when the answer to the last part does not arrive, the page sends that part again and the file is already in its place. The server answers `200` when the temporary file of this upload is gone, and the file with that name has the size of the upload and ends with that part (`PartialUpload::isFinished()`). A small file is not sent again: the page shows the upload as failed, and the listing, read again at the end, has the file when it arrived.
 
 ## Copy and move

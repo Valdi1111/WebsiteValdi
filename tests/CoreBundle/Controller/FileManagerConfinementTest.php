@@ -103,7 +103,7 @@ class FileManagerConfinementTest extends WebTestCase
             'fmFolders' => ['method' => 'GET', 'route' => '/folders', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
             'fmFiles' => ['method' => 'GET', 'route' => '/files', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
             'fmSearch' => ['method' => 'GET', 'route' => '/search', 'values' => ['id' => '/dir', 'q' => 'file'], 'kinds' => ['id' => 'path']],
-            'fmInfo' => ['method' => 'GET', 'route' => '/info', 'values' => [], 'kinds' => []],
+            'fmInfo' => ['method' => 'GET', 'route' => '/info', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
             'fmMeta' => ['method' => 'GET', 'route' => '/meta', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmDirect' => ['method' => 'GET', 'route' => '/direct', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmPreview' => ['method' => 'GET', 'route' => '/preview', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
@@ -125,7 +125,12 @@ class FileManagerConfinementTest extends WebTestCase
                 'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt', 'upload' => str_repeat('a', 32), 'offset' => '0', 'size' => '8'],
                 'kinds' => ['id' => 'path', 'original_path' => 'upload'],
             ],
-            'fmUploadCancel' => ['method' => 'POST', 'route' => '/upload-cancel', 'values' => ['upload' => str_repeat('a', 32)], 'kinds' => []],
+            'fmUploadCancel' => [
+                'method' => 'POST',
+                'route' => '/upload-cancel',
+                'values' => ['id' => '/dir', 'original_path' => 'Folder/new.txt', 'upload' => str_repeat('a', 32)],
+                'kinds' => ['id' => 'path', 'original_path' => 'upload'],
+            ],
             'fmPosition' => ['method' => 'GET', 'route' => '/position', 'values' => ['id' => '/note.txt'], 'kinds' => ['id' => 'path']],
             'fmPositions' => ['method' => 'GET', 'route' => '/positions', 'values' => ['id' => '/dir'], 'kinds' => ['id' => 'path']],
             'fmSavePosition' => ['method' => 'POST', 'route' => '/position', 'values' => ['id' => '/note.txt', 'position' => '10', 'duration' => '60'], 'kinds' => ['id' => 'path']],
@@ -149,6 +154,8 @@ class FileManagerConfinementTest extends WebTestCase
             $source = $this->tempDir . '/upload.txt';
             $this->fs->dumpFile($source, 'uploaded');
             $client->request('POST', $url . '?' . http_build_query(['id' => $values['id']]), array_diff_key($values, ['id' => null]), ['file' => new UploadedFile($source, 'upload.txt', 'text/plain', null, true)]);
+        } elseif ($action === 'fmUploadCancel') {
+            $client->jsonRequest('POST', $url . '?' . http_build_query(['id' => $values['id']]), array_diff_key($values, ['id' => null]));
         } elseif ($method === 'POST') {
             $client->jsonRequest('POST', $url, $values);
         } else {

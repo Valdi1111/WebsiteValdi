@@ -68,4 +68,25 @@ class PartNameTest extends TestCase
 
         $this->assertSame([$kind, $number], [$read->kind, $read->number]);
     }
+
+    #[DataProvider('ranges')]
+    public function testSeveralVolumesInOneFile(string $name, bool $several, string $series = ''): void
+    {
+        $this->assertSame($several, PartName::read($name, $series)->several);
+    }
+
+    public static function ranges(): iterable
+    {
+        yield 'v01-03' => ['Title v01-03 (2020) (Digital)', true];
+        yield 'v01-v03' => ['Title v01-v03', true];
+        yield 'Vol. 1 - 3' => ['Title Vol. 1 - 3', true];
+        yield 'Volumes 1 – Volume 3' => ['Volume 1 – Volume 3', true];
+        yield 'v01+02' => ['Title v01+02', true];
+        yield 'only numbers' => ['Title 01-03', true];
+        yield 'one volume' => ['Title v01 (2020) (Digital)', false];
+        yield 'a volume with its chapters' => ['Title v01 (c001-007)', false];
+        yield 'a title after the number' => ['012 - 3 Days Later', false];
+        yield 'a number in the name of the series' => ['7-9 Title 01', false, '7-9 Title'];
+        yield 'no number' => ['Extras', false];
+    }
 }

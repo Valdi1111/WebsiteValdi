@@ -1,10 +1,11 @@
 import { MissingTag } from "@BooksBundle/components/library/item/Missing";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import CoverCard from "@MangaBundle/components/CoverCard";
+import { SeriesNewVolumes } from "@MangaBundle/components/series/SeriesReleases";
 import { isMissing, ownedOf } from "@MangaBundle/utils/parts";
 import { isSeriesRead, seriesProgress } from "@MangaBundle/utils/progress";
 import { DeleteOutlined, HddOutlined, LinkOutlined, ReadOutlined } from "@ant-design/icons";
-import { Button, Flex, Tag } from "antd";
+import { Button, Flex } from "antd";
 import { Link } from "react-router";
 import React from "react";
 
@@ -24,7 +25,7 @@ import React from "react";
  */
 function SeriesCard({ series, onSelect, onRelink, onRemove, selecting, selected }) {
     const { paths } = useLibrary();
-    const { id, title, path, cover_url: coverUrl, continue: next, new_volumes_count: newVolumes, missing_count: missingParts } = series;
+    const { id, title, path, cover_url: coverUrl, continue: next, new_volumes: newVolumes, skipped_volumes: skipped, missing_count: missingParts } = series;
     const missing = isMissing(series);
     const owned = ownedOf(series);
 
@@ -52,10 +53,8 @@ function SeriesCard({ series, onSelect, onRelink, onRemove, selecting, selected 
         selected={selected}
         onSelect={range => onSelect(id, { range })}
     >
-        {(newVolumes > 0 || (!missing && missingParts > 0)) && <Flex gap={4} wrap>
-            {newVolumes > 0 && <Tag color="gold" title="Volumes that came out after the last one of this series" style={{ marginInlineEnd: 0 }}>
-                {newVolumes} new
-            </Tag>}
+        {(newVolumes.length + skipped.length > 0 || (!missing && missingParts > 0)) && <Flex align="center" gap={4} wrap>
+            <SeriesNewVolumes series={series}/>
             {!missing && missingParts > 0 && <MissingTag count={missingParts} title="Volumes and chapters that are not on the disk any more"/>}
         </Flex>}
         {next && <Link to={paths.part(next.part_id)} title={`${next.label}, page ${next.page}`} style={{ marginTop: 6 }}>

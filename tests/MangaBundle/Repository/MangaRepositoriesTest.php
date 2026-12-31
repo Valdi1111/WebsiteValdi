@@ -100,7 +100,7 @@ class MangaRepositoriesTest extends KernelTestCase
     {
         $repository = new SeriesRepository($this->recordingRegistry(Series::class));
         $repository->findIdsWithVolumes();
-        $repository->lastVolumes([1, 2]);
+        $repository->volumes([1, 2]);
 
         $this->assertCount(2, $this->recordedDql);
         $this->assertCompiles();

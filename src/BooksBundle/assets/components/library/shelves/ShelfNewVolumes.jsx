@@ -11,7 +11,8 @@ const { Text } = Typography;
  */
 
 /**
- * @typedef {{title: string, date: string, url: ?string}} Volume `url`: the page of its series, when they are of several ones
+ * @typedef {{title: string, date: ?string, url: ?string}} Volume `date`: null when nobody says when it came out. `url`: the
+ *          page of its series, when they are of several ones
  */
 
 /**
@@ -35,7 +36,7 @@ function VolumesButton({ groups, source, color, children }) {
                     <Text strong>{title}</Text>
                     {volumes.map(volume => <div key={volume.title}>
                         <div>{volume.url ? <a href={volume.url} target="_blank" rel="noreferrer">{volume.title}</a> : volume.title}</div>
-                        <Text type="secondary" style={{ fontSize: 12 }}>{formatReleaseDate(volume.date)}</Text>
+                        {volume.date !== null && <Text type="secondary" style={{ fontSize: 12 }}>{formatReleaseDate(volume.date)}</Text>}
                     </div>)}
                 </React.Fragment>)}
             </Flex>
@@ -53,10 +54,10 @@ function VolumesButton({ groups, source, color, children }) {
  * before it that the library does not have. Nothing without any.
  *
  * @param {Volume[]} volumes
- * @param {Volume[]} [skipped]
+ * @param {Volume[]} skipped
  * @param {VolumesSource} [source]
  */
-export function NewVolumes({ volumes, skipped = [], source }) {
+export function NewVolumes({ volumes, skipped, source }) {
     const label = newVolumesLabel(volumes.length, skipped.length);
     return label && <VolumesButton
         groups={[{ title: 'New volumes', volumes }, { title: 'Skipped volumes', volumes: skipped }]}

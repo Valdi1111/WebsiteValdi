@@ -186,13 +186,26 @@ class SeriesViewTest extends TestCase
             'mangabaka_id' => 1995,
             'checked' => $checked,
             'last_volume' => ['title' => 'Volume 3', 'date' => '2027-03-02'],
-            'new_volumes' => [['title' => 'Volume 2', 'date' => '2022-01-11']],
             'upcoming_volumes' => [['title' => 'Volume 3', 'date' => '2027-03-02']],
         ], $this->releases());
-        $this->assertSame(1, $this->view()->list($this->user, [$this->manga])[0]['new_volumes_count']);
+        foreach ([$this->view()->list($this->user, [$this->manga])[0], $this->view()->detail($this->user, $this->manga)] as $series) {
+            $this->assertSame([[['title' => 'Volume 2', 'date' => '2022-01-11']], []], [$series['new_volumes'], $series['skipped_volumes']]);
+        }
 
         $this->manga->setReleases(1995, [], $checked);
         $this->assertNull($this->releases()['last_volume'], 'No data, which is not "up to date"');
+    }
+
+    public function testTheSkippedVolumes(): void
+    {
+        foreach ($this->parts as $part) {
+            $part->setKind(PartKind::Volume);
+        }
+        $this->parts[4]->setNumber(3.5);
+        $skipped = fn (array $statistics): array => $this->view($statistics)->list($this->user, [$this->manga])[0]['skipped_volumes'];
+
+        $this->assertSame([['title' => 'Volume 3', 'date' => null]], $skipped(['parts' => '4', 'volumes' => '4']));
+        $this->assertSame([], $skipped(['parts' => '5', 'volumes' => '4']), 'A chapter can be of that volume');
     }
 
     public function testTheUpcomingVolumesOfEverySeries(): void

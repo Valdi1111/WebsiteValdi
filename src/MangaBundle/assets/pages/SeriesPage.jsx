@@ -336,9 +336,9 @@ function SeriesContent({ seriesId }) {
             </Tooltip>}
             // On a phone it takes the lines it needs, instead of being cut
             title={<span style={{ whiteSpace: isMobile ? 'normal' : undefined }}>{series?.title ?? 'Series'}</span>}
-            tags={series?.releases && <>
-                <SeriesNewVolumes releases={series.releases}/>
-                {!nextBelow && <SeriesNextVolume releases={series.releases}/>}
+            tags={series && <>
+                <SeriesNewVolumes series={series}/>
+                {!nextBelow && series.releases && <SeriesNextVolume releases={series.releases}/>}
             </>}
             subtitle={folder}
             actions={series && <>

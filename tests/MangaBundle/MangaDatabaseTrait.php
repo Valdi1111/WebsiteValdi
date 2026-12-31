@@ -172,16 +172,16 @@ trait MangaDatabaseTrait
         $repository = $this->createStub(SeriesRepository::class);
         $repository->method('find')->willReturnCallback(fn (int $id): ?Series => $this->series[$id] ?? null);
         $repository->method('statistics')->willReturn($statistics);
-        $repository->method('lastVolumes')->willReturnCallback(function (array $ids): array {
-            $last = [];
+        $repository->method('volumes')->willReturnCallback(function (array $ids): array {
+            $volumes = [];
             foreach ($this->parts as $part) {
                 $id = $part->getSeries()->getId();
-                if (in_array($id, $ids, true) && $part->isPresent() && $part->getKind() === PartKind::Volume && $part->getNumber() !== null) {
-                    $last[$id] = max($last[$id] ?? 0, $part->getNumber());
+                if (in_array($id, $ids, true) && $part->getKind() === PartKind::Volume) {
+                    $volumes[$id][] = ['number' => $part->getNumber(), 'state' => $part->getState(), 'path' => $part->getPath()];
                 }
             }
 
-            return $last;
+            return $volumes;
         });
         $repository->method('findOneBy')->willReturnCallback(fn (array $criteria): ?Series => array_find($this->series, static fn (Series $series): bool => $matches($series, $criteria)));
         $repository->method('findBy')->willReturnCallback(fn (array $criteria): array => array_values(array_filter($this->series, static fn (Series $series): bool => $matches($series, $criteria))));

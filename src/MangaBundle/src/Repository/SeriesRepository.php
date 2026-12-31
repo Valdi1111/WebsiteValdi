@@ -214,29 +214,29 @@ class SeriesRepository extends ServiceEntityRepository
     }
 
     /**
-     * The highest number of the volumes of each series, by the id of the series.
+     * The volumes of each series, also the missing and the ignored ones, by the id of the series.
      *
      * @param list<int> $ids
      *
-     * @return array<int, float>
+     * @return array<int, list<array{number: ?float, state: DiskState, path: string}>>
      */
-    public function lastVolumes(array $ids): array
+    public function volumes(array $ids): array
     {
         $rows = $this->getEntityManager()->createQueryBuilder()
-            ->select('IDENTITY(p.series) AS series', 'MAX(p.number) AS last')
+            ->select('IDENTITY(p.series) AS series', 'p.number', 'p.state', 'p.path')
             ->from(Part::class, 'p')
             ->andWhere('p.series IN (:series)')
-            ->andWhere('p.state = :present')
             ->andWhere('p.kind = :volume')
-            ->andWhere('p.number IS NOT NULL')
-            ->groupBy('p.series')
             ->setParameter('series', $ids)
-            ->setParameter('present', DiskState::Present)
             ->setParameter('volume', PartKind::Volume)
             ->getQuery()
             ->getArrayResult();
+        $volumes = [];
+        foreach ($rows as ['series' => $series, 'number' => $number, 'state' => $state, 'path' => $path]) {
+            $volumes[$series][] = ['number' => $number, 'state' => $state, 'path' => $path];
+        }
 
-        return array_map(floatval(...), array_column($rows, 'last', 'series'));
+        return $volumes;
     }
 
     /**

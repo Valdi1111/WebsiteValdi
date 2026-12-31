@@ -1,8 +1,5 @@
-import { isActive } from "@CoreBundle/components/activity/activities";
-import { useActivities, useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import React from "react";
-import { Button } from "antd";
 import { CloudSyncOutlined } from "@ant-design/icons";
 import {
     ANIME_MEDIA_TYPE_CATALOG,
@@ -11,6 +8,7 @@ import {
     NSFW_CATALOG,
     progressText,
 } from "@AnimeBundle/components/list-anime/listAnimeCatalogs";
+import SyncListButton from "@AnimeBundle/components/list-anime/SyncListButton";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
 import { MISSING_FILTER_CATALOG, MissingCount } from "@AnimeBundle/components/season-folders/MissingEpisodes";
 import { useDetailDrawer } from "@AnimeBundle/components/detail/DetailDrawerContext";
@@ -40,11 +38,7 @@ function TrackerListTable({ tracker }) {
     const isAdmin = useIsAnimeAdmin();
     const api = useBackendApi();
 
-    const { refresh: refreshActivities } = useActivities();
-    const refreshKey = `anime.list_refresh.${tracker}`;
-    const syncing = isActive(useActivity(refreshKey));
     const [listVersion, bumpListVersion] = React.useReducer(version => version + 1, 0);
-    useActivityChange(refreshKey, bumpListVersion, true);
 
     const columns = [
         {
@@ -119,14 +113,6 @@ function TrackerListTable({ tracker }) {
         },
     ];
 
-    const handleRefreshCache = () => {
-        api.withErrorHandling()
-            .listAnime()
-            .refresh(tracker)
-            // The message of an error is already shown
-            .then(() => refreshActivities(), () => {});
-    };
-
     return (
         <PageBody>
             <RemoteTable
@@ -142,9 +128,9 @@ function TrackerListTable({ tracker }) {
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <TrackerSelector />
                         {isAdmin && (
-                            <Button type="primary" icon={<CloudSyncOutlined />} loading={syncing} disabled={syncing} onClick={handleRefreshCache}>
+                            <SyncListButton tracker={tracker} onEnd={bumpListVersion} icon={<CloudSyncOutlined />}>
                                 Sync
-                            </Button>
+                            </SyncListButton>
                         )}
                     </div>
                 }

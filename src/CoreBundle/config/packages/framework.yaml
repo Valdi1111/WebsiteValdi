@@ -49,6 +49,12 @@ messenger:
             retry_strategy:
                 max_retries: 3
                 multiplier: 2
+            # Discord refuses a burst of messages (HTTP 429) for longer than the 7 seconds of the three retries, and the
+            # messages were lost. After a refused one the worker leaves this queue alone for 5 seconds (then 10, 20... up to
+            # a minute), and still answers core_chat
+            cooldown_strategy:
+                failure_threshold: 1
+                delay: 5000
         # The operations of the anime, the books and the manga, on a worker of their own: they can take minutes, and the
         # emails and the notifications of core_async must not wait for them
         library_async:

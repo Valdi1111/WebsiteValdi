@@ -3,7 +3,7 @@ import ActivityPanel from "@CoreBundle/components/activity/ActivityPanel";
 import { ActivityContext } from "@CoreBundle/components/activity/ActivityProvider";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import { LoadingOutlined, ThunderboltOutlined } from "@ant-design/icons";
-import { Badge, Button, Popover, theme as antdTheme } from "antd";
+import { Badge, Button, Popover, theme as antdTheme, Tooltip } from "antd";
 import React from "react";
 
 /**
@@ -42,7 +42,10 @@ function SiteActivityButton({ site, activities, refresh }) {
     };
     const label = ['Activity', count > 0 && `${count} in progress`, isNew && 'something went wrong'].filter(Boolean).join(', ');
 
-    return <Popover
+    // Without a mouse the tap that opens the panel would show it too
+    const hint = open || window.matchMedia('(hover: none)').matches ? null : label;
+
+    return <Tooltip title={hint} placement="bottom"><Popover
         trigger="click"
         // On a phone it takes the whole width: only the centered placement is moved back inside the screen
         placement={isMobile ? 'bottom' : 'bottomRight'}
@@ -63,8 +66,7 @@ function SiteActivityButton({ site, activities, refresh }) {
                 {count > 0 && <LoadingOutlined style={{ position: 'absolute', inset: 1, fontSize: 28, color: colorPrimary }}/>}
             </>}
             aria-label={label}
-            title={label}
             style={{ flexShrink: 0, marginInlineEnd: isMobile ? 4 : 12 }}
         />
-    </Popover>;
+    </Popover></Tooltip>;
 }

@@ -1,3 +1,4 @@
+import { useActivities } from "@CoreBundle/components/activity/ActivityProvider";
 import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import { useBackendApi } from "@AnimeBundle/components/BackendApiContext";
@@ -56,6 +57,7 @@ function TrackerCard({ tracker, defaultUser }) {
 export default function SettingsPage() {
     const api = useBackendApi();
     const { message } = App.useApp();
+    const { refresh: refreshActivities } = useActivities();
     const isMobile = Grid.useBreakpoint().sm === false;
     const gap = usePageGap(16);
     const [form] = Form.useForm();
@@ -86,6 +88,7 @@ export default function SettingsPage() {
             .then(res => {
                 form.setFieldsValue(res.data.settings);
                 const lists = res.data.refreshed.map(tracker => TRACKER_CATALOG[tracker].label).join(" and ");
+                refreshActivities();
                 message.success(lists ? `Settings saved. The ${lists} lists are being refreshed.` : "Settings saved.");
             }, err => setError(errorDetail(err, "The settings could not be saved.")))
             .finally(() => setSaving(false));

@@ -4,7 +4,7 @@ The pages receive live updates through **private** Mercure updates (Server-Sent 
 - the Books library lists, and the check for new volumes of the Books;
 - the pull imports of the game providers;
 - the Anime downloads (changes, progress, failures);
-- the long operations of a site, for the icon of its header (today the ones of the Manga);
+- the long operations of a site, for the icon of its header (today the ones of the Anime and of the Manga);
 - the covers of the Manga, as they are made.
 
 To receive a private update, the browser sends the hub a JWT listing the topics it may receive: the `__Secure-mercure_access_token` cookie. This guide explains how the site builds that cookie, how the pages keep it valid, and what the hub must support.
@@ -32,7 +32,7 @@ Each bundle declares its topics in a service implementing `App\CoreBundle\Servic
 | `BooksBundle\Service\BooksTopicProvider` | `ROLE_USER_BOOKS` | `https://books.valdi.ovh/libraries`, which every update of a book carries next to the topics of its lists: every list of every library (every reader may read every library) |
 | `AnimeBundle\Service\Live\AnimeTopicProvider` | `ROLE_USER_ANIME`, and `ROLE_ADMIN_ANIME` for the failures | `https://anime.valdi.ovh/downloads` (changes and progress of the downloads) and `https://anime.valdi.ovh/downloads/failures` (downloads that gave up) |
 | `MangaBundle\Service\Live\MangaTopicProvider` | `ROLE_USER_MANGA` | `https://manga.valdi.ovh/changes` (the covers that were made) |
-| `CoreBundle\Service\Activity\ActivityTopicProvider` | `ROLE_ADMIN_ANIME`, `ROLE_ADMIN_BOOKS`, `ROLE_ADMIN_MANGA` | `https://<site>.valdi.ovh/operations`, one for each site: how far the operations of the worker are ([guide](../Activity/README.md)). The Anime and the Books publish nothing on theirs yet |
+| `CoreBundle\Service\Activity\ActivityTopicProvider` | `ROLE_ADMIN_ANIME`, `ROLE_ADMIN_BOOKS`, `ROLE_ADMIN_MANGA` | `https://<site>.valdi.ovh/operations`, one for each site: how far the operations of the worker are ([guide](../Activity/README.md)). The Books publish nothing on theirs yet |
 | `GryphlineBundle`, `HoyoverseBundle`, `PerfectworldBundle`, `ElementagamesBundle`, `KurogamesBundle` `Service\Pull\PullTopicProvider` (`GamesBundle\Service\AbstractPullTopicProvider`) | The provider's role (`games.providers`) | `https://<games domain>/<provider>/users/<user id>/pulls/progress`: one per user, whatever the number of profiles. The tracker publishes the operations of every profile on the topic of its owner, and the pulls page keeps those of its profile |
 
 Topics are identifiers for the hub only. Anime, Books and Manga keep the production host on dev too, and repeat their topics in their JS.
@@ -101,8 +101,7 @@ The site speaks the Mercure protocol **1.0**: the hub must be **1.x**. A 0.x hub
 **Users:**
 - Books: `useMercureTopic`;
 - the games: `usePullOperationProgress`;
-- Anime: the live downloads (see its README, "Live downloads");
-- Manga: `LiveProvider` (CoreBundle), one connection for all the components of a page (see its README, "Live updates").
+- Anime and Manga: `LiveProvider` (CoreBundle), one connection for all the components of a page (see their READMEs, "Live downloads" and "Live updates").
 
 ## 6. Publishing
 

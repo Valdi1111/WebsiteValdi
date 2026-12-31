@@ -1,6 +1,8 @@
+import { isActive } from "@CoreBundle/components/activity/activities";
+import { useActivities, useActivity, useActivityChange } from "@CoreBundle/components/activity/ActivityProvider";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import React from "react";
-import { App, Button } from "antd";
+import { Button } from "antd";
 import { CloudSyncOutlined } from "@ant-design/icons";
 import {
     ANIME_MEDIA_TYPE_CATALOG,
@@ -20,19 +22,29 @@ import TrackerSelector from "@AnimeBundle/components/TrackerSelector.jsx";
 
 /**
  * The cached anime list of the tracker selected in the page. A row opens the anime detail in the detail drawer (for
- * this tracker); "Sync" (admins only) refreshes the cached list from the tracker.
+ * this tracker); "Sync" (admins only) refreshes the cached list from the tracker. The panel in the header shows how the
+ * refresh goes, and for the admins the rows load again when one ends, whoever started it.
  *
  * The "Missing" column counts the missing episodes of the anime that are downloaded automatically (by their list status),
  * with or without season folder; nothing for the others and for a film. As in the season folders table, it comes from the
  * downloads only unless the filter is "Not on disk", and a change made from a detail reloads the rows silently.
  */
 export default function ListAnimeTable() {
-
     const { tracker } = useTracker();
+    // Another tracker is another list, with a refresh of its own
+    return <TrackerListTable key={tracker} tracker={tracker}/>;
+}
+
+function TrackerListTable({ tracker }) {
     const { openDetail, libraryVersion, downloadsVersion } = useDetailDrawer();
     const isAdmin = useIsAnimeAdmin();
-    const { message } = App.useApp();
     const api = useBackendApi();
+
+    const { refresh: refreshActivities } = useActivities();
+    const refreshKey = `anime.list_refresh.${tracker}`;
+    const syncing = isActive(useActivity(refreshKey));
+    const [listVersion, bumpListVersion] = React.useReducer(version => version + 1, 0);
+    useActivityChange(refreshKey, bumpListVersion, true);
 
     const columns = [
         {
@@ -111,24 +123,17 @@ export default function ListAnimeTable() {
         api.withErrorHandling()
             .listAnime()
             .refresh(tracker)
-            .then(() => {
-                message.open({
-                    key: "list-anime-refresh-loader",
-                    type: "success",
-                    content: "Refreshing anime list cache...",
-                    duration: 2.5,
-                });
-            });
+            // The message of an error is already shown
+            .then(() => refreshActivities(), () => {});
     };
 
     return (
         <PageBody>
             <RemoteTable
-                key={tracker}
                 title="Anime Library"
                 subtitle="Browse, filter, and track synced anime episodes and publication states"
                 columns={columns}
-                reloadSignal={`${libraryVersion}-${downloadsVersion}`}
+                reloadSignal={`${libraryVersion}-${downloadsVersion}-${listVersion}`}
                 // A silent reload shows no error toast: the rows shown stay
                 fetchData={(params, options) => options?.silent
                     ? api.listAnime().table(tracker, params)
@@ -137,7 +142,7 @@ export default function ListAnimeTable() {
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <TrackerSelector />
                         {isAdmin && (
-                            <Button type="primary" icon={<CloudSyncOutlined />} onClick={handleRefreshCache}>
+                            <Button type="primary" icon={<CloudSyncOutlined />} loading={syncing} disabled={syncing} onClick={handleRefreshCache}>
                                 Sync
                             </Button>
                         )}

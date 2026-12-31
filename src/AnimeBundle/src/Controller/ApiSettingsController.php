@@ -9,13 +9,11 @@ use App\AnimeBundle\Repository\SavedAnimeSettingsRepository;
 use App\AnimeBundle\Service\AnimeSettings;
 use App\AnimeBundle\Service\DownloadRetryPolicy;
 use App\AnimeBundle\Service\Library\LibraryRoots;
+use App\AnimeBundle\Service\Tracker\ListRefreshStarter;
 use App\CoreBundle\Service\Admin\ScheduledTaskManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -83,7 +81,7 @@ class ApiSettingsController extends AbstractController
         #[MapRequestPayload]
         AnimeSettingsInput           $input,
         SavedAnimeSettingsRepository $repository,
-        MessageBusInterface          $bus,
+        ListRefreshStarter           $starter,
     ): Response
     {
         $before = $this->settings();
@@ -99,11 +97,11 @@ class ApiSettingsController extends AbstractController
             ->setDownloadStatuses(array_map(array_values(...), $input->downloadStatuses)));
 
         $after = $this->settings();
+        $userChanged = static fn(string $tracker): bool => $after['tracker_users'][$tracker] !== $before['tracker_users'][$tracker];
         $refreshed = array_values(array_filter(AnimeSettingsInput::TRACKERS, fn(string $tracker): bool => $this->settings->trackerUser($tracker) !== null
-            && ($after['tracker_users'][$tracker] !== $before['tracker_users'][$tracker]
-                || ($tracker === $after['main_tracker'] && $tracker !== $before['main_tracker']))));
+            && ($userChanged($tracker) || ($tracker === $after['main_tracker'] && $tracker !== $before['main_tracker']))));
         foreach ($refreshed as $tracker) {
-            $bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker"), [new TransportNamesStamp('library_async')]);
+            $starter->start($tracker, $userChanged($tracker));
         }
 
         return $this->json(['settings' => $after, 'refreshed' => $refreshed]);

@@ -53,6 +53,7 @@ use App\AnimeBundle\Service\Library\LibraryRemovedMarks;
 use App\AnimeBundle\Service\Library\DownloadFileStatus;
 use App\AnimeBundle\Service\AnimeTrackerLocator;
 use App\AnimeBundle\Service\Tracker\AniListTracker;
+use App\AnimeBundle\Service\Tracker\ListRefreshStarter;
 use App\AnimeBundle\Service\Tracker\MyAnimeListTracker;
 use App\AnimeBundle\Service\EpisodeDownloadManager;
 use App\CoreBundle\Model\StandardTable\TableConfiguration;
@@ -62,13 +63,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -423,15 +421,17 @@ class ApiController extends AbstractController
         return $this->json($anime);
     }
 
+    /**
+     * Queues a refresh of the cached list and answers its state, {refresh}: the one already waiting or running, if any.
+     */
     #[IsGranted('ROLE_ADMIN_ANIME', null, 'Access Denied.')]
     #[Route('/{tracker}/list-anime/refresh', name: 'tracker_list_anime_refresh', requirements: ['tracker' => MyAnimeListTracker::TRACKER_NAME . '|' . AniListTracker::TRACKER_NAME], methods: ['POST'])]
     public function apiListAnimeRefresh(
-        string              $tracker,
-        MessageBusInterface $bus
+        string             $tracker,
+        ListRefreshStarter $starter
     ): Response
     {
-        $bus->dispatch(new RunCommandMessage("anime:cache-refresh --tracker $tracker"), [new TransportNamesStamp('library_async')]);
-        return $this->json(['ok' => true]);
+        return $this->json(['refresh' => $starter->start($tracker)], Response::HTTP_ACCEPTED);
     }
 
     #[Route('/downloads/table', name: 'downloads_table', methods: ['GET'])]

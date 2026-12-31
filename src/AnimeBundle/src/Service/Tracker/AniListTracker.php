@@ -99,23 +99,19 @@ readonly class AniListTracker extends AbstractAnimeTracker
         $this->logger->info("Refreshing anime cache for " . self::TRACKER_NAME . "...");
 
         try {
+            $user = $this->settings->trackerUser(self::TRACKER_NAME) ?? throw new \RuntimeException('No AniList user name: set it in the Settings page or in AL_USER.');
             $response = $this->httpClient->request(Request::METHOD_POST, self::API_URL, [
-                'json' => [
-                    'query' => self::GRAPHQL_QUERY,
-                    'variables' => [
-                        'userName' => $this->settings->trackerUser(self::TRACKER_NAME) ?? throw new \RuntimeException('No AniList user name: set it in the Settings page or in AL_USER.'),
-                    ],
-                ],
+                'json' => ['query' => self::GRAPHQL_QUERY, 'variables' => ['userName' => $user]],
             ]);
 
             if ($response->getStatusCode() !== Response::HTTP_OK) {
-                throw new \RuntimeException("Error fetching data from AniList API (Status {$response->getStatusCode()}).");
+                throw self::listError('AniList', $user, $response->getStatusCode());
             }
 
             $data = $response->toArray();
             $lists = $data['data']['MediaListCollection']['lists'] ?? [];
         } catch (\Throwable $e) {
-            throw new CacheRefreshException('anime (anilist)', $e);
+            throw new CacheRefreshException('AniList', $e);
         }
 
         // Deduplicate entries by mediaId across different user status/custom lists

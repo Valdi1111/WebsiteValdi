@@ -2,6 +2,7 @@
 
 namespace App\Tests\GamesBundle\Controller;
 
+use App\GamesBundle\Model\CheckIn\CheckInNotification;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Entity\GamesSettings;
 use App\GamesBundle\Repository\GamesSettingsRepository;
@@ -50,7 +51,7 @@ class ApiSettingsControllerTest extends WebTestCase
      */
     private static function put(KernelBrowser $client, array $body): void
     {
-        $client->jsonRequest('PUT', self::url('games.domain_name', self::PATH), $body);
+        $client->jsonRequest('PUT', self::url('games.domain_name', self::PATH), $body + ['check_in_notification' => 'problems']);
     }
 
     public function testAUserWhoNeverSavedThemHasEveryPlatform(): void
@@ -60,7 +61,7 @@ class ApiSettingsControllerTest extends WebTestCase
         $client->request('GET', self::url('games.domain_name', self::PATH));
 
         $this->assertResponseIsSuccessful();
-        $this->assertSame(['notification_platforms' => ['discord', 'telegram'], 'linked' => ['discord' => false, 'telegram' => true]], self::jsonResponse($client));
+        $this->assertSame(['notification_platforms' => ['discord', 'telegram'], 'check_in_notification' => 'always', 'linked' => ['discord' => false, 'telegram' => true]], self::jsonResponse($client));
         $this->assertNull($this->saved);
     }
 
@@ -72,6 +73,7 @@ class ApiSettingsControllerTest extends WebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSame(['telegram'], self::jsonResponse($client)['notification_platforms']);
         $this->assertSame(['telegram'], $this->saved?->getNotificationPlatforms());
+        $this->assertSame(CheckInNotification::Problems, $this->saved?->getCheckInNotification());
 
         self::put($client, ['notification_platforms' => []]);
         $this->assertResponseIsSuccessful();
@@ -86,7 +88,8 @@ class ApiSettingsControllerTest extends WebTestCase
         yield 'unknown platform' => [['notification_platforms' => ['email']]];
         yield 'twice the same' => [['notification_platforms' => ['discord', 'discord']]];
         yield 'an object' => [['notification_platforms' => ['x' => 'discord']]];
-        yield 'nothing' => [[]];
+        yield 'no platforms' => [[]];
+        yield 'unknown choice of the check-ins' => [['notification_platforms' => [], 'check_in_notification' => 'never']];
     }
 
     /**

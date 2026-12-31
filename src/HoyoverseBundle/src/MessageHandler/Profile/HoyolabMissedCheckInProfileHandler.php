@@ -2,6 +2,8 @@
 
 namespace App\HoyoverseBundle\MessageHandler\Profile;
 
+use App\GamesBundle\Model\CheckIn\CheckInOutcome;
+use App\GamesBundle\MessageHandler\CheckInProfileTrait;
 use App\HoyoverseBundle\Exception\SignInRiskException;
 use App\HoyoverseBundle\Message\Profile\HoyolabMissedCheckInProfileMessage;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
@@ -16,11 +18,12 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler]
 class HoyolabMissedCheckInProfileHandler extends AbstractProfileTaskMessageHandler
 {
+    use CheckInProfileTrait;
     use HoyolabCheckInNotificationTrait;
 
     public function __invoke(HoyolabMissedCheckInProfileMessage $message): void
     {
-        $this->handleProfile($message);
+        $this->handleCheckIn($message);
     }
 
     /**
@@ -46,8 +49,14 @@ class HoyolabMissedCheckInProfileHandler extends AbstractProfileTaskMessageHandl
             $checkInResult = $gameService->checkIn($accountData);
         } catch (SignInRiskException) {
             // Still unclaimed: unlike an already claimed reward, the player has something to do
-            $this->notifyCheckInRisk($accountData);
+            if (!$this->closeSlot($message, CheckInOutcome::problem('captcha, claim it by hand on HoYoLAB'))) {
+                $this->notifyCheckInRisk($accountData);
+            }
 
+            return;
+        }
+
+        if ($this->closeSlot($message, CheckInOutcome::fromResult($checkInResult))) {
             return;
         }
 

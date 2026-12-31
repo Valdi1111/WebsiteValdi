@@ -89,12 +89,12 @@ class GryphlineTaskCommand extends AbstractTaskCommand
             'skport_check_in' => new ManualTask(
                 'SKPort daily check-in: claims the reward and notifies the result',
                 $byId(SkportCheckInProfileMessage::class),
-                'Notifies also when the reward was already claimed',
+                'With --profile-id, notifies also when the reward was already claimed. Without it, one message for all the games of a user, as chosen in "Notifications"',
             ),
             'skport_missed_check_in' => new ManualTask(
                 'Second check-in pass: claims the reward if it is still unclaimed',
                 $byId(SkportMissedCheckInProfileMessage::class),
-                'Notifies only a reward claimed by this run',
+                'Does not notify a reward claimed before. Without --profile-id, one message for all the games of a user, as chosen in "Notifications"',
             ),
             'stamina' => new ManualTask(
                 'Stamina reminder: notifies when stamina is within the profile threshold',

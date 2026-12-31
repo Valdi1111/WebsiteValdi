@@ -7,3 +7,6 @@ cache:
         games.reminders.cache:
             adapter: cache.adapter.filesystem
             default_lifetime: 0
+        # Check-ins of a run by user, until their summary is sent (CheckInSummaries)
+        games.check_in_summaries.cache:
+            adapter: cache.adapter.filesystem

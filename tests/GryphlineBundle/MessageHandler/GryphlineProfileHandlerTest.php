@@ -2,6 +2,9 @@
 
 namespace App\Tests\GryphlineBundle\MessageHandler;
 
+use App\GamesBundle\Service\CheckIn\CheckInSummaries;
+use App\GamesBundle\Model\CheckIn\CheckInSlot;
+use App\GamesBundle\Model\CheckIn\CheckInOutcome;
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\GameNotes\GameNotesDailies;
 use App\GamesBundle\Model\GameNotes\GameNotesProgressMetric;
@@ -290,6 +293,51 @@ class GryphlineProfileHandlerTest extends TestCase
         $handler = new SkportCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setEmbedFactory(self::embedFactory());
         $handler(new SkportCheckInProfileMessage(1));
+    }
+
+    /**
+     * @return iterable<string, array{CheckInResult|\Throwable, CheckInOutcome}>
+     */
+    public static function checkInsOfASummary(): iterable
+    {
+        $result = new CheckInResult()->setTotalSignDay(15)->setAwardData(new AwardData()->setName('Oroberyl')->setCount(100));
+
+        yield 'claimed' => [$result, CheckInOutcome::fromResult($result)];
+        yield 'lost session' => [new SkportAuthException('Token refused'), CheckInOutcome::sessionLost()];
+    }
+
+    #[DataProvider('checkInsOfASummary')]
+    public function testSkportCheckInHandlersLeaveTheNotificationToTheSummary(CheckInResult|\Throwable $answer, CheckInOutcome $expected): void
+    {
+        $profile = $this->createProfileWithUser();
+        $profile->getAccount()->setTokenRefreshFailed(true);
+        $repo = $this->createStub(GryphlineGameProfileRepository::class);
+        $repo->method('find')->willReturn($profile);
+        $game = $this->createStub(ArknightsEndfieldService::class);
+        $answer instanceof \Throwable ? $game->method('checkIn')->willThrowException($answer) : $game->method('checkIn')->willReturn($answer);
+        $locator = $this->createStub(ServiceCollectionInterface::class);
+        $locator->method('has')->willReturn(true);
+        $locator->method('get')->willReturn($game);
+        $notificationService = $this->createMock(GamesNotifier::class);
+        $notificationService->expects($this->never())->method('sendToUser');
+        $slot = new CheckInSlot('check_in', 5, 'gryphline:1');
+
+        foreach ([[SkportCheckInProfileHandler::class, new SkportCheckInProfileMessage(1)], [SkportMissedCheckInProfileHandler::class, new SkportMissedCheckInProfileMessage(1)]] as [$class, $message]) {
+            $outcomes = [];
+            $summaries = $this->createStub(CheckInSummaries::class);
+            $summaries->method('close')->willReturnCallback(static function (CheckInSlot $closed, CheckInOutcome $outcome) use (&$outcomes): bool {
+                $outcomes[] = $outcome;
+
+                return true;
+            });
+            $handler = new $class($repo, $locator, new NullLogger(), $notificationService);
+            $handler->setEmbedFactory(self::embedFactory());
+            $handler->setCheckInSummaries($summaries);
+            $handler($message->withSlot($slot));
+
+            // The handler offers the lost session after each check-in, and the summary keeps the first outcome
+            $this->assertEquals($expected, $outcomes[0]);
+        }
     }
 
     public function testSkportMissedCheckInProfileHandlerSendsNotificationWhenNotAlreadySignedIn(): void

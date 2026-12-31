@@ -14,6 +14,7 @@ use App\GamesBundle\Normalizer\AbstractGameProfileNormalizer;
 use App\GamesBundle\Service\Status\GameProfileStatusCollector;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Model\Game\GameInterface;
+use App\HoyoverseBundle\Model\Game\HasAutoCodeRedemptionInterface;
 use App\HoyoverseBundle\Model\Game\HasPowershellPullImportInterface;
 use App\HoyoverseBundle\Model\Game\HasPullTrackerInterface;
 use App\HoyoverseBundle\Model\Game\HasStokenPullImportInterface;
@@ -87,6 +88,9 @@ class HoyoverseGameProfileNormalizer extends AbstractGameProfileNormalizer
                     && $gameService instanceof HasManualPullsInterface
                     && $gameService instanceof HasSRankHistoryImportInterface
                     && $this->cookieUtils?->tryParseCookie($data->getAccount()?->getCookie()) !== null;
+                // Codes redeemed from the site: the game has a web redemption, and the account the tokens for it
+                $result['supports_code_redeem'] = $gameService instanceof HasAutoCodeRedemptionInterface
+                    && $this->cookieUtils?->tryParseCookie($data->getAccount()?->getCookie())?->canRedeemCodes() === true;
                 // Game-specific name of pulls (e.g. "Wishes", "Signals"), used for UI labels
                 $result['pull_label'] = $gameService instanceof HasPullTrackerInterface
                     ? $gameService->getRarityConfig()->getPullLabel()

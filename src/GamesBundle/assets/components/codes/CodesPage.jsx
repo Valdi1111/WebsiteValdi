@@ -1,11 +1,10 @@
 import usePageGap from "@CoreBundle/components/layout/usePageGap";
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import ProfilePageHeader from "@GamesBundle/components/ProfilePageHeader";
-import { formatDateTimeFromIso } from "@CoreBundle/format-utils";
 import SpinComponent from "@CoreBundle/components/SpinComponent";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
-import { ArrowLeftOutlined, GiftOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, GiftOutlined } from "@ant-design/icons";
 import {
     Alert,
     Button,
@@ -16,12 +15,9 @@ import {
     Grid,
     Input,
     Space,
-    Table,
-    Tooltip,
     Typography,
 } from "antd";
-import { DateTime } from "luxon";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
 const { Text } = Typography;
@@ -34,30 +30,13 @@ const CODE_MAX_LENGTH = 32;
 const normalizeCode = (value) => (value ?? "").trim().toUpperCase();
 
 /**
- * Redemption time in the viewer's local time, with Elementa's own UTC+8 time (the one the
- * in-game mail shows) on hover. `redeemedAt` is ISO 8601 with the +08:00 offset, or null.
- */
-function RedeemedAt({ redeemedAt }) {
-    if (!redeemedAt) {
-        return <Text type="secondary">Unknown</Text>;
-    }
-    const elementaTime = DateTime.fromISO(redeemedAt, { setZone: true }).toFormat("yyyy-MM-dd HH:mm:ss");
-
-    return (
-        <Tooltip title={`${elementaTime} UTC+8, as in the in-game mail`}>
-            <span style={{ whiteSpace: "nowrap" }}>{formatDateTimeFromIso(redeemedAt)}</span>
-        </Tooltip>
-    );
-}
-
-/**
  * "Redeem a code" card: one code at a time for the profile's role. The code typed or
  * prefilled from the link is never redeemed until the user presses Redeem.
  *
- * Errors are shown by withErrorHandling (toast); a 409 (session refused by Elementa Games)
+ * Errors are shown by withErrorHandling (toast); a 409 (session refused by the provider)
  * is also reported to the page, which asks to log in again.
  */
-function RedeemCodeCard({ accountId, gameProfileId, initialCode, isMobile, onRedeemed, onSessionRefused }) {
+function RedeemCodeCard({ accountId, gameProfileId, initialCode, isMobile, refusedTitle, onRedeemed, onSessionRefused }) {
     const api = useBackendApi();
     const [form] = Form.useForm();
     const [redeeming, setRedeeming] = useState(false);
@@ -149,7 +128,7 @@ function RedeemCodeCard({ accountId, gameProfileId, initialCode, isMobile, onRed
                         closable={{ onClose: () => setResult(null) }}
                         title={redeemed
                             ? `Code ${result.code} redeemed`
-                            : `Code ${result.code} was already redeemed by this role`}
+                            : refusedTitle(result.code)}
                         description={redeemed ? (
                             <>
                                 {result.message && <div>{result.message}</div>}
@@ -164,15 +143,19 @@ function RedeemCodeCard({ accountId, gameProfileId, initialCode, isMobile, onRed
 }
 
 /**
- * Silver Palace code redemption page of a game profile (Elementa Games):
- * redeems a code for the role and lists the codes the role already redeemed.
+ * Code redemption page of a game profile, for the profiles with `supports_code_redeem`. A provider adds it with an entry of
+ * `extraRoutes`, and its API answers POST .../codes/redeem with {status, code, message}: the status "redeemed", or any other
+ * one with the reason in the message.
  *
- * The history comes from Elementa Games and also covers codes redeemed from the official
- * page or in game. Its times are shown in the viewer's local time (see RedeemedAt).
+ * `?code=XXXX` prefills the input (same link format as the official pages) without redeeming.
  *
- * `?code=XXXX` prefills the input (same link format as the official page) without redeeming.
+ * @param {Object} props
+ * @param {(code: string) => string} [props.refusedTitle] what is said of a code that was not redeemed
+ * @param {string} [props.sessionRefusedTitle] for a provider that answers 409 when the account has to log in again
+ * @param {React.ComponentType<{accountId: string, gameProfileId: string, redeemedCount: number, isMobile: boolean, onSessionRefused: () => void}>} [props.History]
+ *     the codes that the role has redeemed, for a provider that knows them; it reads them again when `redeemedCount` changes
  */
-export default function CodesPage() {
+export default function CodesPage({ refusedTitle = (code) => `Code ${code} was not redeemed`, sessionRefusedTitle, History }) {
     const screens = useBreakpoint();
     const isMobile = !screens.sm;
     const gap = usePageGap(24);
@@ -189,12 +172,8 @@ export default function CodesPage() {
     const [loadingProfile, setLoadingProfile] = useState(true);
     const [profile, setProfile] = useState(null);
     const [sessionRefused, setSessionRefused] = useState(false);
-
-    const [history, setHistory] = useState({ items: [], total: 0, page: 1, limit: 10 });
-    const [loadingHistory, setLoadingHistory] = useState(false);
-    const [historyFailed, setHistoryFailed] = useState(false);
-    // Only the latest history request updates the table (fast page changes)
-    const historyRequestRef = useRef(0);
+    const refuseSession = useCallback(() => setSessionRefused(true), []);
+    const [redeemedCount, setRedeemedCount] = useState(0);
 
     useEffect(() => {
         setLoadingProfile(true);
@@ -207,46 +186,7 @@ export default function CodesPage() {
             .finally(() => setLoadingProfile(false));
     }, [api, accountId, gameProfileId]);
 
-    const loadHistory = useCallback((targetPage) => {
-        const requestId = ++historyRequestRef.current;
-        setLoadingHistory(true);
-        setHistoryFailed(false);
-        api
-            .withErrorHandling()
-            .codes()
-            .history(accountId, gameProfileId, targetPage)
-            .then((res) => {
-                if (requestId !== historyRequestRef.current) return;
-                const data = res.data || {};
-                setHistory((prev) => ({
-                    items: data.items || [],
-                    total: data.total || 0,
-                    page: data.page || targetPage,
-                    limit: data.limit || prev.limit,
-                }));
-            })
-            .catch((err) => {
-                if (requestId !== historyRequestRef.current) return;
-                setHistoryFailed(true);
-                setHistory((prev) => ({ ...prev, items: [] }));
-                if (err?.response?.status === 409) {
-                    setSessionRefused(true);
-                }
-            })
-            .finally(() => {
-                if (requestId === historyRequestRef.current) {
-                    setLoadingHistory(false);
-                }
-            });
-    }, [api, accountId, gameProfileId]);
-
     const supportsCodeRedeem = Boolean(profile?.supports_code_redeem);
-
-    useEffect(() => {
-        if (supportsCodeRedeem) {
-            loadHistory(1);
-        }
-    }, [supportsCodeRedeem, loadHistory]);
 
     const handleRedeemed = (data) => {
         setSessionRefused(false);
@@ -259,7 +199,7 @@ export default function CodesPage() {
             }, { replace: true });
         }
         if (data?.status === "redeemed") {
-            loadHistory(1);
+            setRedeemedCount((count) => count + 1);
         }
     };
 
@@ -287,35 +227,6 @@ export default function CodesPage() {
 
     const server = profile.region_name || profile.region || profile.server_id;
 
-    const columns = [
-        {
-            title: "Code",
-            dataIndex: "code",
-            key: "code",
-            render: (code) => (
-                <Text copyable={{ text: code }} style={{ fontFamily: "monospace", wordBreak: "break-all" }}>
-                    {code}
-                </Text>
-            ),
-        },
-        {
-            title: "Redeemed at",
-            dataIndex: "redeemed_at",
-            key: "redeemed_at",
-            render: (redeemedAt) => <RedeemedAt redeemedAt={redeemedAt} />,
-        },
-    ];
-
-    const historyEmptyText = historyFailed ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="The redemption history could not be loaded.">
-            <Button icon={<ReloadOutlined />} onClick={() => loadHistory(history.page)}>
-                Retry
-            </Button>
-        </Empty>
-    ) : (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No codes redeemed yet" />
-    );
-
     return (
         <div style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", overflow: "hidden" }}>
             <ProfilePageHeader
@@ -336,7 +247,7 @@ export default function CodesPage() {
                         <Alert
                             type="error"
                             showIcon
-                            title="Elementa Games refused the session of this account"
+                            title={sessionRefusedTitle}
                             description="Log in again from the accounts list, then come back to redeem the code."
                             action={
                                 <Button size="small" onClick={goBack}>
@@ -351,49 +262,20 @@ export default function CodesPage() {
                         gameProfileId={gameProfileId}
                         initialCode={initialCode}
                         isMobile={isMobile}
+                        refusedTitle={refusedTitle}
                         onRedeemed={handleRedeemed}
-                        onSessionRefused={() => setSessionRefused(true)}
+                        onSessionRefused={refuseSession}
                     />
 
-                    <Card
-                        size={isMobile ? "small" : undefined}
-                        title="Redemption history"
-                        extra={
-                            <Button
-                                type="text"
-                                icon={<ReloadOutlined />}
-                                loading={loadingHistory}
-                                onClick={() => loadHistory(history.page)}
-                                aria-label="Reload history"
-                            />
-                        }
-                    >
-                        <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-                            <Text type="secondary">
-                                Every code redeemed by this role, also from the official page or in game.
-                                Times are in your local time.
-                            </Text>
-                            <Table
-                                size="small"
-                                rowKey={(row) => row.id ?? `${row.code}-${row.redeemed_at}`}
-                                columns={columns}
-                                dataSource={history.items}
-                                loading={loadingHistory}
-                                locale={{ emptyText: historyEmptyText }}
-                                pagination={{
-                                    current: history.page,
-                                    pageSize: history.limit,
-                                    total: history.total,
-                                    // The API pages with its own limit: only the page can be chosen
-                                    showSizeChanger: false,
-                                    hideOnSinglePage: true,
-                                    simple: isMobile,
-                                    showTotal: isMobile ? undefined : (total) => `${total} codes`,
-                                }}
-                                onChange={(pagination) => loadHistory(pagination.current)}
-                            />
-                        </Space>
-                    </Card>
+                    {History && (
+                        <History
+                            accountId={accountId}
+                            gameProfileId={gameProfileId}
+                            redeemedCount={redeemedCount}
+                            isMobile={isMobile}
+                            onSessionRefused={refuseSession}
+                        />
+                    )}
                 </Flex>
             </PageBody>
         </div>

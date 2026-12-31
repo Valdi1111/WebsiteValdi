@@ -7,7 +7,7 @@ use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
 use App\ElementagamesBundle\Model\Gift\GiftHistoryPage;
 use App\ElementagamesBundle\Model\Gift\GiftRedemption;
-use App\ElementagamesBundle\Model\Gift\RedeemCodeRequest;
+use App\GamesBundle\Model\Code\RedeemCodeRequest;
 use App\ElementagamesBundle\Model\Gift\RedeemResult;
 use App\ElementagamesBundle\Service\ElementagamesRedeemService;
 use PHPUnit\Framework\TestCase;

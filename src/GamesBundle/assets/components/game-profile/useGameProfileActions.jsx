@@ -26,7 +26,7 @@ export default function useGameProfileActions({ profile, account, onOpenSettings
     const supportsDiary = "sync_diary" in profile;
     // Empty for games/providers without live data: the status view would have nothing to show
     const supportsStatus = profile.status_sections?.length > 0 && Boolean(onOpenStatus);
-    // Provider-only pages of the profile (e.g. Elementa Games code redemption), under the profile path
+    // Provider-only pages of the profile (e.g. the code redemption), under the profile path
     const providerActions = profileActions
         .filter((action) => !action.isAvailable || action.isAvailable(profile))
         .map((action) => (

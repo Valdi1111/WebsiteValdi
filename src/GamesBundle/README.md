@@ -136,7 +136,9 @@ export default {
 };
 ```
 
-`profileActions` entries link a profile to a provider page: the card shows `icon` with the `title` tooltip when `isAvailable(profile)` is true (always when it is missing) and opens `/{key}/accounts/{accountId}/profiles/{profileId}/{path}`, so `path` must match one of the provider's `extraRoutes`. Elementa Games uses it for the Silver Palace code redemption page (`codes`, shown when the profile has `supports_code_redeem`).
+`profileActions` entries link a profile to a provider page: the card shows `icon` with the `title` tooltip when `isAvailable(profile)` is true (always when it is missing) and opens `/{key}/accounts/{accountId}/profiles/{profileId}/{path}`, so `path` must match one of the provider's `extraRoutes`. HoYoverse and Elementa Games use it for the code redemption page (`codes`, shown when the profile has `supports_code_redeem`).
+
+`CodesPage` (`components/codes/`) is that page, the same for every provider: a provider adds it to its `extraRoutes`, and answers `POST /accounts/{account}/gameProfiles/{profile}/codes/redeem {code}` (`RedeemCodeRequest`: capitals, 4 to 32 letters and digits) with `{status, code, message}`. Any status but `redeemed` shows the message as the reason. Its options are the title for a refused code, the title for a session that the provider refuses (`409`), and `History`, a component below the form for a provider that knows the codes of the role (Silver Palace). `?code=XXXX` in the address fills the field without redeeming.
 
 Shared components are driven by the fields the backend exposes for each profile (`"field" in profile`) and by common capability flags: `supports_pulls` (pull tracker available), `supports_pull_sync` (server-side automatic sync), `supports_manual_pulls` (missing pulls: correct pity / add earlier S).
 

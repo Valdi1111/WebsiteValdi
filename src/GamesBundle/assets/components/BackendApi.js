@@ -195,7 +195,7 @@ export default function (apiUrl, { message }) {
     api._gameProfiles.deleteManualPull = async (accountId, gameProfileId, pullId) =>
         axiosInstance.delete(`/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/${pullId}`);
 
-    // Redemption codes of a game profile (Elementa Games)
+    // Redemption codes of a game profile (HoYoverse, Elementa Games; the history only of Elementa Games)
     api._codes = {};
     api._codes.redeem = async (accountId, gameProfileId, code) =>
         axiosInstance.post(`/accounts/${accountId}/gameProfiles/${gameProfileId}/codes/redeem`, { code });

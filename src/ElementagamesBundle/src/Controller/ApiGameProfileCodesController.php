@@ -5,7 +5,7 @@ namespace App\ElementagamesBundle\Controller;
 use App\ElementagamesBundle\Entity\ElementagamesAccount;
 use App\ElementagamesBundle\Entity\ElementagamesGameProfile;
 use App\ElementagamesBundle\Model\Gift\GiftRedemption;
-use App\ElementagamesBundle\Model\Gift\RedeemCodeRequest;
+use App\GamesBundle\Model\Code\RedeemCodeRequest;
 use App\ElementagamesBundle\Service\ElementagamesRedeemService;
 use App\GamesBundle\Security\GameAccountOwnerVoter;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;

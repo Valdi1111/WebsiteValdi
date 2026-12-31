@@ -109,6 +109,11 @@ class ArchiveExtractor
         $entries = [];
         for ($index = 0; $index < $zip->numFiles; ++$index) {
             ['name' => $name, 'size' => $size, 'encryption_method' => $encryption] = $zip->statIndex($index);
+            // "./a.txt" is "a.txt", and "./" the folder itself: "tar -a -cf a.zip ." writes them
+            $name = preg_replace('~(^|/)(?:\./)+~', '$1', $name);
+            if ($name === '') {
+                continue;
+            }
             // What macOS adds about the files: with it, every archive of a Mac would hold two folders
             if (str_starts_with($name, '__MACOSX/')) {
                 continue;
@@ -120,6 +125,10 @@ class ArchiveExtractor
             // The mode of the file on Unix
             if (($attributes >> 16 & 0170000) === 0120000) {
                 throw FileManagerException::conflict(sprintf('It holds a symbolic link: "%s".', $name));
+            }
+            if ($size < 0) {
+                // 2^63 bytes or more: no archive holds that, and nothing would limit what is written
+                throw self::damaged($name);
             }
             $entries[] = ['index' => $index, 'name' => $name, 'size' => $size];
         }
@@ -169,6 +178,7 @@ class ArchiveExtractor
                     if (!$goesOn($written, $total)) {
                         return false;
                     }
+                    error_clear_last();
                     $chunk = (int) @stream_copy_to_stream($source, $target, min(self::CHUNK, $left));
                     $written += $chunk;
                     $left -= $chunk;
@@ -176,10 +186,15 @@ class ArchiveExtractor
                 if ($left > 0) {
                     // Somebody else may have filled the disk
                     $this->mover->checkRoom($content, '/', $left);
+                    // The archive is good: a file too large for its disk, for example
+                    $error = error_get_last()['message'] ?? '';
+                    if (str_contains($error, 'Write of')) {
+                        throw new \RuntimeException($error);
+                    }
                 }
                 // One more byte: a file can be larger than the archive says, and its checksum is compared at its end
                 if ($left > 0 || @fread($source, 1) !== '') {
-                    throw FileManagerException::conflict(sprintf('It is damaged: "%s" is not as the archive describes it.', $name));
+                    throw self::damaged($name);
                 }
             } finally {
                 fclose($source);
@@ -188,6 +203,11 @@ class ArchiveExtractor
         }
 
         return true;
+    }
+
+    private static function damaged(string $name): FileManagerException
+    {
+        return FileManagerException::conflict(sprintf('It is damaged: "%s" is not as the archive describes it.', $name));
     }
 
     private static function pathOf(string $name, FileManagerRoot $content, Filesystem $filesystem): string
@@ -216,9 +236,16 @@ class ArchiveExtractor
         $names = array_values(array_diff(scandir($content->absolute('/')), ['.', '..']));
         $isAlone = count($names) === 1;
         $isFolder = !$isAlone || is_dir($content->absolute('/' . $names[0]));
+        $name = $isAlone ? $names[0] : Path::getFilenameWithoutExtension($archive);
+        try {
+            $wanted = $root->child($folder, $name);
+        } catch (FileManagerException) {
+            // "..zip", for example
+            throw FileManagerException::conflict(sprintf('A folder cannot have its name, "%s".', $name));
+        }
         $path = $this->mover->putNumbered(
             $root,
-            Path::join($folder, $isAlone ? $names[0] : Path::getFilenameWithoutExtension($archive)),
+            $wanted,
             static fn (string $path) => $temporary->finish($path, $isAlone ? '/' . $names[0] : ''),
             $isFolder,
         );

@@ -11,6 +11,8 @@ use App\CoreBundle\Service\FileManager\FileMover;
 use App\Tests\CoreBundle\InMemoryFileTagRepository;
 use App\Tests\CoreBundle\InMemoryOpenedFileRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Filesystem\Filesystem;
@@ -119,6 +121,81 @@ class ArchiveExtractorTest extends TestCase
     }
 
     /**
+     * As the ones made by "tar -a -cf a.zip ." of Windows and macOS.
+     */
+    public function testTheNamesThatStartFromTheCurrentFolder(): void
+    {
+        $this->archive('a.zip', ['./' => null, './a.txt' => 'one', './Sub/' => null, './Sub/./b.txt' => 'two', './__MACOSX/._a.txt' => 'of the Mac']);
+
+        self::assertSame('/to/a', $this->extract('a.zip'));
+
+        self::assertSame([['Sub', 'a.txt'], ['b.txt']], [$this->names('/to/a'), $this->names('/to/a/Sub')]);
+    }
+
+    /**
+     * What is left of the name without ".zip" would lead to another folder, or to one that the file manager hides.
+     */
+    #[TestWith(['.zip'])]
+    #[TestWith(['..zip'])]
+    #[TestWith(['...zip'])]
+    #[TestWith(['.fm-uploads.zip'])]
+    public function testANameThatIsNotTheOneOfAFolder(string $archive): void
+    {
+        $this->archive($archive, ['one.txt' => 'one', 'two.txt' => 'two']);
+
+        self::assertSame(sprintf('A folder cannot have its name, "%s".', substr($archive, 0, -4)), $this->refusal($archive));
+
+        self::assertSame([[$archive], ['to']], [$this->names('/to'), $this->names('/')]);
+
+        // Its own name does not matter when it holds one file or one folder
+        $this->archive($archive, ['one.txt' => 'one'], change: static fn (\ZipArchive $zip) => $zip->deleteName('two.txt'));
+        self::assertSame('/to', $this->extract($archive));
+        self::assertFileExists($this->root . '/to/one.txt');
+    }
+
+    /**
+     * PHP reads a size of 2^63 bytes or more as a negative number.
+     */
+    public function testASizeThatIsNotPossible(): void
+    {
+        $content = str_repeat('a', 5000);
+        $zip64 = pack('vvPP', 1, 16, -1, 5000);
+        $file = pack('vvvvvVVVvv', 45, 0, 0, 0, 0x5C21, crc32($content), 5000, 0xFFFFFFFF, 5, strlen($zip64));
+        $local = "PK\x03\x04" . $file . 'a.bin' . $zip64 . $content;
+        $central = "PK\x01\x02" . pack('v', 45) . pack('vvvvvVVVvv', 45, 0, 0, 0, 0x5C21, crc32($content), 0xFFFFFFFF, 0xFFFFFFFF, 5, strlen($zip64)) . pack('vvvVV', 0, 0, 0, 0, 0) . 'a.bin' . $zip64;
+        $this->fs->dumpFile($this->root . '/to/a.zip', $local . $central . "PK\x05\x06" . pack('vvvvVVv', 0, 0, 1, 1, strlen($central), strlen($local), 0));
+
+        self::assertStringContainsString('"a.bin"', $this->refusal('a.zip', static function (): never {
+            self::fail('It was extracted.');
+        }));
+        self::assertSame([['a.zip'], ['to']], [$this->names('/to'), $this->names('/')]);
+    }
+
+    /**
+     * As on a disk that takes no file of more than 4 GB: the archive is good, and only the log can say what happened.
+     */
+    #[RequiresPhpExtension('pcntl')]
+    #[RequiresPhpExtension('posix')]
+    public function testAFileThatCannotBeWritten(): void
+    {
+        $this->archive('a.zip', ['large.bin' => random_bytes(self::MB)]);
+        ['soft filesize' => $soft, 'hard filesize' => $hard] = posix_getrlimit();
+        $limits = array_map(static fn (int|string $limit): int => $limit === 'unlimited' ? \POSIX_RLIMIT_INFINITY : (int) $limit, [$soft, $hard]);
+        pcntl_signal(\SIGXFSZ, \SIG_IGN);
+        posix_setrlimit(\POSIX_RLIMIT_FSIZE, 100_000, $limits[1]);
+        try {
+            $reason = $this->refusal('a.zip');
+        } finally {
+            posix_setrlimit(\POSIX_RLIMIT_FSIZE, ...$limits);
+            pcntl_signal(\SIGXFSZ, \SIG_DFL);
+        }
+
+        self::assertSame('The server could not do it: the reason is in the log of the site.', $reason);
+        self::assertStringContainsString('Write of', $this->logger->cleanLogs()[0][2]['error']);
+        self::assertSame([['a.zip'], ['to']], [$this->names('/to'), $this->names('/')]);
+    }
+
+    /**
      * The archives of Windows before UTF-8 have the names in the alphabet of DOS.
      */
     public function testTheAlphabetsOfTheNames(): void
@@ -136,7 +213,7 @@ class ArchiveExtractorTest extends TestCase
      */
     public static function refusedArchives(): iterable
     {
-        $names = ['../x.txt', 'a/../../x.txt', './x.txt', 'a\\x.txt', '.fm-uploads/x.txt', "tab\t.txt", str_repeat('x', 256), '..' . '/'];
+        $names = ['../x.txt', 'a/../../x.txt', 'a\\x.txt', '.fm-uploads/x.txt', "tab\t.txt", str_repeat('x', 256), '..' . '/'];
         foreach ($names as $name) {
             yield 'the name ' . json_encode($name) => [
                 static fn (self $test) => $test->archive('a.zip', ['fine.txt' => 'fine', $name => str_ends_with($name, '/') ? null : 'x']),

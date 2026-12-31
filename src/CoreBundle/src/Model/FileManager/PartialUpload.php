@@ -5,12 +5,13 @@ namespace App\CoreBundle\Model\FileManager;
 use App\CoreBundle\Exception\FileManagerException;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemException;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
- * A large file on its way, sent in parts one after the other: a temporary file in a hidden folder at the top of the root.
- * A rename puts it in its place at the end, which copies it when that is on another disk. The hidden folder is there only
- * while something is uploaded.
+ * A large file on its way, sent in parts one after the other: a temporary file in a hidden folder, on the disk of the
+ * folder it goes to (folderOn()). A rename puts it in its place at the end. The hidden folder is there only while
+ * something is uploaded.
  *
  * Nothing else is kept between two parts: the page names the upload, and each part says where it goes.
  *
@@ -35,6 +36,26 @@ final readonly class PartialUpload
             throw FileManagerException::badRequest('Invalid upload.');
         }
         $this->path = rtrim($folder, '/') . self::FOLDER . '/' . $id;
+    }
+
+    /**
+     * Where the hidden folder of an upload is: in the highest folder on the disk of $folder that the server can write in.
+     * The folders made between two parts are on that disk too, so it is the same for every part.
+     *
+     * @param string $folder an existing one, checked by FileManagerRoot
+     */
+    public static function folderOn(FileManagerRoot $root, string $folder): string
+    {
+        $disk = stat($root->absolute($folder))['dev'];
+        while ($folder !== '/') {
+            $parent = Path::getDirectory($folder);
+            if (stat($root->absolute($parent))['dev'] !== $disk || !is_writable($root->absolute($parent))) {
+                break;
+            }
+            $folder = $parent;
+        }
+
+        return $folder;
     }
 
     /**
@@ -122,11 +143,13 @@ final readonly class PartialUpload
     /**
      * Removes the files of the uploads that nobody finished or cancelled: the page was closed.
      *
+     * @param string $folder where their hidden folder is
+     *
      * @throws FilesystemException
      */
-    public static function removeAbandoned(Filesystem $filesystem): void
+    public static function removeAbandoned(Filesystem $filesystem, string $folder): void
     {
-        foreach ($filesystem->listContents(self::FOLDER) as $file) {
+        foreach ($filesystem->listContents(rtrim($folder, '/') . self::FOLDER) as $file) {
             if ($file->lastModified() < time() - self::ABANDONED_AFTER) {
                 $filesystem->delete($file->path());
             }

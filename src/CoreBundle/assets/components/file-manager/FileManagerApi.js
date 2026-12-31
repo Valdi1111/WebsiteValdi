@@ -12,7 +12,7 @@ import axios from "axios";
 
 /**
  * @typedef {Object} FileManagerAPI
- * @property {() => Promise<axios.AxiosResponse<any>>} fmInfo
+ * @property {(id?: string) => Promise<axios.AxiosResponse<any>>} fmInfo with the space of the disk of the folder `id`
  * @property {(id?: string|number, depth?: int, ignoreLastLevelLeaves?: boolean) => Promise<axios.AxiosResponse<any>>} fmFolders
  * @property {(id?: string|number) => Promise<axios.AxiosResponse<any>>} fmFiles
  * @property {(id: string, q: string, signal?: AbortSignal) => Promise<axios.AxiosResponse<any>>} fmSearch below a folder:
@@ -35,7 +35,7 @@ import axios from "axios";
  *           a whole file into the folder `id`
  * @property {(id: string, data: {file: Blob, original_path: string, upload: string, offset: number, size: number}, config?: axios.AxiosRequestConfig) => Promise<axios.AxiosResponse<any>>} fmUploadPart
  *           a part of a large file (uploadFile)
- * @property {(upload: string) => Promise<axios.AxiosResponse<any>>} fmUploadCancel
+ * @property {(id: string, data: {original_path: string, upload: string}) => Promise<axios.AxiosResponse<any>>} fmUploadCancel
  * @property {(size?: string, type?: string, name?: string) => string} fmIconUrl
  * @property {(id: string|number) => Promise<axios.AxiosResponse<any>>} fmDownload
  * @property {(id: string|number) => Promise<axios.AxiosResponse<string>>} fmTextGet
@@ -63,7 +63,7 @@ export default function (apiUrl, { message }) {
 
     const api = {};
 
-    api.fmInfo = async () => axiosInstance.get(`/info`);
+    api.fmInfo = async (id = '/') => axiosInstance.get(`/info`, { params: { id } });
     api.fmFolders = async (id = '/', depth = -1, ignoreLastLevelLeaves = false) => axiosInstance.get(`/folders`, { params: { id, depth, ignoreLastLevelLeaves } });
     api.fmFiles = async (id = '/') => axiosInstance.get(`/files`, { params: { id } });
     api.fmSearch = async (id, q, signal) => axiosInstance.get(`/search`, { params: { id, q }, signal });
@@ -81,7 +81,7 @@ export default function (apiUrl, { message }) {
     api.fmPaste = async (action, files, to) => axiosInstance.post(`/paste`, { action, files, to });
     api.fmUpload = async (id, data, config) => axiosInstance.postForm(`/upload`, data, { params: { id }, ...config });
     api.fmUploadPart = async (id, data, config) => axiosInstance.postForm(`/upload-part`, data, { params: { id }, ...config });
-    api.fmUploadCancel = async (upload) => axiosInstance.post(`/upload-cancel`, { upload });
+    api.fmUploadCancel = async (id, data) => axiosInstance.post(`/upload-cancel`, data, { params: { id } });
     api.fmIconUrl = (size = 'big', type = 'none', name = undefined) => axiosInstance.getUri({ url: `/icons/${size}/${type}/${name}.svg` });
     api.fmDownload = (id) => api.fmDirectHead(id, true).then(
         res => {

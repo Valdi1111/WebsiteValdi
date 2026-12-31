@@ -4,15 +4,15 @@ import { App } from "antd";
 import React from "react";
 
 /**
- * Whether the files chosen together fit on the disk, with the ones still on their way. The server checks one file at a
- * time: a folder too large for the disk would start, fill it and fail halfway.
+ * Whether the files chosen together fit on the disk of the open folder, with the ones still on their way. The server
+ * checks one file at a time: a folder too large for the disk would start, fill it and fail halfway.
  *
  * @param {Object[]} fileList of the antd Upload
  * @returns {(files: File[]) => Promise<boolean>} for its `beforeUpload`, which is called for each file with the same
  *          list: the server is asked once, and there is one message
  */
 export default function useFreeSpaceCheck(fileList) {
-    const { api } = useFileManager();
+    const { api, selectedFolder } = useFileManager();
     const { message } = App.useApp();
     const last = React.useRef({});
 
@@ -21,7 +21,7 @@ export default function useFreeSpaceCheck(fileList) {
         const size = files.reduce((sum, file) => sum + file.size, 0)
             + uploading.reduce((sum, file) => sum + file.size * (1 - (file.percent ?? 0) / 100), 0);
         try {
-            const { free } = (await api.fmInfo()).data.stats;
+            const { free } = (await api.fmInfo(selectedFolder.id)).data.stats;
             if (size > free) {
                 message.error(`There is not enough free space on the disk: ${formatBytes(size)} to upload, ${formatBytes(free)} free.`);
                 return false;

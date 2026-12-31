@@ -234,7 +234,7 @@ class ApiFilesControllerTest extends TestCase
             'fmDeleteFile' => Request::create('/delete-file', 'POST', ['id' => '/note.txt']),
             'fmUpload' => $this->uploadRequest(),
             'fmUploadPart' => $this->uploadRequest(['upload' => str_repeat('a', 32), 'offset' => '0', 'size' => '14']),
-            'fmUploadCancel' => Request::create('/upload-cancel', 'POST', ['upload' => self::UPLOAD]),
+            'fmUploadCancel' => Request::create('/upload-cancel', 'POST', ['upload' => self::UPLOAD, 'original_path' => 'note.txt']),
             default => Request::create('/unknown', 'POST'),
         };
     }

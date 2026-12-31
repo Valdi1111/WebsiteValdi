@@ -60,7 +60,7 @@ class FileManagerUploadTest extends WebTestCase
     /**
      * @param array<string, string|int> $values
      */
-    private function send(string $route, array $values, ?string $content = null): int
+    private function send(string $route, array $values, ?string $content = null, string $folder = '/dir'): int
     {
         $files = [];
         if ($content !== null) {
@@ -68,7 +68,7 @@ class FileManagerUploadTest extends WebTestCase
             $this->fs->dumpFile($source, $content);
             $files['file'] = new UploadedFile($source, 'blob', 'application/octet-stream', null, true);
         }
-        $this->client->request('POST', self::url('videos.domain_name', '/api/files' . $route . '?id=/dir'), $values, $files);
+        $this->client->request('POST', self::url('videos.domain_name', '/api/files' . $route . '?id=' . $folder), $values, $files);
 
         return $this->client->getResponse()->getStatusCode();
     }
@@ -76,9 +76,9 @@ class FileManagerUploadTest extends WebTestCase
     /**
      * @param array<string, string|int> $values
      */
-    private function sendPart(int $offset, ?string $content, int $size = 9, array $values = []): int
+    private function sendPart(int $offset, ?string $content, int $size = 9, array $values = [], string $folder = '/dir'): int
     {
-        return $this->send('/upload-part', ['upload' => self::UPLOAD, 'original_path' => 'film.mkv', 'offset' => $offset, 'size' => $size, ...$values], $content);
+        return $this->send('/upload-part', ['upload' => self::UPLOAD, 'original_path' => 'film.mkv', 'offset' => $offset, 'size' => $size, ...$values], $content, $folder);
     }
 
     /**
@@ -224,11 +224,11 @@ class FileManagerUploadTest extends WebTestCase
     public function testACancelledUploadLeavesNothing(): void
     {
         self::assertSame(200, $this->sendPart(0, 'one'));
-        self::assertSame(200, $this->send('/upload-cancel', ['upload' => self::UPLOAD]));
+        self::assertSame(200, $this->send('/upload-cancel', ['upload' => self::UPLOAD, 'original_path' => 'film.mkv']));
         self::assertSame(['.', '..', 'dir'], scandir($this->root));
 
         // Nothing to cancel, or already over
-        self::assertSame(200, $this->send('/upload-cancel', ['upload' => self::UPLOAD]));
+        self::assertSame(200, $this->send('/upload-cancel', ['upload' => self::UPLOAD, 'original_path' => 'film.mkv']));
     }
 
     public function testTheUploadsAbandonedForADayAreRemovedAtTheNextOne(): void
@@ -252,6 +252,73 @@ class FileManagerUploadTest extends WebTestCase
         self::assertSame(409, $this->sendPart(0, 'one', size: \PHP_INT_MAX));
         self::assertStringContainsString('free space', self::jsonResponse($this->client)['detail']);
         self::assertSame(['.', '..', 'dir'], scandir($this->root));
+    }
+
+    /**
+     * With two real ones: the root of the file manager is "/", the only folder that has both, and a link leads to the
+     * second one, as if it was mounted there.
+     */
+    public function testAFileForAnotherDiskIsOnThatDiskFromItsFirstPart(): void
+    {
+        $disk = '/dev/shm/file-manager-upload-' . bin2hex(random_bytes(4));
+        if (!@mkdir($disk)) {
+            self::markTestSkipped('/dev/shm is not there.');
+        }
+        $folder = $this->tempDir . '/disk';
+        symlink($disk, $folder);
+        $temporary = $disk . self::TEMPORARY;
+        $abandoned = $disk . '/.fm-uploads/' . str_repeat('a', 32);
+        $_SERVER[self::ENV] = $_ENV[self::ENV] = '/';
+        try {
+            if (stat($disk)['dev'] === stat($this->tempDir)['dev']) {
+                self::markTestSkipped('/dev/shm is on the disk of the temporary files.');
+            }
+            $this->fs->dumpFile($abandoned, 'old');
+            touch($abandoned, time() - 86400 - 60);
+            self::assertSame(200, $this->sendPart(0, 'one', values: ['original_path' => 'Saga/film.mkv'], folder: $folder));
+            self::assertSame('one', file_get_contents($temporary));
+            self::assertFileDoesNotExist($abandoned);
+            // Another file of the same folder has arrived meanwhile
+            mkdir($disk . '/Saga');
+            self::assertSame(200, $this->sendPart(3, 'two', values: ['original_path' => 'Saga/film.mkv'], folder: $folder));
+            self::assertSame(200, $this->sendPart(6, 'end', values: ['original_path' => 'Saga/film.mkv'], folder: $folder));
+            self::assertSame('onetwoend', file_get_contents($disk . '/Saga/film.mkv'));
+
+            self::assertSame(200, $this->sendPart(0, 'one', folder: $folder));
+            self::assertSame(200, $this->send('/upload-cancel', ['upload' => self::UPLOAD, 'original_path' => 'film.mkv'], folder: $folder));
+            self::assertSame(['.', '..', 'Saga'], scandir($disk));
+
+            // The free space is the one of that disk
+            self::assertSame(409, $this->sendPart(0, 'one', size: (int) disk_free_space($disk) + 1024 ** 3, folder: $folder));
+            self::assertStringContainsString('free space', self::jsonResponse($this->client)['detail']);
+            foreach (['/' => '/', $folder => $disk] as $id => $measured) {
+                $this->client->request('GET', self::url('videos.domain_name', '/api/files/info'), ['id' => $id]);
+                self::assertSame((int) disk_total_space($measured), (int) self::jsonResponse($this->client)['stats']['total'], $id);
+            }
+        } finally {
+            $this->fs->remove([$folder, $disk]);
+        }
+    }
+
+    /**
+     * The root can be a folder of the system with the disks in it.
+     */
+    public function testTheRootDoesNotHaveToBeWritten(): void
+    {
+        if (posix_geteuid() === 0) {
+            self::markTestSkipped('root writes in every folder.');
+        }
+        chmod($this->root, 0555);
+        try {
+            self::assertSame(200, $this->sendPart(0, 'one', size: 6, values: ['original_path' => 'Saga/film.mkv']));
+            self::assertSame('one', file_get_contents($this->root . '/dir' . self::TEMPORARY));
+            mkdir($this->root . '/dir/Saga');
+            self::assertSame(200, $this->sendPart(3, 'two', size: 6, values: ['original_path' => 'Saga/film.mkv']));
+            self::assertSame('onetwo', file_get_contents($this->root . '/dir/Saga/film.mkv'));
+            self::assertSame(['.', '..', 'Saga'], scandir($this->root . '/dir'));
+        } finally {
+            chmod($this->root, 0755);
+        }
     }
 
     public function testAFolderThatCannotBeWrittenIsRefusedBeforeTheUploadStarts(): void
@@ -282,7 +349,7 @@ class FileManagerUploadTest extends WebTestCase
     {
         foreach (['', 'abc', '../../dir/film.mkv', strtoupper(self::UPLOAD), self::UPLOAD . "\n"] as $id) {
             self::assertSame(400, $this->sendPart(0, 'one', values: ['upload' => $id]), $id);
-            self::assertSame(400, $this->send('/upload-cancel', ['upload' => $id]), $id);
+            self::assertSame(400, $this->send('/upload-cancel', ['upload' => $id, 'original_path' => 'film.mkv']), $id);
         }
         self::assertSame(400, $this->sendPart(-3, 'one'));
         self::assertSame(400, $this->sendPart(7, 'one'));

@@ -328,7 +328,7 @@ trait FileManagerTrait
     #[Route('/info', name: 'info', methods: ['GET'])]
     public function fmInfo(Request $req, FileMetadataReader $metadataReader): Response
     {
-        $folder = $this->root()->absolute('/');
+        $folder = $this->root()->absolute($this->root()->folder($req->query->getString('id')));
         $free = disk_free_space($folder);
         $total = disk_total_space($folder);
         return $this->json([
@@ -691,12 +691,9 @@ trait FileManagerTrait
     {
         $this->denyAccessUnlessWriteGranted();
 
-        $path = $this->root()->path($req->query->getString('id'));
-
         // First of all: PHP drops every field of a request over post_max_size
         $upload = self::uploadedFile($req);
-        // The name of the file, with its sub-folders when a whole folder is uploaded
-        $newPath = $this->root()->descendant($path, $req->getPayload()->getString('original_path'));
+        $newPath = $this->uploadPath($req);
 
         // Ensure no file exists at destination to prevent accidental overwrites
         $this->checkFileOrException($newPath, false);
@@ -728,9 +725,8 @@ trait FileManagerTrait
         $this->denyAccessUnlessWriteGranted();
 
         $payload = $req->getPayload();
-        $path = $this->root()->path($req->query->getString('id'));
-        $newPath = $this->root()->descendant($path, $payload->getString('original_path'));
-        $upload = new PartialUpload($this->root(), $this->getFilesystem(), $payload->getString('upload'));
+        $newPath = $this->uploadPath($req);
+        $upload = $this->partialUpload($req, $newPath);
 
         $part = self::uploadedFile($req);
         $offset = $payload->getInt('offset');
@@ -768,12 +764,32 @@ trait FileManagerTrait
         $this->denyAccessUnlessWriteGranted();
 
         try {
-            new PartialUpload($this->root(), $this->getFilesystem(), $req->getPayload()->getString('upload'))->cancel();
+            $this->partialUpload($req, $this->uploadPath($req))->cancel();
         } catch (FilesystemException $e) {
             throw new HttpException(500, "Error cancelling the upload", $e);
         }
 
         return $this->json([]);
+    }
+
+    /**
+     * Where an uploaded file goes: its name, with its sub-folders when a whole folder is uploaded, in the open folder.
+     */
+    private function uploadPath(Request $req): string
+    {
+        $folder = $this->root()->path($req->query->getString('id'));
+
+        return $this->root()->descendant($folder, $req->getPayload()->getString('original_path'));
+    }
+
+    private function partialUpload(Request $req, string $path): PartialUpload
+    {
+        return new PartialUpload(
+            $this->root(),
+            $this->getFilesystem(),
+            $req->getPayload()->getString('upload'),
+            PartialUpload::folderOn($this->root(), $this->existingFolder($path)),
+        );
     }
 
     private static function uploadedFile(Request $req): UploadedFile
@@ -798,19 +814,27 @@ trait FileManagerTrait
      */
     private function prepareUpload(string $path, int $size): void
     {
-        // The nearest folder that exists: the ones of an uploaded folder are made with the file
-        $folder = $path;
-        do {
-            $folder = Path::getDirectory($folder);
-        } while (!file_exists($this->root()->absolute($folder)));
+        $folder = $this->existingFolder($path);
         if (!is_dir($this->root()->absolute($folder)) || !is_writable($this->root()->absolute($folder))) {
             throw FileManagerException::conflict(sprintf('The server cannot write in the folder "%s".', $folder));
         }
 
-        PartialUpload::removeAbandoned($this->getFilesystem());
-        if (disk_free_space($this->root()->absolute('/')) < $size) {
+        PartialUpload::removeAbandoned($this->getFilesystem(), PartialUpload::folderOn($this->root(), $folder));
+        if (disk_free_space($this->root()->absolute($folder)) < $size) {
             throw FileManagerException::conflict('There is not enough free space on the disk for this file.');
         }
+    }
+
+    /**
+     * The nearest folder of a new file that exists: the ones of an uploaded folder are made with the file.
+     */
+    private function existingFolder(string $path): string
+    {
+        do {
+            $path = Path::getDirectory($path);
+        } while (!file_exists($this->root()->absolute($path)));
+
+        return $path;
     }
 
     /**

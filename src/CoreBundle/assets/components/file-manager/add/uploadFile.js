@@ -63,7 +63,7 @@ async function upload(api, folderId, file, data, onProgress, signal) {
         }
     } catch (error) {
         // What the server has so far. If this fails too, it goes away with an upload of the next days
-        api.fmUploadCancel(id).catch(() => {});
+        api.fmUploadCancel(folderId, { ...data, upload: id }).catch(() => {});
         throw error;
     }
 }

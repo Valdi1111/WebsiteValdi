@@ -14,8 +14,11 @@
 node|node-services|||
 
 # Messenger workers
-messenger|core|core_async|--limit=100 --time-limit=3600|
-messenger-multi|core-chat|core_chat|--limit=100 --time-limit=3600|2
+# The commands of the chat bot, then the emails and the notifications: all of them take a second or so. Nothing long goes
+# on these two queues, or an answer of the bot would wait for it
+messenger|core|core_chat core_async|--limit=100 --time-limit=3600|
+# The operations of the anime, the books and the manga, which can take minutes: scans, metadata, covers, conversions
+messenger|library|library_async|--limit=100 --time-limit=3600|
 # The tasks of every game provider, then their pulls: one worker each, to save memory. HoYoverse is last because it has
 # the most messages: when HoYoLAB does not answer, the other providers wait for one message only
 messenger|games|elementagames perfectworld kurogames gryphline hoyoverse|--limit=100 --time-limit=3600|

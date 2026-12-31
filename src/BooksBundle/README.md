@@ -406,7 +406,7 @@ A registered book is a row with the path of a file, and the file can go away: mo
 
 A shelf tells how many volumes of its series came out in English after the last one it has, and which ones are to come. The volumes come from [RanobeDB](https://ranobedb.org), an open database of the official releases: a public read-only API, for non-commercial use, at most 60 requests a minute, with the data under the Open Database License. Nothing is downloaded but titles and dates; the page of the series there lists the shops.
 
-`ReleaseChecker` checks the shelves of a library one after the other and fills `shelf.releases`. It always runs as `php bin/console books:releases:check [--library=ID]` on the `core_async` worker that every bundle shares, never in a web request:
+`ReleaseChecker` checks the shelves of a library one after the other and fills `shelf.releases`. It always runs as `php bin/console books:releases:check [--library=ID]` on the `library_async` worker, which the anime, the books and the manga share, never in a web request:
 
 - **every night** at 4:30 for every library (`#[AsCronTask]`);
 - **by hand**, with **Check new volumes** in the shelves index (admins): `POST …/shelves/check-releases` queues the command for the library, once while it waits or runs.
@@ -415,7 +415,7 @@ A shelf tells how many volumes of its series came out in English after the last 
 
 - **The series** (`ShelfReleaseUpdater`, `RanobeDbClient::findSeries()`): a shelf without `ranobedb_id` is linked to the series whose title (or romaji, or Japanese title) is its name, else to the first result that holds the name as whole words, without regard to letter case, accents and punctuation. The first result alone is not enough: for "World End" it is another series. A shelf that finds none is tried again at each check; an admin can give the number of the series in "Edit shelf", which also corrects a wrong one.
 - **The volumes** (`getVolumes()`): the `main` books of the series with an English date, future ones included: they are the upcoming ones, and count as new from their day on.
-- The requests are a second apart (`RanobeDbClient`): 64 shelves took just under 3 minutes the first time (two requests each) and about a minute and a half afterwards (one each), measured on 2026-12-26. The other messages of `core_async` wait meanwhile.
+- The requests are a second apart (`RanobeDbClient`): 64 shelves took just under 3 minutes the first time (two requests each) and about a minute and a half afterwards (one each), measured on 2026-12-26. The other messages of `library_async` wait meanwhile.
 - An error on one series leaves its shelf as it was and goes on with the others. When the site cannot be reached the check fails; the queue tries the one of the night again, while the button starts a new one.
 
 **What is new** (`NewVolumeFinder`) is worked out at each request from `releases` and the books of the shelf, so adding a book updates it at once:

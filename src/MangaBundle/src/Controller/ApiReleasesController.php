@@ -14,7 +14,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The volumes to come of every series, and "Check new volumes" of the admins: the same command that runs at night, on the
- * core_async worker.
+ * library_async worker.
  */
 #[IsGranted('ROLE_USER_MANGA', null, 'Access Denied.')]
 #[Route('/api/releases', name: 'api_releases_', format: 'json')]
@@ -54,7 +54,7 @@ class ApiReleasesController extends AbstractController
         if (!$this->progress->isActive()) {
             $this->progress->queue();
             // Not tried again by the queue: a failed check is shown by the page, and the button starts a new one
-            $bus->dispatch(new RunCommandMessage('manga:releases:check', throwOnFailure: false), [new TransportNamesStamp('core_async')]);
+            $bus->dispatch(new RunCommandMessage('manga:releases:check', throwOnFailure: false), [new TransportNamesStamp('library_async')]);
         }
 
         return $this->json(['check' => $this->progress->get()], Response::HTTP_ACCEPTED);

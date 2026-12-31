@@ -61,7 +61,7 @@ class BooksReleasesCheckCommandTest extends TestCase
 
         $this->assertCount(1, $tasks);
         $this->assertSame('30 4 * * *', $tasks[0]->newInstance()->expression);
-        $this->assertSame('core_async', $tasks[0]->newInstance()->transports);
+        $this->assertSame('library_async', $tasks[0]->newInstance()->transports);
     }
 
     /**

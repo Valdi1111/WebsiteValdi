@@ -14,7 +14,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  * Looks for new volumes of the series of the shelves (ReleaseChecker), every night for every library. "Check new
  * volumes" in the shelves index runs it for one library.
  */
-#[AsCronTask('30 4 * * *', transports: 'core_async')]
+#[AsCronTask('30 4 * * *', transports: 'library_async')]
 #[AsCommand(name: 'books:releases:check', description: 'Look for new volumes of the series of the shelves')]
 class BooksReleasesCheckCommand extends Command
 {

@@ -38,7 +38,7 @@ class MangaReleasesCheckCommandTest extends TestCase
         $tasks = new \ReflectionClass(MangaReleasesCheckCommand::class)->getAttributes(AsCronTask::class);
 
         $this->assertCount(1, $tasks);
-        $this->assertSame(['30 5 * * *', 'core_async'], [$tasks[0]->newInstance()->expression, $tasks[0]->newInstance()->transports]);
+        $this->assertSame(['30 5 * * *', 'library_async'], [$tasks[0]->newInstance()->expression, $tasks[0]->newInstance()->transports]);
     }
 
     /**

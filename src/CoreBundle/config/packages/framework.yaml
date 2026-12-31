@@ -49,8 +49,17 @@ messenger:
             retry_strategy:
                 max_retries: 3
                 multiplier: 2
-        # Chat commands and button presses (Discord, Telegram) run here, on workers of their own so that an answer
-        # never waits behind the reminders. No retry: a Discord interaction token lasts 15 minutes, and the handlers
+        # The operations of the anime, the books and the manga, on a worker of their own: they can take minutes, and the
+        # emails and the notifications of core_async must not wait for them
+        library_async:
+            dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+            options:
+                queue_name: library_async
+            retry_strategy:
+                max_retries: 3
+                multiplier: 2
+        # Chat commands and button presses (Discord, Telegram) run here. The worker of core_async reads this queue
+        # first, so that an answer waits for one notification at most. No retry: a Discord interaction token lasts 15 minutes, and the handlers
         # always close the deferred answer themselves
         core_chat:
             dsn: '%env(MESSENGER_TRANSPORT_DSN)%'

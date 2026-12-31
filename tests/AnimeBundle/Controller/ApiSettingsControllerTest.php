@@ -185,6 +185,6 @@ class ApiSettingsControllerTest extends WebTestCase
             \assert($message instanceof RunCommandMessage);
 
             return $message->input;
-        }, array_values([...static::getContainer()->get('messenger.transport.core_async')->getSent()]));
+        }, array_values([...static::getContainer()->get('messenger.transport.library_async')->getSent()]));
     }
 }

@@ -45,7 +45,7 @@ class ApiScanControllerTest extends TestCase
         $this->assertCount(1, $this->sent, 'Only one waits');
         $this->assertSame('manga:scan --library=5', $this->sent[0][0]->input);
         $this->assertFalse($this->sent[0][0]->throwOnFailure, 'Or the queue would scan again');
-        $this->assertSame(['core_async'], $this->sent[0][1]);
+        $this->assertSame(['library_async'], $this->sent[0][1]);
 
         $progress = $this->progress->of($library);
         $progress->save(['status' => 'completed'] + $progress->start());

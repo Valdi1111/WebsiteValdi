@@ -103,7 +103,7 @@ class ApiLibrariesControllerTest extends WebTestCase
         $body = $body === null ? null : str_replace('{root}', $this->fixture->root, $body);
 
         $this->assertStringContainsString($detail, $this->json('ROLE_ADMIN_MANGA', $method, $path, $body, $status)['detail']);
-        $this->assertSame([], static::getContainer()->get('messenger.transport.core_async')->getSent());
+        $this->assertSame([], static::getContainer()->get('messenger.transport.library_async')->getSent());
     }
 
     public function testWithoutRootsNoLibraryIsAdded(): void
@@ -127,7 +127,7 @@ class ApiLibrariesControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertSame(['id' => 7], self::jsonResponse($client));
-        $queued = static::getContainer()->get('messenger.transport.core_async')->getSent();
+        $queued = static::getContainer()->get('messenger.transport.library_async')->getSent();
         $this->assertCount(1, $queued);
         $this->assertEquals(new RunCommandMessage('manga:scan --library=7', throwOnFailure: false), $queued[0]->getMessage());
     }

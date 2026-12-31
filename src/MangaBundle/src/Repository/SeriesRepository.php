@@ -12,6 +12,7 @@ use App\MangaBundle\Entity\SeriesMetadata;
 use App\MangaBundle\Model\Api\SeriesListQuery;
 use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartKind;
+use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Model\SeriesListFilter;
 use App\MangaBundle\Model\SeriesListSort;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -243,12 +244,12 @@ class SeriesRepository extends ServiceEntityRepository
      *
      * @param list<int> $ids
      *
-     * @return array<int, list<array{number: ?float, state: DiskState, path: string}>>
+     * @return array<int, list<array{number: ?float, state: DiskState, path: string, type: PartType}>>
      */
     public function volumes(array $ids): array
     {
         $rows = $this->getEntityManager()->createQueryBuilder()
-            ->select('IDENTITY(p.series) AS series', 'p.number', 'p.state', 'p.path')
+            ->select('IDENTITY(p.series) AS series', 'p.number', 'p.state', 'p.path', 'p.type')
             ->from(Part::class, 'p')
             ->andWhere('p.series IN (:series)')
             ->andWhere('p.kind = :volume')
@@ -257,8 +258,8 @@ class SeriesRepository extends ServiceEntityRepository
             ->getQuery()
             ->getArrayResult();
         $volumes = [];
-        foreach ($rows as ['series' => $series, 'number' => $number, 'state' => $state, 'path' => $path]) {
-            $volumes[$series][] = ['number' => $number, 'state' => $state, 'path' => $path];
+        foreach ($rows as ['series' => $series, 'number' => $number, 'state' => $state, 'path' => $path, 'type' => $type]) {
+            $volumes[$series][] = ['number' => $number, 'state' => $state, 'path' => $path, 'type' => $type];
         }
 
         return $volumes;

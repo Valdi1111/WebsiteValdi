@@ -53,7 +53,8 @@ function SeriesCard({ series, onSelect, onRelink, onRemove, selecting, selected 
         selected={selected}
         onSelect={range => onSelect(id, { range })}
     >
-        {(newVolumes.length + skipped.length > 0 || (!missing && missingParts > 0)) && <Flex align="center" gap={4} wrap>
+        {/* While selecting, a tap on the button is for the selection, as anywhere on the card */}
+        {(newVolumes.length + skipped.length > 0 || (!missing && missingParts > 0)) && <Flex align="center" gap={4} wrap style={{ pointerEvents: selecting ? 'none' : undefined }}>
             <SeriesNewVolumes series={series}/>
             {!missing && missingParts > 0 && <MissingTag count={missingParts} title="Volumes and chapters that are not on the disk any more"/>}
         </Flex>}

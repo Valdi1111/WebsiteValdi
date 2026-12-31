@@ -565,7 +565,7 @@ A series has a description, authors, artists, genres, a status, a year, a type, 
 
 ## 8. New and upcoming volumes
 
-A series tells which volumes came out in English after the last one it has, which ones it skipped, and which ones are to come, as the shelves of [`BooksBundle`](../BooksBundle/README.md) do. It works for the series that have numbered volumes and a match (§7). A series that has only chapters is left out.
+A series tells which volumes came out in English after the last one it has, which ones it skipped, and which ones are to come, as the shelves of [`BooksBundle`](../BooksBundle/README.md) do. It works for the series that have numbered volumes. The new and the upcoming ones need a match (§7) too. A series that has only chapters is left out.
 
 **The source** is MangaBaka (§7). The credit is the link to the series on its page.
 
@@ -590,7 +590,7 @@ Its state is in the cache for one day (`ReleaseCheckProgress`).
 
 - When MangaBaka has releases for the series, a skipped volume is one of them. Without any, every whole number in between counts, and the volume has no date.
 - A volume whose file is gone and one that is ignored (§2) were not skipped. Skipped volumes are before the highest one on the disk: the ones after it are new.
-- None is reported when it is not sure which volumes the files are: when the series also has chapters that count, because they can be the ones of that volume; when a volume has no number, or one from 1000 on, which is a year or a date; and when the name of a file says that it holds several volumes (`v01-03`, or `Title 01-03` where a plain number is a volume).
+- None is reported when it is not sure which volumes the files are: when the series also has chapters that count, because they can be the ones of that volume; when a volume has no number, or one from 1000 on, which is a year or a date; and when the name of a file says that it holds several volumes (`v01-03`, or `Title 01-03` where a plain number is a volume; for a folder of pages, also the name of the folder above).
 - Chapters are never reported: MangaBaka knows only how many there are.
 
 **How late it can be.** A volume that MangaBaka knew before its date is new on that day. One that MangaBaka adds later, or with a changed date, can take up to 7 days more: its CDN keeps an answer that long (`cdn-cache-control: max-age=604800`, read on 2026-12-27), and "Check new volumes" gets the same answer.

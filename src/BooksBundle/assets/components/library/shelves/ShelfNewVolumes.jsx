@@ -16,7 +16,8 @@ const { Text } = Typography;
  */
 
 /**
- * A small button that lists some volumes with their dates in a popover, on hover, on the focus of the keyboard and on a tap.
+ * A small button that lists some volumes with their dates in a popover, on hover and on the focus of the keyboard, or on a
+ * tap where there is no hover: the other two would open it also at the start of a scroll with the finger on the button.
  * The link to the series is on each volume, or below them when they are all of the same one (`source`).
  *
  * @param {Object} props
@@ -28,7 +29,7 @@ const { Text } = Typography;
 function VolumesButton({ groups, source, color, children }) {
     const isMobile = useIsMobile();
     return <Popover
-        trigger={['hover', 'focus']}
+        trigger={window.matchMedia('(hover: none)').matches ? 'click' : ['hover', 'focus']}
         // The button keeps the focus: without it the list closes, before the link that was pressed gets the click
         content={<Flex vertical gap={8} style={{ maxWidth: 'min(420px, 80vw)' }} onMouseDown={event => event.preventDefault()}>
             <Flex vertical gap={8} style={{ maxHeight: '50dvh', overflowY: 'auto' }}>
@@ -43,7 +44,11 @@ function VolumesButton({ groups, source, color, children }) {
             {source && <a href={source.url} target="_blank" rel="noreferrer">See the series on {source.name}</a>}
         </Flex>}
     >
-        <Button size="small" color={color} variant="filled" style={{ flex: 'none', ...(isMobile && { fontSize: 12, height: 22, paddingInline: 6 }) }}>
+        {/* On two lines where there is no room for one, as on a narrow card of the manga */}
+        <Button size="small" color={color} variant="filled" style={{
+            flex: 'none', maxWidth: '100%', height: 'auto', minHeight: 24, whiteSpace: 'normal', lineHeight: 1.4,
+            ...(isMobile && { fontSize: 12, minHeight: 22, paddingInline: 6 }),
+        }}>
             {children}
         </Button>
     </Popover>;

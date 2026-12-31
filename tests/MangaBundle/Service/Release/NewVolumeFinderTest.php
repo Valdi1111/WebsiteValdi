@@ -4,6 +4,7 @@ namespace App\Tests\MangaBundle\Service\Release;
 
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\DiskState;
+use App\MangaBundle\Model\PartType;
 use App\MangaBundle\Service\Release\NewVolumeFinder;
 use App\Tests\MangaBundle\MangaFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,7 +43,7 @@ class NewVolumeFinderTest extends TestCase
     }
 
     /**
-     * @param list<array{number: ?float, state: DiskState, path: string}> $volumes
+     * @param list<array{number: ?float, state: DiskState, path: string, type: PartType}> $volumes
      * @param list<string>                                                $expected
      */
     #[DataProvider('gaps')]
@@ -63,6 +64,9 @@ class NewVolumeFinderTest extends TestCase
         yield 'one of the chapters can be of the volume' => [[self::volume(1), self::volume(4)], [], true];
         yield 'a volume without a number can be any' => [[self::volume(1), self::volume(null), self::volume(4)], []];
         yield 'a file with several volumes' => [[self::volume(1, path: 'v01-03.cbz'), self::volume(4)], []];
+        // The scan reads these names in the same way: there is no extension to take off, and the folder above counts
+        yield 'a folder with several volumes' => [[self::volume(1, path: 'Saga Vol. 1-3', type: PartType::Folder), self::volume(4)], []];
+        yield 'the pages of several volumes in a folder of their own' => [[self::volume(1, path: 'Saga v01-03/images', type: PartType::Folder), self::volume(4)], []];
         yield 'a number in the name of the series' => [[self::volume(1, path: '7-9 Saga 1.cbz'), self::volume(3, path: '7-9 Saga 3.cbz')], ['Volume 2']];
     }
 
@@ -89,16 +93,16 @@ class NewVolumeFinderTest extends TestCase
     }
 
     /**
-     * @return array{number: ?float, state: DiskState, path: string} as SeriesRepository::volumes() gives it
+     * @return array{number: ?float, state: DiskState, path: string, type: PartType} as SeriesRepository::volumes() gives it
      */
-    private static function volume(?float $number, DiskState $state = DiskState::Present, ?string $path = null): array
+    private static function volume(?float $number, DiskState $state = DiskState::Present, ?string $path = null, PartType $type = PartType::Archive): array
     {
-        return ['number' => $number, 'state' => $state, 'path' => $path ?? "Volume $number.cbz"];
+        return ['number' => $number, 'state' => $state, 'path' => $path ?? "Volume $number.cbz", 'type' => $type];
     }
 
     /**
      * @param list<array{number: float, date: string}>|null $releases
-     * @param list<array{number: ?float, state: DiskState, path: string}> $volumes
+     * @param list<array{number: ?float, state: DiskState, path: string, type: PartType}> $volumes
      *
      * @return array{new: list<array{title: string, date: ?string}>, skipped: list<array{title: string, date: ?string}>, upcoming: list<array{title: string, date: ?string}>}
      */

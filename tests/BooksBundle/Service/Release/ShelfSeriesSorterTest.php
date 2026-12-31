@@ -13,6 +13,7 @@ use App\BooksBundle\Service\Release\RanobeDbClient;
 use App\BooksBundle\Service\Release\ShelfSeriesSorter;
 use App\Tests\BooksBundle\ShelfSeriesTestTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -182,6 +183,33 @@ class ShelfSeriesSorterTest extends TestCase
 
         $this->assertSame(['Saga: Part 1 Vol. 2', 'Saga: Part 2 Vol. 1', 'Saga: Part 3 Vol. 1'], array_column($sorted[0]->skippedVolumes, 'title'));
         $this->assertSame([['Saga: Part 1 Vol. 2'], ['Saga: Part 3 Vol. 1']], [$titles([1, 2]), $titles([3])], 'No folder has the second part');
+    }
+
+    /**
+     * @param list<array{string, string}> $books
+     */
+    #[TestWith([[['Saga, Vol. 1-2', '1.epub'], ['Saga, Vol. 4', '4.epub']]])]
+    #[TestWith([[['Saga Volumes 1 & 2 Collection', '1.epub'], ['Saga, Vol. 4', '4.epub']]])]
+    #[TestWith([[['Saga, Vol. 1', 'Saga - LN 01-02.epub'], ['Saga, Vol. 4', '4.epub']]], 'only the file name says it')]
+    public function testABookWithSeveralVolumesHidesTheSkippedOnes(array $books): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', array_fill_keys(['Saga, Vol. 1', 'Saga, Vol. 2', 'Saga, Vol. 3', 'Saga, Vol. 4', 'Saga, Vol. 5'], 20200101));
+
+        [$series] = $this->sort($books);
+
+        $this->assertSame([[], ['Saga, Vol. 5']], [$series->skippedVolumes, array_column($series->newVolumes, 'title')]);
+    }
+
+    /**
+     * A series can have two volumes with one title. The books are the first of the two.
+     */
+    public function testAVolumeWithTheTitleOfAnotherOneThatIsThere(): void
+    {
+        self::addSeries($this->shelf, 1, 'Saga', array_fill_keys(['Saga, Vol. 1', 'Saga Vol. 1', 'Saga, Vol. 2', 'Saga Vol. 2', 'Saga, Vol. 3'], 20200101));
+
+        [$series] = $this->sort([['Saga, Vol. 1', '1.epub'], ['Saga, Vol. 2', '2.epub']]);
+
+        $this->assertSame([[], ['Saga, Vol. 3']], [$series->skippedVolumes, array_column($series->newVolumes, 'title')]);
     }
 
     public function testASubFolderWithSeveralSeriesHasNoCount(): void

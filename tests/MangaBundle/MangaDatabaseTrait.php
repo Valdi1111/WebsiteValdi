@@ -177,7 +177,7 @@ trait MangaDatabaseTrait
             foreach ($this->parts as $part) {
                 $id = $part->getSeries()->getId();
                 if (in_array($id, $ids, true) && $part->getKind() === PartKind::Volume) {
-                    $volumes[$id][] = ['number' => $part->getNumber(), 'state' => $part->getState(), 'path' => $part->getPath()];
+                    $volumes[$id][] = ['number' => $part->getNumber(), 'state' => $part->getState(), 'path' => $part->getPath(), 'type' => $part->getType()];
                 }
             }
 

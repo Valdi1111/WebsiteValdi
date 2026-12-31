@@ -2,9 +2,11 @@
 
 namespace App\MangaBundle\Service\Release;
 
+use App\MangaBundle\Entity\Part;
 use App\MangaBundle\Entity\Series;
 use App\MangaBundle\Model\DiskState;
 use App\MangaBundle\Model\PartName;
+use App\MangaBundle\Model\PartType;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
@@ -12,7 +14,7 @@ use Symfony\Component\Clock\ClockInterface;
  * with a date to come, and before it the ones that were skipped.
  *
  * @phpstan-type Volume array{title: string, date: ?string} `date`: null when only the numbers of the files tell the volume
- * @phpstan-type OwnVolume array{number: ?float, state: DiskState, path: string} SeriesRepository::volumes()
+ * @phpstan-type OwnVolume array{number: ?float, state: DiskState, path: string, type: PartType} SeriesRepository::volumes()
  */
 class NewVolumeFinder
 {
@@ -88,7 +90,7 @@ class NewVolumeFinder
     {
         $numbers = array_column($volumes, 'number');
         if (in_array(null, $numbers, true) || $last >= self::MAX_NUMBER
-            || array_any($volumes, static fn (array $volume): bool => PartName::read(pathinfo($volume['path'], PATHINFO_FILENAME), $series->getPath())->several)) {
+            || array_any($volumes, static fn (array $volume): bool => PartName::of(new Part($series, $volume['path'], $volume['type']))->several)) {
             return [];
         }
         $first = min($numbers);

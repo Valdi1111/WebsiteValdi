@@ -20,7 +20,9 @@ use App\AnimeBundle\Model\Reorganization\ReorganizationKind;
 use App\AnimeBundle\Model\Reorganization\ReorganizationPlan;
 use App\AnimeBundle\Model\Reorganization\ReorganizationRequest;
 use App\AnimeBundle\Model\Reorganization\ReorganizationRow;
+use App\AnimeBundle\Model\Reorganization\ReorganizationUnownedFile;
 use App\AnimeBundle\Model\Reorganization\SeasonFolderOperationState;
+use App\AnimeBundle\Model\Reorganization\TakenEpisodes;
 use App\AnimeBundle\Repository\EpisodeDownloadRepository;
 use App\AnimeBundle\Repository\SeasonFolderOperationRepository;
 use App\AnimeBundle\Repository\SeasonFolderRepository;
@@ -54,6 +56,9 @@ use Symfony\Component\Filesystem\Path;
  * A file error in 2–3 undoes the moves at once, and removes the folders it created (when empty). If the process dies, or the database fails, the operation stays
  * pending and blocks the library until SeasonFolderRecovery runs.
  *
+ * An edit also takes along the video files without record of the folder it leaves (SeasonFolderUnownedFiles): the ones
+ * of the anime, or the ones the user chose. They are moved and renamed like the others, and no record is made for them.
+ *
  * Two libraries (Library): the target folder is in the library of the request (the films library has no .plexmatch and
  * offset 0), the files come from the library of each record. A file moves between them only when they are on one
  * filesystem (link() + unlink(), never a copy): otherwise the preview refuses with cross_device.
@@ -75,6 +80,7 @@ class SeasonFolderReorganizer
         private readonly LibraryScanner            $scanner,
         private readonly LibraryRoots              $roots,
         private readonly FolderEpisodeNumbers      $folderNumbers,
+        private readonly SeasonFolderUnownedFiles  $unownedFiles,
         private readonly AnimeLibraryGuard         $guard,
         private readonly SeasonFolderRecovery      $recovery,
         private readonly EntityManagerInterface    $entityManager,
@@ -264,9 +270,17 @@ class SeasonFolderReorganizer
             $warnings = [...$warnings, ...$this->partsWarnings($rows, $request->isParts())];
         }
 
+        // The files without record of the folder that is left (episodes added by hand)
+        $unowned = [];
+        if ($kind === ReorganizationKind::edit && $association !== null && !$this->hasFolderError($errors)) {
+            $shift = $targetLibrary === Library::films ? 0 : $offset - (int) $association->getEpisodeOffset();
+            $unowned = $this->unownedFiles->of($association, $targetLibrary, $targetFolder, $shift);
+            $this->selectUnownedFiles($unowned, $rows, $downloads, $request->getUnownedFiles());
+        }
+
         // A deletion that keeps the files moves nothing
         if ($targetFolder !== null) {
-            $this->checkConflicts($rows, $downloads);
+            $this->checkConflicts($rows, $downloads, $unowned);
             // A library that cannot be read already refuses the operation
             $crossDevice = $this->hasFolderError($errors) ? null : $this->crossDeviceError($rows);
             if ($crossDevice !== null) {
@@ -275,7 +289,7 @@ class SeasonFolderReorganizer
         }
         // Not when the folder is refused (or the library cannot be read): nothing goes there
         if ($targetFolder !== null && !$kind->isDelete() && !$this->hasFolderError($errors)) {
-            $warnings = [...$warnings, ...$this->overlapWarnings($rows, $targetLibrary, $targetFolder, $seriesDownloads)];
+            $warnings = [...$warnings, ...$this->overlapWarnings($rows, $targetLibrary, $targetFolder, $seriesDownloads, $unowned)];
         }
 
         if ($kind === ReorganizationKind::edit && $association !== null) {
@@ -301,7 +315,7 @@ class SeasonFolderReorganizer
         }
 
         return new ReorganizationPlan($request, $current, $rows, $errors, $warnings,
-            $this->fingerprint($request, $current, $rows, $errors, $warnings, $plexmatch, $foldersToCreate), $plexmatch, $foldersToCreate);
+            $this->fingerprint($request, $current, $rows, $errors, $warnings, $plexmatch, $foldersToCreate, $unowned), $plexmatch, $foldersToCreate, $unowned);
     }
 
     /**
@@ -489,22 +503,146 @@ class SeasonFolderReorganizer
     }
 
     /**
+     * Choose the files without record that move with the season: the ones the user asked for, or the ones of the anime.
+     * An asked file that cannot move blocks the operation, as a download does. Without a choice of the user such a file
+     * stays where it is, with the reason: the operation then does what it did before these files were looked at.
+     *
+     * @param list<ReorganizationUnownedFile> $unowned
+     * @param list<ReorganizationRow> $rows
+     * @param list<EpisodeDownload> $downloads the downloads of the plan
+     * @param list<string>|null $names the choice of the user
+     */
+    private function selectUnownedFiles(array $unowned, array $rows, array $downloads, ?array $names): void
+    {
+        if ($unowned === []) {
+            return;
+        }
+        // A file at the name that a download without file gets is probably its file, renamed by hand: it stays, and the
+        // operation is refused (target_exists) until a relink
+        $missing = [];
+        foreach ($rows as $row) {
+            if ($row->getFiles() === [] && $row->getTargetFile() !== null) {
+                $missing[self::pathKey($row->getTargetLibrary(), $row->getTargetFolder(), $row->getTargetFile())] = true;
+            }
+        }
+        foreach ($unowned as $file) {
+            $source = self::pathKey($file->getFile()->getSourceLibrary(), $file->getFile()->getSourceFolder(), $file->getName());
+            $file->setSelected($names === null ? $file->isOwn() && !isset($missing[$source]) : in_array($file->getName(), $names, true));
+        }
+        // Every file goes to the same folder
+        $owners = [];
+        foreach ($this->downloadRepository->findByFolder($unowned[0]->getFile()->getTargetLibrary(), $unowned[0]->getFile()->getTargetFolder()) as $download) {
+            if ($download->getFile() !== null && !in_array($download, $downloads, true) && !$download->getState()?->isRejected()) {
+                $owners[$download->getFile()] = $download->getId();
+            }
+        }
+        // A file that stays keeps its name taken, which can stop another one: again until every file left can move
+        do {
+            $stopped = $this->unownedConflicts($unowned, $rows, $owners);
+            foreach ($stopped as [$file, $issue]) {
+                $file->addIssue($issue);
+                $file->setSelected($names !== null);
+            }
+        } while ($names === null && $stopped !== []);
+    }
+
+    /**
+     * The chosen files without record that cannot move, each with the first reason. The names the plan frees and the ones
+     * its downloads get count as after the operation.
+     *
+     * @param list<ReorganizationUnownedFile> $unowned
+     * @param list<ReorganizationRow> $rows
+     * @param array<string, int> $owners the downloads outside the plan, by their file name in the target folder
+     * @return list<array{0: ReorganizationUnownedFile, 1: ReorganizationIssue}>
+     */
+    private function unownedConflicts(array $unowned, array $rows, array $owners): array
+    {
+        $leaving = $this->leavingPaths($rows, $unowned);
+        $taken = [];
+        foreach ($rows as $row) {
+            if ($row->getTargetFile() !== null) {
+                $taken[self::pathKey($row->getTargetLibrary(), $row->getTargetFolder(), $row->getTargetFile())] = $row->getDownload()->getId();
+            }
+        }
+        $targets = [];
+        $selected = array_filter($unowned, static fn(ReorganizationUnownedFile $file): bool => $file->isSelected());
+        foreach ($selected as $file) {
+            $key = self::pathKey($file->getFile()->getTargetLibrary(), $file->getFile()->getTargetFolder(), $file->getFile()->getTargetName());
+            $targets[$key] = ($targets[$key] ?? 0) + 1;
+        }
+
+        $stopped = [];
+        foreach ($selected as $file) {
+            $move = $file->getFile();
+            [$library, $folder, $name] = [$move->getTargetLibrary(), $move->getTargetFolder(), $move->getTargetName()];
+            $key = self::pathKey($library, $folder, $name);
+            $issue = match (true) {
+                $file->getObstacle() !== null => $file->getObstacle(),
+                $move->crossesLibraries() && $this->roots->sameFilesystem() !== true => new ReorganizationIssue(ReorganizationIssue::CROSS_DEVICE, 'The two libraries are not on the same disk (or one of them cannot be read).'),
+                isset($taken[$key]) => new ReorganizationIssue(ReorganizationIssue::DUPLICATE_TARGET, sprintf('Download #%d gets the name %s.', $taken[$key], $name)),
+                $targets[$key] > 1 => new ReorganizationIssue(ReorganizationIssue::DUPLICATE_TARGET, sprintf('%d files would get the name %s.', $targets[$key], $name)),
+                isset($owners[$name]) => new ReorganizationIssue(ReorganizationIssue::TARGET_OWNED, sprintf('%s belongs to download #%d.', $name, $owners[$name])),
+                !isset($leaving[$key]) && $this->files->exists($library, $folder, $name) => new ReorganizationIssue(ReorganizationIssue::TARGET_EXISTS, sprintf('%s already exists on disk.', $library->display($folder, $name))),
+                default => null,
+            };
+            if ($issue !== null) {
+                $stopped[] = [$file, $issue];
+            }
+        }
+
+        return $stopped;
+    }
+
+    /**
+     * The paths that the files of the plan leave free.
+     *
+     * @param list<ReorganizationRow> $rows
+     * @param list<ReorganizationUnownedFile> $unowned
+     * @return array<string, true> by pathKey()
+     */
+    private function leavingPaths(array $rows, array $unowned): array
+    {
+        $leaving = [];
+        foreach ($this->filesOf($rows, $unowned) as [$file]) {
+            if ($file->moves()) {
+                $leaving[self::pathKey($file->getSourceLibrary(), $file->getSourceFolder(), $file->getSourceName())] = true;
+            }
+        }
+
+        return $leaving;
+    }
+
+    /**
+     * Every file of the plan on disk, with the id of its download (null for a chosen file without record).
+     *
+     * @param list<ReorganizationRow> $rows
+     * @param list<ReorganizationUnownedFile> $unowned
+     * @return iterable<array{0: ReorganizationFile, 1: ?int}>
+     */
+    private function filesOf(array $rows, array $unowned): iterable
+    {
+        foreach ($rows as $row) {
+            foreach ($row->getFiles() as $file) {
+                yield [$file, $row->getDownload()->getId()];
+            }
+        }
+        foreach ($unowned as $file) {
+            if ($file->isSelected()) {
+                yield [$file->getFile(), null];
+            }
+        }
+    }
+
+    /**
      * Conflicts between the rows, the disk and the other downloads (blocking errors).
      *
      * @param list<ReorganizationRow> $rows
      * @param list<EpisodeDownload> $downloads the downloads of the plan
+     * @param list<ReorganizationUnownedFile> $unowned
      */
-    private function checkConflicts(array $rows, array $downloads): void
+    private function checkConflicts(array $rows, array $downloads, array $unowned): void
     {
-        // Paths freed by the plan (files leaving them), and every path a file of the plan ends at
-        $leaving = [];
-        foreach ($rows as $row) {
-            foreach ($row->getFiles() as $file) {
-                if ($file->moves()) {
-                    $leaving[self::pathKey($file->getSourceLibrary(), $file->getSourceFolder(), $file->getSourceName())] = true;
-                }
-            }
-        }
+        $leaving = $this->leavingPaths($rows, $unowned);
 
         $targets = [];
         $sources = [];
@@ -757,16 +895,30 @@ class SeasonFolderReorganizer
      *
      * @param list<ReorganizationRow> $rows
      * @param list<EpisodeDownload> $own every download of the anime, refused ones included
+     * @param list<ReorganizationUnownedFile> $unowned the chosen ones count as episodes of the anime
      * @return list<ReorganizationIssue>
      */
-    private function overlapWarnings(array $rows, Library $library, string $folder, array $own): array
+    private function overlapWarnings(array $rows, Library $library, string $folder, array $own, array $unowned): array
     {
-        $taken = $this->folderNumbers->taken($library, $folder, $own);
+        $unowned = array_filter($unowned, static fn(ReorganizationUnownedFile $file): bool => $file->isSelected());
+        $renamed = [];
+        foreach ($unowned as $file) {
+            if ($file->getFile()->getSourceLibrary() === $library && $file->getFile()->getSourceFolder() === $folder) {
+                $renamed[$file->getName()] = true;
+            }
+        }
+        // A chosen file already in the folder leaves its number
+        $taken = array_filter($this->folderNumbers->taken($library, $folder, $own), static fn(TakenEpisodes $entry): bool => $entry->isRecord() || !isset($renamed[$entry->file]));
         if ($taken === []) {
             return [];
         }
 
         $mine = [];
+        foreach ($unowned as $file) {
+            foreach ($file->getTargetNumbers() as $number) {
+                $mine[self::numberKey($number)] = $number;
+            }
+        }
         foreach ($rows as $row) {
             foreach ($row->getTargetNumbers() as $number) {
                 $mine[self::numberKey($number)] = $number;
@@ -806,7 +958,7 @@ class SeasonFolderReorganizer
                 $byNumber[self::numberKey($number)][] = $entry;
             }
         }
-        foreach ($rows as $row) {
+        foreach ([...$rows, ...$unowned] as $row) {
             $users = [];
             foreach ($row->getTargetNumbers() as $number) {
                 foreach ($byNumber[self::numberKey($number)] ?? [] as $entry) {
@@ -880,25 +1032,23 @@ class SeasonFolderReorganizer
 
         $moves = [];
         $n = 0;
-        foreach ($plan->getRows() as $row) {
-            foreach ($row->getFiles() as $file) {
-                if (!$file->moves()) {
-                    continue;
-                }
-                $moves[] = [
-                    'download_id' => $row->getDownload()->getId(),
-                    'source_library' => $file->getSourceLibrary()->value,
-                    'source_folder' => $file->getSourceFolder(),
-                    'source_name' => $file->getSourceName(),
-                    'temp_folder' => $file->getTargetFolder(),
-                    'temp_name' => self::TEMP_PREFIX . $operation->getToken() . '-' . $n++,
-                    'target_folder' => $file->getTargetFolder(),
-                    'target_name' => $file->getTargetName(),
-                    'dev' => $file->getDev(),
-                    'ino' => $file->getIno(),
-                    'size' => $file->getSize(),
-                ];
+        foreach ($this->filesOf($plan->getRows(), $plan->getSelectedUnownedFiles()) as [$file, $downloadId]) {
+            if (!$file->moves()) {
+                continue;
             }
+            $moves[] = [
+                'download_id' => $downloadId,
+                'source_library' => $file->getSourceLibrary()->value,
+                'source_folder' => $file->getSourceFolder(),
+                'source_name' => $file->getSourceName(),
+                'temp_folder' => $file->getTargetFolder(),
+                'temp_name' => self::TEMP_PREFIX . $operation->getToken() . '-' . $n++,
+                'target_folder' => $file->getTargetFolder(),
+                'target_name' => $file->getTargetName(),
+                'dev' => $file->getDev(),
+                'ino' => $file->getIno(),
+                'size' => $file->getSize(),
+            ];
         }
 
         // Before any folder is created: an undo removes them again (and the .plexmatch written in a new series folder)
@@ -1081,8 +1231,9 @@ class SeasonFolderReorganizer
      * @param list<ReorganizationRow> $rows
      * @param list<ReorganizationIssue> $errors
      * @param list<ReorganizationIssue> $warnings
+     * @param list<ReorganizationUnownedFile> $unowned
      */
-    private function fingerprint(ReorganizationRequest $request, ?array $current, array $rows, array $errors, array $warnings, ?PlexmatchPlan $plexmatch = null, array $foldersToCreate = []): string
+    private function fingerprint(ReorganizationRequest $request, ?array $current, array $rows, array $errors, array $warnings, ?PlexmatchPlan $plexmatch, array $foldersToCreate, array $unowned): string
     {
         $data = [
             // A folder created by hand between the preview and "Apply" changes what the operation does
@@ -1097,6 +1248,9 @@ class SeasonFolderReorganizer
                 $row->getDownload()->getEpisodes(),
                 array_map(static fn(ReorganizationFile $f) => [$f->getDev(), $f->getIno(), $f->getMtime()], $row->getFiles()),
             ], $rows),
+            'unowned_files' => array_map(static fn(ReorganizationUnownedFile $file) => [
+                $file->toArray(), $file->getFile()->getDev(), $file->getFile()->getIno(), $file->getFile()->getMtime(),
+            ], $unowned),
         ];
 
         return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));

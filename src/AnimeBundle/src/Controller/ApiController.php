@@ -883,7 +883,7 @@ class ApiController extends AbstractController
     private function editRequest(SeasonFolder $season, SeasonFolderInput $input, ?SeasonOneSuggestion $suggestion): ReorganizationRequest
     {
         return new ReorganizationRequest(ReorganizationKind::edit, $season->getTracker(), $season->getId(), $input->folder, $input->episodeOffset,
-            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace, Library::from($input->library), $input->parts);
+            $this->plexmatchTitle($input, $suggestion), $input->plexmatchReplace, Library::from($input->library), $input->parts, $input->unownedFiles);
     }
 
     /**

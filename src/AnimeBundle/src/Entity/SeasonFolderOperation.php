@@ -50,11 +50,11 @@ class SeasonFolderOperation
     private string $token;
 
     /**
-     * One entry per file: download_id, the library of the source (source_library: missing in operations older than
-     * the films library, read as "series" by sourceLibraryOf()), source/temp/target folder and name, dev, ino, size.
-     * The temporary and target names are in the operation's library.
+     * One entry per file: download_id (null for a file without record), the library of the source (source_library:
+     * missing in operations older than the films library, read as "series" by sourceLibraryOf()), source/temp/target
+     * folder and name, dev, ino, size. The temporary and target names are in the operation's library.
      *
-     * @var list<array{download_id: int, source_library?: string, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
+     * @var list<array{download_id: ?int, source_library?: string, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
      */
     #[ORM\Column(type: Types::JSON)]
     private array $moves = [];
@@ -164,7 +164,7 @@ class SeasonFolderOperation
     }
 
     /**
-     * @return list<array{download_id: int, source_library?: string, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
+     * @return list<array{download_id: ?int, source_library?: string, source_folder: string, source_name: string, temp_folder: string, temp_name: string, target_folder: string, target_name: string, dev: int, ino: int, size: int}>
      */
     public function getMoves(): array
     {

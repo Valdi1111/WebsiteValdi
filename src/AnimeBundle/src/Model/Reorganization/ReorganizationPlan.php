@@ -24,7 +24,17 @@ readonly class ReorganizationPlan
         private ?PlexmatchPlan        $plexmatch = null,
         /** @var list<string> folders the operation creates, top-down */
         private array                 $foldersToCreate = [],
+        /** @var list<ReorganizationUnownedFile> files without record of the current folder, chosen or not (edit only) */
+        private array                 $unownedFiles = [],
     ) {
+    }
+
+    /**
+     * @return list<ReorganizationUnownedFile> the files without record that move with the season
+     */
+    public function getSelectedUnownedFiles(): array
+    {
+        return array_values(array_filter($this->unownedFiles, static fn(ReorganizationUnownedFile $file) => $file->isSelected()));
     }
 
     /**
@@ -98,11 +108,11 @@ readonly class ReorganizationPlan
             }
         }
 
-        return false;
+        return array_any($this->unownedFiles, static fn(ReorganizationUnownedFile $file) => $file->getErrors() !== []);
     }
 
     /**
-     * Every error, global and per download, as one list of messages.
+     * Every error, global, per download and per file without record, as one list of messages.
      *
      * @return list<string>
      */
@@ -112,6 +122,11 @@ readonly class ReorganizationPlan
         foreach ($this->rows as $row) {
             foreach ($row->getErrors() as $issue) {
                 $messages[] = sprintf('#%d: %s', $row->getDownload()->getId(), $issue->getMessage());
+            }
+        }
+        foreach ($this->unownedFiles as $file) {
+            foreach ($file->getErrors() as $issue) {
+                $messages[] = sprintf('%s: %s', $file->getName(), $issue->getMessage());
             }
         }
 
@@ -133,6 +148,13 @@ readonly class ReorganizationPlan
             $summary['errors'] += count($row->getErrors());
             $summary['warnings'] += count($row->getWarnings());
         }
+        $unowned = $this->getSelectedUnownedFiles();
+        $summary['files'] += count(array_filter($unowned, static fn(ReorganizationUnownedFile $file) => $file->getFile()->moves()));
+        $summary['unowned_files'] = count($unowned);
+        foreach ($unowned as $file) {
+            $summary['errors'] += count($file->getErrors());
+            $summary['warnings'] += count($file->getWarnings());
+        }
 
         return $summary;
     }
@@ -153,6 +175,7 @@ readonly class ReorganizationPlan
             'rows' => array_map(static fn(ReorganizationRow $row) => $row->toArray(), $this->rows),
             'plexmatch' => $this->plexmatch?->toArray(),
             'folders_to_create' => $this->foldersToCreate,
+            'unowned_files' => array_map(static fn(ReorganizationUnownedFile $file) => $file->toArray(), $this->unownedFiles),
         ];
     }
 }

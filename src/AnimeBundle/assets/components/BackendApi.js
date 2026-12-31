@@ -163,15 +163,33 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} ReorganizationUnownedFile a video file without record: where it goes when it is chosen
+ * @property {'series'|'films'} source_library
+ * @property {string} source_folder
+ * @property {string} source_name
+ * @property {'series'|'films'} target_library
+ * @property {string} target_folder
+ * @property {string} target_name
+ * @property {number} size bytes
+ * @property {?string} episode the number in its name, null when there is none
+ * @property {?string} target_episode
+ * @property {boolean} selectable false for a name that is not UTF-8: it cannot be sent back
+ * @property {boolean} selected
+ * @property {ReorganizationIssue[]} errors empty when it is not selected
+ * @property {ReorganizationIssue[]} warnings on a file that is not selected: why the server left it out
+ */
+
+/**
  * @typedef {Object} ReorganizationPlan preview (or executed plan) of a season folder operation
- * @property {{kind: 'create'|'edit'|'delete_keep'|'delete_temp', tracker: string, tracker_id: number, library: 'series'|'films', folder: ?string, offset: ?number, parts: boolean, plexmatch_title: ?string, plexmatch_replace: boolean}} request
+ * @property {{kind: 'create'|'edit'|'delete_keep'|'delete_temp', tracker: string, tracker_id: number, library: 'series'|'films', folder: ?string, offset: ?number, parts: boolean, plexmatch_title: ?string, plexmatch_replace: boolean, unowned_files: ?string[]}} request
  *           folder and offset are null for deletes; plexmatch_title is the title written (null: nothing written);
  *           library: the library of the folder; parts: a film in parts (films library only)
  * @property {?{library: 'series'|'films', folder: ?string, offset: ?number, parts: boolean}} current the association as
  *           it is now (null when it does not exist)
  * @property {string} fingerprint sent back to execute exactly this preview
  * @property {boolean} can_apply false while there is any blocking error
- * @property {{downloads: number, files: number, errors: number, warnings: number, none: number, move: number, rename: number, move_rename: number, db_only: number}} summary
+ * @property {{downloads: number, files: number, errors: number, warnings: number, none: number, move: number, rename: number, move_rename: number, db_only: number, unowned_files: number}} summary
+ *           errors, warnings and files count the chosen files without record too (unowned_files says how many)
  * @property {ReorganizationIssue[]} errors errors not tied to one download (e.g. folder_not_allowed, also for a bad
  *           name of a folder to create; library_unreachable: the disk is not mounted, nothing is created)
  * @property {ReorganizationIssue[]} warnings warnings not tied to one download (e.g. folder_created: "Will be
@@ -182,6 +200,8 @@ import axios from "axios";
  *           "part<N>"). Errors of the films library: cross_device (the two libraries are on two disks: files cannot
  *           move between them), part_number (a part whose provider episode is not a number)
  * @property {ReorganizationRow[]} rows one per download of the anime
+ * @property {ReorganizationUnownedFile[]} unowned_files the video files without record of the folder an edit leaves or
+ *           renumbers; [] for the other operations
  * @property {string[]} folders_to_create folders the operation creates, top-down ("/Show" before "/Show/Stagione 1"),
  *           in the library of the request; [] when the target folder exists, and for deletes
  * @property {?{folder: string, path: string, action: 'create'|'keep'|'replace'|'skip'|'unavailable', existing: ?string, proposed: ?string, reason: ?string}} plexmatch
@@ -192,7 +212,8 @@ import axios from "axios";
 
 /**
  * Create/edit bodies: {id (create only), library ('series' by default, 'films'), folder, episode_offset (0 for
- * films), parts (films only), plexmatch_write, plexmatch_title, plexmatch_replace}, plus "fingerprint" of the preview
+ * films), parts (films only), plexmatch_write, plexmatch_title, plexmatch_replace, unowned_files (edit only: names of
+ * the files without record that move with the season; null: the ones of the anime)}, plus "fingerprint" of the preview
  * to execute.
  * Delete bodies: {mode: 'keep'|'temp'}, plus "fingerprint" to execute.
  * Previews and executions answer a ReorganizationPlan. An execution answers 409 {detail, preview} when the library

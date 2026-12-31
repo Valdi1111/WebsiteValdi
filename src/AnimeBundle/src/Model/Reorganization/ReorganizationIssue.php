@@ -30,6 +30,8 @@ readonly class ReorganizationIssue
     public const string DUPLICATE_SOURCE = 'duplicate_source';
     public const string FOREIGN_PARTIAL = 'foreign_partial';
     public const string FRAGMENTS = 'fragments';
+    /** A file without record that the web server cannot write, so link() refuses it */
+    public const string NOT_WRITABLE = 'not_writable';
 
     // Warnings
     public const string SOURCE_MISSING = 'source_missing';

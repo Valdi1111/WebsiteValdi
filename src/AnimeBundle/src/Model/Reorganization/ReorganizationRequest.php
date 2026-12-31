@@ -18,6 +18,8 @@ readonly class ReorganizationRequest
      * @param bool $plexmatchReplace replace an existing ".plexmatch" with another title
      * @param Library $library the library of the target folder (create and edit; ignored by deletes)
      * @param bool $parts a film in parts (films library only: false in the series one)
+     * @param list<string>|null $unownedFiles names of the files without record that move with the season (edit only);
+     *        null: the ones that are of the anime
      */
     public function __construct(
         private ReorganizationKind $kind,
@@ -29,6 +31,7 @@ readonly class ReorganizationRequest
         private bool               $plexmatchReplace = false,
         private Library            $library = Library::series,
         bool                       $parts = false,
+        private ?array             $unownedFiles = null,
     ) {
         $this->parts = $parts && $library === Library::films;
     }
@@ -79,7 +82,15 @@ readonly class ReorganizationRequest
     }
 
     /**
-     * @return array{kind: string, tracker: string, tracker_id: int, library: string, folder: ?string, offset: ?int, parts: bool, plexmatch_title: ?string, plexmatch_replace: bool}
+     * @return list<string>|null
+     */
+    public function getUnownedFiles(): ?array
+    {
+        return $this->unownedFiles;
+    }
+
+    /**
+     * @return array{kind: string, tracker: string, tracker_id: int, library: string, folder: ?string, offset: ?int, parts: bool, plexmatch_title: ?string, plexmatch_replace: bool, unowned_files: list<string>|null}
      */
     public function toArray(): array
     {
@@ -93,6 +104,7 @@ readonly class ReorganizationRequest
             'parts' => $this->parts,
             'plexmatch_title' => $this->plexmatchTitle,
             'plexmatch_replace' => $this->plexmatchReplace,
+            'unowned_files' => $this->unownedFiles,
         ];
     }
 }

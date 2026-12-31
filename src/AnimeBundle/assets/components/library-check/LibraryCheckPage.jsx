@@ -18,6 +18,14 @@ import {
     LibraryCheckSeriesExtra,
     LibraryCheckSeriesHeader,
 } from "@AnimeBundle/components/library-check/LibraryCheckSeriesPanel";
+import {
+    hasOtherNotes,
+    hasUnownedFiles,
+    needsAttention,
+    NOTES_FILTER,
+    seriesMatches,
+    UNOWNED_FILES_FILTER,
+} from "@AnimeBundle/components/library-check/seriesFilter";
 import { formatDateTimeFromIso, formatDuration } from "@CoreBundle/format-utils";
 import { CheckOutlined, FileSearchOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import {
@@ -39,9 +47,6 @@ import {
 import React from "react";
 
 const { Text } = Typography;
-
-// Filter value of the series with informative notes (not a class)
-const NOTES_FILTER = "__notes";
 
 /**
  * When and how much the check read. A report that stopped early (status not "ok") read nothing worth showing.
@@ -135,30 +140,14 @@ function ClassCounters({ counts, selected, onToggle }) {
     );
 }
 
-/**
- * Whether a series passes the filters: any of the selected classes (or notes), and the search text in its title,
- * season folder or anime page
- */
-function seriesMatches(series, classFilter, search) {
-    if (classFilter.length > 0) {
-        const classes = series.classes ?? [];
-        const matches = classFilter.some(value => value === NOTES_FILTER
-            ? (series.notes ?? []).length > 0
-            : classes.includes(value));
-        if (!matches) {
-            return false;
-        }
-    }
-    if (search !== "") {
-        const haystack = [series.title, series.season_folder?.folder, series.anime_page]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase();
-        if (!haystack.includes(search)) {
-            return false;
-        }
-    }
-    return true;
+function EverythingAligned() {
+    return (
+        <Result
+            status="success"
+            title="Everything is aligned"
+            subTitle="Every download record examined matches its file on disk and its season folder."
+        />
+    );
 }
 
 /**
@@ -177,7 +166,11 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
         [allSeries, classFilter, normalizedSearch]
     );
     const recordsWithIssues = allSeries.reduce((sum, series) => sum + (series.records?.length ?? 0), 0);
-    const seriesWithNotes = allSeries.filter(series => (series.notes ?? []).length > 0).length;
+    const seriesToCheck = allSeries.filter(needsAttention).length;
+    const seriesWithNotes = allSeries.filter(hasOtherNotes).length;
+    const seriesWithFiles = allSeries.filter(hasUnownedFiles).length;
+    const seriesWithOnlyFiles = allSeries.length - seriesToCheck;
+    const filtered = classFilter.length > 0 || normalizedSearch !== "";
 
     const toggleClass = React.useCallback(cls => setClassFilter(current => current.includes(cls)
         ? current.filter(value => value !== cls)
@@ -190,6 +183,7 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
             disabled: (report.counts?.[cls] ?? 0) === 0 && !classFilter.includes(cls),
         })),
         { value: NOTES_FILTER, label: `Informative notes (${seriesWithNotes} series)`, disabled: seriesWithNotes === 0 },
+        { value: UNOWNED_FILES_FILTER, label: `Files without a record (${seriesWithFiles} series)`, disabled: seriesWithFiles === 0 },
     ];
 
     const items = visible.map(series => ({
@@ -226,22 +220,17 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
                 <Space orientation="vertical" size={8} style={{ width: "100%" }}>
                     <ClassCounters counts={report.counts} selected={classFilter} onToggle={toggleClass} />
                     <Text type="secondary">
-                        {allSeries.length === 0
+                        {seriesToCheck === 0
                             ? "No series has a record with an issue or a note."
-                            : `${recordsWithIssues} record(s) with issues in ${allSeries.length} series`
+                            : `${recordsWithIssues} record(s) with issues in ${seriesToCheck} series`
                             + (seriesWithNotes > 0 ? `; ${seriesWithNotes} series with informative notes` : "")
                             + ". A record can have more than one class."}
+                        {seriesWithOnlyFiles > 0 && ` ${seriesWithOnlyFiles} more series only have video files without a record: the filter "Files without a record" lists them.`}
                     </Text>
                 </Space>
             </Card>
 
-            {allSeries.length === 0 ? (
-                <Result
-                    status="success"
-                    title="Everything is aligned"
-                    subTitle="Every download record examined matches its file on disk and its season folder."
-                />
-            ) : (
+            {allSeries.length === 0 ? <EverythingAligned /> : (
                 <>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                         <Select
@@ -269,14 +258,18 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
                             Collapse all
                         </Button>
                         <Text type="secondary">
-                            {visible.length === allSeries.length
-                                ? `${allSeries.length} series`
-                                : `${visible.length} of ${allSeries.length} series`}
+                            {filtered
+                                ? `${visible.length} of ${allSeries.length} series`
+                                : `${visible.length} series`}
                         </Text>
                     </div>
 
                     {visible.length === 0 ? (
-                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No series matches the filters." />
+                        filtered
+                            ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={classFilter.length === 0 && seriesWithOnlyFiles > 0
+                                ? 'No series matches the search. The ones that only have files without a record are listed by their filter.'
+                                : "No series matches the filters."} />
+                            : <EverythingAligned />
                     ) : (
                         <Collapse
                             items={items}
@@ -304,7 +297,8 @@ function ReportContent({ report, stale, onRun, running, onOpenDownload, seasonFo
  *   report is shown (a page where the check never ran stays as it is).
  * - Otherwise: when it ran and what it read, one counter per class (records per class, colored by severity, the
  *   meaning in the tooltip; clicking one filters the series), "Everything is aligned" when no series is listed, and
- *   one collapsible panel per series (all closed), filtered by class and by a search on title and folder.
+ *   one collapsible panel per series (all closed), filtered by class and by a search on title and folder. A series
+ *   whose only news is video files without a record is listed only by its own filter (see seriesFilter.js).
  * - Each panel explains why the series is listed (every class with its meaning), the fixes offered for it, the folder
  *   and offset that would relink missing files, the season folder that explains the files with an "Open season
  *   folder" button (the normal drawer pre-filled with it, after looking the season folder up, so it opens in create or

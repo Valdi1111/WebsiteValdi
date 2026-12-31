@@ -449,9 +449,14 @@ const PLEXMATCH_DONE_TEXT = {
     replace: " The .plexmatch of the series was replaced.",
 };
 
+const noDownloadsText = plan => (plan.unowned_files ?? []).some(file => file.selected)
+    ? "The anime has no downloads."
+    : "The anime has no downloads: only the season folder changes.";
+
 /**
  * Summary shown in the confirmation before executing: the operation, the counters, the folders it creates (a new
- * series folder in red: the last chance to notice a typo), the ".plexmatch" written, and the warnings count.
+ * series folder in red: the last chance to notice a typo), the files without a record that move or stay, the
+ * ".plexmatch" written, and the warnings count.
  */
 function PlanConfirmSummary({ plan }) {
     const s = plan.summary;
@@ -460,17 +465,24 @@ function PlanConfirmSummary({ plan }) {
     const plexmatch = plan.plexmatch ?? null;
     const replacesPlexmatch = plexmatch?.action === "replace";
     const created = plannedFolders(plan);
+    const unowned = plan.unowned_files ?? [];
     return (
         <Space orientation="vertical" size={4} style={{ width: "100%" }}>
             <Text>{describeOperation(plan)}</Text>
             <Text>
                 {s.downloads === 0
-                    ? "The anime has no downloads: only the season folder changes."
+                    ? noDownloadsText(plan)
                     : `${s.downloads} download(s): ${counters.map(c => `${c.count} ${c.done}`).join(", ")}.`}
             </Text>
             <Text strong>
                 {s.files === 0 ? "No file is moved or renamed on disk." : `${s.files} file(s) are moved or renamed on disk.`}
             </Text>
+            {unowned.length > 0 && (
+                <Text style={breakAll}>
+                    Files without a record in {libraryPath(unowned[0].source_library, unowned[0].source_folder)}:{" "}
+                    {s.unowned_files} of them included above, {unowned.length - s.unowned_files} left as they are.
+                </Text>
+            )}
             {created.folders.length > 0 && (
                 <div>
                     <Text>
@@ -578,9 +590,94 @@ function RowFiles({ files }) {
 }
 
 /**
- * One row per download of the plan. By default only the rows that change or have problems are listed.
+ * The video files without a record in the folder an edit leaves (plan.unowned_files): the ticked ones move and are
+ * renumbered with the season. The server ticks the ones of the anime until the user changes a tick; a file it left out
+ * because it cannot move says why, and blocks the operation once the user ticks it.
+ *
+ * @param {ReorganizationUnownedFile[]} files
+ * @param {?string[]} chosen the names the user ticked, null while the server decides
+ * @param {(names: string[]) => void} onChange
  */
-export function ReorganizationRowsTable({ rows }) {
+function UnownedFilesTable({ files, chosen, onChange }) {
+    const selected = chosen ?? files.filter(file => file.selected).map(file => file.source_name);
+
+    const columns = [
+        {
+            title: <Tooltip title="Episode number in the file name → number after the operation">Episode</Tooltip>,
+            dataIndex: "episode",
+            width: 120,
+            render: (episode, file) => (
+                <>
+                    <Text>{episode ?? "-"}</Text>
+                    {file.selected && file.target_episode !== null && (
+                        <>{" → "}<Text strong mark={file.target_episode !== episode}>{file.target_episode}</Text></>
+                    )}
+                </>
+            ),
+        },
+        {
+            title: "Current file",
+            dataIndex: "source_name",
+            render: (name, file) => (
+                <span style={breakAll}>{name} <Text type="secondary">({formatBytes(file.size)})</Text></span>
+            ),
+        },
+        {
+            title: "Target",
+            dataIndex: "target_name",
+            render: (name, file) => file.selected ? (
+                <>
+                    <div style={breakAll}><Text mark={name !== file.source_name}>{name}</Text></div>
+                    <div style={breakAll}>
+                        <Text type="secondary" mark={placeDiffers(file.source_library, file.source_folder, file.target_library, file.target_folder)} style={{ fontSize: 12 }}>
+                            <FolderOutlined /> {libraryPath(file.target_library, file.target_folder)}
+                        </Text>
+                    </div>
+                </>
+            ) : <Text type="secondary">Stays as it is</Text>,
+        },
+        {
+            title: "Issues",
+            key: "issues",
+            width: 260,
+            render: (_, file) => <IssueLines errors={file.errors} warnings={file.warnings} />,
+        },
+    ];
+
+    return (
+        <div>
+            <div style={{ marginBottom: 8 }}>
+                <Text strong style={breakAll}>Files without a record in {libraryPath(files[0].source_library, files[0].source_folder)}</Text>
+                <div>
+                    <Text type="secondary">
+                        No download points to these files: they may have been put there by hand. The ticked ones move and
+                        are renumbered with the season, the others stay as they are.
+                    </Text>
+                </div>
+            </div>
+            <Table
+                size="small"
+                rowKey="source_name"
+                columns={columns}
+                dataSource={files}
+                scroll={{ x: 800 }}
+                pagination={files.length > 10 ? { pageSize: 10, size: "small", showSizeChanger: false } : false}
+                rowSelection={{
+                    selectedRowKeys: selected,
+                    onChange,
+                    getCheckboxProps: file => ({ disabled: !file.selectable }),
+                }}
+            />
+        </div>
+    );
+}
+
+/**
+ * One row per download of the plan. By default only the rows that change or have problems are listed.
+ *
+ * @param {string} emptyText shown when the anime has no downloads
+ */
+export function ReorganizationRowsTable({ rows, emptyText }) {
     const [showAll, setShowAll] = React.useState(false);
     const { token } = theme.useToken();
 
@@ -677,7 +774,7 @@ export function ReorganizationRowsTable({ rows }) {
     ];
 
     if (rows.length === 0) {
-        return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="The anime has no downloads: only the season folder changes." />;
+        return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />;
     }
 
     return (
@@ -761,7 +858,7 @@ function FoldersToCreateAlert({ plan }) {
 
 /**
  * The preview panel of a dialog: what the operation does, the counters, the errors, the folders the operation
- * creates (FoldersToCreateAlert), the other warnings, and the rows. The "folder_created" and
+ * creates (FoldersToCreateAlert), the other warnings, the files without a record (UnownedFilesTable), and the rows. The "folder_created" and
  * "series_folder_created" warnings are shown by the folders block only, not repeated in the list of warnings (they
  * still count in the "Warnings" tag).
  *
@@ -770,8 +867,10 @@ function FoldersToCreateAlert({ plan }) {
  * @param {() => void} onDismissApplyError called when the user reloads the preview: the failure belongs to the
  *        preview it was shown with
  * @param {string} incompleteText shown while the inputs are incomplete
+ * @param {?string[]} unownedFiles the files without a record the user ticked, null while the server decides (edit only)
+ * @param {(names: string[]) => void} [onUnownedFilesChange]
  */
-export function ReorganizationPreview({ preview, applyError = null, onDismissApplyError, incompleteText }) {
+export function ReorganizationPreview({ preview, applyError = null, onDismissApplyError, incompleteText, unownedFiles = null, onUnownedFilesChange }) {
     const { requestKey, plan, error, loading, fresh } = preview;
     const reload = () => {
         onDismissApplyError?.();
@@ -806,8 +905,12 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
     }
 
     const s = plan.summary;
-    const rowErrors = s.errors - plan.errors.length;
-    const rowWarnings = s.warnings - plan.warnings.length;
+    const unowned = plan.unowned_files ?? [];
+    const countOfChosen = key => unowned.reduce((sum, file) => sum + (file.selected ? file[key].length : 0), 0);
+    const fileErrors = countOfChosen("errors");
+    const fileWarnings = countOfChosen("warnings");
+    const rowErrors = s.errors - plan.errors.length - fileErrors;
+    const rowWarnings = s.warnings - plan.warnings.length - fileWarnings;
     // Shown by FoldersToCreateAlert when the plan creates folders: not repeated below
     const shownApart = (plan.folders_to_create ?? []).length > 0 ? [FOLDER_CREATED, SERIES_FOLDER_CREATED] : [];
     const listedWarnings = plan.warnings.filter(issue => !shownApart.includes(issue.code));
@@ -823,6 +926,7 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
 
                 <Space wrap size={[4, 4]}>
                     <Tag>{s.downloads} download(s)</Tag>
+                    {unowned.length > 0 && <Tag>{s.unowned_files} of {unowned.length} file(s) without a record</Tag>}
                     <Tag color={s.files > 0 ? "processing" : "default"}>{s.files} file(s) moved on disk</Tag>
                     {planCounters(plan).map(c => (
                         <Tag key={c.key} color={c.count > 0 ? c.color : "default"}>{c.label}: {c.count}</Tag>
@@ -841,6 +945,7 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
                         description={
                             <>
                                 {plan.errors.map((issue, index) => <div key={index}>{issue.message}</div>)}
+                                {fileErrors > 0 && <div>{fileErrors} error(s) on files without a record: see the Issues column below, and untick those files or solve the errors.</div>}
                                 {rowErrors > 0 && <div>{rowErrors} error(s) on single downloads: see the rows in red below.</div>}
                             </>
                         }
@@ -849,7 +954,7 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
 
                 <FoldersToCreateAlert plan={plan} />
 
-                {(listedWarnings.length > 0 || rowWarnings > 0) && (
+                {(listedWarnings.length > 0 || rowWarnings > 0 || fileWarnings > 0) && (
                     <Alert
                         type="warning"
                         showIcon
@@ -857,13 +962,16 @@ export function ReorganizationPreview({ preview, applyError = null, onDismissApp
                         description={
                             <>
                                 {listedWarnings.map((issue, index) => <div key={index}>{issue.message}</div>)}
+                                {fileWarnings > 0 && <div>{fileWarnings} warning(s) on files without a record: see the Issues column below.</div>}
                                 {rowWarnings > 0 && <div>{rowWarnings} warning(s) on single downloads: see the Issues column below.</div>}
                             </>
                         }
                     />
                 )}
 
-                <ReorganizationRowsTable rows={plan.rows} />
+                {unowned.length > 0 && <UnownedFilesTable files={unowned} chosen={unownedFiles} onChange={onUnownedFilesChange} />}
+
+                <ReorganizationRowsTable rows={plan.rows} emptyText={noDownloadsText(plan)} />
             </Space>
         </Spin>
     );

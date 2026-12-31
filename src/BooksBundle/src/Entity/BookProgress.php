@@ -168,6 +168,19 @@ class BookProgress
         return $this;
     }
 
+    /**
+     * The place of the same user in another book (Relinker).
+     */
+    public function copyFrom(self $other): static
+    {
+        return $this->setPosition($other->position)
+            ->setAnchor($other->text, $other->prefix, $other->sectionHref)
+            ->setCurrent($other->current)
+            ->setTotal($other->total)
+            ->setFraction($other->fraction)
+            ->setLastRead($other->lastRead);
+    }
+
     public function updateLastRead(): static
     {
         $this->lastRead = new \DateTime();

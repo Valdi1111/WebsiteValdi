@@ -17,7 +17,7 @@ use Symfony\Component\Finder\Finder;
 
 /**
  * "Add shelf": tells what a shelf on a folder would hold (preview) and creates it. Both check the folder in the same
- * way (checkFolder()) and take the same books (BookRepository::getWithPath()), so the preview shows what the creation
+ * way (checkFreeFolder()) and take the same books (BookRepository::getWithPath()), so the preview shows what the creation
  * does.
  *
  * The lookups of a shelf by folder and by name, which decide what is already taken, are only here. Both are per
@@ -41,7 +41,7 @@ class ShelfCreator
      */
     public function preview(Library $library, string $path): ShelfPreview
     {
-        $path = $this->checkFolder($library, $path);
+        $path = $this->checkFreeFolder($library, $path);
         $books = $this->books->getWithPath($library, $path);
         $name = trim(substr($path, 1));
 
@@ -64,7 +64,7 @@ class ShelfCreator
      */
     public function create(Library $library, string $path, string $name): Shelf
     {
-        $path = $this->checkFolder($library, $path);
+        $path = $this->checkFreeFolder($library, $path);
         $name = trim($name);
         $this->assertNameIsFree($library, $name);
 
@@ -101,12 +101,15 @@ class ShelfCreator
     }
 
     /**
-     * The folder in the form stored as Shelf::$path, once it is known that a shelf can be created on it.
+     * The folder in the form stored as Shelf::$path, once it is known that it can be the one of a shelf.
      *
      * Only first-level folders: "Add books" and "find new" give a new book the shelf of its first-level folder, so a
      * shelf on "/A/B" would never get the books added later, and would take its books away from the shelf of "/A".
+     *
+     * @throws InvalidBookPathException     for a path that could leave the library, or a deeper folder
+     * @throws ShelfFolderNotFoundException for a folder that does not exist
      */
-    private function checkFolder(Library $library, string $path): string
+    public function checkFolder(Library $library, string $path): string
     {
         try {
             $path = $this->locator->normalize($path);
@@ -119,6 +122,13 @@ class ShelfCreator
         if (!$library->getFilesystem()->directoryExists($path)) {
             throw new ShelfFolderNotFoundException('This folder does not exist in the library.');
         }
+
+        return $path;
+    }
+
+    private function checkFreeFolder(Library $library, string $path): string
+    {
+        $path = $this->checkFolder($library, $path);
         if ($this->shelves->findOneBy(['library' => $library, 'path' => $path]) !== null) {
             throw new ShelfConflictException('This folder already has a shelf.');
         }

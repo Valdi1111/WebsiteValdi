@@ -1,3 +1,4 @@
+import { MissingTag } from "@BooksBundle/components/library/item/Missing";
 import { useLibrary } from "@CoreBundle/components/libraries/LibrariesContext";
 import CoverCard from "@MangaBundle/components/CoverCard";
 import { isMissing, ownedOf } from "@MangaBundle/utils/parts";
@@ -55,9 +56,7 @@ function SeriesCard({ series, onSelect, onRelink, onRemove, selecting, selected 
             {newVolumes > 0 && <Tag color="gold" title="Volumes that came out after the last one of this series" style={{ marginInlineEnd: 0 }}>
                 {newVolumes} new
             </Tag>}
-            {!missing && missingParts > 0 && <Tag color="red" icon={<DeleteOutlined/>} title="Volumes and chapters that are not on the disk any more" style={{ marginInlineEnd: 0 }}>
-                {missingParts}
-            </Tag>}
+            {!missing && missingParts > 0 && <MissingTag count={missingParts} title="Volumes and chapters that are not on the disk any more"/>}
         </Flex>}
         {next && <Link to={paths.part(next.part_id)} title={`${next.label}, page ${next.page}`} style={{ marginTop: 6 }}>
             <Button block size="small" icon={<ReadOutlined/>}>Continue</Button>

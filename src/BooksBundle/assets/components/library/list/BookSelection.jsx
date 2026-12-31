@@ -1,10 +1,10 @@
 import PageBody from "@CoreBundle/components/layout/PageBody";
 import useBookBulkActions from "@BooksBundle/components/library/item/useBookBulkActions";
+import useIsBooksAdmin from "@BooksBundle/components/useIsBooksAdmin";
 import useIsMobile from "@CoreBundle/components/layout/useIsMobile";
 import SelectionBar from "@CoreBundle/components/selection/SelectionBar";
-import { formatCount } from "@CoreBundle/format-utils";
-import { CheckSquareOutlined, FileExclamationOutlined } from "@ant-design/icons";
-import { Alert, Button } from "antd";
+import { CheckSquareOutlined } from "@ant-design/icons";
+import { Button } from "antd";
 import React from "react";
 
 /**
@@ -34,28 +34,21 @@ export function SelectBooksButton({ selection, disabled = false }) {
 }
 
 /**
- * After a "Check files" that found some: how many books of the page have no file, with a button that selects them (and
- * nothing else), to delete them together.
+ * While an admin selects, a button that selects the books of the page that are gone from the disk (and nothing else), to
+ * delete them together.
  *
  * @param {import("@CoreBundle/components/selection/useSelection").Selection} selection
  * @param {Object[]} books the books of the page
- * @param {Set<number>} missingFiles see useFileCheck
- * @param {boolean} [hasMore] the page has books not loaded yet
  */
-export function MissingBooksAlert({ selection, books, missingFiles, hasMore = false }) {
-    const missing = missingFiles.size === 0 ? [] : books.filter(book => missingFiles.has(book.id)).map(book => book.id);
+export function SelectMissingButton({ selection, books }) {
+    const isAdmin = useIsBooksAdmin();
+    const missing = isAdmin && selection.selecting ? books.filter(book => book.missing).map(book => book.id) : [];
     if (missing.length === 0) {
         return null;
     }
-    return <Alert
-        type="warning"
-        showIcon
-        icon={<FileExclamationOutlined/>}
-        style={{ marginBottom: 12 }}
-        title={`${formatCount(missing.length, 'book')} without file${hasMore ? ' among the ones loaded' : ' here'}`}
-        description={hasMore ? 'There may be others further down: only the books loaded so far can be selected.' : null}
-        action={<Button size="small" onClick={() => selection.replace(missing)}>Select missing</Button>}
-    />;
+    return <Button size="small" style={{ marginBottom: 12 }} onClick={() => selection.replace(missing)}>
+        Select the missing ({missing.length.toLocaleString()})
+    </Button>;
 }
 
 /**
@@ -66,11 +59,10 @@ export function MissingBooksAlert({ selection, books, missingFiles, hasMore = fa
  * @param {?number} [total] how many there would be with every page loaded; the bar says it when they are more
  * @param {(action: Object) => void} run see useBulkAction
  * @param {() => void} reload
- * @param {(ids: number[]) => void} forgetMissing
  */
-function BookSelectionBar({ selection, books, total = null, run, reload, forgetMissing }) {
+function BookSelectionBar({ selection, books, total = null, run, reload }) {
     const isMobile = useIsMobile();
-    const actions = useBookBulkActions({ selection, run, reload, forgetMissing });
+    const actions = useBookBulkActions({ selection, run, reload });
     const partial = total !== null && total > books.length;
 
     return <SelectionBar

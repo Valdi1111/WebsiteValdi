@@ -5,7 +5,6 @@ namespace App\BooksBundle\Service;
 use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\BookProgress;
 use App\BooksBundle\Entity\Library;
-use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Exception\InvalidBookPathException;
 use App\BooksBundle\Repository\BookRepository;
 use App\BooksBundle\Repository\LibraryRepository;
@@ -54,14 +53,14 @@ class BookAdder
     {
         $libraryId = (int) $library->getId();
 
-        return $this->runner->run($this->progress->of($library), BookUpdatePublisher::ADD, function (array $item) use ($libraryId): Book|array|null {
+        return $this->runner->run($this->progress->of($library), BookUpdatePublisher::ADD, function (array $item) use ($libraryId): ?array {
             $library = $this->libraryRepository->find($libraryId);
             if ($library === null) {
                 // Deleted since it was queued
                 return null;
             }
             ['path' => $path, 'user' => $userId] = $item;
-            $book = new Book()->setUrl($path)->setLibrary($library)->setShelf($this->findShelf($library, $path));
+            $book = new Book()->setUrl($path)->setLibrary($library)->setShelf($this->shelfRepository->findOfFile($library, $path));
             $user = $this->userRepository->find($userId);
             if ($user !== null) {
                 $book->addBookProgress(new BookProgress()->setUser($user));
@@ -73,19 +72,7 @@ class BookAdder
                 default => $this->runner->read($book),
             };
 
-            return $error === null ? $book : ['path' => $path, 'library_id' => null, 'shelf_id' => null, 'error' => $error];
+            return [$book, $error];
         });
-    }
-
-    private function findShelf(Library $library, string $path): ?Shelf
-    {
-        $folders = explode('/', $path, -1);
-        if (count($folders) < 2) {
-            return null;
-        }
-        $shelf = $this->shelfRepository->findOneBy(['library' => $library, 'path' => '/' . $folders[1]]);
-
-        // MySQL ignores letter case and accents: the shelf of "/Café" is not the one of "/Cafe"
-        return $shelf?->getPath() === '/' . $folders[1] ? $shelf : null;
     }
 }

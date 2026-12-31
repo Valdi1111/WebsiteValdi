@@ -279,7 +279,7 @@ class ApiShelvesControllerTest extends KernelTestCase
         $response = $this->add('/Overlord', 'Overlord', $this->serializerContainer());
 
         // Not flushed for real: no id, and no creation date, which the database sets and Doctrine does not read back
-        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'ranobedb_id' => null, 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
+        $this->assertSame(['id' => null, 'path' => '/Overlord', 'name' => 'Overlord', 'missing' => false, 'ranobedb_id' => null, 'library_id' => self::LIBRARY_ID, 'books_count' => 1], self::decode($response));
     }
 
     public function testAnEmptyFolderMakesAShelfWithoutBooks(): void
@@ -543,17 +543,6 @@ class ApiShelvesControllerTest extends KernelTestCase
         $this->assertSame('Overlord', $shelf->getName(), 'The name does not change');
     }
 
-    public function testDeletesAShelf(): void
-    {
-        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
-
-        $response = $this->controller()->apiShelvesDelete($shelf);
-
-        $this->assertSame([], self::decode($response));
-        $this->assertSame([$shelf], $this->removed);
-        $this->assertSame(1, $this->flushes);
-    }
-
     private function shelfBooks(Shelf $shelf, string $query = '', ?Container $container = null): Response
     {
         $request = Request::create('https://books.test/api/libraries/3/shelves/' . $shelf->getId() . '/books' . $query);
@@ -576,13 +565,13 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     public function testTheBooksOfAShelfGroupedByFolder(): void
     {
-        $shelf = $this->shelf(5, 'Overlord', '/Overlord');
+        $shelf = $this->shelf(5, 'Overlord', '/Overlord')->setMissing(true);
         $this->overlordBooks();
 
         $data = self::decode($this->shelfBooks($shelf));
 
         $this->assertSame(['shelf', 'groups', 'books_count'], array_keys($data));
-        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'ranobedb_id' => null, 'new_volumes' => [], 'upcoming_volumes' => []], $data['shelf']);
+        $this->assertSame(['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'missing' => true, 'ranobedb_id' => null, 'new_volumes' => [], 'upcoming_volumes' => []], $data['shelf']);
         $this->assertSame(4, $data['books_count']);
         // json_encode() writes each Book as {}: the groups are checked by their names, folders and sizes
         $this->assertSame([
@@ -630,7 +619,7 @@ class ApiShelvesControllerTest extends KernelTestCase
 
     public function testTheIndexOfTheShelves(): void
     {
-        $this->library->addBook($this->shelf(6, 'Alpha', '/Alpha'));
+        $this->library->addBook($this->shelf(6, 'Alpha', '/Alpha')->setMissing(true));
         $this->library->addBook($this->shelf(5, 'Overlord', '/Overlord'));
         $user = new User();
         (new \ReflectionProperty(User::class, 'id'))->setValue($user, 1);
@@ -640,18 +629,18 @@ class ApiShelvesControllerTest extends KernelTestCase
             $statisticsLookups[] = [$library, $forUser];
 
             return [
-                ['shelfId' => 5, 'id' => 12, 'url' => '/Overlord/Part 1/Vol 1.epub', 'created' => new \DateTimeImmutable('2026-03-01T00:00:00+00:00'), 'title' => null, 'cover' => true, 'coverVersion' => 'abc', 'fraction' => 0.5, 'lastRead' => new \DateTimeImmutable('2026-05-01T10:00:00+00:00')],
-                ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'title' => null, 'cover' => false, 'coverVersion' => null, 'fraction' => null, 'lastRead' => null],
+                ['shelfId' => 5, 'id' => 12, 'url' => '/Overlord/Part 1/Vol 1.epub', 'created' => new \DateTimeImmutable('2026-03-01T00:00:00+00:00'), 'title' => null, 'cover' => true, 'coverVersion' => 'abc', 'missing' => true, 'fraction' => 0.5, 'lastRead' => new \DateTimeImmutable('2026-05-01T10:00:00+00:00')],
+                ['shelfId' => null, 'id' => 31, 'url' => '/Alone.epub', 'created' => new \DateTimeImmutable('2026-07-01T00:00:00+00:00'), 'title' => null, 'cover' => false, 'coverVersion' => null, 'missing' => false, 'fraction' => null, 'lastRead' => null],
             ];
         });
         $response = $this->controller($this->serializerContainer())->apiShelves($user, $bookRepository, new ShelfSummaryBuilder($this->coverUrlGenerator(), $this->newVolumeFinder()));
 
         $this->assertSame([
             'shelves' => [
-                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0],
-                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_book_id' => 12, 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes_count' => 0],
+                ['id' => 6, 'name' => 'Alpha', 'path' => '/Alpha', 'books_count' => 0, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => null, 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0, 'missing' => true, 'missing_count' => 0],
+                ['id' => 5, 'name' => 'Overlord', 'path' => '/Overlord', 'books_count' => 1, 'read_count' => 0, 'reading_count' => 1, 'folders_count' => 1, 'last_read' => '2026-05-01T10:00:00+00:00', 'last_added' => '2026-03-01T00:00:00+00:00', 'cover_book_id' => 12, 'cover_url' => 'https://books.test/media/cache/resolve/books_thumb/12?v=abc', 'new_volumes_count' => 0, 'missing' => false, 'missing_count' => 1],
             ],
-            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0],
+            'not_in_shelves' => ['id' => null, 'name' => null, 'path' => null, 'books_count' => 1, 'read_count' => 0, 'reading_count' => 0, 'folders_count' => 0, 'last_read' => null, 'last_added' => '2026-07-01T00:00:00+00:00', 'cover_book_id' => null, 'cover_url' => null, 'new_volumes_count' => 0, 'missing' => false, 'missing_count' => 0],
             'upcoming_volumes' => [],
         ], self::decode($response));
         $this->assertSame([[$this->library, $user]], $statisticsLookups, 'The statistics of this library for the current user');

@@ -17,7 +17,7 @@ const { Text } = Typography;
 // Width of the drawer on desktop until it is resized; never wider than the screen
 const DEFAULT_SIZE = "min(900px, 95vw)";
 
-// Below this width of the drawer the actions go under the title and the margins are smaller
+// Below this width of the drawer the margins are smaller
 const isNarrow = width => width < 720;
 
 /**
@@ -101,9 +101,9 @@ export default function DetailDrawer({ open, onClose, afterOpenChange, canGoBack
 
 /**
  * Header and body of a detail. The header stays in place while the body scrolls: "Back" (when a previous detail is
- * on the stack), the icon and the title with the state tags, the actions (small buttons with icon and text; beside
- * the title, or under it when the drawer is narrow) and Close. The body shows a skeleton while loading, the error
- * when the detail could not be loaded at all, otherwise its children.
+ * on the stack), the icon and the title with the state tags, Close, and under them the actions (small buttons with icon
+ * and text). The body shows a skeleton while loading, the error when the detail could not be loaded at all, otherwise
+ * its children.
  *
  * @param {React.ReactNode} title
  * @param {?React.ReactNode} icon shown before the title (the kind of detail)
@@ -116,10 +116,6 @@ export function DetailLayout({ title, icon = null, tags = null, actions = null, 
     const { canGoBack, back, close } = useDetailShell();
     const [headerRef, isSmall] = useWidth(isNarrow);
     const { token } = theme.useToken();
-
-    const actionsBlock = actions ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>{actions}</div>
-    ) : null;
 
     return (
         <>
@@ -158,10 +154,9 @@ export function DetailLayout({ title, icon = null, tags = null, actions = null, 
                         </span>
                         {tags && <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>{tags}</div>}
                     </div>
-                    {!isSmall && actionsBlock}
                     <Button type="text" size="small" icon={<CloseOutlined />} aria-label="Close" onClick={close} />
                 </div>
-                {isSmall && actionsBlock}
+                {actions && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>{actions}</div>}
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: isSmall ? 12 : 24 }}>
                 {loading

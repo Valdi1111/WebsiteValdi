@@ -326,8 +326,9 @@ export default function BackupDrawer({ open, onClose }) {
                 onClick={restoreAll}
                 loading={restoring === "all"}
                 disabled={!comparison?.exists || files.length === 0 || loading || restoring !== null}
+                aria-label="Restore the whole book"
             >
-                {isMobile ? "Restore all…" : "Restore the whole book…"}
+                {isMobile ? null : "Restore the whole book…"}
             </Button>
         </Space>}
     >

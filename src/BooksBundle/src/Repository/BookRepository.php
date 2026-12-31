@@ -46,13 +46,17 @@ class BookRepository extends ServiceEntityRepository
     /**
      * One page of the "All books" list: searched, filtered and sorted as the query asks.
      *
-     * @return array{books: Book[], books_count: int, total_count: int} `books_count` counts the books that match,
-     *         `total_count` every book of the library
+     * @return array{books: Book[], books_count: int, total_count: int, missing_count: int} `books_count` counts the books
+     *         that match, `total_count` every book of the library, `missing_count` the ones without file
      */
     public function search(Library $library, User $user, BookListQuery $query): array
     {
         $filtered = $this->libraryBooks($library, $user);
         $this->applyFilters($filtered, $query);
+        $all = $this->createQueryBuilder('b')
+            ->select('COUNT(b.id)')
+            ->andWhere('b.library = :library')
+            ->setParameter('library', $library);
 
         $page = (clone $filtered)
             // The metadata is the inverse side of a one-to-one: without the fetch join it is loaded book by book
@@ -67,10 +71,10 @@ class BookRepository extends ServiceEntityRepository
                 ->select('COUNT(DISTINCT b.id)')
                 ->getQuery()
                 ->getSingleScalarResult(),
-            'total_count' => (int) $this->createQueryBuilder('b')
-                ->select('COUNT(b.id)')
-                ->andWhere('b.library = :library')
-                ->setParameter('library', $library)
+            'total_count' => (int) $all->getQuery()->getSingleScalarResult(),
+            'missing_count' => (int) $all
+                ->andWhere('b.missing = :missing')
+                ->setParameter('missing', true)
                 ->getQuery()
                 ->getSingleScalarResult(),
         ];
@@ -87,6 +91,7 @@ class BookRepository extends ServiceEntityRepository
             BookReadStatus::Unread => $qb->andWhere('bp.fraction IS NULL OR bp.fraction <= 0'),
             BookReadStatus::Reading => $qb->andWhere('bp.fraction > 0 AND bp.fraction < 1'),
             BookReadStatus::Read => $qb->andWhere('bp.fraction >= 1'),
+            BookReadStatus::Missing => $qb->andWhere('b.missing = :missing')->setParameter('missing', true),
             null => null,
         };
 
@@ -195,14 +200,15 @@ class BookRepository extends ServiceEntityRepository
 
     /**
      * One row per book of the library, without hydrating the books, for the shelf summaries: the shelf, the path,
-     * the date it was added, its title, its cover and the progress of the user. Ordered by path.
+     * the date it was added, its title, its cover, whether its file is missing and the progress of the user. Ordered by
+     * path.
      *
-     * @return list<array{shelfId: ?int, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, fraction: ?float, lastRead: ?\DateTimeInterface}>
+     * @return list<array{shelfId: ?int, id: int, url: string, created: \DateTimeInterface, title: ?string, cover: ?bool, coverVersion: ?string, missing: bool, fraction: ?float, lastRead: ?\DateTimeInterface}>
      */
     public function shelfStatistics(Library $library, User $user): array
     {
         return $this->libraryBooks($library, $user)
-            ->select('IDENTITY(b.shelf) AS shelfId', 'b.id', 'b.url', 'b.created', 'bm.title', 'bm.cover', 'bm.coverVersion', 'bp.fraction', 'bp.lastRead')
+            ->select('IDENTITY(b.shelf) AS shelfId', 'b.id', 'b.url', 'b.created', 'bm.title', 'bm.cover', 'bm.coverVersion', 'b.missing', 'bp.fraction', 'bp.lastRead')
             ->addOrderBy('b.url', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
@@ -264,19 +270,58 @@ class BookRepository extends ServiceEntityRepository
     }
 
     /**
-     * The id and the path of every book of the library, without hydrating the books, for the check of their files.
+     * The id and the path of every book of the library, and whether its file was missing at the last look, without
+     * hydrating the books, for the check of their files.
      *
-     * @return list<array{id: int, url: string}>
+     * @return list<array{id: int, url: string, missing: bool}>
      */
     public function getFilePaths(Library $library): array
     {
         return $this->createQueryBuilder('b')
-            ->select('b.id', 'b.url')
+            ->select('b.id', 'b.url', 'b.missing')
             ->andWhere('b.library = :library')
             ->setParameter('library', $library)
             ->orderBy('b.id', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
+    }
+
+    /**
+     * @param list<int> $ids
+     */
+    public function setMissing(array $ids, bool $missing): void
+    {
+        if ($ids !== []) {
+            $this->getEntityManager()
+                ->createQuery('UPDATE ' . Book::class . ' b SET b.missing = :missing WHERE b.id IN (:ids)')
+                ->setParameter('missing', $missing)
+                ->setParameter('ids', $ids)
+                ->execute();
+        }
+    }
+
+    /**
+     * What tells which file a book can be now (BookRelinker), for every book of the library, without hydrating them.
+     *
+     * @return list<array{id: int, url: string, title: ?string, identifier: ?string}>
+     */
+    public function getRelinkKeys(Library $library): array
+    {
+        return $this->createQueryBuilder('b')
+            ->select('b.id', 'b.url', 'bm.title', 'bm.identifier')
+            ->leftJoin('b.bookMetadata', 'bm')
+            ->andWhere('b.library = :library')
+            ->setParameter('library', $library)
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
+     * The book of a file. The query also finds the one of "/saga/Vol 1.epub" for "/Saga/Vol 1.epub", as in getWithPath().
+     */
+    public function findByPath(Library $library, string $path): ?Book
+    {
+        return array_find($this->findBy(['library' => $library, 'url' => $path]), static fn (Book $book): bool => $book->getUrl() === $path);
     }
 
     /**

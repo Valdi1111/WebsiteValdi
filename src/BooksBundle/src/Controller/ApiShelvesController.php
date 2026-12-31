@@ -6,6 +6,7 @@ use App\BooksBundle\Entity\Book;
 use App\BooksBundle\Entity\Library;
 use App\BooksBundle\Entity\Shelf;
 use App\BooksBundle\Exception\InvalidBookPathException;
+use App\BooksBundle\Exception\LibraryUnavailableException;
 use App\BooksBundle\Exception\ShelfConflictException;
 use App\BooksBundle\Exception\ShelfFolderNotFoundException;
 use App\BooksBundle\Model\Api\ShelfEditInput;
@@ -19,6 +20,7 @@ use App\BooksBundle\Service\Release\NewVolumeFinder;
 use App\BooksBundle\Service\Release\ReleaseCheckProgress;
 use App\BooksBundle\Service\Release\ShelfReleaseUpdater;
 use App\BooksBundle\Service\ShelfCreator;
+use App\BooksBundle\Service\ShelfRemover;
 use App\BooksBundle\Service\ShelfSummaryBuilder;
 use App\CoreBundle\Attribute\ResolveEntityFromRoute;
 use App\CoreBundle\Entity\User;
@@ -177,18 +179,25 @@ class ApiShelvesController extends AbstractController
         });
     }
 
+    /**
+     * Its books stay, in no shelf. The ones of a shelf whose folder is gone go with it (ShelfRemover).
+     */
     #[IsGranted('ROLE_ADMIN_BOOKS', null, 'Access Denied.')]
     #[Route('/shelves/{shelf}', name: 'shelves_id_delete', requirements: ['shelf' => '\d+'], methods: ['DELETE'])]
-    public function apiShelvesDelete(#[MapEntity(message: "Shelf not found.")] Shelf $shelf): Response
+    public function apiShelvesDelete(#[MapEntity(message: "Shelf not found.")] Shelf $shelf, ShelfRemover $remover): Response
     {
-        $this->entityManager->remove($shelf);
-        $this->entityManager->flush();
+        try {
+            $remover->remove($shelf);
+        } catch (LibraryUnavailableException $e) {
+            return $this->fileProblem($e);
+        }
+
         return $this->json([]);
     }
 
     /**
      * The books of a shelf by path. With `withSubShelves` (the default) they are grouped by the first folder below
-     * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path, ranobedb_id,
+     * the shelf path, the books right in the shelf folder first: {shelf: {id, name, path, missing, ranobedb_id,
      * new_volumes, upcoming_volumes}, groups, books_count}, where the volumes are the ones of NewVolumeFinder.
      * Without it, a plain list of books.
      */
@@ -213,6 +222,7 @@ class ApiShelvesController extends AbstractController
                     'id' => $shelf->getId(),
                     'name' => $shelf->getName(),
                     'path' => $shelf->getPath(),
+                    'missing' => $shelf->isMissing(),
                     'ranobedb_id' => $shelf->getRanobedbId(),
                     'new_volumes' => $volumes['new'],
                     'upcoming_volumes' => $volumes['upcoming'],

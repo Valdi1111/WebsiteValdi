@@ -90,6 +90,13 @@ class BookUpdatePublisherTest extends TestCase
         $this->assertPublished(['action' => 'book:remove', 'book' => ['id' => 7, 'library_id' => 3, 'shelf_id' => 5]]);
     }
 
+    public function testManyChangesOfALibrary(): void
+    {
+        $this->publisher()->library($this->book()->getLibrary());
+
+        $this->assertPublished(['action' => 'library', 'library' => 3]);
+    }
+
     public function testTheCoversThatWereMade(): void
     {
         $this->publisher()->covers([7, 9]);

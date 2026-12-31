@@ -13,7 +13,8 @@ const { Text } = Typography;
  * A small button that lists some volumes of a series with their dates in a popover, which links to the series on the
  * site the data come from
  */
-function VolumesButton({ title, volumes, source, color, style, children }) {
+function VolumesButton({ title, volumes, source, color, children }) {
+    const isMobile = useIsMobile();
     return <Popover
         trigger="click"
         title={title}
@@ -27,7 +28,9 @@ function VolumesButton({ title, volumes, source, color, style, children }) {
             <a href={source.url} target="_blank" rel="noreferrer">See the series on {source.name}</a>
         </Flex>}
     >
-        <Button size="small" color={color} variant="filled" style={style}>{children}</Button>
+        <Button size="small" color={color} variant="filled" style={{ flex: 'none', ...(isMobile && { fontSize: 12, height: 22, paddingInline: 6 }) }}>
+            {children}
+        </Button>
     </Popover>;
 }
 
@@ -38,17 +41,16 @@ function VolumesButton({ title, volumes, source, color, style, children }) {
  * @param {VolumesSource} source
  */
 export function NewVolumes({ volumes, source }) {
-    const isMobile = useIsMobile();
     if (volumes.length === 0) {
         return null;
     }
-    return <VolumesButton title="New volumes" volumes={volumes} source={source} color="gold" style={{ flex: 'none', ...(isMobile && { fontSize: 12, height: 22, paddingInline: 6 }) }}>
+    return <VolumesButton title="New volumes" volumes={volumes} source={source} color="gold">
         {volumes.length} new
     </VolumesButton>;
 }
 
 /**
- * "Next: 12 Jan 2027, …": the first volume of a series to come. The popover lists the others too.
+ * "Next: 12 Jan 2027": when the next volume of a series comes out. The popover says which one, and lists the others too.
  *
  * @param {{title: string, date: string}[]} volumes
  * @param {VolumesSource} source
@@ -58,9 +60,8 @@ export function NextVolume({ volumes, source }) {
     if (!next) {
         return null;
     }
-    // It takes the room the name next to it leaves, at least the one of its date
-    return <VolumesButton title="Upcoming volumes" volumes={volumes} source={source} color="blue" style={{ flex: '1 1 0', minWidth: 145, maxWidth: 'max-content' }}>
-        <Text ellipsis style={{ color: 'inherit' }}>Next: {formatReleaseDate(next.date)}, {next.title}</Text>
+    return <VolumesButton title="Upcoming volumes" volumes={volumes} source={source} color="blue">
+        Next: {formatReleaseDate(next.date)}
     </VolumesButton>;
 }
 

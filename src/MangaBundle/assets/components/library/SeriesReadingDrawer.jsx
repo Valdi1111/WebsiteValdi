@@ -1,5 +1,5 @@
 import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
-import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
 import { AS_LIBRARY, DIRECTIONS, MODES } from "@MangaBundle/utils/readingModes";
 import { Form } from "antd";
 import React from "react";

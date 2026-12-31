@@ -194,9 +194,13 @@ export default function TocDrawer({ open, onClose }) {
         destroyOnHidden
         title={<Space><UnorderedListOutlined/>Table of contents</Space>}
         extra={<Space wrap>
-            <Button icon={<ThunderboltOutlined/>} onClick={generate} loading={generating} disabled={!toc || saving}>{isMobile ? "Generate" : "Generate from headings"}</Button>
+            <Button icon={<ThunderboltOutlined/>} onClick={generate} loading={generating} disabled={!toc || saving} aria-label="Generate from headings">
+                {isMobile ? null : "Generate from headings"}
+            </Button>
             <Tooltip title="Read the table of contents again from the working copy"><Button icon={<ReloadOutlined/>} onClick={reload} disabled={loading || saving} aria-label="Reload"/></Tooltip>
-            <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!toc || !dirty}>Save</Button>
+            <Button type="primary" icon={<SaveOutlined/>} onClick={save} loading={saving} disabled={!toc || !dirty} aria-label="Save">
+                {isMobile ? null : "Save"}
+            </Button>
         </Space>}
         styles={{ body: { display: "flex", flexDirection: "column", gap: 12 } }}
     >

@@ -3,8 +3,9 @@ import { useBackendApi } from "@BooksBundle/components/BackendApiContext";
 import { useBookAdd } from "@BooksBundle/components/library/BookAddContext";
 import BookCard from "@BooksBundle/components/library/item/BookCard";
 import useRefreshMetadata from "@BooksBundle/components/library/item/useRefreshMetadata";
+import useRelinkBook from "@BooksBundle/components/library/item/useRelinkBook";
 import BookGrid from "@BooksBundle/components/library/list/BookGrid";
-import SelectableBooksPage, { MissingBooksAlert, SelectBooksButton } from "@BooksBundle/components/library/list/BookSelection";
+import SelectableBooksPage, { SelectBooksButton, SelectMissingButton } from "@BooksBundle/components/library/list/BookSelection";
 import { ActiveFilters, FilterField, ListControls, SortControl } from "@BooksBundle/components/library/list/ListFilters";
 import SearchBox from "@BooksBundle/components/library/list/SearchBox";
 import BooksToolbar, { CountTag } from "@BooksBundle/components/library/list/BooksToolbar";
@@ -30,6 +31,8 @@ const SORTS = [
     { value: 'path', label: 'File path', descending: false },
 ];
 
+const MISSING_STATUS = 'missing';
+/** The states of the server (BookReadStatus); "Missing" is there only when some are */
 const STATUSES = [
     { value: '', label: 'All' },
     { value: 'unread', label: 'Unread' },
@@ -41,7 +44,8 @@ const STATUSES = [
  * Every book of the library, in a grid of cards loaded page by page (infinite scroll). The search, the sort, its
  * direction and the filters (reading status, shelf or no shelf) are applied by the server and kept in the URL
  * (?q=&sort=&order=&status=&shelf=), so the back button and a reload keep them. The default order is the books read
- * most recently first. Admins get "Add books", "Check files" (useFileCheck) and "Refresh metadata" (useRefreshMetadata).
+ * most recently first. Admins get "Add books", "Check files" (useFileCheck) and "Refresh metadata" (useRefreshMetadata), and
+ * "Relink" for the books that are gone from the disk (useRelinkBook).
  *
  * Several books can be selected, by every user, for the actions of useBookBulkActions. Only the books loaded so far:
  * a search, a filter or a sort starts the list over, and the selected books its first page does not have are no longer
@@ -58,12 +62,12 @@ export default function LibraryAll() {
         q: searchParams.get('q') ?? '',
         sort: pick('sort', value => SORTS.some(s => s.value === value)) || 'recent',
         order: pick('order', value => value === 'asc' || value === 'desc'),
-        status: pick('status', value => STATUSES.some(s => s.value === value)),
+        status: pick('status', value => value === MISSING_STATUS || STATUSES.some(s => s.value === value)),
         shelf: pick('shelf', value => /^(none|[1-9]\d{0,9})$/.test(value)),
     };
     const { run, running, dialog } = useBulkAction();
     const {
-        books, booksCount, totalCount, loading, loadingMore, hasMore, stalled, loadMore, reload, error,
+        books, booksCount, totalCount, missingCount, loading, loadingMore, hasMore, stalled, loadMore, reload, error,
     } = useBookList(params, { hold: running });
     const selection = useSelection(books);
 
@@ -72,8 +76,9 @@ export default function LibraryAll() {
     const gap = usePageGap(12);
     const isAdmin = useIsBooksAdmin();
     const { openBookAdd } = useBookAdd();
-    const { missingFiles, checking, checkFiles, forgetMissing } = useFileCheck();
+    const { checking, checkFiles } = useFileCheck(reload);
     const refreshMetadata = useRefreshMetadata();
+    const { relinkBook, relinkDrawer } = useRelinkBook(reload);
 
     // The shelves of the filter, loaded once
     const [shelves, setShelves] = React.useState(null);
@@ -112,9 +117,12 @@ export default function LibraryAll() {
         ? 'Not in shelves'
         : shelves?.find(s => String(s.id) === id)?.name ?? `Shelf ${id}`;
 
+    const statuses = missingCount > 0 || params.status === MISSING_STATUS
+        ? [...STATUSES, { value: MISSING_STATUS, label: 'Missing' }]
+        : STATUSES;
     const activeFilters = [
         params.q && { key: 'q', label: `Search: ${params.q}` },
-        params.status && { key: 'status', label: `Status: ${STATUSES.find(s => s.value === params.status)?.label ?? params.status}` },
+        params.status && { key: 'status', label: `Status: ${statuses.find(s => s.value === params.status).label}` },
         params.shelf && { key: 'shelf', label: `Shelf: ${shelfName(params.shelf)}` },
     ].filter(Boolean);
     const filterCount = (params.status ? 1 : 0) + (params.shelf ? 1 : 0);
@@ -142,7 +150,7 @@ export default function LibraryAll() {
                 title={error.kind === 'more' ? 'The next books could not be loaded' : 'The list could not be refreshed'}
                 description={error.message}
             />}
-            <MissingBooksAlert selection={selection} books={books} missingFiles={missingFiles} hasMore={hasMore}/>
+            <SelectMissingButton selection={selection} books={books}/>
             <BookGrid
                 itemCount={books.length}
                 hasMore={hasMore}
@@ -153,11 +161,11 @@ export default function LibraryAll() {
                 {books.map(book => <BookCard
                     key={book.id}
                     book={book}
-                    fileMissing={missingFiles.has(book.id)}
                     selecting={selection.selecting}
                     selected={selection.keys.has(book.id)}
                     onSelect={selection.toggle}
                     onRefresh={refreshMetadata}
+                    onRelink={relinkBook}
                 />)}
             </BookGrid>
         </Spin>;
@@ -169,10 +177,10 @@ export default function LibraryAll() {
         total={booksCount}
         run={run}
         reload={reload}
-        forgetMissing={forgetMissing}
     >
         <title>All books</title>
         {dialog}
+        {relinkDrawer}
         <BooksToolbar
             title="All books"
             count={totalCount > 0 && <CountTag
@@ -212,12 +220,15 @@ export default function LibraryAll() {
                     onOrder={value => setParam('order', value)}
                 />}
                 count={filterCount}
+                width={340}
                 coverSize
             >
                 <FilterField label="Reading status">
                     <Segmented
                         block
-                        options={STATUSES}
+                        // As wide as their names: five of the same width are too narrow on a phone
+                        styles={{ item: { flex: '1 1 auto' } }}
+                        options={statuses}
                         value={params.status}
                         onChange={value => setParam('status', value)}
                     />

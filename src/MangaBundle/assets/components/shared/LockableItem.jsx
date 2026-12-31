@@ -8,6 +8,19 @@ const NoInput = () => null;
 /** The place of the locks in a form (EditDrawer): one for each form that has LockableItem */
 export const LocksItem = () => <Form.Item name="locked" noStyle><NoInput/></Form.Item>;
 
+/**
+ * Locks the fields that the user changes, for `onEdit` of EditDrawer: the locks are the value `locked` of the form
+ *
+ * @param {string[]} lockable
+ * @returns {(changed: Object, form: Object) => void}
+ */
+export const lockEdited = lockable => (changed, form) => {
+    const fields = lockable.filter(field => field in changed);
+    if (fields.length > 0) {
+        form.setFieldValue('locked', withLock(form.getFieldValue('locked'), fields, true));
+    }
+};
+
 function LockButton({ field, label }) {
     const form = Form.useFormInstance();
     const locked = Form.useWatch('locked', form)?.includes(field) ?? false;

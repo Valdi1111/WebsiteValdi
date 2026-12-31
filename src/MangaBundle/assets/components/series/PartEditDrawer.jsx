@@ -1,8 +1,8 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
 import CoverPicker from "@MangaBundle/components/shared/CoverPicker";
-import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
-import LockableItem, { LocksItem } from "@MangaBundle/components/shared/LockableItem";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
+import LockableItem, { lockEdited, LocksItem } from "@MangaBundle/components/shared/LockableItem";
 import { mergeFields, mergeLocks, touchedFields } from "@MangaBundle/utils/metadata";
 import { DatePicker, Form, Input, InputNumber } from "antd";
 import dayjs from "dayjs";
@@ -65,7 +65,7 @@ export default function PartEditDrawer({ part, count, onSaved, ...props }) {
             locked: part.locked.filter(field => LOCKABLE.includes(field)),
         }}
         load={isVolume ? load : undefined}
-        lockable={LOCKABLE}
+        onEdit={lockEdited(LOCKABLE)}
         busy={savingCover}
         save={save}
         onSaved={onSaved}

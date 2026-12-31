@@ -6,19 +6,17 @@ import React from "react";
 const MESSAGE_KEY = 'books-file-check';
 
 /**
- * "Check files" of the library pages (admins): asks the server which registered books have no file any more, and says
- * how many. The lists never look at the disk by themselves, so the result lasts until the page is left or checked
- * again. When the library cannot be reached, one message says so and no book is marked: their files are probably fine.
+ * "Check files" of the library pages (admins): the server looks for the file of every registered book and saves which ones
+ * are missing, and a message says how many. The lists never look at the disk by themselves. When the library cannot be
+ * reached, the message says so and nothing changes: the files are probably fine.
  *
- * @returns {{missingFiles: Set<number>, checking: boolean, checkFiles: (shown?: number[]) => void,
- *            forgetMissing: (ids: number[]) => void}} missingFiles: the ids of the books without file, of the whole
- *          library; shown: the ids of the books of a page that shows only a part of the library, to say how many of
- *          them are missing; forgetMissing: takes out books whose file was read since (or that were deleted)
+ * @param {() => void} reload loads the list of the page again, after a check
+ * @returns {{checking: boolean, checkFiles: (shown?: number[]) => void}} shown: the ids of the books of a page that shows
+ *          only a part of the library, to say how many of them are missing
  */
-export default function useFileCheck() {
+export default function useFileCheck(reload) {
     const api = useBackendApi();
     const { message } = App.useApp();
-    const [missingFiles, setMissingFiles] = React.useState(() => new Set());
     const [checking, setChecking] = React.useState(false);
 
     const checkFiles = React.useCallback((shown = null) => {
@@ -28,16 +26,16 @@ export default function useFileCheck() {
         say('loading', "Checking the files...", 0);
         api
             .books()
-            .fileStatus()
+            .checkFiles()
             .then(res => {
                 const missing = new Set(res.data.missing);
-                setMissingFiles(missing);
+                reload();
                 if (!res.data.library_available) {
                     say('warning', "The library cannot be reached: its disk may not be mounted. No book was checked.");
                 } else if (missing.size === 0) {
                     say('success', "Every book has its file");
                 } else if (shown === null) {
-                    say('warning', `${formatCount(missing.size, 'book')} without file: marked "File missing" in the list`);
+                    say('warning', `${formatCount(missing.size, 'book')} without file: marked "Not on the disk" in the list`);
                 } else {
                     const here = shown.filter(id => missing.has(id)).length;
                     say('warning', `${formatCount(here, 'book')} without file here, ${missing.size.toLocaleString()} in the whole library`);
@@ -47,11 +45,7 @@ export default function useFileCheck() {
                 say('error', err.response?.data?.detail || "The files could not be checked");
             })
             .finally(() => setChecking(false));
-    }, [api, message]);
+    }, [api, message, reload]);
 
-    const forgetMissing = React.useCallback(ids => setMissingFiles(previous => (
-        ids.some(id => previous.has(id)) ? new Set([...previous].filter(id => !ids.includes(id))) : previous
-    )), []);
-
-    return { missingFiles, checking, checkFiles, forgetMissing };
+    return { checking, checkFiles };
 }

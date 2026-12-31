@@ -29,6 +29,10 @@ readonly class ShelfSummary
         public ?string             $coverUrl = null,
         /** Volumes of its series that came out after its last one (NewVolumeFinder) */
         public int                 $newVolumesCount = 0,
+        /** Its folder is gone from the disk */
+        public bool                $missing = false,
+        /** Books whose file is gone from the disk */
+        public int                 $missingCount = 0,
     ) {
     }
 }

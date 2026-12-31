@@ -252,7 +252,7 @@ class BookAdderTest extends TestCase
             $this->saved,
             static fn (Book $book): bool => $criteria === ['library' => $book->getLibrary(), 'url' => $book->getUrl()],
         ));
-        $shelves = $this->createStub(ShelfRepository::class);
+        $shelves = self::getStubBuilder(ShelfRepository::class)->disableOriginalConstructor()->onlyMethods(['findOneBy'])->getStub();
         $shelves->method('findOneBy')->willReturnCallback(function (array $criteria): ?Shelf {
             $this->shelfLookups[] = $criteria;
 

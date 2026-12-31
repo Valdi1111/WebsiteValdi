@@ -21,8 +21,8 @@ import SeriesHeader from "@MangaBundle/components/series/SeriesHeader";
 import { SeriesNewVolumes, SeriesNextVolume } from "@MangaBundle/components/series/SeriesReleases";
 import ChoiceDrawer from "@MangaBundle/components/shared/ChoiceDrawer";
 import IgnoredDrawer from "@MangaBundle/components/shared/IgnoredDrawer";
-import RelinkDrawer from "@MangaBundle/components/shared/RelinkDrawer";
-import RelinkSeriesDrawer from "@MangaBundle/components/shared/RelinkSeriesDrawer";
+import RelinkDrawer from "@CoreBundle/components/libraries/RelinkDrawer";
+import RelinkSeriesDrawer, { NO_CANDIDATES } from "@MangaBundle/components/shared/RelinkSeriesDrawer";
 import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import useStartOperation from "@MangaBundle/components/shared/useStartOperation";
@@ -264,6 +264,10 @@ function SeriesContent({ seriesId }) {
         </>;
     }
 
+    const folder = series && series.path !== series.title ? series.path : null;
+    // On a phone the tags are next to the folder, when there is one
+    const nextBelow = isMobile && folder === null;
+
     return <PageBody padding="16px 24px" footer={bar}>
         <title>{series?.title ?? 'Series'}</title>
         {series && isAdmin && <>
@@ -302,6 +306,7 @@ function SeriesContent({ seriesId }) {
                 path={edited[0].path || edited[0].name}
                 note="The file is gone from the disk. The chosen one gets the progress of every user and the corrections, then this one goes from the site."
                 load={() => Promise.resolve(relinkTargets(edited[0], parts).map(({ id, label, path, name }) => ({ id, title: label, note: path || name })))}
+                empty={NO_CANDIDATES}
                 relink={target => api.relinkPart(edited[0].id, target)}
                 open={drawer === 'relinkPart'}
                 onClose={closeDrawer('relinkPart')}
@@ -314,11 +319,11 @@ function SeriesContent({ seriesId }) {
             </Tooltip>}
             // On a phone it takes the lines it needs, instead of being cut
             title={<span style={{ whiteSpace: isMobile ? 'normal' : undefined }}>{series?.title ?? 'Series'}</span>}
-            count={series?.releases && <>
+            tags={series?.releases && <>
                 <SeriesNewVolumes releases={series.releases}/>
-                {!isMobile && <SeriesNextVolume releases={series.releases}/>}
+                {!nextBelow && <SeriesNextVolume releases={series.releases}/>}
             </>}
-            subtitle={series && series.path !== series.title ? series.path : null}
+            subtitle={folder}
             actions={series && <>
                 <Button
                     icon={<CheckSquareOutlined/>}
@@ -337,7 +342,7 @@ function SeriesContent({ seriesId }) {
             </>}
         >
             {/* No room next to the title */}
-            {isMobile && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
+            {nextBelow && series?.releases?.upcoming_volumes.length > 0 && <SeriesNextVolume releases={series.releases}/>}
         </BooksToolbar>
         {content}
     </PageBody>;

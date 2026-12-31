@@ -1,8 +1,8 @@
 import { useBackendApi } from "@MangaBundle/components/BackendApiContext";
 import ChoiceButtons from "@MangaBundle/components/shared/ChoiceButtons";
 import CoverPicker from "@MangaBundle/components/shared/CoverPicker";
-import EditDrawer from "@MangaBundle/components/shared/EditDrawer";
-import LockableItem, { LocksItem } from "@MangaBundle/components/shared/LockableItem";
+import EditDrawer from "@CoreBundle/components/detail/EditDrawer";
+import LockableItem, { lockEdited, LocksItem } from "@MangaBundle/components/shared/LockableItem";
 import TranslationGroupInput from "@MangaBundle/components/series/TranslationGroupInput";
 import { editedFields, isChanged, mergeFields, mergeLocks, readable } from "@MangaBundle/utils/metadata";
 import { PLAIN_NUMBERS, plainNumberLabel } from "@MangaBundle/utils/plainNumbers";
@@ -73,7 +73,7 @@ export default function SeriesEditDrawer({ series, onSaved, ...props }) {
             year,
             locked: locked.filter(field => field !== 'cover'),
         }}
-        lockable={LOCKABLE}
+        onEdit={lockEdited(LOCKABLE)}
         busy={savingCover}
         save={save}
         onSaved={onSaved}

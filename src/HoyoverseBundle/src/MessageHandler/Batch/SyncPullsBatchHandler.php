@@ -10,8 +10,6 @@ use App\GamesBundle\Model\Pull\PullOperationKind;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
@@ -21,21 +19,6 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 #[AsMessageHandler]
 class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
 {
-    /**
-     * Estimated seconds required to process a banner stream (e.g., ~10 pages)
-     * before starting the next banner/profile stream for the same game service.
-     */
-    private const int BANNER_STREAM_STAGGER_SECONDS = 30;
-
-    /**
-     * Tracks the accumulated delay per game service class to keep
-     * banner streams within the same title sequential while allowing
-     * different games (Genshin, ZZZ) to run concurrently.
-     *
-     * @var array<class-string<GameInterface>, int>
-     */
-    private array $serviceDelays = [];
-
     /**
      * @var ServiceCollectionInterface<GameInterface>|null
      */
@@ -59,10 +42,6 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
 
     public function __invoke(SyncPullsBatchMessage $message): void
     {
-        // Reset state across long-running worker iterations
-        $this->serviceDelays = [];
-
-        // Execute task traversal
         $this->dispatchBatch($message);
     }
 
@@ -84,7 +63,6 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
             return;
         }
 
-        $serviceClass = $gameService::class;
         $banners = $gameService->getGachaConfig()->getBannerTypes();
 
         $operationId = null;
@@ -98,23 +76,8 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
             $operationId = (string) $operation['id'];
         }
 
-        // Initialize delay offset for this specific game service if not present
-        if (!isset($this->serviceDelays[$serviceClass])) {
-            $this->serviceDelays[$serviceClass] = 0;
-        }
-
         foreach (array_keys($banners) as $gachaType) {
-            $stamps = [];
-            $currentDelay = $this->serviceDelays[$serviceClass];
-
-            if ($currentDelay > 0) {
-                $stamps[] = new DelayStamp($currentDelay * 1000);
-            }
-
-            // Stagger next banner stream belonging to the same game
-            $this->serviceDelays[$serviceClass] += self::BANNER_STREAM_STAGGER_SECONDS;
-
-            $message = new SyncPullsPageProfileMessage(
+            yield new SyncPullsPageProfileMessage(
                 $gameProfileId,
                 (string) $gachaType,
                 '0',
@@ -122,9 +85,6 @@ class SyncPullsBatchHandler extends AbstractBatchTaskMessageHandler
                 [],
                 $operationId
             );
-
-            // Yield an Envelope wrapping the message and its specific stamps
-            yield new Envelope($message, $stamps);
         }
     }
 }

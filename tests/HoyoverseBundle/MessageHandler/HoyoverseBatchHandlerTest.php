@@ -31,6 +31,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 class HoyoverseBatchHandlerTest extends TestCase
 {
@@ -204,5 +205,27 @@ class HoyoverseBatchHandlerTest extends TestCase
 
         $this->assertCount(1, $dispatched);
         $this->assertInstanceOf(ShopStatusCheckProfileMessage::class, $dispatched[0]);
+    }
+
+    public function testProfilesOfTheSameGameStartAFewSecondsApart(): void
+    {
+        $repo = $this->createStub(HoyoverseGameProfileRepository::class);
+        $repo->method('findEligibleProfileIds')->willReturn([['id' => 1, 'gameId' => 2], ['id' => 2, 'gameId' => 6], ['id' => 3, 'gameId' => 2], ['id' => 4, 'gameId' => 2]]);
+
+        $delays = [];
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (HoyolabCheckInProfileMessage $message, array $stamps) use (&$delays): Envelope {
+            $envelope = new Envelope($message, $stamps);
+            $delays[$message->getGameProfileId()][] = $envelope->last(DelayStamp::class)?->getDelay() ?? 0;
+
+            return $envelope;
+        });
+
+        $handler = new HoyolabCheckInBatchHandler($repo, $bus, new NullLogger());
+        $handler(new HoyolabCheckInBatchMessage());
+        // The worker keeps the handler: the next run starts again from the first profile
+        $handler(new HoyolabCheckInBatchMessage());
+
+        $this->assertSame([1 => [0, 0], 2 => [0, 0], 3 => [5000, 5000], 4 => [10000, 10000]], $delays);
     }
 }

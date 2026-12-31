@@ -33,7 +33,6 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * The sync of a month with its real service and page handler, over tables and a HoYoLAB in memory. work() plays the
@@ -388,18 +387,16 @@ class DiaryMonthSyncTest extends TestCase
         self::assertTrue($this->sync->isOver($this->profile, '2026-12'));
     }
 
-    public function testTheDailyTaskStartsTheMonthsThatAreOverAndNotCompleteOneAfterTheOther(): void
+    public function testTheDailyTaskStartsTheMonthsThatAreOverAndNotComplete(): void
     {
         $this->storeOldMonth([7]);
 
         $sent = [];
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(static function (Envelope $envelope) use (&$sent): Envelope {
-            $message = $envelope->getMessage();
-            \assert($message instanceof SyncDiaryPageProfileMessage);
-            $sent[] = [$message->getPeriod(), $message->getMonth(), $message->getCurrency(), $envelope->last(DelayStamp::class)?->getDelay() ?? 0];
+        $bus->method('dispatch')->willReturnCallback(static function (SyncDiaryPageProfileMessage $message) use (&$sent): Envelope {
+            $sent[] = [$message->getPeriod(), $message->getMonth(), $message->getCurrency()];
 
-            return $envelope;
+            return new Envelope($message);
         });
         $profileRepository = $this->createMock(HoyoverseGameProfileRepository::class);
         $profileRepository->method('find')->willReturn($this->profile);
@@ -411,9 +408,9 @@ class DiaryMonthSyncTest extends TestCase
 
         $handler(new SyncDiaryBatchMessage());
         self::assertSame([
-            ['2026-10', '10', GameDiaryCurrency::PRIMOGEM, 0],
-            ['2026-10', '10', GameDiaryCurrency::MORA, 45000],
-            ['2026-11', '11', GameDiaryCurrency::MORA, 90000],
+            ['2026-10', '10', GameDiaryCurrency::PRIMOGEM],
+            ['2026-10', '10', GameDiaryCurrency::MORA],
+            ['2026-11', '11', GameDiaryCurrency::MORA],
         ], $sent, 'Not the Primogems of November, complete, nor December, not over');
 
         $handler(new SyncDiaryBatchMessage());

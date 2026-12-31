@@ -18,14 +18,6 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 class SyncDiaryBatchHandler extends AbstractBatchTaskMessageHandler
 {
     /**
-     * Messages sent per game service class: the syncs of one game follow each other, those of different games run
-     * at the same time.
-     *
-     * @var array<class-string<GameInterface>, int>
-     */
-    private array $sentPerService = [];
-
-    /**
      * @var ServiceCollectionInterface<GameInterface>|null
      */
     private ?ServiceCollectionInterface $locatorByGameId = null;
@@ -49,9 +41,6 @@ class SyncDiaryBatchHandler extends AbstractBatchTaskMessageHandler
 
     public function __invoke(SyncDiaryBatchMessage $message): void
     {
-        // Reset state across long-running worker iterations
-        $this->sentPerService = [];
-
         $this->dispatchBatch($message);
     }
 
@@ -73,10 +62,6 @@ class SyncDiaryBatchHandler extends AbstractBatchTaskMessageHandler
             return;
         }
 
-        $messages = $this->monthSync->startIncompleteMonths($profile, $gameService);
-        $sent = $this->sentPerService[$gameService::class] ?? 0;
-        $this->sentPerService[$gameService::class] = $sent + count($messages);
-
-        yield from DiaryMonthSync::stagger($messages, $sent);
+        yield from $this->monthSync->startIncompleteMonths($profile, $gameService);
     }
 }

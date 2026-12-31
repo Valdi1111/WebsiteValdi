@@ -11,7 +11,6 @@ use App\HoyoverseBundle\Repository\HoyoverseDiaryMonthRepository;
 use App\HoyoverseBundle\Service\Diary\DiaryMonthSync;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -25,12 +24,6 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
      * Maximum number of records requested per API call.
      */
     private const int PAGE_SIZE = 100;
-
-    /**
-     * Dynamic jitter delay boundaries (in milliseconds) between consecutive page requests.
-     */
-    private const int DELAY_MIN_MS = 1500;
-    private const int DELAY_MAX_MS = 2500;
 
     private HoyoverseDiaryMonthRepository $monthRepository;
     private DiaryMonthSync $monthSync;
@@ -122,15 +115,12 @@ class SyncDiaryPageProfileHandler extends AbstractProfileTaskMessageHandler
 
     private function dispatchPage(SyncDiaryPageProfileMessage $message, int $page): void
     {
-        $this->bus->dispatch(
-            new SyncDiaryPageProfileMessage(
-                $message->getGameProfileId(),
-                $message->getCurrency(),
-                $message->getMonth(),
-                $message->getPeriod(),
-                $page
-            ),
-            [new DelayStamp(random_int(self::DELAY_MIN_MS, self::DELAY_MAX_MS))]
-        );
+        $this->bus->dispatch(new SyncDiaryPageProfileMessage(
+            $message->getGameProfileId(),
+            $message->getCurrency(),
+            $message->getMonth(),
+            $message->getPeriod(),
+            $page
+        ));
     }
 }

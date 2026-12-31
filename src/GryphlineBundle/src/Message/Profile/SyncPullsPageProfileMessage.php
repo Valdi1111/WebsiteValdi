@@ -9,9 +9,8 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * Represents a pagination task to fetch, parse, and persist a single page
  * of gacha/pull records for a specific Gryphline game profile and pool category.
  *
- * Dispatched sequentially with a jitter rate-limiting delay on the dedicated
- * 'gryphline_pulls' channel to iteratively traverse upstream Gryphline gacha
- * endpoints without triggering anti-scraping blocks.
+ * Each page queues the next one. The rate limiter of the 'gryphline_pulls'
+ * transport sets the pace, the same for the pages of all the users.
  */
 #[AsMessage('gryphline_pulls')]
 class SyncPullsPageProfileMessage implements ProfileTaskMessageInterface

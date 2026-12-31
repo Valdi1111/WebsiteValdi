@@ -19,7 +19,6 @@ use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\SentStamp;
 
 /**
@@ -94,7 +93,7 @@ class GryphlineTaskCommandTest extends KernelTestCase
         self::assertSame(['US_EU', 'SEA'], $regions);
     }
 
-    public function testPullsSyncForAProfileStartsAnOperationAndStaggersTheBanners(): void
+    public function testPullsSyncForAProfileStartsAnOperationWithAMessageForEachStream(): void
     {
         $tester = $this->createTester();
 
@@ -105,18 +104,15 @@ class GryphlineTaskCommandTest extends KernelTestCase
         self::assertSame('auto_sync', $operation['kind']);
 
         $categories = [];
-        $delays = [];
         foreach ($this->dispatched as $envelope) {
             $message = $envelope->getMessage();
             self::assertInstanceOf(SyncPullsPageProfileMessage::class, $message);
             self::assertSame(7, $message->getGameProfileId());
             self::assertSame($operation['id'], $message->getOperationId());
             $categories[] = $message->getCategory();
-            $delays[] = $envelope->last(DelayStamp::class)?->getDelay() ?? 0;
         }
         // One message per sync stream: the weapon stream feeds both weapon banners
         self::assertSame(array_map('strval', array_keys($this->endfield->getSyncStreams())), $categories);
         self::assertCount(6, $categories);
-        self::assertSame([0, 15000, 30000, 45000, 60000, 75000], $delays);
     }
 }

@@ -138,7 +138,7 @@ class ImportConveneRecordsHandlerTest extends TestCase
         }
     }
 
-    public function testImportsTheTypeThenQueuesTheNextOneWithAJitter(): void
+    public function testImportsTheTypeThenQueuesTheNextOne(): void
     {
         $operationId = $this->startOperation();
 
@@ -155,8 +155,7 @@ class ImportConveneRecordsHandlerTest extends TestCase
         $next = $this->dispatched[0]['message'];
         $this->assertSame([$operationId, self::PROFILE_ID, 2, 0, 0], [$next->getOperationId(), $next->getGameProfileId(), $next->getCardPoolType(), $next->getLockAttempt(), $next->getExpiredAttempt()]);
         $this->assertSame(self::URL, $this->tracker->getConveneUrl($operationId), 'The URL waits next to the operation');
-        $this->assertGreaterThanOrEqual(1500, $this->dispatched[0]['delay']);
-        $this->assertLessThanOrEqual(2500, $this->dispatched[0]['delay']);
+        $this->assertNull($this->dispatched[0]['delay'], 'The rate limiter of the transport sets the pace');
         $this->assertNothingLeaksTheRecordId($operationId);
     }
 

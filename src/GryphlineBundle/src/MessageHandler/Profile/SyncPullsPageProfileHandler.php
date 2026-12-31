@@ -22,6 +22,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -34,12 +35,13 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
 #[AsMessageHandler]
 class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
 {
-    /**
-     * Dynamic jitter delay boundaries (in milliseconds) between consecutive page requests.
-     */
-    private const int DELAY_MIN_MS = 1500;
-    private const int DELAY_MAX_MS = 2500;
+    /** How long the streams of a profile share a u8_token */
+    private const int U8_TOKEN_SECONDS = 600;
+
     private const float LOCK_TTL_SECONDS = 60.0;
+
+    /** Tokens by profile id, in the memory of the worker only: each one gives access to the pulls of a player */
+    private ?ArrayAdapter $u8Tokens = null;
 
     public function __construct(
         GryphlineGameProfileRepository $gameProfileRepository,
@@ -105,7 +107,14 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
 
             // 1. Resolve or generate u8_token on the first page if not already carried in the message
             if ($u8Token === null || $u8Token === '') {
-                $u8Token = $this->authService->getEndfieldU8Token($account, $profile->getGameUid());
+                // A flagged account first renews its session, which verifies the identity of its token
+                if ($account?->isTokenRefreshFailed()) {
+                    $this->getU8Tokens()->delete((string) $profileId);
+                }
+                $u8Token = $this->getU8Tokens()->get(
+                    (string) $profileId,
+                    fn (): string => $this->authService->getEndfieldU8Token($account, $profile->getGameUid())
+                );
             }
 
             // 2. Streams read banner by banner list their banners on the first page
@@ -176,18 +185,15 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
             $hasMorePages = !$pageHasExistingPull && $nextSeqId !== null && $nextSeqId !== '';
 
             if ($hasMorePages) {
-                $this->bus->dispatch(
-                    new SyncPullsPageProfileMessage(
-                        $profile->getId(),
-                        $category,
-                        $nextSeqId,
-                        $u8Token,
-                        $operationId,
-                        $poolId,
-                        $pendingPoolIds
-                    ),
-                    [new DelayStamp(random_int(self::DELAY_MIN_MS, self::DELAY_MAX_MS))]
-                );
+                $this->bus->dispatch(new SyncPullsPageProfileMessage(
+                    $profile->getId(),
+                    $category,
+                    $nextSeqId,
+                    $u8Token,
+                    $operationId,
+                    $poolId,
+                    $pendingPoolIds
+                ));
             } elseif ($pendingPoolIds !== []) {
                 $this->dispatchNextPool($message, $u8Token, $pendingPoolIds);
             }
@@ -213,6 +219,8 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
                 $this->recordPage($operationId, $category, $newCount, $promotedCount, false, $bannerName);
             }
         } catch (\Throwable $e) {
+            // The token may be the reason: the next attempt asks for another one
+            $this->getU8Tokens()->delete((string) $profileId);
             if ($operationId !== null) {
                 $this->operationTracker->failSyncBanner($operationId, $category, $e->getMessage(), $bannerName);
             }
@@ -221,6 +229,11 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
         } finally {
             $lock->release();
         }
+    }
+
+    private function getU8Tokens(): ArrayAdapter
+    {
+        return $this->u8Tokens ??= new ArrayAdapter(self::U8_TOKEN_SECONDS);
     }
 
     /**
@@ -232,18 +245,15 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
     {
         $nextPoolId = array_shift($pendingPoolIds);
 
-        $this->bus->dispatch(
-            new SyncPullsPageProfileMessage(
-                $message->getGameProfileId(),
-                $message->getCategory(),
-                null,
-                $u8Token,
-                $message->getOperationId(),
-                $nextPoolId,
-                $pendingPoolIds
-            ),
-            [new DelayStamp(random_int(self::DELAY_MIN_MS, self::DELAY_MAX_MS))]
-        );
+        $this->bus->dispatch(new SyncPullsPageProfileMessage(
+            $message->getGameProfileId(),
+            $message->getCategory(),
+            null,
+            $u8Token,
+            $message->getOperationId(),
+            $nextPoolId,
+            $pendingPoolIds
+        ));
     }
 
     /**

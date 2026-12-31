@@ -38,7 +38,6 @@ use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\SentStamp;
 
 /**
@@ -158,16 +157,14 @@ class HoyoverseTaskCommandTest extends KernelTestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'sync_diary', '--profile-id' => [(string) self::ZENLESS_PROFILE]]));
 
-        $delays = [];
         foreach ($this->dispatched as $envelope) {
             $message = $envelope->getMessage();
             self::assertInstanceOf(SyncDiaryPageProfileMessage::class, $message);
             self::assertSame(self::ZENLESS_PROFILE, $message->getGameProfileId());
             self::assertSame(['2026-10', '202610'], [$message->getPeriod(), $message->getMonth()], 'The entries of November may still come');
             self::assertSame(1, $message->getPage());
-            $delays[] = $envelope->last(DelayStamp::class)?->getDelay() ?? 0;
         }
-        self::assertSame([0, 45000], $delays);
+        self::assertCount(2, $this->dispatched);
     }
 
     public function testADiaryMonthWhosePageFailsWithSyncIsNotLeftRunning(): void
@@ -203,7 +200,7 @@ class HoyoverseTaskCommandTest extends KernelTestCase
         self::assertStringContainsString('Skipped, the task does not apply to their game or is already running: #2 (Zenless Zone Zero).', self::display($tester));
     }
 
-    public function testPullsSyncOfAProfileStartsAnSTokenOperationAndStaggersTheBanners(): void
+    public function testPullsSyncOfAProfileStartsAnSTokenOperationWithAMessageForEachBanner(): void
     {
         $tester = $this->createTester();
 
@@ -214,16 +211,15 @@ class HoyoverseTaskCommandTest extends KernelTestCase
         self::assertSame('stoken_sync', $operation['kind']);
         self::assertNull($this->tracker->getActiveOperationForProfile(self::HONKAI_IMPACT_PROFILE));
 
-        $delays = [];
+        $banners = [];
         foreach ($this->dispatched as $envelope) {
             $message = $envelope->getMessage();
             self::assertInstanceOf(SyncPullsPageProfileMessage::class, $message);
             self::assertSame(self::GENSHIN_PROFILE, $message->getGameProfileId());
             self::assertSame($operation['id'], $message->getOperationId());
-            $delays[] = $envelope->last(DelayStamp::class)?->getDelay() ?? 0;
+            $banners[] = $message->getGachaType();
         }
-        self::assertNotEmpty($delays);
-        self::assertSame(range(0, (\count($delays) - 1) * 15000, 15000), $delays);
+        self::assertSame(array_map('strval', array_keys($operation['banners'])), $banners);
         self::assertStringContainsString('Skipped, the task does not apply to their game or is already running: #3 (Honkai Impact 3rd).', self::display($tester));
     }
 

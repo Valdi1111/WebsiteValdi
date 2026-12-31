@@ -60,7 +60,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -200,8 +199,8 @@ class ApiGameProfilesController extends AbstractController
         if ($messages === []) {
             throw new ConflictHttpException("This month is already being synced.");
         }
-        foreach (DiaryMonthSync::stagger($messages) as $envelope) {
-            $bus->dispatch($envelope);
+        foreach ($messages as $message) {
+            $bus->dispatch($message);
         }
 
         return $this->json(['success' => true, 'message' => 'Diary synchronization queued in background.'], Response::HTTP_ACCEPTED);
@@ -364,21 +363,15 @@ class ApiGameProfilesController extends AbstractController
             $bannerTypes
         );
 
-        $delaySeconds = 0;
         foreach (array_keys($bannerTypes) as $gachaType) {
-            $stamps = $delaySeconds > 0 ? [new DelayStamp($delaySeconds * 1000)] : [];
-            $bus->dispatch(
-                new SyncPullsPageProfileMessage(
-                    $gameProfile->getId(),
-                    (string) $gachaType,
-                    '0',
-                    null,
-                    [],
-                    (string) $operation['id']
-                ),
-                $stamps
-            );
-            $delaySeconds += 15;
+            $bus->dispatch(new SyncPullsPageProfileMessage(
+                $gameProfile->getId(),
+                (string) $gachaType,
+                '0',
+                null,
+                [],
+                (string) $operation['id']
+            ));
         }
 
         return $this->json([
@@ -444,21 +437,15 @@ class ApiGameProfilesController extends AbstractController
             $bannerTypes
         );
 
-        $delaySeconds = 0;
         foreach (array_keys($bannerTypes) as $gachaType) {
-            $stamps = $delaySeconds > 0 ? [new DelayStamp($delaySeconds * 1000)] : [];
-            $bus->dispatch(
-                new SyncPullsPageProfileMessage(
-                    $gameProfile->getId(),
-                    (string) $gachaType,
-                    '0',
-                    $authkey,
-                    $extractedParams,
-                    (string) $operation['id']
-                ),
-                $stamps
-            );
-            $delaySeconds += 15;
+            $bus->dispatch(new SyncPullsPageProfileMessage(
+                $gameProfile->getId(),
+                (string) $gachaType,
+                '0',
+                $authkey,
+                $extractedParams,
+                (string) $operation['id']
+            ));
         }
 
         return $this->json([

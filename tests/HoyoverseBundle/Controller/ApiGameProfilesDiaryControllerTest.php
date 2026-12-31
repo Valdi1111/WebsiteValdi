@@ -28,7 +28,6 @@ use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 class ApiGameProfilesDiaryControllerTest extends TestCase
 {
@@ -104,7 +103,7 @@ class ApiGameProfilesDiaryControllerTest extends TestCase
     private function sync(string $period): int
     {
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(fn (Envelope $envelope): Envelope => $this->dispatched[] = $envelope);
+        $bus->method('dispatch')->willReturnCallback(fn (object $message, array $stamps = []): Envelope => $this->dispatched[] = Envelope::wrap($message, $stamps));
 
         return $this->createController()
             ->apiGameProfileDiarySync(new SyncDiaryRequest($period), $this->account, $this->profile, $this->createSync(), $bus)
@@ -172,11 +171,11 @@ class ApiGameProfilesDiaryControllerTest extends TestCase
             $message = $envelope->getMessage();
             \assert($message instanceof SyncDiaryPageProfileMessage);
 
-            return [$message->getGameProfileId(), $message->getCurrency(), $message->getMonth(), $message->getPeriod(), $message->getPage(), $envelope->last(DelayStamp::class)?->getDelay()];
+            return [$message->getGameProfileId(), $message->getCurrency(), $message->getMonth(), $message->getPeriod(), $message->getPage()];
         }, $this->dispatched);
         self::assertSame([
-            [4, GameDiaryCurrency::POLYCHROME, '202612', '2026-12', 1, null],
-            [4, GameDiaryCurrency::MASTER_TAPE, '202612', '2026-12', 1, 45000],
+            [4, GameDiaryCurrency::POLYCHROME, '202612', '2026-12', 1],
+            [4, GameDiaryCurrency::MASTER_TAPE, '202612', '2026-12', 1],
         ], $sent);
         self::assertSame(['running', 'running'], array_column($this->meta()['months'], 'status'));
 

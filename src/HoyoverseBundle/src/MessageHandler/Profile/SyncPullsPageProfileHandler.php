@@ -15,10 +15,10 @@ use App\HoyoverseBundle\Service\Pull\PullBackupImportService;
 use App\HoyoverseBundle\Service\Pull\PullOperationTracker;
 use App\HoyoverseBundle\Service\Pull\PullSyntheticReconcilerManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -32,11 +32,8 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
      */
     private const int PAGE_SIZE = 20;
 
-    /**
-     * Dynamic jitter delay boundaries (in milliseconds) between consecutive page requests.
-     */
-    private const int DELAY_MIN_MS = 1500;
-    private const int DELAY_MAX_MS = 2500;
+    /** How long the banners of a profile share an authkey */
+    private const int AUTHKEY_SECONDS = 600;
 
     private const float LOCK_TTL_SECONDS = 60.0;
 
@@ -47,6 +44,9 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
     private PullOperationTracker $operationTracker;
     private LockFactory $lockFactory;
     private ManualPullService $manualPullService;
+
+    /** Authkeys by profile id, in the memory of the worker only: each one gives access to the pulls of a player */
+    private ?ArrayAdapter $authkeys = null;
 
     #[Required]
     public function setEntityManager(EntityManagerInterface $entityManager): void
@@ -135,7 +135,10 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
             // 1. Resolve or generate authkey on the first page if not already carried in the message
             if (($authkey === null || $authkey === '') && $gameService instanceof HasStokenPullImportInterface) {
                 try {
-                    $authkey = $this->cookieUtils->generateAuthKey($profile, $gameService->getAuthkeyAppId());
+                    $authkey = $this->getAuthkeys()->get(
+                        (string) $profile->getId(),
+                        fn (): string => $this->cookieUtils->generateAuthKey($profile, $gameService->getAuthkeyAppId())
+                    );
                 } catch (\Throwable $e) {
                     if ($operationId !== null) {
                         $this->operationTracker->failSyncBanner($operationId, $gachaType, $e->getMessage(), $bannerName);
@@ -171,6 +174,8 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
                     self::PAGE_SIZE
                 );
             } catch (\Throwable $e) {
+                // The authkey may be the reason: the next attempt asks for another one
+                $this->getAuthkeys()->delete((string) $profile->getId());
                 if ($operationId !== null) {
                     $this->operationTracker->failSyncBanner($operationId, $gachaType, $e->getMessage(), $bannerName);
                 }
@@ -215,19 +220,15 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
             if ($hasMorePages) {
                 $lastPull = end($pulls);
                 $nextEndId = (string) $lastPull->getPullId();
-                $nextPageDelayMs = random_int(self::DELAY_MIN_MS, self::DELAY_MAX_MS);
 
-                $this->bus->dispatch(
-                    new SyncPullsPageProfileMessage(
-                        $profile->getId(),
-                        $gachaType,
-                        $nextEndId,
-                        $authkey,
-                        $extraQueryParams,
-                        $operationId
-                    ),
-                    [new DelayStamp($nextPageDelayMs)]
-                );
+                $this->bus->dispatch(new SyncPullsPageProfileMessage(
+                    $profile->getId(),
+                    $gachaType,
+                    $nextEndId,
+                    $authkey,
+                    $extraQueryParams,
+                    $operationId
+                ));
             }
 
             // 5. Commit the page, then realign the banner on its last page
@@ -261,6 +262,11 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
         } finally {
             $lock->release();
         }
+    }
+
+    private function getAuthkeys(): ArrayAdapter
+    {
+        return $this->authkeys ??= new ArrayAdapter(self::AUTHKEY_SECONDS);
     }
 
     /**

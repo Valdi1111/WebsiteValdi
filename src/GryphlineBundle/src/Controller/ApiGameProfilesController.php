@@ -41,7 +41,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -129,20 +128,14 @@ class ApiGameProfilesController extends AbstractController
             $bannerTypes
         );
 
-        $delaySeconds = 0;
         foreach (array_keys($bannerTypes) as $category) {
-            $stamps = $delaySeconds > 0 ? [new DelayStamp($delaySeconds * 1000)] : [];
-            $bus->dispatch(
-                new SyncPullsPageProfileMessage(
-                    $gameProfile->getId(),
-                    (string) $category,
-                    null,
-                    null,
-                    (string) $operation['id']
-                ),
-                $stamps
-            );
-            $delaySeconds += 15;
+            $bus->dispatch(new SyncPullsPageProfileMessage(
+                $gameProfile->getId(),
+                (string) $category,
+                null,
+                null,
+                (string) $operation['id']
+            ));
         }
 
         return $this->json([

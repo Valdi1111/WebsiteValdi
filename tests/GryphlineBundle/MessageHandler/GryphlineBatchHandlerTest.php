@@ -22,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 class GryphlineBatchHandlerTest extends TestCase
 {
@@ -38,11 +39,15 @@ class GryphlineBatchHandlerTest extends TestCase
 
         $dispatched = [];
         $bus = $this->createMock(MessageBusInterface::class);
+        $delays = [];
         $bus->expects($this->exactly(2))
             ->method('dispatch')
-            ->willReturnCallback(function ($msg) use (&$dispatched) {
+            ->willReturnCallback(function ($msg, array $stamps) use (&$dispatched, &$delays) {
                 $dispatched[] = $msg;
-                return new Envelope($msg);
+                $envelope = new Envelope($msg, $stamps);
+                $delays[] = $envelope->last(DelayStamp::class)?->getDelay();
+
+                return $envelope;
             });
 
         $handler = new SkportCheckInBatchHandler($repo, $bus, new NullLogger());
@@ -52,6 +57,7 @@ class GryphlineBatchHandlerTest extends TestCase
         $this->assertInstanceOf(SkportCheckInProfileMessage::class, $dispatched[0]);
         $this->assertSame(10, $dispatched[0]->getGameProfileId());
         $this->assertSame(20, $dispatched[1]->getGameProfileId());
+        $this->assertSame([null, 5000], $delays, 'The players of a game start a few seconds apart');
     }
 
     public function testStaminaCheckBatchHandlerDispatchesProfileMessages(): void

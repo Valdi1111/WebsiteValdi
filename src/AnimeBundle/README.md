@@ -19,6 +19,7 @@ The **`AnimeBundle`** serves `anime.<domain>`. It caches the user's **MyAnimeLis
 | **Season folders** | One tracker entry → one folder of the library with an episode offset; creating, editing or deleting one moves and renumbers the files, with a preview, a journal and a recovery. The drawer suggests the folder and the offset (continue a season, new season, new series) and the preview warns when episode numbers overlap |
 | **Films library** | An optional second root (`ANIME_FILM_FOLDER`, "Anime Film" next to "Anime"): a season folder can be a film, in its own "Title (Year)" folder, without offset nor `.plexmatch`, and a film split by the provider in parts gets "<name>_part<N>" names so that Plex joins them (§6.10) |
 | **Missing episodes** | The episodes a season folder, or an anime without one, should have and does not, from the first one to the last one that is out; counted in the Season folders and List Anime tables and listed with their reasons in the details; "Download missing" finds the ones never downloaded on the provider page and opens "Add download" with them (§6.11) |
+| **Dashboard** | The first page of the site, for the admins: the anime that miss episodes, one row each, with a selection and one "Download" for all of them (§12) |
 | **Library check** | Comparison of the download records with the files on disk, series by series, with the reasons and proposals (`anime:library:check`, "Library check" page); from the page, Relink points records to files found on disk and the removed mark keeps downloads whose file is gone on purpose |
 | **Settings** | A page for the admins (§11): main tracker and provider, user names, list statuses downloaded automatically, and the rest of the configuration, only shown |
 | **File manager** | Two pages of the menu, "Series Files" and "Film Files", browse the two libraries (just "Files" without a films library) (`/api/files` and `/api/film-files`, shared `FileManagerTrait`); only admins write (§10) |
@@ -346,8 +347,8 @@ Every detail of the anime pages opens in one drawer on the right, mounted once a
 - **Anime** (`list-anime/ListAnimeDetail.jsx`): status, type, titles, nsfw, whether it is airing, the episodes watched and the score (§3); "Associate folder" / "Edit association" (admins) and the season folder, which opens its detail; its missing episodes, with the same actions as in the season folder detail (`GET /{tracker}/anime/{id}/missing-episodes`, §6.11; not for a film nor for an anime that is not downloaded automatically); the downloads of the anime whatever tracker triggered them (`GET /{tracker}/anime/{id}/downloads`).
 - **Season folder dialogs from a detail** (create/edit and delete) are drawers of their own, opened above the detail and never inside it (inside, the confirmations would open behind it); closing them shows the detail again.
 - **"Add download" from a detail** (`openDownloadAdd(prefill, returnTo)` of `useDetailHost()`, used by "Download missing") is a drawer next to the detail one too, above it. A download opened from its rows must come out above it in turn: the detail drawer, which is below, is built again (a new key), with its stack, so "Back" still goes to the season folder or the anime. Closing that detail shows "Add download" again, and closing "Add download" shows the detail it was opened from (opened again when it was closed meanwhile). Closed after a download, or replaced by a new one while still open below a detail, it bumps `downloadsVersion`. Moving to another page closes both.
-- **Library changed:** after a season folder is created, edited or deleted, and after a recovery, the open detail, the tables and the Library check page know the library changed (`libraryVersion`): they reload, and the library check report is marked out of date. A deleted season folder or download leaves the drawer: the previous detail shows again, or the drawer closes. A recovery refused because the library is busy (409) changes nothing: only the banner checks again. A retry, a provider switch or a cancellation from a detail, a deletion, and "Add download" opened from a detail and closed after a download, bump `downloadsVersion`: an "Add download" preview is marked out of date, the season folder and anime details load their missing episodes again, and the Season folders and List Anime tables reload their rows silently; the downloads table reloads its rows silently too, at once and after the live "changed" update (§4.11), keeping its page and filters.
-- **Recovery banner** (`season-folders/pendingOperation.jsx`, `usePendingOperation()`): the Downloads, Season folders and Library check pages show the operation left waiting for its recovery (§6.4), with "Run recovery" for admins only. It checks again when the page opens, after a failed season folder operation, after a 409 of a retry or a provider switch, and when the detail drawer closes. After a recovery the Library check runs again, when a report is shown.
+- **Library changed:** after a season folder is created, edited or deleted, and after a recovery, the open detail, the tables and the Library check page know the library changed (`libraryVersion`): they reload, and the library check report is marked out of date. A deleted season folder or download leaves the drawer: the previous detail shows again, or the drawer closes. A recovery refused because the library is busy (409) changes nothing: only the banner checks again. A retry, a provider switch or a cancellation from a detail, a deletion, and "Add download" opened from a detail and closed after a download, bump `downloadsVersion`: an "Add download" preview is marked out of date, the season folder and anime details load their missing episodes again, and the Season folders and List Anime tables reload their rows silently, as the Dashboard does (§12); the downloads table reloads its rows silently too, at once and after the live "changed" update (§4.11), keeping its page and filters.
+- **Recovery banner** (`season-folders/pendingOperation.jsx`, `usePendingOperation()`): the Dashboard, Downloads, Season folders and Library check pages show the operation left waiting for its recovery (§6.4), with "Run recovery" for admins only. It checks again when the page opens, after a failed season folder operation, after a 409 of a retry or a provider switch, and when the detail drawer closes. After a recovery the Library check runs again, when a report is shown.
 
 ### 4.15 Cancelling and deleting a download
 
@@ -510,7 +511,7 @@ An operation in state `prepared` or `db_saved` **blocks the library**: every gua
 
 If several operations are pending, the oldest one (lowest id) is the one named in that message, recovered or abandoned; each run handles one, so the next one blocks the library until it is recovered too. The pending operation is always read from the database, never from Doctrine's cache (`SeasonFolderOperationRepository::findPending()`).
 
-The recovery runs from the banner of the Downloads, Season folders and Library check pages (`POST /api/season-folder-operations/pending/recover`, §4.14) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
+The recovery runs from the banner of the Dashboard, Downloads, Season folders and Library check pages (`POST /api/season-folder-operations/pending/recover`, §4.14) or with `bin/console anime:season-folders:recover`. The direction comes from the journal state, which is saved in the same transaction as the records:
 
 - `db_saved`: the records point to the targets, so every file is brought to its target name (`done`); the folders the operation created are created again first if one is missing;
 - `prepared`: the records still point to the sources, so every file is brought back (`rolled_back`), in two passes so that chains unwind. Then what the operation created is removed: the `.plexmatch` it wrote in a new series folder (only while its content is still the one written), and the folders it created, deepest first, only when empty. **Only a folder that still has the inode recorded after its `mkdir` is removed**: one the operation did not create (its `mkdir` failed or never ran, or someone made it by hand meanwhile) is never touched. Whatever is left (a folder with other files, a changed `.plexmatch`) is a warning, never a problem. A `.plexmatch` created in a series folder that already existed is not removed.
@@ -536,7 +537,7 @@ Every operation (prepared, with its moves), failure, recovery and completion is 
 
 ### 6.7 In the site (Season folders tab)
 
-- **Table:** an Offset column; a **Missing** column with how many episodes the folder misses (which ones in the tooltip; nothing for a film) and a filter for the folders that miss some (§6.11; the List Anime table has the same column and filter); a red banner while an operation waits for its recovery, with what it was doing, whether the recovery will undo or complete it, and a "Run recovery" button for admins (confirmation first, then the result: done, undone, or the problems left). The same banner is on the Downloads and Library check pages (§4.14).
+- **Table:** an Offset column; a **Missing** column with how many episodes the folder misses (which ones in the tooltip; nothing for a film) and a filter for the folders that miss some (§6.11; the List Anime table has the same column and filter); a red banner while an operation waits for its recovery, with what it was doing, whether the recovery will undo or complete it, and a "Run recovery" button for admins (confirmation first, then the result: done, undone, or the problems left). The same banner is on the Dashboard, Downloads and Library check pages (§4.14).
 - **Create / Edit** (one large drawer opening from the right, `season-folders/SeasonFolderModal.jsx`; `ReorganizationDrawer` of `season-folders/reorganizationPreview.jsx`, shared with Delete and with the Library check actions: 70% of the screen and at least 1300 px wide, the whole width on a phone, resizable from its edge; each opening starts again at that width, except "Add Folder", which keeps the dragged width while the page is open; the sizes come from the CoreBundle `useDrawerSize`): anime (create only: searched by title in the cached list of the selected tracker, anime that already have a season folder are marked; a tracker URL or id can still be pasted for anime that are not in the list), folder (`SeasonFolderPathInput`: "Choose" picks an existing folder in the library tree, which shows the full path; "Type a path" takes a folder that may not exist yet, e.g. `/NewShow/Stagione 1`, normalized like the server; switching keeps the value) and offset ("provider episode N becomes episode N + offset"). Under them, the **suggestions** (`season-folders/SeasonFolderSuggestions.jsx`, §6.9): buttons grouped by series folder, each filling the folder and the offset, with a warning icon when the offset is only a guess. The preview reloads 400 ms after the inputs stop changing, and a late answer never replaces a newer one. The preview of an edit lists the files without a record of the current folder, with a tick on the ones that move with the season (§6.2.1); the confirmation says how many move and how many stay. "Apply" is enabled only when the shown preview is the one of the current inputs, nothing is loading and the plan has no error; it asks for confirmation with the summary. A 409 with a new preview replaces the shown one.
 - **From a download** (Downloads tab) **or an anime** (List anime tab): the detail shows "Associate folder" when the anime of its trigger tracker has no season folder, "Edit association" when it has one; the menu of each row of the Downloads table has a "Season folder…" action that looks the folder up on click and opens the right one. The drawer opens on that tracker and anime, whatever tracker the page shows. Downloads without trigger tracker have no such action.
 - **Pre-filled from the library check:** the drawer can open with a folder, an offset, a library and the "Film in parts" choice given by the caller (`initialFolder`, `initialOffset`, `initialLibrary`, `initialParts`); only the "Library check" page passes them (§8.5). The normal create and edit flows are unchanged.
@@ -663,6 +664,7 @@ A failed redownload whose old file is still there is available.
 | :--- | :--- | :--- |
 | "Missing" column of the Season folders table (`forTracker()`) | Every season folder, whatever the list status; the count is the one of the whole folder | The download records only: three queries for every season folder of the tracker, no disk access. With the filter "Not on disk", also the files of each folder |
 | "Missing" column of the List Anime table (`forList()`) | The anime whose list status is downloaded automatically (`AnimeSettings::downloadStatuses()`), with or without season folder; only the episodes of the anime itself | The records only: five queries for the whole list. With the filter "Not on disk", also the files, as in the detail |
+| "Missing episodes" card of the Dashboard (`forTracker()`, §12) | Every season folder of the main tracker, whatever the list status; each anime with its own episodes only | The records and the files of each folder |
 | Season folder detail (`forSeason()`) | The whole folder | The records and the files of the folder |
 | Anime detail (`SeasonFolderDetails::animeGaps()`) | The same anime as the List Anime column; only its own episodes | The records, their files and the files without record next to them (with a season folder: the same as its detail) |
 
@@ -687,7 +689,7 @@ A detail answers `missing`: `{skipped, disk_read, first, last, count, episodes, 
 **Limits:**
 - A `Stagione 0` (specials) follows the numbers of TheMovieDB, which may skip some: its holes can be normal.
 - A download of an anime with a season folder saved in another folder is not seen: the episode shows as never downloaded, and the preview of "Add download" then says that it is already downloaded.
-- Nothing looks for missing episodes by itself: only the tables and the details show them.
+- Nothing looks for missing episodes by itself, and no command downloads them: only the tables, the details and the Dashboard show them.
 - The section reloads after a change made from the site's drawers, not with the live updates (§4.11).
 
 ---
@@ -836,7 +838,7 @@ Points download records to files found on disk: files moved or renamed by hand, 
 
 All routes are under `anime.<domain>/api` and need `ROLE_USER_ANIME`; the ones marked **admin** need `ROLE_ADMIN_ANIME`.
 
-The session is locked while a request uses it, so the other requests of the same user wait, on every site. The requests that read a provider page (`POST /downloads`, `POST /{tracker}/anime/{id}/missing-episodes`) save the session before they start.
+The session is locked while a request uses it, so the other requests of the same user wait, on every site. The requests that read a provider page (`POST /downloads`, `POST /{tracker}/anime/{id}/missing-episodes`) and the one of the Dashboard, which reads the library disk, save the session before they start.
 
 | Route | Purpose |
 | :--- | :--- |
@@ -860,6 +862,7 @@ The session is locked while a request uses it, so the other requests of the same
 | `POST /library-check/relink/preview`, `POST /library-check/relink` (admin) | Relink records to files found on disk (§8.7) |
 | `GET /library-check/unowned-files?folder=&library=` (admin) | Video files of a folder of a library that no record uses, for a manual pick (§8.7) |
 | `POST /library-check/removed/preview`, `POST /library-check/removed` (admin) | Mark, unmark or redownload downloads whose file is gone on purpose (§8.8) |
+| `GET /dashboard/missing-episodes` (admin) | The "Missing episodes" card of the Dashboard (§12), for the main tracker: `{tracker, disk_read, rows}`, each row `{id, title, status, count, not_out, reasons: [{reason, count, episodes}]}`; `title` and `status` are null for an anime that is no longer in the list |
 | `GET /settings`, `PUT /settings` (admin) | Read and save the settings of the Settings page (§11) |
 | `GET /file-roots` | The libraries of the file manager pages (§10): `[{key, available}]`, `key` = `series` or `films` (only when it is configured), `available` = false when its folder is missing or cannot be read. Never a path |
 | `GET /files/*`, `POST /files/*` (admin, except `POST /files/position` and `POST /files/recent*`: what each user opened) | File manager of the series library (§10) |
@@ -930,3 +933,37 @@ Tests: `tests/AnimeBundle/Controller/ApiFileRootsControllerTest` (the libraries 
 | API keys | "Set" or "Not set" for each client id, secret and key | `.env.local`. The server never sends a value |
 
 Tests: `tests/AnimeBundle/Controller/ApiSettingsControllerTest` (both routes, the secrets, the role, the refresh, also while another one runs), `tests/AnimeBundle/Service/AnimeSettingsTest` (defaults, saved values, automatic filter), `tests/AnimeBundle/Service/EpisodeDownloadManagerTest` (automatic and manual requests).
+
+---
+
+## 12. Dashboard
+
+"Dashboard" is the first entry of the menu and the page at `/` (`assets/components/dashboard/`). It is only for the admins, because it shows things to do: the other users are sent to Downloads (`/downloads`), and the API refuses them.
+
+- **Cards:** one for each kind of thing to do, side by side on a desktop and one under the other on a phone. Each card loads with its own request, so a slow one does not hold the others, and has its own error and empty text.
+- **Tracker:** every card is about the main tracker of the settings (§11). The page has no selector: the server chooses the tracker, and its answers name it.
+- **Recovery banner:** above the cards, as on the other pages (§4.14).
+
+### 12.1 Missing episodes
+
+**Which anime** (`GET /dashboard/missing-episodes`, `ApiDashboardController`): the ones that the "Not on disk" filter of the Season folders table finds (§6.11), whatever their list status, one row for each. A row has only the episodes of its anime, also when several anime share the folder: an episode that belongs to no anime (before the first offset) is in the count of the table, but in no row here. An anime without a season folder is not listed: the List Anime table with the same filter shows it, when its list status is downloaded automatically.
+
+**The table:** title ("MyAnimeList #63053 (not in list)" for an anime that left the list), list status, and the missing episodes by reason, with a filter on the statuses and on the reasons. The number of missing episodes is a column from 1600 px, and the settings of the table add it on a smaller screen. On a phone the status is under the title. A row opens the detail of the season folder. The card loads again after a change made from a detail and at the end of a "Download", not with the live updates (§4.11): each load reads the disk.
+
+**"Download"** (`MissingEpisodesCard.jsx`, `missingDownloads.js`) acts on the selected rows. Nothing is selected at the start.
+
+| Episodes | What happens |
+| :--- | :--- |
+| Never downloaded | Looked for on the provider page (`POST /{tracker}/anime/{id}/missing-episodes`), then queued with the two requests of "Add download" (§4.10): a preview, and a save of the rows that the preview would tick at the start. So no file is replaced and no refusal is recorded. The episodes that may not be out yet are taken too when the page has them, as "Download missing" does |
+| Failed or cancelled | The download is retried (§4.6), as with "Retry" in the detail |
+| File missing | Nothing, unless the box "Also download again the N episodes whose file is gone" of the confirmation is ticked: the file may have been deleted on purpose. The confirmation says that the Library check can link a file that was moved |
+| In progress, removed | Never: they do not count as missing |
+
+- **Confirmation:** how many episodes there are of each kind. "Download" is disabled when the box is the only thing left to choose.
+- **One anime at a time**, from the browser, with the progress and "Stop": `node-services` resolves the links of AnimeWorld one at a time, so more requests together would not be faster. Leaving the page stops the run. What was queued stays queued, and the workers download it by themselves, on the same queue as the new episodes of the day.
+- **At most 50 episodes per request:** each link is resolved twice, and a long series in one request could reach the time limit of the server.
+- **What cannot be done** is listed at the end with its reason, together with how many downloads of that anime were queued: no page, a page that cannot be read or is of another anime, episodes that are not on the page, episodes that the preview would not tick. The row stays, and stays selected. Its detail takes the URL of another page (§6.11).
+- **"Try again"** reads what each anime misses again (`GET /{tracker}/season-folders/{id}/details`) before it sends anything, so a download that is already queued is not sent twice, and one whose file is back is not downloaded again.
+- **Off** while an operation waits for its recovery, and while the library cannot be read (an episode added by hand would look missing): the page says why. When the library stops answering during a run, the run stops.
+
+Tests: `tests/AnimeBundle/Controller/ApiDashboardControllerTest` (rows, main tracker, role), `tests/AnimeBundle/assets/missingDownloads.test.js` (what is sent for each anime, and the reasons).

@@ -606,6 +606,23 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} MissingAnime an anime of the main tracker that misses episodes, with its own ones only
+ * @property {number} id
+ * @property {?string} title null when the anime is not in the list any more, as the status
+ * @property {?string} status key of ANIME_STATUS_CATALOG
+ * @property {number} count how many episodes are missing
+ * @property {number} not_out how many others may not be out yet
+ * @property {{reason: string, count: number, episodes: string}[]} reasons the missing ones by reason (the ones of
+ *           MissingEpisodesRow that count as missing), the episodes as ranges
+ */
+
+/**
+ * @typedef {Object} DashboardAPI the cards of the Dashboard page (admin), always for the main tracker of the settings
+ * @property {() => Promise<axios.AxiosResponse<{tracker: string, disk_read: boolean, rows: MissingAnime[]}>>} missingEpisodes
+ *           disk_read false: the library could not be read, so the rows come from the download records only
+ */
+
+/**
  * @typedef {Object} SettingsAPI the Settings page (admin)
  * @property {() => Promise<axios.AxiosResponse<{settings: AnimeSettings, configuration: AnimeConfiguration}>>} get
  * @property {(data: AnimeSettings) => Promise<axios.AxiosResponse<{settings: AnimeSettings, refreshed: string[]}>>} save
@@ -625,6 +642,7 @@ import axios from "axios";
  * @property {() => LibraryCheckAPI} [libraryCheck]
  * @property {() => FilesAPI} [files]
  * @property {() => SettingsAPI} [settings]
+ * @property {() => DashboardAPI} [dashboard]
  *
  * @property {() => AnimeBundleAPI} [withErrorHandling]
  * @property {(messageData: MessageData) => AnimeBundleAPI} [withLoadingMessage]
@@ -698,6 +716,9 @@ export default function (apiUrl, { message }) {
     api._settings.get = async () => axiosInstance.get(`/settings`);
     api._settings.save = async (data) => axiosInstance.put(`/settings`, data);
 
+    api._dashboard = {};
+    api._dashboard.missingEpisodes = async () => axiosInstance.get(`/dashboard/missing-episodes`);
+
     return {
         ...api,
         tracker: () => api._tracker,
@@ -708,6 +729,7 @@ export default function (apiUrl, { message }) {
         libraryCheck: () => api._libraryCheck,
         files: () => api._files,
         settings: () => api._settings,
+        dashboard: () => api._dashboard,
         withErrorHandling: () => createProxy(
             api,
             (promiseFn) => withErrorHandling(promiseFn, message)

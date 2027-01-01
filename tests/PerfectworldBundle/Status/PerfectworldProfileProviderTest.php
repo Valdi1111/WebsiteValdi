@@ -234,7 +234,7 @@ class PerfectworldProfileProviderTest extends TestCase
         $health = $this->createProvider()->getAccountHealth($account);
 
         self::assertFalse($health->ok);
-        self::assertSame('The Perfect World login is no longer valid: log in again on the site.', $health->problem);
+        self::assertSame('The Perfect World session has expired: log in again on the site.', $health->problem);
     }
 
     public function testAccountHealthReportsAnExpiredToken(): void
@@ -245,7 +245,7 @@ class PerfectworldProfileProviderTest extends TestCase
         $health = $this->createProvider()->getAccountHealth($account);
 
         self::assertFalse($health->ok);
-        self::assertSame('The Perfect World login has expired: log in again on the site.', $health->problem);
+        self::assertSame('The Perfect World session has expired: log in again on the site.', $health->problem);
     }
 
     public function testAccountHealthComparesTheExpiryAsAnInstant(): void
@@ -285,9 +285,9 @@ class PerfectworldProfileProviderTest extends TestCase
      */
     public static function provideExpiryWarnings(): iterable
     {
-        yield 'within a day' => ['+23 hours', 'The Perfect World login expires in less than a day: log in again on the site.'];
-        yield 'one day' => ['+47 hours', 'The Perfect World login expires in 1 day: log in again on the site.'];
-        yield 'the last warning day' => ['+119 hours', 'The Perfect World login expires in 4 days: log in again on the site.'];
+        yield 'within a day' => ['+23 hours', 'The Perfect World session expires in less than a day: log in again on the site.'];
+        yield 'one day' => ['+47 hours', 'The Perfect World session expires in 1 day: log in again on the site.'];
+        yield 'the last warning day' => ['+119 hours', 'The Perfect World session expires in 4 days: log in again on the site.'];
         yield 'not yet' => ['+120 hours', null];
     }
 

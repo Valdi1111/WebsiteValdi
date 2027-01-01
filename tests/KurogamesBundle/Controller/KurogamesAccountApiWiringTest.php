@@ -8,7 +8,7 @@ use App\KurogamesBundle\Command\KurogamesFetchGameProfilesCommand;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Model\Auth\KurogamesLoginStepResult;
-use App\KurogamesBundle\Model\Auth\StartLoginRequest;
+use App\GamesBundle\Model\Auth\StartLoginRequest;
 use App\KurogamesBundle\Service\KurogamesAuthService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;

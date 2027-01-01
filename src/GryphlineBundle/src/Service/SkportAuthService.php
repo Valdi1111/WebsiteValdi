@@ -2,7 +2,7 @@
 
 namespace App\GryphlineBundle\Service;
 
-use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Presenter\AccountSessionPresenter;
 use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Exception\SkportAuthException;
@@ -225,17 +225,11 @@ class SkportAuthService
 
     private function notifyStatus(GryphlineAccount $account, bool $recovered): void
     {
-        $accountId = $account->getId();
-        $notification = new UniversalEmbed()
-            ->setTitle($recovered ? 'Gryphline Session Restored' : 'Gryphline Session Expired')
-            ->setDescription($recovered
-                ? "The session of Gryphline account #{$accountId} is working again."
-                : "Gryphline refused the session of account #{$accountId}: log in again on the site (Re-login). Check-in, reminders, code redemption and pulls sync are paused until then.")
-            ->setColor($recovered ? 0x57F287 : 0xED4245)
-            ->setFooterText('Gryphline account')
-            ->setTimestamp(new \DateTimeImmutable());
+        $now = new \DateTimeImmutable();
 
-        $this->notificationService->sendToUser($account->getUser(), $notification);
+        $this->notificationService->sendToUser($account->getUser(), $recovered
+            ? AccountSessionPresenter::restored('Gryphline', 'Gryphline', $account->getId(), $now)
+            : AccountSessionPresenter::lost('Gryphline', 'Gryphline', $account->getId(), 'Check-in, reminders, code redemption and pulls sync are paused until then.', $now));
     }
 
     /**

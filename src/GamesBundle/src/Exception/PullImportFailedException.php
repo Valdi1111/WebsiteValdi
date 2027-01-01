@@ -1,6 +1,6 @@
 <?php
 
-namespace App\KurogamesBundle\Exception;
+namespace App\GamesBundle\Exception;
 
 /**
  * A backup import that wrote nothing: every banner of the file failed. The message is made of the banner errors

@@ -64,7 +64,7 @@ class CodeNotificationTasksTest extends KernelTestCase
     {
         $profile = self::withId(new PerfectworldGameProfile()->setAccount(new PerfectworldAccount()->setUser(new User()->setDiscordUserId('u1')))->setGameName('Neverness to Everness')->setGameUid('1234567'));
         $repository = $this->createMock(PerfectworldGameProfileRepository::class);
-        $repository->expects($this->exactly(2))->method('findBy')->with(['active' => true, 'codeRedeem' => true, 'gameBiz' => 'nte'])->willReturn([$profile]);
+        $repository->expects($this->exactly(2))->method('findEligibleProfiles')->with('codeRedeem', 'nte')->willReturn([$profile]);
         static::getContainer()->set(PerfectworldGameProfileRepository::class, $repository);
         // The answer of 2027-01-01
         $this->replaceNotifier('[{"code":"WINTERGIFTNTE","rewards":["Annulith x30","Fons x50000","Senior Hunter Guide x3"]}]');

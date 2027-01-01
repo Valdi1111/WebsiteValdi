@@ -180,7 +180,7 @@ class ManualPullService
     {
         $this->assertPullOfProfile($profile, $pull);
         if ($pull->getOrigin() !== PullOrigin::Manual) {
-            throw new BadRequestHttpException('Only a manual pull can be deleted.');
+            throw new BadRequestHttpException('Only pulls added manually can be deleted.');
         }
         $bannerKey = $this->getBannerKeyOf($gameService, $pull);
 
@@ -355,7 +355,7 @@ class ManualPullService
     {
         $lock = $this->lockFactory->createLock(PullBackupImportService::getProfileLockKey((int) $profile->getId()), self::LOCK_TTL_SECONDS);
         if (!$lock->acquire(false)) {
-            throw new PullProfileLockedException(\sprintf('Another pull operation is running for profile #%d: try again in a moment.', (int) $profile->getId()));
+            throw new PullProfileLockedException(\sprintf('Another pull operation is running for profile #%d. Try again in a moment.', (int) $profile->getId()));
         }
 
         return $lock;

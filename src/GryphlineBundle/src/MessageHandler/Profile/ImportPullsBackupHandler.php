@@ -37,6 +37,12 @@ class ImportPullsBackupHandler
         $requeued = false;
 
         try {
+            if ($this->operationTracker->isClosed($operationId)) {
+                $this->logger->notice('Pull import skipped: its operation is closed.', ['operation_id' => $operationId, 'profile_id' => $message->getGameProfileId()]);
+
+                return;
+            }
+
             $profile = $this->gameProfileRepository->find($message->getGameProfileId());
             if ($profile === null) {
                 $this->operationTracker->failOperation($operationId, sprintf(
@@ -48,7 +54,7 @@ class ImportPullsBackupHandler
             }
 
             if (!is_file($filePath)) {
-                $this->operationTracker->failOperation($operationId, 'Uploaded backup file is no longer available on disk.');
+                $this->operationTracker->failOperation($operationId, 'The uploaded file is no longer available. Please upload it again.');
 
                 return;
             }
@@ -75,7 +81,7 @@ class ImportPullsBackupHandler
                 $summary->imported,
                 $summary->skipped
             ));
-        } catch (PullProfileLockedException $e) {
+        } catch (PullProfileLockedException) {
             if ($message->getLockAttempt() < self::MAX_LOCK_RETRIES) {
                 $requeued = true;
                 $this->bus->dispatch(
@@ -93,14 +99,14 @@ class ImportPullsBackupHandler
                 return;
             }
 
-            $this->operationTracker->failOperation($operationId, $e->getMessage());
+            $this->operationTracker->failOperation($operationId, 'Another pull operation is running for this profile. Try again in a moment.');
             $this->logger->warning('Backup pull import timed out waiting for profile lock.', [
                 'operation_id' => $operationId,
                 'profile_id' => $message->getGameProfileId(),
                 'importer' => $message->getImporterKey(),
             ]);
         } catch (\Throwable $e) {
-            $this->operationTracker->failOperation($operationId, $e->getMessage());
+            $this->operationTracker->failOperation($operationId, PullOperationTracker::describeFailure($e));
             $this->logger->error('Backup pull import failed.', [
                 'operation_id' => $operationId,
                 'profile_id' => $message->getGameProfileId(),

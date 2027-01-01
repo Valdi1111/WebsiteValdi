@@ -468,7 +468,7 @@ class ManualPullService
         $profileId = (int) $profile->getId();
         $lock = $this->lockFactory->createLock(PullBackupImportService::getProfileLockKey($profileId), self::LOCK_TTL_SECONDS);
         if (!$lock->acquire(false)) {
-            throw new PullProfileLockedException(sprintf('Another pull operation is running for profile #%d.', $profileId));
+            throw new PullProfileLockedException(sprintf('Another pull operation is running for profile #%d. Try again in a moment.', $profileId));
         }
 
         return $lock;

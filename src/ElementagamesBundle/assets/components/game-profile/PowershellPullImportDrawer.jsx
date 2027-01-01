@@ -1,8 +1,9 @@
 import FormDrawer from "@GamesBundle/components/FormDrawer";
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import BackupPullImportDrawer from "@GamesBundle/components/pulls/BackupPullImportDrawer";
-import { CheckOutlined, CopyOutlined, FileSearchOutlined, UploadOutlined, WindowsOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Space, Steps, Typography } from "antd";
+import PowershellCommand from "@GamesBundle/components/pulls/PowershellCommand";
+import { FileSearchOutlined, UploadOutlined, WindowsOutlined } from "@ant-design/icons";
+import { Alert, Button, Space, Steps, Typography } from "antd";
 import React, { useEffect, useState } from "react";
 
 const { Text } = Typography;
@@ -28,36 +29,16 @@ const SCRIPT_FILE_IMPORTER = {
  */
 export default function PowershellPullImportDrawer({ open, profile, accountId, profileId, activeOperation, onClose, onImportStarted }) {
     const [step, setStep] = useState(0);
-    const [copied, setCopied] = useState(false);
-    const { message } = App.useApp();
     const api = useBackendApi();
 
     const resolvedProfileId = profile?.id ?? profileId;
     const scriptUrl = api.gameProfiles().getPowershellScriptUrl();
-    // TLS 1.2 is switched on first: Windows PowerShell 5.1 may not use it by default
-    const scriptCommand = `[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; irm "${scriptUrl}" | iex`;
 
     useEffect(() => {
         if (!open) {
             setStep(0);
-            setCopied(false);
         }
     }, [open]);
-
-    const handleCopyCommand = () => {
-        if (!navigator.clipboard) {
-            message.info("Select the command and copy it by hand.");
-            return;
-        }
-        navigator.clipboard.writeText(scriptCommand).then(
-            () => {
-                setCopied(true);
-                message.success("PowerShell command copied to clipboard!");
-                setTimeout(() => setCopied(false), 2500);
-            },
-            () => message.info("Select the command and copy it by hand.")
-        );
-    };
 
     const profileLabel = profile?.nickname || profile?.game_name;
 
@@ -73,8 +54,8 @@ export default function PowershellPullImportDrawer({ open, profile, accountId, p
                 open={open && step === 0}
                 onClose={onClose}
                 footer={[
-                    <Button key="close" onClick={onClose}>
-                        Close
+                    <Button key="cancel" onClick={onClose}>
+                        Cancel
                     </Button>,
                     <Button key="upload" type="primary" icon={<UploadOutlined />} onClick={() => setStep(1)}>
                         Upload the file
@@ -127,40 +108,9 @@ export default function PowershellPullImportDrawer({ open, profile, accountId, p
                             ),
                         },
                         {
-                            title: "2. Run it in PowerShell",
+                            title: "2. Run the command in PowerShell (no administrator rights needed)",
                             content: (
-                                <div style={{ marginTop: 8 }}>
-                                    <Text type="secondary">
-                                        Open <strong>Windows PowerShell</strong> on the PC where you play (no administrator rights
-                                        needed) and run:
-                                    </Text>
-                                    <div
-                                        style={{
-                                            display: "flex",
-                                            alignItems: "center",
-                                            // The button goes under a command that leaves it no room (phones)
-                                            flexWrap: "wrap",
-                                            gap: 8,
-                                            background: "#1e1e1e",
-                                            padding: "8px 12px",
-                                            borderRadius: 6,
-                                            marginTop: 6,
-                                            border: "1px solid #333",
-                                        }}
-                                    >
-                                        <code style={{ color: "#4ec9b0", flex: "1 1 240px", wordBreak: "break-all", fontSize: 13 }}>
-                                            {scriptCommand}
-                                        </code>
-                                        <Button
-                                            size="small"
-                                            type={copied ? "primary" : "default"}
-                                            icon={copied ? <CheckOutlined /> : <CopyOutlined />}
-                                            onClick={handleCopyCommand}
-                                        >
-                                            {copied ? "Copied!" : "Copy"}
-                                        </Button>
-                                    </div>
-                                </div>
+                                <PowershellCommand command={`irm "${scriptUrl}" | iex`} />
                             ),
                         },
                         {

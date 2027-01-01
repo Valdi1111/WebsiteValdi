@@ -152,7 +152,7 @@ class ElementagamesProfileProviderTest extends TestCase
         $health = $this->createProvider()->getAccountHealth($account);
 
         self::assertFalse($health->ok);
-        self::assertSame('The Elementa Games session is no longer valid: log in again on the site.', $health->problem);
+        self::assertSame('The Elementa Games session has expired: log in again on the site.', $health->problem);
     }
 
     public function testAnExpiredSessionIsAProblem(): void

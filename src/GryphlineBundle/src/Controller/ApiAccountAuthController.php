@@ -8,7 +8,7 @@ use App\GamesBundle\Security\GameAccountOwnerVoter;
 use App\GamesBundle\Service\GeetestService;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GamesBundle\Model\Auth\LoginStepResult;
-use App\GryphlineBundle\Model\Auth\StartLoginRequest;
+use App\GamesBundle\Model\Auth\StartLoginRequest;
 use App\GryphlineBundle\Service\GryphlineAuthService;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -38,8 +38,8 @@ class ApiAccountAuthController extends AbstractController
     ): Response {
         $result = $this->authService->startLogin(
             user: $user,
-            email: $payload->getEmail(),
-            password: $payload->getPassword(),
+            email: $payload->email,
+            password: $payload->password,
         );
 
         return $this->jsonStepResult($result);
@@ -54,8 +54,8 @@ class ApiAccountAuthController extends AbstractController
     ): Response {
         $result = $this->authService->startLogin(
             user: $user,
-            email: $payload->getEmail(),
-            password: $payload->getPassword(),
+            email: $payload->email,
+            password: $payload->password,
             reloginAccount: $account,
         );
 

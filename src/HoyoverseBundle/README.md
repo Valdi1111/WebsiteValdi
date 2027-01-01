@@ -44,7 +44,7 @@ Supported features for each game are declared through **Capability Interfaces**:
 | Interface | Associated Trait | Fields / Flags Exposed by Normalizer | Purpose / Enabled Feature |
 | :--- | :--- | :--- | :--- |
 | `HasHoyolabCheckInInterface` | `HoyolabCheckInTrait` *(in `GameService`)* | `hoyolabCheckIn`, `hoyolabMissedCheckIn` | The game supports HoYoLAB daily check-in (`info`, `home`, `sign`), enabling **Auto Check-In** and **Missed Check-In**. |
-| `HasCodeRedemptionInterface` | `CodeRedemptionTrait` | `codeRedeem` | The game has a public promo code source (`api.ennead.cc`). When implemented alone (*HI3*, *ToT*), sends notifications for **manual in-game redemption**. |
+| `HasCodeRedemptionInterface` | `CodeRedemptionTrait` | `codeRedeem` | The game has a public promo code source (`api.ennead.cc`). When implemented alone (*HI3*, *ToT*), sends notifications for **manual in-game redemption**. The profile JSON has `has_web_redemption`, so that the setting is shown as a notification for these games. |
 | `HasAutoCodeRedemptionInterface` | `AutoCodeRedemptionTrait` | `codeRedeem` | Extends `HasCodeRedemptionInterface`: the game exposes `webExchangeCdkeyRisk` (*GI*, *HSR*, *ZZZ*), enabling **automatic API code redemption**. |
 | `HasExpeditionsInterface` | `NotesTrait` | `expeditionsCheck` | The game includes expeditions/assignments in Real-Time Notes (*GI*, *HSR*), enabling **Expeditions Reminder**. |
 | `HasRealmCurrencyInterface` | `NotesTrait` | `realmCurrencyCheck`, `realmCurrencyThreshold` | The game includes Serenitea Pot currency in Real-Time Notes (*GI*), enabling **Realm Currency Reminder**. |
@@ -92,7 +92,7 @@ As an alternative to credentials login, the **Paste Cookie** tab allows pasting 
 - **Behavior**: `UpdateCookieMessageHandler` iterates over all accounts with `stoken_v2` and refreshes `ltoken_v2` and `cookie_token_v2`.
 - **Status Notifications**: notifies the user only on state transitions (first failure or recovery back to healthy). Each account is saved before its notification and before the next account.
 - **Outages are not failures**: when HoYoverse cannot be reached (no network, DNS, timeout, HTTP 5xx/429, a body that is not JSON) or gives any other answer without the two tokens (such as "System busy"), `HoyolabCookieUtilsService::renew()` throws `HoyolabUnavailableException`. The task then keeps the account state, sends no notification and tries again at the next run; only `retcode -100`, which asks to log in, sets `cookie_refresh_failed`. During an email/password login the same outage stops the login with `502 HoYoverse could not be reached to complete the login. Please try again later.` and nothing is saved.
-- **Account badges**: "Session Active" (tooltip: `last_cookie_refreshed_at`) or "Session Refresh Failed" when `cookie_refresh_failed` is set; "Auto-Renew" and "Code Redemption" only tell whether the stored cookie contains `stoken_v2` and the redemption tokens, not whether they are still valid.
+- **Account badges**: "Session Active" (tooltip: `last_cookie_refreshed_at`) or "Session Expired" when `cookie_refresh_failed` is set; "Auto-Renew" and "Code Redemption" only tell whether the stored cookie contains `stoken_v2` and the redemption tokens, not whether they are still valid.
 
 ### 2.4 Refused Session
 What HoYoLAB answers when neither `ltoken_v2` nor `cookie_token_v2` is valid (measured with altered tokens on 2026-12-31):

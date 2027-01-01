@@ -82,7 +82,7 @@ class CodeRedeemBatchHandler
     {
         try {
             $featureField = $message->getFeatureFlagField();
-            $gameProfiles = $this->gameProfileRepository->findEligibleProfiles($featureField, gameId: $gameService::getGameId());
+            $gameProfiles = $this->gameProfileRepository->findEligibleProfiles($featureField, gameBiz: $gameService::getGameBiz());
             if ($gameProfiles === []) {
                 return;
             }

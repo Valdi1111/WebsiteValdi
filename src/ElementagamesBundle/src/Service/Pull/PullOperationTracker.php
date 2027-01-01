@@ -5,6 +5,7 @@ namespace App\ElementagamesBundle\Service\Pull;
 use App\ElementagamesBundle\Repository\ElementagamesGameProfileRepository;
 use App\GamesBundle\Service\AbstractPullOperationTracker;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -24,24 +25,10 @@ class PullOperationTracker extends AbstractPullOperationTracker
         ?string $gamesDomain = null,
         #[Target('elementagames')]
         ?LoggerInterface $logger = null,
-        private readonly ?ElementagamesGameProfileRepository $profileRepository = null,
+        ?ElementagamesGameProfileRepository $profileRepository = null,
+        ?ClockInterface $clock = null,
     ) {
-        parent::__construct($cachePool, $mercureHub, $gamesDomain, $logger);
-    }
-
-    protected function getProfileOwnerId(int $profileId): ?int
-    {
-        try {
-            return $this->profileRepository?->find($profileId)?->getAccount()?->getUser()?->getId();
-        } catch (\Throwable) {
-            // No owner: the operation is tracked all the same, and its pages read it when they poll
-            return null;
-        }
-    }
-
-    protected function getProfileRepository(): ?ElementagamesGameProfileRepository
-    {
-        return $this->profileRepository;
+        parent::__construct($cachePool, $mercureHub, $gamesDomain, $logger, $profileRepository, $clock);
     }
 
     protected function getProviderKey(): string

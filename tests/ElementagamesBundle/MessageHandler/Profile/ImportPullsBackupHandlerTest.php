@@ -8,6 +8,7 @@ use App\ElementagamesBundle\MessageHandler\Profile\ImportPullsBackupHandler;
 use App\ElementagamesBundle\Repository\ElementagamesGameProfileRepository;
 use App\ElementagamesBundle\Service\Pull\PullBackupImportService;
 use App\ElementagamesBundle\Service\Pull\PullOperationTracker;
+use App\GamesBundle\Exception\PullImportFailedException;
 use App\GamesBundle\Exception\PullProfileLockedException;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
@@ -86,7 +87,7 @@ class ImportPullsBackupHandlerTest extends TestCase
 
         $operation = $this->tracker->getOperation($operationId);
         self::assertSame('failed', $operation['status']);
-        self::assertSame('Another pull import is running for this profile.', $operation['error']);
+        self::assertSame('Another pull operation is running for this profile. Try again in a moment.', $operation['error']);
         self::assertFileDoesNotExist($this->file);
     }
 
@@ -105,11 +106,38 @@ class ImportPullsBackupHandlerTest extends TestCase
     public function testAFailedImportReportsItsMessage(): void
     {
         $importService = $this->createStub(PullBackupImportService::class);
-        $importService->method('import')->willThrowException(new \RuntimeException('Standard Repertoire: The records are not sorted newest first'));
+        $importService->method('import')->willThrowException(new PullImportFailedException('Standard Repertoire: The records are not sorted newest first'));
         [$operationId, $message] = $this->message();
 
         ($this->handler(new ElementagamesGameProfile(), $importService))($message);
 
         self::assertSame('Standard Repertoire: The records are not sorted newest first', $this->tracker->getOperation($operationId)['error']);
+    }
+
+    public function testATechnicalErrorIsNotShown(): void
+    {
+        $importService = $this->createStub(PullBackupImportService::class);
+        $importService->method('import')->willThrowException(new \RuntimeException('SQLSTATE[HY000]: General error'));
+        [$operationId, $message] = $this->message();
+
+        ($this->handler(new ElementagamesGameProfile(), $importService))($message);
+
+        self::assertSame('Unexpected error during the import.', $this->tracker->getOperation($operationId)['error']);
+    }
+
+    /**
+     * An import closed because it stopped responding, whose message is consumed later.
+     */
+    public function testAClosedOperationImportsNothing(): void
+    {
+        $importService = $this->createMock(PullBackupImportService::class);
+        $importService->expects($this->never())->method('import');
+        [$operationId, $message] = $this->message();
+        $this->tracker->failOperation($operationId, PullOperationTracker::STALE_MESSAGE);
+
+        ($this->handler(new ElementagamesGameProfile(), $importService))($message);
+
+        self::assertSame('failed', $this->tracker->getOperation($operationId)['status']);
+        self::assertFileDoesNotExist($this->file);
     }
 }

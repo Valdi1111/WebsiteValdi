@@ -152,7 +152,7 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
                     );
                 } catch (\Throwable $e) {
                     if ($operationId !== null) {
-                        $this->operationTracker->failSyncBanner($operationId, $gachaType, $e->getMessage(), $bannerName);
+                        $this->operationTracker->failSyncBanner($operationId, $gachaType, PullOperationTracker::describeFailure($e), $bannerName);
                     }
                     throw $e;
                 }
@@ -188,7 +188,7 @@ class SyncPullsPageProfileHandler extends AbstractProfileTaskMessageHandler
                 // The authkey may be the reason: the next attempt asks for another one
                 $this->getAuthkeys()->delete((string) $profile->getId());
                 if ($operationId !== null) {
-                    $this->operationTracker->failSyncBanner($operationId, $gachaType, $e->getMessage(), $bannerName);
+                    $this->operationTracker->failSyncBanner($operationId, $gachaType, PullOperationTracker::describeFailure($e), $bannerName);
                 }
                 throw $e;
             }

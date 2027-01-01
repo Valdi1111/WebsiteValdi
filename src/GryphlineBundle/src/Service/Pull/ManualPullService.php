@@ -175,7 +175,7 @@ class ManualPullService
     {
         $this->assertOwnPull($profile, $pull);
         if ($pull->getOrigin() !== PullOrigin::Manual) {
-            throw new BadRequestHttpException('Only manual pulls can be deleted.');
+            throw new BadRequestHttpException('Only pulls added manually can be deleted.');
         }
         $bannerGroup = $this->getBannerGroupOfPull($gameService, $pull);
 

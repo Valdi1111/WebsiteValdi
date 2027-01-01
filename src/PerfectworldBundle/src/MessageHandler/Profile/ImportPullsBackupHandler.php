@@ -29,6 +29,12 @@ class ImportPullsBackupHandler
         $operationId = $message->getOperationId();
 
         try {
+            if ($this->operationTracker->isClosed($operationId)) {
+                $this->logger->notice('Pull import skipped: its operation is closed.', ['operation_id' => $operationId, 'profile_id' => $message->getGameProfileId()]);
+
+                return;
+            }
+
             $profile = $this->gameProfileRepository->find($message->getGameProfileId());
             if ($profile === null) {
                 $this->operationTracker->failOperation($operationId, sprintf('Game profile #%d not found.', $message->getGameProfileId()));
@@ -38,7 +44,7 @@ class ImportPullsBackupHandler
 
             foreach ($message->getFilePaths() as $filePath) {
                 if (!is_file($filePath)) {
-                    $this->operationTracker->failOperation($operationId, 'Uploaded files are no longer available on disk.');
+                    $this->operationTracker->failOperation($operationId, 'The uploaded file is no longer available. Please upload it again.');
 
                     return;
                 }
@@ -67,9 +73,9 @@ class ImportPullsBackupHandler
         } catch (PullProfileLockedException) {
             // No automatic sync competes for the lock: another import, a manual edit or the
             // realign after a catalog backfill holds it
-            $this->operationTracker->failOperation($operationId, 'Another pull operation (import or manual edit) is running for this profile.');
+            $this->operationTracker->failOperation($operationId, 'Another pull operation is running for this profile. Try again in a moment.');
         } catch (\Throwable $e) {
-            $this->operationTracker->failOperation($operationId, $e->getMessage());
+            $this->operationTracker->failOperation($operationId, PullOperationTracker::describeFailure($e));
             $this->logger->error('Pull import failed.', [
                 'operation_id' => $operationId,
                 'profile_id' => $message->getGameProfileId(),

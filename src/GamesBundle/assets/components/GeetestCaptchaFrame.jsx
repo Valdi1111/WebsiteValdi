@@ -78,7 +78,7 @@ export default function GeetestCaptchaFrame({
                 showIcon
                 icon={<SafetyCertificateOutlined />}
                 title="Security Verification Required"
-                description="Please complete the interactive puzzle in the frame below to continue signing in."
+                description="Please complete the captcha in the frame below to continue signing in."
             />
 
             <div

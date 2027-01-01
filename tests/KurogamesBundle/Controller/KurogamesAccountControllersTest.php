@@ -13,7 +13,7 @@ use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Exception\KurogamesAuthException;
 use App\KurogamesBundle\Exception\KurogamesUnavailableException;
 use App\KurogamesBundle\Model\Auth\KurogamesLoginStepResult;
-use App\KurogamesBundle\Model\Auth\StartLoginRequest;
+use App\GamesBundle\Model\Auth\StartLoginRequest;
 use App\KurogamesBundle\Repository\KurogamesAccountRepository;
 use App\KurogamesBundle\Service\KurogamesAuthService;
 use App\KurogamesBundle\Service\KurogamesProfileSyncService;

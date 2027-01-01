@@ -113,7 +113,7 @@ class PullBackupImportServiceTest extends TestCase
 
         $importer = new SilverPalaceHistoryExportImporter(new SilverPalaceService(new NullLogger()));
 
-        return new PullBackupImportService($entityManager, $repository, new PullBackupImporterManager([$importer]), $this->lockFactory, $this->clock);
+        return new PullBackupImportService($entityManager, $repository, new PullBackupImporterManager([$importer]), $this->lockFactory, $this->clock, new NullLogger());
     }
 
     private static function identity(ElementagamesPull $pull): string

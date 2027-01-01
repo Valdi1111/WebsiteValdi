@@ -8,7 +8,7 @@ use App\GamesBundle\Service\GeetestService;
 use App\GryphlineBundle\Controller\ApiAccountAuthController;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GamesBundle\Model\Auth\LoginStepResult;
-use App\GryphlineBundle\Model\Auth\StartLoginRequest;
+use App\GamesBundle\Model\Auth\StartLoginRequest;
 use App\GryphlineBundle\Service\GryphlineAuthService;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
@@ -67,9 +67,7 @@ class GryphlineAuthControllerTest extends TestCase
         $controller = new ApiAccountAuthController($authService, $geetestService);
         $this->attachMockContainer($controller);
 
-        $payload = (new StartLoginRequest())
-            ->setEmail('doctor@gryphline.com')
-            ->setPassword('pwd123');
+        $payload = new StartLoginRequest('doctor@gryphline.com', 'pwd123');
 
         $this->assertSame(Response::HTTP_OK, $controller->loginStart($user, $payload)->getStatusCode());
         $this->assertSame(Response::HTTP_OK, $controller->reloginStart($user, $account, $payload)->getStatusCode());

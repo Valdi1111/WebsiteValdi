@@ -4,7 +4,6 @@ namespace App\HoyoverseBundle\Status;
 
 use App\GamesBundle\Model\Endgame\EndgameDefinition;
 use App\GamesBundle\Model\Game\HasEndgamesInterface;
-use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\GameAccountInterface;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Profile\AccountHealth;
@@ -27,10 +26,7 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
  */
 class HoyoverseProfileProvider extends AbstractGameProfileProvider
 {
-    /**
-     * Slug and aliases by game biz; a game service missing here gets a slug derived from its name.
-     */
-    private const array SLUGS = [
+    protected const array SLUGS = [
         'hk4e_global' => ['gi', ['genshin', 'genshin-impact']],
         'hkrpg_global' => ['hsr', ['starrail', 'star-rail', 'honkai-star-rail']],
         'nap_global' => ['zzz', ['zenless', 'zenless-zone-zero']],
@@ -42,15 +38,16 @@ class HoyoverseProfileProvider extends AbstractGameProfileProvider
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameBiz
      */
     public function __construct(
-        private readonly HoyoverseAccountRepository $accountRepository,
-        private readonly HoyoverseGameProfileRepository $gameProfileRepository,
+        HoyoverseAccountRepository $accountRepository,
+        HoyoverseGameProfileRepository $gameProfileRepository,
         private readonly HoyolabCookieUtilsService $cookieUtils,
         #[AutowireLocator(services: 'hoyoverse.game.biz', indexAttribute: 'key')]
-        private readonly ServiceCollectionInterface $locatorByGameBiz,
+        ServiceCollectionInterface $locatorByGameBiz,
         /** @var array<string, array<string, array{days_before_end: int}>> game key => mode key => window */
         #[Autowire(param: 'hoyoverse.endgames_reminder')]
         private readonly array $endgamesReminder = [],
     ) {
+        parent::__construct($accountRepository, $gameProfileRepository, $locatorByGameBiz);
     }
 
     public function getEndgameDaysBeforeEnd(HasEndgamesInterface $game, EndgameDefinition $mode): int
@@ -68,18 +65,6 @@ class HoyoverseProfileProvider extends AbstractGameProfileProvider
         return HoyoverseGameProfile::class;
     }
 
-    public function findProfilesOf(User $user): array
-    {
-        $profiles = [];
-        foreach ($this->accountRepository->findBy(['user' => $user], ['id' => 'ASC']) as $account) {
-            foreach ($account->getGameProfiles() as $profile) {
-                $profiles[] = $profile;
-            }
-        }
-
-        return self::activeInOrder($profiles);
-    }
-
     public function getSettings(): array
     {
         return HoyoverseProfileSettings::all();
@@ -88,31 +73,18 @@ class HoyoverseProfileProvider extends AbstractGameProfileProvider
     public function getAccountHealth(GameAccountInterface $account): AccountHealth
     {
         if ($account instanceof HoyoverseAccount && $account->isCookieRefreshFailed() === true) {
-            return AccountHealth::problem('The HoYoLAB session could not be refreshed: log in again on the site.');
+            return AccountHealth::problem('The HoYoLAB session has expired: log in again on the site.');
         }
 
         return AccountHealth::ok();
     }
 
-    protected function createGameDescriptors(): iterable
+    /**
+     * HoYoverse game services have no icon.
+     */
+    protected function getGameIconUrl(object $gameService): ?string
     {
-        // Keyed by the tag attribute, i.e. the game biz, in the order of the locator
-        /** @var GameInterface $gameService */
-        foreach ($this->locatorByGameBiz as $gameBiz => $gameService) {
-            yield $this->describeGame((string) $gameBiz, $gameService->getGameName(), null, self::SLUGS);
-        }
-    }
-
-    protected function findProfile(int $profileId): ?HoyoverseGameProfile
-    {
-        return $this->gameProfileRepository->find($profileId);
-    }
-
-    protected function findGameService(GameProfileInterface $profile): ?GameInterface
-    {
-        $gameBiz = $profile->getGameBiz();
-
-        return $gameBiz !== null && $this->locatorByGameBiz->has($gameBiz) ? $this->locatorByGameBiz->get($gameBiz) : null;
+        return null;
     }
 
     protected function createAccountData(GameProfileInterface $profile, object $gameService): RuntimeAccountData

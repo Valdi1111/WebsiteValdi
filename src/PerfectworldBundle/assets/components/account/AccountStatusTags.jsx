@@ -1,4 +1,5 @@
-import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, KeyOutlined, MailOutlined } from "@ant-design/icons";
+import SessionStatusTag from "@GamesBundle/components/account/SessionStatusTag";
+import { CheckCircleOutlined, ClockCircleOutlined, KeyOutlined, MailOutlined } from "@ant-design/icons";
 import { Tag, Tooltip } from "antd";
 import React from "react";
 
@@ -32,13 +33,9 @@ export default function AccountStatusTags({ account }) {
         )}
 
         {isExpired ? (
-            <Tooltip title="The Perfect World session token is no longer valid. Click Re-login to sign in again.">
-                <Tag color="error" icon={<CloseCircleOutlined />} style={{ margin: 0 }}>
-                    Login Expired
-                </Tag>
-            </Tooltip>
+            <SessionStatusTag refreshFailed />
         ) : daysLeft !== null && (
-            <Tooltip title={`Token valid until ${new Date(account.token_expires_at).toLocaleString()}`}>
+            <Tooltip title={`Session valid until ${new Date(account.token_expires_at).toLocaleString()}`}>
                 <Tag
                     color={daysLeft < EXPIRY_WARNING_DAYS ? "warning" : "green"}
                     icon={daysLeft < EXPIRY_WARNING_DAYS ? <ClockCircleOutlined /> : <CheckCircleOutlined />}

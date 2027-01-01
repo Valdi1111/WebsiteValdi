@@ -1,6 +1,6 @@
 import AccountStatusTags, { getReloginState } from "@PerfectworldBundle/components/account/AccountStatusTags";
 import AddAccountDrawer from "@PerfectworldBundle/components/account/AddAccountDrawer";
-import CodeNotificationSettings from "@GamesBundle/components/game-profile/CodeNotificationSettings";
+import CodeSettings from "@GamesBundle/components/game-profile/CodeSettings";
 import { CompassOutlined } from "@ant-design/icons";
 import React from "react";
 
@@ -20,7 +20,7 @@ export default {
         defaults: {
             code_redeem: true,
         },
-        Sections: CodeNotificationSettings,
+        Sections: CodeSettings,
     },
     pullsExtraImporters: [],
 };

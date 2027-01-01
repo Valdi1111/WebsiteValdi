@@ -39,7 +39,6 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 class ImportConveneRecordsHandler
 {
     public const string EXPIRED_MESSAGE = 'The Convene link has expired (it lasts about an hour): open the Convene History in game again and copy the new link.';
-    public const string UNEXPECTED_MESSAGE = 'Unexpected error during the import.';
 
     private const int LOCK_RETRY_DELAY_MS = 2000;
     private const int MAX_LOCK_RETRIES = 30;
@@ -69,7 +68,7 @@ class ImportConveneRecordsHandler
                     'exception_class' => $e::class,
                     'card_pool_type' => $message->getCardPoolType(),
                 ]);
-                $this->closeOperation($message->getOperationId(), self::UNEXPECTED_MESSAGE);
+                $this->operationTracker->failOperation($message->getOperationId(), PullOperationTracker::UNEXPECTED_MESSAGE);
             } catch (\Throwable) {
                 // Best effort: the operation is then closed by the stale check of the next import
             }
@@ -100,7 +99,7 @@ class ImportConveneRecordsHandler
 
         $profile = $this->gameProfileRepository->find($message->getGameProfileId());
         if (null === $profile) {
-            $this->closeOperation($operationId, \sprintf('Game profile #%d not found.', $message->getGameProfileId()));
+            $this->operationTracker->failOperation($operationId, \sprintf('Game profile #%d not found.', $message->getGameProfileId()));
 
             return;
         }
@@ -108,7 +107,7 @@ class ImportConveneRecordsHandler
         $rawUrl = $this->operationTracker->getConveneUrl($operationId);
         if (null === $rawUrl) {
             // Kept as long as the operation: gone means the hour of the link has passed
-            $this->closeOperation($operationId, self::EXPIRED_MESSAGE);
+            $this->operationTracker->failOperation($operationId, self::EXPIRED_MESSAGE);
 
             return;
         }
@@ -117,7 +116,7 @@ class ImportConveneRecordsHandler
             $url = ConveneUrl::fromString($rawUrl);
         } catch (\InvalidArgumentException $e) {
             // Message of the bundle: it never quotes the URL
-            $this->closeOperation($operationId, $e->getMessage());
+            $this->operationTracker->failOperation($operationId, $e->getMessage());
 
             return;
         }
@@ -137,7 +136,7 @@ class ImportConveneRecordsHandler
                 return;
             }
 
-            $this->operationTracker->failSyncBanner($operationId, $bannerKey, 'Another pull operation is running for this profile.', $bannerName);
+            $this->operationTracker->failSyncBanner($operationId, $bannerKey, 'Another pull operation is running for this profile. Try again in a moment.', $bannerName);
         } catch (KurogamesRecordExpiredException) {
             if ($message->getExpiredAttempt() < self::MAX_EXPIRED_RETRIES && self::hasCompletedBanner($operation)) {
                 // The link worked for an earlier type: more likely a passing failure than an expiry
@@ -148,7 +147,7 @@ class ImportConveneRecordsHandler
             }
 
             // Every type would answer the same: the operation ends here, with the remaining banners
-            $this->closeOperation($operationId, self::EXPIRED_MESSAGE);
+            $this->operationTracker->failOperation($operationId, self::EXPIRED_MESSAGE);
             $this->logger->notice(\sprintf('Convene import of profile #%d stopped at %s: the record id has expired.', $profile->getId(), $bannerName));
 
             return;
@@ -157,7 +156,7 @@ class ImportConveneRecordsHandler
             $this->operationTracker->failSyncBanner($operationId, $bannerKey, $e->getMessage(), $bannerName);
             $this->logger->warning(\sprintf('Convene import of profile #%d failed for %s: %s', $profile->getId(), $bannerName, $e->getMessage()));
         } catch (\Throwable $e) {
-            $this->operationTracker->failSyncBanner($operationId, $bannerKey, self::UNEXPECTED_MESSAGE, $bannerName);
+            $this->operationTracker->failSyncBanner($operationId, $bannerKey, PullOperationTracker::UNEXPECTED_MESSAGE, $bannerName);
             $this->logger->error(\sprintf('Convene import of profile #%d failed for %s.', $profile->getId(), $bannerName), [
                 'exception_class' => $e::class,
             ]);
@@ -189,20 +188,8 @@ class ImportConveneRecordsHandler
         try {
             $this->bus->dispatch($message, $delayMs > 0 ? [new DelayStamp($delayMs)] : []);
         } catch (\Throwable $e) {
-            $this->closeOperation($operationId, 'The import could not be queued.');
+            $this->operationTracker->failOperation($operationId, 'The import could not be queued.');
             $this->logger->error('Convene import could not be queued.', ['exception_class' => $e::class]);
-        }
-    }
-
-    /**
-     * Fails the operation and drops its URL.
-     */
-    private function closeOperation(string $operationId, string $error): void
-    {
-        try {
-            $this->operationTracker->failOperation($operationId, $error);
-        } finally {
-            $this->operationTracker->forgetConveneUrl($operationId);
         }
     }
 

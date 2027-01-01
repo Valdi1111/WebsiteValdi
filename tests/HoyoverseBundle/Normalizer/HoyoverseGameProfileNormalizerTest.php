@@ -183,6 +183,17 @@ class HoyoverseGameProfileNormalizerTest extends TestCase
         $this->assertFalse($flag(HonkaiImpact3rdService::GAME_ID, new HonkaiImpact3rdService(new NullLogger()), $redemption), 'Codes only in the game');
     }
 
+    /**
+     * The setting of the codes is a redemption for these games and a notification for the others.
+     */
+    public function testOnlySomeGamesHaveAWebRedemption(): void
+    {
+        $flag = fn (int $gameId, object $gameService): bool => $this->normalizeWithCookie($gameId, $gameService, null, $this->createCookieUtils())['has_web_redemption'];
+
+        $this->assertTrue($flag(GenshinImpactService::GAME_ID, new GenshinImpactService(new NullLogger())));
+        $this->assertFalse($flag(HonkaiImpact3rdService::GAME_ID, new HonkaiImpact3rdService(new NullLogger())));
+    }
+
     public function testSRankHistoryImportNeedsTheGameAndAUsableHoyolabCookie(): void
     {
         $cookieUtils = $this->createCookieUtils();

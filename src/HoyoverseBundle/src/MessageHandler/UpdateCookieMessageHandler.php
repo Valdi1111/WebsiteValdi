@@ -2,7 +2,7 @@
 
 namespace App\HoyoverseBundle\MessageHandler;
 
-use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Presenter\AccountSessionPresenter;
 use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Exception\ConfigurationException;
@@ -112,19 +112,11 @@ class UpdateCookieMessageHandler
      */
     public function notifyStatus(HoyoverseAccount $account, bool $recovered): void
     {
-        $accountId = $account->getId();
-        $title = $recovered ? 'HoYoLAB Cookie Refresh Restored' : 'HoYoLAB Cookie Refresh Failed';
-        $description = $recovered
-            ? "Cookie refresh is working again for HoYoLAB account #{$accountId}."
-            : "The session of HoYoLAB account #{$accountId} can no longer be renewed: log in again on the site (Re-login), or check-in, reminders and code redemption will stop.";
+        $now = new \DateTimeImmutable();
 
-        $notification = new UniversalEmbed()
-            ->setTitle($title)
-            ->setDescription($description)
-            ->setColor($recovered ? 0x57F287 : 0xED4245)
-            ->setFooterText('HoYoverse account')
-            ->setTimestamp(new \DateTimeImmutable());
-
-        $this->notificationService->sendToUser($account->getUser(), $notification);
+        $this->notificationService->sendToUser($account->getUser(), $recovered
+            ? AccountSessionPresenter::restored('HoYoLAB', 'HoYoverse', $account->getId(), $now)
+            // The stored cookie can still work for a while: only its renewal was refused
+            : AccountSessionPresenter::lost('HoYoLAB', 'HoYoverse', $account->getId(), 'Check-in, reminders and code redemption stop when the current cookie expires.', $now));
     }
 }

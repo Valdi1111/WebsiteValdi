@@ -2,34 +2,15 @@
 
 namespace App\PerfectworldBundle\Model\Pull;
 
+use App\GamesBundle\Model\Pull\BackupImporterInterface;
+use App\GamesBundle\Model\Pull\PullFileInspection;
 use App\PerfectworldBundle\Entity\PerfectworldGameProfile;
-use App\PerfectworldBundle\Model\Game\GameInterface;
 
 /**
  * Pull history importer for one third-party export format (tagged via _instanceof in services.yaml).
  */
-interface PullBackupImporterInterface
+interface PullBackupImporterInterface extends BackupImporterInterface
 {
-    public static function getKey(): string;
-
-    public function getLabel(): string;
-
-    public function getDescription(): string;
-
-    /**
-     * Accepted file extensions (e.g. ['.json']).
-     *
-     * @return list<string>
-     */
-    public function getAcceptedExtensions(): array;
-
-    /**
-     * Game services this importer applies to.
-     *
-     * @return list<class-string<GameInterface>>
-     */
-    public static function getSupportedGameServices(): array;
-
     /**
      * Maximum number of files accepted in one upload (1 = single file).
      */

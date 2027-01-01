@@ -1,30 +1,38 @@
 import { useCallback, useRef, useState } from "react";
 
 /**
- * Shared state machine of the direct-login wizard: credentials -> captcha -> (provider steps) -> authenticated.
+ * Shared state machine of the direct-login wizard: credentials -> captcha or email code -> authenticated.
  *
- * - `captcha_required` moves to the "captcha" step, `authenticated` resets the wizard and calls onLoginSuccess.
- * - Any other status is passed to onStatus(data, { setStep }) so providers can add their own steps
- *   (e.g. HoYoverse email verification).
- * - onReset lets the provider clear its own forms and timers when the wizard is reset.
+ * - `captcha_required` moves to the "captcha" step, `email_verification_required` to the "email_code" one, and
+ *   `authenticated` resets the wizard and calls onLoginSuccess.
+ * - `reset` starts again from nothing, `back` goes to the credentials and keeps the email typed before.
  *
- * @param {{ api: Object, reloginAccount: ?Object, onLoginSuccess?: Function, onStatus?: Function, onReset?: Function }} options
+ * @param {{ api: Object, reloginAccount: ?Object, onLoginSuccess?: Function }} options
  */
-export default function useLoginWizard({ api, reloginAccount = null, onLoginSuccess, onStatus, onReset }) {
+export default function useLoginWizard({ api, reloginAccount = null, onLoginSuccess }) {
     const [step, setStep] = useState("credentials");
     const [loginSessionId, setLoginSessionId] = useState(null);
     const [loading, setLoading] = useState(false);
+    // Email (or username) of the login in progress
+    const [email, setEmail] = useState(null);
+    // When the last email code was sent (ms)
+    const [codeSentAt, setCodeSentAt] = useState(null);
 
-    // Always call the latest callbacks without re-creating the handlers below
-    const callbacksRef = useRef({});
-    callbacksRef.current = { onLoginSuccess, onStatus, onReset };
+    // Always call the latest callback without re-creating the handlers below
+    const onLoginSuccessRef = useRef(onLoginSuccess);
+    onLoginSuccessRef.current = onLoginSuccess;
 
-    const reset = useCallback(() => {
+    const back = useCallback(() => {
         setStep("credentials");
         setLoginSessionId(null);
         setLoading(false);
-        callbacksRef.current.onReset?.();
+        setCodeSentAt(null);
     }, []);
+
+    const reset = useCallback(() => {
+        back();
+        setEmail(null);
+    }, [back]);
 
     const handleStepResult = useCallback((data) => {
         if (!data) {
@@ -37,11 +45,12 @@ export default function useLoginWizard({ api, reloginAccount = null, onLoginSucc
 
         if (data.status === "captcha_required") {
             setStep("captcha");
+        } else if (data.status === "email_verification_required") {
+            setStep("email_code");
+            setCodeSentAt(Date.now());
         } else if (data.status === "authenticated") {
             reset();
-            callbacksRef.current.onLoginSuccess?.(data.account);
-        } else {
-            callbacksRef.current.onStatus?.(data, { setStep });
+            onLoginSuccessRef.current?.(data.account);
         }
     }, [reset]);
 
@@ -57,11 +66,15 @@ export default function useLoginWizard({ api, reloginAccount = null, onLoginSucc
             .finally(() => setLoading(false));
     }, [handleStepResult]);
 
-    const start = useCallback((payload) => run(
-        reloginAccount
-            ? api.withErrorHandling().accounts().reloginStart(reloginAccount.id, payload)
-            : api.withErrorHandling().accounts().loginStart(payload)
-    ), [api, reloginAccount, run]);
+    const start = useCallback((payload) => {
+        setEmail(payload.email ?? payload.account ?? null);
+
+        return run(
+            reloginAccount
+                ? api.withErrorHandling().accounts().reloginStart(reloginAccount.id, payload)
+                : api.withErrorHandling().accounts().loginStart(payload)
+        );
+    }, [api, reloginAccount, run]);
 
     const submitCaptcha = useCallback((captchaPayload) => {
         if (!loginSessionId) {
@@ -73,5 +86,24 @@ export default function useLoginWizard({ api, reloginAccount = null, onLoginSucc
         }));
     }, [api, loginSessionId, run]);
 
-    return { step, setStep, loginSessionId, loading, run, start, submitCaptcha, reset };
+    const verifyCode = useCallback((code) => {
+        if (!loginSessionId) {
+            return;
+        }
+        run(api.withErrorHandling().accounts().loginVerifyEmail({
+            login_session_id: loginSessionId,
+            code,
+        }));
+    }, [api, loginSessionId, run]);
+
+    const resendCode = useCallback(() => {
+        if (!loginSessionId) {
+            return;
+        }
+        run(api.withErrorHandling().accounts().loginResendEmail({
+            login_session_id: loginSessionId,
+        }));
+    }, [api, loginSessionId, run]);
+
+    return { step, loginSessionId, loading, email, codeSentAt, run, start, submitCaptcha, verifyCode, resendCode, back, reset };
 }

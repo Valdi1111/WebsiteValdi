@@ -2,10 +2,7 @@
 
 namespace App\PerfectworldBundle\Status;
 
-use App\CoreBundle\Entity\User;
 use App\GamesBundle\Model\Game\GameAccountInterface;
-use App\GamesBundle\Model\Game\GameProfileInterface;
-use App\GamesBundle\Model\Game\RuntimeAccountDataInterface;
 use App\GamesBundle\Model\Profile\AccountHealth;
 use App\GamesBundle\Service\Profile\AbstractGameProfileProvider;
 use App\PerfectworldBundle\Entity\PerfectworldAccount;
@@ -24,10 +21,7 @@ use Symfony\Contracts\Service\ServiceCollectionInterface;
  */
 class PerfectworldProfileProvider extends AbstractGameProfileProvider
 {
-    /**
-     * Game biz => [slug, aliases].
-     */
-    private const array SLUGS = [
+    protected const array SLUGS = [
         'nte' => ['nte', ['neverness-to-everness']],
     ];
 
@@ -35,12 +29,13 @@ class PerfectworldProfileProvider extends AbstractGameProfileProvider
      * @param ServiceCollectionInterface<GameInterface> $locatorByGameBiz
      */
     public function __construct(
-        private readonly PerfectworldAccountRepository $accountRepository,
-        private readonly PerfectworldGameProfileRepository $gameProfileRepository,
+        PerfectworldAccountRepository $accountRepository,
+        PerfectworldGameProfileRepository $gameProfileRepository,
         #[AutowireLocator(services: 'perfectworld.game.biz', indexAttribute: 'key')]
-        private readonly ServiceCollectionInterface $locatorByGameBiz,
+        ServiceCollectionInterface $locatorByGameBiz,
         private readonly ClockInterface $clock,
     ) {
+        parent::__construct($accountRepository, $gameProfileRepository, $locatorByGameBiz);
     }
 
     public function getKey(): string
@@ -53,16 +48,9 @@ class PerfectworldProfileProvider extends AbstractGameProfileProvider
         return PerfectworldGameProfile::class;
     }
 
-    public function findProfilesOf(User $user): array
+    public function getSettings(): array
     {
-        $profiles = [];
-        foreach ($this->accountRepository->findBy(['user' => $user], ['id' => 'ASC']) as $account) {
-            foreach ($account->getGameProfiles() as $profile) {
-                $profiles[] = $profile;
-            }
-        }
-
-        return self::activeInOrder($profiles);
+        return PerfectworldProfileSettings::all();
     }
 
     /**
@@ -70,51 +58,17 @@ class PerfectworldProfileProvider extends AbstractGameProfileProvider
      * again, as the account card on the site says. The expiry is read at login on a best-effort basis and may be
      * unknown (null), which is not a problem.
      */
-    public function getSettings(): array
-    {
-        return PerfectworldProfileSettings::all();
-    }
-
     public function getAccountHealth(GameAccountInterface $account): AccountHealth
     {
         if (!$account instanceof PerfectworldAccount) {
             return AccountHealth::ok();
         }
 
-        if ($account->isTokenInvalid() === true) {
-            return AccountHealth::problem('The Perfect World login is no longer valid: log in again on the site.');
-        }
-
         $expiresAt = $account->getTokenExpiresAt();
-        if ($expiresAt !== null && $expiresAt < $this->clock->now()) {
-            return AccountHealth::problem('The Perfect World login has expired: log in again on the site.');
+        if ($account->isTokenInvalid() === true || ($expiresAt !== null && $expiresAt < $this->clock->now())) {
+            return AccountHealth::problem('The Perfect World session has expired: log in again on the site.');
         }
 
-        return $expiresAt !== null ? AccountHealth::validUntil('The Perfect World login', $expiresAt, $this->clock->now()) : AccountHealth::ok();
-    }
-
-    protected function createGameDescriptors(): iterable
-    {
-        /** @var GameInterface $service */
-        foreach ($this->locatorByGameBiz as $gameBiz => $service) {
-            yield $this->describeGame((string) $gameBiz, $service->getGameName(), $service->getIcon(), self::SLUGS);
-        }
-    }
-
-    protected function findProfile(int $profileId): ?PerfectworldGameProfile
-    {
-        return $this->gameProfileRepository->find($profileId);
-    }
-
-    protected function findGameService(GameProfileInterface $profile): ?GameInterface
-    {
-        $gameBiz = $profile->getGameBiz();
-
-        return $gameBiz !== null && $this->locatorByGameBiz->has($gameBiz) ? $this->locatorByGameBiz->get($gameBiz) : null;
-    }
-
-    protected function createAccountData(GameProfileInterface $profile, object $gameService): ?RuntimeAccountDataInterface
-    {
-        return null;
+        return $expiresAt !== null ? AccountHealth::validUntil('The Perfect World session', $expiresAt, $this->clock->now()) : AccountHealth::ok();
     }
 }

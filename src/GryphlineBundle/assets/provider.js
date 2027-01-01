@@ -1,6 +1,6 @@
-import AccountStatusTags, { getReloginState } from "@GryphlineBundle/components/account/AccountStatusTags";
 import AddAccountDrawer from "@GryphlineBundle/components/account/AddAccountDrawer";
 import ProfileSettingsSections from "@GryphlineBundle/components/game-profile/ProfileSettingsSections";
+import TokenSessionTags, { getTokenReloginState } from "@GamesBundle/components/account/TokenSessionTags";
 import { AppstoreOutlined } from "@ant-design/icons";
 import React from "react";
 
@@ -12,8 +12,8 @@ export default {
     label: "Gryphline",
     icon: <AppstoreOutlined/>,
     AddAccountDrawer,
-    AccountStatusTags,
-    getReloginState,
+    AccountStatusTags: TokenSessionTags,
+    getReloginState: getTokenReloginState,
     profileSettings: {
         // Fallback values for settings present on the profile but still null
         defaults: {

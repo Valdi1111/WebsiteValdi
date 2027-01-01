@@ -39,6 +39,12 @@ class ImportSRankHistoryHandler
         $operationId = $message->getOperationId();
 
         try {
+            if ($this->operationTracker->isClosed($operationId)) {
+                $this->logger->notice('S-rank history import skipped: its operation is closed.', ['operation_id' => $operationId, 'profile_id' => $message->getGameProfileId()]);
+
+                return;
+            }
+
             $profile = $this->profileRepository->find($message->getGameProfileId());
             if ($profile === null) {
                 $this->operationTracker->failOperation($operationId, \sprintf('Game profile #%d not found.', $message->getGameProfileId()));
@@ -75,13 +81,13 @@ class ImportSRankHistoryHandler
             }
 
             $this->logger->error(\sprintf('S-rank history import %s timed out waiting for the profile lock.', $operationId));
-            $this->operationTracker->failOperation($operationId, 'Profile remained busy for too long. Please try again shortly.');
+            $this->operationTracker->failOperation($operationId, 'Another pull operation is running for this profile. Try again in a moment.');
         } catch (\Throwable $e) {
             $this->logger->error(\sprintf('S-rank history import %s failed: %s', $operationId, $e->getMessage()), [
                 'profile_id' => $message->getGameProfileId(),
                 'exception' => $e,
             ]);
-            $this->operationTracker->failOperation($operationId, $e->getMessage());
+            $this->operationTracker->failOperation($operationId, PullOperationTracker::describeFailure($e));
         }
     }
 }

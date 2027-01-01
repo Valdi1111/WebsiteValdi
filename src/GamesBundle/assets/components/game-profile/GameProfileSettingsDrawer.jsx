@@ -1,6 +1,7 @@
 import { useBackendApi } from "@GamesBundle/components/BackendApiContext";
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import GameProfileAvatar from "@GamesBundle/components/game-profile/GameProfileAvatar";
+import SwitchSetting from "@GamesBundle/components/game-profile/SwitchSetting";
 import SettingRow from "@GamesBundle/components/SettingRow";
 import React, { useState, useCallback } from "react";
 import {
@@ -216,17 +217,15 @@ export default function GameProfileSettingsDrawer({ open, account, profileId, on
                                 <Divider titlePlacement="start">
                                     <strong>Pulls Import</strong>
                                 </Divider>
-                                <SettingRow
+                                <SwitchSetting
+                                    name="pulls_reminder"
                                     label="Pulls Import Reminder"
                                     description={
-                                        "Notify when the pulls have not been imported for a while: the game deletes the old history after about six months"
+                                        "Send a notification when the pulls have not been imported for a while: the game deletes the old history after about six months"
                                         + (profile.supports_pull_sync ? ". Not sent while the automatic sync works" : "")
                                     }
-                                >
-                                    <Form.Item name="pulls_reminder" valuePropName="checked" noStyle>
-                                        <Switch disabled={!isProfileActive} />
-                                    </Form.Item>
-                                </SettingRow>
+                                    disabled={!isProfileActive}
+                                />
                                 <SettingRow
                                     label="Days Without an Import"
                                     description="Days before the first reminder, and between two reminders (1 to 180)"

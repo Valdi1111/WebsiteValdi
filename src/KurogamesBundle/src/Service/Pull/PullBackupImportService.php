@@ -2,15 +2,17 @@
 
 namespace App\KurogamesBundle\Service\Pull;
 
+use App\GamesBundle\Exception\PullImportFailedException;
 use App\GamesBundle\Exception\PullProfileLockedException;
 use App\GamesBundle\Model\Pull\PullImportProgress;
 use App\GamesBundle\Model\Pull\PullImportSummary;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
-use App\KurogamesBundle\Exception\PullImportFailedException;
 use App\KurogamesBundle\Model\Pull\ConveneRecord;
-use App\KurogamesBundle\Model\Pull\PullFileInspection;
+use App\GamesBundle\Model\Pull\PullFileInspection;
 use Doctrine\DBAL\Exception as DbalException;
 use Doctrine\ORM\Exception\ORMException;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Lock\LockFactory;
 
 /**
@@ -26,6 +28,8 @@ class PullBackupImportService
         private readonly PullBackupImporterManager $importerManager,
         private readonly ConveneRecordMerger $merger,
         private readonly LockFactory $lockFactory,
+        #[Target('kurogames.ww')]
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -122,6 +126,7 @@ class PullBackupImportService
                 } catch (DbalException|ORMException $e) {
                     // The EntityManager is closed after a failed flush: the remaining banners cannot be written
                     $databaseFailure = 'Database error during import.';
+                    $this->logger->error('Pull import: database error.', ['profile_id' => $profileId, 'exception' => $e]);
                     $this->failBanner($banners, $state, $bannerKey, $count, $databaseFailure);
                 }
                 $lock->refresh(self::LOCK_TTL_SECONDS);

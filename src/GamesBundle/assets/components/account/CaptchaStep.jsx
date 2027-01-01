@@ -27,7 +27,7 @@ export default function CaptchaStep({
             <div style={{ textAlign: "right" }}>
                 <Space>
                     <Button onClick={onBack} disabled={submitting}>
-                        Back to Credentials
+                        Back
                     </Button>
                     <Button onClick={onCancel} disabled={submitting}>
                         Cancel

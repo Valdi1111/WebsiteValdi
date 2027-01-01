@@ -1,6 +1,6 @@
 <?php
 
-namespace App\HoyoverseBundle\Model\Auth;
+namespace App\GamesBundle\Model\Auth;
 
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;

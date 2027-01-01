@@ -1,7 +1,7 @@
 import AccountStatusTags, { getReloginState } from "@PerfectworldBundle/components/account/AccountStatusTags";
 import AddAccountDrawer from "@PerfectworldBundle/components/account/AddAccountDrawer";
 import CodeSettings from "@GamesBundle/components/game-profile/CodeSettings";
-import { CompassOutlined } from "@ant-design/icons";
+import favicon from "@PerfectworldBundle/images/perfectworld-favicon.ico";
 import React from "react";
 
 /**
@@ -12,7 +12,7 @@ import React from "react";
 export default {
     key: "perfectworld",
     label: "Perfect World",
-    icon: <CompassOutlined/>,
+    icon: <img src={favicon} alt="" width={16} height={16}/>,
     AddAccountDrawer,
     AccountStatusTags,
     getReloginState,

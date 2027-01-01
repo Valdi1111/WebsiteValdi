@@ -100,6 +100,7 @@ class ApiTimelineControllerTest extends WebTestCase
         $timelines = $this->requestTimeline(['ROLE_USER_GAMES', 'ROLE_USER_HOYOVERSE', 'ROLE_USER_GRYPHLINE']);
 
         $this->assertSame([['gi', 'EU'], ['gi', 'NA'], ['ake', 'US_EU']], array_map(static fn (array $timeline): array => [$timeline['game'], $timeline['region']], $timelines));
+        $this->assertSame([['hoyoverse:10', 'hoyoverse:12'], ['hoyoverse:11'], ['gryphline:20']], array_column($timelines, 'profiles'));
         $this->assertSame([
             'id' => 1,
             'kind' => 'banner',

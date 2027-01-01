@@ -4,6 +4,7 @@ namespace App\GamesBundle\Service\Timeline;
 
 use App\CoreBundle\Entity\User;
 use App\GamesBundle\Entity\TimelineEntry;
+use App\GamesBundle\Model\Profile\GameProfileRef;
 use App\GamesBundle\Repository\TimelineEntryRepository;
 use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use Psr\Clock\ClockInterface;
@@ -26,7 +27,7 @@ class UserTimeline
     /**
      * One element per game and server, in the order of the profiles. Two profiles of a game on the same server give one.
      *
-     * @return list<array{key: string, game: string, name: string, region: ?string, icon_url: ?string, entries: list<array{id: ?int, kind: string, category: ?string, name: string, label: ?string, start_at: string, end_at: string, image_url: ?string}>}>
+     * @return list<array{key: string, profiles: list<string>, game: string, name: string, region: ?string, icon_url: ?string, entries: list<array{id: ?int, kind: string, category: ?string, name: string, label: ?string, start_at: string, end_at: string, image_url: ?string}>}>
      */
     public function of(User $user): array
     {
@@ -39,11 +40,14 @@ class UserTimeline
             }
 
             $server = $provider->getServerTimezone($profile);
-            $timelines[sprintf('%s:%s:%s', $game->slug, $server->getName(), $profile->getParsedTimezone())] ??= [
+            $key = sprintf('%s:%s:%s', $game->slug, $server->getName(), $profile->getParsedTimezone());
+            $timelines[$key] ??= [
                 'game' => $game,
                 'profile' => $profile,
                 'server' => $server,
+                'refs' => [],
             ];
+            $timelines[$key]['refs'][] = (string) new GameProfileRef($provider->getKey(), $profile->getId());
         }
 
         $entries = [];
@@ -53,13 +57,14 @@ class UserTimeline
         }
 
         $result = [];
-        foreach ($timelines as $key => ['game' => $game, 'profile' => $profile, 'server' => $server]) {
+        foreach ($timelines as $key => ['game' => $game, 'profile' => $profile, 'server' => $server, 'refs' => $refs]) {
             $own = array_filter(
                 $entries[$game->slug] ?? [],
                 static fn (TimelineEntry $entry): bool => in_array($entry->getRegion(), ['', $profile->getParsedTimezone()], true),
             );
             $result[] = [
                 'key' => $key,
+                'profiles' => $refs,
                 'game' => $game->slug,
                 'name' => $game->name,
                 'region' => $profile->getParsedRegion(),

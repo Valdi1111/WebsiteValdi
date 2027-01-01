@@ -1,6 +1,6 @@
 import { useGameProvider } from "@GamesBundle/components/GameProviderContext";
 import {
-    SettingOutlined,
+    CalendarOutlined,
     LinkOutlined,
     AreaChartOutlined,
     HistoryOutlined,
@@ -11,15 +11,15 @@ import { useNavigate } from "react-router";
 import React from "react";
 
 /**
- * Icons of the `actions` of a card about a game profile: its status, its pages, its settings. Driven by the fields the
- * backend exposes for the profile, so the same list serves every provider.
+ * Icons of the `actions` of a card about a game profile: its status and its pages. The card itself opens the settings
+ * (settingsCardProps). Driven by the fields the backend exposes for the profile, so the same list serves every provider.
  * Providers can add their own page links through `profileActions` in their descriptor.
  *
  * @returns {React.ReactElement[]}
  */
-export default function useGameProfileActions({ profile, account, onOpenSettings, onOpenStatus }) {
+export default function useGameProfileActions({ profile, account, onOpenStatus }) {
     const navigate = useNavigate();
-    const { basePath, profileActions = [] } = useGameProvider();
+    const { key: providerKey, basePath, profileActions = [] } = useGameProvider();
 
     const profilePath = `${basePath}/accounts/${account.id}/profiles/${profile.id}`;
     // The diary feature is supported only if the profile defines sync_diary
@@ -52,9 +52,12 @@ export default function useGameProfileActions({ profile, account, onOpenSettings
             </Tooltip>
         ) : null,
         ...providerActions,
-        <Tooltip title="Configure Settings" key="settings">
-            <SettingOutlined onClick={() => onOpenSettings(profile.id)} />
-        </Tooltip>,
+        // The timeline has the games of the active profiles
+        profile.active ? (
+            <Tooltip title="View Timeline" key="timeline">
+                <CalendarOutlined onClick={() => navigate(`/timeline#${providerKey}:${profile.id}`)} />
+            </Tooltip>
+        ) : null,
         profile.hoyolab_url ? (
             <Tooltip title="Open on HoYoLAB" key="link">
                 <a href={profile.hoyolab_url} target="_blank" rel="noreferrer">

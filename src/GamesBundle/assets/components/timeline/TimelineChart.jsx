@@ -1,10 +1,10 @@
 import { buildAxis, KINDS, positionOn, stateOf } from "@GamesBundle/components/timeline/timeline";
-import TimelineHeading from "@GamesBundle/components/timeline/TimelineHeading";
 import { Card, Flex, Popover, theme, Typography } from "antd";
 import { DateTime } from "luxon";
 import React from "react";
 
 const ROW_HEIGHT = 30;
+const NAME_PADDING = 8;
 const SIDE_PADDING = 16;
 
 /** Padding of PageBody, which the axis takes back: a sticky element stops inside it, and the bars would show above */
@@ -18,16 +18,16 @@ const ON_TODAY = 2.5;
 const NAME_TO_THE_LEFT_FROM = 50;
 
 /**
- * The timelines on a common axis of days: a bar per event or banner, with a line on the current time.
+ * The entries of a game on an axis of days: a bar per event or banner, with a line on the current time.
  *
- * @param {import("./timeline").GameTimeline[]} timelines
+ * @param {import("./timeline").TimelineEntry[]} entries
  * @param {number} now
  */
-export default function TimelineChart({ timelines, now }) {
+export default function TimelineChart({ entries, now }) {
     const { token } = theme.useToken();
     // Minute after minute the axis is the same: it changes with the day
     const day = DateTime.fromMillis(now).startOf("day").toMillis();
-    const axis = React.useMemo(() => buildAxis(timelines.flatMap(({ entries }) => entries), day), [timelines, day]);
+    const axis = React.useMemo(() => buildAxis(entries, day), [entries, day]);
     const today = positionOn(axis, now);
     const near = axis.ticks.find(({ position }) => Math.abs(position - today) < NEAR_TODAY && Math.abs(position - today) > ON_TODAY);
     const todayShift = near ? (near.position > today ? "-100%" : "0") : "-50%";
@@ -56,22 +56,14 @@ export default function TimelineChart({ timelines, now }) {
                 ))}
                 <div style={{ position: "absolute", top: 0, bottom: 0, left: `${today}%`, borderLeft: `2px solid ${token.colorError}` }}/>
             </div>
-            {timelines.map((timeline) => (
-                // The heading stays below the axis when the page scrolls to it
-                <section key={timeline.key} id={timeline.key} style={{ position: "relative", paddingTop: 12, scrollMarginTop: 32 }}>
-                    <div style={{ width: "fit-content", paddingRight: 8, background: token.colorBgContainer }}>
-                        <TimelineHeading timeline={timeline} timelines={timelines}/>
-                    </div>
-                    {Object.entries(KINDS).map(([kind, label]) => {
-                        const entries = timeline.entries.filter((entry) => entry.kind === kind);
+            {Object.entries(KINDS).map(([kind, label]) => {
+                const ofKind = entries.filter((entry) => entry.kind === kind);
 
-                        return entries.length > 0 && <React.Fragment key={kind}>
-                            <Typography.Text type="secondary" style={{ fontSize: 12, background: token.colorBgContainer }}>{label}</Typography.Text>
-                            {entries.map((entry) => <Bar key={entry.id} entry={entry} axis={axis} now={now}/>)}
-                        </React.Fragment>;
-                    })}
-                </section>
-            ))}
+                return ofKind.length > 0 && <div key={kind} style={{ position: "relative", paddingTop: 12 }}>
+                    <Typography.Text strong style={{ paddingRight: 8, background: token.colorBgContainer }}>{label}</Typography.Text>
+                    {ofKind.map((entry) => <Bar key={entry.id} entry={entry} axis={axis} now={now}/>)}
+                </div>;
+            })}
         </div>
     </Card>;
 }
@@ -83,8 +75,11 @@ function Bar({ entry, axis, now }) {
     const width = positionOn(axis, Date.parse(entry.end_at)) - left;
     const color = { soon: token.colorWarning, ended: token.colorBorder }[state] ?? (entry.kind === "event" ? token.colorPrimary : token.purple);
 
-    // A name longer than half of the chart must not make the page scroll sideways
-    return <div style={{ position: "relative", height: ROW_HEIGHT, overflow: "clip" }}>
+    // A name grows out of its bar up to the side of the chart (100cqw is the width of the row), then it is shortened
+    const toTheLeft = left > NAME_TO_THE_LEFT_FROM;
+    const space = `calc(${toTheLeft ? left + width : 100 - left}cqw - ${2 * NAME_PADDING + 2}px)`;
+
+    return <div style={{ position: "relative", height: ROW_HEIGHT, containerType: "inline-size" }}>
         <Popover trigger="click" content={<EntryDetail entry={entry} text={text}/>}>
             <button
                 type="button"
@@ -95,9 +90,9 @@ function Bar({ entry, axis, now }) {
                     left: `${left}%`,
                     width: `${width}%`,
                     display: "flex",
-                    justifyContent: left > NAME_TO_THE_LEFT_FROM ? "flex-end" : "flex-start",
+                    justifyContent: toTheLeft ? "flex-end" : "flex-start",
                     alignItems: "center",
-                    padding: "0 8px",
+                    padding: `0 ${NAME_PADDING}px`,
                     border: `1px solid ${color}`,
                     borderRadius: token.borderRadiusSM,
                     background: `color-mix(in srgb, ${color} ${state === "upcoming" ? 8 : 24}%, ${token.colorBgContainer})`,
@@ -109,7 +104,10 @@ function Bar({ entry, axis, now }) {
                     cursor: "pointer",
                 }}
             >
-                <span>{entry.name} <span style={{ color: token.colorTextSecondary, fontSize: 12 }}>{text}</span></span>
+                <span style={{ flexShrink: 0, maxWidth: space, display: "flex", alignItems: "baseline", gap: 4 }}>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{entry.name}</span>
+                    <span style={{ flexShrink: 0, color: token.colorTextSecondary, fontSize: 12 }}>{text}</span>
+                </span>
             </button>
         </Popover>
     </div>;

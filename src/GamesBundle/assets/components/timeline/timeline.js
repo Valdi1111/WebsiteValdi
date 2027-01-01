@@ -18,9 +18,9 @@ const FUTURE_DAYS = 45;
  */
 
 /**
- * The entries of a game on a server.
+ * The entries of a game on a server, for one or more profiles ("hoyoverse:12").
  *
- * @typedef {{ key: string, game: string, name: string, region: string|null, icon_url: string|null, entries: TimelineEntry[] }} GameTimeline
+ * @typedef {{ key: string, profiles: string[], game: string, name: string, region: string|null, icon_url: string|null, entries: TimelineEntry[] }} GameTimeline
  */
 
 export const KINDS = { event: "Events", banner: "Banners" };
@@ -65,6 +65,19 @@ export function stateOf({ start_at: startAt, end_at: endAt }, now) {
  */
 export function titleOf({ game, name, region }, timelines) {
     return timelines.filter((other) => other.game === game).length > 1 ? `${name} · ${region}` : name;
+}
+
+/**
+ * The timeline to show: the one that the address names, by its key or by a profile, or the first one.
+ *
+ * @param {GameTimeline[]} timelines
+ * @param {string} hash of the address ("#gi:+01:00:EU", "#hoyoverse:12")
+ * @returns {GameTimeline|undefined}
+ */
+export function findTimeline(timelines, hash) {
+    const name = decodeURIComponent(hash.slice(1));
+
+    return timelines.find(({ key, profiles }) => key === name || profiles.includes(name)) ?? timelines[0];
 }
 
 /**

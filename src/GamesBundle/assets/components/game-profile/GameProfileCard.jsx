@@ -1,4 +1,5 @@
 import GameProfileAvatar from "@GamesBundle/components/game-profile/GameProfileAvatar";
+import settingsCardProps from "@GamesBundle/components/game-profile/settingsCardProps";
 import useGameProfileActions from "@GamesBundle/components/game-profile/useGameProfileActions";
 import LastPullsImport from "@GamesBundle/components/pulls/LastPullsImport";
 import { WarningOutlined } from "@ant-design/icons";
@@ -9,16 +10,16 @@ const { Text } = Typography;
 
 /**
  * Game profile summary card. Tags and actions are driven by the fields the backend exposes
- * for the profile (`"field" in profile`), so the same card serves every provider.
+ * for the profile (`"field" in profile`), so the same card serves every provider. A click opens the settings.
  */
 export default function GameProfileCard({ profile, account, onOpenSettings, onOpenStatus }) {
-    const actions = useGameProfileActions({ profile, account, onOpenSettings, onOpenStatus });
+    const actions = useGameProfileActions({ profile, account, onOpenStatus });
     const isEnabled = (field) => field in profile && Boolean(profile[field]);
 
     return (
         <Card
             size="small"
-            hoverable
+            {...settingsCardProps(profile, () => onOpenSettings(profile.id))}
             style={{ opacity: profile.active ? 1 : 0.65 }}
             actions={actions}
         >

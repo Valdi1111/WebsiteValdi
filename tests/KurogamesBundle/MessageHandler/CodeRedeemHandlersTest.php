@@ -4,32 +4,35 @@ namespace App\Tests\KurogamesBundle\MessageHandler;
 
 use App\CoreBundle\Entity\User;
 use App\CoreBundle\Model\Notification\UniversalEmbed;
+use App\GamesBundle\Entity\GameCode;
 use App\GamesBundle\Exception\RedeemCodesException;
+use App\GamesBundle\Model\Profile\GameDescriptor;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
+use App\GamesBundle\Service\Code\GameCodes;
 use App\GamesBundle\Service\Code\ManualCodeNotifier;
 use App\GamesBundle\Service\Code\RedeemCodeNotifier;
-use App\GamesBundle\Service\Notification\GamesNotifier;
+use App\GamesBundle\Service\Code\RedeemedCodes;
+use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\KurogamesBundle\Entity\KurogamesAccount;
 use App\KurogamesBundle\Entity\KurogamesGameProfile;
 use App\KurogamesBundle\Message\Batch\CodeRedeemBatchMessage;
-use App\KurogamesBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\KurogamesBundle\MessageHandler\Batch\CodeRedeemBatchHandler;
-use App\KurogamesBundle\MessageHandler\Profile\CodeRedeemProfileHandler;
 use App\KurogamesBundle\Repository\KurogamesGameProfileRepository;
 use App\KurogamesBundle\Service\WutheringWavesService;
+use App\Tests\GamesBundle\Fixtures\InMemoryGameCodeRepository;
+use App\Tests\GamesBundle\Fixtures\InMemoryRedeemedCodeRepository;
 use App\Tests\GamesBundle\GamesNotifierTestTrait;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * Redeem code notifications (in-game redemption only): once per code and per profile, one notification for the
- * profiles that miss the same codes (ManualCodeNotifierTest), nothing remembered when nothing was sent. The codes source is a MockHttpClient and
- * the notifier a recording double.
+ * Redeem code notifications (in-game redemption only): once per code, one notification for every profile
+ * (ManualCodeNotifierTest), no code announced when nothing was sent. The codes source is a MockHttpClient and the notifier
+ * a recording double.
  */
 class CodeRedeemHandlersTest extends TestCase
 {
@@ -49,7 +52,9 @@ class CodeRedeemHandlersTest extends TestCase
 
     private bool $sendingFails = false;
 
-    private ArrayAdapter $cache;
+    private InMemoryGameCodeRepository $repository;
+
+    private MockClock $clock;
 
     private RedeemCodeNotifier $notifier;
 
@@ -60,7 +65,8 @@ class CodeRedeemHandlersTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->cache = new ArrayAdapter();
+        $this->repository = new InMemoryGameCodeRepository();
+        $this->clock = new MockClock('2026-11-28 18:00:00', 'UTC');
         $this->userIds = new \SplObjectStorage();
         $this->game = new WutheringWavesService(new NullLogger());
 
@@ -78,7 +84,16 @@ class CodeRedeemHandlersTest extends TestCase
             $this->sent[] = [array_map(fn (array $recipient): int => $this->userIds[$recipient[0]], $recipients), $embed];
         });
 
-        $this->notifier = new RedeemCodeNotifier($client, new ManualCodeNotifier($notifier, new GameProfileEmbedFactory(new MockClock('2026-11-28 18:00:00', 'UTC'))));
+        $gameCodes = new GameCodes($this->repository, $this->clock);
+        $registry = $this->createStub(GameProfileRegistry::class);
+        $registry->method('describe')->willReturn(new GameDescriptor('kurogames', WutheringWavesService::GAME_BIZ, 'ww', 'Wuthering Waves'));
+
+        $this->notifier = new RedeemCodeNotifier(
+            $client,
+            $gameCodes,
+            new ManualCodeNotifier($notifier, new GameProfileEmbedFactory($this->clock), $gameCodes, new RedeemedCodes([new InMemoryRedeemedCodeRepository()], $this->clock)),
+            $registry,
+        );
     }
 
     private function profile(int $id): KurogamesGameProfile
@@ -108,7 +123,7 @@ class CodeRedeemHandlersTest extends TestCase
 
         $game = $this->game;
 
-        return new CodeRedeemBatchHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), $this->notifier, $this->cache, new NullLogger());
+        return new CodeRedeemBatchHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), $this->notifier, new NullLogger());
     }
 
     /**
@@ -151,7 +166,7 @@ class CodeRedeemHandlersTest extends TestCase
         }
     }
 
-    public function testEachEligibleProfileIsNotifiedOncePerCode(): void
+    public function testEachCodeIsNotifiedOnceToTheEligibleProfiles(): void
     {
         $profiles = [$this->profile(1), $this->profile(2)];
         $this->answers = [[self::GIFT], [self::GIFT], [self::GIFT, ['code' => 'NEWCODE', 'rewards' => ['Astrite x100']]]];
@@ -188,15 +203,21 @@ class CodeRedeemHandlersTest extends TestCase
         $this->assertStringStartsWith('Codes Found', (string) $this->sent[0][1]->getDescription());
     }
 
-    public function testProfileAddedLaterGetsTheActiveCodesWhileTheOthersGetNothing(): void
+    public function testProfileAddedLaterIsNotifiedOnlyOfTheNewCodes(): void
     {
         $first = $this->profile(1);
-        $this->answers = [[self::GIFT], [self::GIFT]];
+        $second = $this->profile(2);
+        $this->answers = [[self::GIFT], [self::GIFT], [self::GIFT, ['code' => 'NEWCODE', 'rewards' => ['Astrite x100']]]];
 
         ($this->batch([$first]))(new CodeRedeemBatchMessage());
-        ($this->batch([$first, $this->profile(2)]))(new CodeRedeemBatchMessage());
+        ($this->batch([$first, $second]))(new CodeRedeemBatchMessage());
+        $this->assertSame([[1]], array_column($this->sent, 0));
 
-        $this->assertSame([[1], [2]], array_column($this->sent, 0));
+        ($this->batch([$first, $second]))(new CodeRedeemBatchMessage());
+        $this->assertSame([[1], [1, 2]], array_column($this->sent, 0));
+        $this->assertSame(['NEWCODE'], array_keys(self::codeFields($this->sent[1][1])));
+        // The page of the codes of the second profile lists the older one
+        $this->assertSame(['WUTHERINGGIFT', 'NEWCODE'], array_map(static fn (GameCode $code): string => $code->getCode(), $this->repository->findActive('ww')));
     }
 
     public function testNoEligibleProfileOrNoCodeSendsNothing(): void
@@ -209,7 +230,7 @@ class CodeRedeemHandlersTest extends TestCase
         ($this->batch([$this->profile(1)]))(new CodeRedeemBatchMessage());
 
         $this->assertSame([], $this->sent);
-        $this->assertSame([], $this->cache->getValues());
+        $this->assertSame([], $this->repository->codes);
     }
 
     public function testUnreadableSourceRemembersNothingAndDoesNotThrow(): void
@@ -220,7 +241,7 @@ class CodeRedeemHandlersTest extends TestCase
         ($this->batch([$profile]))(new CodeRedeemBatchMessage());
         ($this->batch([$profile]))(new CodeRedeemBatchMessage());
         $this->assertSame([], $this->sent);
-        $this->assertSame([], $this->cache->getValues());
+        $this->assertSame([], $this->repository->codes);
 
         ($this->batch([$profile]))(new CodeRedeemBatchMessage());
         $this->assertCount(1, $this->sent);
@@ -233,43 +254,29 @@ class CodeRedeemHandlersTest extends TestCase
         $this->sendingFails = true;
 
         ($this->batch($profiles))(new CodeRedeemBatchMessage());
-        $this->assertSame([], $this->cache->getValues());
+        $this->assertSame([], $this->repository->announced());
 
         $this->sendingFails = false;
         ($this->batch($profiles))(new CodeRedeemBatchMessage());
         $this->assertSame([[1, 2]], array_column($this->sent, 0));
     }
 
-    public function testNotifiedKeysNeverExpireAndAreValidCacheKeys(): void
+    public function testAnAnnouncedCodeIsNeverNotifiedAgain(): void
     {
-        $this->assertSame('manual_notified_7_WUTHERINGGIFT', ManualCodeNotifier::getNotifiedKey(7, 'WUTHERINGGIFT'));
-
-        // A code with characters PSR-6 reserves is still storable
-        $this->answers = [[['code' => 'A{B}:C/D@E', 'rewards' => []]], [['code' => 'A{B}:C/D@E', 'rewards' => []]]];
         $profile = $this->profile(1);
-        ($this->batch([$profile]))(new CodeRedeemBatchMessage());
-        ($this->batch([$profile]))(new CodeRedeemBatchMessage());
+        $codes = [self::GIFT, ['code' => 'A{B}:C/D@E', 'rewards' => []]];
+        $this->answers = [$codes, $codes, [self::GIFT], $codes];
 
+        ($this->batch([$profile]))(new CodeRedeemBatchMessage());
+        $this->assertSame(['WUTHERINGGIFT', 'A{B}:C/D@E'], $this->repository->announced());
+
+        // A code can stay active for years, and a code can leave the list and come back
+        for ($year = 1; $year <= 3; ++$year) {
+            $this->clock->modify('+1 year');
+            ($this->batch([$profile]))(new CodeRedeemBatchMessage());
+        }
+
+        $this->assertSame([], $this->answers);
         $this->assertCount(1, $this->sent);
-    }
-
-    public function testProfileHandlerNotifiesItsProfileWithTheSameRules(): void
-    {
-        $profile = $this->profile(4);
-        $repository = $this->createStub(KurogamesGameProfileRepository::class);
-        $repository->method('find')->willReturn($profile);
-        $game = $this->game;
-
-        $handler = new CodeRedeemProfileHandler($repository, new ServiceLocator(['wuwa' => static fn (): WutheringWavesService => $game]), new NullLogger(), $this->createStub(GamesNotifier::class));
-        $handler->setRedeemCodeNotifier($this->notifier, $this->cache);
-
-        $this->answers = [[self::GIFT], [self::GIFT], new MockResponse('', ['http_code' => 503])];
-        $handler(new CodeRedeemProfileMessage(4));
-        $handler(new CodeRedeemProfileMessage(4));
-        $this->assertSame([[4]], array_column($this->sent, 0));
-
-        // Source down: thrown, so Messenger retries the message
-        $this->expectException(RedeemCodesException::class);
-        $handler(new CodeRedeemProfileMessage(4));
     }
 }

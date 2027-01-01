@@ -21,7 +21,7 @@ class CodeRedeemThrottle
     public const float INTERVAL = 6.0;
 
     public function __construct(
-        #[Target('hoyoverse.redemption_history.cache')]
+        #[Target('hoyoverse.redeem_attempts.cache')]
         private readonly CacheItemPoolInterface $cache,
         private readonly LockFactory $lockFactory,
         private readonly ClockInterface $clock,

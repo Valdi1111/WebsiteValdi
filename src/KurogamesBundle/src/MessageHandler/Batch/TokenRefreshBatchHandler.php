@@ -27,7 +27,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * - Notifications, on state transitions only (like the cookie refresh of HoYoverse): "log in again" the first
  *   time an account is found flagged (token_refresh_failed), "restored" once it is no longer flagged. The flag
  *   belongs to the session service, which also sets it during a reminder and clears it on a new login: so the
- *   transition is not read from this run alone, but from a marker ("token_failure_notified_{account}", no expiry)
+ *   transition is not read from this run alone, but from a marker ("kurogames_token_failure_notified_{account}", no expiry)
  *   saved when the failure is notified and removed when the recovery is. This handler never changes the flag.
  * - An outage (KurogamesUnavailableException) or any unexpected error says nothing about the session: the account
  *   is left as it is, nothing is notified, and the next run tries again.
@@ -44,7 +44,7 @@ class TokenRefreshBatchHandler
         private readonly KurogamesAccountRepository $accountRepository,
         private readonly KurogamesSessionService $sessionService,
         private readonly GamesNotifier $notificationService,
-        #[Target('kurogames.code_notifications.cache')]
+        #[Target('games.reminders.cache')]
         private readonly CacheItemPoolInterface $cache,
         private readonly ClockInterface $clock,
         #[Target('kurogames')]
@@ -54,7 +54,7 @@ class TokenRefreshBatchHandler
 
     public static function getFailureNotifiedKey(int $accountId): string
     {
-        return 'token_failure_notified_'.$accountId;
+        return 'kurogames_token_failure_notified_'.$accountId;
     }
 
     public function __invoke(TokenRefreshBatchMessage $message): void

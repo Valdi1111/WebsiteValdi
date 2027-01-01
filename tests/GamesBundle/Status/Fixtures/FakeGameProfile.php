@@ -11,6 +11,8 @@ use App\GamesBundle\Model\Game\GameProfileInterface;
  */
 class FakeGameProfile implements GameProfileInterface
 {
+    public bool $codeRedeem = true;
+
     private ?GameAccountInterface $account = null;
 
     public function __construct(

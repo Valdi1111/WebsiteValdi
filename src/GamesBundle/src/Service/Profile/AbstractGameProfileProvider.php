@@ -67,16 +67,6 @@ abstract class AbstractGameProfileProvider implements GameProfileProviderInterfa
     }
 
     /**
-     * Game service of the profile, or null when the provider has none for its game.
-     */
-    protected function findGameService(GameProfileInterface $profile): ?object
-    {
-        $gameBiz = $profile->getGameBiz();
-
-        return $gameBiz !== null && $this->locatorByGameBiz->has($gameBiz) ? $this->locatorByGameBiz->get($gameBiz) : null;
-    }
-
-    /**
      * Runtime account data the game service reads the API with, or null for a provider without API data.
      */
     protected function createAccountData(GameProfileInterface $profile, object $gameService): ?RuntimeAccountDataInterface
@@ -115,6 +105,13 @@ abstract class AbstractGameProfileProvider implements GameProfileProviderInterfa
         $gameBiz = $profile->getGameBiz();
 
         return $gameBiz !== null ? $this->getGames()[$gameBiz] ?? null : null;
+    }
+
+    public function findGameService(GameProfileInterface $profile): ?object
+    {
+        $gameBiz = $profile->getGameBiz();
+
+        return $gameBiz !== null && $this->locatorByGameBiz->has($gameBiz) ? $this->locatorByGameBiz->get($gameBiz) : null;
     }
 
     public function findProfilesOf(User $user): array

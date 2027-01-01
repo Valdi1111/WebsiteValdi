@@ -1,7 +1,9 @@
 cache:
     # Namespaced pools use the above "app" backend by default
     pools:
-        hoyoverse.redemption_history.cache:
+        # Redemptions of the codes in progress: what is in the queue, the pace, the failed attempts. What was redeemed is
+        # in the database (RedeemedCodes), so losing this pool costs a repeated attempt or message
+        hoyoverse.redeem_attempts.cache:
             adapter: cache.adapter.filesystem
         hoyoverse.auth_session.cache:
             adapter: cache.adapter.filesystem

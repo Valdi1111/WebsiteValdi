@@ -2,14 +2,17 @@
 
 namespace App\GryphlineBundle\MessageHandler\Batch;
 
+use App\GamesBundle\Entity\GameCode;
 use App\GamesBundle\Exception\RedeemCodesException;
+use App\GamesBundle\Model\Code\RedeemCode;
 use App\GamesBundle\Service\Code\RedeemCodeNotifier;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\GryphlineBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\GryphlineBundle\Model\Game\GameInterface;
 use App\GryphlineBundle\Model\Game\HasCodeRedemptionInterface;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
-use App\GryphlineBundle\Service\Code\RedemptionMemory;
+use App\GryphlineBundle\Service\Code\RedemptionQueue;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -32,7 +35,8 @@ class CodeRedeemBatchHandler
         #[AutowireLocator(services: 'gryphline.game.biz', indexAttribute: 'key')]
         private readonly ServiceCollectionInterface $locatorByGameBiz,
         private readonly RedeemCodeNotifier $codes,
-        private readonly RedemptionMemory $memory,
+        private readonly RedeemedCodes $redeemedCodes,
+        private readonly RedemptionQueue $queue,
         private readonly MessageBusInterface $messageBus,
         #[Target('gryphline')]
         private readonly LoggerInterface $logger,
@@ -46,24 +50,25 @@ class CodeRedeemBatchHandler
                 continue;
             }
 
-            $profiles = $this->gameProfileRepository->findEligibleProfileIds($message->getFeatureFlagField(), gameBiz: (string) $gameBiz);
+            $profiles = $this->gameProfileRepository->findEligibleProfiles($message->getFeatureFlagField(), gameBiz: (string) $gameBiz);
             if ($profiles === []) {
                 continue;
             }
 
             try {
-                $codes = $this->codes->fetchCodes($game);
+                $codes = array_map(static fn (GameCode $code): RedeemCode => $code->toRedeemCode(), $this->codes->readCodes($game, $profiles[0]));
             } catch (RedeemCodesException $e) {
                 $this->logger->warning(sprintf('Could not read the redeem codes of "%s": %s', $gameBiz, $e->getMessage()));
                 continue;
             }
 
-            foreach ($profiles as ['id' => $profileId]) {
-                $newCodes = $this->memory->findNew($profileId, $codes);
-                if ($newCodes === [] || $this->memory->isQueued($profileId)) {
+            foreach ($profiles as $profile) {
+                $profileId = (int) $profile->getId();
+                $newCodes = $this->redeemedCodes->findOpen($profile, $codes);
+                if ($newCodes === [] || $this->queue->has($profileId)) {
                     continue;
                 }
-                $this->memory->setQueued($profileId);
+                $this->queue->add($profileId);
                 $this->messageBus->dispatch(new CodeRedeemProfileMessage($profileId, $newCodes));
             }
         }

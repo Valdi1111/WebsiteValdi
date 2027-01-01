@@ -5,7 +5,10 @@ namespace App\HoyoverseBundle\MessageHandler\Profile;
 use App\HoyoverseBundle\Exception\CodeRedeemFailedException;
 use App\HoyoverseBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
+use App\GamesBundle\Model\Code\CodeOutcome;
+use App\GamesBundle\Model\Code\RedeemCode;
 use App\GamesBundle\Presenter\GameProfileEmbedFactory;
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasAutoCodeRedemptionInterface;
 use App\HoyoverseBundle\Model\RedeemableCode;
@@ -23,20 +26,20 @@ use Symfony\Contracts\Service\Attribute\Required;
 class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 {
     /**
-     * Expected outcomes that will never succeed for this profile and need no action from the user: the code is marked
-     * as processed without any notification. Meanings from the API messages and genshin.py (genshin/errors.py); the
-     * ones not seen in the API answers yet are marked as such.
+     * Expected outcomes that will never succeed for this profile: the code is marked as processed without any
+     * notification. Meanings from the API messages and genshin.py (genshin/errors.py); the ones not seen in the API
+     * answers yet are marked as such.
      */
     private const array SILENT_RETCODES = [
-        -2001, // Code expired (genshin.py, not seen yet)
-        -2003, // Invalid code
-        -2004, // Invalid code (genshin.py, not seen yet)
-        -2006, // Code reached its usage limit (genshin.py, not seen yet)
-        -2008, // Code not available in the account's region
-        -2011, // Game level too low (genshin.py, not seen yet)
-        -2017, // Already claimed by this account
-        -2018, // Already claimed by this account
-        -2021, // Game level too low (genshin.py, not seen yet)
+        -2001 => CodeOutcome::Refused, // Code expired (genshin.py, not seen yet)
+        -2003 => CodeOutcome::Refused, // Invalid code
+        -2004 => CodeOutcome::Refused, // Invalid code (genshin.py, not seen yet)
+        -2006 => CodeOutcome::Refused, // Code reached its usage limit
+        -2008 => CodeOutcome::Refused, // Code not available in the account's region
+        -2011 => CodeOutcome::ByHand, // Game level too low (genshin.py, not seen yet)
+        -2017 => CodeOutcome::AlreadyUsed, // Already claimed by this account
+        -2018 => CodeOutcome::AlreadyUsed, // Already claimed by this account
+        -2021 => CodeOutcome::ByHand, // Game level too low (genshin.py, not seen yet)
     ];
 
     /**
@@ -71,11 +74,19 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 
     #[Required]
     public function setCache(
-        #[Target('hoyoverse.redemption_history.cache')]
+        #[Target('hoyoverse.redeem_attempts.cache')]
         CacheItemPoolInterface $cache
     ): void
     {
         $this->cache = $cache;
+    }
+
+    private RedeemedCodes $redeemedCodes;
+
+    #[Required]
+    public function setRedeemedCodes(RedeemedCodes $redeemedCodes): void
+    {
+        $this->redeemedCodes = $redeemedCodes;
     }
 
     private GameProfileEmbedFactory $embedFactory;
@@ -109,16 +120,17 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             return;
         }
 
-        $profileId = $accountData->getGameProfile()->getId();
+        $profile = $accountData->getGameProfile();
+        $profileId = $profile->getId();
         $redeemableCode = $message->getRedeemableCode();
+        $code = new RedeemCode((string) $redeemableCode->getCode(), $redeemableCode->getRewards());
 
-        $redeemedKey = sprintf('redeemed_%d_%s', $profileId, $redeemableCode->getCode());
         $pendingKey = sprintf('pending_%d_%s', $profileId, $redeemableCode->getCode());
         $failuresKey = sprintf('failures_%d_%s', $profileId, $redeemableCode->getCode());
         $unansweredKey = sprintf('unanswered_%d_%s', $profileId, $redeemableCode->getCode());
 
         // Exit immediately if this code was already processed previously
-        if ($this->getCache()->hasItem($redeemedKey)) {
+        if ($this->redeemedCodes->findOpen($profile, [$code]) === []) {
             $this->getCache()->deleteItem($pendingKey);
             return;
         }
@@ -127,7 +139,7 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             $this->throttle->redeem($gameService, $accountData, $redeemableCode);
 
             // Persist successful redemption permanently and release the pending lock
-            $this->markAsRedeemed($redeemedKey);
+            $this->redeemedCodes->record($profile, $code, CodeOutcome::Redeemed, 0);
             $this->getCache()->deleteItems([$pendingKey, $failuresKey, $unansweredKey]);
 
             $notification = $this->embedFactory->create($accountData->getGameProfile(), "Code Redeem")
@@ -140,11 +152,11 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
         } catch (CodeRedeemFailedException $e) {
             $retcode = $e->getHoyolabRetcode();
 
-            if (in_array($retcode, self::SILENT_RETCODES, true)) {
-                $this->markAsRedeemed($redeemedKey);
+            $silentOutcome = $retcode !== null ? self::SILENT_RETCODES[$retcode] ?? null : null;
+            if ($silentOutcome !== null) {
+                $this->redeemedCodes->record($profile, $code, $silentOutcome, $retcode);
                 $this->getCache()->deleteItems([$pendingKey, $failuresKey, $unansweredKey]);
 
-                $profile = $accountData->getGameProfile();
                 $this->logger->info(sprintf(
                     '(%s) %s skipped code %s: %s (%d)',
                     $profile->getGameUid(),
@@ -160,13 +172,13 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
             // attempt fails, the next batch run queues the code again (it is not marked as processed). Game maintenance:
             // the base handler ends the task and the next batch run queues the code again
             if ($retcode === null || $retcode === self::COOLDOWN_RETCODE || $e->isMaintenance()) {
-                $this->notifyLongSilence($gameService, $accountData, $redeemableCode, $unansweredKey);
+                $this->notifyLongSilence($gameService, $accountData, $redeemableCode, $unansweredKey, $retcode);
                 $this->getCache()->deleteItem($pendingKey);
                 throw $e;
             }
 
             if (in_array($retcode, self::TERMINAL_RETCODES, true)) {
-                $this->markAsRedeemed($redeemedKey);
+                $this->redeemedCodes->record($profile, $code, CodeOutcome::ByHand, $retcode);
                 $this->getCache()->deleteItems([$pendingKey, $failuresKey, $unansweredKey]);
 
                 $notification = $this->embedFactory->create($accountData->getGameProfile(), "Code Redeem")
@@ -195,6 +207,7 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
                     ->addField("Rewards", implode("\n", $redeemableCode->getRewards()) ?: 'Rewards unknown', inline: true);
 
                 $this->sendNotificationToAccountData($accountData, $notification);
+                $this->redeemedCodes->record($profile, $code, CodeOutcome::NotYet, $retcode);
             }
 
             throw $e;
@@ -212,7 +225,8 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
         HasAutoCodeRedemptionInterface $gameService,
         RuntimeAccountData $accountData,
         RedeemableCode $redeemableCode,
-        string $unansweredKey
+        string $unansweredKey,
+        ?int $retcode
     ): void
     {
         $now = $this->embedFactory->now()->getTimestamp();
@@ -234,13 +248,6 @@ class CodeRedeemProfileHandler extends AbstractProfileTaskMessageHandler
 
         $this->sendNotificationToAccountData($accountData, $notification);
         $this->getCache()->save($since->set(false));
-    }
-
-    private function markAsRedeemed(string $cacheKey): void
-    {
-        $item = $this->getCache()->getItem($cacheKey);
-        $item->set(true);
-        // Persist indefinitely without expiration
-        $this->getCache()->save($item);
+        $this->redeemedCodes->record($accountData->getGameProfile(), new RedeemCode((string) $redeemableCode->getCode(), $redeemableCode->getRewards()), CodeOutcome::NotYet, $retcode);
     }
 }

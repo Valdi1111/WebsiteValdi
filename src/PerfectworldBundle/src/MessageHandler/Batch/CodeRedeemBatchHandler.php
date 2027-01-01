@@ -6,7 +6,6 @@ use App\GamesBundle\Service\Code\RedeemCodeNotifier;
 use App\PerfectworldBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\PerfectworldBundle\Model\Game\GameInterface;
 use App\PerfectworldBundle\Repository\PerfectworldGameProfileRepository;
-use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -14,8 +13,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
- * "code_redeem" task: tells the active profiles with the "code_redeem" setting on about the codes they have not seen
- * (rules and first run: ManualCodeNotifier). The Perfect World login is not used, so an expired one changes nothing.
+ * "code_redeem" task: tells the active profiles with the "code_redeem" setting on about the new codes
+ * (rules: ManualCodeNotifier). The Perfect World login is not used, so an expired one changes nothing.
  */
 #[AsMessageHandler]
 class CodeRedeemBatchHandler
@@ -28,8 +27,6 @@ class CodeRedeemBatchHandler
         #[AutowireLocator(services: 'perfectworld.game.biz', indexAttribute: 'key')]
         private readonly ServiceCollectionInterface $locatorByGameBiz,
         private readonly RedeemCodeNotifier $notifier,
-        #[Target('perfectworld.code_notifications.cache')]
-        private readonly CacheItemPoolInterface $cache,
         #[Target('perfectworld')]
         private readonly LoggerInterface $logger,
     ) {
@@ -40,7 +37,6 @@ class CodeRedeemBatchHandler
         $this->notifier->notifyGames(
             $this->locatorByGameBiz,
             fn (string $gameBiz): array => $this->gameProfileRepository->findEligibleProfiles($message->getFeatureFlagField(), gameBiz: $gameBiz),
-            $this->cache,
             $this->logger,
         );
     }

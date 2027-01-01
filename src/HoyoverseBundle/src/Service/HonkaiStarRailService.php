@@ -167,9 +167,9 @@ class HonkaiStarRailService extends GameService implements HasNotesInterface, Ha
         return $monthData[$currency === GameDiaryCurrency::STELLAR_JADE ? 'current_hcoin' : 'current_rails_pass'] ?? null;
     }
 
-    public function getUrlFetchRedeemableCodes(): string
+    public function getRedeemCodesPath(): string
     {
-        return "https://api.ennead.cc/mihoyo/starrail/codes";
+        return '/codes/starrail';
     }
 
     public function getRedemptionLink(): string

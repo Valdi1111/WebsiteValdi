@@ -4,8 +4,7 @@ import DiaryPage from "@HoyoverseBundle/components/diary/DiaryPage";
 import PowershellPullImportDrawer from "@HoyoverseBundle/components/game-profile/PowershellPullImportDrawer";
 import SRankHistoryImportDrawer from "@HoyoverseBundle/components/game-profile/SRankHistoryImportDrawer";
 import ProfileSettingsSections from "@HoyoverseBundle/components/game-profile/ProfileSettingsSections";
-import CodesPage from "@GamesBundle/components/codes/CodesPage";
-import { GiftOutlined, HistoryOutlined, WindowsOutlined } from "@ant-design/icons";
+import { HistoryOutlined, WindowsOutlined } from "@ant-design/icons";
 import favicon from "@HoyoverseBundle/images/hoyoverse-favicon.ico";
 import React from "react";
 
@@ -68,15 +67,5 @@ export default {
     officialPullLabel: "HoYoLAB",
     extraRoutes: [
         { path: "accounts/:accountId/profiles/:gameProfileId/diary", element: <DiaryPage/> },
-        { path: "accounts/:accountId/profiles/:gameProfileId/codes", element: <CodesPage/> },
-    ],
-    profileActions: [
-        {
-            key: "codes",
-            title: "Redeem Codes",
-            icon: <GiftOutlined/>,
-            isAvailable: (profile) => Boolean(profile?.supports_code_redeem),
-            path: "codes",
-        },
     ],
 };

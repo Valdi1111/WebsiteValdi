@@ -40,6 +40,11 @@ interface GameProfileProviderInterface
     public function describe(GameProfileInterface $profile): ?GameDescriptor;
 
     /**
+     * Game service of the profile, or null when the provider has none for its game.
+     */
+    public function findGameService(GameProfileInterface $profile): ?object;
+
+    /**
      * @return list<GameProfileInterface> active profiles of the user's accounts, by account id then profile id
      */
     public function findProfilesOf(User $user): array;

@@ -5,8 +5,8 @@ namespace App\GamesBundle\Model\Game;
 /**
  * The game has redeem codes that the player redeems in game: new codes are notified.
  *
- * Capability of the "code_redeem" profile setting of the providers that only notify. Gryphline extends it: the site
- * redeems the codes, and notifies the ones that it cannot redeem.
+ * Capability of the "code_redeem" profile setting. HasCodeRedemptionInterface extends it: the site redeems the codes, and
+ * notifies the ones that it cannot redeem.
  */
 interface HasCodeNotificationsInterface
 {

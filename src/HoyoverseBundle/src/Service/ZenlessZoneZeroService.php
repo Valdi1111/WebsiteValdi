@@ -181,9 +181,9 @@ class ZenlessZoneZeroService extends GameService implements HasNotesInterface, H
         return null;
     }
 
-    public function getUrlFetchRedeemableCodes(): string
+    public function getRedeemCodesPath(): string
     {
-        return "https://api.ennead.cc/mihoyo/zenless/codes";
+        return '/codes/zenless';
     }
 
     public function getRedemptionLink(): string

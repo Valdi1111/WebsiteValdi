@@ -2,6 +2,7 @@
 
 namespace App\Tests\GryphlineBundle\Service\Code;
 
+use App\GamesBundle\Service\Code\RedeemedCodes;
 use App\GryphlineBundle\Entity\GryphlineAccount;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Exception\SkportAuthException;
@@ -11,12 +12,21 @@ use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use App\GryphlineBundle\Service\Code\GryphlineCodeRedeemer;
 use App\GryphlineBundle\Service\SkportAuthService;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
+use App\Tests\GamesBundle\Fixtures\InMemoryRedeemedCodeRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 
 class GryphlineCodeRedeemerTest extends TestCase
 {
+    private InMemoryRedeemedCodeRepository $redeemedCodes;
+
+    protected function setUp(): void
+    {
+        $this->redeemedCodes = new InMemoryRedeemedCodeRepository();
+    }
+
     private function createRedeemer(GiftCodeAnswer|\Throwable|null $answer = null, ?\Throwable $loginError = null): GryphlineCodeRedeemer
     {
         $game = $this->createStub(ArknightsEndfieldService::class);
@@ -24,12 +34,15 @@ class GryphlineCodeRedeemerTest extends TestCase
         $auth = $this->createStub(SkportAuthService::class);
         $loginError !== null ? $auth->method('getEndfieldU8Token')->willThrowException($loginError) : $auth->method('getEndfieldU8Token')->willReturn('u8-token');
 
-        return new GryphlineCodeRedeemer(new ServiceLocator(['endfield' => static fn (): ArknightsEndfieldService => $game]), $auth);
+        return new GryphlineCodeRedeemer(new ServiceLocator(['endfield' => static fn (): ArknightsEndfieldService => $game]), $auth, new RedeemedCodes([$this->redeemedCodes], new MockClock()));
     }
 
     private static function profile(): GryphlineGameProfile
     {
-        return new GryphlineGameProfile()->setAccount(new GryphlineAccount())->setGameUid('4000000001')->setServerId('3');
+        $profile = new GryphlineGameProfile()->setAccount(new GryphlineAccount())->setGameUid('4000000001')->setServerId('3');
+        new \ReflectionProperty(GryphlineGameProfile::class, 'id')->setValue($profile, 7);
+
+        return $profile;
     }
 
     public function testOnlyTheEndfieldProfilesAreSupported(): void
@@ -60,6 +73,8 @@ class GryphlineCodeRedeemerTest extends TestCase
 
         $this->assertSame($redeemed, $result->redeemed);
         $this->assertSame($message, $result->message);
+        // The automatic task still has to try a refused code
+        $this->assertSame($redeemed ? ['CODE' => 'redeemed'] : [], $this->redeemedCodes->outcomes(7));
     }
 
     public function testALostLoginAsksToLogInAgain(): void
@@ -71,5 +86,6 @@ class GryphlineCodeRedeemerTest extends TestCase
 
         $this->assertFalse($result->redeemed);
         $this->assertSame('Gryphline refused the login of this account: log in again on the site.', $result->message);
+        $this->assertSame([], $this->redeemedCodes->codes);
     }
 }

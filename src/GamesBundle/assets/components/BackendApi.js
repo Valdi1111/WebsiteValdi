@@ -36,11 +36,25 @@ import axios from "axios";
  */
 
 /**
- * Redemption codes of a game profile (Elementa Games). Codes are uppercased and trimmed by the backend.
- * The history lists every code redeemed by the role, also outside this site; `redeemed_at` is ISO 8601
+ * Redeem codes of a profile with `has_codes`. The dates are ISO 8601.
+ *
+ * @typedef {{ code: string, rewards: string[], seen_at: string }} ActiveCode
+ * @typedef {Object} ProfileCodes
+ * @property {string|null} instructions Where the player redeems them, for a game whose codes the site does not redeem
+ * @property {ActiveCode[]} to_redeem
+ * @property {ActiveCode[]} older
+ * @property {Array<{ code: string, rewards: string[], outcome: string, answer_code: number|null, date: string, can_undo: boolean }>} history
+ */
+
+/**
+ * Codes are uppercased and trimmed by the backend.
+ * The history (Elementa Games) lists every code redeemed by the role, also outside this site; `redeemed_at` is ISO 8601
  * with the UTC+8 offset of the gift site, or null when its time cannot be read.
  *
  * @typedef {Object} GamesCodesAPI
+ * @property {(gameProfileId: string|number) => Promise<axios.AxiosResponse<ProfileCodes>>} list
+ * @property {(gameProfileId: string|number, code: string) => Promise<axios.AxiosResponse<ProfileCodes>>} confirm The player redeemed the code by hand
+ * @property {(gameProfileId: string|number, code: string) => Promise<axios.AxiosResponse<ProfileCodes>>} undoConfirmation
  * @property {(accountId: string|number, gameProfileId: string|number, code: string) => Promise<axios.AxiosResponse<{ status: "redeemed"|"already_redeemed", code: string, message: string }>>} redeem
  * @property {(accountId: string|number, gameProfileId: string|number, page?: number) => Promise<axios.AxiosResponse<{ items: Array<{ id: string|number, code: string, redeemed_at: string|null }>, total: number, page: number, limit: number }>>} history
  */
@@ -202,8 +216,14 @@ export default function (apiUrl, { message }) {
     api._gameProfiles.deleteManualPull = async (accountId, gameProfileId, pullId) =>
         axiosInstance.delete(`/accounts/${accountId}/gameProfiles/${gameProfileId}/pulls/${pullId}`);
 
-    // Redemption codes of a game profile (HoYoverse, Elementa Games; the history only of Elementa Games)
+    // Redeem codes of a game profile: the list and its marks (has_codes), not nested under the account, like getStatus
     api._codes = {};
+    api._codes.list = async (gameProfileId) => axiosInstance.get(`/gameProfiles/${gameProfileId}/codes`);
+    api._codes.confirm = async (gameProfileId, code) =>
+        axiosInstance.put(`/gameProfiles/${gameProfileId}/codes/${encodeURIComponent(code)}/confirmation`);
+    api._codes.undoConfirmation = async (gameProfileId, code) =>
+        axiosInstance.delete(`/gameProfiles/${gameProfileId}/codes/${encodeURIComponent(code)}/confirmation`);
+    // Redeemed by the site (supports_code_redeem: HoYoverse, Elementa Games). The history only of Elementa Games
     api._codes.redeem = async (accountId, gameProfileId, code) =>
         axiosInstance.post(`/accounts/${accountId}/gameProfiles/${gameProfileId}/codes/redeem`, { code });
     api._codes.history = async (accountId, gameProfileId, page = 1) =>

@@ -5,7 +5,6 @@ namespace App\KurogamesBundle\Command;
 use App\GamesBundle\Command\AbstractTaskCommand;
 use App\GamesBundle\Model\Game\GameProfileInterface;
 use App\GamesBundle\Model\Task\ManualTask;
-use App\KurogamesBundle\Message\Profile\CodeRedeemProfileMessage;
 use App\KurogamesBundle\Message\Profile\DailiesReminderProfileMessage;
 use App\KurogamesBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\KurogamesBundle\Message\Profile\WeekliesReminderProfileMessage;
@@ -15,8 +14,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Every task of the schedule is described here. The reminders and the code notification also run for given
- * profiles; the token refresh (per account) and the catalog update only run as a batch.
+ * Every task of the schedule is described here. The reminders also run for given profiles; the code notification, the token
+ * refresh (per account) and the catalog update only run as a batch.
  */
 #[AsCommand(
     name: 'kurogames:task',
@@ -89,8 +88,7 @@ class KurogamesTaskCommand extends AbstractTaskCommand
             ),
             'code_redeem' => new ManualTask(
                 'Redeem codes: notifies the new codes, to redeem in game',
-                $byId(CodeRedeemProfileMessage::class),
-                'Each code is notified once per profile',
+                note: 'Batch only. Each code is notified once',
             ),
             'token_refresh' => new ManualTask(
                 'Renews the Kuro session of the accounts whose access token expires within 24 hours',

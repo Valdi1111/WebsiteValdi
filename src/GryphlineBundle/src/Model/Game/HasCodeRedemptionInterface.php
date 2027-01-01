@@ -2,16 +2,15 @@
 
 namespace App\GryphlineBundle\Model\Game;
 
-use App\GamesBundle\Model\Game\HasCodeNotificationsInterface;
+use App\GamesBundle\Model\Game\HasCodeRedemptionInterface as BaseHasCodeRedemptionInterface;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
 use App\GryphlineBundle\Model\Code\GiftCodeAnswer;
 
 /**
- * The site redeems the codes of the game and notifies the result. The instructions of the parent interface are for the
- * codes left to the player.
+ * The site redeems the codes of the game and notifies the result.
  */
-interface HasCodeRedemptionInterface extends HasCodeNotificationsInterface
+interface HasCodeRedemptionInterface extends BaseHasCodeRedemptionInterface
 {
     /**
      * @param string $u8Token token of the player (SkportAuthService::getEndfieldU8Token())

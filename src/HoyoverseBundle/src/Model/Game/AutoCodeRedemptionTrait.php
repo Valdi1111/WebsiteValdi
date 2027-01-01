@@ -13,7 +13,13 @@ use Symfony\Component\HttpFoundation\Request;
  */
 trait AutoCodeRedemptionTrait
 {
-    use CodeRedemptionTrait;
+    /**
+     * For the accounts without the tokens of the redemption.
+     */
+    public function getRedeemCodeInstructions(): string
+    {
+        return 'Automatic redemption is not configured for this account.';
+    }
 
     public function redeemCode(RuntimeAccountData $account, RedeemableCode $redeemableCode): void
     {

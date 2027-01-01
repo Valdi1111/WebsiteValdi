@@ -329,7 +329,7 @@ The export script is public (no login, like the HoYoverse one): `GET /api/elemen
 1. Run the migrations, then `bin/console cache:pool:clear core.security_hierarchy.cache` (done by `website-deploy.sh`) and grant `ROLE_USER_ELEMENTAGAMES` to the users who need the tab.
 2. Supervisor: the `games` and `games-pulls` workers read the `elementagames` and `elementagames_pulls` queues, and the `all` scheduler runs the `elementagames` schedule ([`scripts/supervisor/programs.list`](../../scripts/supervisor/programs.list)); run `sudo scripts/setup-supervisor.sh` again when their lines change (see [Configure Supervisor Services](../../docs/SERVER_SETUP_AND_DEPLOY.md#27-configure-supervisor-services)). Without an `elementagames_pulls` consumer an import stays queued, and blocks new imports of the profile until it is closed after 5 minutes (in development: `bin/console messenger:consume elementagames_pulls -vv`).
 3. `bin/console elementagames:task session_keep_alive` queues the keep-alive by hand (`--list` shows the schedule, `--sync` runs it in the command).
-4. Run `php bin/console elementagames:sp-catalog:update` once to build the item catalog; the daily `catalog_update` task (06:00) keeps it up to date afterwards. `php bin/console app:pulls:warmup-icons --game=sp` generates the images of the stored pulls ahead of time.
+4. Run `php bin/console elementagames:sp-catalog:update` once to build the item catalog; the daily `catalog_update` task (06:00) keeps it up to date afterwards. Each update also makes the images of the new items, on the `library` worker.
 
 ---
 

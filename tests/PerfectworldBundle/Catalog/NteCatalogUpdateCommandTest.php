@@ -11,6 +11,7 @@ use App\PerfectworldBundle\Service\Catalog\NteCatalogBuilder;
 use App\PerfectworldBundle\Service\Catalog\NteCatalogUpdater;
 use Doctrine\ORM\EntityManagerInterface;
 use App\PerfectworldBundle\Service\Pull\ManualPullService;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
@@ -115,6 +116,7 @@ class NteCatalogUpdateCommandTest extends TestCase
             $catalog,
             new NteCatalogBackfiller($catalog, $repository, $this->createStub(EntityManagerInterface::class), $this->createStub(ManualPullService::class), new LockFactory(new InMemoryStore()), new ServiceLocator([]), new NullLogger()),
             new NullLogger(),
+            new RecordingPullImageWarmup(),
         ));
     }
 }

@@ -65,6 +65,24 @@ class PullItemIconResolverManager
         return !empty($this->resolversByGameBiz[$gameBiz]);
     }
 
+    /**
+     * @return list<string> the games whose items have images
+     */
+    public function getGameBizs(): array
+    {
+        return array_keys($this->resolversByGameBiz);
+    }
+
+    /**
+     * @return iterable<PullItemIconQuery> the items of a game that its resolvers know
+     */
+    public function getCatalogItems(string $gameBiz): iterable
+    {
+        foreach ($this->resolversByGameBiz[$gameBiz] ?? [] as $entry) {
+            yield from $entry['resolver']->getCatalogItems($entry['serviceClass']);
+        }
+    }
+
     public function getGameBizForService(string|object $gameService): ?string
     {
         $serviceClass = is_object($gameService) ? $gameService::class : $gameService;

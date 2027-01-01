@@ -2,12 +2,15 @@
 
 namespace App\GryphlineBundle\Service\Catalog;
 
+use App\GamesBundle\Service\PullImageWarmup;
+use App\GryphlineBundle\Service\ArknightsEndfieldService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * Rebuilds and saves the Endfield catalog (used by the console command and the scheduled
- * catalog_update task). No backfill is needed: stored pulls already carry the names from the API.
+ * catalog_update task). No backfill is needed: stored pulls already carry the names from the API. Then the worker makes
+ * the images of the items that are not there.
  */
 class AkeCatalogUpdater
 {
@@ -16,6 +19,7 @@ class AkeCatalogUpdater
         private readonly AkeCatalog $catalog,
         #[Target('gryphline')]
         private readonly LoggerInterface $logger,
+        private readonly PullImageWarmup $images,
     ) {
     }
 
@@ -51,6 +55,7 @@ class AkeCatalogUpdater
             count($catalog['items']),
             $newItems,
         ));
+        $this->images->start(ArknightsEndfieldService::GAME_BIZ);
 
         return ['catalog' => $catalog, 'new_items' => $newItems];
     }

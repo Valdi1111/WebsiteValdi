@@ -2,11 +2,15 @@
 
 namespace App\HoyoverseBundle\Service\Pull;
 
+use App\HoyoverseBundle\Service\GenshinImpactService;
+use App\HoyoverseBundle\Service\HonkaiStarRailService;
+use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Shared cached access to static.nanoka.cc item catalogs for Genshin Impact,
@@ -14,8 +18,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * Used by both icon resolution and backup pull importers to enrich item names,
  * item types, rarities, and icon keys without duplicating HTTP requests or caches.
+ *
+ * A catalog is read when something needs it and kept for a day. The daily update of the banners reads it again, so that
+ * the items of a new version are known the same morning. The decoded catalogs are memoised until reset(), which the kernel
+ * calls between worker messages.
  */
-class NanokaCatalogService
+class NanokaCatalogService implements ResetInterface
 {
     private const string CACHE_KEY_MANIFEST = 'nanoka_manifest_v1';
     private const string CACHE_KEY_GI = 'nanoka_gi_catalog_v2';
@@ -31,6 +39,9 @@ class NanokaCatalogService
     /** @var array<string, mixed>|null */
     private ?array $zzzCatalog = null;
 
+    /** INF while refresh() reads the lists again */
+    private ?float $beta = null;
+
     public function __construct(
         #[Target('games.nanoka.client')]
         private readonly HttpClientInterface $httpClient,
@@ -38,6 +49,29 @@ class NanokaCatalogService
         private readonly CacheInterface $cache,
         private readonly ?LoggerInterface $logger = null,
     ) {
+    }
+
+    /**
+     * Reads the catalog of a game again. One that cannot be read leaves the stored one.
+     */
+    public function refresh(string $gameBiz): void
+    {
+        $this->reset();
+        $this->beta = \INF;
+        try {
+            match ($gameBiz) {
+                GenshinImpactService::GAME_BIZ => $this->getGiCatalog(),
+                HonkaiStarRailService::GAME_BIZ => $this->getHsrCatalog(),
+                ZenlessZoneZeroService::GAME_BIZ => $this->getZzzCatalog(),
+            };
+        } finally {
+            $this->beta = null;
+        }
+    }
+
+    public function reset(): void
+    {
+        $this->giCatalog = $this->hsrCatalog = $this->zzzCatalog = null;
     }
 
     /**
@@ -167,13 +201,11 @@ class NanokaCatalogService
             return $this->giCatalog;
         }
 
-        return $this->giCatalog = $this->cache->get(self::CACHE_KEY_GI, function (ItemInterface $item): array {
+        return $this->giCatalog = $this->cache->get(self::CACHE_KEY_GI, function (ItemInterface $item, bool &$save): array {
             $manifest = $this->getManifest();
             $version = $manifest['gi']['live'] ?? $manifest['gi']['latest'] ?? null;
             if (!is_string($version) || $version === '') {
-                $item->expiresAfter(300);
-
-                return [];
+                return self::afterFailure($item, $save);
             }
 
             $catalog = [
@@ -237,15 +269,14 @@ class NanokaCatalogService
                 }
             } catch (\Throwable $e) {
                 $this->logger?->warning('NanokaCatalogService failed fetching GI catalog', ['error' => $e->getMessage()]);
-                $item->expiresAfter(300);
 
-                return [];
+                return self::afterFailure($item, $save);
             }
 
             $item->expiresAfter(86400);
 
             return $catalog;
-        });
+        }, $this->beta);
     }
 
     /**
@@ -257,13 +288,11 @@ class NanokaCatalogService
             return $this->hsrCatalog;
         }
 
-        return $this->hsrCatalog = $this->cache->get(self::CACHE_KEY_HSR, function (ItemInterface $item): array {
+        return $this->hsrCatalog = $this->cache->get(self::CACHE_KEY_HSR, function (ItemInterface $item, bool &$save): array {
             $manifest = $this->getManifest();
             $version = $manifest['hsr']['live'] ?? $manifest['hsr']['latest'] ?? null;
             if (!is_string($version) || $version === '') {
-                $item->expiresAfter(300);
-
-                return [];
+                return self::afterFailure($item, $save);
             }
 
             $catalog = ['items_by_id' => []];
@@ -304,15 +333,14 @@ class NanokaCatalogService
                 }
             } catch (\Throwable $e) {
                 $this->logger?->warning('NanokaCatalogService failed fetching HSR catalog', ['error' => $e->getMessage()]);
-                $item->expiresAfter(300);
 
-                return [];
+                return self::afterFailure($item, $save);
             }
 
             $item->expiresAfter(86400);
 
             return $catalog;
-        });
+        }, $this->beta);
     }
 
     /**
@@ -324,13 +352,11 @@ class NanokaCatalogService
             return $this->zzzCatalog;
         }
 
-        return $this->zzzCatalog = $this->cache->get(self::CACHE_KEY_ZZZ, function (ItemInterface $item): array {
+        return $this->zzzCatalog = $this->cache->get(self::CACHE_KEY_ZZZ, function (ItemInterface $item, bool &$save): array {
             $manifest = $this->getManifest();
             $version = $manifest['zzz']['live'] ?? $manifest['zzz']['latest'] ?? null;
             if (!is_string($version) || $version === '') {
-                $item->expiresAfter(300);
-
-                return [];
+                return self::afterFailure($item, $save);
             }
 
             $catalog = [
@@ -430,15 +456,14 @@ class NanokaCatalogService
                 }
             } catch (\Throwable $e) {
                 $this->logger?->warning('NanokaCatalogService failed fetching ZZZ catalog', ['error' => $e->getMessage()]);
-                $item->expiresAfter(300);
 
-                return [];
+                return self::afterFailure($item, $save);
             }
 
             $item->expiresAfter(86400);
 
             return $catalog;
-        });
+        }, $this->beta);
     }
 
     /**
@@ -446,7 +471,7 @@ class NanokaCatalogService
      */
     private function getManifest(): array
     {
-        return $this->cache->get(self::CACHE_KEY_MANIFEST, function (ItemInterface $item): array {
+        return $this->cache->get(self::CACHE_KEY_MANIFEST, function (ItemInterface $item, bool &$save): array {
             try {
                 $data = $this->httpClient->request('GET', '/manifest.json')->toArray();
                 $item->expiresAfter(21600);
@@ -454,11 +479,27 @@ class NanokaCatalogService
                 return $data;
             } catch (\Throwable $e) {
                 $this->logger?->warning('NanokaCatalogService failed fetching manifest.json', ['error' => $e->getMessage()]);
-                $item->expiresAfter(300);
 
-                return [];
+                return self::afterFailure($item, $save);
             }
-        });
+        }, $this->beta);
+    }
+
+    /**
+     * What to keep when a list cannot be read: the stored one during a refresh, else nothing for five minutes.
+     *
+     * @return array<string, mixed>
+     */
+    private static function afterFailure(ItemInterface $item, bool &$save): array
+    {
+        if ($item->isHit()) {
+            $save = false;
+
+            return $item->get();
+        }
+        $item->expiresAfter(300);
+
+        return [];
     }
 
     private function parseGiCharacterRarity(mixed $rank): int

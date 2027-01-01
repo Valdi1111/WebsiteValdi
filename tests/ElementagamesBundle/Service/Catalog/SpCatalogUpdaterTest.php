@@ -7,6 +7,7 @@ use App\ElementagamesBundle\Message\Batch\SpCatalogUpdateMessage;
 use App\ElementagamesBundle\MessageHandler\Batch\SpCatalogUpdateHandler;
 use App\ElementagamesBundle\Service\Catalog\SpCatalog;
 use App\Tests\ElementagamesBundle\Fixtures\SpCatalogFixture;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -21,8 +22,11 @@ class SpCatalogUpdaterTest extends TestCase
         $pool = new ArrayAdapter();
         $response = new MockResponse(json_encode(['data' => SpCatalogFixture::data()], \JSON_THROW_ON_ERROR));
 
-        $result = SpCatalogFixture::updater(new SpCatalog($pool), response: $response)->update();
+        $images = new RecordingPullImageWarmup();
 
+        $result = SpCatalogFixture::updater(new SpCatalog($pool), response: $response, images: $images)->update();
+
+        self::assertSame(['sp'], $images->started, 'The images of the new items');
         self::assertSame(['items' => 5, 'new_items' => 5, 'characters' => 2, 'motives' => 3], array_diff_key($result, ['built_at' => true]));
         self::assertSame('POST', $response->getRequestMethod());
         self::assertSame('https://sp.everness.info/api/graphql', $response->getRequestUrl());

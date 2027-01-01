@@ -33,7 +33,7 @@ class SpCatalog implements ResetInterface
      * Pull record name => game id, for the characters that the source names differently. Cinderella takes her real
      * name, Ashley, during the story: the source shows that name or hides it.
      */
-    private const array ALIASES = ['cinderella' => 1501];
+    private const array ALIASES = ['Cinderella' => 1501];
 
     /** @var array{built_at: ?string, items: array<int, array{name: string, type: string, icon: ?string, preview: ?string}>}|null */
     private ?array $catalog = null;
@@ -60,13 +60,32 @@ class SpCatalog implements ResetInterface
             foreach ($items as $id => $item) {
                 $this->idsByName[self::normalizeName($item['name'])] ??= $id;
             }
+            foreach (self::ALIASES as $alias => $id) {
+                $this->idsByName[self::normalizeName($alias)] ??= $id;
+            }
         }
 
         $name = self::normalizeName($name);
-        $id = $this->idsByName[$name] ?? self::ALIASES[$name] ?? null;
+        $id = $this->idsByName[$name] ?? null;
         $item = null === $id ? null : $items[$id] ?? null;
 
         return null === $item ? null : new SpCatalogItem($id, $item['name'], $item['type'], $item['icon'], $item['preview']);
+    }
+
+    /**
+     * @return array<string, string> name of each item, also the one that only the pull records have => its type
+     */
+    public function getNames(): array
+    {
+        $items = $this->all()['items'];
+        $names = array_column($items, 'type', 'name');
+        foreach (self::ALIASES as $alias => $id) {
+            if (isset($items[$id])) {
+                $names[$alias] = $items[$id]['type'];
+            }
+        }
+
+        return $names;
     }
 
     /**

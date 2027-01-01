@@ -38,6 +38,14 @@ class WwNanokaIconResolverTest extends TestCase
         $this->assertSame(self::IMAGES.'PixActivity/T_ActivityRoleQiushui.webp', $this->resolver->resolvePreviewUrl(WutheringWavesService::class, $query));
     }
 
+    public function testListsTheItemsOfTheCatalogByGameId(): void
+    {
+        $items = [...$this->resolver->getCatalogItems(WutheringWavesService::class)];
+
+        $this->assertCount(12, $items);
+        $this->assertContainsEquals(new PullItemIconQuery('1403', 'Aalto', 'resonator'), $items);
+    }
+
     public function testWeaponPreviewsItsIcon(): void
     {
         $query = new PullItemIconQuery(itemId: '21050116', itemType: 'weapon');

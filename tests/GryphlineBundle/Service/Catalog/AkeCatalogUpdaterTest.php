@@ -4,6 +4,7 @@ namespace App\Tests\GryphlineBundle\Service\Catalog;
 
 use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 use App\GryphlineBundle\Service\Catalog\AkeCatalogUpdater;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -20,6 +21,8 @@ class AkeCatalogUpdaterTest extends TestCase
         ],
     ];
 
+    private RecordingPullImageWarmup $images;
+
     public function testBuildsAndSavesTheCatalog(): void
     {
         $pool = new ArrayAdapter();
@@ -30,6 +33,7 @@ class AkeCatalogUpdaterTest extends TestCase
 
         $this->assertSame(AkeDataFixture::LATEST, $result['catalog']['version']);
         $this->assertSame(5, $result['new_items']);
+        $this->assertSame(['endfield'], $this->images->started, 'The images of the new items');
 
         // Saved in the pool: a fresh reader sees it, and the full tables replace the previous catalog
         $reader = new AkeCatalog($pool);
@@ -96,6 +100,6 @@ class AkeCatalogUpdaterTest extends TestCase
 
     private function createUpdater(AkeDataFixture $fixture, AkeCatalog $catalog, ?EndfieldIrminsulFixture $irminsul = null): AkeCatalogUpdater
     {
-        return new AkeCatalogUpdater($fixture->builder(irminsul: $irminsul, previous: $catalog), $catalog, new NullLogger());
+        return new AkeCatalogUpdater($fixture->builder(irminsul: $irminsul, previous: $catalog), $catalog, new NullLogger(), $this->images = new RecordingPullImageWarmup());
     }
 }

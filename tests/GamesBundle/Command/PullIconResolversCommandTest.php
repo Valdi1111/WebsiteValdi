@@ -23,6 +23,11 @@ class PullIconResolversCommandTest extends TestCase
                 return [HonkaiStarRailService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return 'https://cdn.example/icon/' . $query->itemId . '.webp';
@@ -56,6 +61,11 @@ class PullIconResolversCommandTest extends TestCase
                 return [HonkaiStarRailService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return 'https://cdn.example/icon.webp';
@@ -66,6 +76,6 @@ class PullIconResolversCommandTest extends TestCase
         $tester->execute(['--game' => 'hkrpg_global', '--id' => '1102']);
 
         $tester->assertCommandIsSuccessful();
-        $this->assertStringContainsString('Nessun provider con artwork', $tester->getDisplay());
+        $this->assertStringContainsString('No source has an artwork', $tester->getDisplay());
     }
 }

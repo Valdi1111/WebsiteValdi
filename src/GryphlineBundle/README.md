@@ -179,7 +179,7 @@ Operator and weapon thumbnails in cards (`PullsRecentBadge`) and detail tables (
 - **External Provider (`AkeDataIconResolver`)**: implements `PullItemIconResolverInterface` for `ArknightsEndfieldService` (`endfield`, priority `100`), from the image paths of the Endfield catalog (§ 5.7). It never calls the network: the image index of AkeData is about 19 MB, too much for an image request.
   - **Operators** (`chr_*`): resolves icons from `charremoteicon/icon_{charId}`.
   - **Weapons**: resolves `iconId` via `ItemTable` under `itemicon/` (falling back to `gachaweapon/`). Some weapons swap their icon ids.
-- **API Enrichment & Local Cache**: `ApiGameProfilesController` injects `'icon_url'` via `PullItemIconUrlBuilder::enrichPullRows()`; on first request, `LiipImagineBundle` downloads and caches the resized image (`128×128`, `webp`, quality `100`) under `public/media/cache/games_pull_item_icon/`.
+- **API Enrichment & Local Cache**: `ApiGameProfilesController` injects `'icon_url'` via `PullItemIconUrlBuilder::enrichPullRows()`; after each update of the catalog the worker downloads and resizes the images (`PullImageWarmup`, [`PULL_ITEM_ICONS.md`](../../docs/PULL_ITEM_ICONS.md)), and an image that is not there has no URL.
 - **Full artwork**: `AkeDataIconResolver` also implements `PullItemPreviewResolverInterface` for the `preview_url` of the click-to-zoom preview (filter `games_pull_item_preview`): operator `characterportrait/{charId}` and weapon `gachaweapon/{iconId}` (through ItemTable), only when listed in the asset index. Bonus entries without an item get neither URL (`PullItemIconUrlBuilder`). See [`PULL_ITEM_ICONS.md`](../../docs/PULL_ITEM_ICONS.md).
 
 ### 5.4 Real-Time Progress Tracking (Mercure + Polling Fallback)

@@ -62,6 +62,14 @@ class NteAssetsIconResolverTest extends TestCase
         $this->assertNull(new NteAssetsIconResolver(new NteCatalog(new ArrayAdapter()))->resolvePreviewUrl(NevernessToEvernessService::class, new PullItemIconQuery(itemId: '1042')));
     }
 
+    public function testListsWhatABoardCanGive(): void
+    {
+        $items = new NteAssetsIconResolver($this->createCatalog())->getCatalogItems(NevernessToEvernessService::class);
+
+        // Neither a material nor a cosmetic without an illustration
+        $this->assertSame(['fork_twinbirds', '1010', '1042'], array_map(static fn (PullItemIconQuery $item): ?string => $item->itemId, [...$items]));
+    }
+
     public function testSharedPipelineResolvesTheCachedPathWithoutTheCommit(): void
     {
         $manager = new PullItemIconResolverManager([new NteAssetsIconResolver($this->createCatalog())]);
@@ -69,7 +77,7 @@ class NteAssetsIconResolverTest extends TestCase
 
         // The cached image path depends on game, type and id only: a new catalog commit keeps it valid
         $path = $codec->encode(NevernessToEvernessService::getGameBiz(), new PullItemIconQuery(itemId: 'fork_twinbirds', itemType: 'arc'));
-        $this->assertSame('nte/id/arc/fork_twinbirds.webp', $path);
+        $this->assertSame('nte/id/weapon/fork_twinbirds.webp', $path);
 
         $decoded = $codec->decode($path);
         $this->assertSame(

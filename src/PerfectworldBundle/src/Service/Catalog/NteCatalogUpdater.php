@@ -2,13 +2,15 @@
 
 namespace App\PerfectworldBundle\Service\Catalog;
 
+use App\GamesBundle\Service\PullImageWarmup;
 use App\PerfectworldBundle\Exception\NteAssetsNotGlobalException;
+use App\PerfectworldBundle\Service\NevernessToEvernessService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * Rebuilds the NTE catalog and re-resolves the stored pulls (used by the console command and the
- * scheduled catalog_update task).
+ * scheduled catalog_update task). Then the worker makes the images of the items that are not there.
  */
 class NteCatalogUpdater
 {
@@ -18,6 +20,7 @@ class NteCatalogUpdater
         private readonly NteCatalogBackfiller $backfiller,
         #[Target('perfectworld')]
         private readonly LoggerInterface $logger,
+        private readonly PullImageWarmup $images,
     ) {
     }
 
@@ -45,6 +48,8 @@ class NteCatalogUpdater
                     'version' => $e->getVersion(),
                     'region' => $e->getRegion(),
                 ]);
+                // It can stay so for weeks: the prizes that were pulled meanwhile need their images
+                $this->images->start(NevernessToEvernessService::GAME_BIZ);
             } else {
                 $this->logger->error('NTE catalog update aborted, previous catalog kept', $context);
             }
@@ -64,6 +69,7 @@ class NteCatalogUpdater
             $newItems,
             $backfilled,
         ));
+        $this->images->start(NevernessToEvernessService::GAME_BIZ);
 
         return ['catalog' => $catalog, 'new_items' => $newItems, 'backfilled' => $backfilled];
     }

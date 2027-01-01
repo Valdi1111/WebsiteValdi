@@ -14,6 +14,8 @@ use App\HoyoverseBundle\Service\Catalog\HsrCatalogUpdater;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalog;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalogBuilder;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalogUpdater;
+use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -28,7 +30,7 @@ class IrminsulCatalogUpdateCommandTest extends TestCase
         $catalog = new GiCatalog($pool);
         $fixture = new IrminsulFixture();
         $command = new GiCatalogUpdateCommand(
-            new GiCatalogUpdater(new GiCatalogBuilder($fixture->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()), $catalog, new NullLogger()),
+            new GiCatalogUpdater(new GiCatalogBuilder($fixture->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()), $catalog, new NullLogger(), $this->createStub(NanokaCatalogService::class), new RecordingPullImageWarmup()),
             $catalog,
         );
         $this->assertSame('hoyoverse:gi-catalog:update', $command->getName());
@@ -54,7 +56,7 @@ class IrminsulCatalogUpdateCommandTest extends TestCase
         $catalog = new HsrCatalog(new ArrayAdapter());
         $fixture = new IrminsulFixture(['v2/hsr/banner-weapons.json' => null]);
         $command = new HsrCatalogUpdateCommand(
-            new HsrCatalogUpdater(new HsrCatalogBuilder($fixture->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()), $catalog, new NullLogger()),
+            new HsrCatalogUpdater(new HsrCatalogBuilder($fixture->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()), $catalog, new NullLogger(), $this->createStub(NanokaCatalogService::class), new RecordingPullImageWarmup()),
             $catalog,
         );
         $tester = new CommandTester($command);
@@ -69,7 +71,7 @@ class IrminsulCatalogUpdateCommandTest extends TestCase
     {
         $catalog = new ZzzCatalog(new ArrayAdapter());
         $command = new ZzzCatalogUpdateCommand(
-            new ZzzCatalogUpdater(new ZzzCatalogBuilder(new IrminsulFixture()->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()), $catalog, new NullLogger()),
+            new ZzzCatalogUpdater(new ZzzCatalogBuilder(new IrminsulFixture()->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()), $catalog, new NullLogger(), $this->createStub(NanokaCatalogService::class), new RecordingPullImageWarmup()),
             $catalog,
         );
         $tester = new CommandTester($command);

@@ -3,8 +3,6 @@
 namespace App\Tests\GamesBundle\Service\Pull\Card;
 
 use App\GamesBundle\Service\Pull\Card\PullCardIconInliner;
-use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
-use Liip\ImagineBundle\Service\FilterService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -51,13 +49,7 @@ class PullCardIconInlinerTest extends TestCase
         $this->assertNotFalse($content);
         $this->writeCachedIcon(self::ICON_PATH, $content);
 
-        $filterService = $this->createMock(FilterService::class);
-        $filterService->expects($this->once())
-            ->method('warmUpCache')
-            ->with(self::ICON_PATH, 'games_pull_item_icon')
-            ->willReturn(false);
-
-        $dataUri = new PullCardIconInliner($filterService, $this->webRoot)->dataUri(self::ICON_PATH);
+        $dataUri = new PullCardIconInliner($this->webRoot)->dataUri(self::ICON_PATH);
 
         $this->assertSame(sprintf('data:%s;base64,%s', $expectedMimeType, base64_encode($content)), $dataUri);
     }
@@ -76,31 +68,21 @@ class PullCardIconInlinerTest extends TestCase
         $content = (string) base64_decode(self::PNG_BASE64, true);
         $this->writeCachedIcon(self::ICON_PATH, $content);
 
-        $dataUri = new PullCardIconInliner($this->createStub(FilterService::class), $this->webRoot)->dataUri('/'.self::ICON_PATH);
+        $dataUri = new PullCardIconInliner($this->webRoot)->dataUri('/'.self::ICON_PATH);
 
         $this->assertSame('data:image/png;base64,'.base64_encode($content), $dataUri);
     }
 
-    public function testReturnsNullWhenTheIconCannotBeLoaded(): void
-    {
-        // Even an icon cached earlier is not read once the warm-up fails
-        $this->writeCachedIcon(self::ICON_PATH, (string) base64_decode(self::PNG_BASE64, true));
-        $filterService = $this->createStub(FilterService::class);
-        $filterService->method('warmUpCache')->willThrowException(new NotLoadableException('Source image not resolvable'));
-
-        $this->assertNull(new PullCardIconInliner($filterService, $this->webRoot)->dataUri(self::ICON_PATH));
-    }
-
     public function testReturnsNullWhenTheIconIsMissingFromTheCache(): void
     {
-        $this->assertNull(new PullCardIconInliner($this->createStub(FilterService::class), $this->webRoot)->dataUri(self::ICON_PATH));
+        $this->assertNull(new PullCardIconInliner($this->webRoot)->dataUri(self::ICON_PATH));
     }
 
     public function testReturnsNullWhenTheCachedIconIsEmpty(): void
     {
         $this->writeCachedIcon(self::ICON_PATH, '');
 
-        $this->assertNull(new PullCardIconInliner($this->createStub(FilterService::class), $this->webRoot)->dataUri(self::ICON_PATH));
+        $this->assertNull(new PullCardIconInliner($this->webRoot)->dataUri(self::ICON_PATH));
     }
 
     /**

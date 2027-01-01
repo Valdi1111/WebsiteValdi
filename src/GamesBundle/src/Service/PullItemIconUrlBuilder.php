@@ -25,12 +25,12 @@ class PullItemIconUrlBuilder
     {
         $path = $this->buildPath($gameService, $query);
 
-        return $path !== null ? $this->cacheManager->getBrowserPath($path, self::FILTER_NAME) : null;
+        return $this->url($path, self::FILTER_NAME);
     }
 
     /**
      * Adds icon_url (the round thumbnail) and preview_url (the click-to-zoom artwork) to pull-shaped rows;
-     * both are null when the row has no item to look up.
+     * both are null when the row has no item to look up, and for an image that is not made yet.
      *
      * @param class-string|object $gameService
      * @param array<int, array<string, mixed>> $rows
@@ -67,8 +67,8 @@ class PullItemIconUrlBuilder
     {
         foreach ($rows as &$row) {
             $path = $buildPath($row);
-            $row['icon_url'] = $path !== null ? $this->cacheManager->getBrowserPath($path, self::FILTER_NAME) : null;
-            $row['preview_url'] = $path !== null ? $this->cacheManager->getBrowserPath($path, self::PREVIEW_FILTER_NAME) : null;
+            $row['icon_url'] = $this->url($path, self::FILTER_NAME);
+            $row['preview_url'] = $this->url($path, self::PREVIEW_FILTER_NAME);
         }
         unset($row);
 
@@ -93,9 +93,21 @@ class PullItemIconUrlBuilder
      */
     public function buildRowPathByGameBiz(string $gameBiz, array $row): ?string
     {
-        return self::hasItem($row) && $this->resolverManager->supportsGameBiz($gameBiz)
-            ? $this->pathCodec->encode($gameBiz, PullItemIconQuery::fromPullRow($row))
-            : null;
+        return self::hasItem($row) ? $this->buildPathByGameBiz($gameBiz, PullItemIconQuery::fromPullRow($row)) : null;
+    }
+
+    public function buildPathByGameBiz(string $gameBiz, PullItemIconQuery $query): ?string
+    {
+        return $this->resolverManager->supportsGameBiz($gameBiz) ? $this->pathCodec->encode($gameBiz, $query) : null;
+    }
+
+    /**
+     * LiipImagine makes an image that is not there when the browser asks for it, and keeps a PHP process busy with the
+     * download meanwhile. So there is no URL before PullImageWarmup has made the image.
+     */
+    private function url(?string $path, string $filter): ?string
+    {
+        return $path !== null && $this->cacheManager->isStored($path, $filter) ? $this->cacheManager->getBrowserPath($path, $filter) : null;
     }
 
     /**

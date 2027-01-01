@@ -5,6 +5,8 @@ namespace App\Tests\ElementagamesBundle\Fixtures;
 use App\ElementagamesBundle\Service\Catalog\SpCatalog;
 use App\ElementagamesBundle\Service\Catalog\SpCatalogBuilder;
 use App\ElementagamesBundle\Service\Catalog\SpCatalogUpdater;
+use App\GamesBundle\Service\PullImageWarmup;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -65,11 +67,11 @@ final class SpCatalogFixture
     /**
      * @param array<string, mixed>|null $data "data" of the answer, the default entries when null
      */
-    public static function updater(SpCatalog $catalog, ?array $data = null, ?MockResponse $response = null): SpCatalogUpdater
+    public static function updater(SpCatalog $catalog, ?array $data = null, ?MockResponse $response = null, PullImageWarmup $images = new RecordingPullImageWarmup()): SpCatalogUpdater
     {
         $response ??= new MockResponse(json_encode(['data' => $data ?? self::data()], \JSON_THROW_ON_ERROR));
 
-        return new SpCatalogUpdater(new SpCatalogBuilder(new MockHttpClient($response, 'https://sp.everness.info')), $catalog, new NullLogger());
+        return new SpCatalogUpdater(new SpCatalogBuilder(new MockHttpClient($response, 'https://sp.everness.info')), $catalog, new NullLogger(), $images);
     }
 
     public static function builtCatalog(): SpCatalog

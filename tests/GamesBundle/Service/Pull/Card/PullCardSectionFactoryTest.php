@@ -27,6 +27,11 @@ class PullCardSectionFactoryTest extends TestCase
                 return [HonkaiStarRailService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return 'https://example.com/icon.png';
@@ -34,6 +39,7 @@ class PullCardSectionFactoryTest extends TestCase
         };
 
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturn(true);
         $cacheManager->method('getBrowserPath')->willReturnCallback(
             static fn (string $path, string $filter): string => sprintf('https://localhost/media/cache/%s/%s', $filter, $path)
         );

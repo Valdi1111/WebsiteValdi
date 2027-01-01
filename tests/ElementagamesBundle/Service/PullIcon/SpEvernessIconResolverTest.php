@@ -40,6 +40,16 @@ class SpEvernessIconResolverTest extends KernelTestCase
         self::assertSame(self::IMAGES.$preview.'.webp', $resolver->resolvePreviewUrl(SilverPalaceService::class, $query));
     }
 
+    public function testListsTheItemsByTheNamesOfThePullRecords(): void
+    {
+        $items = new SpEvernessIconResolver(SpCatalogFixture::builtCatalog())->getCatalogItems(SilverPalaceService::class);
+
+        $names = array_map(static fn (PullItemIconQuery $item): string => $item->itemType.' '.$item->name, [...$items]);
+        self::assertContains('motive The Coin Mystery', $names);
+        self::assertContains('character Alf', $names);
+        self::assertContains('character Cinderella', $names, 'The source has another name for her');
+    }
+
     public function testUnknownItemsHaveNoImage(): void
     {
         $resolver = new SpEvernessIconResolver(SpCatalogFixture::builtCatalog());

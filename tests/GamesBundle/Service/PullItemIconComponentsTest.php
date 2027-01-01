@@ -5,6 +5,7 @@ namespace App\Tests\GamesBundle\Service;
 use App\GamesBundle\Model\Game\PullItemIconQuery;
 use App\GamesBundle\Model\Game\PullItemIconResolverInterface;
 use App\GamesBundle\Model\Game\PullItemPreviewResolverInterface;
+use App\GamesBundle\Service\PullImageWarmup;
 use App\GamesBundle\Service\PullItemIconBinaryLoader;
 use App\GamesBundle\Service\PullItemIconPathCodec;
 use App\GamesBundle\Service\PullItemIconResolverManager;
@@ -48,12 +49,31 @@ class PullItemIconComponentsTest extends TestCase
         $this->assertNull($codec->decode('hk4e_global/url/https://evil.com/a.png'));
     }
 
+    public function testAnItemHasOnePathWhateverTheSourceCallsItsType(): void
+    {
+        $path = static fn (string $type, string $id = 'a_1'): ?string => new PullItemIconPathCodec()->encode('nte', new PullItemIconQuery(itemId: $id, itemType: $type));
+
+        foreach (['Character', 'char', 'Agents', 'resonator'] as $type) {
+            $this->assertSame('nte/id/character/a_1.webp', $path($type), $type);
+        }
+        foreach (['Weapon', 'Light Cone', 'W-Engines', 'arc', 'Motive'] as $type) {
+            $this->assertSame('nte/id/weapon/a_1.webp', $path($type), $type);
+        }
+        $this->assertSame('nte/id/bangboo/a_1.webp', $path('Bangboo'));
+        $this->assertSame($path('cosmetic', 'Fashion_glide_1075'), $path('cosmetic', 'Fashion_Glide_1075'), 'The exports of the game change the capitals');
+    }
+
     public function testResolverManagerOrdersByPriorityAndSurvivesExceptions(): void
     {
         $failingPrimary = new class implements PullItemIconResolverInterface {
             public static function getSupportedGameServices(): array
             {
                 return [GenshinImpactService::class => 100];
+            }
+
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
             }
 
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
@@ -66,6 +86,11 @@ class PullItemIconComponentsTest extends TestCase
             public static function getSupportedGameServices(): array
             {
                 return [GenshinImpactService::class => 50];
+            }
+
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
             }
 
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
@@ -93,6 +118,11 @@ class PullItemIconComponentsTest extends TestCase
                 return [HonkaiStarRailService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return 'https://cdn1.example/missing.png';
@@ -103,6 +133,11 @@ class PullItemIconComponentsTest extends TestCase
             public static function getSupportedGameServices(): array
             {
                 return [HonkaiStarRailService::class => 50];
+            }
+
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
             }
 
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
@@ -153,6 +188,11 @@ class PullItemIconComponentsTest extends TestCase
                 return [HonkaiStarRailService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return 'https://example.com/1001.png';
@@ -179,12 +219,31 @@ class PullItemIconComponentsTest extends TestCase
         );
     }
 
+    public function testAnImageThatIsNotMadeYetHasNoAddress(): void
+    {
+        $builder = new PullItemIconUrlBuilder(
+            $this->createCacheManager(['games_pull_item_icon']),
+            new PullItemIconPathCodec(),
+            new PullItemIconResolverManager([$this->createIconResolver('https://example.com/icon.png')]),
+        );
+
+        [$row] = $builder->enrichPullRows(HonkaiStarRailService::class, [['item_id' => '1001', 'name' => 'March 7th', 'item_type' => 'Character']]);
+
+        $this->assertNotNull($row['icon_url']);
+        $this->assertNull($row['preview_url'], 'The browser would make PHP download it');
+    }
+
     public function testUrlBuilderSkipsFillerRows(): void
     {
         $resolver = new class implements PullItemIconResolverInterface {
             public static function getSupportedGameServices(): array
             {
                 return [HonkaiStarRailService::class => 100];
+            }
+
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
             }
 
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
@@ -242,6 +301,11 @@ class PullItemIconComponentsTest extends TestCase
             public static function getSupportedGameServices(): array
             {
                 return [HonkaiStarRailService::class => 100];
+            }
+
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
             }
 
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
@@ -332,9 +396,13 @@ class PullItemIconComponentsTest extends TestCase
     /**
      * Cache manager returning the URL LiipImagine would give for the filter and the path.
      */
-    private function createCacheManager(): CacheManager
+    /**
+     * @param list<string> $madeFilters the filters whose images are there
+     */
+    private function createCacheManager(array $madeFilters = PullImageWarmup::FILTERS): CacheManager
     {
         $cacheManager = $this->createStub(CacheManager::class);
+        $cacheManager->method('isStored')->willReturnCallback(static fn (string $path, string $filter): bool => in_array($filter, $madeFilters, true));
         $cacheManager->method('getBrowserPath')->willReturnCallback(
             static fn (string $path, string $filter): string => sprintf('https://localhost/media/cache/%s/%s', $filter, $path)
         );
@@ -354,6 +422,11 @@ class PullItemIconComponentsTest extends TestCase
                 return [HonkaiStarRailService::class => 100];
             }
 
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
+            }
+
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string
             {
                 return $this->iconUrl;
@@ -371,6 +444,11 @@ class PullItemIconComponentsTest extends TestCase
             public static function getSupportedGameServices(): array
             {
                 return [HonkaiStarRailService::class => 100];
+            }
+
+            public function getCatalogItems(string $gameService): iterable
+            {
+                return [];
             }
 
             public function resolveUrl(string|object $gameService, PullItemIconQuery $query): ?string

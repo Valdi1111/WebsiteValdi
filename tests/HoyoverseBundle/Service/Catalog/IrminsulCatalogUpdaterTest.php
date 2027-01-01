@@ -5,6 +5,8 @@ namespace App\Tests\HoyoverseBundle\Service\Catalog;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalog;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalogBuilder;
 use App\HoyoverseBundle\Service\Catalog\ZzzCatalogUpdater;
+use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -31,6 +33,8 @@ class IrminsulCatalogUpdaterTest extends TestCase
             ],
         ],
     ];
+
+    private RecordingPullImageWarmup $images;
 
     public function testBuildsAndSavesTheCatalog(): void
     {
@@ -83,6 +87,7 @@ class IrminsulCatalogUpdaterTest extends TestCase
         }
 
         $this->assertSame(self::PREVIOUS_CATALOG, $catalog->all());
+        $this->assertSame([], $this->images->started);
         $this->assertSame(self::PREVIOUS_CATALOG, new ZzzCatalog($pool)->all());
     }
 
@@ -114,6 +119,8 @@ class IrminsulCatalogUpdaterTest extends TestCase
             new ZzzCatalogBuilder($fixture->irminsulClient(), IrminsulFixture::normalizer(), new NullLogger()),
             $catalog,
             $logger ?? new NullLogger(),
+            $this->createStub(NanokaCatalogService::class),
+            $this->images = new RecordingPullImageWarmup(),
         );
     }
 }

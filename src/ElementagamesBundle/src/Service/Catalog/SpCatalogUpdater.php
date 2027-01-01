@@ -2,12 +2,15 @@
 
 namespace App\ElementagamesBundle\Service\Catalog;
 
+use App\ElementagamesBundle\Service\SilverPalaceService;
+use App\GamesBundle\Service\PullImageWarmup;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * Rebuilds and saves the Silver Palace catalog (used by elementagames:sp-catalog:update and the scheduled
- * catalog_update task). No backfill is needed: the images are looked up when the pulls are read.
+ * catalog_update task). No backfill is needed: the items are looked up when the pulls are read. Then the worker makes the
+ * images that are not there.
  */
 class SpCatalogUpdater
 {
@@ -16,6 +19,7 @@ class SpCatalogUpdater
         private readonly SpCatalog $catalog,
         #[Target('elementagames.sp')]
         private readonly LoggerInterface $logger,
+        private readonly PullImageWarmup $images,
     ) {
     }
 
@@ -49,6 +53,7 @@ class SpCatalogUpdater
             'motives' => $types[SpCatalog::TYPE_MOTIVE],
         ];
         $this->logger->info('Silver Palace catalog updated from sp.everness.info', $result);
+        $this->images->start(SilverPalaceService::GAME_BIZ);
 
         return $result;
     }

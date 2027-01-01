@@ -5,6 +5,7 @@ namespace App\Tests\GryphlineBundle\Service\Catalog;
 use App\GryphlineBundle\Command\AkeCatalogUpdateCommand;
 use App\GryphlineBundle\Service\Catalog\AkeCatalog;
 use App\GryphlineBundle\Service\Catalog\AkeCatalogUpdater;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -103,6 +104,7 @@ class AkeCatalogUpdateCommandTest extends TestCase
             $fixture->builder(irminsul: $irminsul, previous: $catalog),
             $catalog,
             new NullLogger(),
+            new RecordingPullImageWarmup(),
         ));
     }
 }

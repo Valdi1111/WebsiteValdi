@@ -2,6 +2,9 @@
 
 namespace App\HoyoverseBundle\Service\Catalog;
 
+use App\GamesBundle\Service\PullImageWarmup;
+use App\HoyoverseBundle\Service\ZenlessZoneZeroService;
+use App\HoyoverseBundle\Service\Pull\NanokaCatalogService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
@@ -15,7 +18,9 @@ class ZzzCatalogUpdater extends AbstractIrminsulCatalogUpdater
         ZzzCatalog $catalog,
         #[Target('hoyoverse.zzz')]
         LoggerInterface $logger,
+        NanokaCatalogService $items,
+        PullImageWarmup $images,
     ) {
-        parent::__construct($builder, $catalog, $logger);
+        parent::__construct($builder, $catalog, $logger, $items, $images, ZenlessZoneZeroService::GAME_BIZ);
     }
 }

@@ -38,6 +38,13 @@ class SpEvernessIconResolver implements PullItemPreviewResolverInterface
         return self::toUrl($this->findItem($gameService, $query)?->previewPath);
     }
 
+    public function getCatalogItems(string $gameService): iterable
+    {
+        foreach ($this->catalog->getNames() as $name => $type) {
+            yield new PullItemIconQuery(name: (string) $name, itemType: $type);
+        }
+    }
+
     /**
      * @param class-string|object $gameService
      */

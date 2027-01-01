@@ -12,6 +12,7 @@ use App\PerfectworldBundle\Service\Catalog\NteCatalogUpdater;
 use App\PerfectworldBundle\Repository\PerfectworldPullRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use App\PerfectworldBundle\Service\Pull\ManualPullService;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
@@ -31,6 +32,8 @@ use Symfony\Component\Scheduler\Generator\MessageContext;
 class NteCatalogScheduleTest extends TestCase
 {
     private const string PREVIOUS_SHA = 'ffffffffffffffffffffffffffffffffffffffff';
+
+    private RecordingPullImageWarmup $images;
 
     public function testCatalogUpdateIsRedispatchedToThePerfectworldTransport(): void
     {
@@ -60,6 +63,7 @@ class NteCatalogScheduleTest extends TestCase
         (new NteCatalogUpdateHandler($this->createUpdater(new NteAssetsFixture(), $catalog, $repository)))(new NteCatalogUpdateMessage());
 
         $this->assertSame(NteAssetsFixture::SHA, $catalog->getSha());
+        $this->assertSame(['nte'], $this->images->started, 'The images of the new items');
     }
 
     public function testAbortedScheduledUpdateThrowsForTheTransportRetry(): void
@@ -78,6 +82,7 @@ class NteCatalogScheduleTest extends TestCase
 
         $this->assertSame(self::PREVIOUS_SHA, $catalog->getSha());
         $this->assertSame([LogLevel::ERROR], array_column($logs, 'level'));
+        $this->assertSame([], $this->images->started);
     }
 
     /**
@@ -96,6 +101,7 @@ class NteCatalogScheduleTest extends TestCase
 
         $this->assertSame(self::PREVIOUS_SHA, $catalog->getSha());
         $this->assertSame(['README.md'], $fixture->requestedRawPaths());
+        $this->assertSame(['nte'], $this->images->started, 'The prizes pulled meanwhile need their images');
         $this->assertCount(1, $logs);
         $this->assertSame(LogLevel::WARNING, $logs[0]['level']);
         $this->assertStringContainsString('not a Global datamine', $logs[0]['message']);
@@ -138,6 +144,7 @@ class NteCatalogScheduleTest extends TestCase
             $catalog,
             new NteCatalogBackfiller($catalog, $repository ?? $this->createStub(PerfectworldPullRepository::class), $this->createStub(EntityManagerInterface::class), $this->createStub(ManualPullService::class), new LockFactory(new InMemoryStore()), new ServiceLocator([]), new NullLogger()),
             $logger,
+            $this->images = new RecordingPullImageWarmup(),
         );
     }
 }

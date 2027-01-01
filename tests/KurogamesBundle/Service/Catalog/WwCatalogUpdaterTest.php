@@ -7,6 +7,7 @@ use App\KurogamesBundle\Message\Batch\WwCatalogUpdateMessage;
 use App\KurogamesBundle\MessageHandler\Batch\WwCatalogUpdateHandler;
 use App\KurogamesBundle\Service\Catalog\WwCatalog;
 use App\KurogamesBundle\Service\Catalog\WwCatalogUpdater;
+use App\Tests\GamesBundle\Fixtures\RecordingPullImageWarmup;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
@@ -21,8 +22,10 @@ class WwCatalogUpdaterTest extends TestCase
         $pool = new ArrayAdapter();
         $catalog = new WwCatalog($pool);
 
-        $result = new WwCatalogFixture()->updater($catalog)->update();
+        $images = new RecordingPullImageWarmup();
+        $result = new WwCatalogFixture()->updater($catalog, $images)->update();
 
+        $this->assertSame(['wuwa'], $images->started, 'The images of the new items');
         $this->assertSame($catalog->getBuiltAt(), $result['built_at']);
         $this->assertSame(
             ['live' => '3.8', 'latest' => '4.0.0', 'items' => 12, 'new_items' => 12, 'resonators' => 7, 'weapons' => 5, 'resonator_phases' => 3, 'weapon_phases' => 2, 'missing_previews' => 0, 'unresolved_names' => 0],
@@ -126,7 +129,7 @@ class WwCatalogUpdaterTest extends TestCase
         $catalog = $this->catalogWithSixPhases();
         $logger = self::recordingLogger();
 
-        $result = new WwCatalogUpdater(new WwCatalogFixture(self::resonatorPhases(4))->builder(), $catalog, $logger)->update();
+        $result = new WwCatalogUpdater(new WwCatalogFixture(self::resonatorPhases(4))->builder(), $catalog, $logger, new RecordingPullImageWarmup())->update();
 
         $this->assertSame(4, $result['resonator_phases']);
         $this->assertCount(4, $catalog->getPhases(WwCatalog::POOL_FEATURED_RESONATOR));
@@ -140,7 +143,7 @@ class WwCatalogUpdaterTest extends TestCase
         $catalog = $this->catalogWithSixPhases();
         $logger = self::recordingLogger();
 
-        $result = new WwCatalogUpdater(new WwCatalogFixture(self::resonatorPhases(1))->builder(), $catalog, $logger)->update(true);
+        $result = new WwCatalogUpdater(new WwCatalogFixture(self::resonatorPhases(1))->builder(), $catalog, $logger, new RecordingPullImageWarmup())->update(true);
 
         $this->assertSame(1, $result['resonator_phases']);
         $this->assertCount(1, $catalog->getPhases(WwCatalog::POOL_FEATURED_RESONATOR));

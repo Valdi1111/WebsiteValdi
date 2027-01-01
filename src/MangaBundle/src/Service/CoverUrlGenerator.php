@@ -14,8 +14,7 @@ use Liip\ImagineBundle\Imagine\Cache\CacheManager;
  * - The path of a stored cover (CoverStore) has its version.
  *
  * LiipImagine makes an image that is not there when the browser asks for it, and keeps a PHP process busy meanwhile. A
- * page can show hundreds of thumbnails of first pages, so there is no URL before CoverWarmup has made them. The large
- * cover is one for each page of a series.
+ * page can show hundreds of thumbnails of first pages, so there is no URL before CoverWarmup has made the image.
  */
 class CoverUrlGenerator
 {
@@ -28,12 +27,19 @@ class CoverUrlGenerator
     }
 
     /**
-     * The first page of a part. Null for a part that cannot be read, and for a thumbnail that is not made yet.
+     * The first page of a part. Null for a part that cannot be read, and for an image that is not made yet.
+     *
+     * The thumbnail stands in for the large cover: a part that has just become the first one of its series has no large
+     * one until CoverWarmup runs again.
      */
     public function url(Part $part, string $filter): ?string
     {
+        if ($part->getError() !== null) {
+            return null;
+        }
         $path = (string) $part->getId();
-        if ($part->getError() !== null || ($filter === self::FILTER_THUMB && !$this->cacheManager->isStored($path, $filter))) {
+        $filter = array_find([$filter, self::FILTER_THUMB], fn (string $made): bool => $this->cacheManager->isStored($path, $made));
+        if ($filter === null) {
             return null;
         }
         $url = $this->cacheManager->getBrowserPath($path, $filter);

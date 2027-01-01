@@ -3598,6 +3598,13 @@
                             "additionalProperties": false
                         },
                         "description": "Game providers shown as tabs, in order. The key is the provider route/API segment."
+                    },
+                    "tasks": {
+                        "$ref": "#/$defs/types/object_null_or_true",
+                        "additionalProperties": {
+                            "$ref": "#/$defs/types/string_null"
+                        },
+                        "description": "Cron expression of the tasks that several providers have, by name. A provider schedules only the ones it has, and can set its own time (<provider>.tasks.<task>.cron)."
                     }
                 },
                 "additionalProperties": false
@@ -3626,7 +3633,7 @@
                     "tasks": {
                         "$ref": "#/$defs/types/object_null_or_true",
                         "properties": {
-                            "skport_check_in": {
+                            "web_check_in": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
                                     "enabled": {
@@ -3635,7 +3642,7 @@
                                     },
                                     "message_class": {
                                         "$ref": "#/$defs/types/string_null",
-                                        "default": "App\\GryphlineBundle\\Message\\Batch\\SkportCheckInBatchMessage"
+                                        "default": "App\\GryphlineBundle\\Message\\Batch\\WebCheckInBatchMessage"
                                     },
                                     "cron": {
                                         "$ref": "#/$defs/types/string_null",
@@ -3649,12 +3656,12 @@
                                 "additionalProperties": false,
                                 "default": {
                                     "enabled": true,
-                                    "message_class": "App\\GryphlineBundle\\Message\\Batch\\SkportCheckInBatchMessage",
+                                    "message_class": "App\\GryphlineBundle\\Message\\Batch\\WebCheckInBatchMessage",
                                     "cron": null,
                                     "regional": false
                                 }
                             },
-                            "skport_missed_check_in": {
+                            "web_missed_check_in": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
                                     "enabled": {
@@ -3663,7 +3670,7 @@
                                     },
                                     "message_class": {
                                         "$ref": "#/$defs/types/string_null",
-                                        "default": "App\\GryphlineBundle\\Message\\Batch\\SkportMissedCheckInBatchMessage"
+                                        "default": "App\\GryphlineBundle\\Message\\Batch\\WebMissedCheckInBatchMessage"
                                     },
                                     "cron": {
                                         "$ref": "#/$defs/types/string_null",
@@ -3677,7 +3684,7 @@
                                 "additionalProperties": false,
                                 "default": {
                                     "enabled": true,
-                                    "message_class": "App\\GryphlineBundle\\Message\\Batch\\SkportMissedCheckInBatchMessage",
+                                    "message_class": "App\\GryphlineBundle\\Message\\Batch\\WebMissedCheckInBatchMessage",
                                     "cron": null,
                                     "regional": false
                                 }
@@ -3909,15 +3916,15 @@
                         },
                         "additionalProperties": false,
                         "default": {
-                            "skport_check_in": {
+                            "web_check_in": {
                                 "enabled": true,
-                                "message_class": "App\\GryphlineBundle\\Message\\Batch\\SkportCheckInBatchMessage",
+                                "message_class": "App\\GryphlineBundle\\Message\\Batch\\WebCheckInBatchMessage",
                                 "cron": null,
                                 "regional": false
                             },
-                            "skport_missed_check_in": {
+                            "web_missed_check_in": {
                                 "enabled": true,
-                                "message_class": "App\\GryphlineBundle\\Message\\Batch\\SkportMissedCheckInBatchMessage",
+                                "message_class": "App\\GryphlineBundle\\Message\\Batch\\WebMissedCheckInBatchMessage",
                                 "cron": null,
                                 "regional": false
                             },
@@ -4240,7 +4247,7 @@
                     "tasks": {
                         "$ref": "#/$defs/types/object_null_or_true",
                         "properties": {
-                            "hoyolab_check_in": {
+                            "web_check_in": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
                                     "enabled": {
@@ -4249,7 +4256,7 @@
                                     },
                                     "message_class": {
                                         "$ref": "#/$defs/types/string_null",
-                                        "default": "App\\HoyoverseBundle\\Message\\Batch\\HoyolabCheckInBatchMessage"
+                                        "default": "App\\HoyoverseBundle\\Message\\Batch\\WebCheckInBatchMessage"
                                     },
                                     "cron": {
                                         "$ref": "#/$defs/types/string_null",
@@ -4263,12 +4270,12 @@
                                 "additionalProperties": false,
                                 "default": {
                                     "enabled": true,
-                                    "message_class": "App\\HoyoverseBundle\\Message\\Batch\\HoyolabCheckInBatchMessage",
+                                    "message_class": "App\\HoyoverseBundle\\Message\\Batch\\WebCheckInBatchMessage",
                                     "cron": null,
                                     "regional": false
                                 }
                             },
-                            "hoyolab_missed_check_in": {
+                            "web_missed_check_in": {
                                 "$ref": "#/$defs/types/object_null_or_true",
                                 "properties": {
                                     "enabled": {
@@ -4277,7 +4284,7 @@
                                     },
                                     "message_class": {
                                         "$ref": "#/$defs/types/string_null",
-                                        "default": "App\\HoyoverseBundle\\Message\\Batch\\HoyolabMissedCheckInBatchMessage"
+                                        "default": "App\\HoyoverseBundle\\Message\\Batch\\WebMissedCheckInBatchMessage"
                                     },
                                     "cron": {
                                         "$ref": "#/$defs/types/string_null",
@@ -4291,7 +4298,7 @@
                                 "additionalProperties": false,
                                 "default": {
                                     "enabled": true,
-                                    "message_class": "App\\HoyoverseBundle\\Message\\Batch\\HoyolabMissedCheckInBatchMessage",
+                                    "message_class": "App\\HoyoverseBundle\\Message\\Batch\\WebMissedCheckInBatchMessage",
                                     "cron": null,
                                     "regional": false
                                 }
@@ -4803,15 +4810,15 @@
                         },
                         "additionalProperties": false,
                         "default": {
-                            "hoyolab_check_in": {
+                            "web_check_in": {
                                 "enabled": true,
-                                "message_class": "App\\HoyoverseBundle\\Message\\Batch\\HoyolabCheckInBatchMessage",
+                                "message_class": "App\\HoyoverseBundle\\Message\\Batch\\WebCheckInBatchMessage",
                                 "cron": null,
                                 "regional": false
                             },
-                            "hoyolab_missed_check_in": {
+                            "web_missed_check_in": {
                                 "enabled": true,
-                                "message_class": "App\\HoyoverseBundle\\Message\\Batch\\HoyolabMissedCheckInBatchMessage",
+                                "message_class": "App\\HoyoverseBundle\\Message\\Batch\\WebMissedCheckInBatchMessage",
                                 "cron": null,
                                 "regional": false
                             },

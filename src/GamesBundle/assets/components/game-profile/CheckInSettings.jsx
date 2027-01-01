@@ -7,26 +7,25 @@ import React from "react";
  *
  * @param {Object} props
  * @param {string} props.service name of the site (e.g. "HoYoLAB")
- * @param {string} props.prefix of the fields of the profile (e.g. "hoyolab" for hoyolab_check_in)
  */
-export default function CheckInSettings({ supports, hasAny, isProfileActive, service, prefix }) {
-    return hasAny(`${prefix}_check_in`, `${prefix}_missed_check_in`) && <>
+export default function CheckInSettings({ supports, hasAny, isProfileActive, service }) {
+    return hasAny("web_check_in", "web_missed_check_in") && <>
         <Divider titlePlacement="start">
             <strong>{service} Check-In</strong>
         </Divider>
-        {supports(`${prefix}_check_in`) && (
+        {supports("web_check_in") && (
             <SwitchSetting
-                name={`${prefix}_check_in`}
+                name="web_check_in"
                 label="Daily Check-In"
                 description={`Claim the daily check-in reward on ${service} automatically`}
                 disabled={!isProfileActive}
             />
         )}
-        {supports(`${prefix}_missed_check_in`) && (
+        {supports("web_missed_check_in") && (
             <SwitchSetting
-                name={`${prefix}_missed_check_in`}
+                name="web_missed_check_in"
                 label="Missed Check-In"
-                description="Check in again at 14:00 if the reward of the day is still unclaimed"
+                description="Check in again before the daily reset if the reward is still unclaimed"
                 disabled={!isProfileActive}
             />
         )}

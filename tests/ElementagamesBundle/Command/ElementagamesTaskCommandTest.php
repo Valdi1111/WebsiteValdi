@@ -48,7 +48,7 @@ class ElementagamesTaskCommandTest extends KernelTestCase
         $tasks = static::getContainer()->getParameter('elementagames.tasks');
 
         self::assertIsArray($tasks);
-        self::assertSame(['session_keep_alive', 'catalog_update', 'timeline_update', 'pulls_reminder'], array_keys($tasks));
+        self::assertSame(['session_keep_alive', 'catalog_update', 'pulls_reminder', 'timeline_update'], array_keys($tasks));
         self::assertSame(SessionKeepAliveMessage::class, $tasks['session_keep_alive']['message_class']);
         self::assertTrue($tasks['session_keep_alive']['enabled']);
         self::assertFalse($tasks['session_keep_alive']['regional']);
@@ -60,7 +60,7 @@ class ElementagamesTaskCommandTest extends KernelTestCase
         $tester = $this->createTester();
         $task = static::getContainer()->getParameter('elementagames.tasks')['catalog_update'];
 
-        self::assertSame(
+        self::assertEquals(
             ['cron' => '0 6 * * *', 'enabled' => true, 'message_class' => SpCatalogUpdateMessage::class, 'regional' => false],
             array_intersect_key($task, ['enabled' => true, 'message_class' => true, 'cron' => true, 'regional' => true]),
         );

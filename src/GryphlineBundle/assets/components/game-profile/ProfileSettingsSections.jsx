@@ -9,7 +9,7 @@ import React from "react";
  */
 export default function ProfileSettingsSections(props) {
     return <>
-        <CheckInSettings {...props} service="SKPort" prefix="skport" />
+        <CheckInSettings {...props} service="SKPort" />
         <CodeSettings {...props} isAutomatic />
         <PullsSyncSettings {...props} />
         <StaminaSettings {...props} max={360} />

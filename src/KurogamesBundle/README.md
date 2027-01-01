@@ -404,14 +404,14 @@ The 12-hour rule narrows the "miss" answer: the limits come from a fan site and 
 | Tables | `kurogames_account`, `kurogames_game_profile`, `kurogames_pull` (migration `Version20261128181346`; `Version20261128193128` makes `(user_id, account_uid)` unique on `kurogames_account`) |
 | Routes | `config/routing.yaml`: host `%games.domain_name%`, prefix `/api/kurogames`, name prefix `kurogames_` |
 | Messenger transports | `kurogames` (scheduled tasks; retries after 10 s, 20 s, 40 s), `kurogames_pulls` (URL and backup imports) |
-| Schedule | `kurogames` (`Scheduler/ScheduleProvider`, tasks from `config/packages/kurogames.yaml`) |
+| Schedule | `kurogames` (`Scheduler/ScheduleProvider`, times from `config/packages/games.yaml`, `token_refresh` from `config/packages/kurogames.yaml`) |
 | Cache pools | `kurogames.auth_session.cache` (10 min), `kurogames.notes.cache` (5 min), `kurogames.pull_import_status.cache` (1 h), `kurogames.ww_catalog.cache` (no expiry), `kurogames.code_notifications.cache` (no expiry: notified codes and session-lost markers) |
 | Locks | `kurogames_account_token_{accountId}` (token renewal and login, blocking), `kurogames_profile_pulls_{profileId}` (pull writes, non-blocking) |
 | HTTP clients | inline SDK client (no logger, no retry), `kurogames.notices.client` (in-game notices), the shared `games.nanoka.client` (`static.nanoka.cc`), `games.redeemable_codes.client` (`api.ennead.cc`) and `games.irminsul.client` |
 | Log channels | `kurogames` (`var/log/kurogames.log` in prod), `kurogames.ww` (`var/log/kurogames-wuthering-waves.log` in prod) |
 | Provider | `kurogames: { role: ROLE_USER_KUROGAMES }` in `config/packages/games.yaml`, descriptor `assets/provider.js`, alias `@KurogamesBundle` |
 
-Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/console kurogames:task`):
+Scheduled tasks (run by hand with `php bin/console kurogames:task`). Their times are the common ones of `config/packages/games.yaml`, except the one of `token_refresh`, in `config/packages/kurogames.yaml`:
 
 | Task | Cron | Scope | What |
 | :--- | :--- | :--- | :--- |
@@ -424,7 +424,7 @@ Scheduled tasks (`config/packages/kurogames.yaml`, run by hand with `php bin/con
 | `timeline_update` | `30 6 * * *` | global | Reads the events of the in-game notices, and gives the banners of the catalog to the timeline ([GamesBundle § 2.2](../GamesBundle/README.md#22-timeline)) |
 | `pulls_reminder` | `0 18 * * *` | global | Pulls not imported for `pulls_reminder_days` (30 by default) |
 
-The same file sets the timezone of each region (`kurogames.timezones`, defaults in § 1.1).
+`config/packages/kurogames.yaml` also sets the timezone of each region (`kurogames.timezones`, defaults in § 1.1).
 
 ### Deployment
 

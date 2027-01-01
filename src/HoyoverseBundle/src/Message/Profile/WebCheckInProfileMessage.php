@@ -8,10 +8,10 @@ use App\GamesBundle\Message\CheckInSlotTrait;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * Claims the daily HoYoLAB check-in reward of a game profile ("hoyolab_check_in" task).
+ * Claims the daily HoYoLAB check-in reward of a game profile ("web_check_in" task).
  */
 #[AsMessage('hoyoverse')]
-class HoyolabCheckInProfileMessage implements CheckInMessageInterface
+class WebCheckInProfileMessage implements CheckInMessageInterface
 {
     use CheckInSlotTrait;
 

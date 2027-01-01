@@ -33,8 +33,8 @@ final class HoyoverseProfileSettings
     public static function all(): array
     {
         return [
-            new ProfileSetting('check_in', 'Daily check-in', ProfileSettingKind::Automation, HasHoyolabCheckInInterface::class, 'hoyolabCheckIn'),
-            new ProfileSetting('missed_check_in', 'Missed check-in', ProfileSettingKind::Automation, HasHoyolabCheckInInterface::class, 'hoyolabMissedCheckIn'),
+            new ProfileSetting('check_in', 'Daily check-in', ProfileSettingKind::Automation, HasHoyolabCheckInInterface::class, 'webCheckIn'),
+            new ProfileSetting('missed_check_in', 'Missed check-in', ProfileSettingKind::Automation, HasHoyolabCheckInInterface::class, 'webMissedCheckIn'),
             new ProfileSetting('code_redeem', 'Code redemption', ProfileSettingKind::Automation, HasCodeRedemptionInterface::class, 'codeRedeem'),
             new ProfileSetting('stamina', 'Stamina reminder', ProfileSettingKind::Reminder, HasStaminaInterface::class, 'staminaCheck', 'staminaThreshold'),
             new ProfileSetting('expeditions', 'Expeditions reminder', ProfileSettingKind::Reminder, HasExpeditionsInterface::class, 'expeditionsCheck'),

@@ -56,7 +56,7 @@ export default function GameProfileCard({ profile, account, onOpenSettings, onOp
                                 <Tag color="default">All Automations Suspended</Tag>
                             ) : (
                                 <>
-                                    {(isEnabled("hoyolab_check_in") || isEnabled("skport_check_in")) && (
+                                    {isEnabled("web_check_in") && (
                                         <Tag color="green">Check-In</Tag>
                                     )}
                                     {isEnabled("code_redeem") && (

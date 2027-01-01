@@ -6,7 +6,7 @@ use App\GamesBundle\Service\ReminderGate;
 use App\GryphlineBundle\Command\GryphlineTaskCommand;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
-use App\GryphlineBundle\Message\Profile\SkportCheckInProfileMessage;
+use App\GryphlineBundle\Message\Profile\WebCheckInProfileMessage;
 use App\GryphlineBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
 use App\GryphlineBundle\Service\ArknightsEndfieldService;
@@ -72,10 +72,10 @@ class GryphlineTaskCommandTest extends KernelTestCase
     {
         $tester = $this->createTester();
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'skport_check_in', '--profile-id' => ['7']]));
+        self::assertSame(Command::SUCCESS, $tester->execute(['task' => 'web_check_in', '--profile-id' => ['7']]));
         self::assertCount(1, $this->dispatched);
         $message = $this->dispatched[0]->getMessage();
-        self::assertInstanceOf(SkportCheckInProfileMessage::class, $message);
+        self::assertInstanceOf(WebCheckInProfileMessage::class, $message);
         self::assertSame(7, $message->getGameProfileId());
     }
 

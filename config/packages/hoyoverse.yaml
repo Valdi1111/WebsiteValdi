@@ -26,14 +26,6 @@ hoyoverse:
             anomaly_arbitration:
                 days_before_end: 3
     tasks:
-        hoyolab_check_in:
-            cron: '0 20 * * *'
-        hoyolab_missed_check_in:
-            cron: '0 14 * * *'
-        code_redeem:
-            cron: '*/15 * * * *'
-        stamina:
-            cron: '*/30 * * * *'
         expedition:
             cron: '*/30 * * * *'
         realm_currency:
@@ -47,26 +39,7 @@ hoyoverse:
         # Every day: only the finished months that are not complete are downloaded
         sync_diary:
             cron: '0 0 * * *'
-        sync_pulls:
-            cron: '0 1 * * *'
         update_cookie:
             cron: '0 */4 * * *'
-        # Daily rebuild of the banner catalogs from irminsul.gg (phases and rate-ups of new versions)
-        gi_catalog_update:
-            cron: '0 6 * * *'
-        hsr_catalog_update:
-            cron: '5 6 * * *'
-        zzz_catalog_update:
-            cron: '10 6 * * *'
-        dailies_reminder:
-            cron: '0 21 * * *'
-        weeklies_reminder:
-            cron: '0 12 * * 0'
         endgames_reminder:
             cron: '0 15 * * *'
-        # Events and banners of the timeline, after the catalogs it takes the banners from
-        timeline_update:
-            cron: '30 6 * * *'
-        # Reminder to import the pulls, for the profiles that do not sync by themselves
-        pulls_reminder:
-            cron: '0 18 * * *'

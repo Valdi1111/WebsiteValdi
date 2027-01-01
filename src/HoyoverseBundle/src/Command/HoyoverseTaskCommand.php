@@ -14,8 +14,8 @@ use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Message\Profile\DailiesReminderProfileMessage;
 use App\HoyoverseBundle\Message\Profile\EndgamesReminderProfileMessage;
 use App\HoyoverseBundle\Message\Profile\ExpeditionsCheckProfileMessage;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
-use App\HoyoverseBundle\Message\Profile\HoyolabMissedCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebMissedCheckInProfileMessage;
 use App\HoyoverseBundle\Message\Profile\RealmCurrencyCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\ShopStatusCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\StaminaCheckProfileMessage;
@@ -107,14 +107,14 @@ class HoyoverseTaskCommand extends AbstractTaskCommand
             : [];
 
         return [
-            'hoyolab_check_in' => new ManualTask(
+            'web_check_in' => new ManualTask(
                 'HoYoLAB daily check-in: claims the reward and notifies the result',
-                $when(HasHoyolabCheckInInterface::class, HoyolabCheckInProfileMessage::class),
+                $when(HasHoyolabCheckInInterface::class, WebCheckInProfileMessage::class),
                 'With --profile-id, notifies also when the reward was already claimed. Without it, one message for all the games of a user, as chosen in "Notifications"',
             ),
-            'hoyolab_missed_check_in' => new ManualTask(
+            'web_missed_check_in' => new ManualTask(
                 'Second check-in pass: claims the reward if it is still unclaimed',
-                $when(HasHoyolabCheckInInterface::class, HoyolabMissedCheckInProfileMessage::class),
+                $when(HasHoyolabCheckInInterface::class, WebMissedCheckInProfileMessage::class),
                 'Does not notify a reward claimed before. Without --profile-id, one message for all the games of a user, as chosen in "Notifications"',
             ),
             'code_redeem' => new ManualTask(

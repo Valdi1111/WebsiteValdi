@@ -33,7 +33,7 @@ class ElementagamesBundle extends AbstractBundle
 
         // No regional task: the schedule only needs the (empty) timezone map
         $configurator->parameters()->set('elementagames.timezones', []);
-        GameTasksConfiguration::registerTaskParameters($configurator, 'elementagames', $config['tasks'] ?? []);
+        GameTasksConfiguration::registerTaskParameters($configurator, $container, 'elementagames', $config['tasks'] ?? []);
     }
 
     public function configure(DefinitionConfigurator $definition): void

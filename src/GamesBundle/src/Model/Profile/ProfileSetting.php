@@ -7,8 +7,7 @@ namespace App\GamesBundle\Model\Profile;
  * capability. The single definition of the settings of a provider (its <Provider>ProfileSettings class): the profile
  * normalizer derives from it which fields a game exposes and accepts, and the status layer reads the values with it.
  *
- * The key is the same across providers for the same feature (check_in is hoyolabCheckIn on HoYoverse and
- * skportCheckIn on Gryphline); fields are the property names of the profile entity.
+ * The key is the same across providers for the same feature; fields are the property names of the profile entity.
  */
 final readonly class ProfileSetting
 {

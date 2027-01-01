@@ -9,7 +9,7 @@ use App\CoreBundle\Service\Admin\ScheduledRunRecorder;
 use App\CoreBundle\Service\Admin\ScheduledTaskManager;
 use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
-use App\GryphlineBundle\Message\Batch\SkportMissedCheckInBatchMessage;
+use App\GryphlineBundle\Message\Batch\WebMissedCheckInBatchMessage;
 use App\GryphlineBundle\Message\Batch\StaminaCheckBatchMessage;
 use App\GryphlineBundle\Message\Profile\DailiesReminderProfileMessage;
 use App\GryphlineBundle\Repository\GryphlineGameProfileRepository;
@@ -142,7 +142,7 @@ class ScheduledRunRecorderTest extends KernelTestCase
 
         // The tasks due at 14:00 are in the queue (21:00 in the SEA region), and no worker ran them yet
         $this->assertSame(
-            [SkportMissedCheckInBatchMessage::class, CodeRedeemBatchMessage::class, StaminaCheckBatchMessage::class, DailiesReminderBatchMessage::class],
+            [WebMissedCheckInBatchMessage::class, CodeRedeemBatchMessage::class, StaminaCheckBatchMessage::class, DailiesReminderBatchMessage::class],
             array_map(static fn (Envelope $envelope): string => $envelope->getMessage()::class, self::getQueuedMessages('gryphline')),
         );
         $lastRuns = static fn (): array => array_filter(array_map(static fn (ScheduledTaskView $task): ?ScheduledRunView => $task->lastRun, self::manager()->getViews()));
@@ -151,7 +151,7 @@ class ScheduledRunRecorderTest extends KernelTestCase
         self::consumeQueuedMessages('gryphline');
 
         $this->assertCount(4, $lastRuns());
-        $this->assertSame('succeeded', self::task(SkportMissedCheckInBatchMessage::class)->lastRun?->status);
+        $this->assertSame('succeeded', self::task(WebMissedCheckInBatchMessage::class)->lastRun?->status);
         $this->assertSame('succeeded', self::task(StaminaCheckBatchMessage::class)->lastRun?->status);
         $this->assertSame('succeeded', self::task(DailiesReminderBatchMessage::class, 'SEA')->lastRun?->status);
     }

@@ -8,9 +8,9 @@ use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\ConfigurationException;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
 use App\HoyoverseBundle\Message\UpdateCookieMessage;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabCheckInProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\WebCheckInProfileHandler;
 use App\HoyoverseBundle\MessageHandler\UpdateCookieMessageHandler;
 use App\HoyoverseBundle\Repository\HoyoverseAccountRepository;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
@@ -193,11 +193,11 @@ class InvalidCookieRedactionTest extends TestCase
             $sent[] = (string) $embed->getDescription();
         });
 
-        $handler = new HoyolabCheckInProfileHandler($repository, $this->cookieUtils(), $locator, $this->logger, $notificationService);
+        $handler = new WebCheckInProfileHandler($repository, $this->cookieUtils(), $locator, $this->logger, $notificationService);
         $handler->setSessionMonitor(new HoyolabSessionMonitor($accountRepository, $notificationService, new MockClock()));
 
         // No exception: a retry finds the same cookie, and the owner is told to log in again
-        $handler(new HoyolabCheckInProfileMessage(1));
+        $handler(new WebCheckInProfileMessage(1));
         $this->assertCount(1, $this->assertLogsDoNotCarryTheCookie());
         $this->assertCount(1, $sent);
         $this->assertStringContainsString('#' . self::ACCOUNT_ID, $sent[0]);

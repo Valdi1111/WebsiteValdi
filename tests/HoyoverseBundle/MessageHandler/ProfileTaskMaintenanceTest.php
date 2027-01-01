@@ -14,12 +14,12 @@ use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\RetrieveDiaryDataException;
 use App\HoyoverseBundle\Exception\RetrieveNotesDataException;
 use App\HoyoverseBundle\Exception\SignInFailedException;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
-use App\HoyoverseBundle\Message\Profile\HoyolabMissedCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebMissedCheckInProfileMessage;
 use App\HoyoverseBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\HoyoverseBundle\Message\Profile\SyncDiaryPageProfileMessage;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabCheckInProfileHandler;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabMissedCheckInProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\WebCheckInProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\WebMissedCheckInProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\StaminaCheckProfileHandler;
 use App\HoyoverseBundle\MessageHandler\Profile\SyncDiaryPageProfileHandler;
 use App\HoyoverseBundle\Model\Diary\GameDiaryCurrency;
@@ -109,12 +109,12 @@ class ProfileTaskMaintenanceTest extends TestCase
 
     public static function checkInHandlers(): iterable
     {
-        yield 'daily check-in' => [HoyolabCheckInProfileHandler::class, new HoyolabCheckInProfileMessage(1)];
-        yield 'missed check-in' => [HoyolabMissedCheckInProfileHandler::class, new HoyolabMissedCheckInProfileMessage(1)];
+        yield 'daily check-in' => [WebCheckInProfileHandler::class, new WebCheckInProfileMessage(1)];
+        yield 'missed check-in' => [WebMissedCheckInProfileHandler::class, new WebMissedCheckInProfileMessage(1)];
     }
 
     /**
-     * @param class-string<HoyolabCheckInProfileHandler|HoyolabMissedCheckInProfileHandler> $handlerClass
+     * @param class-string<WebCheckInProfileHandler|WebMissedCheckInProfileHandler> $handlerClass
      */
     #[DataProvider('checkInHandlers')]
     public function testCheckInKeepsTheFailedMessageDuringMaintenance(string $handlerClass, object $message): void

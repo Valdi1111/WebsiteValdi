@@ -21,9 +21,9 @@ use App\GamesBundle\Service\Notification\GamesNotifier;
 use App\GamesBundle\Service\Profile\GameProfileRegistry;
 use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
-use App\HoyoverseBundle\MessageHandler\Batch\HoyolabCheckInBatchHandler;
-use App\HoyoverseBundle\Message\Batch\HoyolabCheckInBatchMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
+use App\HoyoverseBundle\MessageHandler\Batch\WebCheckInBatchHandler;
+use App\HoyoverseBundle\Message\Batch\WebCheckInBatchMessage;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -239,7 +239,7 @@ class CheckInSummariesTest extends TestCase
 
     public function testACheckInThatMessengerGivesUpIsAProblem(): void
     {
-        $message = new HoyolabCheckInProfileMessage(1)->withSlot($this->open(1, 'Genshin Impact'));
+        $message = new WebCheckInProfileMessage(1)->withSlot($this->open(1, 'Genshin Impact'));
         $retried = new WorkerMessageFailedEvent(new Envelope($message), 'hoyoverse', new \RuntimeException());
         $retried->setForRetry();
 
@@ -248,7 +248,7 @@ class CheckInSummariesTest extends TestCase
         self::assertSame([], $this->sent);
 
         $this->summaries->onMessageFailed(new WorkerMessageFailedEvent(new Envelope($message), 'hoyoverse', new \RuntimeException()));
-        $this->summaries->onMessageFailed(new WorkerMessageFailedEvent(new Envelope(new HoyolabCheckInProfileMessage(2)), 'hoyoverse', new \RuntimeException()));
+        $this->summaries->onMessageFailed(new WorkerMessageFailedEvent(new Envelope(new WebCheckInProfileMessage(2)), 'hoyoverse', new \RuntimeException()));
         $this->runQueue();
         self::assertSame('❌ **Genshin Impact**: the check-in failed, claim it by hand', $this->sent[0]->getDescription());
     }
@@ -360,15 +360,15 @@ class CheckInSummariesTest extends TestCase
         $repository->method('find')->willReturn($this->profile(1, 'Genshin Impact'));
         $dispatched = [];
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(static function (HoyolabCheckInProfileMessage $message) use (&$dispatched): Envelope {
+        $bus->method('dispatch')->willReturnCallback(static function (WebCheckInProfileMessage $message) use (&$dispatched): Envelope {
             $dispatched[] = $message;
 
             return new Envelope($message);
         });
-        $handler = new HoyolabCheckInBatchHandler($repository, $bus, new NullLogger());
+        $handler = new WebCheckInBatchHandler($repository, $bus, new NullLogger());
         $handler->setCheckInSummaries($this->summaries);
 
-        $handler(new HoyolabCheckInBatchMessage());
+        $handler(new WebCheckInBatchMessage());
 
         self::assertEquals(new CheckInSlot('check_in', 5, 'hoyoverse:1'), $dispatched[0]->getSlot());
         self::assertEquals($dispatched[0], unserialize(serialize($dispatched[0])));
@@ -376,7 +376,7 @@ class CheckInSummariesTest extends TestCase
 
     public function testAMessageQueuedBeforeTheSummariesHasNoSlot(): void
     {
-        $old = new \ReflectionClass(HoyolabCheckInProfileMessage::class)->newInstanceWithoutConstructor();
+        $old = new \ReflectionClass(WebCheckInProfileMessage::class)->newInstanceWithoutConstructor();
 
         self::assertNull($old->getSlot());
     }

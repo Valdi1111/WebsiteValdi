@@ -71,8 +71,13 @@ games:
             role: ROLE_USER_ELEMENTAGAMES
         kurogames:
             role: ROLE_USER_KUROGAMES
+    tasks:                  # times of the tasks that several providers have
+        web_check_in: '0 20 * * *'
+        stamina: '*/30 * * * *'
+        # ...
 ```
 
+- **Times of the tasks** (`games.tasks`): one cron expression for each task that several providers have. Each provider schedules only the tasks that its bundle defines, and takes the time with the name of the task from here (the three catalogs of HoYoverse take `catalog_update`). `config/packages/<provider>.yaml` has the times of the tasks that only that provider has, and can give another time to a common one: `<provider>.tasks.<task>.cron`. `<provider>.tasks.<task>.enabled: false` leaves a task out of the schedule of that provider only. The bundle says which tasks are regional: they run once for each time zone of the provider. A task without any time stops the build of the container. `php bin/console debug:scheduler <provider>` shows what runs, and when.
 - The games page requires `ROLE_USER_GAMES`, implied by every provider user role through the database role hierarchy. Each tab is shown only when the user has the provider role; provider APIs keep their own `#[IsGranted]`.
 - The role hierarchy is cached in `core.security_hierarchy.cache` (under `var/share/`, not cleared by `cache:clear`): after changing roles run `bin/console cache:pool:clear core.security_hierarchy.cache`.
 
@@ -221,7 +226,7 @@ Optional fields understood by the shared pulls pages:
 
 1. Create the provider bundle (see [`CREATING_A_BUNDLE.md`](../../docs/CREATING_A_BUNDLE.md)) depending on `GamesBundle` models and interfaces.
 2. Routing: `host: '%games.domain_name%'`, `prefix: /api/<key>`, controllers protected by the provider role.
-3. Tasks (only if the provider has scheduled automations): define them with `GameTasksConfiguration` in the bundle `configure()`/`loadExtension()` and add a `ScheduleProvider` extending `AbstractTaskScheduleProvider` with `#[AsSchedule('<key>')]`. A batch handler that queues one message per profile adds the stamps of `ProfileSpacing`, and a message that reads one page of a long history implements `PacedMessageInterface` (see [§4](#4-design-notes)). Every notification goes through `GamesNotifier`, which reads the platforms that the user has chosen. A reminder with a `ReminderGate` calls `markNotified()` only when `GamesNotifier::isReachable()` is true. The message of a daily check-in implements `CheckInMessageInterface` with `CheckInSlotTrait`, its batch handler uses `CheckInBatchTrait` and its profile handler `CheckInProfileTrait`: the result then goes in the one message of the user (`CheckInSummaries`).
+3. Tasks (only if the provider has scheduled automations): define them with `GameTasksConfiguration` in the bundle `configure()`/`loadExtension()`, with the names of `games.tasks` for the ones that other providers have, and add a `ScheduleProvider` extending `AbstractTaskScheduleProvider` with `#[AsSchedule('<key>')]`. A batch handler that queues one message per profile adds the stamps of `ProfileSpacing`, and a message that reads one page of a long history implements `PacedMessageInterface` (see [§4](#4-design-notes)). Every notification goes through `GamesNotifier`, which reads the platforms that the user has chosen. A reminder with a `ReminderGate` calls `markNotified()` only when `GamesNotifier::isReachable()` is true. The message of a daily check-in implements `CheckInMessageInterface` with `CheckInSlotTrait`, its batch handler uses `CheckInBatchTrait` and its profile handler `CheckInProfileTrait`: the result then goes in the one message of the user (`CheckInSummaries`).
 4. Pull tracking: extend `AbstractPullOperationTracker` returning `<key>` from `getProviderKey()` and giving the profile repository to the parent constructor; implement `PullCardBuilderInterface` (share card and CSV export); use `PullsImportTrait` in the profile entity and add the `pulls_reminder` task (see [§4.3](#43-last-pulls-import-and-reminder)).
 5. Roles: data migration adding `ROLE_ADMIN_<KEY>` and `ROLE_USER_<KEY>` with `ROLE_ADMIN_<KEY> → ROLE_USER_<KEY> → ROLE_USER_GAMES` in the role hierarchy, then `cache:pool:clear core.security_hierarchy.cache`.
 6. Register the provider in `config/packages/games.yaml`, its descriptor in `assets/providers.js`, and the `@<Key>Bundle` alias in `webpack.config.js` and `phpstorm.config.js`.
@@ -334,7 +339,7 @@ Some games publish the whole history of the S pulls of each banner, older than t
 - The date was not stored before migration `Version20261227090000`: older profiles show "Last import: unknown" until their next import.
 - The date is written with an `UPDATE`, not with a flush, because the entity manager may still hold the changes of a failed import. An error is logged and never breaks the import.
 
-**Reminder.** The games delete the old history after about six months. The daily `pulls_reminder` task of each provider (18:00, `config/packages/<provider>.yaml`) sends one notification when the last import is as old as the days chosen in the profile, then one after the same days until the next import. The days are calendar days.
+**Reminder.** The games delete the old history after about six months. The daily `pulls_reminder` task of each provider (18:00) sends one notification when the last import is as old as the days chosen in the profile, then one after the same days until the next import. The days are calendar days.
 
 - Only active profiles with the "Pulls Import Reminder" switch on (`pulls_reminder`, on by default) and a recorded import.
 - "Days Without an Import" (`pulls_reminder_days`): 30 by default, from 1 to 180. `setPullsReminderDays()` brings any other number inside these limits. A change counts from the next run.
@@ -378,7 +383,6 @@ The columns are the same for every provider, with the values of the pulls page (
 - `ImportPullsBackupHandler` (same steps in the five providers), and the part of `ManualPullService` that applies a `FillerPlan`.
 - The fields that the five profile entities have in common (13, with their accessors): a trait, like `PullsImportTrait`.
 - The pity calculators share the filter and the pages of the pulls list (`Service\Pull\PullListFilterTrait`), not the count of the pity. The four with missing pulls (`HoyoversePullStatsCalculator`, `GryphlinePullStatsCalculator`, `PerfectworldPullStatsCalculator`, `KurogamesPullStatsCalculator`): same contract (`compute()`, `isS()`, `countsAsPull()`, `toTimelineEntries()`), different rules (NTE counts only rolls on boards). `SilverPalacePullStatsCalculator` (Elementa Games, no missing pulls) has only `compute()`, with the same JSON shape.
-- Check-in setting names (`hoyolab_check_in` / `skport_check_in` → `check_in`): requires renaming database columns.
 
 ---
 

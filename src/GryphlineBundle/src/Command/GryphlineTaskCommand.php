@@ -8,8 +8,8 @@ use App\GamesBundle\Model\Pull\PullOperationKind;
 use App\GamesBundle\Model\Task\ManualTask;
 use App\GryphlineBundle\Entity\GryphlineGameProfile;
 use App\GryphlineBundle\Message\Profile\DailiesReminderProfileMessage;
-use App\GryphlineBundle\Message\Profile\SkportCheckInProfileMessage;
-use App\GryphlineBundle\Message\Profile\SkportMissedCheckInProfileMessage;
+use App\GryphlineBundle\Message\Profile\WebCheckInProfileMessage;
+use App\GryphlineBundle\Message\Profile\WebMissedCheckInProfileMessage;
 use App\GryphlineBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\GryphlineBundle\Message\Profile\SyncPullsPageProfileMessage;
 use App\GryphlineBundle\Message\Profile\WeekliesReminderProfileMessage;
@@ -86,14 +86,14 @@ class GryphlineTaskCommand extends AbstractTaskCommand
         $byId = static fn (string $class): \Closure => static fn (GameProfileInterface $profile): array => [new $class((int) $profile->getId())];
 
         return [
-            'skport_check_in' => new ManualTask(
+            'web_check_in' => new ManualTask(
                 'SKPort daily check-in: claims the reward and notifies the result',
-                $byId(SkportCheckInProfileMessage::class),
+                $byId(WebCheckInProfileMessage::class),
                 'With --profile-id, notifies also when the reward was already claimed. Without it, one message for all the games of a user, as chosen in "Notifications"',
             ),
-            'skport_missed_check_in' => new ManualTask(
+            'web_missed_check_in' => new ManualTask(
                 'Second check-in pass: claims the reward if it is still unclaimed',
-                $byId(SkportMissedCheckInProfileMessage::class),
+                $byId(WebMissedCheckInProfileMessage::class),
                 'Does not notify a reward claimed before. Without --profile-id, one message for all the games of a user, as chosen in "Notifications"',
             ),
             'code_redeem' => new ManualTask(

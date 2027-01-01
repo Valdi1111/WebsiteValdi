@@ -73,10 +73,10 @@ class GryphlineGameProfile implements PullsReminderProfileInterface
     private ?string $parsedTimezone = 'UTC';
 
     #[ORM\Column(options: ["default" => "1"])]
-    private ?bool $skportCheckIn = true;
+    private ?bool $webCheckIn = true;
 
     #[ORM\Column(options: ["default" => "1"])]
-    private ?bool $skportMissedCheckIn = true;
+    private ?bool $webMissedCheckIn = true;
 
     #[ORM\Column(options: ["default" => "1"])]
     private ?bool $codeRedeem = true;
@@ -303,25 +303,25 @@ class GryphlineGameProfile implements PullsReminderProfileInterface
         return $this;
     }
 
-    public function isSkportCheckIn(): ?bool
+    public function isWebCheckIn(): ?bool
     {
-        return $this->skportCheckIn;
+        return $this->webCheckIn;
     }
 
-    public function setSkportCheckIn(bool $skportCheckIn): static
+    public function setWebCheckIn(bool $webCheckIn): static
     {
-        $this->skportCheckIn = $skportCheckIn;
+        $this->webCheckIn = $webCheckIn;
         return $this;
     }
 
-    public function isSkportMissedCheckIn(): ?bool
+    public function isWebMissedCheckIn(): ?bool
     {
-        return $this->skportMissedCheckIn;
+        return $this->webMissedCheckIn;
     }
 
-    public function setSkportMissedCheckIn(?bool $skportMissedCheckIn): static
+    public function setWebMissedCheckIn(?bool $webMissedCheckIn): static
     {
-        $this->skportMissedCheckIn = $skportMissedCheckIn;
+        $this->webMissedCheckIn = $webMissedCheckIn;
         return $this;
     }
 

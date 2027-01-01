@@ -7,10 +7,10 @@ use App\GamesBundle\Message\CheckInSlotTrait;
 use Symfony\Component\Messenger\Attribute\AsMessage;
 
 /**
- * Run daily Skport check-in for a profile
+ * Second check-in pass for a profile: claims a reward still unclaimed before the daily reset.
  */
 #[AsMessage('gryphline')]
-class SkportCheckInProfileMessage implements CheckInMessageInterface
+class WebMissedCheckInProfileMessage implements CheckInMessageInterface
 {
     use CheckInSlotTrait;
 

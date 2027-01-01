@@ -2,28 +2,3 @@ gryphline:
     timezones:
         US_EU: 'Europe/Paris'
         SEA: 'Asia/Shanghai'
-    tasks:
-        skport_check_in:
-            cron: '0 20 * * *'
-        skport_missed_check_in:
-            cron: '0 14 * * *'
-        code_redeem:
-            cron: '*/15 * * * *'
-        stamina:
-            cron: '*/30 * * * *'
-        dailies_reminder:
-            cron: '0 21 * * *'
-        weeklies_reminder:
-            cron: '0 12 * * 0'
-        sync_pulls:
-            cron: '0 1 * * *'
-        # Daily rebuild of the Endfield catalog from AkeData and irminsul.gg: the images of the items that come with a
-        # game patch are only known through it
-        catalog_update:
-            cron: '0 6 * * *'
-        # Events and banners of the timeline
-        timeline_update:
-            cron: '30 6 * * *'
-        # Reminder to import the pulls, for the profiles that do not sync by themselves
-        pulls_reminder:
-            cron: '0 18 * * *'

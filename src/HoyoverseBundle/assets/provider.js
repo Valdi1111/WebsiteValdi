@@ -22,8 +22,8 @@ export default {
     profileSettings: {
         // Fallback values for settings present on the profile but still null
         defaults: {
-            hoyolab_check_in: true,
-            hoyolab_missed_check_in: true,
+            web_check_in: true,
+            web_missed_check_in: true,
             code_redeem: true,
             sync_diary: false,
             sync_pulls: false,

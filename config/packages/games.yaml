@@ -11,3 +11,22 @@ games:
             role: ROLE_USER_ELEMENTAGAMES
         kurogames:
             role: ROLE_USER_KUROGAMES
+    # When the tasks that several providers have run. A provider schedules only the ones it has. A task of one provider
+    # only has its time in the file of that provider, which can also give another time to one of these
+    tasks:
+        web_check_in: '0 20 * * *'
+        # What is still unclaimed, before the daily reset
+        web_missed_check_in: '0 14 * * *'
+        # Redeems the codes, or only notifies them when they are redeemed in game
+        code_redeem: '*/15 * * * *'
+        stamina: '*/30 * * * *'
+        # In the time zone of each region
+        dailies_reminder: '0 21 * * *'
+        weeklies_reminder: '0 12 * * 0'
+        sync_pulls: '0 1 * * *'
+        # Reminder to import the pulls, for the profiles that do not sync by themselves
+        pulls_reminder: '0 18 * * *'
+        # The items and the banners that come with a game patch are only known through the catalogs
+        catalog_update: '0 6 * * *'
+        # Events and banners of the timeline, after the catalogs it takes the banners from
+        timeline_update: '30 6 * * *'

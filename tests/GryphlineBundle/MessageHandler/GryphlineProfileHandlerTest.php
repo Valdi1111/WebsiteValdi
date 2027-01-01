@@ -23,13 +23,13 @@ use App\GryphlineBundle\Exception\SkportApiException;
 use App\GryphlineBundle\Exception\SkportAuthException;
 use App\GryphlineBundle\Exception\SkportUnavailableException;
 use App\GryphlineBundle\Message\Profile\DailiesReminderProfileMessage;
-use App\GryphlineBundle\Message\Profile\SkportCheckInProfileMessage;
-use App\GryphlineBundle\Message\Profile\SkportMissedCheckInProfileMessage;
-use App\GryphlineBundle\MessageHandler\Profile\SkportMissedCheckInProfileHandler;
+use App\GryphlineBundle\Message\Profile\WebCheckInProfileMessage;
+use App\GryphlineBundle\Message\Profile\WebMissedCheckInProfileMessage;
+use App\GryphlineBundle\MessageHandler\Profile\WebMissedCheckInProfileHandler;
 use App\GryphlineBundle\Message\Profile\StaminaCheckProfileMessage;
 use App\GryphlineBundle\Message\Profile\WeekliesReminderProfileMessage;
 use App\GryphlineBundle\MessageHandler\Profile\DailiesReminderProfileHandler;
-use App\GryphlineBundle\MessageHandler\Profile\SkportCheckInProfileHandler;
+use App\GryphlineBundle\MessageHandler\Profile\WebCheckInProfileHandler;
 use App\GryphlineBundle\MessageHandler\Profile\StaminaCheckProfileHandler;
 use App\GryphlineBundle\MessageHandler\Profile\WeekliesReminderProfileHandler;
 use App\GamesBundle\Model\Game\AwardData;
@@ -256,7 +256,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $handler(new WeekliesReminderProfileMessage(1));
     }
 
-    public function testSkportCheckInProfileHandlerSendsNotification(): void
+    public function testWebCheckInProfileHandlerSendsNotification(): void
     {
         $profile = $this->createProfileWithUser();
         $repo = $this->createStub(GryphlineGameProfileRepository::class);
@@ -290,9 +290,9 @@ class GryphlineProfileHandlerTest extends TestCase
                 })
             );
 
-        $handler = new SkportCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
+        $handler = new WebCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setEmbedFactory(self::embedFactory());
-        $handler(new SkportCheckInProfileMessage(1));
+        $handler(new WebCheckInProfileMessage(1));
     }
 
     /**
@@ -307,7 +307,7 @@ class GryphlineProfileHandlerTest extends TestCase
     }
 
     #[DataProvider('checkInsOfASummary')]
-    public function testSkportCheckInHandlersLeaveTheNotificationToTheSummary(CheckInResult|\Throwable $answer, CheckInOutcome $expected): void
+    public function testWebCheckInHandlersLeaveTheNotificationToTheSummary(CheckInResult|\Throwable $answer, CheckInOutcome $expected): void
     {
         $profile = $this->createProfileWithUser();
         $profile->getAccount()->setTokenRefreshFailed(true);
@@ -322,7 +322,7 @@ class GryphlineProfileHandlerTest extends TestCase
         $notificationService->expects($this->never())->method('sendToUser');
         $slot = new CheckInSlot('check_in', 5, 'gryphline:1');
 
-        foreach ([[SkportCheckInProfileHandler::class, new SkportCheckInProfileMessage(1)], [SkportMissedCheckInProfileHandler::class, new SkportMissedCheckInProfileMessage(1)]] as [$class, $message]) {
+        foreach ([[WebCheckInProfileHandler::class, new WebCheckInProfileMessage(1)], [WebMissedCheckInProfileHandler::class, new WebMissedCheckInProfileMessage(1)]] as [$class, $message]) {
             $outcomes = [];
             $summaries = $this->createStub(CheckInSummaries::class);
             $summaries->method('close')->willReturnCallback(static function (CheckInSlot $closed, CheckInOutcome $outcome) use (&$outcomes): bool {
@@ -340,7 +340,7 @@ class GryphlineProfileHandlerTest extends TestCase
         }
     }
 
-    public function testSkportMissedCheckInProfileHandlerSendsNotificationWhenNotAlreadySignedIn(): void
+    public function testWebMissedCheckInProfileHandlerSendsNotificationWhenNotAlreadySignedIn(): void
     {
         $profile = $this->createProfileWithUser();
         $repo = $this->createStub(GryphlineGameProfileRepository::class);
@@ -375,12 +375,12 @@ class GryphlineProfileHandlerTest extends TestCase
                 })
             );
 
-        $handler = new SkportMissedCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
+        $handler = new WebMissedCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setEmbedFactory(self::embedFactory());
-        $handler(new SkportMissedCheckInProfileMessage(1));
+        $handler(new WebMissedCheckInProfileMessage(1));
     }
 
-    public function testSkportMissedCheckInProfileHandlerSkipsNotificationWhenAlreadySignedIn(): void
+    public function testWebMissedCheckInProfileHandlerSkipsNotificationWhenAlreadySignedIn(): void
     {
         $profile = $this->createProfileWithUser();
         $repo = $this->createStub(GryphlineGameProfileRepository::class);
@@ -401,9 +401,9 @@ class GryphlineProfileHandlerTest extends TestCase
         $notificationService = $this->createMock(GamesNotifier::class);
         $notificationService->expects($this->never())->method("sendToUser");
 
-        $handler = new SkportMissedCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
+        $handler = new WebMissedCheckInProfileHandler($repo, $locator, new NullLogger(), $notificationService);
         $handler->setEmbedFactory(self::embedFactory());
-        $handler(new SkportMissedCheckInProfileMessage(1));
+        $handler(new WebMissedCheckInProfileMessage(1));
     }
 
     public function testStaminaIsNotifiedOnceUntilItIsSpent(): void

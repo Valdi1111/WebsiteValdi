@@ -14,10 +14,10 @@ use App\HoyoverseBundle\Entity\HoyoverseAccount;
 use App\HoyoverseBundle\Entity\HoyoverseGameProfile;
 use App\HoyoverseBundle\Exception\RetrieveSignInfoException;
 use App\HoyoverseBundle\Exception\SignInRiskException;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
-use App\HoyoverseBundle\Message\Profile\HoyolabMissedCheckInProfileMessage;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabCheckInProfileHandler;
-use App\HoyoverseBundle\MessageHandler\Profile\HoyolabMissedCheckInProfileHandler;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebMissedCheckInProfileMessage;
+use App\HoyoverseBundle\MessageHandler\Profile\WebCheckInProfileHandler;
+use App\HoyoverseBundle\MessageHandler\Profile\WebMissedCheckInProfileHandler;
 use App\HoyoverseBundle\Model\ParsedCookie;
 use App\HoyoverseBundle\Repository\HoyoverseAccountRepository;
 use App\HoyoverseBundle\Repository\HoyoverseGameProfileRepository;
@@ -67,7 +67,7 @@ class HoyolabCheckInSummaryTest extends TestCase
         $handler->setEmbedFactory(new GameProfileEmbedFactory($clock));
         $handler->setCheckInSummaries($summaries);
 
-        $message = $handlerClass === HoyolabCheckInProfileHandler::class ? new HoyolabCheckInProfileMessage(7) : new HoyolabMissedCheckInProfileMessage(7);
+        $message = $handlerClass === WebCheckInProfileHandler::class ? new WebCheckInProfileMessage(7) : new WebMissedCheckInProfileMessage(7);
         $handler($message->withSlot($hasSlot ? new CheckInSlot('check_in', 5, 'hoyoverse:7') : null));
     }
 
@@ -76,8 +76,8 @@ class HoyolabCheckInSummaryTest extends TestCase
      */
     public static function handlers(): iterable
     {
-        yield 'check-in' => [HoyolabCheckInProfileHandler::class];
-        yield 'missed check-in' => [HoyolabMissedCheckInProfileHandler::class];
+        yield 'check-in' => [WebCheckInProfileHandler::class];
+        yield 'missed check-in' => [WebMissedCheckInProfileHandler::class];
     }
 
     private static function claimed(): CheckInResult

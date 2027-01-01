@@ -24,8 +24,8 @@ final class GryphlineProfileSettings
     public static function all(): array
     {
         return [
-            new ProfileSetting('check_in', 'Daily check-in', ProfileSettingKind::Automation, HasCheckInInterface::class, 'skportCheckIn'),
-            new ProfileSetting('missed_check_in', 'Missed check-in', ProfileSettingKind::Automation, HasCheckInInterface::class, 'skportMissedCheckIn'),
+            new ProfileSetting('check_in', 'Daily check-in', ProfileSettingKind::Automation, HasCheckInInterface::class, 'webCheckIn'),
+            new ProfileSetting('missed_check_in', 'Missed check-in', ProfileSettingKind::Automation, HasCheckInInterface::class, 'webMissedCheckIn'),
             new ProfileSetting('code_redeem', 'Code redemption', ProfileSettingKind::Automation, HasCodeRedemptionInterface::class, 'codeRedeem'),
             new ProfileSetting('stamina', 'Stamina reminder', ProfileSettingKind::Reminder, HasStaminaInterface::class, 'staminaCheck', 'staminaThreshold'),
             new ProfileSetting('dailies', 'Dailies reminder', ProfileSettingKind::Reminder, HasDailiesInterface::class, 'dailiesCheck'),

@@ -28,7 +28,7 @@ Both background **MessageHandlers** and `GryphlineGameProfileNormalizer` inspect
 | Interface | Namespace | Associated Trait | Fields / Flags Exposed by Normalizer | Purpose / Enabled Feature |
 | :--- | :--- | :--- | :--- | :--- |
 | `GameInterface` | `GryphlineBundle` | — | — | Base contract for a Gryphline/SKPort game service (`getGameId()`, `getGameBiz()`, `getGameName()`, `getIcon()`, `getLogger()`, `getSkportUtils()`). |
-| `HasCheckInInterface` | `GryphlineBundle` | `CheckInTrait` | `skportCheckIn`, `skportMissedCheckIn` | The game supports signed daily check-in on SKPort (`/web/v1/game/{biz}/attendance`), enabling **Auto Check-In** and **Missed Check-In**. |
+| `HasCheckInInterface` | `GryphlineBundle` | `CheckInTrait` | `webCheckIn`, `webMissedCheckIn` | The game supports signed daily check-in on SKPort (`/web/v1/game/{biz}/attendance`), enabling **Auto Check-In** and **Missed Check-In**. |
 | `HasCodeRedemptionInterface` | `GryphlineBundle` | — | `codeRedeem` | The site redeems the codes of the game: `redeemCode()`. It extends `HasCodeNotificationsInterface` of the GamesBundle (`getRedeemCodesPath()`, `getRedeemCodeInstructions()`), for the codes left to the player. |
 | `HasNotesInterface` | `GamesBundle` | `NotesTrait` | — | The game exposes the *Real-Time Card Detail* endpoint (`/api/v1/game/{biz}/card/detail`) on SKPort to read live profile data (`ArknightsEndfieldNotes`). |
 | `HasStaminaInterface` | `GamesBundle` | `NotesTrait` | `staminaCheck`, `staminaThreshold` | The game exposes real-time Stamina/Sanity and full recovery timestamp, enabling **Stamina Reminder**. |
@@ -83,12 +83,12 @@ To interact with `zonai.skport.com` APIs, the long-lived `accountToken` is excha
 
 Two scheduled tasks handle daily check-in for *Arknights: Endfield* (`/web/v1/game/endfield/attendance`):
 
-1. **Auto Check-In (`SkportCheckInBatchMessage`)** — Schedule: `0 20 * * *`
-   - For each active profile with `skportCheckIn = true`, checks via `GET /web/v1/game/endfield/attendance` whether today's check-in has already been claimed (`hasToday`).
+1. **Auto Check-In (`WebCheckInBatchMessage`)** — Schedule: `0 20 * * *`
+   - For each active profile with `webCheckIn = true`, checks via `GET /web/v1/game/endfield/attendance` whether today's check-in has already been claimed (`hasToday`).
    - If unclaimed, sends a signed `POST /web/v1/game/endfield/attendance` request with header `sk-game-role: 3_{gameUid}_{serverId}`.
    - Resolves the claimed reward (the first of `awardIds` → `resourceInfoMap`). Its name, its quantity and the total number of check-ins go in one message with the other games of the user, when the last check-in has ended. A reward claimed before shows as "already claimed". A user who chose "Only problems" in "Notifications" gets the message only for a problem. See the design notes of the GamesBundle (`CheckInSummaries`).
-2. **Missed Check-In (`SkportMissedCheckInBatchMessage`)** — Schedule: `0 14 * * *`
-   - For profiles with `skportMissedCheckIn = true`, runs the same check-in at 14:00: a reward still unclaimed is **claimed** and notified, in one message for all the games; an already claimed one sends nothing. It is not a reminder: nothing is left for the player to do, except when Messenger gives up the check-in. The message of both tasks then says "the check-in failed, claim it by hand".
+2. **Missed Check-In (`WebMissedCheckInBatchMessage`)** — Schedule: `0 14 * * *`
+   - For profiles with `webMissedCheckIn = true`, runs the same check-in at 14:00: a reward still unclaimed is **claimed** and notified, in one message for all the games; an already claimed one sends nothing. It is not a reminder: nothing is left for the player to do, except when Messenger gives up the check-in. The message of both tasks then says "the check-in failed, claim it by hand".
 
 **Status read**: `HasCheckInStatusInterface::getCheckInStatus()` reads `GET /web/v1/game/endfield/attendance` only, never the claim, for the status views (with the same session renewal on a 401); the answer is cached 10 minutes per profile (`gryphline.check_in_status.cache`) and deleted by `checkIn()` once the reward is claimed or found claimed.
 

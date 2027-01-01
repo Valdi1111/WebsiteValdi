@@ -5,7 +5,7 @@ namespace App\HoyoverseBundle\MessageHandler\Profile;
 use App\GamesBundle\Model\CheckIn\CheckInOutcome;
 use App\GamesBundle\MessageHandler\CheckInProfileTrait;
 use App\HoyoverseBundle\Exception\SignInRiskException;
-use App\HoyoverseBundle\Message\Profile\HoyolabCheckInProfileMessage;
+use App\HoyoverseBundle\Message\Profile\WebCheckInProfileMessage;
 use App\GamesBundle\Message\ProfileTaskMessageInterface;
 use App\HoyoverseBundle\Model\Game\GameInterface;
 use App\HoyoverseBundle\Model\Game\HasHoyolabCheckInInterface;
@@ -13,15 +13,15 @@ use App\HoyoverseBundle\Model\RuntimeAccountData;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * @implements AbstractProfileTaskMessageHandler<HoyolabCheckInProfileMessage>
+ * @implements AbstractProfileTaskMessageHandler<WebCheckInProfileMessage>
  */
 #[AsMessageHandler]
-class HoyolabCheckInProfileHandler extends AbstractProfileTaskMessageHandler
+class WebCheckInProfileHandler extends AbstractProfileTaskMessageHandler
 {
     use CheckInProfileTrait;
-    use HoyolabCheckInNotificationTrait;
+    use WebCheckInNotificationTrait;
 
-    public function __invoke(HoyolabCheckInProfileMessage $message): void
+    public function __invoke(WebCheckInProfileMessage $message): void
     {
         $this->handleCheckIn($message);
     }

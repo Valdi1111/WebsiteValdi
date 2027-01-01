@@ -10,10 +10,10 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
  * Second check-in pass over every eligible profile: claims a reward still unclaimed before the daily reset.
  */
 #[AsMessage('gryphline')]
-class SkportMissedCheckInBatchMessage implements TaskMessageInterface, FeatureFlagMessageInterface
+class WebMissedCheckInBatchMessage implements TaskMessageInterface, FeatureFlagMessageInterface
 {
     public function getFeatureFlagField(): string
     {
-        return 'skportMissedCheckIn';
+        return 'webMissedCheckIn';
     }
 }

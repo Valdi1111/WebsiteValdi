@@ -7,8 +7,8 @@ use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
 use App\GryphlineBundle\Message\Batch\PullsReminderBatchMessage;
 use App\GryphlineBundle\Message\Batch\AkeCatalogUpdateMessage;
-use App\GryphlineBundle\Message\Batch\SkportCheckInBatchMessage;
-use App\GryphlineBundle\Message\Batch\SkportMissedCheckInBatchMessage;
+use App\GryphlineBundle\Message\Batch\WebCheckInBatchMessage;
+use App\GryphlineBundle\Message\Batch\WebMissedCheckInBatchMessage;
 use App\GryphlineBundle\Message\Batch\StaminaCheckBatchMessage;
 use App\GryphlineBundle\Message\Batch\SyncPullsBatchMessage;
 use App\GryphlineBundle\Message\Batch\TimelineUpdateMessage;
@@ -41,7 +41,7 @@ class GryphlineBundle extends AbstractBundle
         $configurator->parameters()->set('gryphline.timezone.US_EU', $config['timezones']['US_EU']);
         $configurator->parameters()->set('gryphline.timezone.SEA', $config['timezones']['SEA']);
 
-        GameTasksConfiguration::registerTaskParameters($configurator, 'gryphline', $config['tasks'] ?? []);
+        GameTasksConfiguration::registerTaskParameters($configurator, $container, 'gryphline', $config['tasks'] ?? []);
     }
 
     public function configure(DefinitionConfigurator $definition): void
@@ -61,8 +61,8 @@ class GryphlineBundle extends AbstractBundle
                     ->children();
 
         // 1. Global tasks
-        GameTasksConfiguration::addTaskNode($tasksNode, 'skport_check_in', SkportCheckInBatchMessage::class);
-        GameTasksConfiguration::addTaskNode($tasksNode, 'skport_missed_check_in', SkportMissedCheckInBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'web_check_in', WebCheckInBatchMessage::class);
+        GameTasksConfiguration::addTaskNode($tasksNode, 'web_missed_check_in', WebMissedCheckInBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'code_redeem', CodeRedeemBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'stamina', StaminaCheckBatchMessage::class);
         GameTasksConfiguration::addTaskNode($tasksNode, 'sync_pulls', SyncPullsBatchMessage::class);

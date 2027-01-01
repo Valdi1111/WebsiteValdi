@@ -961,7 +961,7 @@ Tests: `tests/AnimeBundle/Controller/ApiSettingsControllerTest` (both routes, th
 | File missing | Nothing, unless the box "Also download again the N episodes whose file is gone" of the confirmation is ticked: the file may have been deleted on purpose. The confirmation says that the Library check can link a file that was moved |
 | In progress, removed | Never: they do not count as missing |
 
-- **Confirmation:** how many episodes there are of each kind. "Download" is disabled when the box is the only thing left to choose.
+- **Confirmation:** the names of the first five anime with something to download, and how many episodes there are of each kind. "Download" is disabled when the box is the only thing left to choose.
 - **One anime at a time**, from the browser, with the progress and "Stop", which also stops an anime between two of its requests: `node-services` resolves the links of AnimeWorld one at a time, so more requests together would not be faster. Leaving the page stops the run. What was queued stays queued, and the workers download it by themselves, on the same queue as the new episodes of the day.
 - **At most 50 episodes per request:** each link is resolved twice, and a long series in one request could reach the time limit of the server.
 - **What cannot be done** is listed at the end with its reason, together with how many downloads of that anime were queued: no page, a page that cannot be read or is of another anime, episodes that are not on the page, episodes that the preview would not tick, episodes whose file would go to the temp folder (the anime left the list of the main tracker, and the list of the other one still has it). The row stays, and stays selected. Its detail takes the URL of another page (§6.11).

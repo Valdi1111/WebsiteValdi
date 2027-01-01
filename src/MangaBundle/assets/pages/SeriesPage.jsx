@@ -27,7 +27,7 @@ import useIgnored from "@MangaBundle/components/shared/useIgnored";
 import useItemActions, { nameItems } from "@MangaBundle/components/shared/useItemActions";
 import useStartOperation from "@MangaBundle/components/shared/useStartOperation";
 import useIsMangaAdmin from "@MangaBundle/components/useIsMangaAdmin";
-import { doublesOf, isMissing, isReadable, relinkTargets } from "@MangaBundle/utils/parts";
+import { doublesOf, isMissing, isReadable, relinkTargets, withFullNames } from "@MangaBundle/utils/parts";
 import { libraryPaths } from "@MangaBundle/utils/paths";
 import usePreference from "@MangaBundle/utils/usePreference";
 import {
@@ -123,7 +123,7 @@ function SeriesContent({ seriesId }) {
     useActivityChange(`manga.metadata.${libraryId}`, reload, true);
     useActivityChange(conversionKey, reload);
 
-    const parts = React.useMemo(() => series?.parts ?? [], [series]);
+    const parts = React.useMemo(() => withFullNames(series?.parts ?? []), [series]);
     useNewCovers(parts.some(part => part.cover_url === null && isReadable(part)) ? [series.id] : [], load);
     const labels = React.useMemo(() => Map.groupBy(parts, labelInFolder), [parts]);
     // As the series has them now: a new cover shows while the drawer is open

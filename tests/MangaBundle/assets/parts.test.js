@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { doublesOf, isNotice, nounOf, ownedOf, readingState, relinkTargets } from "../../../src/MangaBundle/assets/utils/parts.js";
+import { doublesOf, isNotice, nounOf, ownedOf, readingState, relinkTargets, withFullNames } from "../../../src/MangaBundle/assets/utils/parts.js";
 
 const part = (id, number, changes = {}) => ({
     id, number, kind: 'chapter', state: 'present', error: null, counted: true, page_count: 40, progress: null, ...changes,
@@ -61,6 +61,24 @@ test("a name that is only a group is the whole name", () => {
 test("a file that is gone, or that an admin left out of the count, is not a double", () => {
     assert.deepEqual(doubles(file(1, 'Chapter 12.cbz'), file(2, 'Chapter 12 [Tapas].cbz', { state: 'missing' })), []);
     assert.deepEqual(doubles(file(1, 'Chapter 12.cbz'), file(2, 'Chapter 12 [Tapas].cbz', { counted: false })), []);
+});
+
+test("the full name has the file only when another part of the series has the same label", () => {
+    const names = withFullNames([
+        file(1, 'Chapter 12.cbz', { label: 'Chapter 12' }),
+        file(2, 'Chapter 12 [Group].cbz', { label: 'Chapter 12' }),
+        file(3, 'Season 1/Chapter 1.cbz', { label: 'Chapter 1' }),
+        file(4, 'Season 2/Chapter 1.cbz', { label: 'Chapter 1' }),
+        file(5, 'Chapter 13.cbz', { label: 'Chapter 13' }),
+    ]).map(({ full_name: name }) => name);
+
+    assert.deepEqual(names, [
+        'Chapter 12 (Chapter 12.cbz)',
+        'Chapter 12 (Chapter 12 [Group].cbz)',
+        'Chapter 1 (Season 1/Chapter 1.cbz)',
+        'Chapter 1 (Season 2/Chapter 1.cbz)',
+        'Chapter 13',
+    ]);
 });
 
 test("the parts with the same number and kind come first, the others keep their order", () => {

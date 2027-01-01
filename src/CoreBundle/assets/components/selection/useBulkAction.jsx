@@ -1,16 +1,12 @@
 import { errorDetail, settlePool } from "@CoreBundle/api-utils";
 import { sortResults, stopsEveryItem } from "@CoreBundle/components/selection/bulkResult";
+import NameList, { LIST_STYLE } from "@CoreBundle/components/selection/NameList";
 import { formatCount } from "@CoreBundle/format-utils";
 import { ExclamationCircleFilled } from "@ant-design/icons";
 import { Alert, App, Button, Flex, Modal, Progress, theme as antdTheme, Typography } from "antd";
 import React from "react";
 
 const { Text } = Typography;
-
-// Names shown in the confirmation, before "and 12 more"
-const NAMES_SHOWN = 5;
-
-const LIST_STYLE = { margin: 0, paddingInlineStart: 20, wordBreak: 'break-word' };
 
 const leftAsTheyWere = (count, noun) => `${formatCount(count, noun)} left as ${count === 1 ? 'it was' : 'they were'}`;
 
@@ -147,12 +143,7 @@ export default function useBulkAction() {
             confirm: () => ({
                 title: <><ExclamationCircleFilled style={{ color: token.colorWarning, marginInlineEnd: 8 }}/>{action.confirm.title}</>,
                 body: <>
-                    <ul style={LIST_STYLE}>
-                        {items.slice(0, NAMES_SHOWN).map(item => <li key={keyOf(item)}>{action.nameOf(item)}</li>)}
-                    </ul>
-                    {items.length > NAMES_SHOWN && <Text type="secondary">
-                        and {(items.length - NAMES_SHOWN).toLocaleString()} more
-                    </Text>}
+                    <NameList items={items} nameOf={action.nameOf} keyOf={keyOf}/>
                     {action.confirm.description}
                 </>,
                 // The key gives each step its own buttons, and so the focus

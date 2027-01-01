@@ -17,6 +17,21 @@ export function nounOf(parts) {
     return first && parts.every(part => part.kind === first.kind) ? first.kind : 'part';
 }
 
+/**
+ * The parts with their `full_name`, which says which one it is where no cover and no folder is shown: its label, and its
+ * file too when another part of the series has the same label.
+ *
+ * @param {Object[]} parts Part[], the ones of a series
+ * @returns {Object[]}
+ */
+export function withFullNames(parts) {
+    const byLabel = Map.groupBy(parts, ({ label }) => label);
+    return parts.map(part => {
+        const { label, path, name } = part;
+        return { ...part, full_name: byLabel.get(label).length > 1 ? `${label} (${path || name})` : label };
+    });
+}
+
 /** The most pages of the notice of a delay */
 const NOTICE_PAGES = 5;
 

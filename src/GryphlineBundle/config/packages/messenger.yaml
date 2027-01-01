@@ -9,6 +9,11 @@ messenger:
                 delay: 10000
                 multiplier: 2
                 max_delay: 60000
+        # Redemption of the codes, apart from the other tasks: the handler waits after each code
+        gryphline_redeem:
+            dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+            options:
+                queue_name: gryphline_redeem
         # Paginated gacha/pulls history synchronization
         gryphline_pulls:
             dsn: '%env(MESSENGER_TRANSPORT_DSN)%'

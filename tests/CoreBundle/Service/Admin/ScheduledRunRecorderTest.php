@@ -41,6 +41,7 @@ class ScheduledRunRecorderTest extends KernelTestCase
         static::getContainer()->get('core.scheduled_runs.cache')->clear();
         self::useSerializedQueue('library_async');
         self::useSerializedQueue('gryphline');
+        self::useSerializedQueue('gryphline_redeem');
     }
 
     private static function useSerializedQueue(string $name): void
@@ -141,16 +142,16 @@ class ScheduledRunRecorderTest extends KernelTestCase
         $scheduler->run(['stop_when_empty' => true]);
 
         // The tasks due at 14:00 are in the queue (21:00 in the SEA region), and no worker ran them yet
-        $this->assertSame(
-            [SkportMissedCheckInBatchMessage::class, CodeRedeemBatchMessage::class, StaminaCheckBatchMessage::class, DailiesReminderBatchMessage::class],
-            array_map(static fn (Envelope $envelope): string => $envelope->getMessage()::class, self::getQueuedMessages('gryphline')),
-        );
+        $classesIn = static fn (string $queue): array => array_map(static fn (Envelope $envelope): string => $envelope->getMessage()::class, self::getQueuedMessages($queue));
+        $this->assertSame([SkportMissedCheckInBatchMessage::class, StaminaCheckBatchMessage::class, DailiesReminderBatchMessage::class], $classesIn('gryphline'));
+        // The pauses of the redemption do not hold the other tasks
+        $this->assertSame([CodeRedeemBatchMessage::class], $classesIn('gryphline_redeem'));
         $lastRuns = static fn (): array => array_filter(array_map(static fn (ScheduledTaskView $task): ?ScheduledRunView => $task->lastRun, self::manager()->getViews()));
         $this->assertSame([], $lastRuns());
 
         self::consumeQueuedMessages('gryphline');
 
-        $this->assertCount(4, $lastRuns());
+        $this->assertCount(3, $lastRuns());
         $this->assertSame('succeeded', self::task(SkportMissedCheckInBatchMessage::class)->lastRun?->status);
         $this->assertSame('succeeded', self::task(StaminaCheckBatchMessage::class)->lastRun?->status);
         $this->assertSame('succeeded', self::task(DailiesReminderBatchMessage::class, 'SEA')->lastRun?->status);

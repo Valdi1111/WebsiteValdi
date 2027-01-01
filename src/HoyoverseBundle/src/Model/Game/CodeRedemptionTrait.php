@@ -24,7 +24,7 @@ trait CodeRedemptionTrait
 
     #[Required]
     public function setRedeemableCodesClient(
-        #[Target('hoyoverse.redeemable_codes.client')]
+        #[Target('games.redeemable_codes.client')]
         HttpClientInterface $httpClient
     ): void
     {

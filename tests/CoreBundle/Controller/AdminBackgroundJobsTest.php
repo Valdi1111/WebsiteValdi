@@ -199,8 +199,8 @@ class AdminBackgroundJobsTest extends WebTestCase
         $client->request('POST', self::apiUrl('/workers/website-messenger-games-redeem/restart'));
 
         $this->assertResponseStatusCodeSame(Response::HTTP_NO_CONTENT);
-        // The key of the transport: the one without a name would stop every worker
-        $this->assertSame(['workers.restart_requested_timestamp.hoyoverse_redeem'], array_keys($this->restartSignals->getValues()));
+        // The keys of the transports: the one without a name would stop every worker
+        $this->assertSame(['workers.restart_requested_timestamp.gryphline_redeem', 'workers.restart_requested_timestamp.hoyoverse_redeem'], array_keys($this->restartSignals->getValues()));
     }
 
     public function testRestartExpandsTheRegularExpressionOfTheScheduler(): void

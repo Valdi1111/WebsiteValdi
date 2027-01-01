@@ -9,7 +9,7 @@ use Symfony\Component\Messenger\Attribute\AsMessage;
 /**
  * Redeems the new codes for every eligible game profile ("code_redeem" task).
  */
-#[AsMessage('gryphline')]
+#[AsMessage('gryphline_redeem')]
 class CodeRedeemBatchMessage implements TaskMessageInterface, FeatureFlagMessageInterface
 {
     public function getFeatureFlagField(): string

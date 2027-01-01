@@ -57,7 +57,7 @@ class WwCatalogBuilder
     private const string ROUND_HEAD_ICON = 'IconRoleHeadCircle256/T_IconRoleHeadCircle256_';
 
     public function __construct(
-        #[Target('kurogames.nanoka.client')]
+        #[Target('games.nanoka.client')]
         private readonly HttpClientInterface $nanokaClient,
         private readonly IrminsulClient $irminsulClient,
         private readonly IrminsulPhaseNormalizer $normalizer,

@@ -357,7 +357,7 @@ The API window covers six months, so the oldest 5★ are missing and the first r
 
 `WwCatalog` is the read side of one cache item (`ww_catalog_v1` in `kurogames.ww_catalog.cache`, no expiry): items by game id (the `resourceId` of the convene records) and the phases of the featured banners. It is **never built on demand**: while it is missing every lookup answers "unknown" (no icons, no rate-up, no phases, records keep the name the API gave). It is rebuilt by `php bin/console kurogames:ww-catalog:update` and by the daily `catalog_update` task (`WwCatalogUpdater`). No backfill is needed: icons, rate-up flags and phases are read when the pulls are.
 
-**Items (nanoka, `kurogames.nanoka.client` on `static.nanoka.cc`)**
+**Items (nanoka, `games.nanoka.client` on `static.nanoka.cc`)**
 
 - `manifest.json` names the `live` and `latest` data versions; `ww/{version}/character.json` and `weapon.json` of the live version are read first, then the latest ones for the ids the live one lacks (upcoming items).
 - Each entry gives the English name (`en`), the rarity (`rank`) and the game path of its icon.
@@ -407,7 +407,7 @@ The 12-hour rule narrows the "miss" answer: the limits come from a fan site and 
 | Schedule | `kurogames` (`Scheduler/ScheduleProvider`, tasks from `config/packages/kurogames.yaml`) |
 | Cache pools | `kurogames.auth_session.cache` (10 min), `kurogames.notes.cache` (5 min), `kurogames.pull_import_status.cache` (1 h), `kurogames.ww_catalog.cache` (no expiry), `kurogames.code_notifications.cache` (no expiry: notified codes and session-lost markers) |
 | Locks | `kurogames_account_token_{accountId}` (token renewal and login, blocking), `kurogames_profile_pulls_{profileId}` (pull writes, non-blocking) |
-| HTTP clients | inline SDK client (no logger, no retry), `kurogames.nanoka.client` (`static.nanoka.cc`), the shared `games.redeemable_codes.client` (`api.ennead.cc`) and `games.irminsul.client` |
+| HTTP clients | inline SDK client (no logger, no retry), the shared `games.nanoka.client` (`static.nanoka.cc`), `games.redeemable_codes.client` (`api.ennead.cc`) and `games.irminsul.client` |
 | Log channels | `kurogames` (`var/log/kurogames.log` in prod), `kurogames.ww` (`var/log/kurogames-wuthering-waves.log` in prod) |
 | Provider | `kurogames: { role: ROLE_USER_KUROGAMES }` in `config/packages/games.yaml`, descriptor `assets/provider.js`, alias `@KurogamesBundle` |
 

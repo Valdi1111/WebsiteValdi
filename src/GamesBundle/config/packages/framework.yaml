@@ -20,7 +20,19 @@ http_client:
             headers:
                 'Accept': 'application/json'
                 'User-Agent': 'WebsiteValdi/1.0'
-        # Active redeem codes of Endfield, NTE and Wuthering Waves (RedeemCodeNotifier)
+        # Active redeem codes of every game that has them (RedeemCodeNotifier, and the games of HoYoverse)
         games.redeemable_codes.client:
             base_uri: 'https://api.ennead.cc'
+            # One message of HoYoverse reads the lists of five games
             timeout: 10
+        # Item data of static.nanoka.cc: the games of HoYoverse, and the catalog of Wuthering Waves
+        games.nanoka.client:
+            base_uri: 'https://static.nanoka.cc'
+            timeout: 8
+            retry_failed:
+                max_retries: 1
+                delay: 500
+                http_codes: [ 429, 500, 502, 503, 504 ]
+            headers:
+                'Accept': 'application/json'
+                'User-Agent': 'WebsiteValdi/1.0'

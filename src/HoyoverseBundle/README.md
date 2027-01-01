@@ -133,7 +133,7 @@ Two scheduled tasks ensure no HoYoLAB daily check-in is missed:
 ## 4. Promo Code Auto Redemption
 
 - **Schedule**: `*/15 * * * *` (every 15 minutes) via `CodeRedeemBatchMessage`.
-- **Code Source**: queries the public API `https://api.ennead.cc/mihoyo/{game}/codes` to fetch active promo codes and their rewards.
+- **Code Source**: queries the public API `https://api.ennead.cc/mihoyo/{game}/codes` (`games.redeemable_codes.client`, shared with the other providers) to fetch active promo codes and their rewards.
 - **Eligible profiles**: active profiles with the `code_redeem` setting enabled (on by default). The list of a game is read only when the game has one. The setting can be changed even when the account cannot redeem automatically: it then controls the manual-redemption notifications.
 - **Anti-Duplicate Cache** (`hoyoverse.redemption_history.cache`, no expiry):
   - `redeemed_{profile}_{code}`: code processed for a profile (redeemed, an expected outcome, or a terminal error);

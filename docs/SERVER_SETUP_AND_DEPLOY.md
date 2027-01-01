@@ -156,7 +156,7 @@ The list currently covers `node-services`; the `core` worker (`core_chat`, the c
 | `games` | `elementagames`, `perfectworld`, `kurogames`, `gryphline`, `hoyoverse` (scheduled tasks) |
 | `games-pulls` | `elementagames_pulls`, `perfectworld_pulls`, `kurogames_pulls`, `gryphline_pulls`, `hoyoverse_pulls` (pull syncs and imports) |
 | `hoyoverse-diary` | `hoyoverse_diary` |
-| `games-redeem` | `hoyoverse_redeem` (code redemptions of HoYoverse): its handler waits up to 6 seconds between two codes of a game. The chat command `/redeem` redeems in the `core` worker with the same limit: a lock makes the two workers wait for each other. The codes of Endfield are redeemed by the `gryphline` queue of the `games` worker, two seconds apart and without that lock |
+| `games-redeem` | `gryphline_redeem`, `hoyoverse_redeem` (code redemptions): the handlers wait between two codes, 2 seconds for Endfield and up to 6 for a game of HoYoverse. The chat command `/redeem` redeems in the `core` worker. For HoYoverse it has the same limit: a lock makes the two workers wait for each other |
 
 A worker with several queues starts again from the first queue after each message. HoYoverse is last because it has the most messages: when HoYoLAB does not answer, the other providers wait for the message being handled (up to 10 seconds for each of its requests, the HTTP timeout), not for the whole queue. When a notification is refused, as Discord does with a burst of messages, the `core` worker leaves `core_async` alone for 5 seconds (`cooldown_strategy`) and still answers the chat commands.
 

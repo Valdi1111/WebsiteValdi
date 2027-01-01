@@ -2,6 +2,7 @@
 
 namespace App\Tests\GamesBundle\Scheduler;
 
+use App\GryphlineBundle\Message\Batch\CodeRedeemBatchMessage;
 use App\GryphlineBundle\Message\Batch\DailiesReminderBatchMessage;
 use App\GryphlineBundle\Message\Batch\StaminaCheckBatchMessage;
 use App\GryphlineBundle\Message\Batch\SyncPullsBatchMessage;
@@ -37,7 +38,7 @@ class AbstractTaskScheduleProviderTest extends TestCase
         return $messages[0];
     }
 
-    public function testBuildsGlobalAndPerTimezoneRegionalMessagesOnProviderTransport(): void
+    public function testBuildsGlobalAndPerTimezoneRegionalMessages(): void
     {
         $schedule = $this->createProvider([
             'stamina' => $this->task(StaminaCheckBatchMessage::class, '*/30 * * * *'),
@@ -58,6 +59,13 @@ class AbstractTaskScheduleProviderTest extends TestCase
             array_slice($redispatches, 1)
         );
         $this->assertSame(['US_EU', 'SEA'], $regionKeys);
+    }
+
+    public function testATaskGoesToTheQueueOfItsMessage(): void
+    {
+        $schedule = $this->createProvider(['code_redeem' => $this->task(CodeRedeemBatchMessage::class, '*/15 * * * *')])->getSchedule();
+
+        $this->assertSame('gryphline_redeem', $this->redispatchOf($schedule->getRecurringMessages()[0])->transportNames);
     }
 
     public function testSkipsDisabledTasksAndTasksWithoutCron(): void

@@ -14,6 +14,7 @@ use App\MangaBundle\Repository\SeriesMetadataRepository;
 use App\MangaBundle\Repository\SeriesRepository;
 use App\MangaBundle\Service\CoverManager;
 use App\MangaBundle\Service\CoverStore;
+use App\MangaBundle\Service\CoverUrlGenerator;
 use App\MangaBundle\Service\MetadataUpdater;
 use App\Tests\CoreBundle\MangaBakaTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,8 +48,8 @@ trait MetadataTestTrait
     /** @var list<object> */
     private array $removed = [];
 
-    /** Whether the thumbnails of the first pages are there */
-    private bool $isThumbnailMade = true;
+    /** @var list<string> the filters whose images are there */
+    private array $madeFilters = CoverUrlGenerator::FILTERS;
 
     /** @var list<string> what LiipImagine was asked to make */
     private array $warmed = [];
@@ -154,7 +155,7 @@ trait MetadataTestTrait
     {
         $cacheManager = $this->createStub(CacheManager::class);
         $cacheManager->method('getBrowserPath')->willReturnCallback(static fn (string $path, string $filter): string => "/$filter/$path");
-        $cacheManager->method('isStored')->willReturnCallback(fn (): bool => $this->isThumbnailMade);
+        $cacheManager->method('isStored')->willReturnCallback(fn (string $path, string $filter): bool => in_array($filter, $this->madeFilters, true));
         $cacheManager->method('remove')->willReturnCallback(function (array $paths): void {
             self::assertNotSame([], array_filter($paths), 'It would remove every cover');
             array_push($this->forgotten, ...$paths);

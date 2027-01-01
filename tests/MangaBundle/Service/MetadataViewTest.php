@@ -80,18 +80,29 @@ class MetadataViewTest extends TestCase
         ], $this->view()->parts([$volume, $broken, $plain]));
     }
 
-    public function testAThumbnailThatIsNotMadeYetHasNoAddress(): void
+    public function testAnImageThatIsNotMadeYetHasNoAddress(): void
     {
         $series = $this->addSeries(5, 'A');
         $part = $this->addPart(11, $series, 'v01.cbz')->setContent(1, 16, 255);
-        $this->isThumbnailMade = false;
+        $this->madeFilters = [];
 
         $this->assertNull($this->view()->parts([$part])[11]['cover_url'], 'The browser would make PHP make it');
         $this->assertNull($this->view()->series([$series], [5 => $part])[5]['cover_url']);
-        $this->assertSame('/manga_cover/11?v=ff-10', $this->view()->series([$series], [5 => $part], CoverUrlGenerator::FILTER_COVER)[5]['cover_url'], 'The large one is alone on its page');
+        $this->assertNull($this->view()->series([$series], [5 => $part], CoverUrlGenerator::FILTER_COVER)[5]['cover_url']);
 
         $this->coverManager()->upload($part, MangaFixture::image('a'));
         $this->assertSame('/manga_thumb/' . $this->partMetadata[11]->getCoverPath(), $this->view()->parts([$part])[11]['cover_url'], 'A cover that is stored is made with it');
+    }
+
+    public function testTheSmallCoverStandsInForTheLargeOne(): void
+    {
+        $series = $this->addSeries(5, 'A');
+        $part = $this->addPart(11, $series, 'v01.cbz')->setContent(1, 16, 255);
+        $cover = fn (): ?string => $this->view()->series([$series], [5 => $part], CoverUrlGenerator::FILTER_COVER)[5]['cover_url'];
+        $this->assertSame('/manga_cover/11?v=ff-10', $cover());
+
+        $this->madeFilters = [CoverUrlGenerator::FILTER_THUMB];
+        $this->assertSame('/manga_thumb/11?v=ff-10', $cover(), 'The part has just become the first one of its series');
     }
 
     public function testAChangedFieldIsLocked(): void
